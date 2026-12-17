@@ -169,6 +169,8 @@ Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a st
 - `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected.
 - `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one.
 
+`ServerRequest::fromGlobals()` validates what the client sent like any other input, so a malformed request throws: `InvalidHeader` for a header value with a control character, and `InvalidMethod` for a method that isn't a token. Both mean the client sent a bad request, not that your server failed, so catch them where you call `fromGlobals()` and answer 400. guzzlehttp/psr7 and nyholm/psr7-server throw in the same cases. Headers are never dropped silently, because a request missing a header the client sent, such as `Authorization`, could mean something different.
+
 ```php
 use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 use PsrComponents\Http\Message\Request;
