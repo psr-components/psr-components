@@ -45,5 +45,7 @@ it('refuses a report that is not XML or has no iterations', function (string $xm
 })->with([
     'not xml' => ['not xml', 'The benchmark report is not valid XML.'],
     'empty' => ['', 'The benchmark report is not valid XML.'],
+    'no results' => ['<phpbench/>', 'The benchmark report has no results; check that phpbench found the benchmarks.'],
+    'missing time' => ['<phpbench><suite><benchmark class="X"><subject name="s"><variant><parameter-set name="a"/><iteration time-net="1"/></variant></subject></benchmark></suite></phpbench>', 'X::s (a) has a time that is not positive.'],
     'no iterations' => ['<phpbench><suite><benchmark class="X"><subject name="s"><variant><parameter-set name="a"/></variant></subject></benchmark></suite></phpbench>', 'X::s (a) has no iterations.'],
 ]);

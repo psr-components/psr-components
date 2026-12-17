@@ -13,9 +13,11 @@ final class InvalidUri extends InvalidArgumentException
         public readonly string $component = 'URI',
         string $reason = '',
     ) {
+        $shown = addcslashes($component === 'URI' ? self::redact($value) : $value, "\0..\37\177");
+
         parent::__construct($component === 'URI'
-            ? 'Cannot parse "' . self::redact($value) . '" as a URI; check its scheme, host and port against RFC 3986.'
-            : "\"{$value}\" is not a valid {$component}: {$reason}.");
+            ? "Cannot parse \"{$shown}\" as a URI; check its scheme, host and port against RFC 3986."
+            : "\"{$shown}\" is not a valid {$component}: {$reason}.");
     }
 
     private static function redact(string $uri): string

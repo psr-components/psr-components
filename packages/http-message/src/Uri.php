@@ -12,7 +12,7 @@ use Uri\Rfc3986\Uri as Rfc3986;
 
 final readonly class Uri implements UriInterface
 {
-    private const string URI_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=";
+    private const string PLAIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#@!$&'()*+,;=";
 
     private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
 
@@ -32,7 +32,7 @@ final readonly class Uri implements UriInterface
 
     public function __construct(string $uri = '')
     {
-        $parsed = Rfc3986::parse(strspn($uri, self::URI_CHARACTERS) === strlen($uri) ? $uri : self::encode($uri, ':\/?#\[\]@'));
+        $parsed = Rfc3986::parse(strspn($uri, self::PLAIN) === strlen($uri) && substr_count($uri, '#') < 2 ? $uri : self::escape($uri));
         $host = strtolower($parsed?->getRawHost() ?? '');
 
         if (!$parsed instanceof \Uri\Rfc3986\Uri || str_contains($host, '%')) {
@@ -106,7 +106,7 @@ final readonly class Uri implements UriInterface
     #[NoDiscard]
     public function withScheme(string $scheme): static
     {
-        if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.\-]*$/i', $scheme) !== 1) {
+        if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.\-]*$/iD', $scheme) !== 1) {
             throw new InvalidUri($scheme, 'scheme', 'use a letter followed by letters, digits, "+", "-" or "."');
         }
 
@@ -197,6 +197,21 @@ final readonly class Uri implements UriInterface
         }
 
         return $port;
+    }
+
+    private static function escape(string $uri): string
+    {
+        preg_match('#^(?:[A-Za-z][A-Za-z0-9+.\-]*:)?(?://[^/?\#]*)?#', $uri, $matches);
+        $head = $matches[0] ?? '';
+        $rest = substr($uri, strlen($head));
+        $hash = strpos($rest, '#');
+        $head = self::encode($head, ':\/\[\]@');
+
+        if ($hash === false) {
+            return $head . self::encode($rest, ':@\/?');
+        }
+
+        return $head . self::encode(substr($rest, 0, $hash), ':@\/?') . '#' . self::encode(substr($rest, $hash + 1), ':@\/?');
     }
 
     private static function encode(string $value, string $allowed): string
