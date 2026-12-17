@@ -41,7 +41,11 @@ final class DispatcherBench
             $one = new ListenerProvider();
             $one->listen($listener);
             $ten = new ListenerProvider();
-            $ten->listenTo(Placed::class, $listener, 5);
+            $ten->listenTo(Placed::class, static function (Placed $event): void {
+                if ($event instanceof OrderPlaced) {
+                    ++$event->handled;
+                }
+            }, 5);
 
             for ($i = 0; $i < 9; ++$i) {
                 $ten->listen($listener, $i % 3);
