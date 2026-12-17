@@ -138,3 +138,21 @@ it('keeps credentials out of the exception message', function (): void {
             ->and($exception->value)->toBe('http://admin:hunter2@h:x/');
     }
 });
+
+it('accepts brackets in the path and query and a second hash in the fragment', function (string $uri, string $string): void {
+    expect((string) new Uri($uri))->toBe($string);
+})->with([
+    'array query' => ['http://example.com/?a[]=1&filter[x]=2', 'http://example.com/?a%5B%5D=1&filter%5Bx%5D=2'],
+    'brackets in the path' => ['http://example.com/a[0]', 'http://example.com/a%5B0%5D'],
+    'second hash' => ['http://example.com/#a#b', 'http://example.com/#a%23b'],
+    'IPv6 host with a bracketed query' => ['http://[::1]:8080/?a[]=1', 'http://[::1]:8080/?a%5B%5D=1'],
+]);
+
+it('rejects a scheme with a trailing newline', function (): void {
+    expect(fn() => new Uri('http://h')->withScheme("http\n"))->toThrow(InvalidUri::class);
+});
+
+it('escapes control characters in its messages', function (): void {
+    expect(fn() => new Uri('http://h')->withHost("evil\x1b[31m"))->toThrow(InvalidUri::class, '"evil\033[31m" is not a valid host')
+        ->and(fn() => new Uri("http://h:x/\n"))->toThrow(InvalidUri::class, 'Cannot parse "http://h:x/\n" as a URI');
+});

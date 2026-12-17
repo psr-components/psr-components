@@ -111,16 +111,40 @@ final class UploadedFile implements UploadedFileInterface
     private static function copy(StreamInterface $stream, string $targetPath): void
     {
         $target = self::attempt($targetPath, static fn(): mixed => fopen($targetPath, 'wb'));
+        $complete = false;
 
-        if ($stream->isSeekable()) {
-            $stream->rewind();
+        try {
+            if ($stream->isSeekable()) {
+                $stream->rewind();
+            }
+
+            while (!$stream->eof()) {
+                $chunk = $stream->read(8192);
+
+                if (self::attempt($targetPath, static fn(): int|false => fwrite($target, $chunk)) !== strlen($chunk)) {
+                    throw new UploadedFileMoveFailed('the target accepted only part of the file', $targetPath);
+                }
+            }
+
+            $complete = true;
+        } finally {
+            fclose($target);
+
+            if (!$complete) {
+                self::discard($targetPath);
+            }
         }
+    }
 
-        while (!$stream->eof()) {
-            fwrite($target, $stream->read(8192));
+    private static function discard(string $path): void
+    {
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            unlink($path);
+        } finally {
+            restore_error_handler();
         }
-
-        fclose($target);
     }
 
     /**

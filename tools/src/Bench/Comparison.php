@@ -43,7 +43,15 @@ final readonly class Comparison
                 throw new RuntimeException("{$name} ({$set}) has no iterations.");
             }
 
+            if (min($times) <= 0.0) {
+                throw new RuntimeException("{$name} ({$set}) has a time that is not positive.");
+            }
+
             $medians[$name][$set] = self::median($times);
+        }
+
+        if ($medians === []) {
+            throw new RuntimeException('The benchmark report has no results; check that phpbench found the benchmarks.');
         }
 
         return new self($medians);

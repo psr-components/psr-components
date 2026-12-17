@@ -82,11 +82,19 @@ trait Message
         $lower = strtolower($name);
         $existing = $this->headerNames[$lower] ?? null;
 
+        $headers = $this->headers;
+
         if ($existing !== null) {
-            return clone($this, ['headers' => [...$this->headers, $existing => [...$this->headers[$existing], ...$list]]]);
+            $headers[$existing] = array_merge($headers[$existing], $list);
+
+            return clone($this, ['headers' => $headers]);
         }
 
-        return clone($this, ['headers' => [...$this->headers, $name => $list], 'headerNames' => [...$this->headerNames, $lower => $name]]);
+        $names = $this->headerNames;
+        $headers[$name] = $list;
+        $names[$lower] = $name;
+
+        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
     }
 
     #[Override]

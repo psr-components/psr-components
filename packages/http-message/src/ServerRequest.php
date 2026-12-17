@@ -198,7 +198,7 @@ final readonly class ServerRequest implements ServerRequestInterface
     #[NoDiscard]
     public function withAttribute(string $name, mixed $value): static
     {
-        return clone($this, ['attributes' => [...$this->attributes, $name => $value]]);
+        return clone($this, ['attributes' => array_replace($this->attributes, [$name => $value])]);
     }
 
     #[Override]

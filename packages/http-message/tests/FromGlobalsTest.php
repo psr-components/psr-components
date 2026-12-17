@@ -127,3 +127,7 @@ it('reads the superglobals when given nothing', function (): void {
         ->and($request->getUploadedFiles())->toBe([])
         ->and($request->getBody()->getMetadata('uri'))->toBe('php://input');
 });
+
+it('escapes a hostile Host header in the exception message', function (): void {
+    expect(fn() => ServerRequest::fromGlobals(server: ['HTTP_HOST' => "evil[\x1b[31m\n"]))->toThrow(InvalidUri::class, '"evil[\033[31m\n" is not a valid host');
+});

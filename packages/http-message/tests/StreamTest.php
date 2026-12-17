@@ -188,3 +188,12 @@ it('rejects a body that is neither a string nor a stream resource', function ():
         expect($exception->type)->toBe('stdClass');
     }
 });
+
+it('closes quietly when its resource was closed behind its back', function (): void {
+    $resource = fopen('php://memory', 'r+b');
+    $stream = new Stream($resource);
+    fclose($resource);
+    $stream->close();
+
+    expect($stream->detach())->toBeNull();
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\Exceptions\UploadedFileMoveFailed;
 use PsrComponents\Http\Message\Stream;
+use PsrComponents\Http\Message\Tests\Fixtures\FailingWrapper;
 use PsrComponents\Http\Message\UploadedFile;
 
 function uploadTarget(): string
@@ -104,3 +105,16 @@ it('validates the error code and the target', function (): void {
         expect($exception->given)->toBe('42');
     }
 });
+
+it('fails and removes the partial file when a write fails or falls short', function (string $target, string $message): void {
+    FailingWrapper::register();
+    FailingWrapper::$unlinked = [];
+    $file = new UploadedFile(new Stream('more than one byte'), 18);
+
+    expect(fn() => $file->moveTo($target))->toThrow(UploadedFileMoveFailed::class, $message)
+        ->and(FailingWrapper::$unlinked)->toBe([$target])
+        ->and((string) $file->getStream())->toBe('more than one byte');
+})->with([
+    'failed write' => ['failing://disk', 'Cannot move the uploaded file to "failing://disk": disk full.'],
+    'short write' => ['failing://short', 'Cannot move the uploaded file to "failing://short": the target accepted only part of the file.'],
+]);

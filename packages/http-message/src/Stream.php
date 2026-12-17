@@ -62,7 +62,7 @@ final class Stream implements StreamInterface
     {
         $resource = $this->detach();
 
-        if ($resource !== null) {
+        if (is_resource($resource)) {
             fclose($resource);
         }
     }

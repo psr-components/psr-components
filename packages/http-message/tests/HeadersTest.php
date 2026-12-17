@@ -93,3 +93,11 @@ it('warns when a with*() result is discarded', function (): void {
 
     expect($warnings)->toBe(['The return value of method PsrComponents\Http\Message\Response::withHeader() should either be used or intentionally ignored by casting it as (void)']);
 });
+
+it('keeps numeric header names when adding another header', function (): void {
+    $response = new Response()->withHeader('123', 'a')->withAddedHeader('X', 'b')->withAddedHeader('123', 'c');
+
+    expect($response->hasHeader('123'))->toBeTrue()
+        ->and($response->getHeader('123'))->toBe(['a', 'c'])
+        ->and($response->getHeader('X'))->toBe(['b']);
+});

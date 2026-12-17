@@ -55,3 +55,11 @@ it('rejects uploaded files that are not a tree of UploadedFileInterface', functi
     expect(fn() => new ServerRequest('GET', '/')->withUploadedFiles(['x' => 'not a file']))->toThrow(InvalidUploadedFile::class, 'Uploaded files must be a tree of UploadedFileInterface; got string at "x".')
         ->and(fn() => new ServerRequest('GET', '/')->withUploadedFiles(['a' => ['b' => 1]]))->toThrow(InvalidUploadedFile::class, 'Uploaded files must be a tree of UploadedFileInterface; got int at "a.b".');
 });
+
+it('keeps numeric attribute names', function (): void {
+    $request = new ServerRequest('GET', '/')->withAttribute('5', 'x')->withAttribute('y', 'z')->withAttribute('1', 'a')->withAttribute('1', 'b');
+
+    expect($request->getAttribute('5'))->toBe('x')
+        ->and($request->getAttribute('1'))->toBe('b')
+        ->and($request->getAttributes())->toBe([5 => 'x', 'y' => 'z', 1 => 'b']);
+});
