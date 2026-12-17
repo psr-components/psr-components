@@ -15,6 +15,6 @@ it('exits 2 when a subject has neither the gated nor the reported baseline', fun
     unlink($report);
 
     expect($status)->toBe(2)
-        ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", or "symfony" results.' . PHP_EOL)
+        ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", "symfony", or "guzzle" results.' . PHP_EOL)
         ->and($stdout)->not->toContain('within');
 });
