@@ -163,8 +163,9 @@ it('throws when the stream cannot be opened', function (Closure $stream, string 
             ->and($exception->getMessage())->toContain($reason);
     }
 })->with([
-    'missing directory' => [fn(): string => sys_get_temp_dir() . '/missing-' . getmypid() . '/app.log', sys_get_temp_dir() . '/missing-' . getmypid() . '/app.log', 'No such file or directory'],
-    'empty path' => [fn(): string => '', '', 'the path is empty'],
+    'missing directory' => [fn(): string => sys_get_temp_dir() . '/missing-' . getmypid() . '/app.log', sys_get_temp_dir() . '/missing-' . getmypid() . '/app.log', 'No such file or directory; check that the directory exists and that PHP can write to it.'],
+    'empty path' => [fn(): string => '', '', 'the path is empty; pass a file path or an open stream.'],
+    'read-only stream' => [fn(): mixed => fopen('php://memory', 'r'), 'php://memory', 'it is open for reading only; open it with mode "a" or "w", or pass a path.'],
     'null byte' => [fn(): string => "a\0b", "a\0b", 'must not contain any null bytes'],
     'closed resource' => [function (): mixed {
         $resource = fopen('php://memory', 'r');
@@ -207,4 +208,43 @@ it('escapes Unicode line separators, C1 controls and bidi controls', function ()
     expect(written($lineStream))->toBe(LOG_TIME . ' INFO a\u2028b\u2029c\u0085d\u202ee\u009bf\u2066g\u2069h {"k":"x\u202ey"}' . "\n")
         ->and(written($jsonStream))->not->toMatch('/\xc2[\x80-\x9f]|\xe2\x80[\xa8-\xae]|\xe2\x81[\xa6-\xa9]/')
         ->and(json_decode(written($jsonStream), true, flags: JSON_THROW_ON_ERROR)['message'])->toBe($message);
+});
+
+it('writes a list context as a JSON object', function (Format $format, string $expected): void {
+    [$logger, $stream] = memoryLogger($format);
+
+    $logger->info('{0} {1}', ['a', 'b']);
+
+    expect(written($stream))->toContain($expected);
+})->with([
+    'line' => [Format::Line, 'INFO a b {"0":"a","1":"b"}'],
+    'json' => [Format::Json, '"context":{"0":"a","1":"b"}'],
+]);
+
+it('keeps writing from a clone after the original is destroyed', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'log');
+    $logger = new Logger($path, clock: new FakeClock(LOG_TIME));
+    $clone = clone $logger;
+    unset($logger);
+
+    $clone->info('from the clone');
+
+    expect(file_get_contents($path))->toBe(LOG_TIME . " INFO from the clone\n");
+
+    unlink($path);
+});
+
+it('drops writes to a broken pipe without a warning', function (): void {
+    [$writer, $reader] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    fclose($reader);
+    $logger = new Logger($writer, clock: new FakeClock(LOG_TIME));
+    set_error_handler(static fn(int $level, string $message): never => throw new ErrorException($message, 0, $level));
+
+    try {
+        $logger->error('lost');
+    } finally {
+        restore_error_handler();
+    }
+
+    expect(is_resource($writer))->toBeTrue();
 });

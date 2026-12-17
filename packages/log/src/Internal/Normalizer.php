@@ -7,6 +7,7 @@ namespace PsrComponents\Log\Internal;
 use BackedEnum;
 use DateTimeInterface;
 use JsonSerializable;
+use stdClass;
 use Stringable;
 use Throwable;
 use UnitEnum;
@@ -17,6 +18,12 @@ use UnitEnum;
 final class Normalizer
 {
     private const int MAX_DEPTH = 8;
+
+    /** @param array<array-key, mixed> $context */
+    public static function context(array $context): stdClass
+    {
+        return (object) array_map(static fn(mixed $item): mixed => self::normalize($item, 1), $context);
+    }
 
     public static function normalize(mixed $value, int $depth = 0): mixed
     {

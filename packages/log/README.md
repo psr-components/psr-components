@@ -81,7 +81,7 @@ Every logger in this package checks the level of every call, including `NullLogg
 
 The line format leaves the context out when it's empty. It escapes line breaks, tabs and other control characters as `\n`, `\r`, `\t` and `\x1b`, and it writes C1 controls, Unicode line and paragraph separators, and bidirectional overrides as `\u` escapes, so a value can't start a fake log line, send escape codes to a terminal or reorder the text on screen. JSON output escapes the same Unicode characters. Both formats write context that JSON can't hold as readable placeholders instead of failing: `[resource (stream)]`, `[object Foo]`, `"NAN"`, and `[...]` past eight levels of nesting. An exception, under `exception` or any other key, becomes its class, message, code, file and line, without the trace. An object whose `__toString()` or `jsonSerialize()` throws is written as `[object Foo]`, and its placeholder stays unfilled.
 
-`Logger` closes a stream it opened itself and never closes one you passed in. If the stream stops working after construction, because it was closed or its disk is full, later records are dropped without a warning: a log call never crashes the code that makes it.
+The context is always written as a JSON object, even when you pass a list. A stream you pass in must be open for writing; a read-only one throws `StreamNotOpened`. `Logger` closes a stream it opened itself and never closes one you passed in, and a clone of a `Logger` that opened a path opens that path again, so it keeps writing after the original is gone. If the stream stops working after construction, because it was closed or its disk is full, later records are dropped without a warning: a log call never crashes the code that makes it.
 
 ### Placeholders
 
@@ -141,7 +141,7 @@ Each `LogRecord` has `$record->level`, `$record->template`, `$record->context`, 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
 | `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `$level`: the value, or its type when it isn't a string |
-| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets something other than an open stream | `$stream`: the path, or the type of what it got |
+| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets something other than a writable open stream | `$stream`: the path, or the type of what it got |
 | `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count | `$times` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every record |
 

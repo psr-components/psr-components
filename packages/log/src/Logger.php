@@ -9,10 +9,10 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Log\Exceptions\StreamNotOpened;
+use PsrComponents\Log\Internal\Escaper;
 use PsrComponents\Log\Internal\Interpolator;
 use PsrComponents\Log\Internal\LevelMethods;
 use PsrComponents\Log\Internal\Normalizer;
-use stdClass;
 use Stringable;
 use ValueError;
 
@@ -25,7 +25,7 @@ final class Logger implements LoggerInterface
     /** @var resource|closed-resource */
     private $stream;
 
-    private readonly bool $owned;
+    private readonly ?string $path;
 
     private readonly int $threshold;
 
@@ -39,7 +39,7 @@ final class Logger implements LoggerInterface
 
         if (is_string($stream)) {
             $this->stream = self::open($stream);
-            $this->owned = true;
+            $this->path = $stream;
 
             return;
         }
@@ -48,13 +48,26 @@ final class Logger implements LoggerInterface
             throw new StreamNotOpened(get_debug_type($stream), 'it is not an open stream resource; pass an open stream or a path');
         }
 
+        $meta = stream_get_meta_data($stream);
+
+        if (strpbrk($meta['mode'], 'waxc+') === false) {
+            throw new StreamNotOpened($meta['uri'] ?? 'stream', 'it is open for reading only; open it with mode "a" or "w", or pass a path');
+        }
+
         $this->stream = $stream;
-        $this->owned = false;
+        $this->path = null;
+    }
+
+    public function __clone()
+    {
+        if ($this->path !== null) {
+            $this->stream = self::open($this->path);
+        }
     }
 
     public function __destruct()
     {
-        if ($this->owned && is_resource($this->stream)) {
+        if ($this->path !== null && is_resource($this->stream)) {
             fclose($this->stream);
         }
     }
@@ -73,15 +86,15 @@ final class Logger implements LoggerInterface
         $text = Interpolator::interpolate((string) $message, $context);
 
         if ($this->format === Format::Json) {
-            $record = self::escapeUnicode(json_encode([
+            $record = Escaper::unicode(json_encode([
                 'time' => $time,
                 'level' => $level->value,
                 'message' => $text,
-                'context' => $context === [] ? new stdClass() : Normalizer::normalize($context),
+                'context' => Normalizer::context($context),
             ], self::JSON));
         } else {
-            $record = $time . ' ' . strtoupper($level->value) . ' ' . self::escape($text)
-                . ($context === [] ? '' : ' ' . self::escape(json_encode(Normalizer::normalize($context), self::JSON)));
+            $record = $time . ' ' . strtoupper($level->value) . ' ' . Escaper::line($text)
+                . ($context === [] ? '' : ' ' . Escaper::line(json_encode(Normalizer::context($context), self::JSON)));
         }
 
         set_error_handler(static fn(): bool => true);
@@ -97,10 +110,11 @@ final class Logger implements LoggerInterface
     private static function open(string $path)
     {
         if ($path === '') {
-            throw new StreamNotOpened($path, 'the path is empty');
+            throw new StreamNotOpened($path, 'the path is empty; pass a file path or an open stream');
         }
 
         $error = null;
+        $hint = '; check that the directory exists and that PHP can write to it';
         set_error_handler(static function (int $level, string $message) use (&$error): bool {
             $error ??= $message;
 
@@ -111,6 +125,7 @@ final class Logger implements LoggerInterface
             $stream = fopen($path, 'a');
         } catch (ValueError $exception) {
             $error ??= $exception->getMessage();
+            $hint = '';
             $stream = false;
         } finally {
             restore_error_handler();
@@ -125,34 +140,9 @@ final class Logger implements LoggerInterface
                 }
             }
 
-            throw new StreamNotOpened($path, $error);
+            throw new StreamNotOpened($path, rtrim($error, '.') . $hint);
         }
 
         return $stream;
-    }
-
-    private static function escape(string $text): string
-    {
-        return self::escapeUnicode(preg_replace_callback(
-            '/[\x00-\x1f\x7f]/',
-            static fn(array $match): string => match ($match[0]) {
-                "\n" => '\n',
-                "\r" => '\r',
-                "\t" => '\t',
-                default => sprintf('\x%02x', ord($match[0])),
-            },
-            $text,
-        ) ?? $text);
-    }
-
-    private static function escapeUnicode(string $text): string
-    {
-        return preg_replace_callback(
-            '/\xc2[\x80-\x9f]|\xe2\x80[\xa8-\xae]|\xe2\x81[\xa6-\xa9]/',
-            static fn(array $match): string => sprintf('\u%04x', strlen($match[0]) === 2
-                ? ord($match[0][1])
-                : 0x2000 | ((ord($match[0][1]) & 0x3f) << 6) | (ord($match[0][2]) & 0x3f)),
-            $text,
-        ) ?? $text;
     }
 }
