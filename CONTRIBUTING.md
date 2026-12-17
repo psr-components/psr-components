@@ -18,6 +18,10 @@ composer check
 
 After changing a README, run `composer docs:llms` and commit the regenerated `llms.txt` and `llms-full.txt`; `composer check` fails until you do. The weekly Links workflow checks external URLs, which `composer check` skips so it never depends on the network; run it locally with `php tools/bin/docs links --external`.
 
+## Benchmarks
+
+`composer bench` runs the phpbench suite in `benchmarks/` against nyholm/psr7 and guzzlehttp/psr7 on the same machine, then compares the medians. It fails when psr-components takes more than 1.10 times nyholm's time on any benchmark. CI runs it on every pull request; comparing against nyholm on the same runner cancels out the runner's own speed. If a change trips the limit, profile and fix the slow path rather than raising the limit.
+
 ## Rules the validator enforces
 
 `composer monorepo:validate` fails when a package breaks the suite's packaging rules: its name, the dual licence and identical licence files, the PHP 8.5 floor, runtime dependencies limited to `php`, `ext-*`, `psr/*` and sibling packages, one PSR-4 namespace under `PsrComponents\`, the shared version, and registration in the root `composer.json` and `phpunit.xml.dist`.

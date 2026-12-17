@@ -12,6 +12,8 @@ use Uri\Rfc3986\Uri as Rfc3986;
 
 final readonly class Uri implements UriInterface
 {
+    private const string URI_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=";
+
     private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
 
     private string $scheme;
@@ -30,7 +32,7 @@ final readonly class Uri implements UriInterface
 
     public function __construct(string $uri = '')
     {
-        $parsed = Rfc3986::parse(self::encode($uri, ':\/?#\[\]@'));
+        $parsed = Rfc3986::parse(strspn($uri, self::URI_CHARACTERS) === strlen($uri) ? $uri : self::encode($uri, ':\/?#\[\]@'));
         $host = strtolower($parsed?->getRawHost() ?? '');
 
         if (!$parsed instanceof \Uri\Rfc3986\Uri || str_contains($host, '%')) {

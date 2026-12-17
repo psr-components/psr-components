@@ -89,10 +89,26 @@ jobs:
       - run: composer docs
       - run: composer lint
 
+  benchmarks:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+          ini-values: opcache.enable_cli=1
+          tools: composer:v2
+      - run: composer update --no-interaction --no-progress
+      - run: composer bench
+
   required:
     name: Required
     if: always()
-    needs: [tests, coverage, static]
+    needs: [tests, coverage, static, benchmarks]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to succeed

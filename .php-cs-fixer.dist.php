@@ -6,7 +6,7 @@ use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 
 $finder = Finder::create()
-    ->in([__DIR__ . '/packages', __DIR__ . '/tools'])
+    ->in([__DIR__ . '/packages', __DIR__ . '/tools', __DIR__ . '/benchmarks'])
     ->append([__FILE__, __DIR__ . '/rector.php']);
 
 return new Config()

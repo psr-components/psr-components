@@ -39,7 +39,11 @@ final readonly class Response implements ResponseInterface
 
     private string $reason;
 
-    private Headers $headers;
+    /** @var array<string, list<string>> */
+    private array $headers;
+
+    /** @var array<string, string> */
+    private array $headerNames;
 
     private StreamInterface $body;
 
@@ -55,7 +59,7 @@ final readonly class Response implements ResponseInterface
     ) {
         $this->status = self::status($status);
         $this->reason = self::reason($status, $reason);
-        $this->headers = Headers::from($headers);
+        [$this->headers, $this->headerNames] = Headers::parse($headers);
         $this->body = self::body($body);
         $this->protocol = self::protocol($protocolVersion);
     }

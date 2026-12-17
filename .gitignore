@@ -1,6 +1,7 @@
 /vendor/
 /composer.lock
 /coverage/
+/build/
 /.superpowers/
 .phpunit.result.cache
 .phpunit.cache/
