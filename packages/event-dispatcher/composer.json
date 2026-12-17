@@ -1,0 +1,39 @@
+{
+  "name": "psr-components/event-dispatcher",
+  "description": "A strict PSR-14 event dispatcher for PHP 8.5, with typed and attribute listener registration, priorities and a fake that asserts on dispatched events.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-14",
+    "events",
+    "event-dispatcher",
+    "listener",
+    "fake",
+    "testing"
+  ],
+  "homepage": "https://github.com/psr-components/event-dispatcher",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr/event-dispatcher": "^1.0"
+  },
+  "provide": {
+    "psr/event-dispatcher-implementation": "1.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\EventDispatcher\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.4.x-dev"
+    }
+  }
+}

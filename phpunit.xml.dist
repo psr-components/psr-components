@@ -17,6 +17,9 @@
         <testsuite name="http-factory">
             <directory>packages/http-factory/tests</directory>
         </testsuite>
+        <testsuite name="event-dispatcher">
+            <directory>packages/event-dispatcher/tests</directory>
+        </testsuite>
         <testsuite name="log">
             <directory>packages/log/tests</directory>
         </testsuite>
