@@ -45,7 +45,7 @@ final readonly class Links
             if (1 === preg_match('/^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)/', $line, $definition)) {
                 $targets[] = $definition[1];
             } else {
-                preg_match_all('/!?\[[^\]]*\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)/', $line, $matches);
+                preg_match_all('/\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)/', $line, $matches);
                 $targets = $matches[1];
             }
 
