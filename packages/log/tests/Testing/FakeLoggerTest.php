@@ -86,3 +86,20 @@ it('forgets records on reset', function (): void {
     expect($logger->records())->toBe([]);
     $logger->assertNothingLogged();
 });
+
+it('fails when a match callback returns something other than a bool', function (): void {
+    $logger = new FakeLogger();
+    $logger->info('token {t}', ['t' => 'secret-123']);
+
+    expect(fn() => $logger->assertNotLogged(match: fn(LogRecord $record): int|false => preg_match('/secret/', $record->message)))
+        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned int.')
+        ->and(fn() => $logger->assertLogged(match: fn(LogRecord $record): string => 'yes'))
+        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned string.');
+});
+
+it('lists records whose context throws while being converted', function (): void {
+    $logger = new FakeLogger();
+    $logger->info('x', ['b' => new PsrComponents\Log\Tests\Fixtures\Boom()]);
+
+    expect(fn() => $logger->assertNothingLogged())->toThrow(AssertionFailed::class, '{"b":"[object PsrComponents\\\\Log\\\\Tests\\\\Fixtures\\\\Boom]"}');
+});

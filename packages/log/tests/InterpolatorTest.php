@@ -45,3 +45,7 @@ it('returns a template unchanged when there is nothing to replace', function ():
     expect(Interpolator::interpolate('{user} logged in', []))->toBe('{user} logged in')
         ->and(Interpolator::interpolate('logged in', ['user' => 'Bob']))->toBe('logged in');
 });
+
+it('keeps the placeholder when a value throws while being converted', function (): void {
+    expect(Interpolator::interpolate('[{v}]', ['v' => new PsrComponents\Log\Tests\Fixtures\Boom()]))->toBe('[{v}]');
+});

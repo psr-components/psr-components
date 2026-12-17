@@ -97,12 +97,24 @@ final class FakeLogger implements LoggerInterface
                 continue;
             }
 
-            if (is_string($match) ? $record->template === $match : (!$match instanceof Closure || $match($record) === true)) {
+            if (is_string($match) ? $record->template === $match : (!$match instanceof Closure || self::matches($match, $record))) {
                 ++$found;
             }
         }
 
         return $found;
+    }
+
+    /** @param Closure(LogRecord): mixed $match */
+    private static function matches(Closure $match, LogRecord $record): bool
+    {
+        $result = $match($record);
+
+        if (!is_bool($result)) {
+            Assertions::fail('The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
+        }
+
+        return $result;
     }
 
     private function recorded(): string

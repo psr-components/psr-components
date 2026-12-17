@@ -183,3 +183,28 @@ it('drops writes to a stream that stopped working', function (): void {
 
     expect(is_resource($stream))->toBeFalse();
 });
+
+it('survives context objects that throw while being converted', function (Format $format): void {
+    [$logger, $stream] = memoryLogger($format);
+
+    $logger->info('value {b}', ['b' => new PsrComponents\Log\Tests\Fixtures\Boom(), 'j' => new PsrComponents\Log\Tests\Fixtures\BrokenPayload()]);
+
+    $line = written($stream);
+    $context = $format === Format::Json ? decodedContext($stream) : json_decode(substr($line, (int) strpos($line, '{"')), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($line)->toContain('value {b}')
+        ->and($context)->toBe(['b' => '[object PsrComponents\Log\Tests\Fixtures\Boom]', 'j' => '[object PsrComponents\Log\Tests\Fixtures\BrokenPayload]']);
+})->with([Format::Line, Format::Json]);
+
+it('escapes Unicode line separators, C1 controls and bidi controls', function (): void {
+    $message = "a\u{2028}b\u{2029}c\u{0085}d\u{202E}e\u{009B}f\u{2066}g\u{2069}h";
+    [$line, $lineStream] = memoryLogger();
+    [$json, $jsonStream] = memoryLogger(Format::Json);
+
+    $line->info($message, ['k' => "x\u{202E}y"]);
+    $json->info($message, ['k' => "x\u{202E}y"]);
+
+    expect(written($lineStream))->toBe(LOG_TIME . ' INFO a\u2028b\u2029c\u0085d\u202ee\u009bf\u2066g\u2069h {"k":"x\u202ey"}' . "\n")
+        ->and(written($jsonStream))->not->toMatch('/\xc2[\x80-\x9f]|\xe2\x80[\xa8-\xae]|\xe2\x81[\xa6-\xa9]/')
+        ->and(json_decode(written($jsonStream), true, flags: JSON_THROW_ON_ERROR)['message'])->toBe($message);
+});
