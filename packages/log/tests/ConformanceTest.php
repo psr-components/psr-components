@@ -7,6 +7,8 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use PsrComponents\Log\Format;
 use PsrComponents\Log\Logger;
+use PsrComponents\Log\Testing\FakeLogger;
+use PsrComponents\Log\Testing\LogRecord;
 
 dataset('loggers', [
     'logger' => function (): array {
@@ -22,6 +24,11 @@ dataset('loggers', [
                 return $record['level'] . ' ' . $record['message'];
             }, $lines));
         }];
+    },
+    'fake' => function (): array {
+        $logger = new FakeLogger();
+
+        return [$logger, fn(): array => array_map(static fn(LogRecord $record): string => $record->level->value . ' ' . $record->message, $logger->records())];
     },
 ]);
 
