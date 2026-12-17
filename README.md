@@ -15,7 +15,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.4 |
 | `psr-components/http-client` | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets) | planned |
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
-| `psr-components/event-dispatcher` | PSR-14 Event dispatcher | planned |
+| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | next |
 | [`psr-components/log`](packages/log) | PSR-3 Logger | 0.4 |
 | `psr-components/container` | PSR-11 Container | planned |
 | `psr-components/cache` | PSR-6 Cache | planned |
