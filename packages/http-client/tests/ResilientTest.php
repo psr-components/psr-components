@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Events\RequestSending;
 use PsrComponents\Http\Client\Events\RetryScheduled;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
+use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Client\Tests\Support\Reply;
@@ -76,4 +77,8 @@ it('wraps a new Client when given none', function (): void {
     $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")]]);
 
     expect((string) Client::resilient()->sendRequest(new Request('GET', $server->uri()))->getBody())->toBe('ok');
+});
+
+it('validates redact even without a dispatcher or a logger', function (): void {
+    expect(fn() => Client::resilient(new FakeClient(), redact: ['X-Tenant', 42]))->toThrow(InvalidOption::class, 'The redact option must hold only header names; item 1 is int.');
 });

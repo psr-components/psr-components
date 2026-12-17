@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client;
 
+use DateTimeImmutable;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -89,10 +90,10 @@ final readonly class RetryingClient implements ClientInterface
                 $outcome = $error;
             }
 
-            $elapsed += (float) (hrtime(true) - $started) / 1_000_000_000.0;
+            $elapsed += floor((float) (hrtime(true) - $started) / 1_000_000.0) / 1_000.0;
             $delay = $attempt <= $this->retries ? $this->delay($request, $outcome, $attempt) : null;
 
-            if ($delay === null || $elapsed + $delay > $this->maxElapsed || !self::rewound($request)) {
+            if ($delay === null || $elapsed + $delay > $this->maxElapsed || $this->refused($request, $delay) || !self::rewound($request)) {
                 return self::settle($outcome);
             }
 
@@ -101,6 +102,13 @@ final readonly class RetryingClient implements ClientInterface
             $elapsed += $delay;
             $last = $outcome;
         }
+    }
+
+    private function refused(RequestInterface $request, float $delay): bool
+    {
+        $until = $this->client instanceof CircuitBreakingClient ? $this->client->openUntil($request) : null;
+
+        return $until instanceof DateTimeImmutable && $until > Seconds::after($this->clock->now(), $delay);
     }
 
     private function delay(RequestInterface $request, ResponseInterface|ClientExceptionInterface $outcome, int $attempt): ?float

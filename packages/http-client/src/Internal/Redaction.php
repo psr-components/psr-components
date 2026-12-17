@@ -44,7 +44,11 @@ final class Redaction
         return implode('&', array_map(static function (string $piece): string {
             $equals = strpos($piece, '=');
 
-            return $equals === false ? $piece : substr($piece, 0, $equals) . '=' . self::HIDDEN;
+            if ($equals === false) {
+                return $piece === '' ? '' : self::HIDDEN;
+            }
+
+            return substr($piece, 0, $equals) . '=' . self::HIDDEN;
         }, explode('&', $query)));
     }
 

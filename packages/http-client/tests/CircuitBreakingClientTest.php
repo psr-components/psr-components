@@ -197,3 +197,20 @@ it('forgets the circuits of healthy origins', function (): void {
     expect($circuits)->toBeArray()
         ->and(array_keys($circuits))->toBe(['https://bad.example:443']);
 });
+
+it('says until when a request would be refused', function (): void {
+    $clock = breakerClock();
+    $fake = new FakeClient();
+    $fake->respond('*', new Response(503));
+    $client = new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock);
+    $request = new Request('GET', 'https://api.example.com/x');
+
+    expect($client->openUntil($request))->toBeNull();
+    attempt($client);
+
+    expect($client->openUntil($request))->toEqual(new DateTimeImmutable('2026-12-17T12:00:30+00:00'))
+        ->and($client->openUntil(new Request('GET', 'https://other.example/x')))->toBeNull();
+    $clock->advance(30);
+
+    expect($client->openUntil($request))->toBeNull();
+});

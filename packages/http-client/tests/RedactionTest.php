@@ -10,7 +10,7 @@ it('removes credentials, the fragment and every query value from a URI', functio
 })->with([
     'credentials and fragment' => ['https://u:p@api.example.com/x?token=abc&page=2#f', 'https://api.example.com/x?token=[redacted]&page=[redacted]'],
     'array parameters' => ['https://api.example.com/x?a[]=1&a[]=2', 'https://api.example.com/x?a%5B%5D=[redacted]&a%5B%5D=[redacted]'],
-    'a key without a value' => ['https://api.example.com/x?flag', 'https://api.example.com/x?flag'],
+    'a key without a value' => ['https://api.example.com/x?sk_live_abc123&page=2', 'https://api.example.com/x?[redacted]&page=[redacted]'],
     'percent-encoded keys' => ['https://api.example.com/x?api%5Fkey=s3cret&b=', 'https://api.example.com/x?api%5Fkey=[redacted]&b=[redacted]'],
     'empty pieces' => ['https://api.example.com/x?a=1&&b=2', 'https://api.example.com/x?a=[redacted]&&b=[redacted]'],
     'no query' => ['http://api.example.com:8080/x', 'http://api.example.com:8080/x'],
