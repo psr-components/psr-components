@@ -19,17 +19,20 @@ final class Redaction
         $bare = (string) $uri->withUserInfo('')->withFragment('')->withQuery('');
         $query = $uri->getQuery();
 
-        if ($query === '') {
-            return $bare;
+        return $query === '' ? $bare : $bare . '?' . self::query($query);
+    }
+
+    public static function text(string $text, UriInterface $uri): string
+    {
+        $query = $uri->getQuery();
+
+        if ($query !== '') {
+            $text = str_replace([$query, rawurldecode($query)], self::query($query), $text);
         }
 
-        $pieces = array_map(static function (string $piece): string {
-            $equals = strpos($piece, '=');
+        $userInfo = $uri->getUserInfo();
 
-            return $equals === false ? $piece : substr($piece, 0, $equals) . '=' . self::HIDDEN;
-        }, explode('&', $query));
-
-        return $bare . '?' . implode('&', $pieces);
+        return $userInfo === '' ? $text : str_replace([$userInfo . '@', rawurldecode($userInfo) . '@'], '', $text);
     }
 
     /**
@@ -49,12 +52,22 @@ final class Redaction
         return $shown;
     }
 
+    private static function query(string $query): string
+    {
+        return implode('&', array_map(static function (string $piece): string {
+            $equals = strpos($piece, '=');
+
+            return $equals === false ? $piece : substr($piece, 0, $equals) . '=' . self::HIDDEN;
+        }, explode('&', $query)));
+    }
+
     /** @param list<string> $listed */
     private static function hidden(string $name, array $listed): bool
     {
         if (in_array($name, self::NAMES, true) || in_array($name, $listed, true)) {
             return true;
         }
-        return array_any(self::WORDS, fn(string $word): bool => str_contains($name, $word));
+
+        return array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
     }
 }

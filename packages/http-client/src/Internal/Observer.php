@@ -47,7 +47,7 @@ final readonly class Observer
     public function failed(RequestInterface $request, ClientExceptionInterface $error, float $seconds): void
     {
         $this->events?->dispatch(new RequestFailed($request, $error, $seconds));
-        $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => $error->getMessage()]);
+        $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => Redaction::text($error->getMessage(), $request->getUri())]);
     }
 
     public function retrying(RequestInterface $request, int $attempt, float $delay, ResponseInterface|ClientExceptionInterface $reason): void
@@ -57,7 +57,7 @@ final readonly class Observer
             ...$this->about($request),
             'attempt' => $attempt,
             'delay' => round($delay, 3),
-            'reason' => $reason instanceof ResponseInterface ? 'status ' . $reason->getStatusCode() : $reason->getMessage(),
+            'reason' => $reason instanceof ResponseInterface ? 'status ' . $reason->getStatusCode() : Redaction::text($reason->getMessage(), $request->getUri()),
         ]);
     }
 
