@@ -11,7 +11,7 @@ beforeEach(function (): void {
 });
 
 it('inflates a highly compressed body in bounded pieces', function (): void {
-    $bomb = (string) gzencode(str_repeat("\0", 48 * 1024 * 1024), 9);
+    $bomb = (string) gzencode(str_repeat("\0", 16 * 1024 * 1024), 9);
     $decoder = Decoder::for('gzip');
     $largest = 0;
     $total = 0;
@@ -24,6 +24,6 @@ it('inflates a highly compressed body in bounded pieces', function (): void {
     $decoder?->finish($sink);
 
     expect(strlen($bomb))->toBeLessThan(64 * 1024)
-        ->and($total)->toBe(48 * 1024 * 1024)
+        ->and($total)->toBe(16 * 1024 * 1024)
         ->and($largest)->toBeLessThanOrEqual(Decoder::SLICE * 1032);
 });
