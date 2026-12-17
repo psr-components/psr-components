@@ -10,7 +10,6 @@ use Stringable;
 
 /**
  * @internal
- * @psalm-capabilities read-props|write-this-props|write-props|read-globals|write-globals|io|time
  */
 trait LevelMethods
 {

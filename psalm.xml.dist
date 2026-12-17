@@ -21,6 +21,11 @@
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <ImmutableDependency>
+            <errorLevel type="suppress">
+                <directory name="packages/log/src" />
+            </errorLevel>
+        </ImmutableDependency>
         <MixedAssignment>
             <errorLevel type="suppress">
                 <file name="packages/http-message/src/Internal/Headers.php" />

@@ -9,7 +9,6 @@ use Psr\Log\LoggerInterface;
 use PsrComponents\Log\Internal\LevelMethods;
 use Stringable;
 
-/** @psalm-capabilities read-props|write-this-props|write-props|read-globals|write-globals|io|time */
 final class NullLogger implements LoggerInterface
 {
     use LevelMethods;

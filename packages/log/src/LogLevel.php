@@ -17,7 +17,6 @@ enum LogLevel: string
     case Info = 'info';
     case Debug = 'debug';
 
-    /** @psalm-capabilities read-props */
     public static function parse(mixed $level): self
     {
         if ($level instanceof self) {
