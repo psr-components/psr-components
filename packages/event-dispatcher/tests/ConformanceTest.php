@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\EventDispatcher\ListenerProviderInterface;
+use PsrComponents\EventDispatcher\EventDispatcher;
+use PsrComponents\EventDispatcher\ListenerProvider;
+use PsrComponents\EventDispatcher\Tests\Fixtures\Order;
+use PsrComponents\EventDispatcher\Tests\Fixtures\OrderPlaced;
+use PsrComponents\EventDispatcher\Tests\Fixtures\OrderShipped;
+use PsrComponents\EventDispatcher\Tests\Fixtures\StoppableOrder;
+
+dataset('dispatchers', [
+    'dispatcher' => fn(): array => [fn(ListenerProviderInterface $provider): EventDispatcherInterface => new EventDispatcher($provider)],
+]);
+
+function recording(string $name, int $priority = 0, ?Closure $then = null): array
+{
+    return [function (Order $event) use ($name, $then): void {
+        $event->seen[] = $name;
+
+        if ($then instanceof Closure) {
+            $then($event);
+        }
+    }, $priority];
+}
+
+/** @param list<array{Closure, int}> $listeners */
+function providerWith(array $listeners): ListenerProvider
+{
+    $provider = new ListenerProvider();
+
+    foreach ($listeners as [$listener, $priority]) {
+        $provider->listen($listener, $priority);
+    }
+
+    return $provider;
+}
+
+it('returns the event it was given', function (array $subject): void {
+    [$make] = $subject;
+    $quiet = new OrderPlaced();
+    $heard = new OrderPlaced();
+
+    expect($make(new ListenerProvider())->dispatch($quiet))->toBe($quiet)
+        ->and($make(providerWith([recording('a')]))->dispatch($heard))->toBe($heard)
+        ->and($heard->seen)->toBe(['a']);
+})->with('dispatchers');
+
+it('calls listeners in provider order with the event', function (array $subject): void {
+    [$make] = $subject;
+    $event = $make(providerWith([recording('a'), recording('b', 10), recording('c')]))->dispatch(new OrderPlaced());
+
+    expect($event->seen)->toBe(['b', 'a', 'c']);
+})->with('dispatchers');
+
+it('stops when a listener stops the event', function (array $subject): void {
+    [$make] = $subject;
+    $dispatcher = $make(providerWith([
+        recording('a'),
+        recording('b', then: fn(Order $event) => $event instanceof StoppableOrder && $event->stop()),
+        recording('c'),
+    ]));
+
+    $first = $dispatcher->dispatch(new StoppableOrder());
+    $second = $dispatcher->dispatch(new StoppableOrder());
+    $plain = $dispatcher->dispatch(new OrderPlaced());
+
+    expect($first->seen)->toBe(['a', 'b'])
+        ->and($second->seen)->toBe(['a', 'b'])
+        ->and($plain->seen)->toBe(['a', 'b', 'c']);
+})->with('dispatchers');
+
+it('calls no listener for an event already stopped', function (array $subject): void {
+    [$make] = $subject;
+    $event = new StoppableOrder();
+    $event->stop();
+
+    expect($make(providerWith([recording('a')]))->dispatch($event)->seen)->toBe([]);
+})->with('dispatchers');
+
+it('lets a listener exception through unchanged', function (array $subject): void {
+    [$make] = $subject;
+    $boom = new RuntimeException('boom');
+    $provider = providerWith([recording('a'), recording('c', -1)]);
+    $provider->listen(function (OrderShipped $event) use ($boom): never {
+        throw $boom;
+    });
+    $dispatcher = $make($provider);
+    $shipped = new OrderShipped();
+
+    try {
+        $dispatcher->dispatch($shipped);
+        $this->fail('No exception was thrown.');
+    } catch (RuntimeException $exception) {
+        expect($exception)->toBe($boom)
+            ->and($shipped->seen)->toBe(['a']);
+    }
+
+    expect($dispatcher->dispatch(new OrderPlaced())->seen)->toBe(['a', 'c']);
+})->with('dispatchers');
+
+it('works with any PSR-14 provider', function (array $subject): void {
+    [$make] = $subject;
+    $provider = new class implements ListenerProviderInterface {
+        #[Override]
+        public function getListenersForEvent(object $event): iterable
+        {
+            yield static function (Order $event): void {
+                $event->seen[] = 'generated';
+            };
+        }
+    };
+
+    expect($make($provider)->dispatch(new OrderPlaced())->seen)->toBe(['generated']);
+})->with('dispatchers');
+
+it('defaults to an empty ListenerProvider', function (): void {
+    $event = new OrderPlaced();
+
+    expect(new EventDispatcher()->dispatch($event))->toBe($event)
+        ->and($event->seen)->toBe([]);
+});

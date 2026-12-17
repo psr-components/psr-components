@@ -22,6 +22,8 @@ This package is under construction.
 
 This package is under construction.
 
+`EventDispatcher::dispatch()` calls a provider's listeners for each event and stops when a stoppable event says so; `NullEventDispatcher::dispatch()` calls nothing.
+
 ## Errors
 
 `InvalidListener` is thrown when a listener can't receive an event; `$exception->listener` names it.
