@@ -12,9 +12,7 @@ final class Redaction
 
     private const int LONG = 8;
 
-    private const string BEFORE = '(?<![^\\s?&;(\\[{"\'])';
-
-    private const string AFTER = '(?=[\\s&#)\\]}"\']|$)';
+    private const string AFTER = '(?=[\\s&#)\\]}"\'.,;:!?]|$)';
 
     private const array NAMES = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie'];
 
@@ -84,7 +82,7 @@ final class Redaction
         }
 
         foreach (self::forms($name) as $form) {
-            $prefix = self::BEFORE . preg_quote($form, '/') . '=';
+            $prefix = preg_quote($form, '/') . '=';
 
             if ($value !== '') {
                 $text = self::replace($text, $prefix . '(?:' . implode('|', array_map(static fn(string $raw): string => preg_quote($raw, '/'), self::forms($value))) . ')' . self::AFTER, $form . '=' . self::HIDDEN);
