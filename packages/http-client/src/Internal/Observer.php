@@ -47,7 +47,7 @@ final readonly class Observer
     public function failed(RequestInterface $request, ClientExceptionInterface $error, float $seconds): void
     {
         $this->events?->dispatch(new RequestFailed($request, $error, $seconds));
-        $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => Redaction::text($error->getMessage(), $request->getUri())]);
+        $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => self::describe($error)]);
     }
 
     public function retrying(RequestInterface $request, int $attempt, float $delay, ResponseInterface|ClientExceptionInterface $reason): void
@@ -57,7 +57,7 @@ final readonly class Observer
             ...$this->about($request),
             'attempt' => $attempt,
             'delay' => round($delay, 3),
-            'reason' => $reason instanceof ResponseInterface ? 'status ' . $reason->getStatusCode() : Redaction::text($reason->getMessage(), $request->getUri()),
+            'reason' => $reason instanceof ResponseInterface ? 'status ' . $reason->getStatusCode() : self::describe($reason),
         ]);
     }
 
@@ -71,6 +71,13 @@ final readonly class Observer
     {
         $this->events?->dispatch(new CircuitClosed($origin));
         $this->logger?->info('The circuit for {origin} closed', ['origin' => $origin]);
+    }
+
+    private static function describe(ClientExceptionInterface $error): string
+    {
+        return str_starts_with($error::class, 'PsrComponents\\Http\\Client\\')
+            ? $error->getMessage()
+            : get_debug_type($error) . '; its message is not logged because it may hold credentials';
     }
 
     /** @return array{method: string, uri: string} */
