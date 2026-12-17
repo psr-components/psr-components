@@ -1,72 +1,77 @@
 {
-  "name": "psr-components/psr-components",
-  "description": "The psr-components monorepo: fast, strictly typed, zero-configuration PSR implementations with built-in fakes.",
-  "license": [
-    "MIT",
-    "Apache-2.0"
-  ],
-  "type": "project",
-  "require": {
-    "php": "^8.5"
-  },
-  "require-dev": {
-    "ergebnis/composer-normalize": "^2",
-    "friendsofphp/php-cs-fixer": "^3.95",
-    "nikic/php-parser": "^5.10",
-    "pestphp/pest": "^5.4",
-    "phpstan/phpstan": "^2.4",
-    "phpstan/phpstan-strict-rules": "^2",
-    "psr-components/clock": "@dev",
-    "rector/rector": "^2.9",
-    "vimeo/psalm": "^7.43"
-  },
-  "repositories": [
-    {
-      "type": "path",
-      "url": "packages/*",
-      "options": {
-        "symlink": true
-      }
-    }
-  ],
-  "minimum-stability": "dev",
-  "prefer-stable": true,
-  "autoload-dev": {
-    "psr-4": {
-      "PsrComponents\\Tools\\": "tools/src/",
-      "PsrComponents\\Tools\\Tests\\": "tools/tests/"
-    }
-  },
-  "config": {
-    "allow-plugins": {
-      "ergebnis/composer-normalize": true,
-      "pestphp/pest-plugin": true
+    "name": "psr-components/psr-components",
+    "description": "The psr-components monorepo: fast, strictly typed, zero-configuration PSR implementations with built-in fakes.",
+    "license": [
+        "MIT",
+        "Apache-2.0"
+    ],
+    "type": "project",
+    "require": {
+        "php": "^8.5"
     },
-    "sort-packages": true
-  },
-  "extra": {
-    "branch-alias": {
-      "dev-main": "0.1.x-dev"
+    "require-dev": {
+        "ergebnis/composer-normalize": "^2",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "nikic/php-parser": "^5.10",
+        "pestphp/pest": "^5.4",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-strict-rules": "^2",
+        "psr-components/clock": "@dev",
+        "rector/rector": "^2.9",
+        "vimeo/psalm": "^7.43"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "autoload-dev": {
+        "psr-4": {
+            "PsrComponents\\Tools\\": "tools/src/",
+            "PsrComponents\\Tools\\Tests\\": "tools/tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "ergebnis/composer-normalize": true,
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        }
+    },
+    "scripts": {
+        "check": [
+            "@monorepo:validate",
+            "@docs",
+            "@lint",
+            "@test"
+        ],
+        "docs": [
+            "@docs:lint"
+        ],
+        "docs:lint": "@php tools/bin/docs lint",
+        "lint": [
+            "@php vendor/bin/phpstan analyse --no-progress",
+            "@php vendor/bin/psalm --no-progress",
+            "@php vendor/bin/rector process --dry-run",
+            "@php vendor/bin/php-cs-fixer fix --dry-run --diff"
+        ],
+        "lint:fix": [
+            "@php vendor/bin/rector process",
+            "@php vendor/bin/php-cs-fixer fix"
+        ],
+        "monorepo:validate": "@php tools/bin/monorepo validate",
+        "test": "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation",
+        "test:coverage": "@php vendor/bin/pest --coverage --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
     }
-  },
-  "scripts": {
-    "check": [
-      "@monorepo:validate",
-      "@lint",
-      "@test"
-    ],
-    "lint": [
-      "@php vendor/bin/phpstan analyse --no-progress",
-      "@php vendor/bin/psalm --no-progress",
-      "@php vendor/bin/rector process --dry-run",
-      "@php vendor/bin/php-cs-fixer fix --dry-run --diff"
-    ],
-    "lint:fix": [
-      "@php vendor/bin/rector process",
-      "@php vendor/bin/php-cs-fixer fix"
-    ],
-    "monorepo:validate": "@php tools/bin/monorepo validate",
-    "test": "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation",
-    "test:coverage": "@php vendor/bin/pest --coverage --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
-  }
 }

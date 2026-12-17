@@ -7,6 +7,7 @@ parameters:
     - packages
     - tools/src
     - tools/bin/monorepo
+    - tools/bin/docs
   excludePaths:
     analyseAndScan:
       - packages/*/tests
