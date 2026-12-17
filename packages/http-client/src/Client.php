@@ -44,8 +44,16 @@ final readonly class Client implements ClientInterface
         ResponseFactoryInterface $responseFactory = new HttpFactory(),
         StreamFactoryInterface $streamFactory = new HttpFactory(),
     ) {
+        if (!is_finite($timeout)) {
+            throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
+        }
+
         if ($timeout <= 0) {
             throw new InvalidOption('timeout', sprintf('must be greater than 0; got %s. Pass a number of seconds, such as 30', $timeout));
+        }
+
+        if (!is_finite($connectTimeout)) {
+            throw new InvalidOption('connectTimeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 10', var_export($connectTimeout, true)));
         }
 
         if ($connectTimeout <= 0) {

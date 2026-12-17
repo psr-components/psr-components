@@ -222,3 +222,16 @@ it('forgets sent requests on reset but keeps its definitions', function (): void
     expect($fake->sendRequest(get('https://api.example.com/'))->getStatusCode())->toBe(200)
         ->and($fake->sent())->toHaveCount(1);
 });
+
+it('hands back a readable body each time it repeats a response', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET *', new Response(200, [], 'body'));
+    $fake->respond('POST *', [new Response(201, [], 'list')]);
+    $reads = [];
+
+    foreach (['GET', 'GET', 'POST', 'POST'] as $method) {
+        $reads[] = $fake->sendRequest(get('https://api.example.com/', $method))->getBody()->getContents();
+    }
+
+    expect($reads)->toBe(['body', 'body', 'list', 'list']);
+});

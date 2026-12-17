@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal;
 
+use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -47,6 +48,10 @@ final readonly class Redirects
             $sameOrigin && Connector::origin($uri) === Connector::origin($current->getUri()),
         );
 
+        if ($current->getRequestTarget() !== self::target($current->getUri())) {
+            $next = $next->withRequestTarget(self::target($next->getUri()));
+        }
+
         if (!$sameOrigin) {
             foreach (self::CREDENTIALS as $header) {
                 $next = $next->withoutHeader($header);
@@ -77,13 +82,25 @@ final readonly class Redirects
             return null;
         }
 
-        return $current
-            ->withFragment('')
+        try {
+            return $current
+                ->withFragment('')
             ->withScheme($scheme)
             ->withUserInfo('')
             ->withHost($host)
             ->withPort($target->getPort())
             ->withPath($target->getRawPath())
             ->withQuery($target->getRawQuery() ?? '');
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private static function target(UriInterface $uri): string
+    {
+        $path = $uri->getPath();
+        $query = $uri->getQuery();
+
+        return ($path === '' ? '/' : $path) . ($query === '' ? '' : "?{$query}");
     }
 }

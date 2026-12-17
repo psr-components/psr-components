@@ -147,13 +147,24 @@ final class FakeClient implements ClientInterface
                 throw new InvalidExpectation('response', "The response callback for {$pattern->text} must return a ResponseInterface; it returned " . get_debug_type($response) . '.');
             }
 
-            return $response;
+            return self::rewound($response);
         }
 
         $position = $this->positions[$index] ?? 0;
         $this->positions[$index] = min($position + 1, count($answer) - 1);
 
-        return $answer[$position];
+        return self::rewound($answer[$position]);
+    }
+
+    private static function rewound(ResponseInterface $response): ResponseInterface
+    {
+        $body = $response->getBody();
+
+        if ($body->isSeekable()) {
+            $body->rewind();
+        }
+
+        return $response;
     }
 
     /** @return array{string, int} */
