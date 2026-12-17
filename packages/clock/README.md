@@ -150,7 +150,7 @@ When an assertion fails, the message shows what actually happened:
 Expected a sleep of 3 seconds. Recorded sleeps: 1, 2, 4.
 ```
 
-The assertions work in PHPUnit and Pest with no extra setup, and without this package depending on either. A failed assertion is reported as a test failure, and a passing one counts toward the test's assertions, so a test that only checks the clock is never flagged as risky.
+The assertions work in PHPUnit and Pest with no extra setup, and without this package depending on either. A failed assertion throws `PsrComponents\Clock\Testing\AssertionFailed`, a subclass of PHP's `AssertionError`, which test runners report as a test failure. A passing one counts toward the test's assertions, so a test that only checks the clock is never flagged as risky.
 
 ## Errors
 
@@ -158,7 +158,7 @@ Every exception extends `InvalidArgumentException` and carries the value that wa
 
 - `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
 - `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
-- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative.
+- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative. The rejected count is on `$exception->times`.
 - `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
 
 ```php

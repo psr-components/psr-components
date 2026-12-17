@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Tools\Monorepo;
 
 use JsonException;
+use PsrComponents\Tools\Docs\Markdown;
+use PsrComponents\Tools\Docs\PublicApi;
 
 final readonly class Validator
 {
@@ -17,6 +19,10 @@ final readonly class Validator
     private const string TEMPLATE = 'tools/templates/close-pull-request.yml';
 
     private const string WORKFLOW = '.github/workflows/close-pull-request.yml';
+
+    private const array SECTIONS = ['Installation', 'Quickstart', 'Core concepts', 'Testing', 'Errors', 'Next steps'];
+
+    private const array OPTIONAL_SECTIONS = ['Testing' => 'src/Testing', 'Errors' => 'src/Exceptions'];
 
     public function __construct(public string $root) {}
 
@@ -174,7 +180,71 @@ final readonly class Validator
             $add('root', "Root composer.json require-dev must contain \"psr-components/{$package}\": \"@dev\".");
         }
 
+        if (is_file("{$directory}/README.md")) {
+            $readme = (string) file_get_contents("{$directory}/README.md");
+
+            foreach (self::sectionProblems($readme, $directory) as $message) {
+                $add('readme', $message);
+            }
+
+            foreach (is_dir("{$directory}/src") ? PublicApi::of("{$directory}/src") : [] as $symbol) {
+                if (!self::mentions($readme, $symbol)) {
+                    $add('docs', "README.md does not mention {$symbol}.");
+                }
+            }
+        }
+
         return $found;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function sectionProblems(string $readme, string $directory): array
+    {
+        $headings = Markdown::headings($readme, 2);
+        $problems = [];
+        $previous = null;
+        $previousIndex = -1;
+
+        foreach (self::SECTIONS as $section) {
+            $index = array_find_key($headings, fn($heading): bool => str_starts_with($heading, $section));
+            if (null === $index) {
+                $optional = self::OPTIONAL_SECTIONS[$section] ?? null;
+
+                if (null === $optional || is_dir("{$directory}/{$optional}")) {
+                    $problems[] = "README.md is missing a \"## {$section}\" section.";
+                }
+
+                continue;
+            }
+
+            if ($index < $previousIndex) {
+                $problems[] = "README.md has \"## {$section}\" before \"## {$previous}\"; sections must follow the order " . implode(', ', self::SECTIONS) . '.';
+
+                continue;
+            }
+
+            $previous = $section;
+            $previousIndex = $index;
+        }
+
+        return $problems;
+    }
+
+    private static function mentions(string $readme, string $symbol): bool
+    {
+        $parts = explode('::', $symbol, 2);
+        $member = $parts[1] ?? null;
+
+        $pattern = match (true) {
+            null === $member => '/\b' . preg_quote($parts[0], '/') . '\b/',
+            str_ends_with($member, '()') => '/(?<!\w)' . preg_quote(substr($member, 0, -2), '/') . '\(/',
+            str_starts_with($member, '$') => '/(\$|->)' . preg_quote(substr($member, 1), '/') . '\b/',
+            default => '/\b' . preg_quote($member, '/') . '\b/',
+        };
+
+        return 1 === preg_match($pattern, $readme);
     }
 
     /**
