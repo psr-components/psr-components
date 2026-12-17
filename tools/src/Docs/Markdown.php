@@ -16,7 +16,7 @@ final readonly class Markdown
 
         foreach (explode("\n", $markdown) as $index => $line) {
             if (null === $fence) {
-                if (1 === preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $matches)) {
+                if (1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/', $line, $matches)) {
                     $fence = $matches[1];
 
                     continue;
@@ -28,7 +28,7 @@ final readonly class Markdown
             }
 
             if (
-                1 === preg_match('/^ {0,3}(`{3,}|~{3,})\s*$/', $line, $matches)
+                1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})\s*$/', $line, $matches)
                 && $matches[1][0] === $fence[0]
                 && strlen($matches[1]) >= strlen($fence)
             ) {

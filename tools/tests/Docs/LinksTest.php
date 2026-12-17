@@ -35,36 +35,87 @@ it('reports missing files, missing anchors and links that leave a package', func
     ]);
 });
 
-it('keeps the anchor in the suggested URL for a link that leaves a package', function (): void {
+function linkRoot(array $files): string
+{
     $root = sys_get_temp_dir() . '/psr-components-links-' . bin2hex(random_bytes(6));
-    mkdir($root . '/packages/gadget', recursive: true);
-    file_put_contents($root . '/packages/gadget/README.md', "[Rules](../../CONTRIBUTING.md#rules)\n");
+    $GLOBALS['psr-components-links'][] = $root;
 
-    $problems = new Links($root)->check();
+    foreach ($files as $name => $content) {
+        if (!is_dir(dirname($root . '/' . $name))) {
+            mkdir(dirname($root . '/' . $name), recursive: true);
+        }
 
-    unlink($root . '/packages/gadget/README.md');
-    rmdir($root . '/packages/gadget');
-    rmdir($root . '/packages');
-    rmdir($root);
+        file_put_contents($root . '/' . $name, $content);
+    }
 
-    expect($problems)->toBe([
-        'packages/gadget/README.md:1: "../../CONTRIBUTING.md#rules" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/CONTRIBUTING.md#rules instead.',
-    ]);
+    return $root;
+}
+
+afterEach(function (): void {
+    foreach ($GLOBALS['psr-components-links'] ?? [] as $root) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $item) {
+            $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+        }
+
+        rmdir($root);
+    }
+
+    $GLOBALS['psr-components-links'] = [];
 });
 
+it('keeps the anchor in the suggested URL for a link that leaves a package', function (): string {
+    $root = linkRoot(['packages/gadget/README.md' => "[Rules](../../CONTRIBUTING.md#rules)\n"]);
+
+    expect(new Links($root)->check())->toBe([
+        'packages/gadget/README.md:1: "../../CONTRIBUTING.md#rules" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/CONTRIBUTING.md#rules instead.',
+    ]);
+
+    return $root;
+});
+
+it('removes link fixtures after each test', function (string $root): void {
+    expect(is_dir($root))->toBeFalse();
+})->depends('it keeps the anchor in the suggested URL for a link that leaves a package');
+
 it('resolves dot segments and rejects paths above the root', function (): void {
-    $root = sys_get_temp_dir() . '/psr-components-links-' . bin2hex(random_bytes(6));
-    mkdir($root);
-    file_put_contents($root . '/CONTRIBUTING.md', "# Contributing\n");
-    file_put_contents($root . '/README.md', "[Here](./CONTRIBUTING.md) and [outside](../outside.md)\n");
+    $root = linkRoot([
+        'CONTRIBUTING.md' => "# Contributing\n",
+        'README.md' => "[Here](./CONTRIBUTING.md) and [outside](../outside.md)\n",
+    ]);
 
-    $problems = new Links($root)->check();
+    expect(new Links($root)->check())->toBe(['README.md:1: "../outside.md" does not exist.']);
+});
 
-    unlink($root . '/CONTRIBUTING.md');
-    unlink($root . '/README.md');
-    rmdir($root);
+it('checks the target of a badge as well as its image', function (): void {
+    $root = linkRoot([
+        'LICENSE-MIT' => "MIT\n",
+        'packages/gadget/README.md' => "[![Licence](https://img.shields.io/a.svg)](../../LICENSE-MIT) [![Docs](https://img.shields.io/b.svg)](docs/missing.md)\n",
+    ]);
+    $links = new Links($root);
 
-    expect($problems)->toBe(['README.md:1: "../outside.md" does not exist.']);
+    expect(array_map(fn($link): string => $link->target, $links->in('packages/gadget/README.md')))
+        ->toBe(['https://img.shields.io/a.svg', '../../LICENSE-MIT', 'https://img.shields.io/b.svg', 'docs/missing.md'])
+        ->and($links->check())->toBe([
+            'packages/gadget/README.md:1: "../../LICENSE-MIT" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/LICENSE-MIT instead.',
+            'packages/gadget/README.md:1: "docs/missing.md" does not exist.',
+        ]);
+});
+
+it('ignores code fences inside list items and blockquotes', function (): void {
+    $root = linkRoot(['README.md' => implode("\n", [
+        '1. Dispatch the request:',
+        '',
+        '    ```php',
+        '    $handlers[0]($request);',
+        '    ```',
+        '',
+        '> ```php',
+        '> $handlers[1]($request);',
+        '> ```',
+        '',
+    ])]);
+
+    expect(new Links($root)->check())->toBe([]);
 });
 
 it('finds no broken links in the real repository', function (): void {

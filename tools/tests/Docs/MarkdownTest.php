@@ -41,6 +41,12 @@ it('closes a fence only with the same character and at least the same length', f
     expect(Markdown::lines($markdown))->toBe([6 => 'after', 7 => '']);
 });
 
+it('recognises fences indented in list items and inside blockquotes', function (): void {
+    $markdown = "1. Step\n\n    ```php\n    # not a heading\n    ```\n\n> ```\n> # not a heading\n> ```\n## Real\n";
+
+    expect(Markdown::lines($markdown))->toBe([1 => '1. Step', 2 => '', 6 => '', 10 => '## Real', 11 => '']);
+});
+
 it('hides everything after an unclosed fence', function (): void {
     expect(Markdown::lines("before\n```\n## hidden\n"))->toBe([1 => 'before']);
 });
