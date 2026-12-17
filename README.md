@@ -11,7 +11,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | Package | PSR | Status |
 |---|---|---|
 | [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.1 |
-| `psr-components/http-message` | PSR-7 HTTP messages | planned |
+| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | next |
 | `psr-components/http-factory` | PSR-17 HTTP factories | planned |
 | `psr-components/http-client` | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets) | planned |
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
@@ -31,7 +31,7 @@ Coding assistants and other tools can read [`llms.txt`](llms.txt) for an index o
 
 - **True to the PSRs.** PSR methods behave exactly as the standard says, including the exceptions they throw. Extras sit beside the PSR surface, never in place of it.
 - **Zero configuration.** `new Client()`, `new Logger()` and `new SystemClock()` do something sensible. Named arguments, never option arrays.
-- **Fakes included.** Every package ships fakes under a `Testing` namespace, with the same assertion style across the suite (`assertSlept`, `assertSent`, `assertLogged`, …) and failure messages that show what actually happened.
+- **Fakes included.** Every package with behaviour worth faking ships fakes under a `Testing` namespace, with the same assertion style across the suite (`assertSlept`, `assertSent`, `assertLogged`, …) and failure messages that show what actually happened.
 - **Deterministic time.** Everything that reads or waits on time does it through PSR-20, so one `FakeClock` makes retries, TTLs, and backoff instant to test.
 - **Modern, strict PHP.** PHP 8.5, immutable value objects, enums, native types everywhere, PHPStan at max level, and Psalm at level 1.
 
