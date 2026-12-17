@@ -17,7 +17,7 @@ use PsrComponents\Http\Client\Testing\Internal\Pattern;
 
 final class FakeClient implements ClientInterface
 {
-    /** @var list<array{Pattern, Closure|list<ResponseInterface>|NetworkFailure}> */
+    /** @var list<array{Pattern, Closure|list<ResponseInterface|NetworkFailure>|NetworkFailure}> */
     private array $definitions = [];
 
     /** @var array<int, int> */
@@ -27,7 +27,7 @@ final class FakeClient implements ClientInterface
     private array $sent = [];
 
     /**
-     * @param ResponseInterface|Closure(RequestInterface): ResponseInterface|list<ResponseInterface> $response
+     * @param ResponseInterface|Closure(RequestInterface): ResponseInterface|list<ResponseInterface|NetworkFailure> $response
      */
     public function respond(string $pattern, ResponseInterface|Closure|array $response): void
     {
@@ -112,7 +112,7 @@ final class FakeClient implements ClientInterface
 
     /**
      * @param array<mixed> $responses
-     * @return list<ResponseInterface>
+     * @return list<ResponseInterface|NetworkFailure>
      */
     private static function responses(Pattern $pattern, array $responses): array
     {
@@ -123,8 +123,8 @@ final class FakeClient implements ClientInterface
         $list = [];
 
         foreach (array_values($responses) as $index => $response) {
-            if (!$response instanceof ResponseInterface) {
-                throw new InvalidExpectation('response', "The list of responses for {$pattern->text} must hold only ResponseInterface objects; item {$index} is " . get_debug_type($response) . '.');
+            if (!$response instanceof ResponseInterface && !$response instanceof NetworkFailure) {
+                throw new InvalidExpectation('response', "The list of responses for {$pattern->text} must hold only ResponseInterface objects or NetworkFailure cases; item {$index} is " . get_debug_type($response) . '.');
             }
 
             $list[] = $response;
@@ -133,11 +133,11 @@ final class FakeClient implements ClientInterface
         return $list;
     }
 
-    /** @param Closure|list<ResponseInterface>|NetworkFailure $answer */
+    /** @param Closure|list<ResponseInterface|NetworkFailure>|NetworkFailure $answer */
     private function answer(int $index, Pattern $pattern, Closure|array|NetworkFailure $answer, RequestInterface $request): ResponseInterface
     {
         if ($answer instanceof NetworkFailure) {
-            throw new NetworkError($request, $answer, $answer->sent(), "the fake client simulated a {$answer->name} failure");
+            self::simulate($answer, $request);
         }
 
         if ($answer instanceof Closure) {
@@ -152,8 +152,18 @@ final class FakeClient implements ClientInterface
 
         $position = $this->positions[$index] ?? 0;
         $this->positions[$index] = min($position + 1, count($answer) - 1);
+        $next = $answer[$position];
 
-        return self::rewound($answer[$position]);
+        if ($next instanceof NetworkFailure) {
+            self::simulate($next, $request);
+        }
+
+        return self::rewound($next);
+    }
+
+    private static function simulate(NetworkFailure $failure, RequestInterface $request): never
+    {
+        throw new NetworkError($request, $failure, $failure->sent(), "the fake client simulated a {$failure->name} failure");
     }
 
     private static function rewound(ResponseInterface $response): ResponseInterface
