@@ -45,6 +45,6 @@ final class RequestValidator
 
     public static function describe(RequestInterface $request): string
     {
-        return $request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->__toString();
+        return addcslashes($request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->withQuery('')->withFragment('')->__toString(), "\0..\37\177");
     }
 }

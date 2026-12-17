@@ -42,6 +42,14 @@ it('says what failed, whether the request went out, and what to try', function (
     'closed' => [NetworkFailure::Closed, true, 'Send it again only if it is safe to repeat'],
 ]);
 
+it('keeps query strings and fragments out of its messages', function (): void {
+    $error = new NetworkError(new Request('GET', 'https://api.example.com/x?api_key=secret#frag'), NetworkFailure::Connect, false, 'refused');
+
+    expect($error->getMessage())->toStartWith('GET https://api.example.com/x failed: refused.')
+        ->not->toContain('secret')
+        ->not->toContain('frag');
+});
+
 it('describes a bad response', function (): void {
     $error = new ResponseError(new Request('GET', 'https://api.example.com/'), 'the status line is not HTTP/1.x');
 

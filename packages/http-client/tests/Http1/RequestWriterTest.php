@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Http1\Framing;
+use PsrComponents\Http\Client\Internal\Http1\FramingKind;
+use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
+use PsrComponents\Http\Client\Tests\Fixtures\RawHeaderRequest;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
+use PsrComponents\Http\Message\Request;
+
+it('writes the request line and the headers it adds', function (): void {
+    $request = new Request('GET', 'https://api.example.com/users?page=2');
+
+    expect(RequestWriter::head($request, false))->toBe("GET /users?page=2 HTTP/1.1\r\nHost: api.example.com\r\nUser-Agent: psr-components/http-client\r\n\r\n")
+        ->and(RequestWriter::head($request, true))->toBe("GET /users?page=2 HTTP/1.1\r\nHost: api.example.com\r\nUser-Agent: psr-components/http-client\r\nAccept-Encoding: gzip, deflate\r\n\r\n");
+});
+
+it('derives Host from the URI', function (string $uri, string $target, string $host): void {
+    $head = RequestWriter::head(new RawHeaderRequest(new Request('GET', $uri)->withoutHeader('Host'), 'X-Probe', '1'), false);
+
+    expect($head)->toStartWith("GET {$target} HTTP/1.1\r\nHost: {$host}\r\n");
+})->with([
+    'empty path' => ['https://example.com', '/', 'example.com'],
+    'custom port' => ['http://example.com:8080/a', '/a', 'example.com:8080'],
+    'default port' => ['https://example.com:443/a', '/a', 'example.com'],
+    'IPv6' => ['http://[::1]:8080/', '/', '[::1]:8080'],
+]);
+
+it('keeps headers the caller set instead of adding its own', function (): void {
+    $request = new Request('GET', 'https://a.example/', ['Host' => 'b.example', 'User-Agent' => 'sdk/1.0', 'Accept-Encoding' => 'br']);
+    $head = RequestWriter::head($request, true);
+
+    expect($head)->toBe("GET / HTTP/1.1\r\nHost: b.example\r\nUser-Agent: sdk/1.0\r\nAccept-Encoding: br\r\n\r\n");
+});
+
+it('turns URI credentials into basic authorization when none is set', function (): void {
+    $request = new Request('GET', 'https://user:pa%20ss@api.example.com/');
+
+    expect(RequestWriter::head($request, false))->toContain("\r\nAuthorization: Basic " . base64_encode('user:pa ss') . "\r\n")
+        ->and(RequestWriter::head($request->withHeader('Authorization', 'Bearer t'), false))->toContain("\r\nAuthorization: Bearer t\r\n")
+        ->not->toContain('Basic');
+});
+
+it('writes repeated header values as separate lines in order', function (): void {
+    $request = new Request('GET', 'https://api.example.com/', ['X-Tag' => ['a', 'b']]);
+
+    expect(RequestWriter::head($request, false))->toContain("X-Tag: a\r\nX-Tag: b\r\n");
+});
+
+it('frames the body', function (Closure $make, FramingKind $kind, int $length, ?string $line): void {
+    $request = $make();
+    $framing = RequestWriter::framing($request);
+    $head = RequestWriter::head($request, false);
+
+    expect($framing->kind)->toBe($kind)->and($framing->length)->toBe($length);
+
+    if ($line === null) {
+        expect($head)->not->toContain('Content-Length')->not->toContain('Transfer-Encoding');
+    } else {
+        expect(substr_count($head, $line))->toBe(1);
+    }
+})->with([
+    'sized body' => [fn(): Request => new Request('POST', 'https://a.example/', [], 'hello'), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
+    'unsized body' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello')), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'empty GET' => [fn(): Request => new Request('GET', 'https://a.example/'), FramingKind::None, 0, null],
+    'empty DELETE' => [fn(): Request => new Request('DELETE', 'https://a.example/'), FramingKind::None, 0, null],
+    'empty POST' => [fn(): Request => new Request('POST', 'https://a.example/'), FramingKind::Length, 0, "\r\nContent-Length: 0\r\n"],
+    'caller length' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Content-Length' => '5'], new UnsizedStream('hello')), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
+    'caller chunked' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Transfer-Encoding' => 'chunked'], 'hello'), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+]);
+
+it('writes chunks', function (): void {
+    expect(RequestWriter::chunk('abc'))->toBe("3\r\nabc\r\n")
+        ->and(RequestWriter::chunk(str_repeat('x', 255)))->toStartWith("ff\r\n")
+        ->and(RequestWriter::chunk(''))->toBe('')
+        ->and(RequestWriter::lastChunk())->toBe("0\r\n\r\n");
+});
+
+it('names framings', function (): void {
+    expect(Framing::none()->kind)->toBe(FramingKind::None)
+        ->and(Framing::chunked()->kind)->toBe(FramingKind::Chunked)
+        ->and(Framing::untilClose()->kind)->toBe(FramingKind::UntilClose)
+        ->and(Framing::length(7)->length)->toBe(7);
+});
