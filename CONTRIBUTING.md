@@ -1,0 +1,25 @@
+# Contributing
+
+Thanks for helping. A few things are different from a single-package repository.
+
+## Where changes go
+
+Everything is developed here, in the monorepo. Each directory in `packages/` is published to its own read-only repository (`github.com/psr-components/<name>`), and pull requests opened there are closed automatically with a pointer back here.
+
+## Getting set up
+
+```bash
+mise trust && mise install
+composer install
+composer check
+```
+
+`mise.toml` pins PHP 8.5, the oldest version the suite supports. `composer check` runs everything CI runs: the monorepo validator, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
+
+## Rules the validator enforces
+
+`composer monorepo:validate` fails when a package breaks the suite's packaging rules: its name, the dual licence and identical licence files, the PHP 8.5 floor, runtime dependencies limited to `php`, `ext-*`, `psr/*` and sibling packages, one PSR-4 namespace under `PsrComponents\`, the shared version, and registration in the root `composer.json` and `phpunit.xml.dist`.
+
+## Releases
+
+All packages release together with one version number. A release is a commit that moves the `Unreleased` section of `CHANGELOG.md` under the new version, and a tag with no `v` prefix (`0.2.0`). CI pushes the tag to every published package repository.

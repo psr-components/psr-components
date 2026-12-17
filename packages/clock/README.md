@@ -1,1 +1,181 @@
 # psr-components/clock
+
+**A PSR-20 clock for PHP 8.5, with a fake that makes time-dependent code instant and deterministic to test.**
+
+Code that reads the time or waits is the hardest code to test. Token expiry, retry backoff, rate limits and cache TTLs all depend on a clock, and a test that uses the real one is slow (it sleeps) and flaky (the second ticks over mid-assertion). This package gives you a production clock that does exactly what PSR-20 asks, plus `FakeClock`: a clock you control, that never blocks and records every wait so you can assert on it.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of strictly typed, zero-configuration PSR implementations with built-in fakes.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing with FakeClock](#testing-with-fakeclock)
+- [Errors](#errors)
+- [Next steps](#next-steps)
+
+## Installation
+
+```bash
+composer require psr-components/clock
+```
+
+Requires PHP 8.5 or newer. The package has one dependency, `psr/clock`, and declares `psr/clock-implementation`, so libraries that ask for "any PSR-20 clock" accept it.
+
+## Quickstart
+
+Depend on the PSR-20 interface in your code, and pass in `SystemClock` in production:
+
+```php
+use Psr\Clock\ClockInterface;
+use PsrComponents\Clock\SystemClock;
+
+final readonly class SessionStore
+{
+    public function __construct(private ClockInterface $clock) {}
+
+    public function isExpired(DateTimeImmutable $expiresAt): bool
+    {
+        return $this->clock->now() >= $expiresAt;
+    }
+}
+
+$sessions = new SessionStore(new SystemClock());
+```
+
+`new SystemClock()` works with no configuration. It reports time in UTC unless you pass a timezone.
+
+## Core concepts
+
+### UTC by default
+
+PSR-20 doesn't say which timezone `now()` returns, and clocks that follow PHP's `date.timezone` setting return different answers on different servers. `SystemClock` and `FakeClock` both default to UTC, so the same code gives the same answer everywhere. Pass a timezone when you want local time:
+
+```php
+use PsrComponents\Clock\SystemClock;
+
+$clock = new SystemClock('Europe/Paris');
+
+echo $clock->now()->format('H:i T');
+echo $clock->timezone->getName();
+```
+
+### Sleeping through the clock
+
+PSR-20 only has `now()`. This package adds `SleepingClock`, which extends PSR-20's `ClockInterface` with one method, `sleep(float|int $seconds)`. Both clocks implement it.
+
+Code that waits (a retry loop, a rate limiter) should wait through the clock instead of calling `sleep()` or `usleep()` directly. In production `SystemClock` really sleeps; in tests `FakeClock` moves its time forward and returns at once. The other psr-components packages accept any `ClockInterface`, and when the clock you give them is also a `SleepingClock`, every wait they make goes through it.
+
+```php
+use Psr\Clock\ClockInterface;
+use PsrComponents\Clock\SleepingClock;
+
+final readonly class Backoff
+{
+    public function __construct(private ClockInterface $clock) {}
+
+    public function wait(int $attempt): void
+    {
+        $seconds = 2 ** ($attempt - 1);
+
+        if ($this->clock instanceof SleepingClock) {
+            $this->clock->sleep($seconds);
+
+            return;
+        }
+
+        usleep($seconds * 1_000_000);
+    }
+}
+```
+
+## Testing with FakeClock
+
+`FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
+
+### Expiring an access token
+
+```php
+use PsrComponents\Clock\Testing\FakeClock;
+
+it('refreshes the access token once it expires', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+    $tokens = new AccessTokenCache($clock, lifetime: 3600);
+
+    $first = $tokens->token();
+    $clock->advance(3600);
+
+    expect($tokens->token())->not->toBe($first);
+});
+```
+
+`advance()` takes seconds (fractions included, to the microsecond) or a `DateInterval`. It always moves real elapsed time, so advancing an hour across a daylight-saving change in `America/New_York` lands one real hour later. `set()` jumps to any time, including the past, for testing clock skew.
+
+### Asserting on waits
+
+Every `sleep()` is recorded, and nothing blocks. A retry test that would take seven seconds on a real clock runs in microseconds:
+
+```php
+use PsrComponents\Clock\Testing\FakeClock;
+
+it('backs off exponentially between attempts', function (): void {
+    $clock = new FakeClock();
+    $backoff = new Backoff($clock);
+
+    $backoff->wait(1);
+    $backoff->wait(2);
+    $backoff->wait(3);
+
+    $clock->assertSlept(1);
+    $clock->assertSlept(2);
+    $clock->assertSlept(4);
+    $clock->assertSlept(times: 3);
+    $clock->assertNotSlept(fn(float $seconds): bool => $seconds > 4);
+});
+```
+
+| Assertion | Passes when |
+|---|---|
+| `assertSlept()` | the clock slept at least once |
+| `assertSlept(2)` | at least one sleep lasted exactly 2 seconds |
+| `assertSlept(fn (float $s) => $s > 1)` | at least one sleep matches the callback |
+| `assertSlept(2, times: 3)` | exactly three sleeps lasted 2 seconds |
+| `assertNotSlept(2)` | no sleep lasted 2 seconds |
+| `assertNeverSlept()` | the clock never slept |
+
+The raw list is on `$clock->sleeps` (seconds, as floats), readable but not writable from outside.
+
+When an assertion fails, the message shows what actually happened:
+
+```text
+Expected a sleep of 3 seconds. Recorded sleeps: 1, 2, 4.
+```
+
+The assertions work in PHPUnit and Pest with no extra setup, and without this package depending on either. A failed assertion is reported as a test failure, and a passing one counts toward the test's assertions, so a test that only checks the clock is never flagged as risky.
+
+## Errors
+
+Both exceptions extend `InvalidArgumentException` and carry the value that was rejected.
+
+- `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration. The rejected value is on `$exception->seconds`.
+- `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
+
+```php
+use PsrComponents\Clock\Exceptions\InvalidTimezone;
+use PsrComponents\Clock\SystemClock;
+
+try {
+    $clock = new SystemClock($_ENV['APP_TIMEZONE'] ?? 'UTC');
+} catch (InvalidTimezone $exception) {
+    error_log("Falling back to UTC: {$exception->getMessage()}");
+    $clock = new SystemClock();
+}
+```
+
+## Next steps
+
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
