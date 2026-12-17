@@ -19,7 +19,7 @@ use ReflectionUnionType;
 final class ListenerType
 {
     /** @return list<string> */
-    public static function of(ReflectionFunctionAbstract $function, string $listener, ?string $self = null): array
+    public static function of(ReflectionFunctionAbstract $function, string $listener): array
     {
         $parameters = $function->getParameters();
 
@@ -53,7 +53,7 @@ final class ListenerType
             }
 
             if ($name === 'self') {
-                $name = $self ?? $function->getClosureScopeClass()?->getName() ?? $name;
+                $name = $function->getClosureScopeClass()?->getName() ?? $name;
             }
 
             if ($member->isBuiltin()) {

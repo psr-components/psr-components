@@ -82,6 +82,7 @@ it('infers the event type from the first parameter', function (Closure $listener
     'object' => [fn(object $event): null => null, [new stdClass(), new OrderPlaced()], []],
     'optional extra parameter' => [fn(OrderPlaced $event, int $extra = 1): null => null, [new OrderPlaced()], [new stdClass()]],
     'variadic' => [fn(OrderPlaced ...$events): null => null, [new OrderPlaced()], [new stdClass()]],
+    'self in a closure' => [new OrderListener()->selfTyped(), [new OrderListener()], [new OrderPlaced()]],
     'first-class callable' => [new OrderListener()(...), [new OrderPlaced()], [new stdClass()]],
 ]);
 

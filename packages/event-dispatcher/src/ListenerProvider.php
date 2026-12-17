@@ -7,8 +7,10 @@ namespace PsrComponents\EventDispatcher;
 use Closure;
 use Override;
 use Psr\EventDispatcher\ListenerProviderInterface;
+use PsrComponents\EventDispatcher\Exceptions\InvalidListener;
 use PsrComponents\EventDispatcher\Internal\ListenerType;
 use ReflectionFunction;
+use ReflectionObject;
 
 final class ListenerProvider implements ListenerProviderInterface
 {
@@ -29,6 +31,40 @@ final class ListenerProvider implements ListenerProviderInterface
         ListenerType::known($event, $description);
         ListenerType::arity(new ReflectionFunction(Closure::fromCallable($listener)), $description);
         $this->add([$event], $listener, $priority);
+    }
+
+    public function subscribe(object $subscriber): void
+    {
+        $class = new ReflectionObject($subscriber);
+        $pending = [];
+
+        foreach ($class->getMethods() as $method) {
+            $attributes = $method->getAttributes(Listener::class);
+
+            if ($attributes === []) {
+                continue;
+            }
+
+            $description = $class->getName() . '::' . $method->getName();
+
+            if (!$method->isPublic()) {
+                throw new InvalidListener($description, 'is marked #[Listener] but is not public; make it public');
+            }
+
+            $pending[] = [
+                ListenerType::of($method, $description),
+                $method->getClosure($method->isStatic() ? null : $subscriber),
+                $attributes[0]->newInstance()->priority,
+            ];
+        }
+
+        if ($pending === []) {
+            throw new InvalidListener($class->getName(), 'has no methods marked #[Listener]; add #[Listener] to the methods that handle events');
+        }
+
+        foreach ($pending as [$types, $listener, $priority]) {
+            $this->add($types, $listener, $priority);
+        }
     }
 
     /** @return list<callable> */

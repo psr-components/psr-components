@@ -16,7 +16,7 @@ This package is under construction.
 
 ## Core concepts
 
-`ListenerProvider` matches listeners to events by class, by parent class, and by interface. `ListenerProvider::listen()` reads the event class from a closure's first parameter, `ListenerProvider::listenTo()` takes it explicitly, and `ListenerProvider::getListenersForEvent()` returns them by priority, then registration order.
+`ListenerProvider` matches listeners to events by class, by parent class, and by interface. `ListenerProvider::listen()` reads the event class from a closure's first parameter, `ListenerProvider::listenTo()` takes it explicitly, `ListenerProvider::subscribe()` registers every public method of an object marked with the `Listener` attribute, whose `$attribute->priority` orders it among the others, and `ListenerProvider::getListenersForEvent()` returns them by priority, then registration order.
 
 ## Testing
 
