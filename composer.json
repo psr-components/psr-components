@@ -64,8 +64,8 @@
       "@php vendor/bin/rector process",
       "@php vendor/bin/php-cs-fixer fix"
     ],
+    "monorepo:validate": "@php tools/bin/monorepo validate",
     "test": "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation",
-    "test:coverage": "@php vendor/bin/pest --coverage --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation",
-    "monorepo:validate": "@php tools/bin/monorepo validate"
+    "test:coverage": "@php vendor/bin/pest --coverage --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
   }
 }
