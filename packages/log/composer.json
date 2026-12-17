@@ -1,0 +1,42 @@
+{
+  "name": "psr-components/log",
+  "description": "A small, strict PSR-3 logger for PHP 8.5, with line and JSON output and a fake that asserts on message templates.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-3",
+    "log",
+    "logger",
+    "logging",
+    "json",
+    "fake",
+    "testing"
+  ],
+  "homepage": "https://github.com/psr-components/log",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/clock": "^0.3",
+    "psr/clock": "^1.0",
+    "psr/log": "^3.0"
+  },
+  "provide": {
+    "psr/log-implementation": "3.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Log\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.3.x-dev"
+    }
+  }
+}
