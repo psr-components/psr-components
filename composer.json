@@ -12,11 +12,17 @@
   "require-dev": {
     "ergebnis/composer-normalize": "^2",
     "friendsofphp/php-cs-fixer": "^3.95",
+    "guzzlehttp/psr7": "^3.7",
     "nikic/php-parser": "^5.10",
+    "nyholm/psr7": "^1.8",
     "pestphp/pest": "^5.4",
+    "php-http/psr7-integration-tests": "^1.5.2",
+    "phpbench/phpbench": "^1.7.1",
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
     "psr-components/clock": "@dev",
+    "psr-components/http-message": "@dev",
+    "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
     "vimeo/psalm": "^7.43"
   },
@@ -33,9 +39,13 @@
   "prefer-stable": true,
   "autoload-dev": {
     "psr-4": {
+      "PsrComponents\\Http\\Message\\Tests\\": "packages/http-message/tests/",
       "PsrComponents\\Tools\\": "tools/src/",
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
-    }
+    },
+    "files": [
+      "packages/http-message/tests/Integration/Factories.php"
+    ]
   },
   "config": {
     "allow-plugins": {
