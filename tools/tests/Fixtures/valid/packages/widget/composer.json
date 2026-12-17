@@ -1,0 +1,23 @@
+{
+  "name": "psr-components/widget",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "require": {
+    "php": "^8.5",
+    "psr/clock": "^1.0",
+    "ext-json": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Widget\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "fixture/monorepo",
+  "require-dev": {
+    "psr-components/widget": "@dev"
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  }
+}

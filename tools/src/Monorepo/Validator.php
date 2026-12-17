@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\Monorepo;
+
+use JsonException;
+
+final readonly class Validator
+{
+    private const array LICENSE = ['MIT', 'Apache-2.0'];
+
+    private const string PHP = '^8.5';
+
+    private const string DEPENDENCY = '/^(php|ext-[a-z0-9_]+|psr\/[a-z0-9-]+|psr-components\/[a-z0-9-]+)$/';
+
+    private const string TEMPLATE = 'tools/templates/close-pull-request.yml';
+
+    private const string WORKFLOW = '.github/workflows/close-pull-request.yml';
+
+    public function __construct(public string $root) {}
+
+    /**
+     * @return list<Violation>
+     */
+    public function validate(): array
+    {
+        $rootManifest = self::decode($this->root . '/composer.json') ?? [];
+        $alias = self::branchAlias($rootManifest);
+        $manifests = [];
+
+        foreach ($this->packages() as $package) {
+            $manifests[$package] = self::decode("{$this->root}/packages/{$package}/composer.json");
+        }
+
+        $namespaces = [];
+
+        foreach ($manifests as $package => $manifest) {
+            if (null !== $manifest) {
+                foreach (array_keys(self::psr4($manifest)) as $namespace) {
+                    $namespaces[(string) $namespace][] = $package;
+                }
+            }
+        }
+
+        $violations = [];
+
+        foreach ($manifests as $package => $manifest) {
+            if (null === $manifest) {
+                $violations[] = new Violation($package, 'json', 'composer.json is missing or is not valid JSON.');
+
+                continue;
+            }
+
+            array_push(
+                $violations,
+                ...$this->checkPackage($package, $manifest, $rootManifest, $alias, array_keys($manifests), $namespaces),
+            );
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param array<array-key, mixed> $manifest
+     * @param array<array-key, mixed> $rootManifest
+     * @param list<string> $packages
+     * @param array<string, list<string>> $namespaces
+     *
+     * @return list<Violation>
+     */
+    private function checkPackage(string $package, array $manifest, array $rootManifest, ?string $alias, array $packages, array $namespaces): array
+    {
+        $found = [];
+        $add = static function (string $rule, string $message) use (&$found, $package): void {
+            $found[] = new Violation($package, $rule, $message);
+        };
+
+        if ("psr-components/{$package}" !== ($manifest['name'] ?? null)) {
+            $add('name', "Package name must be \"psr-components/{$package}\"; found " . self::show($manifest['name'] ?? null) . '.');
+        }
+
+        if (self::LICENSE !== ($manifest['license'] ?? null)) {
+            $add('license', 'License must be ' . self::show(self::LICENSE) . '; found ' . self::show($manifest['license'] ?? null) . '.');
+        }
+
+        $require = self::map($manifest['require'] ?? null);
+
+        if (self::PHP !== ($require['php'] ?? null)) {
+            $add('php', 'require.php must be "' . self::PHP . '"; found ' . self::show($require['php'] ?? null) . '.');
+        }
+
+        foreach (array_keys($require) as $dependency) {
+            $dependency = (string) $dependency;
+
+            if (1 !== preg_match(self::DEPENDENCY, $dependency)) {
+                $add('dependencies', "\"{$dependency}\" is not allowed; packages may require only php, ext-*, psr/* and psr-components/* packages.");
+            }
+        }
+
+        foreach (array_keys($require) as $dependency) {
+            $constraint = self::string($require[$dependency]);
+            $dependency = (string) $dependency;
+
+            if (!str_starts_with($dependency, 'psr-components/')) {
+                continue;
+            }
+
+            if (!in_array(substr($dependency, strlen('psr-components/')), $packages, true)) {
+                $add('sibling', "\"{$dependency}\" is not a package in this repository.");
+
+                continue;
+            }
+
+            $expected = self::siblingConstraint($alias);
+
+            if ($expected !== $constraint) {
+                $add('sibling', "\"{$dependency}\" must be required as " . self::show($expected) . '; found ' . self::show($constraint) . '.');
+            }
+        }
+
+        $packageAlias = self::branchAlias($manifest);
+
+        if ($alias !== $packageAlias) {
+            $add('version', 'extra.branch-alias.dev-main must be ' . self::show($alias) . ' to match the root; found ' . self::show($packageAlias) . '.');
+        }
+
+        $psr4 = self::psr4($manifest);
+
+        if (1 !== count($psr4)) {
+            $add('autoload', 'autoload.psr-4 must have exactly one entry; found ' . count($psr4) . '.');
+        } else {
+            $namespace = (string) array_key_first($psr4);
+            $path = $psr4[$namespace];
+
+            if (!str_starts_with($namespace, 'PsrComponents\\')) {
+                $add('autoload', 'The PSR-4 namespace must start with "PsrComponents\\"; found "' . $namespace . '".');
+            } elseif ('src/' !== $path) {
+                $add('autoload', "PSR-4 namespace \"{$namespace}\" must map to \"src/\"; found " . self::show($path) . '.');
+            }
+
+            foreach ($namespaces[$namespace] ?? [] as $other) {
+                if ($other !== $package) {
+                    $add('autoload', "PSR-4 namespace \"{$namespace}\" is also used by \"{$other}\".");
+                }
+            }
+        }
+
+        $directory = "{$this->root}/packages/{$package}";
+
+        if (!is_file("{$directory}/README.md")) {
+            $add('files', 'README.md is missing.');
+        }
+
+        foreach (['LICENSE-MIT', 'LICENSE-APACHE'] as $licenseFile) {
+            if (!self::identical("{$directory}/{$licenseFile}", "{$this->root}/{$licenseFile}")) {
+                $add('files', "{$licenseFile} must be identical to the root copy.");
+            }
+        }
+
+        if (!self::identical("{$directory}/" . self::WORKFLOW, "{$this->root}/" . self::TEMPLATE)) {
+            $add('files', self::WORKFLOW . ' must be identical to ' . self::TEMPLATE . '.');
+        }
+
+        $phpunit = is_file("{$this->root}/phpunit.xml.dist") ? (string) file_get_contents("{$this->root}/phpunit.xml.dist") : '';
+
+        if (!str_contains($phpunit, "<directory>packages/{$package}/tests</directory>")) {
+            $add('testsuite', "phpunit.xml.dist has no <directory>packages/{$package}/tests</directory> entry.");
+        }
+
+        $requireDev = self::map($rootManifest['require-dev'] ?? null);
+
+        if ('@dev' !== ($requireDev["psr-components/{$package}"] ?? null)) {
+            $add('root', "Root composer.json require-dev must contain \"psr-components/{$package}\": \"@dev\".");
+        }
+
+        return $found;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function packages(): array
+    {
+        $packages = [];
+
+        $directories = glob($this->root . '/packages/*', GLOB_ONLYDIR);
+
+        foreach (false === $directories ? [] : $directories as $directory) {
+            $packages[] = basename($directory);
+        }
+
+        sort($packages);
+
+        return $packages;
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    private static function decode(string $path): ?array
+    {
+        if (!is_file($path)) {
+            return null;
+        }
+
+        try {
+            return self::arrayOrNull(json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR));
+        } catch (JsonException) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    private static function arrayOrNull(mixed $value): ?array
+    {
+        return is_array($value) ? $value : null;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function map(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
+
+    private static function string(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $manifest
+     */
+    private static function branchAlias(array $manifest): ?string
+    {
+        return self::string(self::map(self::map($manifest['extra'] ?? null)['branch-alias'] ?? null)['dev-main'] ?? null);
+    }
+
+    /**
+     * @param array<array-key, mixed> $manifest
+     *
+     * @return array<array-key, string|null>
+     */
+    private static function psr4(array $manifest): array
+    {
+        return array_map(self::string(...), self::map(self::map($manifest['autoload'] ?? null)['psr-4'] ?? null));
+    }
+
+    private static function siblingConstraint(?string $alias): ?string
+    {
+        if (null === $alias || 1 !== preg_match('/^(\d+\.\d+)\.x-dev$/', $alias, $matches)) {
+            return null;
+        }
+
+        return '^' . $matches[1];
+    }
+
+    private static function identical(string $path, string $reference): bool
+    {
+        return is_file($path) && is_file($reference) && file_get_contents($path) === file_get_contents($reference);
+    }
+
+    private static function show(mixed $value): string
+    {
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+}

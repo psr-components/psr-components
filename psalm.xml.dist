@@ -11,9 +11,22 @@
     <projectFiles>
         <directory name="packages" />
         <directory name="tools/src" />
+        <file name="tools/bin/monorepo" />
         <ignoreFiles allowMissingFiles="true">
             <directory name="vendor" />
             <directory name="packages/*/tests" />
         </ignoreFiles>
     </projectFiles>
+    <issueHandlers>
+        <TaintedFile>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedFile>
+        <TaintedSSRF>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedSSRF>
+    </issueHandlers>
 </psalm>

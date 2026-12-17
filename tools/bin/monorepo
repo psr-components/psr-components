@@ -1,0 +1,30 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\Monorepo;
+
+require __DIR__ . '/../../vendor/autoload.php';
+
+$command = $argv[1] ?? null;
+
+if ('validate' !== $command) {
+    fwrite(STDERR, "Usage: tools/bin/monorepo validate [root]\n");
+    exit(2);
+}
+
+$root = $argv[2] ?? dirname(__DIR__, 2);
+$violations = new Validator($root)->validate();
+
+foreach ($violations as $violation) {
+    echo $violation, PHP_EOL;
+}
+
+if ([] !== $violations) {
+    exit(1);
+}
+
+$directories = glob($root . '/packages/*', GLOB_ONLYDIR);
+$count = false === $directories ? 0 : count($directories);
+echo "All {$count} packages valid.", PHP_EOL;
