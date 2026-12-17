@@ -29,19 +29,28 @@ final class Redaction
         $userInfo = $uri->getUserInfo();
 
         if ($userInfo !== '') {
-            $text = str_replace([$userInfo . '@', rawurldecode($userInfo) . '@'], '', $text);
-            $password = strpos($userInfo, ':');
-            $text = $password === false ? $text : self::values($text, substr($userInfo, $password + 1));
+            $text = str_replace(array_map(static fn(string $form): string => $form . '@', self::forms($userInfo)), '', $text);
+            $colon = strpos($userInfo, ':');
+            $text = $colon === false ? $text : self::words($text, substr($userInfo, $colon + 1));
         }
 
-        foreach (explode('&', $uri->getQuery()) as $piece) {
+        $query = $uri->getQuery();
+
+        if ($query === '') {
+            return $text;
+        }
+
+        $text = str_replace(self::forms($query), self::query($query), $text);
+
+        foreach (explode('&', $query) as $piece) {
             $equals = strpos($piece, '=');
 
-            if ($equals === false || $equals === 0) {
+            if ($equals === false) {
                 continue;
             }
 
-            $text = self::values(self::pairs($text, substr($piece, 0, $equals)), substr($piece, $equals + 1));
+            $value = substr($piece, $equals + 1);
+            $text = self::values(self::pairs($text, substr($piece, 0, $equals), $value), $value);
         }
 
         return $text;
@@ -64,11 +73,19 @@ final class Redaction
         return $shown;
     }
 
-    private static function pairs(string $text, string $name): string
+    private static function pairs(string $text, string $name, string $value): string
     {
-        foreach (array_unique([$name, rawurldecode($name), urldecode($name)]) as $form) {
+        if ($name === '') {
+            return $text;
+        }
+
+        foreach (self::forms($name) as $form) {
+            foreach (self::forms($value) as $raw) {
+                $text = str_replace($form . '=' . $raw, $form . '=' . self::HIDDEN, $text);
+            }
+
             $text = preg_replace_callback(
-                '/(?<![^\s?&;(\[{"\'])' . preg_quote($form, '/') . '=[^\s&#)\]}"\']*/',
+                '/(?<![^\s?&;(\[{"\'])' . preg_quote($form, '/') . '=(?!' . preg_quote(self::HIDDEN, '/') . ')[^\s&#)\]}"\']*/',
                 static fn(): string => $form . '=' . self::HIDDEN,
                 $text,
             ) ?? $text;
@@ -79,11 +96,26 @@ final class Redaction
 
     private static function values(string $text, string $value): string
     {
-        if (strlen($value) < self::LONG) {
+        return strlen($value) < self::LONG ? $text : str_replace(self::forms($value), self::HIDDEN, $text);
+    }
+
+    private static function words(string $text, string $secret): string
+    {
+        if ($secret === '') {
             return $text;
         }
 
-        return str_replace(array_unique([$value, rawurldecode($value), urldecode($value)]), self::HIDDEN, $text);
+        foreach (self::forms($secret) as $form) {
+            $text = preg_replace('/(?<![\w%.-])' . preg_quote($form, '/') . '(?![\w%.-])/', self::HIDDEN, $text) ?? $text;
+        }
+
+        return $text;
+    }
+
+    /** @return list<string> */
+    private static function forms(string $value): array
+    {
+        return array_values(array_unique([$value, rawurldecode($value), urldecode($value)]));
     }
 
     private static function query(string $query): string

@@ -64,3 +64,12 @@ it('scrubs each query value and the password out of free text', function (string
     'a short value on its own is left alone' => ['page 2 of 3', 'page 2 of 3'],
     'nothing to scrub' => ['connection refused', 'connection refused'],
 ]);
+
+it('scrubs values that hold spaces and short passwords quoted as whole words', function (string $uri, string $text, string $expected): void {
+    expect(Redaction::text($text, new Uri($uri)))->toBe($expected);
+})->with([
+    'a short value with a space' => ['https://api.example.com/x?q=a%20b', 'search q=a b failed', 'search q=[redacted] failed'],
+    'a long value with spaces' => ['https://api.example.com/x?note=hello%20there%20secret', 'bad note=hello there secret here', 'bad note=[redacted] here'],
+    'the whole query' => ['https://api.example.com/x?a=1&b=2', 'sent a=1&b=2 upstream', 'sent a=[redacted]&b=[redacted] upstream'],
+    'a short password as a word' => ['https://u:pw@api.example.com/x', 'login pw rejected, pwd unchanged', 'login [redacted] rejected, pwd unchanged'],
+]);
