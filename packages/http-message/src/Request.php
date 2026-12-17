@@ -11,7 +11,7 @@ use PsrComponents\Http\Message\Internal\Headers;
 use PsrComponents\Http\Message\Internal\Message;
 use PsrComponents\Http\Message\Internal\Requests;
 
-final readonly class Request implements RequestInterface
+final class Request implements RequestInterface
 {
     use Message;
     use Requests;
@@ -26,11 +26,11 @@ final readonly class Request implements RequestInterface
     /** @var array<string, string> */
     private array $headerNames;
 
-    private StreamInterface $body;
+    private ?StreamInterface $body;
 
     private string $protocol;
 
-    private ?string $target;
+    private ?string $target = null;
 
     /** @param array<array-key, mixed> $headers */
     public function __construct(
@@ -43,8 +43,7 @@ final readonly class Request implements RequestInterface
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
         [$this->headers, $this->headerNames] = Headers::parse($headers, self::hostLine($this->uri));
-        $this->body = self::body($body);
-        $this->protocol = self::protocol($protocolVersion);
-        $this->target = null;
+        $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
+        $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
     }
 }

@@ -22,7 +22,10 @@ trait Message
     #[NoDiscard]
     public function withProtocolVersion(string $version): static
     {
-        return clone($this, ['protocol' => self::protocol($version)]);
+        $new = clone $this;
+        $new->protocol = self::protocol($version);
+
+        return $new;
     }
 
     /** @return array<string, list<string>> */
@@ -61,17 +64,16 @@ trait Message
     {
         $list = Headers::values($name, $value);
         $lower = strtolower($name);
-        $headers = $this->headers;
-        $names = $this->headerNames;
+        $new = clone $this;
 
-        if (isset($names[$lower])) {
-            unset($headers[$names[$lower]]);
+        if (isset($new->headerNames[$lower])) {
+            unset($new->headers[$new->headerNames[$lower]]);
         }
 
-        $headers[$name] = $list;
-        $names[$lower] = $name;
+        $new->headerNames[$lower] = $name;
+        $new->headers[$name] = $list;
 
-        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
+        return $new;
     }
 
     #[Override]
@@ -87,14 +89,21 @@ trait Message
         if ($existing !== null) {
             $headers[$existing] = array_merge($headers[$existing], $list);
 
-            return clone($this, ['headers' => $headers]);
+            $new = clone $this;
+            $new->headers = $headers;
+
+            return $new;
         }
 
         $names = $this->headerNames;
         $headers[$name] = $list;
         $names[$lower] = $name;
 
-        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
+        $new = clone $this;
+        $new->headers = $headers;
+        $new->headerNames = $names;
+
+        return $new;
     }
 
     #[Override]
@@ -112,20 +121,27 @@ trait Message
         $names = $this->headerNames;
         unset($headers[$existing], $names[$lower]);
 
-        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
+        $new = clone $this;
+        $new->headers = $headers;
+        $new->headerNames = $names;
+
+        return $new;
     }
 
     #[Override]
     public function getBody(): StreamInterface
     {
-        return $this->body;
+        return $this->body ??= new Stream('');
     }
 
     #[Override]
     #[NoDiscard]
     public function withBody(StreamInterface $body): static
     {
-        return clone($this, ['body' => $body]);
+        $new = clone $this;
+        $new->body = $body;
+
+        return $new;
     }
 
     private static function protocol(string $version): string
@@ -137,8 +153,4 @@ trait Message
         return $version;
     }
 
-    private static function body(StreamInterface|string $body): StreamInterface
-    {
-        return is_string($body) ? new Stream($body) : $body;
-    }
 }

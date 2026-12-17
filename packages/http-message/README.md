@@ -2,7 +2,7 @@
 
 **A fast, strictly validated PSR-7 implementation for PHP 8.5: immutable messages, strict headers, and PHP's native URI parser.**
 
-Every SDK builds requests and reads responses, and most bugs in that code are quiet ones: a `with` call whose result was thrown away, a header value carrying a line break into the request, a URI that parses differently in two places. This package makes those mistakes loud. Messages are `readonly` classes, every `with` method warns when you drop its result, headers that could split a request are rejected when you set them, and URIs go through PHP 8.5's own RFC 3986 parser. It passes the official PSR-7 integration suite, and CI benchmarks it against nyholm/psr7 and guzzlehttp/psr7 on every change.
+Every SDK builds requests and reads responses, and most bugs in that code are quiet ones: a `with` call whose result was thrown away, a header value carrying a line break into the request, a URI that parses differently in two places. This package makes those mistakes loud. Messages are immutable, every `with` method warns when you drop its result, headers that could split a request are rejected when you set them, and URIs go through PHP 8.5's own RFC 3986 parser. It passes the official PSR-7 integration suite, and CI benchmarks it against nyholm/psr7 and guzzlehttp/psr7 on every change.
 
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
@@ -56,7 +56,7 @@ if ($response->getStatusCode() === 201) {
 
 ### Immutable messages
 
-`Request`, `Response`, `ServerRequest` and `Uri` are `readonly` classes. Every `with` method returns a changed copy and leaves the original alone, so a message you pass to a function comes back exactly as it went in.
+`Request`, `Response`, `ServerRequest` and `Uri` are immutable. Their state is private, and every `with` method returns a changed copy and leaves the original alone, so a message you pass to a function comes back exactly as it went in. They aren't declared `readonly`, because PHP copies a `readonly` object with clone-with, which on Linux costs about 40% more than a plain clone.
 
 The `with` methods carry PHP 8.5's `#[\NoDiscard]` attribute. Calling `$request->withHeader('Accept', 'text/html');` as a statement on its own does nothing, because the copy is thrown away, and PHP now warns you about it. Assign the result, or cast it to `(void)` when you really mean to drop it.
 
@@ -72,7 +72,7 @@ Names are case-insensitive for lookups and keep the spelling you gave them in `g
 
 ### Streams
 
-`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
+`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
 
 It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself.
 
@@ -112,15 +112,15 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 ### Performance
 
-The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI compares each implementation's fastest iteration and fails any change that makes psr-components more than 10% slower than nyholm on any of them. Fastest-iteration times from one run on an Apple silicon Mac with PHP 8.5.13 and OPcache, on 2026-12-17:
+The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI compares each implementation's fastest iteration and fails any change that makes psr-components more than 10% slower than nyholm on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 1.83 μs | 1.70 μs | 4.57 μs |
-| `withHeader()` | 0.33 μs | 0.34 μs | 0.54 μs |
-| Parse a full URI | 0.60 μs | 0.69 μs | 3.77 μs |
-| Build a response with a 1 KB body | 0.77 μs | 1.27 μs | 2.44 μs |
-| Read a 64 KB body as a string | 0.13 μs | 0.81 μs | 1.31 μs |
+| Build a request with three headers | 1.44 μs | 1.40 μs | 3.90 μs |
+| `withHeader()` | 0.25 μs | 0.26 μs | 0.46 μs |
+| Parse a full URI | 0.62 μs | 0.65 μs | 3.56 μs |
+| Build a response with a 1 KB body | 0.64 μs | 1.02 μs | 2.12 μs |
+| Read a 64 KB body as a string | 0.14 μs | 1.35 μs | 2.06 μs |
 
 ## Testing
 

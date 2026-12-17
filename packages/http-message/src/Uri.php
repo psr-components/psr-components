@@ -10,9 +10,9 @@ use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Message\Exceptions\InvalidUri;
 use Uri\Rfc3986\Uri as Rfc3986;
 
-final readonly class Uri implements UriInterface
+final class Uri implements UriInterface
 {
-    private const string PLAIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#@!$&'()*+,;=";
+    private const string PLAIN = "/^[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+(?:#[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+)?$/D";
 
     private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
 
@@ -32,7 +32,7 @@ final readonly class Uri implements UriInterface
 
     public function __construct(string $uri = '')
     {
-        $parsed = Rfc3986::parse(strspn($uri, self::PLAIN) === strlen($uri) && substr_count($uri, '#') < 2 ? $uri : self::escape($uri));
+        $parsed = Rfc3986::parse(preg_match(self::PLAIN, $uri) === 1 ? $uri : self::escape($uri));
         $host = strtolower($parsed?->getRawHost() ?? '');
 
         if (!$parsed instanceof \Uri\Rfc3986\Uri || str_contains($host, '%')) {
@@ -110,7 +110,10 @@ final readonly class Uri implements UriInterface
             throw new InvalidUri($scheme, 'scheme', 'use a letter followed by letters, digits, "+", "-" or "."');
         }
 
-        return clone($this, ['scheme' => strtolower($scheme)]);
+        $new = clone $this;
+        $new->scheme = strtolower($scheme);
+
+        return $new;
     }
 
     #[Override]
@@ -123,7 +126,10 @@ final readonly class Uri implements UriInterface
             $userInfo .= ':' . self::encode($password, ':');
         }
 
-        return clone($this, ['userInfo' => $userInfo]);
+        $new = clone $this;
+        $new->userInfo = $userInfo;
+
+        return $new;
     }
 
     #[Override]
@@ -137,35 +143,50 @@ final readonly class Uri implements UriInterface
             throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
         }
 
-        return clone($this, ['host' => $host]);
+        $new = clone $this;
+        $new->host = $host;
+
+        return $new;
     }
 
     #[Override]
     #[NoDiscard]
     public function withPort(?int $port): static
     {
-        return clone($this, ['port' => self::port($port)]);
+        $new = clone $this;
+        $new->port = self::port($port);
+
+        return $new;
     }
 
     #[Override]
     #[NoDiscard]
     public function withPath(string $path): static
     {
-        return clone($this, ['path' => self::encode($path, ':@\/')]);
+        $new = clone $this;
+        $new->path = self::encode($path, ':@\/');
+
+        return $new;
     }
 
     #[Override]
     #[NoDiscard]
     public function withQuery(string $query): static
     {
-        return clone($this, ['query' => self::encode($query, ':@\/?')]);
+        $new = clone $this;
+        $new->query = self::encode($query, ':@\/?');
+
+        return $new;
     }
 
     #[Override]
     #[NoDiscard]
     public function withFragment(string $fragment): static
     {
-        return clone($this, ['fragment' => self::encode($fragment, ':@\/?')]);
+        $new = clone $this;
+        $new->fragment = self::encode($fragment, ':@\/?');
+
+        return $new;
     }
 
     #[Override]
