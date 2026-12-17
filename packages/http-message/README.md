@@ -93,6 +93,8 @@ A failed read, write or seek throws `StreamFailed` instead of raising a PHP warn
 
 `Uri` parses with PHP 8.5's native RFC 3986 parser, the same one `Uri\Rfc3986\Uri` uses, so a URI means the same thing here as it does to PHP. Characters a URI can never contain, such as spaces, are escaped first, so a space becomes `%20`. The getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return each part as written, still escaped and never normalised, except that the scheme and host are in lowercase and a scheme's default port reads as `null`. `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` validate what they're given and escape only what needs it, never escaping an existing `%20` twice.
 
+Hosts must be ASCII. Convert an international domain name with `idn_to_ascii()` from the intl extension before you build the URI, so `café.example` becomes `xn--caf-dma.example`; a non-ASCII host, raw or escaped, throws `InvalidUri` saying so. IPv6 zone IDs such as `[fe80::1%25eth0]` aren't supported, because PHP's parser rejects them.
+
 ```php
 use PsrComponents\Http\Message\Uri;
 
@@ -104,15 +106,15 @@ echo $next;
 
 ### Server requests
 
-`ServerRequest` is a request plus what the server knows about it. `ServerRequest::fromGlobals()` builds one from `$_SERVER`, `$_GET`, `$_POST`, `$_COOKIE` and `$_FILES`, or from arrays you pass in their place. It reads the scheme from `HTTPS` and the host from the `Host` header, and never trusts `X-Forwarded-*` headers, which any client can send. Behind a proxy you trust, read those headers yourself and call `withUri()`. The parsed body is `$_POST` only for a form `POST`, and nested `$_FILES` arrays become the same nesting of `UploadedFile` objects.
+`ServerRequest` is a request plus what the server knows about it. `ServerRequest::fromGlobals()` builds one from `$_SERVER`, `$_GET`, `$_POST`, `$_COOKIE` and `$_FILES`, or from arrays you pass in their place. It reads the scheme from `HTTPS` and the host from the `Host` header, falling back to `SERVER_NAME` and `SERVER_PORT`, and never trusts `X-Forwarded-*` headers, which any client can send. A `Host` header or server name that isn't a valid host never makes it throw: it moves on to the next source, and with none left the URI has no host. The raw values stay in `getServerParams()`. Behind a proxy you trust, read those headers yourself and call `withUri()`. The parsed body is `$_POST` only for a form `POST`, and nested `$_FILES` arrays become the same nesting of `UploadedFile` objects. An entry in a `$files` array you pass must be a `$_FILES` entry, with `tmp_name` and `error`, or an `UploadedFileInterface`.
 
 Read the parts with `getServerParams()`, `getQueryParams()`, `getCookieParams()`, `getParsedBody()`, `getUploadedFiles()`, `getAttributes()` and `getAttribute()`, and change them with `withQueryParams()`, `withCookieParams()`, `withParsedBody()`, `withUploadedFiles()`, `withAttribute()` and `withoutAttribute()`.
 
-Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it once, and `getError()`, `getClientFilename()` and `getClientMediaType()` describe it. Under a web server `moveTo()` uses `move_uploaded_file()`, which refuses anything PHP did not receive as an upload; under the CLI, where long-running servers such as RoadRunner live, it renames the file.
+Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it once, and `getError()`, `getClientFilename()` and `getClientMediaType()` describe it. Under a web server `moveTo()` uses `move_uploaded_file()`, which refuses anything PHP did not receive as an upload; under the CLI, where long-running servers such as RoadRunner live, it renames the file. That means under the CLI `moveTo()` trusts the path it was given, so never build an `UploadedFile` from a path a client sent you.
 
 ### Performance
 
-The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
+The suite benchmarks five common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
@@ -136,13 +138,19 @@ it('adds the API version header', function (): void {
 });
 ```
 
-Code that starts from a server request takes explicit arrays in tests, so nothing touches the real superglobals:
+Code that starts from a server request takes explicit arrays in tests. `fromGlobals()` reads a superglobal only for an argument you leave out, so pass all five to keep a test away from the real ones:
 
 ```php
 use PsrComponents\Http\Message\ServerRequest;
 
 it('reads the tenant from the host', function (): void {
-    $request = ServerRequest::fromGlobals(server: ['HTTP_HOST' => 'acme.example.com', 'REQUEST_URI' => '/dashboard']);
+    $request = ServerRequest::fromGlobals(
+        server: ['HTTP_HOST' => 'acme.example.com', 'REQUEST_URI' => '/dashboard'],
+        query: [],
+        body: [],
+        cookies: [],
+        files: [],
+    );
 
     expect(TenantResolver::fromRequest($request))->toBe('acme');
 });
@@ -153,12 +161,12 @@ it('reads the tenant from the host', function (): void {
 Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead.
 
 - `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name` and the rejected value, when there is one, on `$exception->value`.
-- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string. Credentials in a rejected URI are replaced with `***` in the message, so logging it is safe.
+- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string. Credentials in a rejected URI are replaced with `***` and control characters are escaped in the message, so logging it is safe.
 - `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->reason`) are thrown for the matching part of a message.
 - `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
 - `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation.
 - `InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object.
-- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, or uploaded files that are not `UploadedFileInterface`; `$exception->given` holds what was rejected.
+- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected.
 - `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one.
 
 ```php
