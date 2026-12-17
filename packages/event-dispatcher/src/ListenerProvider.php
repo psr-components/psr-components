@@ -53,6 +53,10 @@ final class ListenerProvider implements ListenerProviderInterface
                 throw new InvalidListener($description, 'is marked #[Listener] but is not public; make it public');
             }
 
+            if (count($attributes) > 1) {
+                throw new InvalidListener($description, 'is marked #[Listener] more than once; keep one and set its priority there');
+            }
+
             $pending[] = [
                 ListenerType::of($method, $description),
                 $method->getClosure($method->isStatic() ? null : $subscriber),

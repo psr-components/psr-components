@@ -76,7 +76,6 @@ it('infers the event type from the first parameter', function (Closure $listener
     'class' => [fn(OrderPlaced $event): null => null, [new OrderPlaced()], [new OrderShipped(), new stdClass()]],
     'parent class' => [fn(Order $event): null => null, [new OrderPlaced(), new OrderShipped()], [new stdClass()]],
     'nullable' => [fn(?OrderPlaced $event): null => null, [new OrderPlaced()], [new stdClass()]],
-    'or null' => [fn(?OrderPlaced $event): null => null, [new OrderPlaced()], [new stdClass()]],
     'union' => [fn(OrderPlaced|stdClass $event): null => null, [new OrderPlaced(), new stdClass()], [new ArrayObject()]],
     'union or null' => [fn(OrderPlaced|OrderShipped|null $event): null => null, [new OrderPlaced(), new OrderShipped()], [new stdClass()]],
     'object' => [fn(object $event): null => null, [new stdClass(), new OrderPlaced()], []],
