@@ -40,6 +40,7 @@ final class ClientBench
     public function implementations(): Generator
     {
         yield 'psr-components' => ['name' => 'psr-components'];
+        yield 'psr-components-resilient' => ['name' => 'psr-components-resilient'];
         yield 'guzzle' => ['name' => 'guzzle'];
         yield 'symfony' => ['name' => 'symfony'];
     }
@@ -49,6 +50,7 @@ final class ClientBench
     {
         $this->client = match ($params['name']) {
             'psr-components' => new Client(),
+            'psr-components-resilient' => Client::resilient(),
             'guzzle' => new GuzzleClient(),
             'symfony' => new Psr18Client(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$params['name']}\"."),

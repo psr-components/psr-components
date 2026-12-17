@@ -6,11 +6,15 @@ namespace PsrComponents\Http\Client;
 
 use Closure;
 use Override;
+use Psr\Clock\ClockInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Log\LoggerInterface;
+use PsrComponents\Clock\SystemClock;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Internal\Exchange;
@@ -23,6 +27,7 @@ use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Factory\HttpFactory;
+use Random\Randomizer;
 use Throwable;
 
 final readonly class Client implements ClientInterface
@@ -76,6 +81,32 @@ final readonly class Client implements ClientInterface
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize);
         $this->follow = new Redirects($streamFactory);
         $this->pool = new Pool();
+    }
+
+    /** @param list<string> $redact */
+    public static function resilient(
+        ?ClientInterface $client = null,
+        int $retries = 3,
+        float $maxElapsed = 60,
+        bool $circuitBreaker = false,
+        ?ClockInterface $clock = null,
+        ?EventDispatcherInterface $events = null,
+        ?LoggerInterface $logger = null,
+        array $redact = [],
+        ?Randomizer $random = null,
+    ): ClientInterface {
+        $clock ??= new SystemClock();
+        $stack = $client ?? new self();
+
+        if ($events instanceof EventDispatcherInterface || $logger instanceof LoggerInterface) {
+            $stack = new ObservedClient($stack, $events, $logger, $redact);
+        }
+
+        if ($circuitBreaker) {
+            $stack = new CircuitBreakingClient($stack, clock: $clock, events: $events, logger: $logger);
+        }
+
+        return new RetryingClient($stack, $retries, maxElapsed: $maxElapsed, clock: $clock, events: $events, logger: $logger, random: $random);
     }
 
     #[Override]
