@@ -282,6 +282,105 @@ it('rejects a package missing from the root require-dev', function (): void {
     expect(violations($root))->toBe(['widget: [root] Root composer.json require-dev must contain "psr-components/widget": "@dev".']);
 });
 
+function widgetReadme(Closure $change): Closure
+{
+    return function (string $root) use ($change): void {
+        $path = $root . '/packages/widget/README.md';
+        file_put_contents($path, $change((string) file_get_contents($path)));
+    };
+}
+
+it('rejects a README without an Errors section when the package has exceptions', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Exceptions');
+        widgetReadme(fn(string $readme): string => str_replace("## Errors\n\nWidgets never fail.\n\n", '', $readme))($root);
+    });
+
+    expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Errors" section.']);
+});
+
+it('does not require Testing or Errors sections when the package has neither', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        ["## Testing\n\nWidgets need no fakes.\n\n", "## Errors\n\nWidgets never fail.\n\n"],
+        '',
+        $readme,
+    )));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects README sections out of order', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        ['## Installation', '## Quickstart', '## Swap'],
+        ['## Swap', '## Installation', '## Quickstart'],
+        $readme,
+    )));
+
+    expect(violations($root))->toBe([
+        'widget: [readme] README.md has "## Quickstart" before "## Installation"; sections must follow the order Installation, Quickstart, Core concepts, Testing, Errors, Next steps.',
+    ]);
+});
+
+it('does not count a heading inside a code fence as a section', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Testing');
+        widgetReadme(fn(string $readme): string => str_replace("## Testing\n", "```\n## Testing\n```\n", $readme))($root);
+    });
+
+    expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Testing" section.']);
+});
+
+it('accepts headings that start with the section name', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('## Testing', '## Testing with widgets', $readme)));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a README that does not mention a public method', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('->resize(3)', '', $readme)));
+
+    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Widget::resize().']);
+});
+
+it('does not accept a longer name as a mention', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        ['->resize(3)', 'Widget::LIMIT', '$widget->size'],
+        ['->resized(3)->unresize(1)', 'Widget::LIMITS', '$widget->sizes'],
+        $readme,
+    )));
+
+    expect(violations($root))->toBe([
+        'widget: [docs] README.md does not mention Widget::$size.',
+        'widget: [docs] README.md does not mention Widget::LIMIT.',
+        'widget: [docs] README.md does not mention Widget::resize().',
+    ]);
+});
+
+it('accepts a property named with a dollar sign', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('$widget->size', '$widget->other', $readme) . "\nRead \$size for the size.\n"));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a README that does not mention a public type', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(['new Widget(size: 2)', 'Widget::LIMIT'], ['make(size: 2)', 'LIMIT'], $readme)));
+
+    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Widget.']);
+});
+
+it('checks nothing in a README that is missing', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Exceptions');
+        unlink($root . '/packages/widget/README.md');
+    });
+
+    expect(violations($root))->toBe(['widget: [files] README.md is missing.']);
+});
+
+it('keeps the real repository valid', function (): void {
+    expect(violations(dirname(__DIR__, 3)))->toBe([]);
+});
+
 it('reports every rule a package breaks, in rule order', function (): void {
     $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'name' => 'acme/widget', 'license' => 'MIT']));
 
@@ -292,14 +391,7 @@ it('reports every rule a package breaks, in rule order', function (): void {
 });
 
 it('treats a repository without packages as valid', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        foreach (['composer.json', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', '.github/workflows/close-pull-request.yml'] as $file) {
-            unlink($root . '/packages/widget/' . $file);
-        }
-        rmdir($root . '/packages/widget/.github/workflows');
-        rmdir($root . '/packages/widget/.github');
-        rmdir($root . '/packages/widget');
-    });
+    $root = monorepoFixture(fn(string $root) => removeTree($root . '/packages/widget'));
 
     expect(violations($root))->toBe([]);
 });

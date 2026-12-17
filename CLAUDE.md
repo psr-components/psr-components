@@ -39,6 +39,7 @@ A package is published when its directory is listed in the `split` job matrix of
 - One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
 - Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.1.x-dev"}}`; sibling constraints are `^0.1`.
 - Only the latest major of each `psr/*` package.
+- README sections in order: Installation, Quickstart, Core concepts, Testing, Errors, Next steps. The README names every public symbol outside `Internal`; the validator enforces both.
 - `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, native types on everything public. No code comments; PHPDoc only for types native syntax cannot express.
 - Exceptions are precise per package, carry typed `readonly` context, and say what to do next. No Result types.
 - Fakes live in the package under `Testing` and run the same conformance tests as the real classes. Fake assertions throw `AssertionError` subclasses, which PHPUnit reports as failures, and count as assertions when PHPUnit is loaded.
