@@ -180,3 +180,20 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
     'zero cooldown' => [fn() => new CircuitBreakingClient(new FakeClient(), cooldown: 0), 'cooldown', 'The cooldown option must be greater than 0; got 0. Pass a number of seconds, such as 30.'],
     'infinite cooldown' => [fn() => new CircuitBreakingClient(new FakeClient(), cooldown: INF), 'cooldown', 'The cooldown option must be a finite number of seconds; got INF. Pass a number of seconds, such as 30.'],
 ]);
+
+it('forgets the circuits of healthy origins', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET https://bad.example/*', new Response(503));
+    $fake->respond('*', new Response(200));
+    $client = new CircuitBreakingClient($fake, clock: breakerClock());
+
+    foreach (range(1, 50) as $n) {
+        attempt($client, "https://host{$n}.example/x");
+    }
+
+    attempt($client, 'https://bad.example/x');
+    $circuits = new ReflectionProperty(CircuitBreakingClient::class, 'circuits')->getValue($client);
+
+    expect($circuits)->toBeArray()
+        ->and(array_keys($circuits))->toBe(['https://bad.example:443']);
+});

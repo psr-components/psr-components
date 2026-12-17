@@ -53,31 +53,32 @@ final class CircuitBreakingClient implements ClientInterface
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $origin = Connector::origin($request->getUri());
-        $circuit = $this->circuits[$origin] ??= new Circuit();
+        $circuit = $this->circuits[$origin] ?? null;
 
-        if ($circuit->until !== null && $this->clock->now() < $circuit->until) {
+        if ($circuit?->until !== null && $this->clock->now() < $circuit->until) {
             throw new CircuitOpen($request, $origin, $circuit->until);
         }
 
         try {
             $response = $this->client->sendRequest($request);
         } catch (NetworkExceptionInterface $error) {
-            $this->failed($origin, $circuit);
+            $this->failed($origin);
 
             throw $error;
         }
 
         if (in_array($response->getStatusCode(), [502, 503, 504], true)) {
-            $this->failed($origin, $circuit);
+            $this->failed($origin);
         } else {
-            $this->succeeded($origin, $circuit);
+            $this->succeeded($origin);
         }
 
         return $response;
     }
 
-    private function failed(string $origin, Circuit $circuit): void
+    private function failed(string $origin): void
     {
+        $circuit = $this->circuits[$origin] ??= new Circuit();
         ++$circuit->failures;
 
         if (!$circuit->until instanceof DateTimeImmutable && $circuit->failures < $this->failures) {
@@ -88,12 +89,12 @@ final class CircuitBreakingClient implements ClientInterface
         $this->observer->opened($origin, $circuit->until);
     }
 
-    private function succeeded(string $origin, Circuit $circuit): void
+    private function succeeded(string $origin): void
     {
-        $circuit->failures = 0;
+        $until = ($this->circuits[$origin] ?? null)?->until;
+        unset($this->circuits[$origin]);
 
-        if ($circuit->until instanceof DateTimeImmutable) {
-            $circuit->until = null;
+        if ($until instanceof DateTimeImmutable) {
             $this->observer->closed($origin);
         }
     }

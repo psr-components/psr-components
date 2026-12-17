@@ -71,3 +71,15 @@ it('reports an open circuit as a network exception', function (): void {
         ->and($error->getRequest())->toBe($request)
         ->and($error->getMessage())->toStartWith('POST https://api.example.com/x was not sent');
 });
+
+it('keeps the query out of a rejected request target', function (): void {
+    $request = new PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest(new Request('GET', 'https://api.example.com/x'), target: '/x?key=s3cret value');
+
+    expect(fn() => new PsrComponents\Http\Client\Testing\FakeClient()->sendRequest($request))
+        ->toThrow(RequestError::class, 'the request target "/x?…" contains a space or control character');
+    try {
+        new PsrComponents\Http\Client\Testing\FakeClient()->sendRequest($request);
+    } catch (RequestError $error) {
+        expect($error->getMessage())->not->toContain('s3cret');
+    }
+});

@@ -133,7 +133,7 @@ it('rejects a redact list that holds something other than header names', functio
         ->toThrow(InvalidOption::class, 'The redact option must hold only header names; item 1 is int. Pass a list of strings, such as [\'X-Api-Key\'].');
 });
 
-it('scrubs the query and credentials out of a logged exception message', function (): void {
+it('withholds the message of an exception from another client', function (): void {
     $fake = new FakeClient();
     $fake->respond('*', static fn(RequestInterface $request): never => throw new class ($request) extends RuntimeException implements NetworkExceptionInterface {
         public function __construct(private readonly RequestInterface $request)
@@ -149,5 +149,21 @@ it('scrubs the query and credentials out of a logged exception message', functio
     $logger = new FakeLogger();
 
     expect(fn() => new ObservedClient($fake, logger: $logger)->sendRequest(observedRequest()))->toThrow(NetworkExceptionInterface::class);
-    expect($logger->records()[1]->context['error'])->toBe('cURL error 28: Operation timed out for https://api.example.com/items?api_key=[redacted] (see api_key=[redacted])');
+    expect($logger->records()[1]->context['error'])->toStartWith('RuntimeException@anonymous')
+        ->and($logger->records()[1]->context['error'])->toEndWith('; its message is not logged because it may hold credentials')
+        ->and(var_export($logger->records(), true))->not->toContain('k123')
+        ->and(var_export($logger->records(), true))->not->toContain('pw@');
+});
+
+it('logs the message of its own exceptions as it is', function (): void {
+    $fake = new FakeClient();
+    $fake->fail('*', NetworkFailure::Timeout);
+    $logger = new FakeLogger();
+
+    try {
+        new ObservedClient($fake, logger: $logger)->sendRequest(observedRequest());
+    } catch (NetworkError $error) {
+        expect($logger->records()[1]->context['error'])->toBe($error->getMessage())
+            ->and($error->getMessage())->not->toContain('k123');
+    }
 });
