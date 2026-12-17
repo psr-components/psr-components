@@ -169,3 +169,7 @@ it('tells you to convert an international domain name to ASCII', function (Closu
 it('accepts an international domain name in its ASCII form', function (): void {
     expect(new Uri('http://xn--caf-dma.example/')->getHost())->toBe('xn--caf-dma.example');
 });
+
+it('rejects a percent-encoded ASCII host in withHost', function (string $host): void {
+    expect(fn() => new Uri()->withHost($host))->toThrow(InvalidUri::class, "\"{$host}\" is not a valid host: use a registered name, an IPv4 address or a bracketed IPv6 address.");
+})->with(['a%2fb.example', 'evil%2ecom', 'a%00b']);

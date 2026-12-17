@@ -151,6 +151,10 @@ final class Uri implements UriInterface
             throw new InvalidUri($host, 'host', self::IDN);
         }
 
+        if (str_contains($host, '%')) {
+            throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
+        }
+
         if ($host !== '' && ($parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
             throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
         }
