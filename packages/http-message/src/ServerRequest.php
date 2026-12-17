@@ -102,6 +102,7 @@ final class ServerRequest implements ServerRequestInterface
         $request->cookies = $cookies ?? $_COOKIE;
         $request->parsedBody = $form ? $body ?? $_POST : null;
         $request->files = self::normalizeFiles($files ?? $_FILES);
+        self::validateFiles($request->files, '');
 
         return $request;
     }
@@ -233,17 +234,17 @@ final class ServerRequest implements ServerRequestInterface
         $uri = new Uri()->withScheme($https !== null && $https !== '' && strtolower($https) !== 'off' ? 'https' : 'http');
         $host = self::server($server, 'HTTP_HOST');
         $name = self::server($server, 'SERVER_NAME');
+        $authority = null;
 
-        if ($host !== null) {
-            if (preg_match('/^(\[[^\]]*\]|[^:\[\]]*)(?::(\d+))?$/D', $host, $matches) !== 1) {
-                throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
-            }
-
-            $uri = $uri->withHost($matches[1])->withPort(isset($matches[2]) ? (int) $matches[2] : null);
-        } elseif ($name !== null) {
-            $port = self::server($server, 'SERVER_PORT');
-            $uri = $uri->withHost($name)->withPort($port === null ? null : (int) $port);
+        if ($host !== null && preg_match('/^(\[[^\]]*\]|[^:\[\]]*)(?::(\d+))?$/D', $host, $matches) === 1) {
+            $authority = self::authority($uri, $matches[1], $matches[2] ?? null);
         }
+
+        if (!$authority instanceof \Psr\Http\Message\UriInterface && $name !== null) {
+            $authority = self::authority($uri, $name, self::server($server, 'SERVER_PORT'));
+        }
+
+        $uri = $authority ?? $uri;
 
         $requestUri = self::server($server, 'REQUEST_URI');
 
@@ -254,6 +255,15 @@ final class ServerRequest implements ServerRequestInterface
         $parts = explode('?', (string) preg_replace('#^[a-z][a-z0-9+.\-]*://[^/?]*#i', '', $requestUri), 2);
 
         return $uri->withPath($parts[0])->withQuery($parts[1] ?? '');
+    }
+
+    private static function authority(UriInterface $uri, string $host, ?string $port): ?UriInterface
+    {
+        try {
+            return $uri->withHost($host)->withPort($port === null || $port === '' ? null : (int) $port);
+        } catch (InvalidUri) {
+            return null;
+        }
     }
 
     /**
@@ -277,7 +287,7 @@ final class ServerRequest implements ServerRequestInterface
             return new UploadedFile(
                 self::field($spec, 'tmp_name') ?? '',
                 $size === null ? null : (int) $size,
-                (int) (self::field($spec, 'error') ?? UPLOAD_ERR_OK),
+                (int) (self::field($spec, 'error') ?? throw new InvalidUploadedFile('error', 'An uploaded file entry needs an "error" field, as $_FILES has; pass UPLOAD_ERR_OK for a successful upload.')),
                 self::field($spec, 'name'),
                 self::field($spec, 'type'),
             );

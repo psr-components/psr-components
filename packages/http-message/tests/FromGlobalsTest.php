@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Message\Exceptions\InvalidHeader;
-use PsrComponents\Http\Message\Exceptions\InvalidUri;
+use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\ServerRequest;
+use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\UploadedFile;
 
 it('ignores X-Forwarded headers when building the URI', function (): void {
@@ -52,9 +53,27 @@ it('takes only the path and query from an absolute-form request URI', function (
     expect((string) $uri)->toBe('http://h/x?y=1');
 });
 
-it('rejects a Host header that is not a host', function (string $host): void {
-    expect(fn() => ServerRequest::fromGlobals(server: ['HTTP_HOST' => $host]))->toThrow(InvalidUri::class);
-})->with(['good.test/evil', 'evil.test@good.test', 'h:99999', 'h:port', '[::1']);
+it('falls back past a Host header or server name that is not a host', function (array $server, string $uri): void {
+    $request = ServerRequest::fromGlobals(server: $server + ['REQUEST_URI' => '/a']);
+
+    expect((string) $request->getUri())->toBe($uri);
+})->with([
+    'path in Host' => [['HTTP_HOST' => 'good.test/evil'], 'http:/a'],
+    'userinfo in Host' => [['HTTP_HOST' => 'evil.test@good.test'], 'http:/a'],
+    'port out of range' => [['HTTP_HOST' => 'h:99999', 'SERVER_NAME' => 'example.com', 'SERVER_PORT' => '8080'], 'http://example.com:8080/a'],
+    'port not a number' => [['HTTP_HOST' => 'h:port', 'SERVER_NAME' => 'example.com'], 'http://example.com/a'],
+    'unclosed IPv6' => [['HTTP_HOST' => '[::1'], 'http:/a'],
+    'regex server name' => [['HTTP_HOST' => '[::1', 'SERVER_NAME' => '~^(?<sub>.+)\.example\.com$'], 'http:/a'],
+    'server name without Host' => [['SERVER_NAME' => '~^.+$', 'SERVER_PORT' => '80'], 'http:/a'],
+    'server port out of range' => [['SERVER_NAME' => 'example.com', 'SERVER_PORT' => '99999'], 'http:/a'],
+]);
+
+it('keeps the rejected Host value in the server params', function (): void {
+    $request = ServerRequest::fromGlobals(server: ['HTTP_HOST' => 'h:99999']);
+
+    expect($request->getServerParams()['HTTP_HOST'])->toBe('h:99999')
+        ->and($request->getUri()->getHost())->toBe('');
+});
 
 it('turns HTTP_ variables into headers', function (): void {
     $request = ServerRequest::fromGlobals(server: ['HTTP_ACCEPT_LANGUAGE' => 'en', 'CONTENT_TYPE' => 'text/plain', 'CONTENT_LENGTH' => '3', 'SERVER_NAME' => 'h']);
@@ -128,6 +147,17 @@ it('reads the superglobals when given nothing', function (): void {
         ->and($request->getBody()->getMetadata('uri'))->toBe('php://input');
 });
 
-it('escapes a hostile Host header in the exception message', function (): void {
-    expect(fn() => ServerRequest::fromGlobals(server: ['HTTP_HOST' => "evil[\x1b[31m\n"]))->toThrow(InvalidUri::class, '"evil[\033[31m\n" is not a valid host');
+
+it('rejects $files entries that are not uploads', function (array $files, string $message): void {
+    expect(fn() => ServerRequest::fromGlobals(server: [], files: $files))->toThrow(InvalidUploadedFile::class, $message);
+})->with([
+    'a string' => [['raw' => 'junk'], 'Uploaded files must be a tree of UploadedFileInterface; got string at "raw".'],
+    'nested junk' => [['a' => ['b' => 1]], 'Uploaded files must be a tree of UploadedFileInterface; got int at "a.b".'],
+    'no error field' => [['f' => ['tmp_name' => '/tmp/x', 'name' => 'x']], 'An uploaded file entry needs an "error" field, as $_FILES has; pass UPLOAD_ERR_OK for a successful upload.'],
+]);
+
+it('accepts UploadedFileInterface instances in $files', function (): void {
+    $file = new UploadedFile(new Stream('x'), 1);
+
+    expect(ServerRequest::fromGlobals(server: [], files: ['f' => $file, 'g' => ['h' => $file]])->getUploadedFiles())->toBe(['f' => $file, 'g' => ['h' => $file]]);
 });
