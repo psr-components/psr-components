@@ -21,8 +21,9 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
 - `composer lint:fix` - apply Rector and php-cs-fixer
 - `composer monorepo:validate` - check every package against the suite's packaging rules
-- `composer bench` - phpbench against nyholm/psr7 and guzzlehttp/psr7; fails when psr-components takes more than 1.10x nyholm's time on any subject (`tools/bin/bench compare`); not part of `composer check`, CI runs it as its own job
-- `composer bench:linux` - the same benchmarks in the `php:8.5-cli` Docker image; run it before pushing a performance change, because macOS timings differ from CI's Linux runners
+- `composer bench` - phpbench against nyholm/psr7 and guzzlehttp/psr7; fails when psr-components takes more than 1.10x nyholm's time on any subject (`tools/bin/bench compare`); not part of `composer check`
+- `composer bench:linux` - the same benchmarks in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off; this is what CI gates on, so run it before pushing a performance change
+- `composer bench:linux:jit` - the same with the tracing JIT (`phpbench.jit.json`); CI reports it without gating
 - Single test: `vendor/bin/pest packages/clock/tests/SystemClockTest.php --filter="name"`
 
 ## Layout

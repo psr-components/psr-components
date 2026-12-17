@@ -101,10 +101,12 @@ jobs:
         with:
           php-version: '8.5'
           coverage: none
-          ini-values: opcache.enable_cli=1
           tools: composer:v2
       - run: composer update --no-interaction --no-progress
-      - run: composer bench
+      - run: composer bench:linux
+      - name: Benchmarks with the tracing JIT (reported, not gated)
+        continue-on-error: true
+        run: composer bench:linux:jit
 
   required:
     name: Required

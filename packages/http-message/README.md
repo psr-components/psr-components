@@ -112,7 +112,7 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 ### Performance
 
-The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI compares each implementation's fastest iteration and fails any change that makes psr-components more than 10% slower than nyholm on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
+The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request is about 13% slower than nyholm and the other operations stay level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
