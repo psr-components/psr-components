@@ -4,9 +4,15 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/http-factory`: `HttpFactory`, one stateless class implementing all six PSR-17 factory interfaces over http-message. `createStreamFromFile()` validates the mode, refuses directories and reports a failed `fopen()` as an exception instead of a warning. Exceptions: `InvalidUriType`, `InvalidResource`, `InvalidFileMode` and `FileNotOpened`.
+
+### Changed
+
+- `psr-components/clock` and `psr-components/http-message` have no changes; they move to 0.3.0 because every package shares one version.
 
 ## 0.2.0 - 2026-12-17
 
