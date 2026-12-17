@@ -1,6 +1,6 @@
 {
     "name": "psr-components/psr-components",
-    "description": "The psr-components monorepo: fast, strictly typed, zero-configuration PSR implementations with built-in fakes.",
+    "description": "The psr-components monorepo: lightning-fast PSR implementations for modern PHP applications.",
     "license": [
         "MIT",
         "Apache-2.0"

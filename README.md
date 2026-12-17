@@ -1,6 +1,6 @@
 # psr-components
 
-**Fast, strictly typed PSR implementations for PHP 8.5, with built-in fakes and no configuration.**
+**Lightning-fast PSR implementations for modern PHP applications. Compatible, strictly typed, and built for scalability and testability.**
 
 psr-components is a suite of implementations of eleven PHP-FIG standards, designed as one system. Each package does exactly what its PSR says, works with `new` and no setup, and ships the fakes you need to test code that depends on it. Packages connect to each other only through PSR interfaces, so you can mix them with any other implementation.
 
