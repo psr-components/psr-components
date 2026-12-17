@@ -53,14 +53,14 @@ trait Message
 
     #[Override]
     #[NoDiscard]
-    public function withHeader(string $name, $value): static
+    public function withHeader(string $name, mixed $value): static
     {
         return clone($this, ['headers' => $this->headers->with($name, $value)]);
     }
 
     #[Override]
     #[NoDiscard]
-    public function withAddedHeader(string $name, $value): static
+    public function withAddedHeader(string $name, mixed $value): static
     {
         return clone($this, ['headers' => $this->headers->withAdded($name, $value)]);
     }
