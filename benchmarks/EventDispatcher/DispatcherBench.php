@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Benchmarks\EventDispatcher;
+
+use Generator;
+use InvalidArgumentException;
+use PhpBench\Attributes\BeforeMethods;
+use PhpBench\Attributes\ParamProviders;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use PsrComponents\EventDispatcher\EventDispatcher;
+use PsrComponents\EventDispatcher\ListenerProvider;
+use Symfony\Component\EventDispatcher\EventDispatcher as SymfonyDispatcher;
+
+#[BeforeMethods('setUp')]
+#[ParamProviders('implementations')]
+final class DispatcherBench
+{
+    private EventDispatcherInterface $none;
+
+    private EventDispatcherInterface $one;
+
+    private EventDispatcherInterface $ten;
+
+    /** @return Generator<string, array{name: string}> */
+    public function implementations(): Generator
+    {
+        yield 'psr-components' => ['name' => 'psr-components'];
+        yield 'symfony' => ['name' => 'symfony'];
+    }
+
+    /** @param array{name: string} $params */
+    public function setUp(array $params): void
+    {
+        $listener = static function (OrderPlaced $event): void {
+            ++$event->handled;
+        };
+
+        if ($params['name'] === 'psr-components') {
+            $one = new ListenerProvider();
+            $one->listen($listener);
+            $ten = new ListenerProvider();
+            $ten->listenTo(Placed::class, $listener, 5);
+
+            for ($i = 0; $i < 9; ++$i) {
+                $ten->listen($listener, $i % 3);
+            }
+
+            $this->none = new EventDispatcher();
+            $this->one = new EventDispatcher($one);
+            $this->ten = new EventDispatcher($ten);
+
+            return;
+        }
+
+        if ($params['name'] !== 'symfony') {
+            throw new InvalidArgumentException("Unknown implementation \"{$params['name']}\".");
+        }
+
+        $this->none = new SymfonyDispatcher();
+        $this->one = new SymfonyDispatcher();
+        $this->one->addListener(OrderPlaced::class, $listener);
+        $this->ten = new SymfonyDispatcher();
+
+        for ($i = 0; $i < 10; ++$i) {
+            $this->ten->addListener(OrderPlaced::class, $listener, $i === 0 ? 5 : $i % 3);
+        }
+    }
+
+    public function benchNoListeners(): void
+    {
+        $this->none->dispatch(new OrderPlaced());
+    }
+
+    public function benchOneListener(): void
+    {
+        $this->one->dispatch(new OrderPlaced());
+    }
+
+    public function benchTenListeners(): void
+    {
+        $this->ten->dispatch(new OrderPlaced());
+    }
+}

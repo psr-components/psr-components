@@ -74,6 +74,12 @@ it('stops when a listener stops the event', function (array $subject): void {
         ->and($plain->seen)->toBe(['a', 'b', 'c']);
 })->with('dispatchers');
 
+it('runs every listener for a stoppable event nobody stops', function (array $subject): void {
+    [$make] = $subject;
+
+    expect($make(providerWith([recording('a'), recording('b')]))->dispatch(new StoppableOrder())->seen)->toBe(['a', 'b']);
+})->with('dispatchers');
+
 it('calls no listener for an event already stopped', function (array $subject): void {
     [$make] = $subject;
     $event = new StoppableOrder();

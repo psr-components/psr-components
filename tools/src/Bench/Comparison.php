@@ -109,7 +109,7 @@ final readonly class Comparison
             }
 
             if ($base === null) {
-                throw new RuntimeException(sprintf('%s has no "%s" results.', $subject, implode('" or "', $baselines)));
+                throw new RuntimeException(sprintf('%s has no %s results.', $subject, self::either(array_values($baselines))));
             }
 
             $table .= $subject . PHP_EOL;
@@ -127,4 +127,17 @@ final readonly class Comparison
         return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$subject} has no \"{$implementation}\" results.");
     }
 
+
+    /** @param list<string> $names */
+    private static function either(array $names): string
+    {
+        $quoted = array_map(static fn(string $name): string => "\"{$name}\"", $names);
+        $last = array_pop($quoted);
+
+        return match (count($quoted)) {
+            0 => (string) $last,
+            1 => "{$quoted[0]} or {$last}",
+            default => implode(', ', $quoted) . ", or {$last}",
+        };
+    }
 }

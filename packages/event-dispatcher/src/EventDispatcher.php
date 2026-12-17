@@ -7,7 +7,7 @@ namespace PsrComponents\EventDispatcher;
 use Override;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\EventDispatcher\ListenerProviderInterface;
-use PsrComponents\EventDispatcher\Internal\Dispatch;
+use Psr\EventDispatcher\StoppableEventInterface;
 
 final readonly class EventDispatcher implements EventDispatcherInterface
 {
@@ -21,6 +21,25 @@ final readonly class EventDispatcher implements EventDispatcherInterface
     #[Override]
     public function dispatch(object $event): object
     {
-        return Dispatch::run($this->provider, $event);
+        /** @var iterable<callable> $listeners */
+        $listeners = $this->provider->getListenersForEvent($event);
+
+        if (!$event instanceof StoppableEventInterface) {
+            foreach ($listeners as $listener) {
+                $listener($event);
+            }
+
+            return $event;
+        }
+
+        foreach ($listeners as $listener) {
+            if ($event->isPropagationStopped()) {
+                return $event;
+            }
+
+            $listener($event);
+        }
+
+        return $event;
     }
 }

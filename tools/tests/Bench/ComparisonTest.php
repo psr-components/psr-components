@@ -38,7 +38,8 @@ it('refuses a subject without the candidate, or a report where no subject has th
     expect(fn() => Comparison::fromXml($xml)->ratios('nyholm', 'psr-components'))->toThrow(RuntimeException::class, 'No subject has "nyholm" results.')
         ->and(fn() => Comparison::fromXml($xml)->ratios('psr-components', 'guzzle'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "guzzle" results.')
         ->and(fn() => Comparison::fromXml($xml)->table('nyholm'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" results.')
-        ->and(fn() => Comparison::fromXml($xml)->table('nyholm', 'monolog'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" or "monolog" results.');
+        ->and(fn() => Comparison::fromXml($xml)->table('nyholm', 'monolog'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" or "monolog" results.')
+        ->and(fn() => Comparison::fromXml($xml)->table('nyholm', 'monolog', 'symfony'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm", "monolog", or "symfony" results.');
 });
 
 function mixedReport(): Comparison
