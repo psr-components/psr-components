@@ -24,9 +24,7 @@ final class RequestValidator
         $target = $request->getRequestTarget();
 
         if ($target !== '' && preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
-            $query = strpos($target, '?');
-
-            throw new RequestError($request, sprintf('the request target "%s" contains a space or control character. Percent-encode it', $query === false ? $target : substr($target, 0, $query) . '?…'));
+            throw new RequestError($request, sprintf('the request target has a space or control character at byte %d. Percent-encode it', strspn($target, implode('', array_map(chr(...), range(0x21, 0x7E))))));
         }
 
         $uri = $request->getUri();

@@ -7,7 +7,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 ### Added
 
 - `psr-components/http-client`: `RetryingClient`, which retries network failures, 429 responses and gateway errors with full-jitter exponential backoff, honours `Retry-After`, caps the whole call with `maxElapsed`, and never repeats a request that may have reached the server unless it's safe to repeat; `CircuitBreakingClient`, a per-origin circuit breaker that throws the new `CircuitOpen`; `ObservedClient`, which dispatches the PSR-14 events `RequestSending`, `ResponseReceived`, `RequestFailed`, `RetryScheduled`, `CircuitOpened` and `CircuitClosed` and logs to PSR-3 with credentials redacted from URIs and headers and the messages of other clients' exceptions withheld; and `Client::resilient()`, which stacks them. All of them wrap any PSR-18 client and wait on a PSR-20 clock, so `FakeClock` makes them instant in tests. `Client` gains the `maxBodySize` and `redirectPolicy` options, and `FakeClient` lists can hold `NetworkFailure` cases.
-- `psr-components/http-client`: a `RequestError` for a request target with a space no longer quotes the target's query string.
+- `psr-components/http-client`: a `RequestError` for a request target with a space or control character gives the byte offset instead of quoting the target, which could hold credentials or a query string.
 - `psr-components/http-client` now requires `psr/clock`, `psr/event-dispatcher`, `psr/log` and `psr-components/clock`.
 
 ## 0.6.0 - 2026-12-17
