@@ -1,0 +1,40 @@
+{
+  "name": "psr-components/http-message",
+  "description": "A fast, strictly validated PSR-7 implementation for PHP 8.5, with immutable messages and a native URI parser.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-7",
+    "http",
+    "http-message",
+    "request",
+    "response",
+    "uri",
+    "stream"
+  ],
+  "homepage": "https://github.com/psr-components/http-message",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr/http-message": "^2.0"
+  },
+  "provide": {
+    "psr/http-message-implementation": "1.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Http\\Message\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  }
+}

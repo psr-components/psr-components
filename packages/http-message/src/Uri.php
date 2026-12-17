@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Message;
+
+use NoDiscard;
+use Override;
+use Psr\Http\Message\UriInterface;
+use PsrComponents\Http\Message\Exceptions\InvalidUri;
+use Uri\Rfc3986\Uri as Rfc3986;
+
+final readonly class Uri implements UriInterface
+{
+    private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
+
+    private string $scheme;
+
+    private string $userInfo;
+
+    private string $host;
+
+    private ?int $port;
+
+    private string $path;
+
+    private string $query;
+
+    private string $fragment;
+
+    public function __construct(string $uri = '')
+    {
+        $parsed = Rfc3986::parse(self::encode($uri, ':\/?#\[\]@'));
+        $host = strtolower($parsed?->getRawHost() ?? '');
+
+        if (!$parsed instanceof \Uri\Rfc3986\Uri || str_contains($host, '%')) {
+            throw new InvalidUri($uri);
+        }
+
+        $this->scheme = strtolower($parsed->getRawScheme() ?? '');
+        $this->userInfo = $parsed->getRawUserInfo() ?? '';
+        $this->host = $host;
+        $this->port = $parsed->getPort();
+        $this->path = $parsed->getRawPath();
+        $this->query = $parsed->getRawQuery() ?? '';
+        $this->fragment = $parsed->getRawFragment() ?? '';
+    }
+
+    #[Override]
+    public function getScheme(): string
+    {
+        return $this->scheme;
+    }
+
+    #[Override]
+    public function getAuthority(): string
+    {
+        if ($this->host === '') {
+            return '';
+        }
+
+        $port = $this->getPort();
+
+        return ($this->userInfo === '' ? '' : $this->userInfo . '@') . $this->host . ($port === null ? '' : ':' . $port);
+    }
+
+    #[Override]
+    public function getUserInfo(): string
+    {
+        return $this->userInfo;
+    }
+
+    #[Override]
+    public function getHost(): string
+    {
+        return $this->host;
+    }
+
+    #[Override]
+    public function getPort(): ?int
+    {
+        return $this->port === (self::DEFAULT_PORTS[$this->scheme] ?? null) ? null : $this->port;
+    }
+
+    #[Override]
+    public function getPath(): string
+    {
+        return str_starts_with($this->path, '//') ? '/' . ltrim($this->path, '/') : $this->path;
+    }
+
+    #[Override]
+    public function getQuery(): string
+    {
+        return $this->query;
+    }
+
+    #[Override]
+    public function getFragment(): string
+    {
+        return $this->fragment;
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withScheme(string $scheme): static
+    {
+        if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.\-]*$/i', $scheme) !== 1) {
+            throw new InvalidUri($scheme, 'scheme', 'use a letter followed by letters, digits, "+", "-" or "."');
+        }
+
+        return clone($this, ['scheme' => strtolower($scheme)]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withUserInfo(string $user, ?string $password = null): static
+    {
+        $userInfo = $user === '' ? '' : self::encode($user, '');
+
+        if ($userInfo !== '' && $password !== null && $password !== '') {
+            $userInfo .= ':' . self::encode($password, ':');
+        }
+
+        return clone($this, ['userInfo' => $userInfo]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withHost(string $host): static
+    {
+        $host = strtolower($host);
+        $parsed = $host === '' ? null : Rfc3986::parse('//' . $host);
+
+        if ($host !== '' && (str_contains($host, '%') || $parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
+            throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
+        }
+
+        return clone($this, ['host' => $host]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withPort(?int $port): static
+    {
+        if ($port !== null && ($port < 0 || $port > 65535)) {
+            throw new InvalidUri((string) $port, 'port', 'use a number from 0 to 65535');
+        }
+
+        return clone($this, ['port' => $port]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withPath(string $path): static
+    {
+        return clone($this, ['path' => self::encode($path, ':@\/')]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withQuery(string $query): static
+    {
+        return clone($this, ['query' => self::encode($query, ':@\/?')]);
+    }
+
+    #[Override]
+    #[NoDiscard]
+    public function withFragment(string $fragment): static
+    {
+        return clone($this, ['fragment' => self::encode($fragment, ':@\/?')]);
+    }
+
+    #[Override]
+    public function __toString(): string
+    {
+        $authority = $this->getAuthority();
+        $hasAuthority = $authority !== '' || ($this->scheme === 'file' && str_starts_with($this->path, '/'));
+        $path = $this->path;
+
+        if ($hasAuthority && $path !== '' && $path[0] !== '/') {
+            $path = '/' . $path;
+        } elseif (!$hasAuthority && str_starts_with($path, '//')) {
+            $path = '/' . ltrim($path, '/');
+        }
+
+        return ($this->scheme === '' ? '' : $this->scheme . ':')
+            . ($hasAuthority ? '//' . $authority : '')
+            . $path
+            . ($this->query === '' ? '' : '?' . $this->query)
+            . ($this->fragment === '' ? '' : '#' . $this->fragment);
+    }
+
+    private static function encode(string $value, string $allowed): string
+    {
+        return (string) preg_replace_callback(
+            '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
+            static fn(array $match): string => rawurlencode($match[0]),
+            $value,
+        );
+    }
+}
