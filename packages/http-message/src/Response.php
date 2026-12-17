@@ -13,7 +13,7 @@ use PsrComponents\Http\Message\Exceptions\InvalidStatusCode;
 use PsrComponents\Http\Message\Internal\Headers;
 use PsrComponents\Http\Message\Internal\Message;
 
-final readonly class Response implements ResponseInterface
+final class Response implements ResponseInterface
 {
     use Message;
 
@@ -45,7 +45,7 @@ final readonly class Response implements ResponseInterface
     /** @var array<string, string> */
     private array $headerNames;
 
-    private StreamInterface $body;
+    private ?StreamInterface $body;
 
     private string $protocol;
 
@@ -60,7 +60,7 @@ final readonly class Response implements ResponseInterface
         $this->status = self::status($status);
         $this->reason = self::reason($status, $reason);
         [$this->headers, $this->headerNames] = Headers::parse($headers);
-        $this->body = self::body($body);
+        $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
         $this->protocol = self::protocol($protocolVersion);
     }
 
@@ -74,7 +74,11 @@ final readonly class Response implements ResponseInterface
     #[NoDiscard]
     public function withStatus(int $code, string $reasonPhrase = ''): static
     {
-        return clone($this, ['status' => self::status($code), 'reason' => self::reason($code, $reasonPhrase)]);
+        $new = clone $this;
+        $new->status = self::status($code);
+        $new->reason = self::reason($code, $reasonPhrase);
+
+        return $new;
     }
 
     #[Override]

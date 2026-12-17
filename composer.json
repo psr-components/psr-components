@@ -68,6 +68,7 @@
       "phpbench run --dump-file=build/bench.xml --report=aggregate",
       "@php tools/bin/bench compare build/bench.xml"
     ],
+    "bench:linux": "docker run --rm -v \"$PWD\":/app -w /app php:8.5-cli sh -c 'mkdir -p build && php vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml'",
     "check": [
       "@monorepo:validate",
       "@docs",

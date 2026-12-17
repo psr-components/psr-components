@@ -17,7 +17,7 @@ use PsrComponents\Http\Message\Internal\Headers;
 use PsrComponents\Http\Message\Internal\Message;
 use PsrComponents\Http\Message\Internal\Requests;
 
-final readonly class ServerRequest implements ServerRequestInterface
+final class ServerRequest implements ServerRequestInterface
 {
     use Message;
     use Requests;
@@ -32,26 +32,26 @@ final readonly class ServerRequest implements ServerRequestInterface
     /** @var array<string, string> */
     private array $headerNames;
 
-    private StreamInterface $body;
+    private ?StreamInterface $body;
 
     private string $protocol;
 
-    private ?string $target;
+    private ?string $target = null;
 
     /** @var array<array-key, mixed> */
-    private array $cookies;
+    private array $cookies = [];
 
     /** @var array<array-key, mixed> */
-    private array $query;
+    private array $query = [];
 
     /** @var array<array-key, mixed> */
-    private array $files;
+    private array $files = [];
 
     /** @var array<array-key, mixed>|object|null */
-    private array|object|null $parsedBody;
+    private array|object|null $parsedBody = null;
 
     /** @var array<string, mixed> */
-    private array $attributes;
+    private array $attributes = [];
 
     /**
      * @param array<array-key, mixed> $serverParams
@@ -68,14 +68,8 @@ final readonly class ServerRequest implements ServerRequestInterface
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
         [$this->headers, $this->headerNames] = Headers::parse($headers, self::hostLine($this->uri));
-        $this->body = self::body($body);
+        $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
         $this->protocol = self::protocol($protocolVersion);
-        $this->target = null;
-        $this->cookies = [];
-        $this->query = [];
-        $this->files = [];
-        $this->parsedBody = null;
-        $this->attributes = [];
     }
 
     /**
@@ -104,12 +98,12 @@ final readonly class ServerRequest implements ServerRequestInterface
 
         $request = new self($method, self::requestUri($server), $server, $headers, new Stream(fopen('php://input', 'rb')), $protocol);
 
-        return clone($request, [
-            'query' => $query ?? $_GET,
-            'cookies' => $cookies ?? $_COOKIE,
-            'parsedBody' => $form ? $body ?? $_POST : null,
-            'files' => self::normalizeFiles($files ?? $_FILES),
-        ]);
+        $request->query = $query ?? $_GET;
+        $request->cookies = $cookies ?? $_COOKIE;
+        $request->parsedBody = $form ? $body ?? $_POST : null;
+        $request->files = self::normalizeFiles($files ?? $_FILES);
+
+        return $request;
     }
 
     /** @return array<array-key, mixed> */
@@ -131,7 +125,10 @@ final readonly class ServerRequest implements ServerRequestInterface
     #[NoDiscard]
     public function withCookieParams(array $cookies): static
     {
-        return clone($this, ['cookies' => $cookies]);
+        $new = clone $this;
+        $new->cookies = $cookies;
+
+        return $new;
     }
 
     /** @return array<array-key, mixed> */
@@ -146,7 +143,10 @@ final readonly class ServerRequest implements ServerRequestInterface
     #[NoDiscard]
     public function withQueryParams(array $query): static
     {
-        return clone($this, ['query' => $query]);
+        $new = clone $this;
+        $new->query = $query;
+
+        return $new;
     }
 
     /** @return array<array-key, mixed> */
@@ -163,7 +163,10 @@ final readonly class ServerRequest implements ServerRequestInterface
     {
         self::validateFiles($uploadedFiles, '');
 
-        return clone($this, ['files' => $uploadedFiles]);
+        $new = clone $this;
+        $new->files = $uploadedFiles;
+
+        return $new;
     }
 
     /** @return array<array-key, mixed>|object|null */
@@ -178,7 +181,10 @@ final readonly class ServerRequest implements ServerRequestInterface
     #[NoDiscard]
     public function withParsedBody(mixed $data): static
     {
-        return clone($this, ['parsedBody' => self::parsedBody($data)]);
+        $new = clone $this;
+        $new->parsedBody = self::parsedBody($data);
+
+        return $new;
     }
 
     /** @return array<string, mixed> */
@@ -198,14 +204,20 @@ final readonly class ServerRequest implements ServerRequestInterface
     #[NoDiscard]
     public function withAttribute(string $name, mixed $value): static
     {
-        return clone($this, ['attributes' => array_replace($this->attributes, [$name => $value])]);
+        $new = clone $this;
+        $new->attributes = array_replace($this->attributes, [$name => $value]);
+
+        return $new;
     }
 
     #[Override]
     #[NoDiscard]
     public function withoutAttribute(string $name): static
     {
-        return clone($this, ['attributes' => array_diff_key($this->attributes, [$name => true])]);
+        $new = clone $this;
+        $new->attributes = array_diff_key($this->attributes, [$name => true]);
+
+        return $new;
     }
 
     /** @param array<array-key, mixed> $server */

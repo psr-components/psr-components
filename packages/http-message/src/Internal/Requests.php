@@ -34,7 +34,10 @@ trait Requests
             throw new InvalidRequestTarget($requestTarget);
         }
 
-        return clone($this, ['target' => $requestTarget]);
+        $new = clone $this;
+        $new->target = $requestTarget;
+
+        return $new;
     }
 
     #[Override]
@@ -47,7 +50,10 @@ trait Requests
     #[NoDiscard]
     public function withMethod(string $method): static
     {
-        return clone($this, ['method' => self::method($method)]);
+        $new = clone $this;
+        $new->method = self::method($method);
+
+        return $new;
     }
 
     #[Override]
@@ -63,12 +69,20 @@ trait Requests
         $host = self::hostLine($uri);
 
         if ($host === '' || ($preserveHost && isset($this->headerNames['host']))) {
-            return clone($this, ['uri' => $uri]);
+            $new = clone $this;
+            $new->uri = $uri;
+
+            return $new;
         }
 
         [$headers, $names] = Headers::withHost($this->headers, $this->headerNames, $host);
 
-        return clone($this, ['uri' => $uri, 'headers' => $headers, 'headerNames' => $names]);
+        $new = clone $this;
+        $new->uri = $uri;
+        $new->headers = $headers;
+        $new->headerNames = $names;
+
+        return $new;
     }
 
     private static function method(string $method): string

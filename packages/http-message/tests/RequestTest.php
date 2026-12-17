@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Psr\Http\Message\MessageInterface;
 use PsrComponents\Http\Message\Exceptions\InvalidMethod;
 use PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion;
 use PsrComponents\Http\Message\Exceptions\InvalidRequestTarget;
 use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Response;
+use PsrComponents\Http\Message\ServerRequest;
 use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\Uri;
 
@@ -90,3 +93,19 @@ it('never changes the original', function (): void {
         ->and($request->getProtocolVersion())->toBe('1.1')
         ->and((string) $request->getBody())->toBe('');
 });
+
+it('creates an empty body on first read, so copies made before then get their own', function (MessageInterface $message): void {
+    $before = $message->withHeader('X', 'y');
+    $body = $message->getBody();
+    $after = $message->withHeader('X', 'z');
+    $body->write('a');
+
+    expect($message->getBody())->toBe($body)
+        ->and($after->getBody())->toBe($body)
+        ->and((string) $before->getBody())->toBe('')
+        ->and($before->getBody())->not->toBe($body);
+})->with([
+    'request' => fn(): MessageInterface => new Request('GET', '/'),
+    'response' => fn(): MessageInterface => new Response(),
+    'server request' => fn(): MessageInterface => new ServerRequest('GET', '/'),
+]);

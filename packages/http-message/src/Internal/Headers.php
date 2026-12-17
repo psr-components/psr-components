@@ -8,9 +8,9 @@ use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 
 final class Headers
 {
-    private const string TOKEN = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    private const string TOKEN = "/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/D";
 
-    private const string FORBIDDEN = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0A\x0B\x0C\x0D\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F\x7F";
+    private const string VALUE = '/^[\x09\x20-\x7E\x80-\xFF]*$/D';
 
     /**
      * @param array<array-key, mixed> $headers
@@ -18,19 +18,49 @@ final class Headers
      */
     public static function parse(array $headers, string $host = ''): array
     {
-        $lists = [];
+        $values = [];
         $names = [];
+        $seeded = $host !== '';
 
-        foreach (array_keys($headers) as $key) {
-            $name = (string) $key;
-            $lower = strtolower($name);
-            $names[$lower] ??= $name;
-            $lists[$lower] = array_merge($lists[$lower] ?? [], self::values($name, $headers[$key]));
+        if ($seeded) {
+            $values['Host'] = [self::value('Host', $host)];
+            $names['host'] = 'Host';
         }
 
-        $values = array_combine(array_values($names), array_values($lists));
+        foreach ($headers as $key => $value) {
+            $name = (string) $key;
 
-        return $host === '' || isset($names['host']) ? [$values, $names] : self::withHost($values, $names, $host);
+            if (is_string($value) && preg_match(self::TOKEN, $name) === 1) {
+                $value = trim($value, " \t");
+
+                if (preg_match(self::VALUE, $value) !== 1) {
+                    throw new InvalidHeader($name, $value);
+                }
+
+                $list = [$value];
+            } else {
+                $list = self::values($name, $value);
+            }
+
+            $lower = strtolower($name);
+
+            if ($seeded && $lower === 'host') {
+                $seeded = false;
+                unset($values['Host'], $names['host']);
+            }
+
+            if (isset($names[$lower])) {
+                $original = $names[$lower];
+                $values[$original] = [...$values[$original], ...$list];
+
+                continue;
+            }
+
+            $names[$lower] = $name;
+            $values[$name] = $list;
+        }
+
+        return [$values, $names];
     }
 
     /**
@@ -47,20 +77,20 @@ final class Headers
 
     public static function isToken(string $value): bool
     {
-        return $value !== '' && strspn($value, self::TOKEN) === strlen($value);
+        return preg_match(self::TOKEN, $value) === 1;
     }
 
     /** @return non-empty-list<string> */
     public static function values(string $name, mixed $value): array
     {
-        if ($name === '' || strspn($name, self::TOKEN) !== strlen($name)) {
+        if (preg_match(self::TOKEN, $name) !== 1) {
             throw new InvalidHeader($name);
         }
 
         if (is_string($value)) {
             $value = trim($value, " \t");
 
-            if (strcspn($value, self::FORBIDDEN) !== strlen($value)) {
+            if (preg_match(self::VALUE, $value) !== 1) {
                 throw new InvalidHeader($name, $value);
             }
 
@@ -90,7 +120,7 @@ final class Headers
 
         $value = trim($value, " \t");
 
-        if (strcspn($value, self::FORBIDDEN) !== strlen($value)) {
+        if (preg_match(self::VALUE, $value) !== 1) {
             throw new InvalidHeader($name, $value);
         }
 

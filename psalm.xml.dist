@@ -21,6 +21,11 @@
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <MixedAssignment>
+            <errorLevel type="suppress">
+                <file name="packages/http-message/src/Internal/Headers.php" />
+            </errorLevel>
+        </MixedAssignment>
         <MissingConstructor>
             <errorLevel type="suppress">
                 <directory name="benchmarks" />
