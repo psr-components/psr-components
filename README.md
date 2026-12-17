@@ -10,13 +10,13 @@ The suite is built for library and SDK authors first: packages small enough to r
 
 | Package | PSR | Status |
 |---|---|---|
-| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.3 |
-| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.3 |
-| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.3 |
+| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.4 |
+| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.4 |
+| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.4 |
 | `psr-components/http-client` | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets) | planned |
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
 | `psr-components/event-dispatcher` | PSR-14 Event dispatcher | planned |
-| [`psr-components/log`](packages/log) | PSR-3 Logger | next |
+| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.4 |
 | `psr-components/container` | PSR-11 Container | planned |
 | `psr-components/cache` | PSR-6 Cache | planned |
 | `psr-components/simple-cache` | PSR-16 Simple cache | planned |

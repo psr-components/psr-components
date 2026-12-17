@@ -4,10 +4,16 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/log`: `Logger`, which writes line or JSON records to a stream with clock-driven timestamps, escapes control characters in line output and never fails on a write or on context JSON can't hold; `NullLogger`; the `LogLevel` and `Format` enums; and `Testing\FakeLogger`, whose assertions match on level, message template or closure, with an optional count. Exceptions: `InvalidLogLevel`, `StreamNotOpened`, `Testing\InvalidExpectation` and `Testing\AssertionFailed`.
 - The benchmarks compare `Logger` with monolog; CI reports those results without gating on them.
+
+### Changed
+
+- `psr-components/clock`, `psr-components/http-message` and `psr-components/http-factory` have no changes; they move to 0.4.0 because every package shares one version.
 
 ## 0.3.0 - 2026-12-17
 
