@@ -150,6 +150,8 @@ jobs:
             key: SPLIT_KEY_LOG
           - package: event-dispatcher
             key: SPLIT_KEY_EVENT_DISPATCHER
+          - package: http-client
+            key: SPLIT_KEY_HTTP_CLIENT
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -2,6 +2,8 @@
 
 **A PSR-18 HTTP client for PHP 8.5 on native sockets, with safe redirects, decompression, keep-alive and a fake that asserts on sent requests.**
 
+An SDK shouldn't pick its users' HTTP stack: it accepts whatever `ClientInterface` the app hands it. What it needs from an HTTP package is a default that works with no configuration and no ext-curl, safe behaviour it doesn't have to reimplement, errors that say whether a retry is safe, and a fake to prove in tests what it sent. This package is those: `Client`, which speaks HTTP/1.1 over PHP's own sockets and TLS, and `FakeClient`, which answers from definitions and asserts on the requests it received.
+
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
 - [Installation](#installation)
@@ -17,28 +19,110 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-client
 ```
 
-Requires PHP 8.5 or newer with ext-openssl.
+Requires PHP 8.5 or newer with ext-openssl. With ext-zlib loaded, the client also asks for and decodes gzip and deflate responses. The package declares `psr/http-client-implementation`, so libraries that ask for "any PSR-18 implementation" accept it.
 
 ## Quickstart
 
-```php
-use PsrComponents\Http\Client\Client;
+Accept any PSR-18 client in an SDK and default to `Client`:
 
-$client = new Client(timeout: 30);
-$response = $client->sendRequest($request);
+```php
+use Psr\Http\Client\ClientInterface;
+use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Factory\HttpFactory;
+
+final readonly class UsersApi
+{
+    private ClientInterface $client;
+
+    private HttpFactory $http;
+
+    public function __construct(?ClientInterface $client = null)
+    {
+        $this->client = $client ?? new Client();
+        $this->http = new HttpFactory();
+    }
+
+    public function find(int $id): array
+    {
+        $request = $this->http->createRequest('GET', "https://api.example.com/users/{$id}")
+            ->withHeader('Accept', 'application/json');
+        $response = $this->client->sendRequest($request);
+
+        return json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
+    }
+}
 ```
 
-`Client::sendRequest()` returns every response the server sends, including 4xx and 5xx ones, and throws only when it gets no usable response.
+`Client::sendRequest()` returns every response the server sends, 4xx and 5xx included, and throws only when it gets no usable response.
 
 ## Core concepts
 
+### Responses and exceptions
+
+PSR-18 separates a response from a failure: a 404 or a 503 is a response, and your code reads its status. `Client` throws only when there's no response to read: the request can't be sent (`RequestError`), the network failed (`NetworkError`), or the server answered with something that isn't HTTP/1.1 (`ResponseError`). It doesn't change the caller's request object: it reads the body from the start, restores a seekable body's position afterward and adds its own headers to the bytes it writes, not to the request.
+
 ### Options
 
-`Client` takes `connectTimeout` and `timeout` in seconds, and `redirects`, the most redirects it follows. A value it cannot honour throws `InvalidOption`, whose `$option` names the option.
+```php
+new Client(
+    connectTimeout: 10,
+    timeout: 30,
+    redirects: 5,
+    tls: new Tls(),
+    responseFactory: new HttpFactory(),
+    streamFactory: new HttpFactory(),
+);
+```
+
+`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
+
+### Redirects
+
+`Client` follows 301, 302, 303, 307 and 308 responses that carry a `Location`, up to `redirects` times, resolving a relative `Location` against the current URI. A 303, and a 301 or 302 after a POST, become a GET without a body or `Content-*` headers; the others resend the same method and body, and return the 3xx when the body can't be read again.
+
+Redirects follow three safety rules:
+
+- A redirect from https to http isn't followed: you get the 3xx.
+- `Authorization`, `Cookie`, `Proxy-Authorization` and credentials from the URI go only to the origin, meaning scheme, host and port, of your original request. A `Host` you set is kept on the same origin and recomputed for another one.
+- Credentials in a `Location` are ignored.
+
+Redirects are followed by default, as Guzzle, Symfony, and Go do. An SDK that sends requests to URLs its users supply should pass `redirects: 0` and check each `Location` itself, because a redirect can point at a host on the caller's own network.
 
 ### TLS
 
-`Tls` verifies servers against the system's trusted authorities, or against `Tls::$caFile` and `Tls::$caPath` when you set them. `Tls::$verify` is true unless you build it with `Tls::insecure()`, the only way to turn verification off.
+`Tls` verifies servers against the system's trusted authorities, or against `Tls::$caFile` and `Tls::$caPath` when you set them, and checks that the certificate names the host. `Tls::$verify` is true unless you build it with `Tls::insecure()`, the only way to turn verification off. The client offers TLS 1.2 and 1.3 and sends the host name for SNI.
+
+### Decompression
+
+When ext-zlib is loaded and the request has no `Accept-Encoding`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`.
+
+### Keep-alive
+
+Each `Client` keeps the connections the server leaves open and reuses them for the next request to the same origin: up to 8 idle connections per origin and 64 in all, each for at most 30 seconds. Before reuse, a connection the server has closed is dropped. When a reused connection fails before any byte of the response arrives, a GET, HEAD, OPTIONS, TRACE, PUT or DELETE whose body can be read again is sent once more on a new connection; any other request throws. Two `Client` objects never share connections.
+
+### Retrying
+
+`NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
+
+### Limits
+
+- HTTP/1.1 only in this release. HTTP/2 is planned.
+- DNS lookups and connects block the process until they finish or `connectTimeout` passes.
+- No proxies and no cookie jar.
+- Response bodies have no size limit. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
+- A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.
+
+### Performance
+
+The benchmarks compare `Client` with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+
+| Operation | psr-components | Guzzle | Symfony |
+|---|---|---|---|
+| GET with a 1 KiB response | 25 μs | 45 μs | 56 μs |
+| POST a 64 KiB body | 47 μs | 82 μs | 85 μs |
+| GET with a 1 MiB response | 321 μs | 250 μs | 546 μs |
+
+For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Client` copies each read through PHP into the response stream.
 
 ## Testing
 
@@ -65,17 +149,28 @@ A pattern is a URI in which `*` matches anything, slashes and query included, op
 
 `FakeClient::sent()` returns every request in order, including ones that failed. `FakeClient::assertSent()`, `FakeClient::assertNotSent()` and `FakeClient::assertNothingSent()` throw `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion. `FakeClient::reset()` forgets the sent requests and keeps the definitions. An expectation that can never be met, such as an empty pattern or a negative `times`, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
+`FakeClient` runs the same PSR-18 conformance tests as `Client`.
+
 ## Errors
 
-| Exception | PSR-18 interface | When |
-|---|---|---|
-| `RequestError` | `RequestExceptionInterface` | The request cannot be sent: no scheme or host, a scheme other than http or https, or a header with a line break. |
-| `NetworkError` | `NetworkExceptionInterface` | No response arrived. `NetworkError::$failure` says why and `NetworkError::$sent` says whether the request may have reached the server. |
-| `ResponseError` | `ClientExceptionInterface` | The server's response is malformed. |
-| `InvalidOption` | none | A constructor option is out of range. |
+| Exception | PSR-18 interface | Thrown when | Context |
+| --- | --- | --- | --- |
+| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()` |
+| `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent` |
+| `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()` |
+| `InvalidOption` | none, extends `InvalidArgumentException` | a `Client` option is out of range, or a `Tls` CA file or directory doesn't exist | `InvalidOption::$option` |
+| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times` or `response` |
+| `AssertionFailed` | none, extends `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
 
-Messages name the request by method and URI, without credentials, query string or fragment, so they are safe to log. `RequestError::$request`, `NetworkError::$request` and `ResponseError::$request` hold the request, also returned by `RequestError::getRequest()`, `NetworkError::getRequest()` and `ResponseError::getRequest()`.
-
-`NetworkFailure` is one of `NetworkFailure::Resolve`, `NetworkFailure::Connect`, `NetworkFailure::Tls`, `NetworkFailure::Timeout` and `NetworkFailure::Closed`. `NetworkFailure::sent()` is false for the first three: the request never left.
+The first four live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next.
 
 ## Next steps
+
+- Read the [PSR-18 specification](https://www.php-fig.org/psr/psr-18/) for the full interface contract.
+- Build requests with [psr-components/http-factory](https://github.com/psr-components/http-factory).
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

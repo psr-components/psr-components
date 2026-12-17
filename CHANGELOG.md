@@ -4,6 +4,11 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/http-client`: `Client`, a PSR-18 client speaking HTTP/1.1 over native sockets and TLS, with connect and overall timeouts on the monotonic clock, redirects that never downgrade to http or carry credentials to another origin, gzip and deflate decoding, keep-alive connection reuse, and a response parser with limits against hostile servers; `Tls`; the `NetworkFailure` enum; and `Testing\FakeClient`, which answers from URI patterns, simulates network failures, and asserts on sent requests. Exceptions: `RequestError`, `NetworkError`, `ResponseError`, `InvalidOption`, `Testing\InvalidExpectation` and `Testing\AssertionFailed`.
+- The benchmarks compare `Client` with Guzzle and Symfony HttpClient; CI reports those results without gating on them.
+
 ## 0.5.0 - 2026-12-17
 
 ### Added
