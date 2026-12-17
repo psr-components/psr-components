@@ -113,9 +113,9 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
 | `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `$type` |
-| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than a resource; pass strings to `createStream()` | `$type` |
-| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't one `fopen()` accepts, such as `r`, `rb` or `w+` | `$mode` |
-| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives PHP's reason | `$filename`, `$mode` |
+| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than an open stream resource; pass strings to `createStream()` | `$type` |
+| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't `r`, `w`, `a`, `x` or `c`, optionally with `+` and the flags `b`, `t`, `e` or `n`. PHP also opens modes such as `rw`, but reads only their first letter, so the factory rejects them rather than build a stream that claims to be writable | `$mode` |
+| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives the first reason PHP reported | `$filename`, `$mode` |
 
 ## Next steps
 
