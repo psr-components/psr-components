@@ -9,6 +9,7 @@ use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use PsrComponents\Clock\SystemClock;
+use PsrComponents\Log\Internal\Escaper;
 use PsrComponents\Log\Internal\Interpolator;
 use PsrComponents\Log\Internal\LevelMethods;
 use PsrComponents\Log\Internal\Normalizer;
@@ -93,7 +94,7 @@ final class FakeLogger implements LoggerInterface
         $found = 0;
 
         foreach ($this->records as $record) {
-            if ($level instanceof \PsrComponents\Log\LogLevel && $record->level !== $level) {
+            if ($level instanceof LogLevel && $record->level !== $level) {
                 continue;
             }
 
@@ -124,14 +125,14 @@ final class FakeLogger implements LoggerInterface
         }
 
         $lines = array_map(static function (LogRecord $record): string {
-            $line = sprintf('- %s "%s"', $record->level->value, $record->template);
+            $line = sprintf('- %s "%s"', $record->level->value, Escaper::line($record->template));
 
             if ($record->message !== $record->template) {
-                $line .= " ({$record->message})";
+                $line .= ' (' . Escaper::line($record->message) . ')';
             }
 
             if ($record->context !== []) {
-                $line .= ' ' . json_encode(Normalizer::normalize($record->context), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+                $line .= ' ' . json_encode(Normalizer::context($record->context), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
             }
 
             return $line;
@@ -143,7 +144,7 @@ final class FakeLogger implements LoggerInterface
     /** @param (Closure(LogRecord): bool)|string|null $match */
     private static function describe(?LogLevel $level, Closure|string|null $match, bool $plural): string
     {
-        $noun = ($level instanceof \PsrComponents\Log\LogLevel ? $level->value . ' ' : '') . ($plural ? 'records' : 'record');
+        $noun = ($level instanceof LogLevel ? $level->value . ' ' : '') . ($plural ? 'records' : 'record');
 
         return match (true) {
             $match === null => $noun,

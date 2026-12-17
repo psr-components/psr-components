@@ -23,7 +23,9 @@
     <issueHandlers>
         <ImmutableDependency>
             <errorLevel type="suppress">
-                <directory name="packages/log/src" />
+                <file name="packages/log/src/Logger.php" />
+                <file name="packages/log/src/NullLogger.php" />
+                <file name="packages/log/src/Testing/FakeLogger.php" />
             </errorLevel>
         </ImmutableDependency>
         <MixedAssignment>

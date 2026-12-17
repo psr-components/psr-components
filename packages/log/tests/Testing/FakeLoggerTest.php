@@ -103,3 +103,10 @@ it('lists records whose context throws while being converted', function (): void
 
     expect(fn() => $logger->assertNothingLogged())->toThrow(AssertionFailed::class, '{"b":"[object PsrComponents\\\\Log\\\\Tests\\\\Fixtures\\\\Boom]"}');
 });
+
+it('escapes line breaks in the records it lists', function (): void {
+    $logger = new FakeLogger();
+    $logger->info("first\n- error \"forged\"");
+
+    expect(fn() => $logger->assertNothingLogged())->toThrow(AssertionFailed::class, "Logged:\n- info \"first\\n- error \"forged\"\"");
+});
