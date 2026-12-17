@@ -10,13 +10,13 @@ The suite is built for library and SDK authors first: packages small enough to r
 
 | Package | PSR | Status |
 |---|---|---|
-| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.6 |
-| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.6 |
-| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.6 |
-| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets) | 0.6 |
+| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.7 |
+| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.7 |
+| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.7 |
+| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 over native sockets, with retries and a circuit breaker) | 0.7 |
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
-| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.6 |
-| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.6 |
+| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.7 |
+| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.7 |
 | `psr-components/container` | PSR-11 Container | planned |
 | `psr-components/cache` | PSR-6 Cache | planned |
 | `psr-components/simple-cache` | PSR-16 Simple cache | planned |
