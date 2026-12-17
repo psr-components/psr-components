@@ -4,10 +4,16 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/http-message`: immutable `Request`, `Response`, `ServerRequest` and `Uri`, with `#[\NoDiscard]` on every `with` method; `Stream`, which keeps string bodies as strings until written; `UploadedFile`; and `ServerRequest::fromGlobals()`, which ignores `X-Forwarded-*` headers. Header names and values are validated per RFC 9110, rejecting line breaks and NUL bytes, and `Uri` parses with PHP 8.5's native RFC 3986 parser. Exceptions: `InvalidHeader`, `InvalidUri`, `InvalidMethod`, `InvalidRequestTarget`, `InvalidProtocolVersion`, `InvalidStatusCode`, `InvalidReasonPhrase`, `InvalidStream`, `StreamFailed`, `InvalidParsedBody`, `InvalidUploadedFile` and `UploadedFileMoveFailed`.
-- `composer bench`, which benchmarks http-message against nyholm/psr7 and guzzlehttp/psr7 and fails when psr-components takes more than 1.10 times nyholm's time.
+- `composer bench`, `composer bench:linux` and `composer bench:linux:jit`, which benchmark http-message against nyholm/psr7 and guzzlehttp/psr7. CI gates on `bench:linux`, in a pinned `php:8.5-cli` image with the JIT off, and fails when psr-components takes more than 1.10 times nyholm's time on any operation.
+
+### Changed
+
+- `psr-components/clock` has no changes; it moves to 0.2.0 because every package shares one version.
 
 ## 0.1.0 - 2026-12-17
 
