@@ -77,18 +77,16 @@ final readonly class Exchange
         $decoder = $this->decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
-        $sink = $decoder instanceof Decoder
-            ? static function (string $bytes) use ($body, $decoder): void {
-                $body->write($decoder->push($bytes));
-            }
-        : static function (string $bytes) use ($body): void {
+        $write = static function (string $bytes) use ($body): void {
             $body->write($bytes);
         };
+        $sink = $decoder instanceof Decoder
+            ? static function (string $bytes) use ($decoder, $write): void {
+                $decoder->push($bytes, $write);
+            }
+        : $write;
         $this->readBody($bodyFraming, $connection, $buffer, $sink, $deadline);
-
-        if ($decoder instanceof Decoder) {
-            $body->write($decoder->finish());
-        }
+        $decoder?->finish($write);
 
         $body->rewind();
 

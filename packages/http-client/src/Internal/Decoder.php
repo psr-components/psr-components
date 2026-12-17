@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal;
 
+use Closure;
 use InflateContext;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 
 final class Decoder
 {
+    public const int SLICE = 4096;
+
     private ?InflateContext $context = null;
 
     private string $pending = '';
@@ -25,13 +28,14 @@ final class Decoder
         };
     }
 
-    public function push(string $bytes): string
+    /** @param Closure(string): void $sink */
+    public function push(string $bytes, Closure $sink): void
     {
         if (!$this->context instanceof InflateContext) {
             $this->pending .= $bytes;
 
             if (!$this->gzip && strlen($this->pending) < 2) {
-                return '';
+                return;
             }
 
             $bytes = $this->pending;
@@ -39,16 +43,15 @@ final class Decoder
             $this->context = $this->start($bytes);
         }
 
-        return $this->inflate($this->context, $bytes, ZLIB_SYNC_FLUSH);
+        $this->inflate($this->context, $bytes, $sink);
     }
 
-    public function finish(): string
+    /** @param Closure(string): void $sink */
+    public function finish(Closure $sink): void
     {
-        $out = '';
-
         if (!$this->context instanceof InflateContext) {
             $this->context = $this->start($this->pending);
-            $out = $this->inflate($this->context, $this->pending, ZLIB_SYNC_FLUSH);
+            $this->inflate($this->context, $this->pending, $sink);
             $this->pending = '';
         }
 
@@ -56,7 +59,6 @@ final class Decoder
             throw new Malformed('the response body could not be decompressed: it ended before the compressed stream did');
         }
 
-        return $out;
     }
 
     private function start(string $head): InflateContext
@@ -69,14 +71,17 @@ final class Decoder
         return $context;
     }
 
-    private function inflate(InflateContext $context, string $bytes, int $flush): string
+    /** @param Closure(string): void $sink */
+    private function inflate(InflateContext $context, string $bytes, Closure $sink): void
     {
-        [$out, $warning] = Quietly::run(static fn(): string|false => inflate_add($context, $bytes, $flush));
+        foreach (str_split($bytes, self::SLICE) as $slice) {
+            [$out, $warning] = Quietly::run(static fn(): string|false => inflate_add($context, $slice, ZLIB_SYNC_FLUSH));
 
-        if ($out === false) {
-            throw new Malformed('the response body could not be decompressed: ' . str_replace('inflate_add(): ', '', (string) $warning));
+            if ($out === false) {
+                throw new Malformed('the response body could not be decompressed: ' . str_replace('inflate_add(): ', '', (string) $warning));
+            }
+
+            $sink($out);
         }
-
-        return $out;
     }
 }
