@@ -12,6 +12,10 @@ final class Connection
 
     public bool $wrote = false;
 
+    public bool $received = false;
+
+    private int $idleSince = 0;
+
     private bool $open = true;
 
     /** @param resource $socket */
@@ -45,6 +49,8 @@ final class Connection
             [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
 
             if ($data !== false && $data !== '') {
+                $this->received = true;
+
                 return $data;
             }
 
@@ -56,6 +62,25 @@ final class Connection
 
             $this->loop->readable($this->socket, $deadline);
         }
+    }
+
+    public function idle(): void
+    {
+        $this->idleSince = hrtime(true);
+        $this->wrote = false;
+        $this->received = false;
+    }
+
+    public function idleFor(): float
+    {
+        return (float) (hrtime(true) - $this->idleSince) / 1e9;
+    }
+
+    public function alive(): bool
+    {
+        [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));
+
+        return $data === '' && !feof($this->socket);
     }
 
     public function close(): void
