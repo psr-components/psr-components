@@ -14,6 +14,7 @@
     "ext-libxml": "*",
     "ergebnis/composer-normalize": "^2",
     "friendsofphp/php-cs-fixer": "^3.95",
+    "guzzlehttp/guzzle": "^8.8",
     "guzzlehttp/psr7": "^3.7",
     "http-interop/http-factory-tests": "^2.4",
     "monolog/monolog": "^3.14",
@@ -34,6 +35,7 @@
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
     "symfony/event-dispatcher": "^8.2",
+    "symfony/http-client": "^8.2",
     "vimeo/psalm": "^7.43"
   },
   "repositories": [
