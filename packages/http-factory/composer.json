@@ -1,0 +1,43 @@
+{
+  "name": "psr-components/http-factory",
+  "description": "PSR-17 HTTP factories for PHP 8.5, building psr-components/http-message objects.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-17",
+    "http",
+    "http-factory",
+    "factory",
+    "request",
+    "response",
+    "stream",
+    "uri"
+  ],
+  "homepage": "https://github.com/psr-components/http-factory",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/http-message": "^0.2",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^2.0"
+  },
+  "provide": {
+    "psr/http-factory-implementation": "1.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Http\\Factory\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.2.x-dev"
+    }
+  }
+}

@@ -23,10 +23,12 @@
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
     "psr-components/clock": "@dev",
+    "psr-components/http-factory": "@dev",
     "psr-components/http-message": "@dev",
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
-    "vimeo/psalm": "^7.43"
+    "vimeo/psalm": "^7.43",
+    "http-interop/http-factory-tests": "^2.4"
   },
   "repositories": [
     {
@@ -42,6 +44,7 @@
   "autoload-dev": {
     "psr-4": {
       "PsrComponents\\Benchmarks\\": "benchmarks/",
+      "PsrComponents\\Http\\Factory\\Tests\\": "packages/http-factory/tests/",
       "PsrComponents\\Http\\Message\\Tests\\": "packages/http-message/tests/",
       "PsrComponents\\Tools\\": "tools/src/",
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
