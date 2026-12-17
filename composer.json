@@ -57,8 +57,10 @@
             "@test"
         ],
         "docs": [
-            "@docs:lint"
+            "@docs:lint",
+            "@docs:links"
         ],
+        "docs:links": "@php tools/bin/docs links",
         "docs:lint": "@php tools/bin/docs lint",
         "lint": [
             "@php vendor/bin/phpstan analyse --no-progress",
