@@ -142,7 +142,7 @@ it('fails without a warning when the file cannot be opened', function (Closure $
     }
 })->with([
     'missing file' => [fn() => scratchPath('missing'), 'r', 'No such file or directory'],
-    'empty name' => [fn() => '', 'r', 'the file name is empty'],
+    'empty name' => [fn() => '', 'r', 'the filename is empty'],
     'directory' => [fn() => sys_get_temp_dir(), 'r', 'it is a directory'],
     'missing parent' => [fn() => scratchPath('missing-dir') . '/file', 'w', 'No such file or directory'],
     'null byte' => [fn() => scratchPath("a\0b"), 'r', 'must not contain any null bytes'],
