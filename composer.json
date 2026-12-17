@@ -15,6 +15,7 @@
     "pestphp/pest": "^5.4",
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
+    "psr-components/clock": "@dev",
     "rector/rector": "^2.9",
     "vimeo/psalm": "^7.43"
   },
