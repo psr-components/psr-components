@@ -179,13 +179,15 @@ Events carry the real request and response. Logs don't: a request is logged at `
 
 ### Performance
 
-The benchmarks compare `Client` with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
 
-| Operation | psr-components | Guzzle | Symfony |
-|---|---|---|---|
-| GET with a 1 KiB response | 25 μs | 45 μs | 56 μs |
-| POST a 64 KiB body | 47 μs | 82 μs | 85 μs |
-| GET with a 1 MiB response | 321 μs | 250 μs | 546 μs |
+| Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
+|---|---|---|---|---|
+| GET with a 1 KiB response | 29 μs | 27 μs | 46 μs | 57 μs |
+| POST a 64 KiB body | 48 μs | 49 μs | 85 μs | 85 μs |
+| GET with a 1 MiB response | 324 μs | 321 μs | 250 μs | 595 μs |
+
+When nothing fails, the decorators cost less than the run-to-run noise.
 
 For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Client` copies each read through PHP into the response stream.
 
@@ -212,11 +214,30 @@ $client->assertSent(fn (RequestInterface $request): bool => $request->hasHeader(
 $client->assertNotSent('DELETE *');
 ```
 
-A pattern is a URI in which `*` matches anything, slashes and query included, optionally after a method; `*` alone matches every request. `FakeClient::respond()` takes a response, a list answered in order with the last repeated, or a closure that receives the request. `FakeClient::fail()` throws `NetworkError` with the failure you name. The first definition that matches answers; a request no definition matches fails the test and lists the definitions.
+A pattern is a URI in which `*` matches anything, slashes and query included, optionally after a method; `*` alone matches every request. `FakeClient::respond()` takes a response, a list answered in order with the last repeated, or a closure that receives the request. A list can hold `NetworkFailure` cases too, each thrown as a `NetworkError` in its turn. `FakeClient::fail()` throws `NetworkError` with the failure you name. The first definition that matches answers; a request no definition matches fails the test and lists the definitions.
 
 `FakeClient::sent()` returns every request in order, including ones that failed. `FakeClient::assertSent()`, `FakeClient::assertNotSent()` and `FakeClient::assertNothingSent()` throw `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion. `FakeClient::reset()` forgets the sent requests and keeps the definitions. An expectation that can never be met, such as an empty pattern or a negative `times`, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
-`FakeClient` runs the same PSR-18 conformance tests as `Client`.
+`FakeClient` runs the same PSR-18 conformance tests as `Client`, and so do the decorators.
+
+Wrap `FakeClient` in the decorators to test retries without waiting. `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock) makes every backoff instant and records it, and a seeded `Random\Randomizer` fixes the jitter:
+
+```php
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\Http\Client\Client;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
+
+$fake = new FakeClient();
+$fake->respond('GET https://api.example.com/*', [NetworkFailure::Timeout, new Response(429, ['Retry-After' => '2']), new Response(200)]);
+$clock = new FakeClock();
+
+$sdk = new Sdk(Client::resilient($fake, clock: $clock, random: new Randomizer(new Mt19937(1))));
+$sdk->find(42);
+
+$fake->assertSent('GET https://api.example.com/*', times: 3);
+$clock->assertSlept(2);
+```
 
 ## Errors
 
@@ -236,6 +257,7 @@ The first five live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectati
 
 - Read the [PSR-18 specification](https://www.php-fig.org/psr/psr-18/) for the full interface contract.
 - Build requests with [psr-components/http-factory](https://github.com/psr-components/http-factory).
+- Test retries and circuit breakers with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock), and check events and logs with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher) and [psr-components/log](https://github.com/psr-components/log).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
 - Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
 
