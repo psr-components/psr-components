@@ -76,10 +76,23 @@ it('keeps the query out of a rejected request target', function (): void {
     $request = new PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest(new Request('GET', 'https://api.example.com/x'), target: '/x?key=s3cret value');
 
     expect(fn() => new PsrComponents\Http\Client\Testing\FakeClient()->sendRequest($request))
-        ->toThrow(RequestError::class, 'the request target "/x?…" contains a space or control character');
+        ->toThrow(RequestError::class, 'the request target has a space or control character at byte 13');
     try {
         new PsrComponents\Http\Client\Testing\FakeClient()->sendRequest($request);
     } catch (RequestError $error) {
         expect($error->getMessage())->not->toContain('s3cret');
+    }
+});
+
+it('keeps credentials and fragments out of a rejected absolute-form target', function (): void {
+    $request = new PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest(new Request('GET', 'https://api.example.com/x'), target: 'https://user:s3cret@api.example.com/x y#frag');
+
+    try {
+        new PsrComponents\Http\Client\Testing\FakeClient()->sendRequest($request);
+        $this->fail('Expected RequestError.');
+    } catch (RequestError $error) {
+        expect($error->getMessage())->toContain('the request target has a space or control character at byte 37')
+            ->and($error->getMessage())->not->toContain('s3cret')
+            ->and($error->getMessage())->not->toContain('frag');
     }
 });
