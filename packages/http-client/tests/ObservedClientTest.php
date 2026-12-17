@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Psr\Http\Client\NetworkExceptionInterface;
+use Psr\Http\Message\RequestInterface;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\Events\RequestFailed;
 use PsrComponents\Http\Client\Events\RequestSending;
@@ -129,4 +131,23 @@ it('rejects a redact list that holds something other than header names', functio
 
     expect(fn() => new ObservedClient($fake, redact: ['X-Tenant', 3]))
         ->toThrow(InvalidOption::class, 'The redact option must hold only header names; item 1 is int. Pass a list of strings, such as [\'X-Api-Key\'].');
+});
+
+it('scrubs the query and credentials out of a logged exception message', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('*', static fn(RequestInterface $request): never => throw new class ($request) extends RuntimeException implements NetworkExceptionInterface {
+        public function __construct(private readonly RequestInterface $request)
+        {
+            parent::__construct('cURL error 28: Operation timed out for https://user:pw@api.example.com/items?api_key=k123 (see api_key=k123)');
+        }
+
+        public function getRequest(): RequestInterface
+        {
+            return $this->request;
+        }
+    });
+    $logger = new FakeLogger();
+
+    expect(fn() => new ObservedClient($fake, logger: $logger)->sendRequest(observedRequest()))->toThrow(NetworkExceptionInterface::class);
+    expect($logger->records()[1]->context['error'])->toBe('cURL error 28: Operation timed out for https://api.example.com/items?api_key=[redacted] (see api_key=[redacted])');
 });
