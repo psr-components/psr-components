@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Internal\Http1\ChunkedDecoder;
 use PsrComponents\Http\Client\Internal\Http1\Framing;
@@ -144,12 +145,35 @@ final readonly class Exchange
         }
 
         try {
-            while (($bytes = $body->read(self::CHUNK)) !== '') {
-                $connection->write($framing->kind === FramingKind::Chunked ? RequestWriter::chunk($bytes) : $bytes, $deadline);
+            if ($framing->kind === FramingKind::Chunked) {
+                while (($bytes = $body->read(self::CHUNK)) !== '') {
+                    $connection->write(RequestWriter::chunk($bytes), $deadline);
+                }
+
+                $connection->write(RequestWriter::lastChunk(), $deadline);
+
+                return;
             }
 
-            if ($framing->kind === FramingKind::Chunked) {
-                $connection->write(RequestWriter::lastChunk(), $deadline);
+            $remaining = $framing->length;
+
+            while ($remaining > 0) {
+                $bytes = $body->read(min(self::CHUNK, $remaining));
+
+                if ($bytes === '') {
+                    $connection->reusable = false;
+
+                    throw new RequestError($request, sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length));
+                }
+
+                $connection->write($bytes, $deadline);
+                $remaining -= strlen($bytes);
+            }
+
+            if ($body->read(1) !== '') {
+                $connection->reusable = false;
+
+                throw new RequestError($request, sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length));
             }
         } finally {
             if ($position !== null) {

@@ -38,6 +38,8 @@ final class TestServer
             $authority = Certificates::authority();
             $command[] = $authority['certFile'];
             $command[] = $authority['keyFile'];
+            $command[] = $authority['defaultCertFile'];
+            $command[] = $authority['defaultKeyFile'];
         }
 
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $directory . '/server-errors.log', 'a']], $pipes);

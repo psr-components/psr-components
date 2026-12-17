@@ -6,8 +6,10 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
@@ -102,6 +104,19 @@ it('reports a response its factory cannot build', function (): void {
     expect(fn() => new Client(responseFactory: $factory)->sendRequest(new Request('GET', $server->uri())))
         ->toThrow(ResponseError::class, 'no responses today');
 });
+
+it('stops a body that does not match its declared length', function (string $content, string $length, string $problem, ?string $arrived): void {
+    $server = TestServer::start([[Reply::silent()]]);
+    $request = new Request('POST', $server->uri(), ['Content-Length' => $length], new UnsizedStream($content));
+
+    expect(fn() => new Client(timeout: 5)->sendRequest($request))->toThrow(RequestError::class, $problem);
+    $raw = $server->received()[0] ?? null;
+
+    expect($raw === null ? null : substr($raw, strpos($raw, "\r\n\r\n") + 4))->toBe($arrived);
+})->with([
+    'longer' => ['hello', '3', 'the body is longer than its Content-Length of 3 bytes', 'hel'],
+    'shorter' => ['hello', '10', 'the body ended after 5 of its 10 declared bytes', null],
+]);
 
 it('rejects malformed responses', function (string $bytes, string $problem): void {
     $server = TestServer::start([[Reply::with($bytes)->thenClose()]]);

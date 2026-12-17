@@ -6,7 +6,12 @@ $connections = json_decode((string) file_get_contents($argv[1]), true, flags: JS
 $log = $argv[2];
 $certificate = $argv[3] ?? '';
 $key = $argv[4] ?? '';
-$context = stream_context_create($certificate === '' ? [] : ['ssl' => ['local_cert' => $certificate, 'local_pk' => $key, 'verify_peer' => false]]);
+$context = stream_context_create($certificate === '' ? [] : ['ssl' => [
+    'local_cert' => $argv[5],
+    'local_pk' => $argv[6],
+    'SNI_server_certs' => ['localhost' => ['local_cert' => $certificate, 'local_pk' => $key]],
+    'verify_peer' => false,
+]]);
 $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 
 if ($server === false) {

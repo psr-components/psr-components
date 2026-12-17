@@ -32,6 +32,7 @@ final readonly class Client implements ClientInterface
         private float $connectTimeout = 10,
         private float $timeout = 30,
         int $redirects = 5,
+        private Tls $tls = new Tls(),
         ResponseFactoryInterface $responseFactory = new HttpFactory(),
         StreamFactoryInterface $streamFactory = new HttpFactory(),
     ) {
@@ -60,7 +61,7 @@ final readonly class Client implements ClientInterface
 
         return $this->loop->run(function () use ($request, $deadline): ResponseInterface {
             try {
-                $connection = $this->connector->open($request->getUri(), min($this->connectTimeout, $deadline->remaining()));
+                $connection = $this->connector->open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
             } catch (Failure $failure) {
                 throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
             }
