@@ -1,6 +1,17 @@
 # psr-components/http-factory
 
-**PSR-17 HTTP factories for PHP 8.5, building psr-components/http-message objects.**
+**PSR-17 HTTP factories for PHP 8.5: one object that builds every psr-components/http-message type.**
+
+SDKs that send HTTP requests usually ask for PSR-17 factories instead of constructing messages themselves, so whoever installs the SDK chooses the PSR-7 implementation. That leaves the SDK with up to six constructor parameters to fill. `HttpFactory` implements all six PSR-17 interfaces, so one instance satisfies every one of them, and it builds [psr-components/http-message](https://github.com/psr-components/http-message) objects, with that package's strict header and URI validation. It passes the official PSR-17 conformance suite.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
 
 ## Installation
 
@@ -8,25 +19,111 @@
 composer require psr-components/http-factory
 ```
 
+Requires PHP 8.5 or newer. The package depends on `psr/http-factory`, `psr/http-message` and `psr-components/http-message`, and declares `psr/http-factory-implementation`, so libraries that ask for "any PSR-17 implementation" accept it.
+
 ## Quickstart
+
+Type your SDK against the PSR-17 interfaces it needs:
+
+```php
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+
+final readonly class UsersApi
+{
+    public function __construct(
+        private ClientInterface $client,
+        private RequestFactoryInterface $requests,
+        private StreamFactoryInterface $streams,
+    ) {}
+
+    public function create(string $name): int
+    {
+        $request = $this->requests->createRequest('POST', 'https://api.example.com/v1/users')
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody($this->streams->createStream(json_encode(['name' => $name], JSON_THROW_ON_ERROR)));
+
+        return $this->client->sendRequest($request)->getStatusCode();
+    }
+}
+```
+
+Then pass the same `HttpFactory` for both factories:
 
 ```php
 use PsrComponents\Http\Factory\HttpFactory;
 
-$request = new HttpFactory()->createRequest('GET', 'https://api.example.com/');
+$factory = new HttpFactory();
+$api = new UsersApi($client, $factory, $factory);
 ```
 
 ## Core concepts
 
-`HttpFactory` implements all six PSR-17 interfaces: `createRequest()`, `createResponse()`, `createServerRequest()`, `createStream()`, `createStreamFromFile()`, `createStreamFromResource()`, `createUploadedFile()` and `createUri()`.
+### One class, six interfaces
+
+`HttpFactory` implements `RequestFactoryInterface`, `ResponseFactoryInterface`, `ServerRequestFactoryInterface`, `StreamFactoryInterface`, `UploadedFileFactoryInterface` and `UriFactoryInterface`. It holds no state, so you can share one instance everywhere, and a container needs a single entry for all six.
+
+| Method | Returns |
+| --- | --- |
+| `createRequest($method, $uri)` | a `Request`, with `Host` taken from the URI |
+| `createResponse($code, $reasonPhrase)` | a `Response`; an empty reason phrase becomes the standard one |
+| `createServerRequest($method, $uri, $serverParams)` | a `ServerRequest` |
+| `createStream($content)` | a `Stream` holding the string |
+| `createStreamFromFile($filename, $mode)` | a `Stream` over the opened file |
+| `createStreamFromResource($resource)` | a `Stream` over the resource |
+| `createUploadedFile($stream, $size, ...)` | an `UploadedFile`; with no size, the stream's size |
+| `createUri($uri)` | a `Uri` |
+
+`$uri` may be a string or any `UriInterface`; a URI object is used as it is.
+
+### Validation is http-message's
+
+Every method hands its arguments to the http-message constructor, so a bad method, status code, URI or upload error code throws the same exception it would from `new`. The factory adds checks only where http-message has nothing to judge: the type of `$uri` and `$resource`, and opening a file.
+
+### Server params are stored, not read
+
+`createServerRequest()` keeps `$serverParams` exactly as given, as PSR-17 requires. It doesn't take headers, a method or a URI from them: `createServerRequest('POST', '/users', ['HTTP_HOST' => 'example.com'])` has no `Host` header. To build a request from `$_SERVER`, use `ServerRequest::fromGlobals()` from http-message.
+
+### Opening files
+
+`createStreamFromFile()` checks the mode before it touches the disk, refuses directories, and turns a failed `fopen()` into an exception instead of a PHP warning. It opens whatever PHP can open, including `php://` and other stream wrappers, so never pass it a path that came from a client.
+
+## Testing
+
+This package has no fakes. `HttpFactory` has no I/O apart from `createStreamFromFile()`, so the real class is the best test double: pass it wherever your code wants a PSR-17 factory and assert on the messages your code builds.
+
+```php
+use PsrComponents\Http\Factory\HttpFactory;
+
+it('sends the user as JSON', function (): void {
+    $client = new RecordingClient();
+    $factory = new HttpFactory();
+
+    new UsersApi($client, $factory, $factory)->create('Ada');
+
+    expect((string) $client->lastRequest()->getBody())->toBe('{"name":"Ada"}');
+});
+```
 
 ## Errors
 
-- `InvalidUriType` is thrown when a URI is neither a string nor a `UriInterface`; `$exception->type` names what it got.
-- `InvalidResource` is thrown when `createStreamFromResource()` gets something other than a resource.
-- `InvalidFileMode` is thrown for a mode `fopen()` does not accept; `$exception->mode` holds it.
-- `FileNotOpened` is thrown when `createStreamFromFile()` cannot open the file; `$exception->filename` and `$exception->mode` hold what was asked for.
+Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and a file that can't be opened throws a `RuntimeException` subclass. The factory's own exceptions live in `PsrComponents\Http\Factory\Exceptions`; every other exception comes from http-message, unchanged, and its README lists them.
+
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `$type` |
+| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than a resource; pass strings to `createStream()` | `$type` |
+| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't one `fopen()` accepts, such as `r`, `rb` or `w+` | `$mode` |
+| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives PHP's reason | `$filename`, `$mode` |
 
 ## Next steps
 
-- Read the [PSR-17 specification](https://www.php-fig.org/psr/psr-17/).
+- Read the [PSR-17 specification](https://www.php-fig.org/psr/psr-17/) for the full interface contract.
+- Read the [http-message README](https://github.com/psr-components/http-message) for the objects this package builds.
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

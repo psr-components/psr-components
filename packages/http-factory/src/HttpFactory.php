@@ -64,7 +64,7 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
         }
 
         if ($filename === '') {
-            throw new FileNotOpened($filename, $mode, 'the file name is empty');
+            throw new FileNotOpened($filename, $mode, 'the filename is empty');
         }
 
         if (is_dir($filename)) {
