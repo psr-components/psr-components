@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Message\Exceptions\InvalidMethod;
+use PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion;
+use PsrComponents\Http\Message\Exceptions\InvalidRequestTarget;
+use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Stream;
+use PsrComponents\Http\Message\Uri;
+
+it('puts Host first, with a non-default port', function (): void {
+    $request = new Request('GET', 'http://example.com:8080/x', ['Accept' => 'text/html']);
+
+    expect(array_keys($request->getHeaders()))->toBe(['Host', 'Accept'])
+        ->and($request->getHeaderLine('Host'))->toBe('example.com:8080');
+});
+
+it('keeps a Host header it was given', function (): void {
+    expect(new Request('GET', 'http://example.com/', ['host' => 'other.test'])->getHeaders())->toBe(['host' => ['other.test']]);
+});
+
+it('follows the PSR-7 Host rules in withUri()', function (): void {
+    $request = new Request('GET', 'http://example.com/');
+
+    expect($request->withUri(new Uri('http://other.test'), true)->getHeaderLine('Host'))->toBe('example.com')
+        ->and($request->withUri(new Uri('http://other.test:81'))->getHeaderLine('Host'))->toBe('other.test:81')
+        ->and($request->withUri(new Uri('/path'))->getHeaderLine('Host'))->toBe('example.com')
+        ->and(new Request('GET', '/')->withUri(new Uri('http://new.test'), true)->getHeaderLine('Host'))->toBe('new.test');
+});
+
+it('builds the request target from the URI', function (): void {
+    expect(new Request('GET', 'http://h/a?b=1')->getRequestTarget())->toBe('/a?b=1')
+        ->and(new Request('GET', 'http://h')->getRequestTarget())->toBe('/')
+        ->and(new Request('OPTIONS', '/')->withRequestTarget('*')->getRequestTarget())->toBe('*');
+});
+
+it('rejects a request target with whitespace', function (): void {
+    expect(fn() => new Request('GET', '/')->withRequestTarget('/a b'))->toThrow(InvalidRequestTarget::class, 'A request target cannot contain whitespace; got "/a b".');
+
+    try {
+        (void) new Request('GET', '/')->withRequestTarget("/\r\n");
+    } catch (InvalidRequestTarget $exception) {
+        expect($exception->target)->toBe("/\r\n")->and($exception->getMessage())->toBe('A request target cannot contain whitespace; got "/\r\n".');
+    }
+});
+
+it('validates the method', function (): void {
+    expect(fn() => new Request('GET /', '/'))->toThrow(InvalidMethod::class, '"GET /" is not a valid HTTP method; use a token such as GET or POST.')
+        ->and(fn() => new Request('GET', '/')->withMethod(''))->toThrow(InvalidMethod::class);
+
+    try {
+        new Request("GET\n", '/');
+    } catch (InvalidMethod $exception) {
+        expect($exception->method)->toBe("GET\n");
+    }
+});
+
+it('validates the protocol version', function (): void {
+    expect(fn() => new Request('GET', '/', [], '', '1.1.1'))->toThrow(InvalidProtocolVersion::class, '"1.1.1" is not a valid HTTP protocol version; use a version such as "1.1" or "2".')
+        ->and(new Request('GET', '/', [], '', '2')->getProtocolVersion())->toBe('2');
+
+    try {
+        (void) new Request('GET', '/')->withProtocolVersion('x');
+    } catch (InvalidProtocolVersion $exception) {
+        expect($exception->version)->toBe('x');
+    }
+});
+
+it('wraps a string body in a Stream and accepts a stream', function (): void {
+    $stream = new Stream('given');
+
+    expect((string) new Request('POST', '/', [], 'payload')->getBody())->toBe('payload')
+        ->and(new Request('POST', '/', [], $stream)->getBody())->toBe($stream)
+        ->and(new Request('POST', '/')->withBody($stream)->getBody())->toBe($stream);
+});
+
+it('never changes the original', function (): void {
+    $request = new Request('GET', 'http://h/', ['A' => 'b']);
+    (void) $request->withMethod('POST')->withHeader('C', 'd')->withoutHeader('A')->withRequestTarget('*')->withUri(new Uri('http://x/'))->withProtocolVersion('2')->withBody(new Stream('x'));
+
+    expect($request->getMethod())->toBe('GET')
+        ->and($request->getHeaders())->toBe(['Host' => ['h'], 'A' => ['b']])
+        ->and($request->getRequestTarget())->toBe('/')
+        ->and((string) $request->getUri())->toBe('http://h/')
+        ->and($request->getProtocolVersion())->toBe('1.1')
+        ->and((string) $request->getBody())->toBe('');
+});
