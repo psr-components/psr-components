@@ -27,6 +27,10 @@ $next = $uri->withQuery('page=3');
 
 `Request` and `Response` are immutable: every `with` method returns a changed copy. A `Request` takes a method, a URI and optional headers, body and protocol version, and adds a `Host` header from the URI. A `Response` takes a status code and fills in the standard reason phrase; `getStatusCode()`, `getReasonPhrase()` and `withStatus()` read and change both.
 
+`ServerRequest` is a `Request` with what a server knows about it. `ServerRequest::fromGlobals()` builds one from `$_SERVER`, `$_GET`, `$_POST`, `$_COOKIE` and `$_FILES`, or from arrays you pass in its place, and never trusts `X-Forwarded-*` headers. Read the parts with `getServerParams()`, `getQueryParams()`, `getCookieParams()`, `getParsedBody()`, `getUploadedFiles()`, `getAttributes()` and `getAttribute()`, and change them with `withQueryParams()`, `withCookieParams()`, `withParsedBody()`, `withUploadedFiles()`, `withAttribute()` and `withoutAttribute()`.
+
+Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it once, and `getError()`, `getClientFilename()` and `getClientMediaType()` describe it.
+
 ## Errors
 
 `InvalidUri` is thrown for a URI or URI component that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string.
@@ -34,6 +38,8 @@ $next = $uri->withQuery('page=3');
 `StreamFailed` is thrown when a stream operation cannot run, for example after `detach()`; `$exception->operation` names the operation. `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
 
 `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break; `$exception->name` and `$exception->value` hold what was rejected. `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->reason`) are thrown for the matching part of a message.
+
+`InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object. `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target or uploaded files that are not `UploadedFileInterface`; `$exception->given` holds what was rejected. `UploadedFileMoveFailed` is thrown when an upload was already moved, failed in the browser, or cannot be moved; `$exception->target` holds the target path when there is one.
 
 ## Next steps
 
