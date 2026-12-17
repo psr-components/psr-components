@@ -22,7 +22,7 @@ After changing a README, run `composer docs:llms` and commit the regenerated `ll
 
 `composer bench` runs the phpbench suite in `benchmarks/` against nyholm/psr7 and guzzlehttp/psr7 on the same machine, then compares each implementation's fastest iteration, which noise on a shared runner can only slow down. It fails when psr-components takes more than 1.10 times nyholm's time on any benchmark. CI runs it on every pull request; comparing against nyholm on the same runner cancels out the runner's own speed. If a change trips the limit, profile and fix the slow path rather than raising the limit.
 
-CI runs on Linux, and macOS timings can differ from it by more than the limit. Before pushing a change that could affect performance, run `composer bench:linux`, which runs the same suite in the `php:8.5-cli` Docker image.
+CI gates on `composer bench:linux`, which runs the suite in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, so CI and your machine measure the same build. macOS timings can differ from it by more than the limit, so run `composer bench:linux` before pushing a change that could affect performance. `composer bench:linux:jit` runs the same suite with the tracing JIT (`phpbench.jit.json`); CI reports it on every change without failing on it.
 
 ## Rules the validator enforces
 
