@@ -20,7 +20,7 @@ This package is under construction.
 
 ## Testing
 
-This package is under construction.
+`FakeEventDispatcher` records every event; `FakeEventDispatcher::dispatched()` returns them and `FakeEventDispatcher::reset()` forgets them. `FakeEventDispatcher::assertDispatched()`, `FakeEventDispatcher::assertNotDispatched()` and `FakeEventDispatcher::assertNothingDispatched()` throw `AssertionFailed` when they fail, and `InvalidExpectation` for an expectation that can't match, with `$exception->expectation` naming which part.
 
 `EventDispatcher::dispatch()` calls a provider's listeners for each event and stops when a stoppable event says so; `NullEventDispatcher::dispatch()` calls nothing.
 

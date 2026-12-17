@@ -6,6 +6,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\EventDispatcher\ListenerProviderInterface;
 use PsrComponents\EventDispatcher\EventDispatcher;
 use PsrComponents\EventDispatcher\ListenerProvider;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\EventDispatcher\Tests\Fixtures\Order;
 use PsrComponents\EventDispatcher\Tests\Fixtures\OrderPlaced;
 use PsrComponents\EventDispatcher\Tests\Fixtures\OrderShipped;
@@ -13,6 +14,7 @@ use PsrComponents\EventDispatcher\Tests\Fixtures\StoppableOrder;
 
 dataset('dispatchers', [
     'dispatcher' => fn(): array => [fn(ListenerProviderInterface $provider): EventDispatcherInterface => new EventDispatcher($provider)],
+    'fake' => fn(): array => [fn(ListenerProviderInterface $provider): EventDispatcherInterface => new FakeEventDispatcher($provider)],
 ]);
 
 function recording(string $name, int $priority = 0, ?Closure $then = null): array
