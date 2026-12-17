@@ -1,6 +1,6 @@
 {
   "name": "psr-components/http-client",
-  "description": "A PSR-18 HTTP client for PHP 8.5 on native sockets, with safe redirects, decompression, keep-alive and a fake that asserts on sent requests.",
+  "description": "A PSR-18 HTTP client for PHP 8.5 on native sockets, with safe redirects, decompression, keep-alive, retries, a circuit breaker, events and redacted logging, and a fake that asserts on sent requests.",
   "license": [
     "MIT",
     "Apache-2.0"
@@ -12,6 +12,8 @@
     "http-client",
     "sockets",
     "tls",
+    "retry",
+    "circuit-breaker",
     "fake",
     "testing"
   ],
