@@ -112,15 +112,15 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 ### Performance
 
-The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI fails any change that makes psr-components more than 10% slower than nyholm on any of them. Median times from one run on an Apple silicon Mac with PHP 8.5.13 and OPcache, on 2026-12-17:
+The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI compares each implementation's fastest iteration and fails any change that makes psr-components more than 10% slower than nyholm on any of them. Fastest-iteration times from one run on an Apple silicon Mac with PHP 8.5.13 and OPcache, on 2026-12-17:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 1.84 μs | 1.77 μs | 4.68 μs |
-| `withHeader()` | 0.35 μs | 0.35 μs | 0.56 μs |
-| Parse a full URI | 0.62 μs | 0.71 μs | 3.88 μs |
-| Build a response with a 1 KB body | 0.80 μs | 1.32 μs | 2.44 μs |
-| Read a 64 KB body as a string | 0.13 μs | 0.79 μs | 1.31 μs |
+| Build a request with three headers | 1.83 μs | 1.70 μs | 4.57 μs |
+| `withHeader()` | 0.33 μs | 0.34 μs | 0.54 μs |
+| Parse a full URI | 0.60 μs | 0.69 μs | 3.77 μs |
+| Build a response with a 1 KB body | 0.77 μs | 1.27 μs | 2.44 μs |
+| Read a 64 KB body as a string | 0.13 μs | 0.81 μs | 1.31 μs |
 
 ## Testing
 

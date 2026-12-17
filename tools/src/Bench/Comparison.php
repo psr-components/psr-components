@@ -10,8 +10,8 @@ use RuntimeException;
 
 final readonly class Comparison
 {
-    /** @param array<string, array<string, float>> $medians */
-    private function __construct(private array $medians) {}
+    /** @param array<string, array<string, float>> $fastest */
+    private function __construct(private array $fastest) {}
 
     public static function fromXml(string $xml): self
     {
@@ -25,7 +25,7 @@ final readonly class Comparison
             throw new RuntimeException('The benchmark report is not valid XML.');
         }
 
-        $medians = [];
+        $results = [];
 
         foreach ($document->getElementsByTagName('variant') as $variant) {
             $subject = $variant->parentNode;
@@ -43,18 +43,20 @@ final readonly class Comparison
                 throw new RuntimeException("{$name} ({$set}) has no iterations.");
             }
 
-            if (min($times) <= 0.0) {
+            $best = min($times);
+
+            if ($best <= 0.0) {
                 throw new RuntimeException("{$name} ({$set}) has a time that is not positive.");
             }
 
-            $medians[$name][$set] = self::median($times);
+            $results[$name][$set] = $best;
         }
 
-        if ($medians === []) {
+        if ($results === []) {
             throw new RuntimeException('The benchmark report has no results; check that phpbench found the benchmarks.');
         }
 
-        return new self($medians);
+        return new self($results);
     }
 
     /** @return array<string, float> */
@@ -62,7 +64,7 @@ final readonly class Comparison
     {
         $ratios = [];
 
-        foreach (array_keys($this->medians) as $subject) {
+        foreach (array_keys($this->fastest) as $subject) {
             $ratios[$subject] = $this->time($subject, $candidate) / $this->time($subject, $baseline);
         }
 
@@ -87,7 +89,7 @@ final readonly class Comparison
     {
         $table = '';
 
-        foreach ($this->medians as $subject => $implementations) {
+        foreach ($this->fastest as $subject => $implementations) {
             $base = $this->time($subject, $baseline);
             $table .= $subject . PHP_EOL;
 
@@ -101,15 +103,7 @@ final readonly class Comparison
 
     private function time(string $subject, string $implementation): float
     {
-        return $this->medians[$subject][$implementation] ?? throw new RuntimeException("{$subject} has no \"{$implementation}\" results.");
+        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$subject} has no \"{$implementation}\" results.");
     }
 
-    /** @param non-empty-list<float> $times */
-    private static function median(array $times): float
-    {
-        sort($times);
-        $middle = intdiv(count($times), 2);
-
-        return count($times) % 2 === 1 ? $times[$middle] : ($times[$middle - 1] + $times[$middle]) / 2.0;
-    }
 }
