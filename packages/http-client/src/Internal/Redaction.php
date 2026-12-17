@@ -12,6 +12,10 @@ final class Redaction
 
     private const int LONG = 8;
 
+    private const string BEFORE = '(?<![^\\s?&;(\\[{"\'])';
+
+    private const string AFTER = '(?=[\\s&#)\\]}"\']|$)';
+
     private const array NAMES = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie'];
 
     private const array WORDS = ['key', 'token', 'secret', 'auth', 'session', 'password', 'signature'];
@@ -40,7 +44,7 @@ final class Redaction
             return $text;
         }
 
-        $text = str_replace(self::forms($query), self::query($query), $text);
+        $text = self::replace($text, '(?:' . implode('|', array_map(static fn(string $form): string => preg_quote($form, '/'), self::forms($query))) . ')' . self::AFTER, self::query($query));
 
         foreach (explode('&', $query) as $piece) {
             $equals = strpos($piece, '=');
@@ -80,15 +84,13 @@ final class Redaction
         }
 
         foreach (self::forms($name) as $form) {
-            foreach (self::forms($value) as $raw) {
-                $text = str_replace($form . '=' . $raw, $form . '=' . self::HIDDEN, $text);
+            $prefix = self::BEFORE . preg_quote($form, '/') . '=';
+
+            if ($value !== '') {
+                $text = self::replace($text, $prefix . '(?:' . implode('|', array_map(static fn(string $raw): string => preg_quote($raw, '/'), self::forms($value))) . ')' . self::AFTER, $form . '=' . self::HIDDEN);
             }
 
-            $text = preg_replace_callback(
-                '/(?<![^\s?&;(\[{"\'])' . preg_quote($form, '/') . '=(?!' . preg_quote(self::HIDDEN, '/') . ')[^\s&#)\]}"\']*/',
-                static fn(): string => $form . '=' . self::HIDDEN,
-                $text,
-            ) ?? $text;
+            $text = self::replace($text, $prefix . '(?:' . preg_quote(self::HIDDEN, '/') . self::AFTER . '|[^\s&#)\]}"\']*)', $form . '=' . self::HIDDEN);
         }
 
         return $text;
@@ -101,15 +103,20 @@ final class Redaction
 
     private static function words(string $text, string $secret): string
     {
-        if ($secret === '') {
-            return $text;
+        if (strlen($secret) >= self::LONG) {
+            return self::values($text, $secret);
         }
 
-        foreach (self::forms($secret) as $form) {
-            $text = preg_replace('/(?<![\w%.-])' . preg_quote($form, '/') . '(?![\w%.-])/', self::HIDDEN, $text) ?? $text;
+        foreach ($secret === '' ? [] : self::forms($secret) as $form) {
+            $text = self::replace($text, '(?<![\w%])' . preg_quote($form, '/') . '(?![\w%])', self::HIDDEN);
         }
 
         return $text;
+    }
+
+    private static function replace(string $text, string $pattern, string $with): string
+    {
+        return preg_replace_callback('/' . $pattern . '/', static fn(): string => $with, $text) ?? $text;
     }
 
     /** @return list<string> */
