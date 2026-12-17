@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repository is
+
+The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
+
+The design is in `docs/superpowers/specs/2026-12-16-psr-components-design.md`; implementation plans are in `docs/superpowers/plans/`.
+
+## Commands
+
+Run everything from the repository root with PHP 8.5 (`mise.toml` pins it; run `mise trust` once per checkout).
+
+- `composer check` - validator, linters and tests; CI runs the same
+- `composer test` - Pest, failing on risky tests, warnings and deprecations
+- `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
+- `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
+- `composer lint:fix` - apply Rector and php-cs-fixer
+- `composer monorepo:validate` - check every package against the suite's packaging rules
+- Single test: `vendor/bin/pest packages/clock/tests/SystemClockTest.php --filter="name"`
+
+## Layout
+
+- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, licences and the workflow that closes pull requests on the split repository
+- `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
+- `docs/` - design specs and plans
+
+The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both.
+
+## Rules every package follows
+
+- PHP `^8.5`; licence `["MIT", "Apache-2.0"]` with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.
+- Runtime `require` keys only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`. Public signatures use PSR interfaces, never another package's classes.
+- One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
+- Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.1.x-dev"}}`; sibling constraints are `^0.1`.
+- Only the latest major of each `psr/*` package.
+- `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, native types on everything public. No code comments; PHPDoc only for types native syntax cannot express.
+- Exceptions are precise per package, carry typed `readonly` context, and say what to do next. No Result types.
+- Fakes live in the package under `Testing` and run the same conformance tests as the real classes. Fake assertions throw `AssertionError` subclasses, which PHPUnit reports as failures, and count as assertions when PHPUnit is loaded.
+- Default branch `main`; release tags have no `v` prefix; all packages release together with one version.

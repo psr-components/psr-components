@@ -1,0 +1,9 @@
+/vendor/
+/composer.lock
+/coverage/
+/.superpowers/
+.phpunit.result.cache
+.phpunit.cache/
+.php-cs-fixer.cache
+docs/.DS_Store
+/docs/superpowers

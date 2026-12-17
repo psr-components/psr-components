@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="true"
+    findUnusedBaselineEntry="true"
+    resolveFromConfigFile="true"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="packages" />
+        <directory name="tools/src" />
+        <ignoreFiles allowMissingFiles="true">
+            <directory name="vendor" />
+            <directory name="packages/*/tests" />
+        </ignoreFiles>
+    </projectFiles>
+</psalm>
