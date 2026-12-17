@@ -112,6 +112,22 @@ Each `Client` keeps the connections the server leaves open and reuses them for t
 
 `NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
 
+`RetryingClient` applies those rules for you around any PSR-18 client. `Client` never retries on its own.
+
+```php
+$client = new RetryingClient(new Client(), retries: 3, baseDelay: 0.5, maxDelay: 30, maxElapsed: 60);
+```
+
+It retries:
+
+- a network failure before the request left, for any method;
+- a network failure after it left, or a 502, 503 or 504, only for a request that's safe to repeat, meaning GET, HEAD, OPTIONS, TRACE, PUT, DELETE, or any request with an `Idempotency-Key` header;
+- a 429, for any method, since the server refused it.
+
+A network exception from another PSR-18 client counts as possibly sent. Request errors, response errors, and a body that can't be rewound are never retried, and a seekable body is rewound before each retry. Each wait is a random number of seconds between 0 and `baseDelay` doubled per retry, capped at `maxDelay`. A `Retry-After` replaces it, and a `Retry-After` longer than `maxDelay` returns the response at once. Nothing is retried once the attempts plus the next wait would pass `maxElapsed` seconds. When the retries run out, you get the last response or the last exception, unchanged.
+
+Waits read the PSR-20 clock you pass as `clock` and sleep through it when it's a `SleepingClock`, so `FakeClock` makes them instant in tests. Pass a seeded `Random\Randomizer` as `random` to fix the jitter.
+
 ### Circuit breaker
 
 `CircuitBreakingClient` stops sending to an origin that keeps failing, so a dead dependency fails fast instead of holding every caller for a full timeout:
