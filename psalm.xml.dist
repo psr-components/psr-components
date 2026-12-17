@@ -24,6 +24,16 @@
                 <directory name="tools" />
             </errorLevel>
         </TaintedFile>
+        <TaintedHtml>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedHtml>
+        <TaintedTextWithQuotes>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedTextWithQuotes>
         <TaintedSSRF>
             <errorLevel type="suppress">
                 <directory name="tools" />

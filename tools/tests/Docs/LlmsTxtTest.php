@@ -86,6 +86,19 @@ it('writes every package README into llms-full.txt', function (): void {
         ->and($full)->not->toEndWith("\n\n");
 });
 
+it('rewrites relative reference definitions in llms-full.txt', function (): void {
+    $root = llmsFixture(fn(string $root) => file_put_contents(
+        $root . '/packages/widget/README.md',
+        "\nSee the [guide][guide][^1].\n\n[guide]: ./docs/guide.md \"Guide\"\n[site]: https://example.com\n[^1]: A footnote.\n",
+        FILE_APPEND,
+    ));
+
+    expect(new LlmsTxt($root)->full())
+        ->toContain('[guide]: https://github.com/psr-components/psr-components/blob/main/packages/widget/docs/guide.md "Guide"')
+        ->toContain('[site]: https://example.com')
+        ->toContain('[^1]: A footnote.');
+});
+
 it('ends the index with exactly one newline', function (): void {
     expect(new LlmsTxt(llmsFixture())->index())->toEndWith(".\n")->not->toEndWith("\n\n");
 });

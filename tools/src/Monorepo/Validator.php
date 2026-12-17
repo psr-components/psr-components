@@ -7,6 +7,7 @@ namespace PsrComponents\Tools\Monorepo;
 use JsonException;
 use PsrComponents\Tools\Docs\Markdown;
 use PsrComponents\Tools\Docs\PublicApi;
+use RuntimeException;
 
 final readonly class Validator
 {
@@ -187,7 +188,14 @@ final readonly class Validator
                 $add('readme', $message);
             }
 
-            foreach (is_dir("{$directory}/src") ? PublicApi::of("{$directory}/src") : [] as $symbol) {
+            try {
+                $symbols = is_dir("{$directory}/src") ? PublicApi::of("{$directory}/src") : [];
+            } catch (RuntimeException $exception) {
+                $add('docs', str_replace("{$directory}/", '', $exception->getMessage()));
+                $symbols = [];
+            }
+
+            foreach ($symbols as $symbol) {
                 if (!self::mentions($readme, $symbol)) {
                     $add('docs', "README.md does not mention {$symbol}.");
                 }

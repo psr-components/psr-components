@@ -20,11 +20,22 @@ final readonly class Anchors
             }
 
             $text = (string) preg_replace('/!?\[([^\]]*)\]\([^)]*\)/', '$1', $matches[1]);
-            $text = str_replace(['`', '*'], '', $text);
+            $text = (string) preg_replace_callback(
+                '/(`+)(.*?)\1|([^`]+)/',
+                static fn(array $parts): string => '' === ($parts[3] ?? '')
+                    ? $parts[2]
+                    : (string) preg_replace('/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/u', '', str_replace('*', '', $parts[3])),
+                $text,
+            );
             $slug = str_replace(' ', '-', (string) preg_replace('/[^\p{L}\p{N} _-]/u', '', mb_strtolower($text)));
-            $count = $seen[$slug] ?? 0;
-            $seen[$slug] = $count + 1;
-            $anchors[] = 0 === $count ? $slug : "{$slug}-{$count}";
+            $anchor = $slug;
+
+            for ($count = 1; isset($seen[$anchor]); ++$count) {
+                $anchor = "{$slug}-{$count}";
+            }
+
+            $seen[$anchor] = true;
+            $anchors[] = $anchor;
         }
 
         return $anchors;
