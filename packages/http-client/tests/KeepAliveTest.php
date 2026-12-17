@@ -39,7 +39,17 @@ it('opens a new connection when the last one cannot be reused', function (Reply 
     'body read until close' => [fn(): Reply => Reply::with("HTTP/1.1 200 OK\r\n\r\nok")->thenClose()],
     'bytes after the body' => [fn(): Reply => Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokEXTRA")],
     'closed by the server' => [fn(): Reply => okay()->thenClose()],
+    'HTTP/1.0 with Transfer-Encoding' => [fn(): Reply => Reply::with("HTTP/1.0 200 OK\r\nConnection: keep-alive\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n")],
 ]);
+
+it('does not reuse a connection the request asked to close', function (string $header): void {
+    $server = TestServer::start([[okay(), okay()], [okay()]]);
+    $client = new Client();
+    $client->sendRequest(new Request('GET', $server->uri('/a'), ['Connection' => $header]));
+    $client->sendRequest(new Request('GET', $server->uri('/b')));
+
+    expect(array_map(count(...), $server->connections()))->toBe([1, 1]);
+})->with(['close', 'Keep-Alive, CLOSE']);
 
 it('keeps HTTP/1.0 connections that ask to stay open', function (): void {
     $server = TestServer::start([[Reply::with("HTTP/1.0 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok"), okay()]]);
