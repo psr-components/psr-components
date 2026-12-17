@@ -21,6 +21,7 @@ use PsrComponents\Http\Factory\Exceptions\FileNotOpened;
 use PsrComponents\Http\Factory\Exceptions\InvalidFileMode;
 use PsrComponents\Http\Factory\Exceptions\InvalidResource;
 use PsrComponents\Http\Factory\Exceptions\InvalidUriType;
+use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Http\Message\ServerRequest;
@@ -67,10 +68,6 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
             throw new FileNotOpened($filename, $mode, 'the filename is empty');
         }
 
-        if (is_dir($filename)) {
-            throw new FileNotOpened($filename, $mode, 'it is a directory');
-        }
-
         $error = 'fopen() failed';
         set_error_handler(static function (int $level, string $message) use (&$error): bool {
             $error = $message;
@@ -79,6 +76,10 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
         });
 
         try {
+            if (is_dir($filename)) {
+                throw new FileNotOpened($filename, $mode, 'it is a directory');
+            }
+
             $resource = fopen($filename, $mode);
         } catch (ValueError $exception) {
             $error = $exception->getMessage();
@@ -113,6 +114,10 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
         ?string $clientFilename = null,
         ?string $clientMediaType = null,
     ): UploadedFileInterface {
+        if (!$stream->isReadable()) {
+            throw new InvalidUploadedFile('stream', 'An uploaded file needs a readable stream; open it with a readable mode such as "r" or "r+".');
+        }
+
         return new UploadedFile($stream, $size ?? $stream->getSize(), $error, $clientFilename, $clientMediaType);
     }
 
