@@ -8,6 +8,9 @@ use Psr\Http\Message\ServerRequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\UploadedFileFactoryInterface;
 use Psr\Http\Message\UriFactoryInterface;
+use PsrComponents\Http\Factory\Exceptions\FileNotOpened;
+use PsrComponents\Http\Factory\Exceptions\InvalidFileMode;
+use PsrComponents\Http\Factory\Exceptions\InvalidResource;
 use PsrComponents\Http\Factory\Exceptions\InvalidUriType;
 use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Exceptions\InvalidMethod;
@@ -16,6 +19,7 @@ use PsrComponents\Http\Message\Exceptions\InvalidUri;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Http\Message\ServerRequest;
+use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\Uri;
 
 it('implements every PSR-17 interface', function (): void {
@@ -80,3 +84,90 @@ it('lets http-message reject invalid input', function (Closure $create, string $
     'status' => [fn() => new HttpFactory()->createResponse(99), InvalidStatusCode::class],
     'uri' => [fn() => new HttpFactory()->createUri('http://h:99999'), InvalidUri::class],
 ]);
+
+function scratchPath(string $name): string
+{
+    $directory = sys_get_temp_dir() . '/psr-components-http-factory-' . getmypid();
+
+    if (!is_dir($directory)) {
+        mkdir($directory);
+    }
+
+    $path = "{$directory}/{$name}";
+
+    if (is_file($path)) {
+        unlink($path);
+    }
+
+    return $path;
+}
+
+it('opens a file with any mode PHP accepts', function (string $mode): void {
+    $path = scratchPath('mode-' . bin2hex($mode));
+
+    if ($mode[0] !== 'x') {
+        file_put_contents($path, 'abc');
+    }
+
+    $stream = new HttpFactory()->createStreamFromFile($path, $mode);
+
+    expect($stream)->toBeInstanceOf(Stream::class);
+    $stream->close();
+})->with(['r', 'rb', 'r+', 'r+b', 'rb+', 'w', 'wb', 'a+', 'x', 'c+', 'rt', 'rbe']);
+
+it('rejects a mode PHP does not accept', function (string $mode): void {
+    $path = scratchPath('invalid-' . bin2hex($mode));
+
+    try {
+        new HttpFactory()->createStreamFromFile($path, $mode);
+        $this->fail('No exception was thrown.');
+    } catch (InvalidFileMode $exception) {
+        expect($exception->mode)->toBe($mode)
+            ->and($exception->getMessage())->toBe("\"{$mode}\" is not a valid fopen() mode; use one such as \"r\", \"rb\" or \"w+\".")
+            ->and(file_exists($path))->toBeFalse();
+    }
+})->with(['', 'z', 'rw', 'r++', '+r', 'ww']);
+
+it('fails without a warning when the file cannot be opened', function (Closure $path, string $mode, string $reason): void {
+    $filename = $path();
+
+    try {
+        new HttpFactory()->createStreamFromFile($filename, $mode);
+        $this->fail('No exception was thrown.');
+    } catch (FileNotOpened $exception) {
+        expect($exception->filename)->toBe($filename)
+            ->and($exception->mode)->toBe($mode)
+            ->and($exception->getMessage())->toStartWith('Cannot open "' . addcslashes($filename, "\0..\37\177") . "\" with mode \"{$mode}\": ")
+            ->and($exception->getMessage())->toContain($reason);
+    }
+})->with([
+    'missing file' => [fn() => scratchPath('missing'), 'r', 'No such file or directory'],
+    'empty name' => [fn() => '', 'r', 'the file name is empty'],
+    'directory' => [fn() => sys_get_temp_dir(), 'r', 'it is a directory'],
+    'missing parent' => [fn() => scratchPath('missing-dir') . '/file', 'w', 'No such file or directory'],
+    'null byte' => [fn() => scratchPath("a\0b"), 'r', 'must not contain any null bytes'],
+]);
+
+it('escapes control characters in the file name', function (): void {
+    expect(fn() => new HttpFactory()->createStreamFromFile(scratchPath("a\nb")))
+        ->toThrow(FileNotOpened::class, 'a\nb');
+});
+
+it('takes the size from the stream unless one is given', function (?int $size, int $expected): void {
+    $file = new HttpFactory()->createUploadedFile(new Stream('hello'), $size);
+
+    expect($file->getSize())->toBe($expected);
+})->with([
+    'none' => [null, 5],
+    'zero' => [0, 0],
+    'larger' => [9, 9],
+]);
+
+it('wraps a resource and rejects anything else', function (): void {
+    $factory = new HttpFactory();
+    $resource = fopen('php://memory', 'r+');
+
+    expect($factory->createStreamFromResource($resource))->toBeInstanceOf(Stream::class)
+        ->and(fn() => $factory->createStreamFromResource('x'))->toThrow(InvalidResource::class, 'createStreamFromResource() needs a stream resource; got string. Pass a string to createStream() instead.')
+        ->and(fn() => $factory->createStreamFromResource(null))->toThrow(InvalidResource::class, 'got null');
+});

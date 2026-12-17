@@ -17,6 +17,9 @@ use Psr\Http\Message\UploadedFileFactoryInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Http\Message\UriFactoryInterface;
 use Psr\Http\Message\UriInterface;
+use PsrComponents\Http\Factory\Exceptions\FileNotOpened;
+use PsrComponents\Http\Factory\Exceptions\InvalidFileMode;
+use PsrComponents\Http\Factory\Exceptions\InvalidResource;
 use PsrComponents\Http\Factory\Exceptions\InvalidUriType;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
@@ -24,6 +27,7 @@ use PsrComponents\Http\Message\ServerRequest;
 use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\UploadedFile;
 use PsrComponents\Http\Message\Uri;
+use ValueError;
 
 final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInterface, ServerRequestFactoryInterface, StreamFactoryInterface, UploadedFileFactoryInterface, UriFactoryInterface
 {
@@ -55,12 +59,49 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
     #[Override]
     public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
     {
-        return new Stream(fopen($filename, $mode));
+        if (preg_match('/^[rwaxc][bte]*\+?[bte]*$/D', $mode) !== 1) {
+            throw new InvalidFileMode($mode);
+        }
+
+        if ($filename === '') {
+            throw new FileNotOpened($filename, $mode, 'the file name is empty');
+        }
+
+        if (is_dir($filename)) {
+            throw new FileNotOpened($filename, $mode, 'it is a directory');
+        }
+
+        $error = 'fopen() failed';
+        set_error_handler(static function (int $level, string $message) use (&$error): bool {
+            $error = $message;
+
+            return true;
+        });
+
+        try {
+            $resource = fopen($filename, $mode);
+        } catch (ValueError $exception) {
+            $error = $exception->getMessage();
+            $resource = false;
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($resource === false) {
+            throw new FileNotOpened($filename, $mode, preg_replace('/^fopen\(.*\): (?:Failed to open stream: )?/s', '', $error) ?? $error);
+        }
+
+        return new Stream($resource);
     }
 
+    /** @psalm-param mixed $resource */
     #[Override]
     public function createStreamFromResource(mixed $resource): StreamInterface
     {
+        if (!is_resource($resource)) {
+            throw new InvalidResource(get_debug_type($resource));
+        }
+
         return new Stream($resource);
     }
 
