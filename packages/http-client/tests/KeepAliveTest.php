@@ -85,6 +85,20 @@ it('does not send an unsafe request twice', function (): void {
     }
 });
 
+it('does not resend after a timeout on a reused connection', function (): void {
+    $server = TestServer::start([[okay(), Reply::silent()], [okay()]]);
+    $client = new Client(timeout: 0.3);
+    $client->sendRequest(new Request('GET', $server->uri('/first')));
+
+    try {
+        $client->sendRequest(new Request('GET', $server->uri('/second')));
+        $this->fail('The second request should have timed out.');
+    } catch (NetworkError $error) {
+        expect($error->failure)->toBe(NetworkFailure::Timeout)
+            ->and(array_map(count(...), $server->connections()))->toBe([2]);
+    }
+});
+
 it('does not share connections between clients', function (): void {
     $server = TestServer::start([[okay()], [okay()]]);
     new Client()->sendRequest(new Request('GET', $server->uri()));

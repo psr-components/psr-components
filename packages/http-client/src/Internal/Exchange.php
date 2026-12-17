@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal;
 
+use Closure;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -32,6 +33,7 @@ final readonly class Exchange
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private StreamFactoryInterface $streamFactory,
+        private bool $decompress,
     ) {}
 
     public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
@@ -52,14 +54,14 @@ final readonly class Exchange
     private function exchange(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
     {
         $framing = RequestWriter::framing($request);
-        $connection->write(RequestWriter::head($request, false), $deadline);
+        $connection->write(RequestWriter::head($request, $this->decompress), $deadline);
         $buffer = '';
         $head = null;
 
         if ($framing->kind !== FramingKind::None && strcasecmp($request->getHeaderLine('Expect'), '100-continue') === 0) {
             $head = $this->awaitContinue($connection, $buffer, $deadline->earlier(Deadline::in(1)), $deadline);
 
-            if ($head instanceof \PsrComponents\Http\Client\Internal\Http1\ResponseHead && $head->status >= 200) {
+            if ($head instanceof ResponseHead && $head->status >= 200) {
                 $connection->reusable = false;
             } else {
                 $head = null;
@@ -72,14 +74,29 @@ final readonly class Exchange
         $head ??= $this->finalHead($request, $connection, $buffer, $deadline);
         $bodyFraming = Framing::forResponse($head, $request->getMethod());
         $body = $this->streamFactory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b');
-        $this->readBody($bodyFraming, $connection, $buffer, $body, $deadline);
+        $decoder = $this->decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
+            ? Decoder::for(implode(',', $head->header('Content-Encoding')))
+            : null;
+        $sink = $decoder instanceof Decoder
+            ? static function (string $bytes) use ($body, $decoder): void {
+                $body->write($decoder->push($bytes));
+            }
+        : static function (string $bytes) use ($body): void {
+            $body->write($bytes);
+        };
+        $this->readBody($bodyFraming, $connection, $buffer, $sink, $deadline);
+
+        if ($decoder instanceof Decoder) {
+            $body->write($decoder->finish());
+        }
+
         $body->rewind();
 
         if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose) {
             $connection->reusable = false;
         }
 
-        return $this->response($request, $head, $body);
+        return $this->response($request, $head, $body, $decoder instanceof Decoder);
     }
 
     private function awaitContinue(Connection $connection, string &$buffer, Deadline $wait, Deadline $deadline): ?ResponseHead
@@ -117,7 +134,7 @@ final readonly class Exchange
         while (true) {
             $head = ResponseParser::head($buffer);
 
-            if ($head instanceof \PsrComponents\Http\Client\Internal\Http1\ResponseHead) {
+            if ($head instanceof ResponseHead) {
                 return $head;
             }
 
@@ -182,7 +199,8 @@ final readonly class Exchange
         }
     }
 
-    private function readBody(Framing $framing, Connection $connection, string &$buffer, StreamInterface $body, Deadline $deadline): void
+    /** @param Closure(string): void $body */
+    private function readBody(Framing $framing, Connection $connection, string &$buffer, Closure $body, Deadline $deadline): void
     {
         switch ($framing->kind) {
             case FramingKind::None:
@@ -201,7 +219,7 @@ final readonly class Exchange
                     }
 
                     $take = substr($buffer, 0, $remaining);
-                    $body->write($take);
+                    $body($take);
                     $remaining -= strlen($take);
                     $buffer = substr($buffer, strlen($take));
                 }
@@ -210,7 +228,7 @@ final readonly class Exchange
 
             case FramingKind::Chunked:
                 $decoder = new ChunkedDecoder();
-                $body->write($decoder->feed($buffer));
+                $body($decoder->feed($buffer));
 
                 while (!$decoder->done()) {
                     $data = $connection->read($deadline);
@@ -219,7 +237,7 @@ final readonly class Exchange
                         throw new Failure(NetworkFailure::Closed, 'the server closed the connection before the last chunk');
                     }
 
-                    $body->write($decoder->feed($data));
+                    $body($decoder->feed($data));
                 }
 
                 $buffer = $decoder->rest();
@@ -227,11 +245,11 @@ final readonly class Exchange
                 break;
 
             case FramingKind::UntilClose:
-                $body->write($buffer);
+                $body($buffer);
                 $buffer = '';
 
                 while (($data = $connection->read($deadline)) !== '') {
-                    $body->write($data);
+                    $body($data);
                 }
         }
 
@@ -240,7 +258,7 @@ final readonly class Exchange
         }
     }
 
-    private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body): ResponseInterface
+    private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body, bool $decoded): ResponseInterface
     {
         try {
             $response = $this->responseFactory->createResponse($head->status, $head->reason)->withProtocolVersion($head->version);
@@ -249,6 +267,10 @@ final readonly class Exchange
                 foreach ($values as $value) {
                     $response = $response->withAddedHeader($name, $value);
                 }
+            }
+
+            if ($decoded) {
+                $response = $response->withoutHeader('Content-Encoding')->withHeader('Content-Length', (string) $body->getSize());
             }
 
             return $response->withBody($body);

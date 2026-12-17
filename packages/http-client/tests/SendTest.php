@@ -31,7 +31,7 @@ it('sends a request and returns the response', function (): void {
         ->and($response->getProtocolVersion())->toBe('1.1')
         ->and($response->getHeaderLine('content-type'))->toBe('text/plain')
         ->and((string) $response->getBody())->toBe('hello')
-        ->and($server->received())->toBe(["GET /users?page=2 HTTP/1.1\r\nHost: 127.0.0.1:{$server->port()}\r\nUser-Agent: psr-components/http-client\r\n\r\n"]);
+        ->and($server->received())->toBe(["GET /users?page=2 HTTP/1.1\r\nHost: 127.0.0.1:{$server->port()}\r\nUser-Agent: psr-components/http-client\r\n" . (extension_loaded('zlib') ? "Accept-Encoding: gzip, deflate\r\n" : '') . "\r\n"]);
 });
 
 it('returns error statuses instead of throwing', function (int $status): void {

@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal;
+
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Http\Message\UriInterface;
+use PsrComponents\Http\Client\Internal\Io\Connector;
+use Uri\Rfc3986\Uri;
+
+final readonly class Redirects
+{
+    private const array CREDENTIALS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
+
+    public function __construct(private StreamFactoryInterface $streams) {}
+
+    public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
+    {
+        $status = $response->getStatusCode();
+        $location = $response->getHeaderLine('Location');
+
+        if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
+            return null;
+        }
+
+        $uri = $this->resolve($current->getUri(), $location);
+
+        if (!$uri instanceof UriInterface || (strtolower($current->getUri()->getScheme()) === 'https' && $uri->getScheme() === 'http')) {
+            return null;
+        }
+
+        $method = strtoupper($current->getMethod());
+        $toGet = ($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST');
+        $body = $current->getBody();
+
+        if (!$toGet && $method !== 'HEAD' && !$body->isSeekable() && $body->getSize() !== 0) {
+            return null;
+        }
+
+        $sameOrigin = Connector::origin($uri) === Connector::origin($original->getUri());
+        $userInfo = explode(':', $current->getUri()->getUserInfo(), 2);
+        $next = $current->withUri(
+            $sameOrigin ? $uri->withUserInfo(rawurldecode($userInfo[0]), isset($userInfo[1]) ? rawurldecode($userInfo[1]) : null) : $uri,
+            $sameOrigin && Connector::origin($uri) === Connector::origin($current->getUri()),
+        );
+
+        if (!$sameOrigin) {
+            foreach (self::CREDENTIALS as $header) {
+                $next = $next->withoutHeader($header);
+            }
+        }
+
+        if ($toGet) {
+            $next = $next->withMethod('GET')->withBody($this->streams->createStream(''))->withoutHeader('Transfer-Encoding');
+
+            foreach (array_keys($next->getHeaders()) as $name) {
+                if (str_starts_with(strtolower((string) $name), 'content-')) {
+                    $next = $next->withoutHeader((string) $name);
+                }
+            }
+        }
+
+        return $next;
+    }
+
+    private function resolve(UriInterface $current, string $location): ?UriInterface
+    {
+        $base = Uri::parse((string) $current->withUserInfo('')->withFragment(''));
+        $target = $base instanceof Uri ? Uri::parse($location, $base) : null;
+        $scheme = $target?->getScheme();
+        $host = $target?->getRawHost();
+
+        if (!$target instanceof Uri || ($scheme !== 'http' && $scheme !== 'https') || $host === null) {
+            return null;
+        }
+
+        return $current
+            ->withFragment('')
+            ->withScheme($scheme)
+            ->withUserInfo('')
+            ->withHost($host)
+            ->withPort($target->getPort())
+            ->withPath($target->getRawPath())
+            ->withQuery($target->getRawQuery() ?? '');
+    }
+}
