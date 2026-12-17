@@ -19,6 +19,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Factory\HttpFactory;
 use Throwable;
@@ -33,10 +34,12 @@ final readonly class Client implements ClientInterface
 
     private Pool $pool;
 
+    private Redirects $follow;
+
     public function __construct(
         private float $connectTimeout = 10,
         private float $timeout = 30,
-        int $redirects = 5,
+        private int $redirects = 5,
         private Tls $tls = new Tls(),
         ResponseFactoryInterface $responseFactory = new HttpFactory(),
         StreamFactoryInterface $streamFactory = new HttpFactory(),
@@ -55,7 +58,8 @@ final readonly class Client implements ClientInterface
 
         $this->loop = new Loop();
         $this->connector = new Connector($this->loop);
-        $this->exchange = new Exchange($responseFactory, $streamFactory);
+        $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'));
+        $this->follow = new Redirects($streamFactory);
         $this->pool = new Pool();
     }
 
@@ -65,7 +69,20 @@ final readonly class Client implements ClientInterface
         RequestValidator::check($request);
         $deadline = Deadline::in($this->timeout);
 
-        return $this->loop->run(fn(): ResponseInterface => $this->exchange($request, $deadline));
+        return $this->loop->run(function () use ($request, $deadline): ResponseInterface {
+            $current = $request;
+
+            for ($hop = 0; ; ++$hop) {
+                $response = $this->exchange($current, $deadline);
+                $next = $hop < $this->redirects ? $this->follow->next($request, $current, $response) : null;
+
+                if (!$next instanceof RequestInterface) {
+                    return $response;
+                }
+
+                $current = $next;
+            }
+        });
     }
 
     private function exchange(RequestInterface $request, Deadline $deadline): ResponseInterface
@@ -76,7 +93,7 @@ final readonly class Client implements ClientInterface
             try {
                 return $this->over($reused, $request, $deadline);
             } catch (NetworkError $error) {
-                if ($reused->received || !self::repeatable($request)) {
+                if ($error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
                     throw $error;
                 }
             }

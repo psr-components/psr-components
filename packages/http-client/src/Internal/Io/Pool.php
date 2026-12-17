@@ -8,26 +8,32 @@ final class Pool
 {
     private const int PER_ORIGIN = 8;
 
-    /** @var array<string, list<Connection>> */
+    private const int TOTAL = 64;
+
+    /** @var list<Connection> */
     private array $idle = [];
 
     public function __construct(private readonly float $idleSeconds = 30) {}
 
     public function take(string $origin): ?Connection
     {
-        $idle = $this->idle[$origin] ?? [];
+        $this->sweep();
 
-        while (($connection = array_pop($idle)) !== null) {
-            $this->idle[$origin] = $idle;
+        for ($i = count($this->idle) - 1; $i >= 0; --$i) {
+            $connection = $this->idle[$i];
 
-            if ($connection->idleFor() <= $this->idleSeconds && $connection->alive()) {
+            if ($connection->origin !== $origin) {
+                continue;
+            }
+
+            array_splice($this->idle, $i, 1);
+
+            if ($connection->alive()) {
                 return $connection;
             }
 
             $connection->close();
         }
-
-        $this->idle[$origin] = [];
 
         return null;
     }
@@ -40,14 +46,39 @@ final class Pool
             return;
         }
 
+        $this->sweep();
         $connection->idle();
-        $idle = $this->idle[$connection->origin] ?? [];
+        $sameOrigin = array_keys(array_filter($this->idle, static fn(Connection $idle): bool => $idle->origin === $connection->origin));
 
-        if (count($idle) >= self::PER_ORIGIN) {
-            array_shift($idle)->close();
+        if (count($sameOrigin) >= self::PER_ORIGIN) {
+            $this->evict($sameOrigin[0]);
         }
 
-        $idle[] = $connection;
-        $this->idle[$connection->origin] = $idle;
+        if (count($this->idle) >= self::TOTAL) {
+            $this->evict(0);
+        }
+
+        $this->idle[] = $connection;
+    }
+
+    private function sweep(): void
+    {
+        $kept = [];
+
+        foreach ($this->idle as $connection) {
+            if ($connection->idleFor() > $this->idleSeconds) {
+                $connection->close();
+            } else {
+                $kept[] = $connection;
+            }
+        }
+
+        $this->idle = $kept;
+    }
+
+    private function evict(int $index): void
+    {
+        $this->idle[$index]->close();
+        array_splice($this->idle, $index, 1);
     }
 }
