@@ -22,4 +22,4 @@ composer check
 
 ## Releases
 
-All packages release together with one version number. A release is a commit that moves the `Unreleased` section of `CHANGELOG.md` under the new version, and a tag with no `v` prefix (`0.2.0`). CI pushes the tag to every published package repository.
+All packages release together with one version number. A release is a commit that moves the `Unreleased` section of `CHANGELOG.md` under the new version, and a tag with no `v` prefix (`0.2.0`). CI runs every check on the tag and, once they pass, pushes it to every published package repository.

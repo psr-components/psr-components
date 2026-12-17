@@ -63,7 +63,7 @@ echo $clock->timezone->getName();
 
 PSR-20 only has `now()`. This package adds `SleepingClock`, which extends PSR-20's `ClockInterface` with one method, `sleep(float|int $seconds)`. Both clocks implement it.
 
-Code that waits (a retry loop, a rate limiter) should wait through the clock instead of calling `sleep()` or `usleep()` directly. In production `SystemClock` really sleeps; in tests `FakeClock` moves its time forward and returns at once. The other psr-components packages accept any `ClockInterface`, and when the clock you give them is also a `SleepingClock`, every wait they make goes through it.
+Code that waits (a retry loop, a rate limiter) should wait through the clock instead of calling `sleep()` or `usleep()` directly. In production `SystemClock` really sleeps, for at least the time you ask even when a signal interrupts it; in tests `FakeClock` moves its time forward and returns at once. The other psr-components packages accept any `ClockInterface`, and when the clock you give them is also a `SleepingClock`, every wait they make goes through it.
 
 ```php
 use Psr\Clock\ClockInterface;
@@ -108,7 +108,7 @@ it('refreshes the access token once it expires', function (): void {
 });
 ```
 
-`advance()` takes seconds (fractions included, to the microsecond) or a `DateInterval`. It always moves real elapsed time, so advancing an hour across a daylight-saving change in `America/New_York` lands one real hour later. `set()` jumps to any time, including the past, for testing clock skew.
+`advance()` takes seconds (fractions included, to the microsecond) or a `DateInterval`. Seconds are always real elapsed time, so advancing 3600 seconds across a daylight-saving change in `America/New_York` lands one real hour later. A `DateInterval` behaves exactly as it does with `DateTimeImmutable::add()` in the clock's timezone: `PT1H` is one elapsed hour, while `P1D` is the same wall-clock time tomorrow, even across a daylight-saving change. `set()` jumps to any time, including the past, for testing clock skew.
 
 ### Asserting on waits
 
@@ -154,9 +154,11 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ## Errors
 
-Both exceptions extend `InvalidArgumentException` and carry the value that was rejected.
+Every exception extends `InvalidArgumentException` and carries the value that was rejected.
 
 - `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
+- `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
+- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative.
 - `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
 
 ```php

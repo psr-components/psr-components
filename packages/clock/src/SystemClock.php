@@ -41,6 +41,9 @@ final readonly class SystemClock implements SleepingClock
             return;
         }
 
-        time_nanosleep($whole, $nanoseconds);
+        while (is_array($remaining = time_nanosleep($whole, $nanoseconds))) {
+            $whole = intval($remaining['seconds']);
+            $nanoseconds = intval($remaining['nanoseconds']);
+        }
     }
 }

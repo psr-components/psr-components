@@ -21,6 +21,8 @@ function monorepoFixture(?Closure $mutate = null): string
         $item->isDir() ? mkdir($target) : copy($item->getPathname(), $target);
     }
 
+    $GLOBALS['psr-components-fixtures'][] = $root;
+
     if ($mutate instanceof Closure) {
         $mutate($root);
     }
@@ -68,6 +70,44 @@ function violations(string $root): array
 {
     return array_map(strval(...), new Validator($root)->validate());
 }
+
+function removeTree(string $path): void
+{
+    if (!is_dir($path)) {
+        return;
+    }
+
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST,
+    );
+
+    foreach ($items as $item) {
+        $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+    }
+
+    rmdir($path);
+}
+
+afterEach(function (): void {
+    foreach ($GLOBALS['psr-components-fixtures'] ?? [] as $root) {
+        removeTree($root);
+    }
+
+    $GLOBALS['psr-components-fixtures'] = [];
+});
+
+it('creates fixtures in the temporary directory', function (): string {
+    $root = monorepoFixture();
+
+    expect(is_dir($root))->toBeTrue();
+
+    return $root;
+});
+
+it('removes fixtures after each test', function (string $root): void {
+    expect(is_dir($root))->toBeFalse();
+})->depends('it creates fixtures in the temporary directory');
 
 it('accepts a valid monorepo', function (): void {
     expect(new Validator(monorepoFixture())->validate())->toBe([]);

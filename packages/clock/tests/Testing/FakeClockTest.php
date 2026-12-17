@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use PsrComponents\Clock\Exceptions\InvalidDuration;
+use PsrComponents\Clock\Exceptions\InvalidTime;
 use PsrComponents\Clock\Exceptions\InvalidTimezone;
 use PsrComponents\Clock\Testing\AssertionFailed;
 use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\Clock\Testing\InvalidExpectation;
 
 function sleptClock(float|int ...$sleeps): FakeClock
 {
@@ -219,4 +221,68 @@ it('reports failed fake assertions with what actually happened', function (Closu
 
 it('reports a failed fake assertion as an AssertionError', function (): void {
     expect(fn() => sleptClock()->assertSlept())->toThrow(AssertionError::class);
+});
+
+it('rejects a start time it cannot read', function (): void {
+    try {
+        new FakeClock('garbage');
+    } catch (InvalidTime $exception) {
+        expect($exception->getMessage())
+            ->toBe('Cannot read "garbage" as a time. Use a date and time DateTimeImmutable accepts, such as "2026-01-01 09:00:00".')
+            ->and($exception->time)->toBe('garbage')
+            ->and($exception->getPrevious())->not->toBeNull()
+            ->and($exception)->toBeInstanceOf(InvalidArgumentException::class);
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidTime was not thrown.');
+});
+
+it('rejects an empty time instead of jumping to the real time', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+
+    expect(fn() => $clock->set(''))->toThrow(InvalidTime::class, 'Cannot read "" as a time.');
+    expect(fn() => $clock->set('garbage'))->toThrow(InvalidTime::class);
+    expect($clock->now()->format('c'))->toBe('2026-01-01T09:00:00+00:00');
+});
+
+it('adds a calendar day in its own timezone across daylight saving', function (): void {
+    $clock = new FakeClock('2026-03-07 12:00:00', 'America/New_York');
+    $clock->advance(new DateInterval('P1D'));
+
+    expect($clock->now()->format('c'))->toBe('2026-03-08T12:00:00-04:00');
+});
+
+it('rejects invalid durations in assertions with an assertion message', function (): void {
+    $clock = sleptClock(1);
+
+    expect(fn() => $clock->assertSlept(-1))->toThrow(InvalidDuration::class, 'Cannot expect a sleep for -1 seconds');
+    expect(fn() => $clock->assertNotSlept(NAN))->toThrow(InvalidDuration::class, 'Cannot expect a sleep for NAN seconds');
+});
+
+it('rejects a negative expected count', function (): void {
+    try {
+        sleptClock(1)->assertSlept(1, times: -1);
+    } catch (InvalidExpectation $exception) {
+        expect($exception->getMessage())->toBe('The expected number of sleeps must be zero or greater; got -1.')
+            ->and($exception->times)->toBe(-1)
+            ->and($exception)->toBeInstanceOf(InvalidArgumentException::class);
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidExpectation was not thrown.');
+});
+
+it('treats an expected count of zero as no matching sleeps', function (): void {
+    sleptClock(1)->assertSlept(2, times: 0);
+
+    expect(fn() => sleptClock(2)->assertSlept(2, times: 0))
+        ->toThrow(AssertionFailed::class, 'Expected 0 sleeps of 2 seconds, but found 1. Recorded sleeps: 2.');
+});
+
+it('writes small durations as decimals in failure messages', function (): void {
+    expect(fn() => sleptClock(0.00001)->assertSlept(0.00002))
+        ->toThrow(AssertionFailed::class, 'Expected a sleep of 0.00002 seconds. Recorded sleeps: 0.00001.');
 });

@@ -69,6 +69,19 @@ it('sleeps for a duration that rounds up to a whole second', function (): void {
     expect(hrtime(true) - $start)->toBeGreaterThanOrEqual(999_999_999);
 });
 
+it('resumes a sleep interrupted by a signal', function (): void {
+    pcntl_async_signals(true);
+    pcntl_signal(SIGALRM, static function (): void {});
+    pcntl_alarm(1);
+
+    $start = hrtime(true);
+    new SystemClock()->sleep(1.5);
+    $elapsed = hrtime(true) - $start;
+    pcntl_signal(SIGALRM, SIG_DFL);
+
+    expect($elapsed)->toBeGreaterThanOrEqual(1_500_000_000);
+})->skip(!function_exists('pcntl_alarm'), 'Needs ext-pcntl to send a signal.');
+
 it('sleeps across whole seconds', function (): void {
     $start = hrtime(true);
     new SystemClock()->sleep(1);

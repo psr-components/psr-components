@@ -4,8 +4,26 @@ declare(strict_types=1);
 
 use PsrComponents\Tools\Docs\PhpExamples;
 
-it('extracts each php block keyed by file and fence line', function (): void {
-    $path = sys_get_temp_dir() . '/psr-components-readme-' . bin2hex(random_bytes(6)) . '.md';
+function temporaryFile(string $extension): string
+{
+    $path = sys_get_temp_dir() . '/psr-components-' . bin2hex(random_bytes(6)) . '.' . $extension;
+    $GLOBALS['psr-components-temporary-files'][] = $path;
+
+    return $path;
+}
+
+afterEach(function (): void {
+    foreach ($GLOBALS['psr-components-temporary-files'] ?? [] as $path) {
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+
+    $GLOBALS['psr-components-temporary-files'] = [];
+});
+
+it('extracts each php block keyed by file and fence line', function (): string {
+    $path = temporaryFile('md');
     file_put_contents($path, implode("\n", [
         '# Title',
         '',
@@ -29,10 +47,16 @@ it('extracts each php block keyed by file and fence line', function (): void {
         "{$path}:3" => "<?php\necho 1;\n",
         "{$path}:11" => "<?php\n\necho 2;\n",
     ]);
+
+    return $path;
 });
 
+it('removes temporary files after each test', function (string $path): void {
+    expect(file_exists($path))->toBeFalse();
+})->depends('it extracts each php block keyed by file and fence line');
+
 it('returns nothing for a file without php blocks', function (): void {
-    $path = sys_get_temp_dir() . '/psr-components-readme-' . bin2hex(random_bytes(6)) . '.md';
+    $path = temporaryFile('md');
     file_put_contents($path, "# Title\n\nNo code here.\n");
 
     expect(PhpExamples::fromMarkdown($path))->toBe([]);
@@ -52,7 +76,7 @@ dataset('readme examples', function (): array {
 });
 
 it('has valid PHP in every README example', function (string $code): void {
-    $file = sys_get_temp_dir() . '/psr-components-example-' . bin2hex(random_bytes(6)) . '.php';
+    $file = temporaryFile('php');
     file_put_contents($file, $code);
     $process = proc_open([PHP_BINARY, '-l', $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);

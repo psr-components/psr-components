@@ -6,10 +6,12 @@ namespace PsrComponents\Clock\Testing;
 
 use Closure;
 use DateInterval;
+use DateMalformedStringException;
 use DateTimeImmutable;
 use DateTimeZone;
 use Override;
 use PsrComponents\Clock\Exceptions\InvalidDuration;
+use PsrComponents\Clock\Exceptions\InvalidTime;
 use PsrComponents\Clock\Internal\Duration;
 use PsrComponents\Clock\Internal\Timezone;
 use PsrComponents\Clock\SleepingClock;
@@ -54,15 +56,14 @@ final class FakeClock implements SleepingClock
             return;
         }
 
-        $utc = $this->now->setTimezone(new DateTimeZone('UTC'));
-        $target = $utc->add($by);
-        $seconds = (float) $target->format('U.u') - (float) $utc->format('U.u');
+        $target = $this->now->add($by);
+        $seconds = (float) $target->format('U.u') - (float) $this->now->format('U.u');
 
         if ($seconds < 0) {
             throw new InvalidDuration(round($seconds, 6), 'advance');
         }
 
-        $this->now = $target->setTimezone($this->timezone);
+        $this->now = $target;
     }
 
     public function set(DateTimeImmutable|string $to): void
@@ -72,6 +73,10 @@ final class FakeClock implements SleepingClock
 
     public function assertSlept(float|int|Closure|null $match = null, ?int $times = null): void
     {
+        if (null !== $times && $times < 0) {
+            throw new InvalidExpectation($times);
+        }
+
         if (null === $match && null === $times) {
             if ([] === $this->sleeps) {
                 Assertions::fail('Expected the clock to sleep, but it never slept.');
@@ -124,9 +129,19 @@ final class FakeClock implements SleepingClock
 
     private function instant(DateTimeImmutable|string $time): DateTimeImmutable
     {
-        $instant = $time instanceof DateTimeImmutable ? $time : new DateTimeImmutable($time, $this->timezone);
+        if ($time instanceof DateTimeImmutable) {
+            return $time->setTimezone($this->timezone);
+        }
 
-        return $instant->setTimezone($this->timezone);
+        if ('' === trim($time)) {
+            throw new InvalidTime($time);
+        }
+
+        try {
+            return new DateTimeImmutable($time, $this->timezone)->setTimezone($this->timezone);
+        } catch (DateMalformedStringException $exception) {
+            throw new InvalidTime($time, $exception);
+        }
     }
 
     private function move(int $microseconds): void
@@ -149,7 +164,7 @@ final class FakeClock implements SleepingClock
         foreach ($this->sleeps as $seconds) {
             $matches = $match instanceof Closure
                 ? true === $match($seconds)
-                : self::microseconds($match, 'sleep') === self::microseconds($seconds, 'sleep');
+                : self::microseconds($match, 'expect a sleep') === self::microseconds($seconds, 'sleep');
 
             if ($matches) {
                 ++$found;
@@ -161,7 +176,7 @@ final class FakeClock implements SleepingClock
 
     private function recorded(): string
     {
-        $sleeps = [] === $this->sleeps ? 'none' : implode(', ', array_map(strval(...), $this->sleeps));
+        $sleeps = [] === $this->sleeps ? 'none' : implode(', ', array_map(self::seconds(...), $this->sleeps));
 
         return "Recorded sleeps: {$sleeps}.";
     }
@@ -171,8 +186,13 @@ final class FakeClock implements SleepingClock
         return match (true) {
             null === $match => 'sleep',
             $match instanceof Closure => 'sleep matching the given callback',
-            default => sprintf('sleep of %s %s', $match, 1.0 === (float) $match ? 'second' : 'seconds'),
+            default => sprintf('sleep of %s %s', self::seconds($match), 1.0 === (float) $match ? 'second' : 'seconds'),
         };
+    }
+
+    private static function seconds(float|int $seconds): string
+    {
+        return rtrim(rtrim(sprintf('%.6F', $seconds), '0'), '.');
     }
 
     private static function microseconds(float|int $seconds, string $action): int

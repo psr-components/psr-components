@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
+The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. After every check passes on a push to `main` or a tag, CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
 
 The design spec and implementation plans live in `docs/superpowers/`, which is git-ignored: they exist only in the maintainer's working copy.
 
@@ -24,7 +24,7 @@ Run everything from the repository root with PHP 8.5 (`mise.toml` pins it; run `
 
 - `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, licences and the workflow that closes pull requests on the split repository
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
-- `docs/` - design specs and plans
+- `docs/superpowers/` - design specs and plans, git-ignored and local to the maintainer's working copy
 
 The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both.
 
