@@ -4,10 +4,16 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/event-dispatcher`: `EventDispatcher` and `ListenerProvider`, which matches listeners by class, parent class, or interface, orders them by priority, then registration, and registers closures by their parameter type, any callable for a named class, and attributed methods through `subscribe()` and the `Listener` attribute; `NullEventDispatcher`; and `Testing\FakeEventDispatcher`, which records events, optionally runs a provider's listeners, and asserts by class, closure, and count. Exceptions: `InvalidListener`, `Testing\InvalidExpectation` and `Testing\AssertionFailed`.
 - The benchmarks compare `EventDispatcher` with symfony/event-dispatcher; CI reports those results without gating on them.
+
+### Changed
+
+- `psr-components/clock`, `psr-components/http-message`, `psr-components/http-factory` and `psr-components/log` have no changes; they move to 0.5.0 because every package shares one version.
 
 ## 0.4.0 - 2026-12-17
 
