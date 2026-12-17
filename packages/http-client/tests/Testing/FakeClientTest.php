@@ -209,7 +209,7 @@ it('rejects expectations that cannot be met', function (Closure $call, string $e
     'empty pattern in fail' => [static fn(FakeClient $fake) => $fake->fail(''), 'pattern', 'The pattern is empty. Use a URI such as https://api.example.com/users/*, optionally after a method, or * for every request.'],
     'empty pattern in assertSent' => [static fn(FakeClient $fake) => $fake->assertSent(''), 'pattern', 'The pattern is empty. Use a URI such as https://api.example.com/users/*, optionally after a method, or * for every request.'],
     'empty list' => [static fn(FakeClient $fake) => $fake->respond('*', []), 'response', 'The list of responses for * is empty. Pass at least one response.'],
-    'list of something else' => [static fn(FakeClient $fake) => $fake->respond('*', [new Response(200), 'x']), 'response', 'The list of responses for * must hold only ResponseInterface objects; item 1 is string.'],
+    'list of something else' => [static fn(FakeClient $fake) => $fake->respond('*', [new Response(200), 'x']), 'response', 'The list of responses for * must hold only ResponseInterface objects or NetworkFailure cases; item 1 is string.'],
 ]);
 
 it('forgets sent requests on reset but keeps its definitions', function (): void {
@@ -234,4 +234,34 @@ it('hands back a readable body each time it repeats a response', function (): vo
     }
 
     expect($reads)->toBe(['body', 'body', 'list', 'list']);
+});
+
+it('answers from a list that mixes network failures and responses', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET https://api.example.com/*', [NetworkFailure::Timeout, NetworkFailure::Connect, new Response(200)]);
+    $outcomes = [];
+
+    for ($i = 0; $i < 4; ++$i) {
+        try {
+            $outcomes[] = $fake->sendRequest(get('https://api.example.com/x'))->getStatusCode();
+        } catch (NetworkError $error) {
+            $outcomes[] = [$error->failure, $error->sent, str_starts_with($error->getMessage(), "GET https://api.example.com/x failed: the fake client simulated a {$error->failure->name} failure.")];
+        }
+    }
+
+    expect($outcomes)->toBe([
+        [NetworkFailure::Timeout, true, true],
+        [NetworkFailure::Connect, false, true],
+        200,
+        200,
+    ]);
+});
+
+it('repeats a failure that ends the list', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET *', [new Response(200), NetworkFailure::Closed]);
+
+    expect($fake->sendRequest(get('https://api.example.com/x'))->getStatusCode())->toBe(200);
+    expect(fn() => $fake->sendRequest(get('https://api.example.com/x')))->toThrow(NetworkError::class);
+    expect(fn() => $fake->sendRequest(get('https://api.example.com/x')))->toThrow(NetworkError::class);
 });
