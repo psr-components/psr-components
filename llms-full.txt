@@ -211,6 +211,9 @@ $request = new HttpFactory()->createRequest('GET', 'https://api.example.com/');
 ### Errors
 
 - `InvalidUriType` is thrown when a URI is neither a string nor a `UriInterface`; `$exception->type` names what it got.
+- `InvalidResource` is thrown when `createStreamFromResource()` gets something other than a resource.
+- `InvalidFileMode` is thrown for a mode `fopen()` does not accept; `$exception->mode` holds it.
+- `FileNotOpened` is thrown when `createStreamFromFile()` cannot open the file; `$exception->filename` and `$exception->mode` hold what was asked for.
 
 ### Next steps
 
