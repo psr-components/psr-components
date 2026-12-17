@@ -136,6 +136,8 @@ jobs:
         include:
           - package: clock
             key: SPLIT_KEY_CLOCK
+          - package: http-message
+            key: SPLIT_KEY_HTTP_MESSAGE
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -1,8 +1,17 @@
 # psr-components/http-message
 
-**A fast, strictly validated PSR-7 implementation for PHP 8.5.**
+**A fast, strictly validated PSR-7 implementation for PHP 8.5: immutable messages, strict headers, and PHP's native URI parser.**
+
+Every SDK builds requests and reads responses, and most bugs in that code are quiet ones: a `with` call whose result was thrown away, a header value carrying a line break into the request, a URI that parses differently in two places. This package makes those mistakes loud. Messages are `readonly` classes, every `with` method warns when you drop its result, headers that could split a request are rejected when you set them, and URIs go through PHP 8.5's own RFC 3986 parser. It passes the official PSR-7 integration suite, and CI benchmarks it against nyholm/psr7 and guzzlehttp/psr7 on every change.
 
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
 
 ## Installation
 
@@ -10,37 +19,166 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-message
 ```
 
+Requires PHP 8.5 or newer, for the native `Uri\Rfc3986\Uri` parser. The package has one dependency, `psr/http-message`, and declares `psr/http-message-implementation`, so libraries that ask for "any PSR-7 implementation" accept it.
+
 ## Quickstart
+
+Build a request with `new`. A string body becomes a stream, and the `Host` header comes from the URI:
+
+```php
+use PsrComponents\Http\Message\Request;
+
+$request = new Request(
+    'POST',
+    'https://api.example.com/v1/users',
+    ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+    json_encode(['name' => 'Ada'], JSON_THROW_ON_ERROR),
+);
+
+$request = $request->withHeader('Authorization', 'Bearer secret-token');
+
+echo $request->getHeaderLine('Host');
+```
+
+Read a response the same way, whichever PSR-18 client returned it:
+
+```php
+use PsrComponents\Http\Message\Response;
+
+$response = new Response(201, ['Content-Type' => 'application/json'], '{"id":42}');
+
+if ($response->getStatusCode() === 201) {
+    $user = json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR);
+}
+```
+
+## Core concepts
+
+### Immutable messages
+
+`Request`, `Response`, `ServerRequest` and `Uri` are `readonly` classes. Every `with` method returns a changed copy and leaves the original alone, so a message you pass to a function comes back exactly as it went in.
+
+The `with` methods carry PHP 8.5's `#[\NoDiscard]` attribute. Calling `$request->withHeader('Accept', 'text/html');` as a statement on its own does nothing, because the copy is thrown away, and PHP now warns you about it. Assign the result, or cast it to `(void)` when you really mean to drop it.
+
+All three messages read headers with `getHeaders()`, `hasHeader()`, `getHeader()` and `getHeaderLine()`, and change them with `withHeader()`, `withAddedHeader()` and `withoutHeader()`. The body is `getBody()` and `withBody()`, and the protocol is `getProtocolVersion()` and `withProtocolVersion()`. Requests add `getMethod()`, `getUri()`, `getRequestTarget()` and their `with` methods.
+
+A `Request` takes a method, a URI, and optional headers, body, and protocol version. A `Response` takes a status code and fills in the standard reason phrase; `getStatusCode()`, `getReasonPhrase()` and `withStatus()` read and change both.
+
+### Strict headers
+
+Header names must be RFC 9110 tokens, and values may not contain control characters. Carriage returns, line feeds, and NUL bytes are rejected everywhere a header can come from: the constructor, `withHeader()`, `withAddedHeader()`, the `Host` taken from a URI, and `ServerRequest::fromGlobals()`. A value that could smuggle a second header into a request never gets stored. Values are trimmed of surrounding spaces and tabs, and integers and floats are accepted and turned into strings.
+
+Names are case-insensitive for lookups and keep the spelling you gave them in `getHeaders()`. A `Request` built with a URI that has a host puts `Host` first, as HTTP/1.1 asks, unless you pass your own.
+
+### Streams
+
+`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
+
+It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself.
+
+```php
+use PsrComponents\Http\Message\Response;
+use PsrComponents\Http\Message\Stream;
+
+$body = new Stream();
+$body->write('{"ok":');
+$body->write('true}');
+
+$response = new Response(200, ['Content-Type' => 'application/json'], $body);
+```
+
+A failed read, write or seek throws `StreamFailed` instead of raising a PHP warning. Casting a stream to a string never throws, as PSR-7 requires; it returns an empty string when the stream can't be read.
+
+### URIs
+
+`Uri` parses with PHP 8.5's native RFC 3986 parser, the same one `Uri\Rfc3986\Uri` uses, so a URI means the same thing here as it does to PHP. Characters a URI can never contain, such as spaces, are escaped first, so a space becomes `%20`. The getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return each part as written, still escaped and never normalised, except that the scheme and host are in lowercase and a scheme's default port reads as `null`. `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` validate what they're given and escape only what needs it, never escaping an existing `%20` twice.
 
 ```php
 use PsrComponents\Http\Message\Uri;
 
 $uri = new Uri('https://api.example.com/v1/users?page=2');
 $next = $uri->withQuery('page=3');
+
+echo $next;
 ```
 
-## Core concepts
+### Server requests
 
-`Uri` parses with PHP's native RFC 3986 parser. Its getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return the components as written, and `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` return a changed copy.
+`ServerRequest` is a request plus what the server knows about it. `ServerRequest::fromGlobals()` builds one from `$_SERVER`, `$_GET`, `$_POST`, `$_COOKIE` and `$_FILES`, or from arrays you pass in their place. It reads the scheme from `HTTPS` and the host from the `Host` header, and never trusts `X-Forwarded-*` headers, which any client can send. Behind a proxy you trust, read those headers yourself and call `withUri()`. The parsed body is `$_POST` only for a form `POST`, and nested `$_FILES` arrays become the same nesting of `UploadedFile` objects.
 
-`Stream` holds a string body as a plain string until something writes to it, then moves it to memory and, past 2 MB, to a temporary file. It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`.
+Read the parts with `getServerParams()`, `getQueryParams()`, `getCookieParams()`, `getParsedBody()`, `getUploadedFiles()`, `getAttributes()` and `getAttribute()`, and change them with `withQueryParams()`, `withCookieParams()`, `withParsedBody()`, `withUploadedFiles()`, `withAttribute()` and `withoutAttribute()`.
 
-`Request` and `Response` are immutable: every `with` method returns a changed copy. A `Request` takes a method, a URI and optional headers, body and protocol version, and adds a `Host` header from the URI. A `Response` takes a status code and fills in the standard reason phrase; `getStatusCode()`, `getReasonPhrase()` and `withStatus()` read and change both.
+Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it once, and `getError()`, `getClientFilename()` and `getClientMediaType()` describe it. Under a web server `moveTo()` uses `move_uploaded_file()`, which refuses anything PHP did not receive as an upload; under the CLI, where long-running servers such as RoadRunner live, it renames the file.
 
-`ServerRequest` is a `Request` with what a server knows about it. `ServerRequest::fromGlobals()` builds one from `$_SERVER`, `$_GET`, `$_POST`, `$_COOKIE` and `$_FILES`, or from arrays you pass in its place, and never trusts `X-Forwarded-*` headers. Read the parts with `getServerParams()`, `getQueryParams()`, `getCookieParams()`, `getParsedBody()`, `getUploadedFiles()`, `getAttributes()` and `getAttribute()`, and change them with `withQueryParams()`, `withCookieParams()`, `withParsedBody()`, `withUploadedFiles()`, `withAttribute()` and `withoutAttribute()`.
+### Performance
 
-Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it once, and `getError()`, `getClientFilename()` and `getClientMediaType()` describe it.
+The suite benchmarks every common operation against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI fails any change that makes psr-components more than 10% slower than nyholm on any of them. Median times from one run on an Apple silicon Mac with PHP 8.5.13 and OPcache, on 2026-12-17:
+
+| Operation | psr-components | Nyholm | Guzzle |
+|---|---|---|---|
+| Build a request with three headers | 1.66 μs | 1.73 μs | 4.60 μs |
+| `withHeader()` | 0.34 μs | 0.34 μs | 0.55 μs |
+| Parse a full URI | 0.60 μs | 0.70 μs | 3.76 μs |
+| Build a response with a 1 KB body | 0.65 μs | 1.28 μs | 2.43 μs |
+| Read a 64 KB body as a string | 0.13 μs | 0.80 μs | 1.30 μs |
+
+## Testing
+
+This package has no fakes, because it doesn't need any: messages are plain values with no I/O, so the real classes are the best test doubles. Build the request your code expects and assert on the one it returns.
+
+```php
+use PsrComponents\Http\Message\Request;
+
+it('adds the API version header', function (): void {
+    $request = new ApiVersionMiddleware('2026-12-01')->prepare(new Request('GET', 'https://api.example.com/users'));
+
+    expect($request->getHeaderLine('Api-Version'))->toBe('2026-12-01');
+});
+```
+
+Code that starts from a server request takes explicit arrays in tests, so nothing touches the real superglobals:
+
+```php
+use PsrComponents\Http\Message\ServerRequest;
+
+it('reads the tenant from the host', function (): void {
+    $request = ServerRequest::fromGlobals(server: ['HTTP_HOST' => 'acme.example.com', 'REQUEST_URI' => '/dashboard']);
+
+    expect(TenantResolver::fromRequest($request))->toBe('acme');
+});
+```
 
 ## Errors
 
-`InvalidUri` is thrown for a URI or URI component that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string.
+Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead.
 
-`StreamFailed` is thrown when a stream operation cannot run, for example after `detach()`; `$exception->operation` names the operation. `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
+- `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name` and the rejected value, when there is one, on `$exception->value`.
+- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string. Credentials in a rejected URI are replaced with `***` in the message, so logging it is safe.
+- `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->reason`) are thrown for the matching part of a message.
+- `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
+- `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation.
+- `InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object.
+- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, or uploaded files that are not `UploadedFileInterface`; `$exception->given` holds what was rejected.
+- `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one.
 
-`InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break; `$exception->name` and `$exception->value` hold what was rejected. `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->reason`) are thrown for the matching part of a message.
+```php
+use PsrComponents\Http\Message\Exceptions\InvalidHeader;
+use PsrComponents\Http\Message\Request;
 
-`InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object. `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target or uploaded files that are not `UploadedFileInterface`; `$exception->given` holds what was rejected. `UploadedFileMoveFailed` is thrown when an upload was already moved, failed in the browser, or cannot be moved; `$exception->target` holds the target path when there is one.
+try {
+    $request = new Request('GET', 'https://api.example.com/', ['X-Trace' => $_GET['trace'] ?? '']);
+} catch (InvalidHeader $exception) {
+    error_log("Dropping a bad trace header: {$exception->getMessage()}");
+    $request = new Request('GET', 'https://api.example.com/');
+}
+```
 
 ## Next steps
 
-Read the [PSR-7 specification](https://www.php-fig.org/psr/psr-7/).
+- Read the [PSR-7 specification](https://www.php-fig.org/psr/psr-7/) for the full interface contract.
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
