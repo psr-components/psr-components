@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedBaselineEntry="true"
+    resolveFromConfigFile="true"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="packages" />
+        <directory name="tools/src" />
+        <file name="tools/bin/monorepo" />
+        <ignoreFiles allowMissingFiles="true">
+            <directory name="vendor" />
+            <directory name="packages/*/tests" />
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <TaintedFile>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedFile>
+        <TaintedSSRF>
+            <errorLevel type="suppress">
+                <directory name="tools" />
+            </errorLevel>
+        </TaintedSSRF>
+    </issueHandlers>
+</psalm>

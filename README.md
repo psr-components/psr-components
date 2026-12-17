@@ -1,0 +1,47 @@
+# psr-components
+
+**Fast, strictly typed PSR implementations for PHP 8.5, with built-in fakes and no configuration.**
+
+psr-components is a suite of implementations of eleven PHP-FIG standards, designed as one system. Each package does exactly what its PSR says, works with `new` and no setup, and ships the fakes you need to test code that depends on it. Packages connect to each other only through PSR interfaces, so you can mix them with any other implementation.
+
+The suite is built for library and SDK authors first: packages small enough to require directly, with no runtime dependencies beyond the `psr/*` interfaces.
+
+## Packages
+
+| Package | PSR | Status |
+|---|---|---|
+| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.1 |
+| `psr-components/http-message` | PSR-7 HTTP messages | planned |
+| `psr-components/http-factory` | PSR-17 HTTP factories | planned |
+| `psr-components/http-client` | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets) | planned |
+| `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
+| `psr-components/event-dispatcher` | PSR-14 Event dispatcher | planned |
+| `psr-components/log` | PSR-3 Logger | planned |
+| `psr-components/container` | PSR-11 Container | planned |
+| `psr-components/cache` | PSR-6 Cache | planned |
+| `psr-components/simple-cache` | PSR-16 Simple cache | planned |
+| `psr-components/link` | PSR-13 Links | planned |
+| `psr-components/all` | All of the above | planned |
+
+Every package uses the same version number. Until 1.0, each one is published once it's ready, at the suite's current `0.x` version.
+
+## Principles
+
+- **True to the PSRs.** PSR methods behave exactly as the standard says, including the exceptions they throw. Extras sit beside the PSR surface, never in place of it.
+- **Zero configuration.** `new Client()`, `new Logger()` and `new SystemClock()` do something sensible. Named arguments, never option arrays.
+- **Fakes included.** Every package ships fakes under a `Testing` namespace, with the same assertion style across the suite (`assertSlept`, `assertSent`, `assertLogged`, …) and failure messages that show what actually happened.
+- **Deterministic time.** Everything that reads or waits on time does it through PSR-20, so one `FakeClock` makes retries, TTLs and backoff instant to test.
+- **Modern, strict PHP.** PHP 8.5, immutable value objects, enums, native types everywhere, PHPStan at max level and Psalm at level 1.
+
+## Requirements
+
+- PHP 8.5 or newer
+- Composer 2
+
+## Contributing
+
+All development happens in this repository; the per-package repositories are read-only. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

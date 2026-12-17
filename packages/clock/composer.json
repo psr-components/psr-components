@@ -1,0 +1,38 @@
+{
+  "name": "psr-components/clock",
+  "description": "A PSR-20 clock with a fake that makes time-dependent code instant and deterministic to test.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-20",
+    "clock",
+    "time",
+    "testing",
+    "fake"
+  ],
+  "homepage": "https://github.com/psr-components/clock",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr/clock": "^1.0"
+  },
+  "provide": {
+    "psr/clock-implementation": "1.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Clock\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Clock;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use Override;
+use PsrComponents\Clock\Internal\Duration;
+use PsrComponents\Clock\Internal\Timezone;
+
+final readonly class SystemClock implements SleepingClock
+{
+    public DateTimeZone $timezone;
+
+    public function __construct(DateTimeZone|string $timezone = 'UTC')
+    {
+        $this->timezone = Timezone::from($timezone);
+    }
+
+    #[Override]
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('now', $this->timezone);
+    }
+
+    #[Override]
+    public function sleep(float|int $seconds): void
+    {
+        $seconds = Duration::seconds($seconds);
+        $whole = (int) floor($seconds);
+        $nanoseconds = (int) round(($seconds - (float) $whole) * 1_000_000_000.0);
+
+        if ($nanoseconds >= 1_000_000_000) {
+            ++$whole;
+            $nanoseconds -= 1_000_000_000;
+        }
+
+        if (0 === $whole && 0 === $nanoseconds) {
+            return;
+        }
+
+        while (is_array($remaining = time_nanosleep($whole, $nanoseconds))) {
+            $whole = intval($remaining['seconds']);
+            $nanoseconds = intval($remaining['nanoseconds']);
+        }
+    }
+}

@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Tools\Monorepo\Validator;
+use PsrComponents\Tools\Monorepo\Violation;
+
+function monorepoFixture(?Closure $mutate = null): string
+{
+    $root = sys_get_temp_dir() . '/psr-components-validator-' . bin2hex(random_bytes(6));
+    $source = __DIR__ . '/../Fixtures/valid';
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST,
+    );
+
+    mkdir($root);
+
+    foreach ($items as $item) {
+        $target = $root . substr($item->getPathname(), strlen($source));
+        $item->isDir() ? mkdir($target) : copy($item->getPathname(), $target);
+    }
+
+    $GLOBALS['psr-components-fixtures'][] = $root;
+
+    if ($mutate instanceof Closure) {
+        $mutate($root);
+    }
+
+    return $root;
+}
+
+function mutateJson(string $path, Closure $change): void
+{
+    $data = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+    file_put_contents($path, json_encode($change($data), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+}
+
+function addGadget(string $root, ?Closure $change = null): void
+{
+    $package = $root . '/packages/gadget';
+    mkdir($package . '/.github/workflows', recursive: true);
+
+    foreach (['README.md', 'LICENSE-MIT', 'LICENSE-APACHE', '.github/workflows/close-pull-request.yml', 'composer.json'] as $file) {
+        copy($root . '/packages/widget/' . $file, $package . '/' . $file);
+    }
+
+    mutateJson($package . '/composer.json', fn(array $c): array => ($change ?? fn(array $c): array => $c)([
+        ...$c,
+        'name' => 'psr-components/gadget',
+        'autoload' => ['psr-4' => ['PsrComponents\\Gadget\\' => 'src/']],
+    ]));
+    mutateJson($root . '/composer.json', fn(array $c): array => [
+        ...$c,
+        'require-dev' => [...$c['require-dev'], 'psr-components/gadget' => '@dev'],
+    ]);
+    file_put_contents($root . '/phpunit.xml.dist', str_replace(
+        '</testsuites>',
+        '<testsuite name="gadget"><directory>packages/gadget/tests</directory></testsuite></testsuites>',
+        (string) file_get_contents($root . '/phpunit.xml.dist'),
+    ));
+}
+
+function widgetJson(Closure $change): Closure
+{
+    return fn(string $root) => mutateJson($root . '/packages/widget/composer.json', $change);
+}
+
+function violations(string $root): array
+{
+    return array_map(strval(...), new Validator($root)->validate());
+}
+
+function removeTree(string $path): void
+{
+    if (!is_dir($path)) {
+        return;
+    }
+
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST,
+    );
+
+    foreach ($items as $item) {
+        $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+    }
+
+    rmdir($path);
+}
+
+afterEach(function (): void {
+    foreach ($GLOBALS['psr-components-fixtures'] ?? [] as $root) {
+        removeTree($root);
+    }
+
+    $GLOBALS['psr-components-fixtures'] = [];
+});
+
+it('creates fixtures in the temporary directory', function (): string {
+    $root = monorepoFixture();
+
+    expect(is_dir($root))->toBeTrue();
+
+    return $root;
+});
+
+it('removes fixtures after each test', function (string $root): void {
+    expect(is_dir($root))->toBeFalse();
+})->depends('it creates fixtures in the temporary directory');
+
+it('accepts a valid monorepo', function (): void {
+    expect(new Validator(monorepoFixture())->validate())->toBe([]);
+});
+
+it('accepts a valid monorepo with a sibling dependency', function (): void {
+    $root = monorepoFixture(fn(string $root) => addGadget($root, fn(array $c): array => [
+        ...$c,
+        'require' => [...$c['require'], 'psr-components/widget' => '^0.1'],
+    ]));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('exposes violations as readonly values', function (): void {
+    $violation = new Violation('widget', 'name', 'Broken.');
+
+    expect($violation->package)->toBe('widget')
+        ->and($violation->rule)->toBe('name')
+        ->and($violation->message)->toBe('Broken.')
+        ->and((string) $violation)->toBe('widget: [name] Broken.');
+});
+
+it('rejects a malformed composer.json and skips the other rules', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/composer.json', '{'));
+
+    expect(violations($root))->toBe(['widget: [json] composer.json is missing or is not valid JSON.']);
+});
+
+it('rejects a missing composer.json', function (): void {
+    $root = monorepoFixture(fn(string $root) => unlink($root . '/packages/widget/composer.json'));
+
+    expect(violations($root))->toBe(['widget: [json] composer.json is missing or is not valid JSON.']);
+});
+
+it('rejects a composer.json that is not an object', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/composer.json', '"widget"'));
+
+    expect(violations($root))->toBe(['widget: [json] composer.json is missing or is not valid JSON.']);
+});
+
+it('rejects a wrong package name', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'name' => 'acme/widget']));
+
+    expect(violations($root))->toBe(['widget: [name] Package name must be "psr-components/widget"; found "acme/widget".']);
+});
+
+it('rejects a single licence', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'license' => 'MIT']));
+
+    expect(violations($root))->toBe(['widget: [license] License must be ["MIT","Apache-2.0"]; found "MIT".']);
+});
+
+it('rejects an older PHP floor', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'require' => [...$c['require'], 'php' => '^8.4']]));
+
+    expect(violations($root))->toBe(['widget: [php] require.php must be "^8.5"; found "^8.4".']);
+});
+
+it('rejects a missing PHP floor', function (): void {
+    $root = monorepoFixture(widgetJson(function (array $c): array {
+        unset($c['require']['php']);
+
+        return $c;
+    }));
+
+    expect(violations($root))->toBe(['widget: [php] require.php must be "^8.5"; found null.']);
+});
+
+it('rejects a runtime dependency outside psr namespaces', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'require' => [...$c['require'], 'guzzlehttp/guzzle' => '^7']]));
+
+    expect(violations($root))
+        ->toBe(['widget: [dependencies] "guzzlehttp/guzzle" is not allowed; packages may require only php, ext-*, psr/* and psr-components/* packages.']);
+});
+
+it('rejects a sibling that does not exist', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/missing' => '^0.1']]));
+
+    expect(violations($root))->toBe(['widget: [sibling] "psr-components/missing" is not a package in this repository.']);
+});
+
+it('rejects a sibling constraint outside the lockstep version', function (): void {
+    $root = monorepoFixture(fn(string $root) => addGadget($root, fn(array $c): array => [
+        ...$c,
+        'require' => [...$c['require'], 'psr-components/widget' => '^1.0'],
+    ]));
+
+    expect(violations($root))->toBe(['gadget: [sibling] "psr-components/widget" must be required as "^0.1"; found "^1.0".']);
+});
+
+it('rejects a branch alias that differs from the root', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'extra' => ['branch-alias' => ['dev-main' => '0.2.x-dev']]]));
+
+    expect(violations($root))->toBe(['widget: [version] extra.branch-alias.dev-main must be "0.1.x-dev" to match the root; found "0.2.x-dev".']);
+});
+
+it('cannot check sibling constraints without a root branch alias', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root, fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/widget' => '^0.1']]);
+        mutateJson($root . '/composer.json', fn(array $c): array => [...$c, 'extra' => []]);
+    });
+
+    expect(violations($root))->toBe([
+        'gadget: [sibling] "psr-components/widget" must be required as null; found "^0.1".',
+        'gadget: [version] extra.branch-alias.dev-main must be null to match the root; found "0.1.x-dev".',
+        'widget: [version] extra.branch-alias.dev-main must be null to match the root; found "0.1.x-dev".',
+    ]);
+});
+
+it('rejects more than one PSR-4 root', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'autoload' => ['psr-4' => [
+        'PsrComponents\\Widget\\' => 'src/',
+        'PsrComponents\\Extra\\' => 'extra/',
+    ]]]));
+
+    expect(violations($root))->toBe(['widget: [autoload] autoload.psr-4 must have exactly one entry; found 2.']);
+});
+
+it('rejects a namespace outside PsrComponents', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'autoload' => ['psr-4' => ['App\\' => 'src/']]]));
+
+    expect(violations($root))->toBe(['widget: [autoload] The PSR-4 namespace must start with "PsrComponents\\"; found "App\\".']);
+});
+
+it('rejects a PSR-4 root that does not map to src', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'autoload' => ['psr-4' => ['PsrComponents\\Widget\\' => 'lib/']]]));
+
+    expect(violations($root))->toBe(['widget: [autoload] PSR-4 namespace "PsrComponents\\Widget\\" must map to "src/"; found "lib/".']);
+});
+
+it('rejects two packages sharing a namespace', function (): void {
+    $root = monorepoFixture(fn(string $root) => addGadget($root, fn(array $c): array => [
+        ...$c,
+        'autoload' => ['psr-4' => ['PsrComponents\\Widget\\' => 'src/']],
+    ]));
+
+    expect(violations($root))->toBe([
+        'gadget: [autoload] PSR-4 namespace "PsrComponents\\Widget\\" is also used by "widget".',
+        'widget: [autoload] PSR-4 namespace "PsrComponents\\Widget\\" is also used by "gadget".',
+    ]);
+});
+
+it('rejects a missing README', function (): void {
+    $root = monorepoFixture(fn(string $root) => unlink($root . '/packages/widget/README.md'));
+
+    expect(violations($root))->toBe(['widget: [files] README.md is missing.']);
+});
+
+it('rejects an edited licence', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/LICENSE-MIT', "Edited\n"));
+
+    expect(violations($root))->toBe(['widget: [files] LICENSE-MIT must be identical to the root copy.']);
+});
+
+it('rejects an edited close-pull-request workflow', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/.github/workflows/close-pull-request.yml', "edited\n"));
+
+    expect(violations($root))
+        ->toBe(['widget: [files] .github/workflows/close-pull-request.yml must be identical to tools/templates/close-pull-request.yml.']);
+});
+
+it('rejects a package missing from the test suites', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/phpunit.xml.dist', '<phpunit/>'));
+
+    expect(violations($root))->toBe(['widget: [testsuite] phpunit.xml.dist has no <directory>packages/widget/tests</directory> entry.']);
+});
+
+it('rejects a package missing from the root require-dev', function (): void {
+    $root = monorepoFixture(fn(string $root) => mutateJson($root . '/composer.json', fn(array $c): array => [...$c, 'require-dev' => []]));
+
+    expect(violations($root))->toBe(['widget: [root] Root composer.json require-dev must contain "psr-components/widget": "@dev".']);
+});
+
+it('reports every rule a package breaks, in rule order', function (): void {
+    $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'name' => 'acme/widget', 'license' => 'MIT']));
+
+    expect(violations($root))->toBe([
+        'widget: [name] Package name must be "psr-components/widget"; found "acme/widget".',
+        'widget: [license] License must be ["MIT","Apache-2.0"]; found "MIT".',
+    ]);
+});
+
+it('treats a repository without packages as valid', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        foreach (['composer.json', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', '.github/workflows/close-pull-request.yml'] as $file) {
+            unlink($root . '/packages/widget/' . $file);
+        }
+        rmdir($root . '/packages/widget/.github/workflows');
+        rmdir($root . '/packages/widget/.github');
+        rmdir($root . '/packages/widget');
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('reports success from the command line', function (): void {
+    $process = proc_open(
+        [PHP_BINARY, __DIR__ . '/../../bin/monorepo', 'validate', monorepoFixture()],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+    );
+    $output = stream_get_contents($pipes[1]);
+
+    expect(proc_close($process))->toBe(0)
+        ->and(trim((string) $output))->toBe('All 1 packages valid.');
+});
+
+it('reports violations from the command line', function (): void {
+    $process = proc_open(
+        [PHP_BINARY, __DIR__ . '/../../bin/monorepo', 'validate', monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'name' => 'acme/widget']))],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+    );
+    $output = stream_get_contents($pipes[1]);
+
+    expect(proc_close($process))->toBe(1)
+        ->and(trim((string) $output))->toBe('widget: [name] Package name must be "psr-components/widget"; found "acme/widget".');
+});
