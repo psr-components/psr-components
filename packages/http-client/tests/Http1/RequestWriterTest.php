@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Http1\Framing;
 use PsrComponents\Http\Client\Internal\Http1\FramingKind;
 use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
-use PsrComponents\Http\Client\Tests\Fixtures\RawHeaderRequest;
+use PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Message\Request;
 
@@ -17,7 +17,7 @@ it('writes the request line and the headers it adds', function (): void {
 });
 
 it('derives Host from the URI', function (string $uri, string $target, string $host): void {
-    $head = RequestWriter::head(new RawHeaderRequest(new Request('GET', $uri)->withoutHeader('Host'), 'X-Probe', '1'), false);
+    $head = RequestWriter::head(new ForgedRequest(new Request('GET', $uri)->withoutHeader('Host'), ['X-Probe' => '1']), false);
 
     expect($head)->toStartWith("GET {$target} HTTP/1.1\r\nHost: {$host}\r\n");
 })->with([

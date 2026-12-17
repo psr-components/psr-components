@@ -9,9 +9,32 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 
-final readonly class RawHeaderRequest implements RequestInterface
+final readonly class ForgedRequest implements RequestInterface
 {
-    public function __construct(private RequestInterface $inner, private string $name, private string $value) {}
+    /** @param array<string, string> $headers */
+    public function __construct(
+        private RequestInterface $inner,
+        private array $headers = [],
+        private ?string $method = null,
+        private ?string $target = null,
+        private ?string $host = null,
+    ) {}
+
+    private function with(RequestInterface $inner): self
+    {
+        return new self($inner, $this->headers, $this->method, $this->target, $this->host);
+    }
+
+    private function forged(string $name): ?string
+    {
+        foreach ($this->headers as $forged => $value) {
+            if (strcasecmp($forged, $name) === 0) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
 
     #[Override]
     public function getProtocolVersion(): string
@@ -22,25 +45,27 @@ final readonly class RawHeaderRequest implements RequestInterface
     #[Override]
     public function withProtocolVersion(string $version): RequestInterface
     {
-        return new self($this->inner->withProtocolVersion($version), $this->name, $this->value);
+        return $this->with($this->inner->withProtocolVersion($version));
     }
 
     #[Override]
     public function getHeaders(): array
     {
-        return [...$this->inner->getHeaders(), $this->name => [$this->value]];
+        return [...$this->inner->getHeaders(), ...array_map(static fn(string $value): array => [$value], $this->headers)];
     }
 
     #[Override]
     public function hasHeader(string $name): bool
     {
-        return strcasecmp($name, $this->name) === 0 || $this->inner->hasHeader($name);
+        return $this->forged($name) !== null || $this->inner->hasHeader($name);
     }
 
     #[Override]
     public function getHeader(string $name): array
     {
-        return strcasecmp($name, $this->name) === 0 ? [$this->value] : $this->inner->getHeader($name);
+        $forged = $this->forged($name);
+
+        return $forged === null ? $this->inner->getHeader($name) : [$forged];
     }
 
     #[Override]
@@ -52,19 +77,19 @@ final readonly class RawHeaderRequest implements RequestInterface
     #[Override]
     public function withHeader(string $name, $value): RequestInterface
     {
-        return new self($this->inner->withHeader($name, $value), $this->name, $this->value);
+        return $this->with($this->inner->withHeader($name, $value));
     }
 
     #[Override]
     public function withAddedHeader(string $name, $value): RequestInterface
     {
-        return new self($this->inner->withAddedHeader($name, $value), $this->name, $this->value);
+        return $this->with($this->inner->withAddedHeader($name, $value));
     }
 
     #[Override]
     public function withoutHeader(string $name): RequestInterface
     {
-        return new self($this->inner->withoutHeader($name), $this->name, $this->value);
+        return $this->with($this->inner->withoutHeader($name));
     }
 
     #[Override]
@@ -76,42 +101,42 @@ final readonly class RawHeaderRequest implements RequestInterface
     #[Override]
     public function withBody(StreamInterface $body): RequestInterface
     {
-        return new self($this->inner->withBody($body), $this->name, $this->value);
+        return $this->with($this->inner->withBody($body));
     }
 
     #[Override]
     public function getRequestTarget(): string
     {
-        return $this->inner->getRequestTarget();
+        return $this->target ?? $this->inner->getRequestTarget();
     }
 
     #[Override]
     public function withRequestTarget(string $requestTarget): RequestInterface
     {
-        return new self($this->inner->withRequestTarget($requestTarget), $this->name, $this->value);
+        return $this->with($this->inner->withRequestTarget($requestTarget));
     }
 
     #[Override]
     public function getMethod(): string
     {
-        return $this->inner->getMethod();
+        return $this->method ?? $this->inner->getMethod();
     }
 
     #[Override]
     public function withMethod(string $method): RequestInterface
     {
-        return new self($this->inner->withMethod($method), $this->name, $this->value);
+        return $this->with($this->inner->withMethod($method));
     }
 
     #[Override]
     public function getUri(): UriInterface
     {
-        return $this->inner->getUri();
+        return $this->host === null ? $this->inner->getUri() : new ForgedUri($this->inner->getUri(), $this->host);
     }
 
     #[Override]
     public function withUri(UriInterface $uri, bool $preserveHost = false): RequestInterface
     {
-        return new self($this->inner->withUri($uri, $preserveHost), $this->name, $this->value);
+        return $this->with($this->inner->withUri($uri, $preserveHost));
     }
 }

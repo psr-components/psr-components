@@ -54,7 +54,7 @@ final class RequestWriter
 
     public static function framing(RequestInterface $request): Framing
     {
-        if (stripos($request->getHeaderLine('Transfer-Encoding'), 'chunked') !== false) {
+        if ($request->hasHeader('Transfer-Encoding')) {
             return Framing::chunked();
         }
 
