@@ -50,3 +50,17 @@ it('hides headers named in the redact list whatever their case', function (): vo
         'X-Secret' => '[redacted]',
     ]);
 });
+
+it('scrubs each query value and the password out of free text', function (string $text, string $expected): void {
+    $uri = new Uri('https://u:longpassword1@api.example.com/x?api_key=k123456789&page=2&path=s3cret%2Fvalue&flag');
+
+    expect(Redaction::text($text, $uri))->toBe($expected);
+})->with([
+    'a URI with the parameters reordered' => ['failed for https://u:longpassword1@api.example.com/x?page=2&api_key=k123456789', 'failed for https://api.example.com/x?page=[redacted]&api_key=[redacted]'],
+    'a parameter quoted alone' => ['rejected (api_key=k123456789)', 'rejected (api_key=[redacted])'],
+    'a long value on its own' => ['token k123456789 expired', 'token [redacted] expired'],
+    'a decoded value' => ['no such path s3cret/value', 'no such path [redacted]'],
+    'the password on its own' => ['bad password longpassword1 for u', 'bad password [redacted] for u'],
+    'a short value on its own is left alone' => ['page 2 of 3', 'page 2 of 3'],
+    'nothing to scrub' => ['connection refused', 'connection refused'],
+]);
