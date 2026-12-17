@@ -30,7 +30,7 @@ trait Requests
     #[NoDiscard]
     public function withRequestTarget(string $requestTarget): static
     {
-        if (preg_match('/\s/', $requestTarget) === 1) {
+        if (preg_match('/^[\x21-\x7E]+$/D', $requestTarget) !== 1) {
             throw new InvalidRequestTarget($requestTarget);
         }
 
