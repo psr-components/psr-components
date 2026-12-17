@@ -36,14 +36,18 @@ it('builds the request target from the URI', function (): void {
 });
 
 it('rejects a request target with whitespace', function (): void {
-    expect(fn() => new Request('GET', '/')->withRequestTarget('/a b'))->toThrow(InvalidRequestTarget::class, 'A request target cannot contain whitespace; got "/a b".');
+    expect(fn() => new Request('GET', '/')->withRequestTarget('/a b'))->toThrow(InvalidRequestTarget::class, 'A request target must be visible ASCII with no whitespace; got "/a b".');
 
     try {
         (void) new Request('GET', '/')->withRequestTarget("/\r\n");
     } catch (InvalidRequestTarget $exception) {
-        expect($exception->target)->toBe("/\r\n")->and($exception->getMessage())->toBe('A request target cannot contain whitespace; got "/\r\n".');
+        expect($exception->target)->toBe("/\r\n")->and($exception->getMessage())->toBe('A request target must be visible ASCII with no whitespace; got "/\r\n".');
     }
 });
+
+it('rejects control and non-ASCII bytes in a request target', function (string $target): void {
+    expect(fn() => new Request('GET', '/')->withRequestTarget($target))->toThrow(InvalidRequestTarget::class);
+})->with(['NUL' => ["/a\0b"], 'DEL' => ["/a\x7Fb"], 'non-ASCII' => ["/caf\xC3\xA9"], 'empty' => ['']]);
 
 it('validates the method', function (): void {
     expect(fn() => new Request('GET /', '/'))->toThrow(InvalidMethod::class, '"GET /" is not a valid HTTP method; use a token such as GET or POST.')
