@@ -11,6 +11,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 
 $root = dirname(__DIR__, 2);
 $command = $argv[1] ?? null;
+$options = array_slice($argv ?? [], 2);
 
 $executable = static function (string $name): bool {
     foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $directory) {
@@ -64,6 +65,48 @@ if ('lint' === $command) {
     }
 
     echo 'No prose issues in ' . count($files) . ' files.', PHP_EOL;
+    exit(0);
+}
+
+if ('links' === $command) {
+    $links = new Links($root);
+    $files = $links->files();
+    $problems = $links->check();
+
+    if (in_array('--external', $options, true)) {
+        $checker = new ExternalLinks();
+        $statuses = [];
+
+        foreach ($files as $file) {
+            foreach ($links->in($file) as $link) {
+                if (1 !== preg_match('#^https?://#', $link->target)) {
+                    continue;
+                }
+
+                if (!array_key_exists($link->target, $statuses)) {
+                    $statuses[$link->target] = $checker->status($link->target);
+                }
+
+                $status = $statuses[$link->target];
+
+                if (null === $status) {
+                    $problems[] = "{$link->file}:{$link->line}: {$link->target} could not be reached.";
+                } elseif ($status >= 400) {
+                    $problems[] = "{$link->file}:{$link->line}: {$link->target} returned {$status}.";
+                }
+            }
+        }
+    }
+
+    foreach ($problems as $problem) {
+        echo $problem, PHP_EOL;
+    }
+
+    if ([] !== $problems) {
+        exit(1);
+    }
+
+    echo 'All links in ' . count($files) . ' files resolve.', PHP_EOL;
     exit(0);
 }
 
