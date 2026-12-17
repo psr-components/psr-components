@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use PsrComponents\EventDispatcher\Exceptions\InvalidListener;
 use PsrComponents\EventDispatcher\ListenerProvider;
+use PsrComponents\EventDispatcher\Tests\Fixtures\ChildSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\EmptySubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\OrderPlaced;
 use PsrComponents\EventDispatcher\Tests\Fixtures\OrderSubscriber;
+use PsrComponents\EventDispatcher\Tests\Fixtures\ParentSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\PrivateSubscriber;
+use PsrComponents\EventDispatcher\Tests\Fixtures\TraitSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\UntypedSubscriber;
 
 /** @param list<callable> $listeners */
@@ -65,6 +68,18 @@ it('rejects subscribers it cannot register', function (object $subscriber, strin
     }
 })->with([
     'private method' => [new PrivateSubscriber(), PrivateSubscriber::class . '::secret', 'is marked #[Listener] but is not public; make it public.'],
+    'private method on a parent class' => [new ChildSubscriber(), ParentSubscriber::class . '::hidden', 'is marked #[Listener] but is not public; make it public.'],
     'no attributed methods' => [new EmptySubscriber(), EmptySubscriber::class, 'has no methods marked #[Listener]; add #[Listener] to the methods that handle events.'],
     'untyped parameter' => [new UntypedSubscriber(), UntypedSubscriber::class . '::onAnything', 'has an untyped first parameter; type it with the event class it handles, or object for every event.'],
 ]);
+
+it('resolves self in a trait method to the class that uses the trait', function (): void {
+    $subscriber = new TraitSubscriber();
+    $provider = new ListenerProvider();
+    $provider->subscribe($subscriber);
+
+    callAll([...$provider->getListenersForEvent($subscriber)], $subscriber);
+
+    expect($subscriber->heard)->toBe(['onSelf'])
+        ->and([...$provider->getListenersForEvent(new OrderPlaced())])->toBe([]);
+});

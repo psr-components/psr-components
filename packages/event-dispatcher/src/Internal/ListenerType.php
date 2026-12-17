@@ -10,7 +10,9 @@ use ReflectionClass;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
 use ReflectionIntersectionType;
+use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionType;
 use ReflectionUnionType;
 
 /**
@@ -53,7 +55,7 @@ final class ListenerType
             }
 
             if ($name === 'self') {
-                $name = $function->getClosureScopeClass()?->getName() ?? $name;
+                $name = self::scope($function) ?? $name;
             }
 
             if ($member->isBuiltin()) {
@@ -64,6 +66,35 @@ final class ListenerType
         }
 
         return $types;
+    }
+
+    public static function accepts(ReflectionFunctionAbstract $function, string $event, string $listener): void
+    {
+        $parameters = $function->getParameters();
+
+        if ($parameters === []) {
+            throw new InvalidListener($listener, 'takes no parameter; give it one parameter typed with the event class it handles');
+        }
+
+        self::arity($function, $listener);
+
+        $type = $parameters[0]->getType();
+
+        if ($type === null) {
+            return;
+        }
+
+        foreach ($type instanceof ReflectionUnionType ? $type->getTypes() : [$type] as $member) {
+            if (self::receives($function, $member, $event)) {
+                return;
+            }
+        }
+
+        if ($type instanceof ReflectionNamedType && $type->isBuiltin()) {
+            throw new InvalidListener($listener, "has a first parameter of type {$type->getName()}, which is not a class; type it with the event class it handles");
+        }
+
+        throw new InvalidListener($listener, "has a first parameter of type {$type}, which cannot receive every {$event}; widen the parameter type or register it for a narrower class");
     }
 
     public static function arity(ReflectionFunctionAbstract $function, string $listener): void
@@ -95,5 +126,31 @@ final class ListenerType
         $class = $function->getClosureScopeClass();
 
         return $class instanceof ReflectionClass ? "{$class->getName()}::{$function->getName()}" : $function->getName();
+    }
+
+    private static function receives(ReflectionFunctionAbstract $function, ReflectionType $member, string $event): bool
+    {
+        if ($member instanceof ReflectionNamedType && in_array($member->getName(), ['mixed', 'object'], true)) {
+            return true;
+        }
+
+        foreach ($member instanceof ReflectionIntersectionType ? $member->getTypes() : [$member] as $part) {
+            if (!$part instanceof ReflectionNamedType || $part->isBuiltin()) {
+                return false;
+            }
+
+            $name = $part->getName() === 'self' ? self::scope($function) ?? 'self' : $part->getName();
+
+            if (!class_exists($name) && !interface_exists($name) || !is_a($event, $name, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function scope(ReflectionFunctionAbstract $function): ?string
+    {
+        return $function instanceof ReflectionMethod ? $function->getDeclaringClass()->getName() : $function->getClosureScopeClass()?->getName();
     }
 }

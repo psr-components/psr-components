@@ -9,7 +9,9 @@ use Override;
 use Psr\EventDispatcher\ListenerProviderInterface;
 use PsrComponents\EventDispatcher\Exceptions\InvalidListener;
 use PsrComponents\EventDispatcher\Internal\ListenerType;
+use ReflectionClass;
 use ReflectionFunction;
+use ReflectionMethod;
 use ReflectionObject;
 
 final class ListenerProvider implements ListenerProviderInterface
@@ -29,7 +31,7 @@ final class ListenerProvider implements ListenerProviderInterface
     {
         $description = ListenerType::describe($listener);
         ListenerType::known($event, $description);
-        ListenerType::arity(new ReflectionFunction(Closure::fromCallable($listener)), $description);
+        ListenerType::accepts(new ReflectionFunction(Closure::fromCallable($listener)), $event, $description);
         $this->add([$event], $listener, $priority);
     }
 
@@ -45,7 +47,7 @@ final class ListenerProvider implements ListenerProviderInterface
                 continue;
             }
 
-            $description = $class->getName() . '::' . $method->getName();
+            $description = $method->getDeclaringClass()->getName() . '::' . $method->getName();
 
             if (!$method->isPublic()) {
                 throw new InvalidListener($description, 'is marked #[Listener] but is not public; make it public');
@@ -56,6 +58,14 @@ final class ListenerProvider implements ListenerProviderInterface
                 $method->getClosure($method->isStatic() ? null : $subscriber),
                 $attributes[0]->newInstance()->priority,
             ];
+        }
+
+        for ($parent = $class->getParentClass(); $parent instanceof ReflectionClass; $parent = $parent->getParentClass()) {
+            foreach ($parent->getMethods(ReflectionMethod::IS_PRIVATE) as $method) {
+                if ($method->getDeclaringClass()->getName() === $parent->getName() && $method->getAttributes(Listener::class) !== []) {
+                    throw new InvalidListener($parent->getName() . '::' . $method->getName(), 'is marked #[Listener] but is not public; make it public');
+                }
+            }
         }
 
         if ($pending === []) {

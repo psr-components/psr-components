@@ -123,3 +123,30 @@ it('registers any callable for an explicit event class', function (): void {
         ->and(fn() => $provider->listenTo(OrderPlaced::class, [new OrderListener(), 'record']))
         ->toThrow(InvalidListener::class, 'The listener ' . OrderListener::class . '::record requires 2 parameters');
 });
+
+it('accepts an explicit listener whose parameter receives every event of the class', function (callable $listener): void {
+    $provider = new ListenerProvider();
+    $provider->listenTo(OrderPlaced::class, $listener);
+
+    expect(listenersFor($provider, new OrderPlaced()))->toBe([$listener]);
+})->with([
+    'same class' => [fn(OrderPlaced $event): null => null],
+    'parent class' => [fn(Order $event): null => null],
+    'interface' => [fn(OrderEvent $event): null => null],
+    'union with a parent' => [fn(stdClass|Order $event): null => null],
+    'object' => [fn(object $event): null => null],
+    'untyped' => [fn($event): null => null],
+    'nullable' => [fn(?OrderPlaced $event): null => null],
+    'intersection it satisfies' => [fn(Order&OrderEvent $event): null => null],
+]);
+
+it('rejects an explicit listener that cannot receive every event of the class', function (string $event, callable $listener, string $problem): void {
+    expect(fn() => new ListenerProvider()->listenTo($event, $listener))
+        ->toThrow(InvalidListener::class, $problem);
+})->with([
+    'narrower class' => [OrderEvent::class, fn(OrderPlaced $event): null => null, 'has a first parameter of type ' . OrderPlaced::class . ', which cannot receive every ' . OrderEvent::class . '; widen the parameter type or register it for a narrower class.'],
+    'unrelated class' => [OrderPlaced::class, fn(stdClass $event): null => null, 'has a first parameter of type stdClass, which cannot receive every ' . OrderPlaced::class . '; widen the parameter type or register it for a narrower class.'],
+    'intersection it does not satisfy' => [Order::class, fn(Order&Countable $event): null => null, 'has a first parameter of type ' . Order::class . '&Countable, which cannot receive every ' . Order::class . '; widen the parameter type or register it for a narrower class.'],
+    'scalar' => [OrderPlaced::class, 'strlen', 'The listener strlen has a first parameter of type string, which is not a class; type it with the event class it handles.'],
+    'no parameter' => [OrderPlaced::class, 'time', 'The listener time takes no parameter; give it one parameter typed with the event class it handles.'],
+]);
