@@ -10,6 +10,8 @@
     "php": "^8.5"
   },
   "require-dev": {
+    "ext-dom": "*",
+    "ext-libxml": "*",
     "ergebnis/composer-normalize": "^2",
     "friendsofphp/php-cs-fixer": "^3.95",
     "guzzlehttp/psr7": "^3.7",
@@ -24,9 +26,7 @@
     "psr-components/http-message": "@dev",
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
-    "vimeo/psalm": "^7.43",
-    "ext-dom": "*",
-    "ext-libxml": "*"
+    "vimeo/psalm": "^7.43"
   },
   "repositories": [
     {
