@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\ResponseError;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\TestServer;
+use PsrComponents\Http\Message\Request;
+
+afterEach(fn() => TestServer::stopAll());
+
+function networkFailureOf(Closure $send): NetworkError
+{
+    try {
+        $send();
+    } catch (NetworkError $error) {
+        return $error;
+    }
+
+    throw new RuntimeException('No NetworkError was thrown.');
+}
+
+it('reports a host that does not resolve', function (): void {
+    $request = new Request('GET', 'http://nothing.invalid/');
+    $error = networkFailureOf(fn() => new Client()->sendRequest($request));
+
+    expect($error->failure)->toBe(NetworkFailure::Resolve)
+        ->and($error->sent)->toBeFalse()
+        ->and($error->getRequest())->toBe($request)
+        ->and($error->getMessage())->toStartWith('GET http://nothing.invalid/ failed: ');
+});
+
+it('reports a refused connection', function (): void {
+    $error = networkFailureOf(fn() => new Client()->sendRequest(new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/')));
+
+    expect($error->failure)->toBe(NetworkFailure::Connect)
+        ->and($error->sent)->toBeFalse();
+});
+
+it('times out a server that never answers', function (): void {
+    $server = TestServer::start([[Reply::silent()]]);
+    $started = hrtime(true);
+    $error = networkFailureOf(fn() => new Client(timeout: 0.2)->sendRequest(new Request('GET', $server->uri())));
+
+    expect($error->failure)->toBe(NetworkFailure::Timeout)
+        ->and($error->sent)->toBeTrue()
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(1.0);
+});
+
+it('reports a connection closed in the middle of a body', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhalf")->thenClose()]]);
+    $error = networkFailureOf(fn() => new Client()->sendRequest(new Request('GET', $server->uri())));
+
+    expect($error->failure)->toBe(NetworkFailure::Closed)
+        ->and($error->sent)->toBeTrue()
+        ->and($error->getMessage())->toContain('4 of 10 body bytes');
+});
+
+it('reports a connection closed before any response', function (): void {
+    $server = TestServer::start([[Reply::closeAfterReading()]]);
+    $error = networkFailureOf(fn() => new Client()->sendRequest(new Request('GET', $server->uri())));
+
+    expect($error->failure)->toBe(NetworkFailure::Closed)
+        ->and($error->sent)->toBeTrue();
+});
+
+it('reports a chunked body cut short', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel")->thenClose()]]);
+
+    expect(networkFailureOf(fn() => new Client()->sendRequest(new Request('GET', $server->uri())))->failure)->toBe(NetworkFailure::Closed);
+});
+
+it('times out while waiting to send the body', function (): void {
+    $server = TestServer::start([[Reply::silent()]]);
+    $error = networkFailureOf(fn() => new Client(timeout: 0.3)->sendRequest(new Request('PUT', $server->uri(), ['Expect' => '100-continue'], 'payload')));
+
+    expect($error->failure)->toBe(NetworkFailure::Timeout)->and($error->sent)->toBeTrue();
+});
+
+it('reports a server that closes while the body is being sent', function (): void {
+    $server = TestServer::start([[Reply::afterHead("HTTP/1.1 413 Content Too Large\r\nContent-Length: 0\r\n\r\n")]]);
+    $error = networkFailureOf(fn() => new Client(timeout: 5)->sendRequest(new Request('POST', $server->uri(), [], str_repeat('x', 32 * 1_048_576))));
+
+    expect($error->failure)->toBe(NetworkFailure::Closed)->and($error->sent)->toBeTrue();
+});
+
+it('reports a response its factory cannot build', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]);
+    $factory = new class implements ResponseFactoryInterface {
+        #[Override]
+        public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
+        {
+            throw new InvalidArgumentException('no responses today');
+        }
+    };
+
+    expect(fn() => new Client(responseFactory: $factory)->sendRequest(new Request('GET', $server->uri())))
+        ->toThrow(ResponseError::class, 'no responses today');
+});
+
+it('rejects malformed responses', function (string $bytes, string $problem): void {
+    $server = TestServer::start([[Reply::with($bytes)->thenClose()]]);
+    $request = new Request('GET', $server->uri());
+
+    expect(fn() => new Client()->sendRequest($request))->toThrow(function (ResponseError $error) use ($request, $problem): void {
+        expect($error->getRequest())->toBe($request)->and($error->getMessage())->toContain($problem);
+    });
+})->with([
+    'status line' => ["HTTP/2 200 OK\r\n\r\n", 'the status line "HTTP/2 200 OK" is not HTTP/1.x'],
+    'framing' => ["HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n", 'both Transfer-Encoding and Content-Length'],
+    'switching protocols' => ["HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n", 'the server switched protocols (101), which this client does not support'],
+]);
