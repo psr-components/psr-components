@@ -35,7 +35,7 @@ if (false === $report) {
 
 try {
     $comparison = Comparison::fromXml($report);
-    echo $comparison->table('nyholm', 'monolog');
+    echo $comparison->table('nyholm', 'monolog', 'symfony');
     $failures = $comparison->failures('nyholm', 'psr-components', $limit);
 } catch (RuntimeException $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);

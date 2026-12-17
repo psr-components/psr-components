@@ -8,7 +8,7 @@ use Closure;
 use Override;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\EventDispatcher\ListenerProviderInterface;
-use PsrComponents\EventDispatcher\Internal\Dispatch;
+use PsrComponents\EventDispatcher\EventDispatcher;
 use PsrComponents\EventDispatcher\Testing\Internal\Assertions;
 
 final class FakeEventDispatcher implements EventDispatcherInterface
@@ -16,7 +16,12 @@ final class FakeEventDispatcher implements EventDispatcherInterface
     /** @var list<object> */
     private array $events = [];
 
-    public function __construct(private readonly ?ListenerProviderInterface $provider = null) {}
+    private readonly ?EventDispatcher $dispatcher;
+
+    public function __construct(?ListenerProviderInterface $provider = null)
+    {
+        $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
+    }
 
     /**
      * @template T of object
@@ -28,7 +33,7 @@ final class FakeEventDispatcher implements EventDispatcherInterface
     {
         $this->events[] = $event;
 
-        return $this->provider instanceof ListenerProviderInterface ? Dispatch::run($this->provider, $event) : $event;
+        return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
     }
 
     /** @return list<object> */
