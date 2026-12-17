@@ -156,3 +156,16 @@ it('escapes control characters in its messages', function (): void {
     expect(fn() => new Uri('http://h')->withHost("evil\x1b[31m"))->toThrow(InvalidUri::class, '"evil\033[31m" is not a valid host')
         ->and(fn() => new Uri("http://h:x/\n"))->toThrow(InvalidUri::class, 'Cannot parse "http://h:x/\n" as a URI');
 });
+
+it('tells you to convert an international domain name to ASCII', function (Closure $make, string $host): void {
+    expect($make)->toThrow(InvalidUri::class, "\"{$host}\" is not a valid host: convert an international domain name to its ASCII form with idn_to_ascii() first");
+})->with([
+    'raw in the constructor' => [fn() => new Uri('http://café.example/'), 'caf%c3%a9.example'],
+    'encoded in the constructor' => [fn() => new Uri('http://caf%C3%A9.example/'), 'caf%c3%a9.example'],
+    'raw in withHost' => [fn() => new Uri()->withHost('café.example'), 'café.example'],
+    'encoded in withHost' => [fn() => new Uri()->withHost('caf%C3%A9.example'), 'caf%c3%a9.example'],
+]);
+
+it('accepts an international domain name in its ASCII form', function (): void {
+    expect(new Uri('http://xn--caf-dma.example/')->getHost())->toBe('xn--caf-dma.example');
+});

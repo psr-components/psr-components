@@ -12,6 +12,10 @@ use Uri\Rfc3986\Uri as Rfc3986;
 
 final class Uri implements UriInterface
 {
+    private const string IDN = 'convert an international domain name to its ASCII form with idn_to_ascii() first';
+
+    private const string NON_ASCII = '/%[89a-f][0-9a-f]|[^\x00-\x7F]/i';
+
     private const string PLAIN = "/^[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+(?:#[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+)?$/D";
 
     private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
@@ -35,8 +39,12 @@ final class Uri implements UriInterface
         $parsed = Rfc3986::parse(preg_match(self::PLAIN, $uri) === 1 ? $uri : self::escape($uri));
         $host = strtolower($parsed?->getRawHost() ?? '');
 
-        if (!$parsed instanceof \Uri\Rfc3986\Uri || str_contains($host, '%')) {
+        if (!$parsed instanceof \Uri\Rfc3986\Uri) {
             throw new InvalidUri($uri);
+        }
+
+        if (str_contains($host, '%')) {
+            throw preg_match(self::NON_ASCII, $host) === 1 ? new InvalidUri($host, 'host', self::IDN) : new InvalidUri($uri);
         }
 
         $this->scheme = strtolower($parsed->getRawScheme() ?? '');
@@ -139,7 +147,11 @@ final class Uri implements UriInterface
         $host = strtolower($host);
         $parsed = $host === '' ? null : Rfc3986::parse('//' . $host);
 
-        if ($host !== '' && (str_contains($host, '%') || $parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
+        if (preg_match(self::NON_ASCII, $host) === 1) {
+            throw new InvalidUri($host, 'host', self::IDN);
+        }
+
+        if ($host !== '' && ($parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
             throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
         }
 
