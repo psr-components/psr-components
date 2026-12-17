@@ -5,14 +5,24 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
+use PsrComponents\Log\Testing\FakeLogger;
 
 afterEach(fn() => TestServer::stopAll());
+
+function conformant(string $kind, ClientInterface $client): ClientInterface
+{
+    return str_starts_with($kind, 'resilient')
+        ? Client::resilient($client, retries: 0, circuitBreaker: true, clock: new FakeClock(), events: new FakeEventDispatcher(), logger: new FakeLogger())
+        : $client;
+}
 
 final readonly class Conformance
 {
@@ -22,11 +32,11 @@ final readonly class Conformance
     /** @param array<string, string> $headers */
     public static function answering(string $kind, int $status, array $headers = [], string $body = ''): self
     {
-        if ($kind === 'fake') {
+        if (str_ends_with($kind, 'fake')) {
             $fake = new FakeClient();
             $fake->respond('*', new Response($status, $headers, $body));
 
-            return new self($fake, 'https://api.example.com', static function () use ($fake): array {
+            return new self(conformant($kind, $fake), 'https://api.example.com', static function () use ($fake): array {
                 $request = $fake->sent()[0];
                 $fields = [];
 
@@ -46,7 +56,7 @@ final readonly class Conformance
 
         $server = TestServer::start([[Reply::with($lines . 'Content-Length: ' . strlen($body) . "\r\n\r\n" . $body)]]);
 
-        return new self(new Client(redirects: 0), rtrim($server->uri(), '/'), static function () use ($server): array {
+        return new self(conformant($kind, new Client(redirects: 0)), rtrim($server->uri(), '/'), static function () use ($server): array {
             [$head, $body] = explode("\r\n\r\n", $server->received()[0], 2);
             $lines = explode("\r\n", $head);
             [$method, $target] = explode(' ', (string) array_shift($lines));
@@ -62,7 +72,7 @@ final readonly class Conformance
     }
 }
 
-dataset('clients', ['client', 'fake']);
+dataset('clients', ['client', 'fake', 'resilient client', 'resilient fake']);
 
 it('sends every method, with and without a body', function (string $kind, string $method, string $body): void {
     $subject = Conformance::answering($kind, 200, ['X-Answer' => 'yes'], $method === 'HEAD' ? '' : 'answer');
@@ -101,12 +111,13 @@ it('leaves the request as it was', function (string $kind): void {
 })->with('clients');
 
 it('throws a network exception that carries the request', function (string $kind): void {
-    if ($kind === 'fake') {
-        $client = new FakeClient();
-        $client->fail('*');
+    if (str_ends_with($kind, 'fake')) {
+        $fake = new FakeClient();
+        $fake->fail('*');
+        $client = conformant($kind, $fake);
         $request = new Request('GET', 'https://api.example.com/');
     } else {
-        $client = new Client();
+        $client = conformant($kind, new Client());
         $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
     }
 
@@ -119,7 +130,7 @@ it('throws a network exception that carries the request', function (string $kind
 })->with('clients');
 
 it('throws a request exception for a request it cannot send', function (string $kind): void {
-    $client = $kind === 'fake' ? new FakeClient() : new Client();
+    $client = conformant($kind, str_ends_with($kind, 'fake') ? new FakeClient() : new Client());
     $request = new Request('GET', '/relative');
 
     try {

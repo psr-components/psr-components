@@ -23,7 +23,7 @@ Requires PHP 8.5 or newer with ext-openssl. With ext-zlib loaded, the client als
 
 ## Quickstart
 
-Accept any PSR-18 client in an SDK and default to `Client`:
+Accept any PSR-18 client in an SDK and default to `Client::resilient()`, a `Client` that retries what is safe to retry:
 
 ```php
 use Psr\Http\Client\ClientInterface;
@@ -38,7 +38,7 @@ final readonly class UsersApi
 
     public function __construct(?ClientInterface $client = null)
     {
-        $this->client = $client ?? new Client();
+        $this->client = $client ?? Client::resilient();
         $this->http = new HttpFactory();
     }
 
@@ -113,6 +113,14 @@ Each `Client` keeps the connections the server leaves open and reuses them for t
 `NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
 
 `RetryingClient` applies those rules for you around any PSR-18 client. `Client` never retries on its own.
+
+`Client::resilient()` builds the usual stack in one call: a `RetryingClient` around an optional `CircuitBreakingClient` around an `ObservedClient` around your client, a new `Client` by default. It leaves out the breaker unless `circuitBreaker` is true, and the `ObservedClient` when you pass neither `events` nor `logger`. Every attempt is observed, retries included, and every layer shares the clock, dispatcher, and logger:
+
+```php
+$client = Client::resilient(retries: 3, maxElapsed: 60, circuitBreaker: true, clock: $clock, events: $dispatcher, logger: $logger, redact: ['X-Tenant'], random: $random);
+```
+
+For other settings, such as `baseDelay` or `cooldown`, build the stack yourself.
 
 ```php
 $client = new RetryingClient(new Client(), retries: 3, baseDelay: 0.5, maxDelay: 30, maxElapsed: 60);
