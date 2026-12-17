@@ -7,6 +7,5 @@
   },
   "runner.revs": 1000,
   "runner.iterations": 10,
-  "runner.warmup": 2,
-  "runner.retry_threshold": 5
+  "runner.warmup": 2
 }
