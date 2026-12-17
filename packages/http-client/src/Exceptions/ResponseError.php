@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Exceptions;
+
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Message\RequestInterface;
+use PsrComponents\Http\Client\Internal\RequestValidator;
+use RuntimeException;
+
+final class ResponseError extends RuntimeException implements ClientExceptionInterface
+{
+    public function __construct(public readonly RequestInterface $request, string $problem)
+    {
+        parent::__construct(sprintf('%s received an invalid response: %s. Check that the server speaks HTTP/1.1, or report it to its owner.', RequestValidator::describe($request), addcslashes($problem, "\0..\37\177")));
+    }
+
+    public function getRequest(): RequestInterface
+    {
+        return $this->request;
+    }
+}
