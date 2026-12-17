@@ -109,3 +109,10 @@ it('creates an empty body on first read, so copies made before then get their ow
     'response' => fn(): MessageInterface => new Response(),
     'server request' => fn(): MessageInterface => new ServerRequest('GET', '/'),
 ]);
+
+it('replaces an empty Host header even when asked to preserve the host', function (): void {
+    $request = new Request('GET', '/', ['Host' => ''])->withUri(new Uri('http://b.example:8080/x'), true);
+
+    expect($request->getHeaderLine('Host'))->toBe('b.example:8080')
+        ->and($request->getHeaders())->toBe(['Host' => ['b.example:8080']]);
+});

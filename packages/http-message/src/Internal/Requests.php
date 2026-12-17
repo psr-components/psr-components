@@ -68,7 +68,7 @@ trait Requests
     {
         $host = self::hostLine($uri);
 
-        if ($host === '' || ($preserveHost && isset($this->headerNames['host']))) {
+        if ($host === '' || ($preserveHost && $this->getHeaderLine('Host') !== '')) {
             $new = clone $this;
             $new->uri = $uri;
 
