@@ -10,9 +10,10 @@ The design spec and implementation plans live in `docs/superpowers/`, which is g
 
 ## Commands
 
-Run everything from the repository root with PHP 8.5 (`mise.toml` pins it; run `mise trust` once per checkout).
+Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins both; run `mise trust && mise install` once per checkout).
 
-- `composer check` - validator, linters and tests; CI runs the same
+- `composer check` - validator, documentation checks, linters and tests; CI runs the same
+- `composer docs` - documentation checks; `composer docs:lint` runs only Vale on the READMEs, `CONTRIBUTING.md` and `CHANGELOG.md`
 - `composer test` - Pest, failing on risky tests, warnings and deprecations
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)

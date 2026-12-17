@@ -78,6 +78,15 @@ jobs:
             composer normalize "$manifest" --dry-run
           done
       - run: composer monorepo:validate
+      - name: Install Vale
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO https://github.com/errata-ai/vale/releases/download/v3.32.0/vale_3.32.0_Linux_64-bit.tar.gz
+          echo "2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252  vale_3.32.0_Linux_64-bit.tar.gz" | sha256sum -c -
+          mkdir vale
+          tar -xzf vale_3.32.0_Linux_64-bit.tar.gz -C vale vale
+          echo "$PWD/vale" >> "$GITHUB_PATH"
+      - run: composer docs
       - run: composer lint
 
   required:

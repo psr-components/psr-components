@@ -1,0 +1,8 @@
+PSR
+Packagist
+Composer
+psr-components
+PHPUnit
+Pest
+PHPStan
+Psalm

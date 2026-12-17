@@ -1,0 +1,71 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\Docs;
+
+use RuntimeException;
+
+require __DIR__ . '/../../vendor/autoload.php';
+
+$root = dirname(__DIR__, 2);
+$command = $argv[1] ?? null;
+
+$executable = static function (string $name): bool {
+    foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $directory) {
+        if ('' !== $directory && is_executable($directory . DIRECTORY_SEPARATOR . $name)) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+if ('lint' === $command) {
+    $packages = glob($root . '/packages/*/README.md');
+    $files = array_values(array_filter(
+        ['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...array_map(
+            static fn(string $path): string => substr($path, strlen($root) + 1),
+            false === $packages ? [] : $packages,
+        )],
+        static fn(string $file): bool => is_file($root . '/' . $file),
+    ));
+
+    if (!$executable('vale')) {
+        fwrite(STDERR, 'Vale is not installed. Run mise install.' . PHP_EOL);
+        exit(2);
+    }
+
+    $process = proc_open(['vale', '--config=.vale.ini', '--output=JSON', ...$files], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+
+    if (false === $process) {
+        fwrite(STDERR, 'Vale could not be started.' . PHP_EOL);
+        exit(2);
+    }
+
+    $output = (string) stream_get_contents($pipes[1]);
+    $errors = (string) stream_get_contents($pipes[2]);
+    proc_close($process);
+
+    try {
+        $alerts = ValeReport::fromJson($output);
+    } catch (RuntimeException $exception) {
+        fwrite(STDERR, $exception->getMessage() . PHP_EOL . $errors);
+        exit(2);
+    }
+
+    foreach ($alerts as $alert) {
+        echo $alert, PHP_EOL;
+    }
+
+    if ([] !== $alerts) {
+        exit(1);
+    }
+
+    echo 'No prose issues in ' . count($files) . ' files.', PHP_EOL;
+    exit(0);
+}
+
+fwrite(STDERR, 'Usage: tools/bin/docs lint|links [--external]|llms [--check]' . PHP_EOL);
+exit(2);

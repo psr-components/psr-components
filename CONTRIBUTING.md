@@ -14,7 +14,7 @@ composer install
 composer check
 ```
 
-`mise.toml` pins PHP 8.5, the oldest version the suite supports. `composer check` runs everything CI runs: the monorepo validator, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
+`mise.toml` pins PHP 8.5, the oldest version the suite supports, and Vale, the prose linter. `composer check` runs everything CI runs: the monorepo validator, the documentation checks, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
 
 ## Rules the validator enforces
 

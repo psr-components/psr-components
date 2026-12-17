@@ -21,7 +21,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | `psr-components/cache` | PSR-6 Cache | planned |
 | `psr-components/simple-cache` | PSR-16 Simple cache | planned |
 | `psr-components/link` | PSR-13 Links | planned |
-| `psr-components/all` | All of the above | planned |
+| `psr-components/all` | Every package in this table | planned |
 
 Every package uses the same version number. Until 1.0, each one is published once it's ready, at the suite's current `0.x` version.
 
@@ -30,8 +30,8 @@ Every package uses the same version number. Until 1.0, each one is published onc
 - **True to the PSRs.** PSR methods behave exactly as the standard says, including the exceptions they throw. Extras sit beside the PSR surface, never in place of it.
 - **Zero configuration.** `new Client()`, `new Logger()` and `new SystemClock()` do something sensible. Named arguments, never option arrays.
 - **Fakes included.** Every package ships fakes under a `Testing` namespace, with the same assertion style across the suite (`assertSlept`, `assertSent`, `assertLogged`, …) and failure messages that show what actually happened.
-- **Deterministic time.** Everything that reads or waits on time does it through PSR-20, so one `FakeClock` makes retries, TTLs and backoff instant to test.
-- **Modern, strict PHP.** PHP 8.5, immutable value objects, enums, native types everywhere, PHPStan at max level and Psalm at level 1.
+- **Deterministic time.** Everything that reads or waits on time does it through PSR-20, so one `FakeClock` makes retries, TTLs, and backoff instant to test.
+- **Modern, strict PHP.** PHP 8.5, immutable value objects, enums, native types everywhere, PHPStan at max level, and Psalm at level 1.
 
 ## Requirements
 

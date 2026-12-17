@@ -88,7 +88,7 @@ final readonly class Backoff
 }
 ```
 
-## Testing with FakeClock
+## Testing with `FakeClock`
 
 `FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
 
