@@ -71,5 +71,12 @@ it('scrubs values that hold spaces and short passwords quoted as whole words', f
     'a short value with a space' => ['https://api.example.com/x?q=a%20b', 'search q=a b failed', 'search q=[redacted] failed'],
     'a long value with spaces' => ['https://api.example.com/x?note=hello%20there%20secret', 'bad note=hello there secret here', 'bad note=[redacted] here'],
     'the whole query' => ['https://api.example.com/x?a=1&b=2', 'sent a=1&b=2 upstream', 'sent a=[redacted]&b=[redacted] upstream'],
+    'a piece without a name' => ['https://api.example.com/x?=s3cr3tvalue1', 'got s3cr3tvalue1', 'got [redacted]'],
+    'an empty password' => ['https://u:@api.example.com/x', 'for u:@api.example.com', 'for api.example.com'],
+    'a long password before punctuation' => ['https://u:longpassword1@api.example.com/x', 'password longpassword1. Try again', 'password [redacted]. Try again'],
+    'a short password before punctuation' => ['https://u:pw@api.example.com/x', 'login pw. Try again', 'login [redacted]. Try again'],
+    'a value that starts a longer one' => ['https://api.example.com/x?k=abc', 'saw k=abcdef', 'saw k=[redacted]'],
+    'a query that starts a longer one' => ['https://api.example.com/x?a=1&b=2', 'sent a=1&b=23', 'sent a=[redacted]&b=[redacted]'],
+    'an empty value' => ['https://api.example.com/x?k=', 'saw k=leaked and k=', 'saw k=[redacted] and k=[redacted]'],
     'a short password as a word' => ['https://u:pw@api.example.com/x', 'login pw rejected, pwd unchanged', 'login [redacted] rejected, pwd unchanged'],
 ]);
