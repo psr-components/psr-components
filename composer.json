@@ -24,7 +24,9 @@
     "psr-components/http-message": "@dev",
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
-    "vimeo/psalm": "^7.43"
+    "vimeo/psalm": "^7.43",
+    "ext-dom": "*",
+    "ext-libxml": "*"
   },
   "repositories": [
     {
@@ -39,6 +41,7 @@
   "prefer-stable": true,
   "autoload-dev": {
     "psr-4": {
+      "PsrComponents\\Benchmarks\\": "benchmarks/",
       "PsrComponents\\Http\\Message\\Tests\\": "packages/http-message/tests/",
       "PsrComponents\\Tools\\": "tools/src/",
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
@@ -60,6 +63,11 @@
     }
   },
   "scripts": {
+    "bench": [
+      "@php -r \"is_dir('build') || mkdir('build');\"",
+      "phpbench run --dump-file=build/bench.xml --report=aggregate",
+      "@php tools/bin/bench compare build/bench.xml"
+    ],
     "check": [
       "@monorepo:validate",
       "@docs",

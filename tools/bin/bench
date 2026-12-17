@@ -1,0 +1,53 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\Bench;
+
+use RuntimeException;
+
+require __DIR__ . '/../../vendor/autoload.php';
+
+$arguments = array_slice($argv ?? [], 1);
+$limit = 1.10;
+$positional = [];
+
+foreach ($arguments as $argument) {
+    if (str_starts_with($argument, '--limit=')) {
+        $limit = (float) substr($argument, 8);
+    } else {
+        $positional[] = $argument;
+    }
+}
+
+if (count($positional) !== 2 || $positional[0] !== 'compare') {
+    fwrite(STDERR, 'Usage: tools/bin/bench compare <phpbench-xml> [--limit=1.10]' . PHP_EOL);
+    exit(2);
+}
+
+$report = @file_get_contents($positional[1]);
+
+if (false === $report) {
+    fwrite(STDERR, "Cannot read {$positional[1]}. Run composer bench to create it." . PHP_EOL);
+    exit(2);
+}
+
+try {
+    $comparison = Comparison::fromXml($report);
+    echo $comparison->table('nyholm');
+    $failures = $comparison->failures('nyholm', 'psr-components', $limit);
+} catch (RuntimeException $exception) {
+    fwrite(STDERR, $exception->getMessage() . PHP_EOL);
+    exit(2);
+}
+
+foreach ($failures as $failure) {
+    echo $failure, PHP_EOL;
+}
+
+if ([] !== $failures) {
+    exit(1);
+}
+
+printf('psr-components is within %.2fx of nyholm on every benchmark.%s', $limit, PHP_EOL);

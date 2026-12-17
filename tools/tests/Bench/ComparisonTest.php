@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Tools\Bench\Comparison;
+
+function benchReport(): Comparison
+{
+    return Comparison::fromXml((string) file_get_contents(__DIR__ . '/../Fixtures/bench.xml'));
+}
+
+it('takes the median of each implementation and divides by the baseline', function (): void {
+    expect(benchReport()->ratios('nyholm', 'psr-components'))->toEqualWithDelta(['MessageBench::benchA' => 0.8, 'MessageBench::benchB' => 1.25], 0.0001)
+        ->and(benchReport()->ratios('nyholm', 'guzzle'))->toEqualWithDelta(['MessageBench::benchA' => 4.0, 'MessageBench::benchB' => 1.5], 0.0001);
+});
+
+it('fails each subject over the limit', function (): void {
+    expect(benchReport()->failures('nyholm', 'psr-components', 1.10))->toBe(["MessageBench::benchB: psr-components takes 1.25x nyholm's time (limit 1.10x)."])
+        ->and(benchReport()->failures('nyholm', 'psr-components', 1.30))->toBe([]);
+});
+
+it('prints every subject and implementation with its ratio to the baseline', function (): void {
+    expect(benchReport()->table('nyholm'))->toBe(implode(PHP_EOL, [
+        'MessageBench::benchA',
+        '  psr-components     0.800μs  0.80x',
+        '  nyholm             1.000μs  1.00x',
+        '  guzzle             4.000μs  4.00x',
+        'MessageBench::benchB',
+        '  psr-components     2.500μs  1.25x',
+        '  nyholm             2.000μs  1.00x',
+        '  guzzle             3.000μs  1.50x',
+    ]) . PHP_EOL);
+});
+
+it('refuses a subject without the baseline or candidate', function (): void {
+    $xml = '<phpbench><suite><benchmark class="\X\OnlyBench"><subject name="benchC"><variant><parameter-set name="psr-components"/><iteration time-avg="1"/></variant></subject></benchmark></suite></phpbench>';
+
+    expect(fn() => Comparison::fromXml($xml)->ratios('nyholm', 'psr-components'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" results.')
+        ->and(fn() => Comparison::fromXml($xml)->ratios('psr-components', 'guzzle'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "guzzle" results.')
+        ->and(fn() => Comparison::fromXml($xml)->table('nyholm'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" results.');
+});
+
+it('refuses a report that is not XML or has no iterations', function (string $xml, string $message): void {
+    expect(fn() => Comparison::fromXml($xml))->toThrow(RuntimeException::class, $message);
+})->with([
+    'not xml' => ['not xml', 'The benchmark report is not valid XML.'],
+    'empty' => ['', 'The benchmark report is not valid XML.'],
+    'no iterations' => ['<phpbench><suite><benchmark class="X"><subject name="s"><variant><parameter-set name="a"/></variant></subject></benchmark></suite></phpbench>', 'X::s (a) has no iterations.'],
+]);

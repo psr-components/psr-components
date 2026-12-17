@@ -8,6 +8,8 @@ parameters:
     - tools/src
     - tools/bin/monorepo
     - tools/bin/docs
+    - tools/bin/bench
+    - benchmarks
   excludePaths:
     analyseAndScan:
       - packages/*/tests

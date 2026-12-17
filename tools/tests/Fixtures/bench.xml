@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<phpbench version="1.7.1">
+  <suite tag="" date="2026-12-17T00:00:00+00:00">
+    <benchmark class="\PsrComponents\Benchmarks\HttpMessage\MessageBench">
+      <subject name="benchA">
+        <variant revs="1000">
+          <parameter-set name="psr-components">
+            <parameter name="name" value="psr-components" type="string"/>
+          </parameter-set>
+            <iteration time-net="800" time-revs="1000" time-avg="0.8" mem-peak="2182480"/>
+            <iteration time-net="900" time-revs="1000" time-avg="0.9" mem-peak="2182480"/>
+            <iteration time-net="700" time-revs="1000" time-avg="0.7" mem-peak="2182480"/>
+            <iteration time-net="800" time-revs="1000" time-avg="0.8" mem-peak="2182480"/>
+            <iteration time-net="1000" time-revs="1000" time-avg="1" mem-peak="2182480"/>
+        </variant>
+        <variant revs="1000">
+          <parameter-set name="nyholm">
+            <parameter name="name" value="nyholm" type="string"/>
+          </parameter-set>
+            <iteration time-net="1000" time-revs="1000" time-avg="1" mem-peak="2182480"/>
+            <iteration time-net="1100" time-revs="1000" time-avg="1.1" mem-peak="2182480"/>
+            <iteration time-net="900" time-revs="1000" time-avg="0.9" mem-peak="2182480"/>
+            <iteration time-net="1000" time-revs="1000" time-avg="1" mem-peak="2182480"/>
+            <iteration time-net="1200" time-revs="1000" time-avg="1.2" mem-peak="2182480"/>
+        </variant>
+        <variant revs="1000">
+          <parameter-set name="guzzle">
+            <parameter name="name" value="guzzle" type="string"/>
+          </parameter-set>
+            <iteration time-net="4000" time-revs="1000" time-avg="4" mem-peak="2182480"/>
+            <iteration time-net="4000" time-revs="1000" time-avg="4" mem-peak="2182480"/>
+            <iteration time-net="4000" time-revs="1000" time-avg="4" mem-peak="2182480"/>
+            <iteration time-net="4000" time-revs="1000" time-avg="4" mem-peak="2182480"/>
+            <iteration time-net="4000" time-revs="1000" time-avg="4" mem-peak="2182480"/>
+        </variant>
+      </subject>
+      <subject name="benchB">
+        <variant revs="1000">
+          <parameter-set name="psr-components">
+            <parameter name="name" value="psr-components" type="string"/>
+          </parameter-set>
+            <iteration time-net="2500" time-revs="1000" time-avg="2.5" mem-peak="2182480"/>
+            <iteration time-net="2400" time-revs="1000" time-avg="2.4" mem-peak="2182480"/>
+            <iteration time-net="2600" time-revs="1000" time-avg="2.6" mem-peak="2182480"/>
+            <iteration time-net="2500" time-revs="1000" time-avg="2.5" mem-peak="2182480"/>
+            <iteration time-net="2500" time-revs="1000" time-avg="2.5" mem-peak="2182480"/>
+        </variant>
+        <variant revs="1000">
+          <parameter-set name="nyholm">
+            <parameter name="name" value="nyholm" type="string"/>
+          </parameter-set>
+            <iteration time-net="2000" time-revs="1000" time-avg="2" mem-peak="2182480"/>
+            <iteration time-net="2000" time-revs="1000" time-avg="2" mem-peak="2182480"/>
+            <iteration time-net="2000" time-revs="1000" time-avg="2" mem-peak="2182480"/>
+            <iteration time-net="2000" time-revs="1000" time-avg="2" mem-peak="2182480"/>
+            <iteration time-net="2000" time-revs="1000" time-avg="2" mem-peak="2182480"/>
+        </variant>
+        <variant revs="1000">
+          <parameter-set name="guzzle">
+            <parameter name="name" value="guzzle" type="string"/>
+          </parameter-set>
+            <iteration time-net="3000" time-revs="1000" time-avg="3" mem-peak="2182480"/>
+            <iteration time-net="3000" time-revs="1000" time-avg="3" mem-peak="2182480"/>
+            <iteration time-net="2900" time-revs="1000" time-avg="2.9" mem-peak="2182480"/>
+            <iteration time-net="3100" time-revs="1000" time-avg="3.1" mem-peak="2182480"/>
+            <iteration time-net="3000" time-revs="1000" time-avg="3" mem-peak="2182480"/>
+            <iteration time-net="3000" time-revs="1000" time-avg="3" mem-peak="2182480"/>
+        </variant>
+      </subject>
+    </benchmark>
+  </suite>
+</phpbench>

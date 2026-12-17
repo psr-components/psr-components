@@ -60,14 +60,20 @@ trait Requests
     #[NoDiscard]
     public function withUri(UriInterface $uri, bool $preserveHost = false): static
     {
-        $headers = $preserveHost && $this->headers->has('Host') ? $this->headers : self::host($this->headers, $uri);
+        $host = self::hostLine($uri);
 
-        return clone($this, ['uri' => $uri, 'headers' => $headers]);
+        if ($host === '' || ($preserveHost && isset($this->headerNames['host']))) {
+            return clone($this, ['uri' => $uri]);
+        }
+
+        [$headers, $names] = Headers::withHost($this->headers, $this->headerNames, $host);
+
+        return clone($this, ['uri' => $uri, 'headers' => $headers, 'headerNames' => $names]);
     }
 
     private static function method(string $method): string
     {
-        if (preg_match("/^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$/D", $method) !== 1) {
+        if (!Headers::isToken($method)) {
             throw new InvalidMethod($method);
         }
 
@@ -79,16 +85,11 @@ trait Requests
         return is_string($uri) ? new Uri($uri) : $uri;
     }
 
-    private static function host(Headers $headers, UriInterface $uri): Headers
+    private static function hostLine(UriInterface $uri): string
     {
         $host = $uri->getHost();
-
-        if ($host === '') {
-            return $headers;
-        }
-
         $port = $uri->getPort();
 
-        return $headers->withFirst('Host', $port === null ? $host : $host . ':' . $port);
+        return $host === '' || $port === null ? $host : $host . ':' . $port;
     }
 }

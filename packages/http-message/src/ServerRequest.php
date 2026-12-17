@@ -26,7 +26,11 @@ final readonly class ServerRequest implements ServerRequestInterface
 
     private UriInterface $uri;
 
-    private Headers $headers;
+    /** @var array<string, list<string>> */
+    private array $headers;
+
+    /** @var array<string, string> */
+    private array $headerNames;
 
     private StreamInterface $body;
 
@@ -63,8 +67,7 @@ final readonly class ServerRequest implements ServerRequestInterface
     ) {
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
-        $parsed = Headers::from($headers);
-        $this->headers = $parsed->has('Host') ? $parsed : self::host($parsed, $this->uri);
+        [$this->headers, $this->headerNames] = Headers::parse($headers, self::hostLine($this->uri));
         $this->body = self::body($body);
         $this->protocol = self::protocol($protocolVersion);
         $this->target = null;

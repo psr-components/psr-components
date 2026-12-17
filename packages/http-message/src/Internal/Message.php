@@ -29,47 +29,82 @@ trait Message
     #[Override]
     public function getHeaders(): array
     {
-        return $this->headers->all();
+        return $this->headers;
     }
 
     #[Override]
     public function hasHeader(string $name): bool
     {
-        return $this->headers->has($name);
+        return isset($this->headerNames[strtolower($name)]);
     }
 
     /** @return list<string> */
     #[Override]
     public function getHeader(string $name): array
     {
-        return $this->headers->get($name);
+        $existing = $this->headerNames[strtolower($name)] ?? null;
+
+        return $existing === null ? [] : $this->headers[$existing];
     }
 
     #[Override]
     public function getHeaderLine(string $name): string
     {
-        return $this->headers->line($name);
+        $existing = $this->headerNames[strtolower($name)] ?? null;
+
+        return $existing === null ? '' : implode(', ', $this->headers[$existing]);
     }
 
     #[Override]
     #[NoDiscard]
     public function withHeader(string $name, mixed $value): static
     {
-        return clone($this, ['headers' => $this->headers->with($name, $value)]);
+        $list = Headers::values($name, $value);
+        $lower = strtolower($name);
+        $headers = $this->headers;
+        $names = $this->headerNames;
+
+        if (isset($names[$lower])) {
+            unset($headers[$names[$lower]]);
+        }
+
+        $headers[$name] = $list;
+        $names[$lower] = $name;
+
+        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
     }
 
     #[Override]
     #[NoDiscard]
     public function withAddedHeader(string $name, mixed $value): static
     {
-        return clone($this, ['headers' => $this->headers->withAdded($name, $value)]);
+        $list = Headers::values($name, $value);
+        $lower = strtolower($name);
+        $existing = $this->headerNames[$lower] ?? null;
+
+        if ($existing !== null) {
+            return clone($this, ['headers' => [...$this->headers, $existing => [...$this->headers[$existing], ...$list]]]);
+        }
+
+        return clone($this, ['headers' => [...$this->headers, $name => $list], 'headerNames' => [...$this->headerNames, $lower => $name]]);
     }
 
     #[Override]
     #[NoDiscard]
     public function withoutHeader(string $name): static
     {
-        return clone($this, ['headers' => $this->headers->without($name)]);
+        $lower = strtolower($name);
+        $existing = $this->headerNames[$lower] ?? null;
+
+        if ($existing === null) {
+            return clone $this;
+        }
+
+        $headers = $this->headers;
+        $names = $this->headerNames;
+        unset($headers[$existing], $names[$lower]);
+
+        return clone($this, ['headers' => $headers, 'headerNames' => $names]);
     }
 
     #[Override]
@@ -87,7 +122,7 @@ trait Message
 
     private static function protocol(string $version): string
     {
-        if (preg_match('/^\d(?:\.\d)?$/D', $version) !== 1) {
+        if ($version !== '1.1' && preg_match('/^\d(?:\.\d)?$/D', $version) !== 1) {
             throw new InvalidProtocolVersion($version);
         }
 

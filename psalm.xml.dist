@@ -13,12 +13,19 @@
         <directory name="tools/src" />
         <file name="tools/bin/monorepo" />
         <file name="tools/bin/docs" />
+        <file name="tools/bin/bench" />
+        <directory name="benchmarks" />
         <ignoreFiles allowMissingFiles="true">
             <directory name="vendor" />
             <directory name="packages/*/tests" />
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <MissingConstructor>
+            <errorLevel type="suppress">
+                <directory name="benchmarks" />
+            </errorLevel>
+        </MissingConstructor>
         <TaintedFile>
             <errorLevel type="suppress">
                 <directory name="tools" />
