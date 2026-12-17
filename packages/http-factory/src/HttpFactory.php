@@ -60,7 +60,7 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
     #[Override]
     public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
     {
-        if (preg_match('/^[rwaxc][bte]*\+?[bte]*$/D', $mode) !== 1) {
+        if (preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
             throw new InvalidFileMode($mode);
         }
 
@@ -68,9 +68,9 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
             throw new FileNotOpened($filename, $mode, 'the filename is empty');
         }
 
-        $error = 'fopen() failed';
+        $error = null;
         set_error_handler(static function (int $level, string $message) use (&$error): bool {
-            $error = $message;
+            $error ??= $message;
 
             return true;
         });
@@ -82,14 +82,14 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
 
             $resource = fopen($filename, $mode);
         } catch (ValueError $exception) {
-            $error = $exception->getMessage();
+            $error ??= $exception->getMessage();
             $resource = false;
         } finally {
             restore_error_handler();
         }
 
         if ($resource === false) {
-            throw new FileNotOpened($filename, $mode, preg_replace('/^fopen\(.*\): (?:Failed to open stream: )?/s', '', $error) ?? $error);
+            throw new FileNotOpened($filename, $mode, self::reason($filename, $error ?? 'fopen() failed'));
         }
 
         return new Stream($resource);
@@ -99,7 +99,7 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
     #[Override]
     public function createStreamFromResource(mixed $resource): StreamInterface
     {
-        if (!is_resource($resource)) {
+        if (!is_resource($resource) || get_resource_type($resource) !== 'stream') {
             throw new InvalidResource(get_debug_type($resource));
         }
 
@@ -125,6 +125,19 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
     public function createUri(string $uri = ''): UriInterface
     {
         return new Uri($uri);
+    }
+
+    private static function reason(string $filename, string $error): string
+    {
+        foreach (['is_dir(): ', 'fopen(): ', "fopen({$filename}): "] as $prefix) {
+            if (str_starts_with($error, $prefix)) {
+                $error = substr($error, strlen($prefix));
+
+                break;
+            }
+        }
+
+        return str_starts_with($error, 'Failed to open stream: ') ? substr($error, 23) : $error;
     }
 
     private static function uri(mixed $uri): UriInterface|string

@@ -114,9 +114,9 @@ it('opens a file with any mode PHP accepts', function (string $mode): void {
 
     expect($stream)->toBeInstanceOf(Stream::class);
     $stream->close();
-})->with(['r', 'rb', 'r+', 'r+b', 'rb+', 'w', 'wb', 'a+', 'x', 'c+', 'rt', 'rbe']);
+})->with(['r', 'rb', 'r+', 'r+b', 'rb+', 'w', 'wb', 'a+', 'x', 'c+', 'rt', 'rbe', 'rn', 'r+n', 'rbn']);
 
-it('rejects a mode PHP does not accept', function (string $mode): void {
+it('rejects a malformed mode', function (string $mode): void {
     $path = scratchPath('invalid-' . bin2hex($mode));
 
     try {
@@ -124,7 +124,7 @@ it('rejects a mode PHP does not accept', function (string $mode): void {
         $this->fail('No exception was thrown.');
     } catch (InvalidFileMode $exception) {
         expect($exception->mode)->toBe($mode)
-            ->and($exception->getMessage())->toBe("\"{$mode}\" is not a valid fopen() mode; use one such as \"r\", \"rb\" or \"w+\".")
+            ->and($exception->getMessage())->toBe("\"{$mode}\" is not a mode this factory accepts; use r, w, a, x or c, optionally with \"+\" and the flags b, t, e or n.")
             ->and(file_exists($path))->toBeFalse();
     }
 })->with(['', 'z', 'rw', 'r++', '+r', 'ww']);
@@ -170,7 +170,21 @@ it('wraps a resource and rejects anything else', function (): void {
 
     expect($factory->createStreamFromResource($resource))->toBeInstanceOf(Stream::class)
         ->and(fn() => $factory->createStreamFromResource('x'))->toThrow(InvalidResource::class, 'createStreamFromResource() needs a stream resource; got string. Pass a string to createStream() instead.')
-        ->and(fn() => $factory->createStreamFromResource(null))->toThrow(InvalidResource::class, 'got null');
+        ->and(fn() => $factory->createStreamFromResource(null))->toThrow(InvalidResource::class, 'got null')
+        ->and(fn() => $factory->createStreamFromResource(stream_context_create()))->toThrow(InvalidResource::class, 'got resource (stream-context). Pass a string to createStream() instead.');
+});
+
+it('explains a closed resource', function (): void {
+    $resource = fopen('php://memory', 'r');
+    fclose($resource);
+
+    try {
+        new HttpFactory()->createStreamFromResource($resource);
+        $this->fail('No exception was thrown.');
+    } catch (InvalidResource $exception) {
+        expect($exception->type)->toBe('resource (closed)')
+            ->and($exception->getMessage())->toBe('createStreamFromResource() got a closed resource; pass it before closing it, or open a new one.');
+    }
 });
 
 it('lets no warning escape while it checks the path', function (): void {
@@ -191,4 +205,15 @@ it('rejects an unreadable stream for an uploaded file', function (): void {
 
     expect(fn() => $factory->createUploadedFile($stream))
         ->toThrow(InvalidUploadedFile::class, 'An uploaded file needs a readable stream; open it with a readable mode such as "r" or "r+".');
+});
+
+it('reports the first warning PHP gives', function (): void {
+    expect(fn() => new HttpFactory()->createStreamFromFile('nope://x'))
+        ->toThrow(FileNotOpened::class, 'Cannot open "nope://x" with mode "r": Unable to find the wrapper "nope" - did you forget to enable it when you configured PHP?');
+
+    try {
+        new HttpFactory()->createStreamFromFile('nope://x');
+    } catch (FileNotOpened $exception) {
+        expect($exception->getMessage())->toEndWith('PHP?');
+    }
 });

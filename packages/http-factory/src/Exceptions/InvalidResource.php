@@ -10,6 +10,8 @@ final class InvalidResource extends InvalidArgumentException
 {
     public function __construct(public readonly string $type)
     {
-        parent::__construct("createStreamFromResource() needs a stream resource; got {$type}. Pass a string to createStream() instead.");
+        parent::__construct($type === 'resource (closed)'
+            ? 'createStreamFromResource() got a closed resource; pass it before closing it, or open a new one.'
+            : "createStreamFromResource() needs a stream resource; got {$type}. Pass a string to createStream() instead.");
     }
 }
