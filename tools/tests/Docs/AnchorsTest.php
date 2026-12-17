@@ -26,3 +26,12 @@ it('slugs headings the way GitHub does', function (): void {
         'see-the-guide-now',
     ]);
 });
+
+it('never repeats an anchor, even when a heading already ends in a number', function (): void {
+    expect(Anchors::of("## Errors 1\n## Errors\n## Errors\n## Errors\n"))->toBe(['errors-1', 'errors', 'errors-2', 'errors-3']);
+});
+
+it('drops emphasis underscores but keeps underscores inside words and code', function (): void {
+    expect(Anchors::of("## Using _emphasis_ here\n## The `my_var` option\n## snake_case names\n## __Strong__ start\n"))
+        ->toBe(['using-emphasis-here', 'the-my_var-option', 'snake_case-names', 'strong-start']);
+});

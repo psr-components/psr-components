@@ -42,10 +42,12 @@ final readonly class Links
             $line = (string) preg_replace('/(`+).*?\1/', '', $line);
             $targets = [];
 
-            if (1 === preg_match('/^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)/', $line, $definition)) {
-                $targets[] = $definition[1];
+            if (1 === preg_match('/^ {0,3}\[[^\]]+\]:/', $line)) {
+                if (1 === preg_match('/^ {0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]*>|\S+)/', $line, $definition)) {
+                    $targets[] = $definition[1];
+                }
             } else {
-                preg_match_all('/\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)/', $line, $matches);
+                preg_match_all('/\]\(\s*(<[^>]*>|(?:[^\s()]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)/', $line, $matches);
                 $targets = $matches[1];
             }
 
@@ -91,13 +93,17 @@ final readonly class Links
         $fragment = $parts[1] ?? '';
         $resolved = '' === $parts[0] ? $link->file : self::resolve(dirname($link->file), rawurldecode($parts[0]));
 
-        if (1 === preg_match('#^packages/[^/]+/#', $link->file, $package) && (null === $resolved || !str_starts_with($resolved . '/', $package[0]))) {
-            $suggestion = self::REPOSITORY . ($resolved ?? '') . ('' === $fragment ? '' : "#{$fragment}");
+        if (null === $resolved) {
+            return "\"{$link->target}\" does not exist.";
+        }
+
+        if (1 === preg_match('#^packages/[^/]+/#', $link->file, $package) && !str_starts_with($resolved . '/', $package[0])) {
+            $suggestion = self::REPOSITORY . $resolved . ('' === $fragment ? '' : "#{$fragment}");
 
             return "\"{$link->target}\" leaves the package, so it breaks in the split repository. Use {$suggestion} instead.";
         }
 
-        if (null === $resolved || !file_exists($this->root . '/' . $resolved)) {
+        if (!file_exists($this->root . '/' . $resolved)) {
             return "\"{$link->target}\" does not exist.";
         }
 

@@ -58,6 +58,22 @@ it('ignores anonymous classes', function (): void {
     expect(PublicApi::of($source))->toBe(['Factory', 'Factory::make()']);
 });
 
+it('qualifies types that share a short name', function (): void {
+    $source = apiSource([
+        'Exceptions/InvalidTime.php' => '<?php namespace App\Exceptions; final class InvalidTime { public function __construct(public string $time) {} }',
+        'Testing/InvalidTime.php' => '<?php namespace App\Testing; final class InvalidTime { public function retry(): void {} }',
+        'Clock.php' => '<?php namespace App; final class Clock {}',
+    ]);
+
+    expect(PublicApi::of($source))->toBe([
+        'Clock',
+        'Exceptions\InvalidTime',
+        'Exceptions\InvalidTime::$time',
+        'Testing\InvalidTime',
+        'Testing\InvalidTime::retry()',
+    ]);
+});
+
 it('ignores files that are not PHP', function (): void {
     expect(PublicApi::of(apiSource(['notes.txt' => 'class Nope {}'])))->toBe([]);
 });

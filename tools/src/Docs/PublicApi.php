@@ -26,6 +26,7 @@ final readonly class PublicApi
         $parser = new ParserFactory()->createForNewestSupportedVersion();
         $finder = new NodeFinder();
         $symbols = [];
+        $types = [];
 
         /** @var iterable<SplFileInfo> $files */
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($sourceDirectory, FilesystemIterator::SKIP_DOTS));
@@ -49,7 +50,8 @@ final readonly class PublicApi
                 }
 
                 $name = $type->name->toString();
-                $symbols[] = $name;
+                $directory = dirname(substr($path, strlen($sourceDirectory) + 1));
+                $members = [];
 
                 foreach ($type->getMethods() as $method) {
                     $methodName = $method->name->toString();
@@ -57,20 +59,20 @@ final readonly class PublicApi
                     if ('__construct' === $methodName) {
                         foreach ($method->params as $parameter) {
                             if ($parameter->isPromoted() && $parameter->isPublic() && $parameter->var instanceof Variable && is_string($parameter->var->name)) {
-                                $symbols[] = "{$name}::\${$parameter->var->name}";
+                                $members[] = "::\${$parameter->var->name}";
                             }
                         }
                     }
 
                     if ($method->isPublic() && !str_starts_with($methodName, '__')) {
-                        $symbols[] = "{$name}::{$methodName}()";
+                        $members[] = "::{$methodName}()";
                     }
                 }
 
                 foreach ($type->getConstants() as $constants) {
                     if ($constants->isPublic()) {
                         foreach ($constants->consts as $constant) {
-                            $symbols[] = "{$name}::{$constant->name->toString()}";
+                            $members[] = "::{$constant->name->toString()}";
                         }
                     }
                 }
@@ -78,14 +80,27 @@ final readonly class PublicApi
                 foreach ($type->getProperties() as $properties) {
                     if ($properties->isPublic()) {
                         foreach ($properties->props as $property) {
-                            $symbols[] = "{$name}::\${$property->name->toString()}";
+                            $members[] = "::\${$property->name->toString()}";
                         }
                     }
                 }
 
                 foreach ($finder->findInstanceOf($type->stmts, EnumCase::class) as $case) {
-                    $symbols[] = "{$name}::{$case->name->toString()}";
+                    $members[] = "::{$case->name->toString()}";
                 }
+
+                $types[] = [$name, ('.' === $directory ? '' : str_replace('/', '\\', $directory) . '\\') . $name, $members];
+            }
+        }
+
+        $counts = array_count_values(array_column($types, 0));
+
+        foreach ($types as [$name, $qualified, $members]) {
+            $label = $counts[$name] > 1 ? $qualified : $name;
+            $symbols[] = $label;
+
+            foreach ($members as $member) {
+                $symbols[] = $label . $member;
             }
         }
 

@@ -118,6 +118,26 @@ it('ignores code fences inside list items and blockquotes', function (): void {
     expect(new Links($root)->check())->toBe([]);
 });
 
+it('skips footnote definitions', function (): void {
+    $root = linkRoot(['README.md' => "Measured in seconds[^1].\n\n[^1]: See the PSR-20 text.\n"]);
+
+    expect(new Links($root)->in('README.md'))->toBe([])
+        ->and(new Links($root)->check())->toBe([]);
+});
+
+it('reports a package link above the repository root as missing', function (): void {
+    $root = linkRoot(['packages/gadget/README.md' => "[Outside](../../../outside.md)\n"]);
+
+    expect(new Links($root)->check())->toBe(['packages/gadget/README.md:1: "../../../outside.md" does not exist.']);
+});
+
+it('keeps balanced parentheses in a link target', function (): void {
+    $root = linkRoot(['README.md' => "[Clock](https://en.wikipedia.org/wiki/Clock_(disambiguation)) and [setup](CONTRIBUTING.md).\n"]);
+
+    expect(array_map(fn($link): string => $link->target, new Links($root)->in('README.md')))
+        ->toBe(['https://en.wikipedia.org/wiki/Clock_(disambiguation)', 'CONTRIBUTING.md']);
+});
+
 it('finds no broken links in the real repository', function (): void {
     expect(new Links(dirname(__DIR__, 3))->check())->toBe([]);
 });

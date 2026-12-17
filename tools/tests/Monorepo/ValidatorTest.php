@@ -377,6 +377,32 @@ it('checks nothing in a README that is missing', function (): void {
     expect(violations($root))->toBe(['widget: [files] README.md is missing.']);
 });
 
+it('requires the qualified name of types that share a short name', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Testing');
+        file_put_contents($root . '/packages/widget/src/Testing/Widget.php', '<?php namespace PsrComponents\Widget\Testing; final class Widget {}');
+    });
+
+    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Testing\Widget.']);
+});
+
+it('accepts a qualified mention of a type that shares a short name', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Testing');
+        file_put_contents($root . '/packages/widget/src/Testing/Widget.php', '<?php namespace PsrComponents\Widget\Testing; final class Widget {}');
+        widgetReadme(fn(string $readme): string => $readme . "\nUse PsrComponents\\Widget\\Testing\\Widget in tests.\n")($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('reports a source file it cannot parse as a violation', function (): void {
+    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/src/Broken.php', '<?php final class {'));
+
+    expect(violations($root))->toHaveCount(1)
+        ->and(violations($root)[0])->toStartWith('widget: [docs] Cannot parse src/Broken.php: Syntax error');
+});
+
 it('keeps the real repository valid', function (): void {
     expect(violations(dirname(__DIR__, 3)))->toBe([]);
 });

@@ -97,21 +97,31 @@ final readonly class LlmsTxt
 
         foreach (Markdown::lines($markdown) as $number => $line) {
             $line = (string) preg_replace('/^( {0,3})(#{1,5})(?=[ \t]|$)/', '$1$2#', $line);
+
+            if (1 === preg_match('/^( {0,3}\[(?!\^)[^\]]+\]:\s*)(<[^>]*>|\S+)(.*)$/', $line, $definition)) {
+                $lines[$number - 1] = $definition[1] . self::absolute($package, $definition[2]) . $definition[3];
+
+                continue;
+            }
+
             $lines[$number - 1] = (string) preg_replace_callback(
-                '/(`+).*?\1|(\]\(\s*)(<[^>]*>|[^\s)]+)/',
-                static function (array $matches) use ($package): string {
-                    $target = trim($matches[3] ?? '', '<>');
-
-                    if ('' === ($matches[2] ?? '') || str_starts_with($target, '#') || 1 === preg_match('/^[a-z][a-z0-9+.-]*:/i', $target)) {
-                        return $matches[0];
-                    }
-
-                    return $matches[2] . self::BLOB . "packages/{$package}/" . (str_starts_with($target, './') ? substr($target, 2) : $target);
-                },
+                '/(`+).*?\1|(\]\(\s*)(<[^>]*>|(?:[^\s()]|\([^\s()]*\))+)/',
+                static fn(array $matches): string => isset($matches[3]) ? $matches[2] . self::absolute($package, $matches[3]) : $matches[0],
                 $line,
             );
         }
 
         return rtrim(implode("\n", $lines));
+    }
+
+    private static function absolute(string $package, string $target): string
+    {
+        $bare = trim($target, '<>');
+
+        if (str_starts_with($bare, '#') || 1 === preg_match('/^[a-z][a-z0-9+.-]*:/i', $bare)) {
+            return $target;
+        }
+
+        return self::BLOB . "packages/{$package}/" . (str_starts_with($bare, './') ? substr($bare, 2) : $bare);
     }
 }
