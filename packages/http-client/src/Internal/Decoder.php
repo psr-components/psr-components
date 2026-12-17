@@ -17,6 +17,8 @@ final class Decoder
 
     private string $pending = '';
 
+    private bool $received = false;
+
     private function __construct(private readonly bool $gzip) {}
 
     public static function for(string $coding): ?self
@@ -31,6 +33,8 @@ final class Decoder
     /** @param Closure(string): void $sink */
     public function push(string $bytes, Closure $sink): void
     {
+        $this->received = $this->received || $bytes !== '';
+
         if (!$this->context instanceof InflateContext) {
             $this->pending .= $bytes;
 
@@ -49,6 +53,10 @@ final class Decoder
     /** @param Closure(string): void $sink */
     public function finish(Closure $sink): void
     {
+        if (!$this->received) {
+            return;
+        }
+
         if (!$this->context instanceof InflateContext) {
             $this->context = $this->start($this->pending);
             $this->inflate($this->context, $this->pending, $sink);

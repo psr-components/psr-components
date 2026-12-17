@@ -34,6 +34,8 @@ it('returns other responses as they are', function (int $status, ?string $locati
     'empty Location' => [302, ''],
     'unparsable Location' => [302, 'http://[bad'],
     'another scheme' => [302, 'ftp://files.example.com/'],
+    'percent-encoded host' => [302, 'http://ex%61mple.com/'],
+    'port out of range' => [302, 'http://example.com:65536/'],
 ]);
 
 it('resolves Location against the current URI', function (string $location, string $uri): void {
@@ -117,4 +119,11 @@ it('keeps a Host the caller set only on the same origin', function (): void {
 
 it('ignores credentials in a Location', function (): void {
     expect(follow(new Request('GET', 'https://api.example.com/a'), 302, 'https://mallory:pw@api.example.com/b')?->getUri()->getUserInfo())->toBe('');
+});
+
+it('derives the request target from the new URI when the caller set one', function (): void {
+    $request = new Request('GET', 'https://api.example.com/a')->withRequestTarget('/custom');
+
+    expect(follow($request, 302, 'https://other.example.com/b?x=1')?->getRequestTarget())->toBe('/b?x=1')
+        ->and(follow($request, 302, 'https://other.example.com')?->getRequestTarget())->toBe('/');
 });

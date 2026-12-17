@@ -14,6 +14,9 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
     'zero timeout' => [fn(): Client => new Client(timeout: 0), 'timeout', 'The timeout option must be greater than 0; got 0. Pass a number of seconds, such as 30.'],
     'negative timeout' => [fn(): Client => new Client(timeout: -1), 'timeout', 'The timeout option must be greater than 0; got -1. Pass a number of seconds, such as 30.'],
     'zero connect timeout' => [fn(): Client => new Client(connectTimeout: 0), 'connectTimeout', 'The connectTimeout option must be greater than 0; got 0. Pass a number of seconds, such as 10.'],
+    'infinite timeout' => [fn(): Client => new Client(timeout: INF), 'timeout', 'The timeout option must be a finite number of seconds; got INF. Pass a number of seconds, such as 30.'],
+    'NAN timeout' => [fn(): Client => new Client(timeout: NAN), 'timeout', 'The timeout option must be a finite number of seconds; got NAN. Pass a number of seconds, such as 30.'],
+    'infinite connect timeout' => [fn(): Client => new Client(connectTimeout: INF), 'connectTimeout', 'The connectTimeout option must be a finite number of seconds; got INF. Pass a number of seconds, such as 10.'],
     'negative redirects' => [fn(): Client => new Client(redirects: -1), 'redirects', 'The redirects option must be 0 or more; got -1. Pass 0 to return redirects instead of following them.'],
 ]);
 

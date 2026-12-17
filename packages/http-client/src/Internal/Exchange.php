@@ -54,7 +54,8 @@ final readonly class Exchange
     private function exchange(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
     {
         $framing = RequestWriter::framing($request);
-        $connection->write(RequestWriter::head($request, $this->decompress), $deadline);
+        $decompress = $this->decompress && !$request->hasHeader('Range');
+        $connection->write(RequestWriter::head($request, $decompress), $deadline);
         $buffer = '';
         $head = null;
 
@@ -73,22 +74,28 @@ final readonly class Exchange
 
         $head ??= $this->finalHead($request, $connection, $buffer, $deadline);
         $bodyFraming = Framing::forResponse($head, $request->getMethod());
-        $body = $this->streamFactory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b');
-        $decoder = $this->decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
+        $decoder = $decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
-        $write = static function (string $bytes) use ($body): void {
-            $body->write($bytes);
-        };
-        $sink = $decoder instanceof Decoder
-            ? static function (string $bytes) use ($decoder, $write): void {
-                $decoder->push($bytes, $write);
-            }
-        : $write;
-        $this->readBody($bodyFraming, $connection, $buffer, $sink, $deadline);
-        $decoder?->finish($write);
 
-        $body->rewind();
+        try {
+            $body = $this->streamFactory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b');
+            $write = static function (string $bytes) use ($body): void {
+                $body->write($bytes);
+            };
+            $sink = $decoder instanceof Decoder
+                ? static function (string $bytes) use ($decoder, $write): void {
+                    $decoder->push($bytes, $write);
+                }
+            : $write;
+            $this->readBody($bodyFraming, $connection, $buffer, $sink, $deadline);
+            $decoder?->finish($write);
+            $body->rewind();
+        } catch (Failure|Malformed $error) {
+            throw $error;
+        } catch (Throwable $error) {
+            throw new ResponseError($request, 'the response body could not be stored: ' . rtrim($error->getMessage(), '.'));
+        }
 
         if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose) {
             $connection->reusable = false;
@@ -153,15 +160,15 @@ final readonly class Exchange
         }
 
         $body = $request->getBody();
-        $position = $body->isSeekable() ? $body->tell() : null;
+        $position = self::fromBody($request, static fn(): ?int => $body->isSeekable() ? $body->tell() : null);
 
         if ($position !== null) {
-            $body->rewind();
+            self::fromBody($request, static fn() => $body->rewind());
         }
 
         try {
             if ($framing->kind === FramingKind::Chunked) {
-                while (($bytes = $body->read(self::CHUNK)) !== '') {
+                while (($bytes = self::fromBody($request, static fn(): string => $body->read(self::CHUNK))) !== '') {
                     $connection->write(RequestWriter::chunk($bytes), $deadline);
                 }
 
@@ -173,7 +180,7 @@ final readonly class Exchange
             $remaining = $framing->length;
 
             while ($remaining > 0) {
-                $bytes = $body->read(min(self::CHUNK, $remaining));
+                $bytes = self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining)));
 
                 if ($bytes === '') {
                     $connection->reusable = false;
@@ -185,15 +192,32 @@ final readonly class Exchange
                 $remaining -= strlen($bytes);
             }
 
-            if ($body->read(1) !== '') {
+            if (self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
                 $connection->reusable = false;
 
                 throw new RequestError($request, sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length));
             }
         } finally {
             if ($position !== null) {
-                $body->seek($position);
+                try {
+                    $body->seek($position);
+                } catch (Throwable) {
+                }
             }
+        }
+    }
+
+    /**
+     * @template T
+     * @param Closure(): T $call
+     * @return T
+     */
+    private static function fromBody(RequestInterface $request, Closure $call): mixed
+    {
+        try {
+            return $call();
+        } catch (Throwable $error) {
+            throw new RequestError($request, 'the body could not be read: ' . rtrim($error->getMessage(), '.') . '. Pass a readable stream');
         }
     }
 
@@ -268,7 +292,7 @@ final readonly class Exchange
             }
 
             if ($decoded) {
-                $response = $response->withoutHeader('Content-Encoding')->withHeader('Content-Length', (string) $body->getSize());
+                $response = $response->withoutHeader('Content-Encoding')->withoutHeader('Transfer-Encoding')->withHeader('Content-Length', (string) $body->getSize());
             }
 
             return $response->withBody($body);

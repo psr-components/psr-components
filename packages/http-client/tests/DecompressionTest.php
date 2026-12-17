@@ -33,6 +33,7 @@ it('asks for compressed responses and decodes them', function (string $coding, s
     expect((string) $response->getBody())->toBe($text)
         ->and($response->hasHeader('Content-Encoding'))->toBeFalse()
         ->and($response->getHeaderLine('Content-Length'))->toBe((string) strlen($text))
+        ->and($response->hasHeader('Transfer-Encoding'))->toBeFalse()
         ->and($server->received()[0])->toContain("\r\nAccept-Encoding: gzip, deflate\r\n");
 })->with([
     'gzip' => ['gzip', 'gzip', false],
@@ -79,3 +80,20 @@ it('rejects a body that does not decompress', function (string $coding, string $
     'truncated gzip' => ['gzip', substr((string) gzencode(str_repeat('a', 1_000)), 0, 10)],
     'one byte of deflate' => ['deflate', 'x'],
 ]);
+
+it('accepts an empty compressed body', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 0\r\n\r\n")]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri()));
+
+    expect((string) $response->getBody())->toBe('')
+        ->and($response->getHeaderLine('Content-Length'))->toBe('0');
+});
+
+it('does not ask for compression on a range request', function (): void {
+    $partial = substr((string) gzencode(str_repeat('a', 100)), 0, 10);
+    $server = TestServer::start([[Reply::with("HTTP/1.1 206 Partial Content\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\n" . $partial)]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri(), ['Range' => 'bytes=0-9']));
+
+    expect((string) $response->getBody())->toBe($partial)
+        ->and($server->received()[0])->not->toContain('Accept-Encoding');
+});

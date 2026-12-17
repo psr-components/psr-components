@@ -94,7 +94,7 @@ Redirects are followed by default, as Guzzle, Symfony, and Go do. An SDK that se
 
 ### Decompression
 
-When ext-zlib is loaded and the request has no `Accept-Encoding`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`.
+When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`.
 
 ### Keep-alive
 
@@ -107,7 +107,7 @@ Each `Client` keeps the connections the server leaves open and reuses them for t
 ### Limits
 
 - HTTP/1.1 only in this release. HTTP/2 is planned.
-- DNS lookups and connects block the process until they finish or `connectTimeout` passes.
+- Connecting blocks the process until it finishes or `connectTimeout` passes. DNS lookups also block, and neither timeout bounds them.
 - No proxies and no cookie jar.
 - Response bodies have no size limit. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
 - A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.
@@ -129,8 +129,10 @@ For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Clien
 `FakeClient` implements the same `ClientInterface` and answers from definitions instead of the network. It rejects the requests `Client` rejects, with the same `RequestError`, so a test cannot pass with a request the real client would refuse.
 
 ```php
+use Psr\Http\Message\RequestInterface;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Testing\FakeClient;
+use PsrComponents\Http\Message\Response;
 
 $client = new FakeClient();
 $client->respond('GET https://api.example.com/users/*', new Response(200, [], '{"id":42}'));
