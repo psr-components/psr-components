@@ -112,6 +112,18 @@ Each `Client` keeps the connections the server leaves open and reuses them for t
 
 `NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
 
+### Circuit breaker
+
+`CircuitBreakingClient` stops sending to an origin that keeps failing, so a dead dependency fails fast instead of holding every caller for a full timeout:
+
+```php
+$client = new CircuitBreakingClient(new Client(), failures: 5, cooldown: 30);
+```
+
+A failure is a network exception or a 502, 503 or 504 response; any other response resets the count, and other client exceptions leave it as it is. After `failures` in a row, the circuit for that origin opens for `cooldown` seconds, read from the PSR-20 clock you pass as `clock`, and every request to it throws `CircuitOpen` without being sent. After the cooldown, the next request is a trial: a success closes the circuit, a failure opens it again. Each origin, meaning scheme, host and port, has its own circuit.
+
+Circuits live in memory for the life of the object, so the breaker suits workers, daemons, and CLI tools. Under PHP-FPM every request starts with closed circuits.
+
 ### Events and logging
 
 `ObservedClient` wraps any PSR-18 client and reports each request to a PSR-14 dispatcher, a PSR-3 logger, or both:
@@ -189,11 +201,12 @@ A pattern is a URI in which `*` matches anything, slashes and query included, op
 | `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()` |
 | `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent` |
 | `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()` |
-| `InvalidOption` | none, extends `InvalidArgumentException` | a `Client` option is out of range, or a `Tls` CA file or directory doesn't exist | `InvalidOption::$option` |
+| `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until` |
+| `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range, or a `Tls` CA file or directory doesn't exist | `InvalidOption::$option` |
 | `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times` or `response` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
 
-The first four live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next.
+The first five live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next.
 
 ## Next steps
 
