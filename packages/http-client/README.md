@@ -42,6 +42,29 @@ $response = $client->sendRequest($request);
 
 ## Testing
 
+`FakeClient` implements the same `ClientInterface` and answers from definitions instead of the network. It rejects the requests `Client` rejects, with the same `RequestError`, so a test cannot pass with a request the real client would refuse.
+
+```php
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Testing\FakeClient;
+
+$client = new FakeClient();
+$client->respond('GET https://api.example.com/users/*', new Response(200, [], '{"id":42}'));
+$client->respond('POST https://api.example.com/users', [new Response(503), new Response(201)]);
+$client->fail('https://api.example.com/health', NetworkFailure::Timeout);
+
+$sdk = new Sdk($client);
+$sdk->createUser('Ada');
+
+$client->assertSent('POST https://api.example.com/users', times: 1);
+$client->assertSent(fn (RequestInterface $request): bool => $request->hasHeader('Idempotency-Key'));
+$client->assertNotSent('DELETE *');
+```
+
+A pattern is a URI in which `*` matches anything, slashes and query included, optionally after a method; `*` alone matches every request. `FakeClient::respond()` takes a response, a list answered in order with the last repeated, or a closure that receives the request. `FakeClient::fail()` throws `NetworkError` with the failure you name. The first definition that matches answers; a request no definition matches fails the test and lists the definitions.
+
+`FakeClient::sent()` returns every request in order, including ones that failed. `FakeClient::assertSent()`, `FakeClient::assertNotSent()` and `FakeClient::assertNothingSent()` throw `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion. `FakeClient::reset()` forgets the sent requests and keeps the definitions. An expectation that can never be met, such as an empty pattern or a negative `times`, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
+
 ## Errors
 
 | Exception | PSR-18 interface | When |
