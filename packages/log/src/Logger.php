@@ -73,12 +73,12 @@ final class Logger implements LoggerInterface
         $text = Interpolator::interpolate((string) $message, $context);
 
         if ($this->format === Format::Json) {
-            $record = json_encode([
+            $record = self::escapeUnicode(json_encode([
                 'time' => $time,
                 'level' => $level->value,
                 'message' => $text,
                 'context' => $context === [] ? new stdClass() : Normalizer::normalize($context),
-            ], self::JSON);
+            ], self::JSON));
         } else {
             $record = $time . ' ' . strtoupper($level->value) . ' ' . self::escape($text)
                 . ($context === [] ? '' : ' ' . self::escape(json_encode(Normalizer::normalize($context), self::JSON)));
@@ -133,7 +133,7 @@ final class Logger implements LoggerInterface
 
     private static function escape(string $text): string
     {
-        return preg_replace_callback(
+        return self::escapeUnicode(preg_replace_callback(
             '/[\x00-\x1f\x7f]/',
             static fn(array $match): string => match ($match[0]) {
                 "\n" => '\n',
@@ -141,6 +141,17 @@ final class Logger implements LoggerInterface
                 "\t" => '\t',
                 default => sprintf('\x%02x', ord($match[0])),
             },
+            $text,
+        ) ?? $text);
+    }
+
+    private static function escapeUnicode(string $text): string
+    {
+        return preg_replace_callback(
+            '/\xc2[\x80-\x9f]|\xe2\x80[\xa8-\xae]|\xe2\x81[\xa6-\xa9]/',
+            static fn(array $match): string => sprintf('\u%04x', strlen($match[0]) === 2
+                ? ord($match[0][1])
+                : 0x2000 | ((ord($match[0][1]) & 0x3f) << 6) | (ord($match[0][2]) & 0x3f)),
             $text,
         ) ?? $text;
     }

@@ -37,11 +37,20 @@ final class Interpolator
             is_bool($value) => $value ? 'true' : 'false',
             $value === null => '',
             $value instanceof Throwable => $value::class . ': ' . $value->getMessage(),
-            $value instanceof Stringable => (string) $value,
+            $value instanceof Stringable => self::cast($value),
             $value instanceof DateTimeInterface => $value->format('Y-m-d\TH:i:s.uP'),
             $value instanceof BackedEnum => (string) $value->value,
             $value instanceof UnitEnum => $value->name,
             default => null,
         };
+    }
+
+    private static function cast(Stringable $value): ?string
+    {
+        try {
+            return (string) $value;
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

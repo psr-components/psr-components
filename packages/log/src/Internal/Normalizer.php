@@ -31,13 +31,22 @@ final class Normalizer
                 'file' => $value->getFile(),
                 'line' => $value->getLine(),
             ],
-            $value instanceof JsonSerializable => $depth >= self::MAX_DEPTH ? '[...]' : self::normalize($value->jsonSerialize(), $depth + 1),
+            $value instanceof JsonSerializable => $depth >= self::MAX_DEPTH ? '[...]' : self::serialize($value, $depth),
             $value instanceof DateTimeInterface => $value->format('Y-m-d\TH:i:s.uP'),
-            $value instanceof Stringable => (string) $value,
+            $value instanceof Stringable => Interpolator::text($value) ?? '[object ' . $value::class . ']',
             $value instanceof BackedEnum => $value->value,
             $value instanceof UnitEnum => $value->name,
             is_object($value) => '[object ' . $value::class . ']',
             default => '[' . get_debug_type($value) . ']',
         };
+    }
+
+    private static function serialize(JsonSerializable $value, int $depth): mixed
+    {
+        try {
+            return self::normalize($value->jsonSerialize(), $depth + 1);
+        } catch (Throwable) {
+            return '[object ' . $value::class . ']';
+        }
     }
 }

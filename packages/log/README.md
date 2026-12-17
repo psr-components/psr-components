@@ -79,7 +79,7 @@ Every logger in this package checks the level of every call, including `NullLogg
 {"time":"2026-12-17T07:14:02.123456+00:00","level":"warning","message":"Retrying in 2s","context":{"delay":2}}
 ```
 
-The line format leaves the context out when it's empty. It escapes line breaks, tabs and other control characters as `\n`, `\r`, `\t` and `\x1b`, so a value can't start a fake log line or send escape codes to a terminal. Both formats write context that JSON can't hold as readable placeholders instead of failing: `[resource (stream)]`, `[object Foo]`, `"NAN"`, and `[...]` past eight levels of nesting. An exception, under `exception` or any other key, becomes its class, message, code, file and line, without the trace.
+The line format leaves the context out when it's empty. It escapes line breaks, tabs and other control characters as `\n`, `\r`, `\t` and `\x1b`, and it writes C1 controls, Unicode line and paragraph separators, and bidirectional overrides as `\u` escapes, so a value can't start a fake log line, send escape codes to a terminal or reorder the text on screen. JSON output escapes the same Unicode characters. Both formats write context that JSON can't hold as readable placeholders instead of failing: `[resource (stream)]`, `[object Foo]`, `"NAN"`, and `[...]` past eight levels of nesting. An exception, under `exception` or any other key, becomes its class, message, code, file and line, without the trace. An object whose `__toString()` or `jsonSerialize()` throws is written as `[object Foo]`, and its placeholder stays unfilled.
 
 `Logger` closes a stream it opened itself and never closes one you passed in. If the stream stops working after construction, because it was closed or its disk is full, later records are dropped without a warning: a log call never crashes the code that makes it.
 
@@ -97,9 +97,9 @@ The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessag
 
 | Operation | psr-components | Monolog |
 |---|---|---|
-| Write a line record | 1.60 μs | 3.33 μs |
-| Write a JSON record | 1.51 μs | 2.83 μs |
-| Drop a record below the minimum level | 0.17 μs | 0.51 μs |
+| Write a line record | 1.80 μs | 3.19 μs |
+| Write a JSON record | 1.66 μs | 2.84 μs |
+| Drop a record below the minimum level | 0.15 μs | 0.52 μs |
 
 ## Testing
 
@@ -123,7 +123,7 @@ it('logs each retry', function (): void {
 });
 ```
 
-`FakeLogger::assertLogged()` takes three optional arguments: a level (a `LogLevel` or its string), a match, and a count. A string match is compared with the message template, not the interpolated message, so `'Retrying request in {delay}s (attempt {attempt})'` matches and `'Retrying request in 4s (attempt 2)'` doesn't. A closure receives each `LogRecord` and returns `true` for a match. With a count, the assertion wants exactly that many matching records. `FakeLogger::assertNotLogged()` takes the same level and match, and `FakeLogger::assertNothingLogged()` wants no records at all.
+`FakeLogger::assertLogged()` takes three optional arguments: a level (a `LogLevel` or its string), a match, and a count. A string match is compared with the message template, not the interpolated message, so `'Retrying request in {delay}s (attempt {attempt})'` matches and `'Retrying request in 4s (attempt 2)'` doesn't. A closure receives each `LogRecord` and returns `true` for a match; any return value other than `true` or `false` fails the assertion, so a `preg_match()` result can't make `assertNotLogged()` pass by accident. With a count, the assertion wants exactly that many matching records. `FakeLogger::assertNotLogged()` takes the same level and match, and `FakeLogger::assertNothingLogged()` wants no records at all.
 
 A failed assertion throws `AssertionFailed`, which PHPUnit and Pest report as a test failure, and lists every record so you can see what was logged instead:
 
