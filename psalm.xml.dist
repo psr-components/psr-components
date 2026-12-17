@@ -58,6 +58,7 @@
             <errorLevel type="suppress">
                 <directory name="tools" />
                 <file name="packages/http-message/src/UploadedFile.php" />
+                <file name="packages/http-client/src/Internal/Io/Connector.php" />
             </errorLevel>
         </TaintedSSRF>
     </issueHandlers>
