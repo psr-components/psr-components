@@ -53,10 +53,10 @@ final class CircuitBreakingClient implements ClientInterface
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $origin = Connector::origin($request->getUri());
-        $circuit = $this->circuits[$origin] ?? null;
+        $until = $this->openUntil($request);
 
-        if ($circuit?->until !== null && $this->clock->now() < $circuit->until) {
-            throw new CircuitOpen($request, $origin, $circuit->until);
+        if ($until instanceof DateTimeImmutable) {
+            throw new CircuitOpen($request, $origin, $until);
         }
 
         try {
@@ -74,6 +74,13 @@ final class CircuitBreakingClient implements ClientInterface
         }
 
         return $response;
+    }
+
+    public function openUntil(RequestInterface $request): ?DateTimeImmutable
+    {
+        $until = ($this->circuits[Connector::origin($request->getUri())] ?? null)?->until;
+
+        return $until instanceof DateTimeImmutable && $this->clock->now() < $until ? $until : null;
     }
 
     private function failed(string $origin): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Message\RequestInterface;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
+use PsrComponents\Http\Client\CircuitBreakingClient;
 use PsrComponents\Http\Client\Events\RetryScheduled;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
@@ -278,3 +279,35 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
     'zero maxElapsed' => [fn() => new RetryingClient(new FakeClient(), maxElapsed: 0), 'maxElapsed', 'The maxElapsed option must be greater than 0; got 0. Pass a number of seconds, such as 60.'],
     'NAN maxElapsed' => [fn() => new RetryingClient(new FakeClient(), maxElapsed: NAN), 'maxElapsed', 'The maxElapsed option must be a finite number of seconds; got NAN. Pass a number of seconds, such as 60.'],
 ]);
+
+it('does not wait for a circuit that stays open past the delay', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('*', [new Response(503), new Response(200)]);
+    $clock = retryClock();
+    $events = new FakeEventDispatcher();
+    $client = new RetryingClient(new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock), clock: $clock, events: $events);
+
+    expect($client->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(503);
+    $clock->assertNeverSlept();
+    $events->assertNotDispatched(RetryScheduled::class);
+    $fake->assertSent('*', 1);
+});
+
+it('waits for a circuit whose cooldown ends before the delay does', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('*', [new Response(503, ['Retry-After' => '1']), new Response(200)]);
+    $clock = retryClock();
+    $client = new RetryingClient(new CircuitBreakingClient($fake, failures: 1, cooldown: 0.5, clock: $clock), clock: $clock);
+
+    expect($client->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(200);
+    $clock->assertSlept(1, 1);
+});
+
+it('counts attempt time to the millisecond, so delays that add up to maxElapsed still run', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('*', [new Response(429, ['Retry-After' => '0.5']), new Response(429, ['Retry-After' => '0.5']), new Response(200)]);
+    $clock = retryClock();
+
+    expect(retrying($fake, $clock, maxElapsed: 1.0)->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(200)
+        ->and(slept($clock))->toBe([0.5, 0.5]);
+});

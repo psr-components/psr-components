@@ -24,6 +24,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\Internal\Options;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -95,6 +96,7 @@ final readonly class Client implements ClientInterface
         array $redact = [],
         ?Randomizer $random = null,
     ): ClientInterface {
+        $redact = Options::redact($redact);
         $clock ??= new SystemClock();
         $stack = $client ?? new self();
 
