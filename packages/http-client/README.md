@@ -51,7 +51,7 @@ $response = $client->sendRequest($request);
 | `ResponseError` | `ClientExceptionInterface` | The server's response is malformed. |
 | `InvalidOption` | none | A constructor option is out of range. |
 
-`RequestError::$request`, `NetworkError::$request` and `ResponseError::$request` hold the request, also returned by `RequestError::getRequest()`, `NetworkError::getRequest()` and `ResponseError::getRequest()`.
+Messages name the request by method and URI, without credentials, query string or fragment, so they are safe to log. `RequestError::$request`, `NetworkError::$request` and `ResponseError::$request` hold the request, also returned by `RequestError::getRequest()`, `NetworkError::getRequest()` and `ResponseError::getRequest()`.
 
 `NetworkFailure` is one of `NetworkFailure::Resolve`, `NetworkFailure::Connect`, `NetworkFailure::Tls`, `NetworkFailure::Timeout` and `NetworkFailure::Closed`. `NetworkFailure::sent()` is false for the first three: the request never left.
 
