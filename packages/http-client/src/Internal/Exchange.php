@@ -97,7 +97,10 @@ final readonly class Exchange
             throw new ResponseError($request, 'the response body could not be stored: ' . rtrim($error->getMessage(), '.'));
         }
 
-        if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose) {
+        $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
+        $legacyFraming = $head->version === '1.0' && $head->header('Transfer-Encoding') !== [];
+
+        if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose || $requestCloses || $legacyFraming) {
             $connection->reusable = false;
         }
 
