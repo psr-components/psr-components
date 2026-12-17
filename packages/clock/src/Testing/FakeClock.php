@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Override;
 use PsrComponents\Clock\Exceptions\InvalidDuration;
+use PsrComponents\Clock\Internal\Duration;
 use PsrComponents\Clock\Internal\Timezone;
 use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\Testing\Internal\Assertions;
@@ -41,8 +42,8 @@ final class FakeClock implements SleepingClock
     public function sleep(float|int $seconds): void
     {
         $microseconds = self::microseconds($seconds, 'sleep');
-        $this->sleeps[] = (float) $microseconds / 1_000_000.0;
         $this->move($microseconds);
+        $this->sleeps[] = (float) $microseconds / 1_000_000.0;
     }
 
     public function advance(float|int|DateInterval $by): void
@@ -132,7 +133,8 @@ final class FakeClock implements SleepingClock
     {
         $this->now = $this->now
             ->setTimezone(new DateTimeZone('UTC'))
-            ->modify("+{$microseconds} microseconds")
+            ->modify('+' . intdiv($microseconds, 1_000_000) . ' seconds')
+            ->modify('+' . ($microseconds % 1_000_000) . ' microseconds')
             ->setTimezone($this->timezone);
     }
 
@@ -175,10 +177,8 @@ final class FakeClock implements SleepingClock
 
     private static function microseconds(float|int $seconds, string $action): int
     {
-        if (!is_finite($seconds) || $seconds < 0) {
-            throw new InvalidDuration((float) $seconds, $action);
-        }
+        $valid = Duration::seconds($seconds, $action);
 
-        return (int) round((float) $seconds * 1_000_000.0);
+        return is_int($seconds) ? $seconds * 1_000_000 : (int) round($valid * 1_000_000.0);
     }
 }

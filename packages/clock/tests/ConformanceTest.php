@@ -27,13 +27,15 @@ it('never moves backwards between calls', function (Closure $make): void {
 it('rejects durations that are not finite and non-negative', function (Closure $make, float $seconds, string $shown): void {
     expect(fn() => $make()->sleep($seconds))->toThrow(
         InvalidDuration::class,
-        "Cannot sleep for {$shown} seconds: the duration must be a finite number of seconds, zero or greater.",
+        "Cannot sleep for {$shown} seconds: the duration must be a finite number of seconds from 0 to 9223372036854.",
     );
 })->with('clocks')->with([
     'negative' => [-1.0, '-1'],
     'not a number' => [NAN, 'NAN'],
     'infinite' => [INF, 'INF'],
     'negative infinite' => [-INF, '-INF'],
+    'too large' => [1e20, '1.0E+20'],
+    'just too large' => [9_223_372_036_855.0, '9223372036855'],
 ]);
 
 it('exposes the rejected duration on the exception', function (Closure $make): void {

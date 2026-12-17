@@ -79,6 +79,35 @@ it('accumulates fractional seconds exactly', function (): void {
     expect($clock->now()->format('H:i:s.u'))->toBe('09:00:01.200000');
 });
 
+it('advances a year exactly', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+    $clock->advance(86400 * 365);
+
+    expect($clock->now()->format('c'))->toBe('2027-01-01T09:00:00+00:00');
+});
+
+it('sleeps for long durations exactly', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+    $clock->sleep(10_000_000.5);
+
+    expect($clock->now()->format('Y-m-d H:i:s.u'))->toBe('2026-04-27 02:46:40.500000')
+        ->and($clock->sleeps)->toBe([10_000_000.5]);
+});
+
+it('advances to the largest supported duration', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $clock->advance(9_223_372_036_854);
+
+    expect($clock->now()->format('Y-m-d H:i:s'))->toBe('294303-01-11 04:00:54');
+});
+
+it('records nothing when a sleep is rejected', function (): void {
+    $clock = new FakeClock();
+
+    expect(fn() => $clock->sleep(1e20))->toThrow(InvalidDuration::class);
+    expect($clock->sleeps)->toBe([]);
+});
+
 it('advances by an interval', function (): void {
     $clock = new FakeClock('2026-01-01 09:00:00');
     $clock->advance(new DateInterval('PT2H'));

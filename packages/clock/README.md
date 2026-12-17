@@ -156,7 +156,7 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 Both exceptions extend `InvalidArgumentException` and carry the value that was rejected.
 
-- `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration. The rejected value is on `$exception->seconds`.
+- `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
 - `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
 
 ```php

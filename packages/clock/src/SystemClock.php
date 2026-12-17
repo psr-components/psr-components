@@ -7,7 +7,7 @@ namespace PsrComponents\Clock;
 use DateTimeImmutable;
 use DateTimeZone;
 use Override;
-use PsrComponents\Clock\Exceptions\InvalidDuration;
+use PsrComponents\Clock\Internal\Duration;
 use PsrComponents\Clock\Internal\Timezone;
 
 final readonly class SystemClock implements SleepingClock
@@ -28,14 +28,14 @@ final readonly class SystemClock implements SleepingClock
     #[Override]
     public function sleep(float|int $seconds): void
     {
-        if (!is_finite($seconds) || $seconds < 0) {
-            throw new InvalidDuration((float) $seconds);
-        }
+        $seconds = Duration::seconds($seconds);
+        $whole = (int) floor($seconds);
+        $nanoseconds = (int) round(($seconds - (float) $whole) * 1_000_000_000.0);
 
-        $seconds = (float) $seconds;
-        $whole = floor($seconds);
-        $nanoseconds = (int) round(($seconds - $whole) * 1_000_000_000.0);
-        $whole = (int) $whole;
+        if ($nanoseconds >= 1_000_000_000) {
+            ++$whole;
+            $nanoseconds -= 1_000_000_000;
+        }
 
         if (0 === $whole && 0 === $nanoseconds) {
             return;

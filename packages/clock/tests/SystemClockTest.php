@@ -62,6 +62,13 @@ it('sleeps for the requested duration', function (): void {
     expect(hrtime(true) - $start)->toBeGreaterThanOrEqual(10_000_000);
 });
 
+it('sleeps for a duration that rounds up to a whole second', function (): void {
+    $start = hrtime(true);
+    new SystemClock()->sleep(0.9999999999);
+
+    expect(hrtime(true) - $start)->toBeGreaterThanOrEqual(999_999_999);
+});
+
 it('sleeps across whole seconds', function (): void {
     $start = hrtime(true);
     new SystemClock()->sleep(1);
