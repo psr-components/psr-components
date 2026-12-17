@@ -34,6 +34,7 @@ final readonly class Exchange
         private ResponseFactoryInterface $responseFactory,
         private StreamFactoryInterface $streamFactory,
         private bool $decompress,
+        private ?int $maxBodySize = null,
     ) {}
 
     public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
@@ -80,7 +81,15 @@ final readonly class Exchange
 
         try {
             $body = $this->streamFactory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b');
-            $write = static function (string $bytes) use ($body): void {
+            $stored = 0;
+            $limit = $this->maxBodySize;
+            $write = static function (string $bytes) use ($body, &$stored, $limit): void {
+                $stored += strlen($bytes);
+
+                if ($limit !== null && $stored > $limit) {
+                    throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $limit));
+                }
+
                 $body->write($bytes);
             };
             $sink = $decoder instanceof Decoder

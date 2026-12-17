@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client;
 
+use Closure;
 use Override;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
@@ -43,6 +44,8 @@ final readonly class Client implements ClientInterface
         private Tls $tls = new Tls(),
         ResponseFactoryInterface $responseFactory = new HttpFactory(),
         StreamFactoryInterface $streamFactory = new HttpFactory(),
+        ?int $maxBodySize = null,
+        private ?Closure $redirectPolicy = null,
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -64,9 +67,13 @@ final readonly class Client implements ClientInterface
             throw new InvalidOption('redirects', sprintf('must be 0 or more; got %d. Pass 0 to return redirects instead of following them', $redirects));
         }
 
+        if ($maxBodySize !== null && $maxBodySize < 0) {
+            throw new InvalidOption('maxBodySize', sprintf('must be 0 or more; got %d. Pass null for no limit', $maxBodySize));
+        }
+
         $this->loop = new Loop();
         $this->connector = new Connector($this->loop);
-        $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'));
+        $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize);
         $this->follow = new Redirects($streamFactory);
         $this->pool = new Pool();
     }
@@ -84,6 +91,10 @@ final readonly class Client implements ClientInterface
                 $response = $this->exchange($current, $deadline);
                 $next = $hop < $this->redirects ? $this->follow->next($request, $current, $response) : null;
 
+                if ($next instanceof RequestInterface && !$this->allows($next, $response)) {
+                    $next = null;
+                }
+
                 if (!$next instanceof RequestInterface) {
                     return $response;
                 }
@@ -91,6 +102,21 @@ final readonly class Client implements ClientInterface
                 $current = $next;
             }
         });
+    }
+
+    private function allows(RequestInterface $next, ResponseInterface $redirect): bool
+    {
+        if (!$this->redirectPolicy instanceof Closure) {
+            return true;
+        }
+
+        $verdict = ($this->redirectPolicy)($next, $redirect);
+
+        if (!is_bool($verdict)) {
+            throw new InvalidOption('redirectPolicy', sprintf('must return true or false; it returned %s. Return true to follow the redirect or false to receive it', get_debug_type($verdict)));
+        }
+
+        return $verdict;
     }
 
     private function exchange(RequestInterface $request, Deadline $deadline): ResponseInterface
