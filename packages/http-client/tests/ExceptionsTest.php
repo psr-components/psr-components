@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
+use PsrComponents\Http\Client\Exceptions\CircuitOpen;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
@@ -60,4 +61,13 @@ it('escapes control characters', function (): void {
     $error = new ResponseError(new Request('GET', 'https://api.example.com/'), "bad\x1bbyte");
 
     expect($error->getMessage())->toContain('bad\\033byte');
+});
+
+it('reports an open circuit as a network exception', function (): void {
+    $request = new Request('POST', 'https://api.example.com/x');
+    $error = new CircuitOpen($request, 'https://api.example.com:443', new DateTimeImmutable('2026-12-17T12:00:30+00:00'));
+
+    expect($error)->toBeInstanceOf(NetworkExceptionInterface::class)
+        ->and($error->getRequest())->toBe($request)
+        ->and($error->getMessage())->toStartWith('POST https://api.example.com/x was not sent');
 });
