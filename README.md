@@ -25,6 +25,8 @@ The suite is built for library and SDK authors first: packages small enough to r
 
 Every package uses the same version number. Until 1.0, each one is published once it's ready, at the suite's current `0.x` version.
 
+Coding assistants and other tools can read [`llms.txt`](llms.txt) for an index of the suite, or [`llms-full.txt`](llms-full.txt) for every package README in one file.
+
 ## Principles
 
 - **True to the PSRs.** PSR methods behave exactly as the standard says, including the exceptions they throw. Extras sit beside the PSR surface, never in place of it.

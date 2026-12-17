@@ -58,10 +58,12 @@
         ],
         "docs": [
             "@docs:lint",
-            "@docs:links"
+            "@docs:links",
+            "@php tools/bin/docs llms --check"
         ],
         "docs:links": "@php tools/bin/docs links",
         "docs:lint": "@php tools/bin/docs lint",
+        "docs:llms": "@php tools/bin/docs llms",
         "lint": [
             "@php vendor/bin/phpstan analyse --no-progress",
             "@php vendor/bin/psalm --no-progress",
