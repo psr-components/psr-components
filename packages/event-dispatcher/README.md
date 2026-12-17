@@ -72,7 +72,7 @@ $api->place('A-1001');
 | `ListenerProvider::listenTo($eventClass, $callable, $priority)` | the class or interface you name |
 | `ListenerProvider::subscribe($object)` | each method marked `#[Listener]`, from its parameter type |
 
-A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any callable, including invokable objects and function names.
+A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any callable, including invokable objects and function names, as long as its first parameter can receive every instance of the class you name: a listener typed `OrderPlaced` can't be registered for an interface that other events implement too.
 
 `subscribe()` registers every public method of an object that carries the `Listener` attribute. Static methods work too:
 
@@ -152,7 +152,7 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, it names a class that doesn't exist, it's a non-public method marked `#[Listener]`, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, or the function name |
+| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]`, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class |
 | `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist or gets a negative count | `$exception->expectation`: `event` or `times` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every dispatched event |
 
