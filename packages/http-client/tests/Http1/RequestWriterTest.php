@@ -27,6 +27,12 @@ it('derives Host from the URI', function (string $uri, string $target, string $h
     'IPv6' => ['http://[::1]:8080/', '/', '[::1]:8080'],
 ]);
 
+it('brackets an IPv6 host a URI returns bare', function (): void {
+    $request = new ForgedRequest(new Request('GET', 'http://localhost:8080/')->withoutHeader('Host'), host: '::1');
+
+    expect(RequestWriter::head($request, false))->toStartWith("GET / HTTP/1.1\r\nHost: [::1]:8080\r\n");
+});
+
 it('keeps headers the caller set instead of adding its own', function (): void {
     $request = new Request('GET', 'https://a.example/', ['Host' => 'b.example', 'User-Agent' => 'sdk/1.0', 'Accept-Encoding' => 'br']);
     $head = RequestWriter::head($request, true);
