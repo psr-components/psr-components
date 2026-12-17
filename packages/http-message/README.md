@@ -116,11 +116,11 @@ The suite benchmarks every common operation against nyholm/psr7, the fastest wid
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 1.66 μs | 1.73 μs | 4.60 μs |
-| `withHeader()` | 0.34 μs | 0.34 μs | 0.55 μs |
-| Parse a full URI | 0.60 μs | 0.70 μs | 3.76 μs |
-| Build a response with a 1 KB body | 0.65 μs | 1.28 μs | 2.43 μs |
-| Read a 64 KB body as a string | 0.13 μs | 0.80 μs | 1.30 μs |
+| Build a request with three headers | 1.84 μs | 1.77 μs | 4.68 μs |
+| `withHeader()` | 0.35 μs | 0.35 μs | 0.56 μs |
+| Parse a full URI | 0.62 μs | 0.71 μs | 3.88 μs |
+| Build a response with a 1 KB body | 0.80 μs | 1.32 μs | 2.44 μs |
+| Read a 64 KB body as a string | 0.13 μs | 0.79 μs | 1.31 μs |
 
 ## Testing
 
