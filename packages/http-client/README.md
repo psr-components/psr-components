@@ -71,10 +71,12 @@ new Client(
     tls: new Tls(),
     responseFactory: new HttpFactory(),
     streamFactory: new HttpFactory(),
+    maxBodySize: null,
+    redirectPolicy: null,
 );
 ```
 
-`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
+`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
 
 ### Redirects
 
@@ -86,7 +88,13 @@ Redirects follow three safety rules:
 - `Authorization`, `Cookie`, `Proxy-Authorization` and credentials from the URI go only to the origin, meaning scheme, host and port, of your original request. A `Host` you set is kept on the same origin and recomputed for another one.
 - Credentials in a `Location` are ignored.
 
-Redirects are followed by default, as Guzzle, Symfony, and Go do. An SDK that sends requests to URLs its users supply should pass `redirects: 0` and check each `Location` itself, because a redirect can point at a host on the caller's own network.
+Redirects are followed by default, as Guzzle, Symfony, and Go do. A redirect can point at a host on the caller's own network, so an SDK that sends requests to URLs its users supply should check each hop with `redirectPolicy`. `Client` calls it for every redirect that passes those rules, with the next request and the 3xx; returning false hands you the 3xx:
+
+```php
+$client = new Client(redirectPolicy: static fn(RequestInterface $next, ResponseInterface $redirect): bool => $next->getUri()->getHost() === 'api.example.com');
+```
+
+A policy that returns something other than a bool throws `InvalidOption`.
 
 ### TLS
 
@@ -104,12 +112,33 @@ Each `Client` keeps the connections the server leaves open and reuses them for t
 
 `NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
 
+### Events and logging
+
+`ObservedClient` wraps any PSR-18 client and reports each request to a PSR-14 dispatcher, a PSR-3 logger, or both:
+
+```php
+$client = new ObservedClient(new Client(), events: $dispatcher, logger: $logger, redact: ['X-Tenant']);
+```
+
+| Event | Properties | When |
+|---|---|---|
+| `RequestSending` | `$request` | before each request |
+| `ResponseReceived` | `$request`, `$response`, `$seconds` | after a response, any status |
+| `RequestFailed` | `$request`, `$error`, `$seconds` | after a client exception, which is rethrown |
+| `RetryScheduled` | `$request`, `$attempt`, `$delay`, `$reason` | before a retry |
+| `CircuitOpened` | `$origin`, `$until` | when a circuit opens |
+| `CircuitClosed` | `$origin` | when a circuit closes again |
+
+`ResponseReceived::$seconds` and `RequestFailed::$seconds` are measured on the monotonic clock. `RequestFailed::$error` is the exception. `RetryScheduled::$attempt` is the attempt about to be made, 2 for the first retry, `RetryScheduled::$delay` the seconds it waits, and `RetryScheduled::$reason` the response or exception that caused it. `CircuitOpened::$origin` and `CircuitClosed::$origin` name the scheme, host and port, and `CircuitOpened::$until` is when the circuit lets a trial request through.
+
+Events carry the real request and response. Logs don't: a request is logged at `debug` with its headers, a response at `info`, or `warning` for a 5xx, and a failure at `warning`. URIs lose their credentials and fragment, and every query value becomes `[redacted]`. A header's value becomes `[redacted]` when it's `Authorization`, `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `auth`, `session`, `password` or `signature`, or when `redact` names it. Bodies are never logged.
+
 ### Limits
 
 - HTTP/1.1 only in this release. HTTP/2 is planned.
 - Connecting blocks the process until it finishes or `connectTimeout` passes. DNS lookups also block, and neither timeout bounds them.
 - No proxies and no cookie jar.
-- Response bodies have no size limit. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
+- Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
 - A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.
 
 ### Performance
