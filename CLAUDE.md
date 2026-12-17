@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
 
-The design is in `docs/superpowers/specs/2026-12-16-psr-components-design.md`; implementation plans are in `docs/superpowers/plans/`.
+The design spec and implementation plans live in `docs/superpowers/`, which is git-ignored: they exist only in the maintainer's working copy.
 
 ## Commands
 
