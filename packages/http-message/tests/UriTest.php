@@ -118,3 +118,23 @@ it('clears components with empty values', function (): void {
 
     expect((string) $uri)->toBe('/p');
 });
+
+it('keeps a relative path with a colon from reading as a scheme', function (): void {
+    $uri = new Uri('')->withPath('javascript:alert(1)');
+
+    expect((string) $uri)->toBe('./javascript:alert(1)')
+        ->and(new Uri((string) $uri)->getScheme())->toBe('');
+});
+
+it('rejects an out-of-range port in the constructor too', function (): void {
+    expect(fn() => new Uri('http://h:99999/'))->toThrow(InvalidUri::class, '"99999" is not a valid port: use a number from 0 to 65535.');
+});
+
+it('keeps credentials out of the exception message', function (): void {
+    try {
+        new Uri('http://admin:hunter2@h:x/');
+    } catch (InvalidUri $exception) {
+        expect($exception->getMessage())->toBe('Cannot parse "http://***@h:x/" as a URI; check its scheme, host and port against RFC 3986.')
+            ->and($exception->value)->toBe('http://admin:hunter2@h:x/');
+    }
+});
