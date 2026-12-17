@@ -10,6 +10,7 @@ use PsrComponents\EventDispatcher\Tests\Fixtures\OrderPlaced;
 use PsrComponents\EventDispatcher\Tests\Fixtures\OrderSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\ParentSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\PrivateSubscriber;
+use PsrComponents\EventDispatcher\Tests\Fixtures\RepeatedSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\TraitSubscriber;
 use PsrComponents\EventDispatcher\Tests\Fixtures\UntypedSubscriber;
 
@@ -69,6 +70,7 @@ it('rejects subscribers it cannot register', function (object $subscriber, strin
 })->with([
     'private method' => [new PrivateSubscriber(), PrivateSubscriber::class . '::secret', 'is marked #[Listener] but is not public; make it public.'],
     'private method on a parent class' => [new ChildSubscriber(), ParentSubscriber::class . '::hidden', 'is marked #[Listener] but is not public; make it public.'],
+    'repeated attribute' => [new RepeatedSubscriber(), RepeatedSubscriber::class . '::onPlaced', 'is marked #[Listener] more than once; keep one and set its priority there.'],
     'no attributed methods' => [new EmptySubscriber(), EmptySubscriber::class, 'has no methods marked #[Listener]; add #[Listener] to the methods that handle events.'],
     'untyped parameter' => [new UntypedSubscriber(), UntypedSubscriber::class . '::onAnything', 'has an untyped first parameter; type it with the event class it handles, or object for every event.'],
 ]);

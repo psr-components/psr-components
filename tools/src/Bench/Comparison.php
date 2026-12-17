@@ -127,7 +127,6 @@ final readonly class Comparison
         return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$subject} has no \"{$implementation}\" results.");
     }
 
-
     /** @param list<string> $names */
     private static function either(array $names): string
     {

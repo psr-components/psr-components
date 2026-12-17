@@ -152,7 +152,7 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]`, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class |
+| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class |
 | `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist or gets a negative count | `$exception->expectation`: `event` or `times` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every dispatched event |
 

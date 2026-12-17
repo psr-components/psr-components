@@ -59,9 +59,14 @@ it('calls listeners in provider order with the event', function (array $subject)
 
 it('stops when a listener stops the event', function (array $subject): void {
     [$make] = $subject;
+    $stops = 1;
     $dispatcher = $make(providerWith([
         recording('a'),
-        recording('b', then: fn(Order $event) => $event instanceof StoppableOrder && $event->stop()),
+        recording('b', then: function (Order $event) use (&$stops): void {
+            if ($event instanceof StoppableOrder && $stops-- > 0) {
+                $event->stop();
+            }
+        }),
         recording('c'),
     ]));
 
@@ -70,7 +75,9 @@ it('stops when a listener stops the event', function (array $subject): void {
     $plain = $dispatcher->dispatch(new OrderPlaced());
 
     expect($first->seen)->toBe(['a', 'b'])
-        ->and($second->seen)->toBe(['a', 'b'])
+        ->and($first->isPropagationStopped())->toBeTrue()
+        ->and($second->seen)->toBe(['a', 'b', 'c'])
+        ->and($second->isPropagationStopped())->toBeFalse()
         ->and($plain->seen)->toBe(['a', 'b', 'c']);
 })->with('dispatchers');
 
