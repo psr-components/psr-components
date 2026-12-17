@@ -40,7 +40,7 @@ final readonly class Uri implements UriInterface
         $this->scheme = strtolower($parsed->getRawScheme() ?? '');
         $this->userInfo = $parsed->getRawUserInfo() ?? '';
         $this->host = $host;
-        $this->port = $parsed->getPort();
+        $this->port = self::port($parsed->getPort());
         $this->path = $parsed->getRawPath();
         $this->query = $parsed->getRawQuery() ?? '';
         $this->fragment = $parsed->getRawFragment() ?? '';
@@ -142,11 +142,7 @@ final readonly class Uri implements UriInterface
     #[NoDiscard]
     public function withPort(?int $port): static
     {
-        if ($port !== null && ($port < 0 || $port > 65535)) {
-            throw new InvalidUri((string) $port, 'port', 'use a number from 0 to 65535');
-        }
-
-        return clone($this, ['port' => $port]);
+        return clone($this, ['port' => self::port($port)]);
     }
 
     #[Override]
@@ -181,6 +177,8 @@ final readonly class Uri implements UriInterface
             $path = '/' . $path;
         } elseif (!$hasAuthority && str_starts_with($path, '//')) {
             $path = '/' . ltrim($path, '/');
+        } elseif (!$hasAuthority && $this->scheme === '' && str_contains(explode('/', $path, 2)[0], ':')) {
+            $path = './' . $path;
         }
 
         return ($this->scheme === '' ? '' : $this->scheme . ':')
@@ -188,6 +186,15 @@ final readonly class Uri implements UriInterface
             . $path
             . ($this->query === '' ? '' : '?' . $this->query)
             . ($this->fragment === '' ? '' : '#' . $this->fragment);
+    }
+
+    private static function port(?int $port): ?int
+    {
+        if ($port !== null && ($port < 0 || $port > 65535)) {
+            throw new InvalidUri((string) $port, 'port', 'use a number from 0 to 65535');
+        }
+
+        return $port;
     }
 
     private static function encode(string $value, string $allowed): string
