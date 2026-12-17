@@ -13,12 +13,15 @@ use Psr\Http\Message\StreamFactoryInterface;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Internal\Exchange;
+use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Factory\HttpFactory;
+use Throwable;
 
 final readonly class Client implements ClientInterface
 {
@@ -27,6 +30,8 @@ final readonly class Client implements ClientInterface
     private Connector $connector;
 
     private Exchange $exchange;
+
+    private Pool $pool;
 
     public function __construct(
         private float $connectTimeout = 10,
@@ -51,6 +56,7 @@ final readonly class Client implements ClientInterface
         $this->loop = new Loop();
         $this->connector = new Connector($this->loop);
         $this->exchange = new Exchange($responseFactory, $streamFactory);
+        $this->pool = new Pool();
     }
 
     #[Override]
@@ -59,18 +65,52 @@ final readonly class Client implements ClientInterface
         RequestValidator::check($request);
         $deadline = Deadline::in($this->timeout);
 
-        return $this->loop->run(function () use ($request, $deadline): ResponseInterface {
-            try {
-                $connection = $this->connector->open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
-            } catch (Failure $failure) {
-                throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
-            }
+        return $this->loop->run(fn(): ResponseInterface => $this->exchange($request, $deadline));
+    }
 
+    private function exchange(RequestInterface $request, Deadline $deadline): ResponseInterface
+    {
+        $reused = $this->pool->take(Connector::origin($request->getUri()));
+
+        if ($reused instanceof Connection) {
             try {
-                return $this->exchange->send($request, $connection, $deadline);
-            } finally {
-                $connection->close();
+                return $this->over($reused, $request, $deadline);
+            } catch (NetworkError $error) {
+                if ($reused->received || !self::repeatable($request)) {
+                    throw $error;
+                }
             }
-        });
+        }
+
+        try {
+            $connection = $this->connector->open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
+        } catch (Failure $failure) {
+            throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
+        }
+
+        return $this->over($connection, $request, $deadline);
+    }
+
+    private function over(Connection $connection, RequestInterface $request, Deadline $deadline): ResponseInterface
+    {
+        try {
+            $response = $this->exchange->send($request, $connection, $deadline);
+        } catch (Throwable $error) {
+            $connection->close();
+
+            throw $error;
+        }
+
+        $this->pool->release($connection);
+
+        return $response;
+    }
+
+    private static function repeatable(RequestInterface $request): bool
+    {
+        $safe = in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true);
+        $body = $request->getBody();
+
+        return $safe && ($body->isSeekable() || $body->getSize() === 0);
     }
 }
