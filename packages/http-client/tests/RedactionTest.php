@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Redaction;
+use PsrComponents\Http\Message\Uri;
+
+it('removes credentials, the fragment and every query value from a URI', function (string $uri, string $expected): void {
+    expect(Redaction::uri(new Uri($uri)))->toBe($expected);
+})->with([
+    'credentials and fragment' => ['https://u:p@api.example.com/x?token=abc&page=2#f', 'https://api.example.com/x?token=[redacted]&page=[redacted]'],
+    'array parameters' => ['https://api.example.com/x?a[]=1&a[]=2', 'https://api.example.com/x?a%5B%5D=[redacted]&a%5B%5D=[redacted]'],
+    'a key without a value' => ['https://api.example.com/x?flag', 'https://api.example.com/x?flag'],
+    'percent-encoded keys' => ['https://api.example.com/x?api%5Fkey=s3cret&b=', 'https://api.example.com/x?api%5Fkey=[redacted]&b=[redacted]'],
+    'empty pieces' => ['https://api.example.com/x?a=1&&b=2', 'https://api.example.com/x?a=[redacted]&&b=[redacted]'],
+    'no query' => ['http://api.example.com:8080/x', 'http://api.example.com:8080/x'],
+]);
+
+it('hides credential-like header values', function (): void {
+    $headers = [
+        'Authorization' => ['Bearer secret-token'],
+        'X-API-KEY' => ['k'],
+        'X-Session-Id' => ['s'],
+        'X-Signature' => ['sig'],
+        'Set-Cookie' => ['a=1', 'b=2'],
+        'Proxy-Authorization' => ['Basic x'],
+        'X-Tenant' => ['acme'],
+        'Content-Type' => ['application/json'],
+        'Accept' => ['text/html', 'application/json'],
+    ];
+
+    expect(Redaction::headers($headers, ['x-tenant']))->toBe([
+        'Authorization' => '[redacted]',
+        'X-API-KEY' => '[redacted]',
+        'X-Session-Id' => '[redacted]',
+        'X-Signature' => '[redacted]',
+        'Set-Cookie' => '[redacted]',
+        'Proxy-Authorization' => '[redacted]',
+        'X-Tenant' => '[redacted]',
+        'Content-Type' => 'application/json',
+        'Accept' => 'text/html, application/json',
+    ]);
+});
+
+it('hides headers named in the redact list whatever their case', function (): void {
+    expect(Redaction::headers(['x-tenant' => ['acme'], 'Cookie' => ['c'], 'Password' => ['p'], 'X-Secret' => ['s']], ['X-TENANT']))->toBe([
+        'x-tenant' => '[redacted]',
+        'Cookie' => '[redacted]',
+        'Password' => '[redacted]',
+        'X-Secret' => '[redacted]',
+    ]);
+});
