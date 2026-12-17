@@ -64,8 +64,16 @@ final readonly class Comparison
     {
         $ratios = [];
 
-        foreach (array_keys($this->fastest) as $subject) {
-            $ratios[$subject] = $this->time($subject, $candidate) / $this->time($subject, $baseline);
+        foreach ($this->fastest as $subject => $implementations) {
+            if (!array_key_exists($baseline, $implementations)) {
+                continue;
+            }
+
+            $ratios[$subject] = $this->time($subject, $candidate) / $implementations[$baseline];
+        }
+
+        if ($ratios === []) {
+            throw new RuntimeException("No subject has \"{$baseline}\" results.");
         }
 
         return $ratios;
@@ -85,12 +93,25 @@ final readonly class Comparison
         return $failures;
     }
 
-    public function table(string $baseline): string
+    public function table(string ...$baselines): string
     {
         $table = '';
 
         foreach ($this->fastest as $subject => $implementations) {
-            $base = $this->time($subject, $baseline);
+            $base = null;
+
+            foreach ($baselines as $baseline) {
+                if (array_key_exists($baseline, $implementations)) {
+                    $base = $implementations[$baseline];
+
+                    break;
+                }
+            }
+
+            if ($base === null) {
+                throw new RuntimeException(sprintf('%s has no "%s" results.', $subject, implode('" or "', $baselines)));
+            }
+
             $table .= $subject . PHP_EOL;
 
             foreach ($implementations as $implementation => $time) {
