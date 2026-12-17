@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Closure;
 use Fiber;
+use LogicException;
 use PsrComponents\Http\Client\NetworkFailure;
 
 final class Loop
@@ -50,8 +51,7 @@ final class Loop
     /** @param resource $socket */
     private function suspend($socket, bool $write, Deadline $deadline): void
     {
-        $fiber = Fiber::getCurrent();
-        assert($fiber instanceof Fiber);
+        $fiber = Fiber::getCurrent() ?? throw new LogicException('Loop::suspend() runs only inside Loop::run().');
         $this->waiting[spl_object_id($fiber)] = [$socket, $write, $deadline, static function (bool $ready) use ($fiber): void {
             $fiber->resume($ready);
         }];

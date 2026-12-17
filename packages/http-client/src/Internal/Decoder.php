@@ -74,9 +74,7 @@ final class Decoder
         $wrapped = strlen($head) >= 2 && (ord($head[0]) & 0x0F) === 8 && ((ord($head[0]) << 8) | ord($head[1])) % 31 === 0;
         $context = inflate_init($this->gzip ? ZLIB_ENCODING_GZIP : ($wrapped ? ZLIB_ENCODING_DEFLATE : ZLIB_ENCODING_RAW));
 
-        assert($context instanceof InflateContext);
-
-        return $context;
+        return $context instanceof InflateContext ? $context : throw new Malformed('the response body could not be decompressed: zlib could not start');
     }
 
     /** @param Closure(string): void $sink */
