@@ -6,9 +6,11 @@ use Psr\Clock\ClockInterface;
 use PsrComponents\Clock\Exceptions\InvalidDuration;
 use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\SystemClock;
+use PsrComponents\Clock\Testing\FakeClock;
 
 dataset('clocks', [
     'system' => fn(): SleepingClock => new SystemClock(),
+    'fake' => fn(): SleepingClock => new FakeClock(),
 ]);
 
 it('implements PSR-20 and SleepingClock', function (Closure $make): void {

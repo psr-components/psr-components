@@ -165,6 +165,19 @@ it('rejects a branch alias that differs from the root', function (): void {
     expect(violations($root))->toBe(['widget: [version] extra.branch-alias.dev-main must be "0.1.x-dev" to match the root; found "0.2.x-dev".']);
 });
 
+it('cannot check sibling constraints without a root branch alias', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root, fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/widget' => '^0.1']]);
+        mutateJson($root . '/composer.json', fn(array $c): array => [...$c, 'extra' => []]);
+    });
+
+    expect(violations($root))->toBe([
+        'gadget: [sibling] "psr-components/widget" must be required as null; found "^0.1".',
+        'gadget: [version] extra.branch-alias.dev-main must be null to match the root; found "0.1.x-dev".',
+        'widget: [version] extra.branch-alias.dev-main must be null to match the root; found "0.1.x-dev".',
+    ]);
+});
+
 it('rejects more than one PSR-4 root', function (): void {
     $root = monorepoFixture(widgetJson(fn(array $c): array => [...$c, 'autoload' => ['psr-4' => [
         'PsrComponents\\Widget\\' => 'src/',
