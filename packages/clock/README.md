@@ -4,7 +4,7 @@
 
 Code that reads the time or waits is the hardest code to test. Token expiry, retry backoff, rate limits and cache TTLs all depend on a clock, and a test that uses the real one is slow (it sleeps) and flaky (the second ticks over mid-assertion). This package gives you a production clock that does exactly what PSR-20 asks, plus `FakeClock`: a clock you control, that never blocks and records every wait so you can assert on it.
 
-It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of strictly typed, zero-configuration PSR implementations with built-in fakes.
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
 - [Installation](#installation)
 - [Quickstart](#quickstart)
