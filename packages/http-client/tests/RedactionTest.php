@@ -77,6 +77,8 @@ it('scrubs values that hold spaces and short passwords quoted as whole words', f
     'a short password before punctuation' => ['https://u:pw@api.example.com/x', 'login pw. Try again', 'login [redacted]. Try again'],
     'a value that starts a longer one' => ['https://api.example.com/x?k=abc', 'saw k=abcdef', 'saw k=[redacted]'],
     'a query that starts a longer one' => ['https://api.example.com/x?a=1&b=2', 'sent a=1&b=23', 'sent a=[redacted]&b=[redacted]'],
+    'a short value after a colon' => ['https://api.example.com/x?k=abc&z=1', 'params:k=abc', 'params:k=[redacted]'],
+    'a value with a space before punctuation' => ['https://api.example.com/x?q=a%20b', 'search q=a b. Retry', 'search q=[redacted]. Retry'],
     'an empty value' => ['https://api.example.com/x?k=', 'saw k=leaked and k=', 'saw k=[redacted] and k=[redacted]'],
     'a short password as a word' => ['https://u:pw@api.example.com/x', 'login pw rejected, pwd unchanged', 'login [redacted] rejected, pwd unchanged'],
 ]);
