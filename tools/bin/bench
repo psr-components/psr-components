@@ -35,7 +35,7 @@ if (false === $report) {
 
 try {
     $comparison = Comparison::fromXml($report);
-    echo $comparison->table('nyholm');
+    echo $comparison->table('nyholm', 'monolog');
     $failures = $comparison->failures('nyholm', 'psr-components', $limit);
 } catch (RuntimeException $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
@@ -50,4 +50,4 @@ if ([] !== $failures) {
     exit(1);
 }
 
-printf('psr-components is within %.2fx of nyholm on every benchmark.%s', $limit, PHP_EOL);
+printf('psr-components is within %.2fx of nyholm on every gated benchmark.%s', $limit, PHP_EOL);
