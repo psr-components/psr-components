@@ -4,6 +4,8 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/clock`: `SystemClock`, the `SleepingClock` interface, and `FakeClock` with `advance()`, `set()`, recorded sleeps and the `assertSlept()`, `assertNotSlept()` and `assertNeverSlept()` assertions. Exceptions: `InvalidDuration`, `InvalidTime`, `InvalidTimezone` and `InvalidExpectation`.
