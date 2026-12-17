@@ -72,7 +72,7 @@ $api = new UsersApi($client, $factory, $factory);
 | `createStream($content)` | a `Stream` holding the string |
 | `createStreamFromFile($filename, $mode)` | a `Stream` over the opened file |
 | `createStreamFromResource($resource)` | a `Stream` over the resource |
-| `createUploadedFile($stream, $size, ...)` | an `UploadedFile`; with no size, the stream's size |
+| `createUploadedFile($stream, $size, ...)` | an `UploadedFile`; with no size, the stream's size. The stream must be readable |
 | `createUri($uri)` | a `Uri` |
 
 `$uri` may be a string or any `UriInterface`; a URI object is used as it is.

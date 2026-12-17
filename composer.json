@@ -15,6 +15,7 @@
     "ergebnis/composer-normalize": "^2",
     "friendsofphp/php-cs-fixer": "^3.95",
     "guzzlehttp/psr7": "^3.7",
+    "http-interop/http-factory-tests": "^2.4",
     "nikic/php-parser": "^5.10",
     "nyholm/psr7": "^1.8",
     "pestphp/pest": "^5.4",
@@ -27,8 +28,7 @@
     "psr-components/http-message": "@dev",
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
-    "vimeo/psalm": "^7.43",
-    "http-interop/http-factory-tests": "^2.4"
+    "vimeo/psalm": "^7.43"
   },
   "repositories": [
     {

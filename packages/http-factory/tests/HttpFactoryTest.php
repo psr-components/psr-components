@@ -15,6 +15,7 @@ use PsrComponents\Http\Factory\Exceptions\InvalidUriType;
 use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Exceptions\InvalidMethod;
 use PsrComponents\Http\Message\Exceptions\InvalidStatusCode;
+use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\Exceptions\InvalidUri;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
@@ -170,4 +171,24 @@ it('wraps a resource and rejects anything else', function (): void {
     expect($factory->createStreamFromResource($resource))->toBeInstanceOf(Stream::class)
         ->and(fn() => $factory->createStreamFromResource('x'))->toThrow(InvalidResource::class, 'createStreamFromResource() needs a stream resource; got string. Pass a string to createStream() instead.')
         ->and(fn() => $factory->createStreamFromResource(null))->toThrow(InvalidResource::class, 'got null');
+});
+
+it('lets no warning escape while it checks the path', function (): void {
+    set_error_handler(static function (int $level, string $message): never {
+        throw new ErrorException($message, 0, $level);
+    });
+
+    try {
+        expect(fn() => new HttpFactory()->createStreamFromFile('nope://x'))->toThrow(FileNotOpened::class);
+    } finally {
+        restore_error_handler();
+    }
+});
+
+it('rejects an unreadable stream for an uploaded file', function (): void {
+    $factory = new HttpFactory();
+    $stream = $factory->createStreamFromFile(scratchPath('write-only'), 'a');
+
+    expect(fn() => $factory->createUploadedFile($stream))
+        ->toThrow(InvalidUploadedFile::class, 'An uploaded file needs a readable stream; open it with a readable mode such as "r" or "r+".');
 });
