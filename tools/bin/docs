@@ -110,5 +110,30 @@ if ('links' === $command) {
     exit(0);
 }
 
+if ('llms' === $command) {
+    $llms = new LlmsTxt($root);
+    $outputs = ['llms.txt' => $llms->index(), 'llms-full.txt' => $llms->full()];
+
+    if (in_array('--check', $options, true)) {
+        $stale = false;
+
+        foreach ($outputs as $file => $content) {
+            if (!is_file("{$root}/{$file}") || file_get_contents("{$root}/{$file}") !== $content) {
+                echo "{$file} is out of date. Run composer docs:llms and commit the result.", PHP_EOL;
+                $stale = true;
+            }
+        }
+
+        exit($stale ? 1 : 0);
+    }
+
+    foreach ($outputs as $file => $content) {
+        file_put_contents("{$root}/{$file}", $content);
+    }
+
+    echo 'Wrote llms.txt and llms-full.txt.', PHP_EOL;
+    exit(0);
+}
+
 fwrite(STDERR, 'Usage: tools/bin/docs lint|links [--external]|llms [--check]' . PHP_EOL);
 exit(2);

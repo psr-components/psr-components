@@ -13,7 +13,9 @@ The design spec and implementation plans live in `docs/superpowers/`, which is g
 Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins both; run `mise trust && mise install` once per checkout).
 
 - `composer check` - validator, documentation checks, linters and tests; CI runs the same
-- `composer docs` - documentation checks; `composer docs:lint` runs only Vale on the READMEs, `CONTRIBUTING.md` and `CHANGELOG.md`
+- `composer docs` - documentation checks: Vale (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt` is current
+- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt`; commit them after any README change
+- `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
 - `composer test` - Pest, failing on risky tests, warnings and deprecations
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)

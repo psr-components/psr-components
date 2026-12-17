@@ -19,7 +19,7 @@ echo $widget->size, Widget::LIMIT;
 
 ## Core concepts
 
-A widget has a size.
+A widget has a size, and `$sizes[0](LICENSE-MIT)` is code.
 
 ## Testing
 
@@ -31,4 +31,8 @@ Widgets never fail.
 
 ## Next steps
 
-Read the source.
+Read the source, the [licence](LICENSE-MIT), the [quickstart](#quickstart) and [the web](https://example.com).
+
+###### Deepest
+
+Nothing deeper.

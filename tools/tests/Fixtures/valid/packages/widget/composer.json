@@ -1,5 +1,6 @@
 {
   "name": "psr-components/widget",
+  "description": "Widgets that exist to exercise the validator.",
   "license": [
     "MIT",
     "Apache-2.0"
