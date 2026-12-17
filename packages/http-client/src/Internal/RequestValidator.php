@@ -78,6 +78,12 @@ final class RequestValidator
             throw new RequestError($request, sprintf('the Content-Length "%s" is not a number of bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length')));
         }
 
+        $size = $request->getBody()->getSize();
+
+        if ($length && $size !== null && (int) $request->getHeaderLine('Content-Length') !== $size) {
+            throw new RequestError($request, sprintf('the Content-Length "%s" does not match the body, which has %d bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length'), $size));
+        }
+
         if ($coding) {
             $codings = array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding')));
 
