@@ -28,6 +28,10 @@ Run everything from the repository root with PHP 8.5 (`mise.toml` pins it; run `
 
 The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both.
 
+## Publishing a package
+
+A package is published when its directory is listed in the `split` job matrix of `.github/workflows/ci.yml`. Each split repository has its own write deploy key; the private half is the monorepo secret `SPLIT_KEY_<NAME>` (upper case, hyphens as underscores), named in the matrix entry's `key`. To publish a new package: create the empty repository `psr-components/<name>` with issues and wiki disabled, generate an ed25519 key pair, add the public key to that repository as a deploy key with write access, store the private key as the secret, add the matrix entry, and submit the repository to Packagist.
+
 ## Rules every package follows
 
 - PHP `^8.5`; licence `["MIT", "Apache-2.0"]` with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.

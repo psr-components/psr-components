@@ -108,7 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [clock]
+        include:
+          - package: clock
+            key: SPLIT_KEY_CLOCK
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -118,16 +120,24 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
         run: git subtree split --prefix="packages/$PACKAGE" -b split
+      - name: Configure the deploy key
+        env:
+          SPLIT_KEY: ${{ secrets[matrix.key] }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SPLIT_KEY" > ~/.ssh/split_key
+          chmod 600 ~/.ssh/split_key
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
       - name: Push main
         if: github.ref_type == 'branch'
         env:
           PACKAGE: ${{ matrix.package }}
-          SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
-        run: git push "https://x-access-token:$SPLIT_TOKEN@github.com/psr-components/$PACKAGE.git" split:refs/heads/main
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: git push "git@github.com:psr-components/$PACKAGE.git" split:refs/heads/main
       - name: Push tag
         if: github.ref_type == 'tag'
         env:
           PACKAGE: ${{ matrix.package }}
-          SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
           TAG: ${{ github.ref_name }}
-        run: git push "https://x-access-token:$SPLIT_TOKEN@github.com/psr-components/$PACKAGE.git" "split:refs/tags/$TAG"
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: git push "git@github.com:psr-components/$PACKAGE.git" "split:refs/tags/$TAG"
