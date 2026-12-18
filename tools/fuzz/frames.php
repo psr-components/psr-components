@@ -7,11 +7,14 @@ use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
+use PsrComponents\Tools\Fuzz\MutatorWarnings;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
 /** @var Config $config */
 $config->setTarget(static function (string $input): void {
+    static $mutatorWarnings = MutatorWarnings::ignore();
+
     $codec = new Frames();
     $offset = 0;
 
