@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -67,3 +68,12 @@ it('tries the other addresses of a host when the first refuses', function (): vo
 
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
 });
+
+it('turns off Nagle so small frames go out at once', function (): void {
+    $server = TestServer::start([[]]);
+    $connection = new Loop()->run(static fn(): Connection => Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1)));
+    $socket = socket_import_stream(new ReflectionProperty(Connection::class, 'socket')->getValue($connection));
+
+    expect($socket instanceof Socket ? socket_get_option($socket, SOL_TCP, TCP_NODELAY) : null)->toBeGreaterThan(0);
+    $connection->close();
+})->skip(!extension_loaded('sockets'), 'needs ext-sockets');

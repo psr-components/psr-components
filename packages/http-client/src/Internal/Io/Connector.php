@@ -25,7 +25,7 @@ final readonly class Connector
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
         $origin = self::origin($uri);
         $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
-        $context = stream_context_create($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []);
+        $context = stream_context_create(['socket' => ['tcp_nodelay' => true]] + ($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []));
         $socket = self::dial($address, $context, $connectDeadline, true);
 
         if (!self::connected($socket, $connectTimeout, $connectDeadline)) {

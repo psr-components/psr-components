@@ -17,6 +17,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ### Fixed
 
+- `psr-components/http-client`: `Client` turns off Nagle's algorithm (`TCP_NODELAY`), so a small write that follows another, such as a short request body after its headers, no longer waits up to 40 ms for the server's delayed acknowledgement on Linux.
 - `psr-components/http-client`: the timeout holds while a server keeps sending a response body faster than `Client` reads it; before, a steady stream of bytes could keep a request running past its timeout.
 
 ## 0.8.0 - 2026-12-17
