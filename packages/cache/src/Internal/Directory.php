@@ -54,7 +54,7 @@ final class Directory
             throw new UnsafeDirectory($real, 'can be written by every user');
         }
 
-        $ours = $trustGroup && in_array($stat['gid'], [posix_getegid(), ...self::groups()], true);
+        $ours = $trustGroup && $directory !== null && in_array($stat['gid'], [posix_getegid(), ...self::groups()], true);
 
         if ($stat['uid'] !== $uid && !$ours) {
             throw new UnsafeDirectory($real, 'belongs to another user');

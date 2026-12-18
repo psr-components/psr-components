@@ -92,6 +92,17 @@ it('accepts a directory another user owns when trustGroup is set and the group i
     expect(Directory::prepare($path, true, uid: strangerUid()))->toBe($path);
 });
 
+it('ignores trustGroup for the default directory, which no other user should share', function (): void {
+    $uid = strangerUid();
+    $default = sys_get_temp_dir() . '/psr-components-cache-' . $uid;
+
+    try {
+        Directory::prepare(null, true, uid: $uid);
+    } finally {
+        rmdir($default);
+    }
+})->throws(UnsafeDirectory::class, 'belongs to another user');
+
 it('refuses a directory it cannot write', function (string $child): void {
     $path = Filesystems::fresh();
     chmod($path, 0o500);
