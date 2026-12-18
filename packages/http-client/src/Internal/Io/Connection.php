@@ -46,9 +46,11 @@ final class Connection
         }
     }
 
-    public function tryWrite(string $bytes): void
+    public function tryWrite(string $bytes): bool
     {
-        Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
+        [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
+
+        return $written === strlen($bytes);
     }
 
     public function read(Deadline $deadline): string
