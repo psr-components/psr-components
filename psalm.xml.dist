@@ -49,6 +49,7 @@
                 <file name="packages/http-message/src/Internal/Headers.php" />
                 <file name="packages/cache/src/Internal/Codec.php" />
                 <file name="packages/cache/src/Internal/Core.php" />
+                <file name="packages/cache/src/Internal/ApcuStore.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>
