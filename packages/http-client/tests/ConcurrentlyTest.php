@@ -331,3 +331,84 @@ it('frees the connections of a batch it refuses for a client that suspends Fiber
     expect((string) $client->sendRequest(new Request('GET', $slow->uri('/after')))->getBody())->toBe('ok')
         ->and((float) (hrtime(true) - $start) / 1e9)->toBeLessThan(0.5);
 });
+
+it('does not resume a request that waits again after its nested batch stopped', function (): void {
+    $resumed = false;
+    $fake = new FakeClient();
+    $fake->respond('GET https://api.example.com/stubborn', function () use (&$resumed): Response {
+        try {
+            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(1);
+        } catch (Throwable) {
+            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.02);
+            $resumed = true;
+        }
+
+        return new Response(200);
+    });
+    $fake->respond('GET https://api.example.com/broken', function (): never {
+        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.01);
+
+        throw new LogicException('a bug in the inner batch');
+    });
+    $outer = new FakeClient();
+    $outer->respond('*', function () use ($fake): Response {
+        try {
+            Client::concurrently($fake, [at('/stubborn'), at('/broken')]);
+        } catch (LogicException) {
+        }
+
+        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.1);
+
+        return new Response(200);
+    });
+    Client::concurrently($outer, [at('/outer')]);
+
+    expect($resumed)->toBeFalse();
+});
+
+it('abandons a nested batch whose generator is waiting when the outer batch stops', function (): void {
+    $slow = TestServer::start([[waitedOk(1_000_000)], [waitedOk(0)]]);
+    $client = new Client(timeout: 1.5, connectionsPerOrigin: 1);
+    $outer = new FakeClient();
+    $outer->respond('GET https://api.example.com/nested', function () use ($client, $slow): Response {
+        $requests = (function () use ($slow): Generator {
+            yield 'slow' => new Request('GET', $slow->uri('/slow'));
+            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.5);
+
+            yield 'later' => new Request('GET', $slow->uri('/later'));
+        })();
+
+        return new Response(200, [], (string) count(Client::concurrently($client, $requests)->responses));
+    });
+    $outer->respond('GET https://api.example.com/broken', function (): never {
+        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.05);
+
+        throw new LogicException('a bug in the outer batch');
+    });
+
+    expect(fn() => Client::concurrently($outer, [at('/nested'), at('/broken')]))->toThrow(LogicException::class, 'a bug in the outer batch');
+    $start = hrtime(true);
+
+    expect((string) $client->sendRequest(new Request('GET', $slow->uri('/after')))->getBody())->toBe('ok')
+        ->and((float) (hrtime(true) - $start) / 1e9)->toBeLessThan(0.5);
+});
+
+it('refuses a client that suspends Fibers itself in a batch inside a redirect policy', function (): void {
+    $foreign = new class implements ClientInterface {
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.01);
+            Fiber::suspend();
+
+            return new Response(200);
+        }
+    };
+    $target = TestServer::start([[waitedOk(0)], [waitedOk(0)]]);
+    $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$target->uri('/next')}\r\nContent-Length: 0\r\n\r\n")], [waitedOk(0)]]);
+    $client = new Client(redirectPolicy: fn(): bool => Client::concurrently($foreign, [at('/a')])->failures === []);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
+        ->toThrow(InvalidOption::class, 'which suspends Fibers itself, so Client::concurrently() can\'t drive it')
+        ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
+});

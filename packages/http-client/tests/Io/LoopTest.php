@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Abandoned;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
@@ -169,3 +170,57 @@ it('waits on the loop only inside a fiber it runs', function (Closure $wait): vo
     'pass' => [fn(Loop $loop) => $loop->pass()],
     'park' => [fn(Loop $loop) => $loop->park()],
 ]);
+
+it('abandons the fibers still waiting when a run fails', function (): void {
+    $loop = new Loop();
+    $caught = null;
+    $failed = null;
+
+    try {
+        $loop->run(function () use ($loop, &$caught): void {
+            $loop->spawn(function () use ($loop, &$caught): void {
+                try {
+                    $loop->sleep(1);
+                } catch (Throwable $error) {
+                    $caught = $error;
+                }
+            });
+            $loop->pass();
+
+            throw new RuntimeException('the run failed');
+        });
+    } catch (RuntimeException $error) {
+        $failed = $error->getMessage();
+    }
+
+    expect($failed)->toBe('the run failed')->and($caught)->toBeInstanceOf(Abandoned::class);
+});
+
+it('gives up on a fiber that keeps waiting after it is abandoned', function (): void {
+    $loop = new Loop();
+    $abandoned = 0;
+    $start = hrtime(true);
+    $failed = null;
+
+    try {
+        $loop->run(function () use ($loop, &$abandoned): void {
+            $loop->spawn(function () use ($loop, &$abandoned): void {
+                while (true) {
+                    try {
+                        $loop->sleep(1);
+                    } catch (Abandoned) {
+                        ++$abandoned;
+                    }
+                }
+            });
+
+            throw new RuntimeException('the run failed');
+        });
+    } catch (RuntimeException $error) {
+        $failed = $error->getMessage();
+    }
+
+    expect($failed)->toBe('the run failed')
+        ->and($abandoned)->toBe(8)
+        ->and(elapsedSince($start))->toBeLessThan(0.5);
+});
