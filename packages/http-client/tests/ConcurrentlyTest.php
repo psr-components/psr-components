@@ -252,7 +252,6 @@ it('abandons a batch inside a batch that stops', function (): void {
     $outer = new FakeClient();
     $outer->respond('GET https://api.example.com/inner', fn(): Response => new Response(200, [], (string) count(Client::concurrently($client, [new Request('GET', $server->uri('/x')), new Request('GET', $server->uri('/y'))])->responses)));
     $outer->respond('GET https://api.example.com/broken', function (): never {
-        Psr\Http\Client\ClientInterface::class;
         PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.05);
 
         throw new LogicException('a bug in the outer batch');
@@ -262,4 +261,73 @@ it('abandons a batch inside a batch that stops', function (): void {
     expect(fn() => Client::concurrently($outer, [at('/inner'), at('/broken')]))->toThrow(LogicException::class, 'a bug in the outer batch')
         ->and((float) (hrtime(true) - $start) / 1e9)->toBeLessThan(0.5)
         ->and((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('ok');
+});
+
+it('stops a nested batch with the exception of the request that broke', function (): void {
+    $fake = new FakeClient();
+    $calls = [];
+    $fake->respond('*', function (RequestInterface $request) use (&$calls): Response {
+        $path = $request->getUri()->getPath();
+        $calls[$path] = ($calls[$path] ?? 0) + 1;
+
+        if ($path === '/a' && $calls[$path] === 2) {
+            throw new LogicException('a bug on the retry of a');
+        }
+
+        return new Response(503);
+    });
+    $inner = new PsrComponents\Http\Client\RetryingClient($fake, retries: 5, clock: new PsrComponents\Clock\Testing\FakeClock());
+    $outer = new FakeClient();
+    $outer->respond('*', function () use ($inner): Response {
+        Client::concurrently($inner, ['a' => at('/a'), 'c' => at('/c')]);
+
+        return new Response(200);
+    });
+
+    expect(fn() => Client::concurrently($outer, ['outer' => at('/outer')]))->toThrow(LogicException::class, 'a bug on the retry of a');
+});
+
+it('lets a generator send its own request while the batch holds the connection', function (): void {
+    $pages = TestServer::start([[waitedOk(300_000), waitedOk(0)]]);
+    $items = TestServer::start([[waitedOk(50_000), waitedOk(0)]]);
+    $client = new Client(timeout: 5, connectionsPerOrigin: 1);
+    $requests = (function () use ($client, $pages, $items): Generator {
+        yield 'slow' => new Request('GET', $pages->uri('/slow'));
+        yield 'other' => new Request('GET', $items->uri('/other'));
+        $client->sendRequest(new Request('GET', $pages->uri('/page')));
+
+        yield 'fromPage' => new Request('GET', $items->uri('/from-page'));
+    })();
+    $responses = Client::concurrently($client, $requests, limit: 5);
+
+    expect(array_keys($responses->responses))->toBe(['slow', 'other', 'fromPage']);
+});
+
+it('frees the connections of a batch it refuses for a client that suspends Fibers itself', function (): void {
+    $slow = TestServer::start([[waitedOk(500_000)], [waitedOk(0)]]);
+    $fast = TestServer::start([[waitedOk(50_000)]]);
+    $client = new Client(timeout: 1.5, connectionsPerOrigin: 1);
+    $stack = new class ($client) implements ClientInterface {
+        public function __construct(private readonly ClientInterface $client) {}
+
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            $response = $this->client->sendRequest($request);
+
+            if ($request->getUri()->getPath() === '/foreign') {
+                Fiber::suspend();
+            }
+
+            return $response;
+        }
+    };
+
+    expect(fn() => Client::concurrently($stack, ['slow' => new Request('GET', $slow->uri('/slow')), 'foreign' => new Request('GET', $fast->uri('/foreign'))]))
+        ->toThrow(InvalidOption::class, 'suspends Fibers itself');
+    gc_collect_cycles();
+    $start = hrtime(true);
+
+    expect((string) $client->sendRequest(new Request('GET', $slow->uri('/after')))->getBody())->toBe('ok')
+        ->and((float) (hrtime(true) - $start) / 1e9)->toBeLessThan(0.5);
 });

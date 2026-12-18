@@ -37,6 +37,9 @@ final class Loop
      */
     private array $ready = [];
 
+    /** @var array<int, true> */
+    private array $cancelled = [];
+
     public function __construct(private readonly Poller $poller = new SelectPoller()) {}
 
     public static function active(): ?self
@@ -130,6 +133,7 @@ final class Loop
     {
         $id = spl_object_id($fiber);
         unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id]);
+        $this->cancelled[$id] = true;
     }
 
     /**
@@ -233,8 +237,13 @@ final class Loop
         }
 
         $this->ready = [];
+        $this->cancelled = [];
 
         foreach ($resume as [$fiber, $value]) {
+            if (isset($this->cancelled[spl_object_id($fiber)])) {
+                continue;
+            }
+
             $this->step($fiber, static fn(): mixed => $fiber->resume($value));
         }
     }

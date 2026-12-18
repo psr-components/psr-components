@@ -54,8 +54,15 @@ final class Batch
             }
 
             $loop = new Loop();
+            $batch = new self($client, $loop, $limit);
 
-            return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
+            try {
+                return $loop->run(static fn(): Responses => $batch->drive($requests));
+            } catch (Throwable $error) {
+                $batch->abandon();
+
+                throw $error;
+            }
         } catch (ForeignSuspension) {
             throw new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", get_debug_type($client)));
         }

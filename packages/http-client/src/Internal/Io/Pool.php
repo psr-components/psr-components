@@ -128,7 +128,9 @@ final class Pool
         $this->waiting[$origin][$id] = [$fiber, $loop, $fresh];
 
         try {
-            $loop->park($deadline);
+            do {
+                $loop->park($deadline);
+            } while (!isset($this->handed[$id]) && !$deadline->passed());
         } catch (Throwable $error) {
             $this->giveBack($origin, $this->claim($origin, $id));
 
