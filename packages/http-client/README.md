@@ -195,7 +195,7 @@ Events carry the real request and response. Logs don't: a request is logged at `
 ### Limits
 
 - HTTP/1.1 only in this release. HTTP/2 is planned.
-- Connecting blocks the process until it finishes or `connectTimeout` passes, other requests in a batch included. DNS lookups also block, and neither timeout bounds them.
+- DNS lookups block the process, other requests in a batch included, and neither timeout bounds them. Connecting doesn't block, except when the first address of a host fails: `Client` then tries the others with a blocking connect.
 - No proxies and no cookie jar.
 - Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
 - A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.

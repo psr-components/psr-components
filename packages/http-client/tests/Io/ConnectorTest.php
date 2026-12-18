@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Io\Connector;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Poller;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\TestServer;
+use PsrComponents\Http\Client\Tls;
+use PsrComponents\Http\Message\Uri;
+
+afterEach(fn() => TestServer::stopAll());
+
+it('lets other fibers run while a connection opens', function (): void {
+    $server = TestServer::start([[]]);
+    $loop = new Loop();
+    $order = [];
+    $loop->run(function () use ($loop, $server, &$order): void {
+        $loop->spawn(function () use ($server, &$order): void {
+            Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1))->close();
+            $order[] = 'connected';
+        });
+        $order[] = 'other';
+        $loop->sleep(0.05);
+    });
+
+    expect($order)->toBe(['other', 'connected']);
+});
+
+it('gives up on a connection that does not open within connectTimeout', function (): void {
+    $server = TestServer::start([[]]);
+    $loop = new Loop(new class implements Poller {
+        #[Override]
+        public function wait(array $read, array $write, ?float $seconds): array
+        {
+            usleep((int) ceil(($seconds ?? 0.0) * 1e6));
+
+            return [[], []];
+        }
+    });
+
+    try {
+        $loop->run(fn() => Connector::open(new Uri($server->uri()), new Tls(), 0.05, Deadline::in(1)));
+        $failure = null;
+    } catch (Failure $caught) {
+        $failure = $caught;
+    }
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toBe('the connection did not open within 0.05 seconds');
+});
+
+it('reports a refused connection in the words of the system', function (): void {
+    $loop = new Loop();
+
+    expect(fn() => $loop->run(fn() => Connector::open(new Uri('http://127.0.0.1:' . TestServer::closedPort() . '/'), new Tls(), 1, Deadline::in(1))))
+        ->toThrow(Failure::class, 'Connection refused');
+});
+
+it('tries the other addresses of a host when the first refuses', function (): void {
+    $server = TestServer::start([[]]);
+    $loop = new Loop();
+    $connection = $loop->run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1)));
+
+    expect($connection->origin)->toBe('http://localhost:' . $server->port());
+});
