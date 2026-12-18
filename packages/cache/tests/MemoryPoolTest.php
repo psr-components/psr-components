@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Cache\Events\CacheWriteFailed;
+use PsrComponents\Cache\Exceptions\InvalidOption;
+use PsrComponents\Cache\Internal\Core;
+use PsrComponents\Cache\Internal\Entry;
+use PsrComponents\Cache\Internal\Items;
+use PsrComponents\Cache\MemoryPool;
+use PsrComponents\Cache\Tests\Fixtures\ScriptedStore;
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
+
+function scriptedCore(ScriptedStore $store, ?FakeEventDispatcher $events = null, string $namespace = 'app'): Core
+{
+    return new Core($store, $namespace, null, 10.0, new FakeClock('2026-12-18T00:00:00+00:00'), $events);
+}
+
+it('evicts the least recently used item past maxItems', function (): void {
+    $pool = new MemoryPool(maxItems: 2);
+    $pool->save($pool->getItem('a')->set(1));
+    $pool->save($pool->getItem('b')->set(2));
+    $pool->getItem('a');
+    $pool->save($pool->getItem('c')->set(3));
+
+    expect($pool->hasItem('a'))->toBeTrue()
+        ->and($pool->hasItem('b'))->toBeFalse()
+        ->and($pool->hasItem('c'))->toBeTrue();
+});
+
+it('validates its options', function (Closure $make, string $option): void {
+    try {
+        $make();
+        $this->fail('No exception');
+    } catch (InvalidOption $error) {
+        expect($error->option)->toBe($option);
+    }
+})->with([
+    'maxItems' => [static fn() => new MemoryPool(maxItems: 0), 'maxItems'],
+    'defaultLifetime' => [static fn() => new MemoryPool(defaultLifetime: -1), 'defaultLifetime'],
+    'zero lockTimeout' => [static fn() => new MemoryPool(lockTimeout: 0), 'lockTimeout'],
+    'infinite lockTimeout' => [static fn() => new MemoryPool(lockTimeout: INF), 'lockTimeout'],
+    'namespace' => [static fn() => new MemoryPool(namespace: 'a:b'), 'namespace'],
+]);
+
+it('keeps pools apart', function (): void {
+    $one = new MemoryPool();
+    $two = new MemoryPool();
+    $one->save($one->getItem('k')->set('v'));
+
+    expect($two->hasItem('k'))->toBeFalse();
+});
+
+it('returns false and reports a store that fails', function (): void {
+    $store = new ScriptedStore();
+    $events = new FakeEventDispatcher();
+    $core = scriptedCore($store, $events);
+    $store->writable = false;
+    $clock = new FakeClock();
+
+    expect($core->save(Items::miss('a', $clock)->set(1)))->toBeFalse()
+        ->and($core->saveDeferred(Items::miss('b', $clock)->set(2)))->toBeTrue()
+        ->and($core->commit())->toBeFalse()
+        ->and($core->deleteItem('a'))->toBeFalse()
+        ->and($core->clear())->toBeFalse();
+
+    foreach (['save' => ['a'], 'commit' => ['b'], 'delete' => ['a'], 'clear' => []] as $operation => $keys) {
+        $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === $operation && $event->keys === $keys && $event->namespace === 'app', 1);
+    }
+});
+
+it('reports a failed delete of an already-expired save', function (): void {
+    $store = new ScriptedStore();
+    $events = new FakeEventDispatcher();
+    $core = scriptedCore($store, $events);
+    $store->writable = false;
+
+    expect($core->save(Items::miss('a', new FakeClock())->set(1)->expiresAfter(-1)))->toBeFalse();
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === 'save', 1);
+});
+
+it('treats a corrupt serialized payload as a miss', function (): void {
+    $store = new ScriptedStore();
+    $store->put('k', new Entry('O:8:"stdClass":1:{', true, null, 0.0, []));
+
+    expect(scriptedCore($store)->getItem('k')->isHit())->toBeFalse();
+});
+
+it('treats a payload whose wakeup throws as a miss', function (): void {
+    $store = new ScriptedStore();
+    $store->put('k', new Entry(serialize(new ArrayIterator([1])), true, null, 0.0, []));
+    $store->put('bad', new Entry('O:11:"ArrayObject":0:{}', true, null, 0.0, []));
+
+    expect(scriptedCore($store)->getItem('k')->isHit())->toBeTrue()
+        ->and(scriptedCore($store)->getItem('bad')->isHit())->toBeFalse();
+});
+
+it('reads a serialized false as a hit and a payload that is not a string as a miss', function (): void {
+    $store = new ScriptedStore();
+    $store->put('f', new Entry('b:0;', true, null, 0.0, []));
+    $store->put('n', new Entry(42, true, null, 0.0, []));
+    $core = scriptedCore($store);
+
+    expect($core->getItem('f')->isHit())->toBeTrue()
+        ->and($core->getItem('f')->get())->toBeFalse()
+        ->and($core->getItem('n')->isHit())->toBeFalse();
+});
+
+it('stores scalars and arrays of scalars without serializing', function (): void {
+    $store = new ScriptedStore();
+    $core = scriptedCore($store);
+    $clock = new FakeClock();
+    $core->save(Items::miss('a', $clock)->set(['x' => [1, 'y', null, true, 1.5]]));
+    $core->save(Items::miss('o', $clock)->set(new stdClass()));
+
+    expect($store->inner->fetch(['a'])['a'])->toBeInstanceOf(Entry::class)
+        ->and($store->inner->fetch(['a'])['a']->serialized)->toBeFalse()
+        ->and($store->inner->fetch(['o'])['o']->serialized)->toBeTrue();
+});
