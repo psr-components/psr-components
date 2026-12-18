@@ -39,6 +39,7 @@ it('validates its options', function (Closure $make, string $option): void {
 })->with([
     'maxItems' => [static fn() => new MemoryPool(maxItems: 0), 'maxItems'],
     'defaultLifetime' => [static fn() => new MemoryPool(defaultLifetime: -1), 'defaultLifetime'],
+    'zero defaultLifetime' => [static fn() => new MemoryPool(defaultLifetime: 0), 'defaultLifetime'],
     'zero lockTimeout' => [static fn() => new MemoryPool(lockTimeout: 0), 'lockTimeout'],
     'infinite lockTimeout' => [static fn() => new MemoryPool(lockTimeout: INF), 'lockTimeout'],
     'namespace' => [static fn() => new MemoryPool(namespace: 'a:b'), 'namespace'],

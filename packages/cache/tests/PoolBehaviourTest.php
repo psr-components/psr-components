@@ -80,6 +80,34 @@ it('applies the default lifetime when the item sets none', function (Closure $ma
     expect($pool->getItem('k')->isHit())->toBeFalse();
 })->with('pools');
 
+it('counts the default lifetime from the save, not from getItem()', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock, null, 30);
+    $item = $pool->getItem('k');
+    $clock->advance(31);
+    $pool->save($item->set('v'));
+
+    expect($pool->getItem('k')->isHit())->toBeTrue()
+        ->and($pool->getItem('k')->expiration?->format('H:i:s'))->toBe('00:01:01');
+})->with('pools');
+
+it('caches a value from get() that takes longer than the default lifetime to compute', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock, null, 30);
+    $computed = 0;
+    $compute = static function () use ($clock, &$computed): string {
+        ++$computed;
+        $clock->advance(31);
+
+        return 'v';
+    };
+
+    $pool->get('k', $compute, 0.0);
+    $pool->get('k', $compute, 0.0);
+
+    expect($computed)->toBe(1);
+})->with('pools');
+
 it('removes an item saved already expired', function (Closure $make): void {
     $pool = $make(poolClock());
     $pool->save($pool->getItem('k')->set('v'));

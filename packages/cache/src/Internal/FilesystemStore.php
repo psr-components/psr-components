@@ -9,6 +9,7 @@ use Override;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use UnexpectedValueException;
 
 /**
  * @internal
@@ -184,6 +185,8 @@ final class FilesystemStore implements Store
             rmdir($trash);
 
             return true;
+        } catch (UnexpectedValueException) {
+            return true;
         } finally {
             restore_error_handler();
         }
@@ -214,6 +217,8 @@ final class FilesystemStore implements Store
                     ++$removed;
                 }
             }
+        } catch (UnexpectedValueException) {
+            return $removed;
         } finally {
             restore_error_handler();
         }
