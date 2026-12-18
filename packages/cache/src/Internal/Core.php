@@ -36,6 +36,7 @@ final class Core
 
     /**
      * @param (Closure(string, mixed, ?DateTimeImmutable, list<string>): void)|null $onSave
+     * @param (Closure(list<string>): void)|null $onInvalidate
      */
     public function __construct(
         private readonly Store $store,
@@ -46,6 +47,7 @@ final class Core
         private readonly ?EventDispatcherInterface $dispatcher,
         private readonly Randomizer $randomizer,
         private readonly ?Closure $onSave = null,
+        private readonly ?Closure $onInvalidate = null,
     ) {
         try {
             Keys::namespace($namespace);
@@ -251,6 +253,7 @@ final class Core
             return false;
         }
 
+        $this->onInvalidate?->__invoke($tags);
         $this->dispatcher?->dispatch(new TagsInvalidated($this->namespace, $tags));
 
         return true;

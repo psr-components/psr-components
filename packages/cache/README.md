@@ -31,6 +31,8 @@ This package is under construction.
 
 Under construction.
 
+`Testing\FakeCache` is a `Cache` over the same core as the real pools. It records every save, as a `Saved` with `$key`, `$value`, `$expiresAt` and `$tags`, readable through `saved()` and cleared by `reset()`. Assert on that history with `assertCached()`, `assertNotCached()`, `assertNothingCached()` and `assertInvalidated()`. A failed assertion throws `AssertionFailed`; an impossible expectation throws `InvalidExpectation`, with `$times` or `$returned`.
+
 ## Errors
 
 `InvalidKey` (`$key`, `$reason`), `InvalidTag` (`$tag`, `$reason`), `InvalidBeta` (`$beta`), `InvalidOption` (`$option`, `$reason`) and `ValueNotSerializable` (`$key`, `$type`).
