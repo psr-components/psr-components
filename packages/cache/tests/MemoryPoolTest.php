@@ -14,7 +14,7 @@ use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 
 function scriptedCore(ScriptedStore $store, ?FakeEventDispatcher $events = null, string $namespace = 'app'): Core
 {
-    return new Core($store, $namespace, null, 10.0, new FakeClock('2026-12-18T00:00:00+00:00'), $events);
+    return new Core($store, $namespace, null, 10.0, new FakeClock('2026-12-18T00:00:00+00:00'), $events, new Random\Randomizer());
 }
 
 it('evicts the least recently used item past maxItems', function (): void {

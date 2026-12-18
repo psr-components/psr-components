@@ -15,15 +15,19 @@ use PsrComponents\Cache\Events\CacheHit;
 use PsrComponents\Cache\Events\CacheMiss;
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\CacheWritten;
+use PsrComponents\Cache\Events\TagsInvalidated;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
 use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\InvalidOption;
+use Random\Randomizer;
 
 /**
  * @internal
  */
 final class Core
 {
+    private const string TAG = 'tag@';
+
     /** @var array<array-key, Entry> */
     private array $deferred = [];
 
@@ -37,6 +41,7 @@ final class Core
         float $lockTimeout,
         private readonly ClockInterface $clock,
         private readonly ?EventDispatcherInterface $dispatcher,
+        private readonly Randomizer $randomizer,
         private readonly ?Closure $onSave = null,
     ) {
         try {
@@ -129,12 +134,28 @@ final class Core
         $entry = $this->entry($item);
         unset($this->deferred[$key]);
 
+        if (!$entry instanceof Entry) {
+            $this->failed([$key], 'save');
+
+            return false;
+        }
+
         return $this->persist([$key => $entry], 'save');
     }
 
     public function saveDeferred(CacheItemInterface $item): bool
     {
-        $this->deferred[$item->getKey()] = $this->entry($item);
+        $key = $item->getKey();
+        $entry = $this->entry($item);
+
+        if (!$entry instanceof Entry) {
+            unset($this->deferred[$key]);
+            $this->failed([$key], 'save');
+
+            return false;
+        }
+
+        $this->deferred[$key] = $entry;
 
         return true;
     }
@@ -175,9 +196,26 @@ final class Core
 
     public function invalidateTags(string ...$tags): bool
     {
+        $tags = array_values($tags);
+
         foreach ($tags as $tag) {
             Keys::tag($tag);
         }
+
+        $failed = false;
+
+        foreach ($tags as $tag) {
+            $key = self::TAG . $tag;
+            $failed = ($this->store->increment($key) === null && isset($this->store->fetch([$key])[$key])) || $failed;
+        }
+
+        if ($failed) {
+            $this->failed([], 'invalidateTags');
+
+            return false;
+        }
+
+        $this->dispatcher?->dispatch(new TagsInvalidated($this->namespace, $tags));
 
         return true;
     }
@@ -224,11 +262,12 @@ final class Core
             }
         }
 
+        $counters = $this->counters($entries);
         $items = [];
 
         foreach ($keys as $key) {
             $entry = $entries[$key] ?? null;
-            [$hit, $value] = $entry instanceof Entry && ($entry->expiresAt === null || $entry->expiresAt > $timestamp) ? Codec::unpack($entry) : [false, null];
+            [$hit, $value] = $entry instanceof Entry && ($entry->expiresAt === null || $entry->expiresAt > $timestamp) && self::current($entry, $counters) ? Codec::unpack($entry) : [false, null];
             $items[$key] = $hit && $entry instanceof Entry
                 ? Items::hit($key, $value, self::time($entry->expiresAt, $now->getTimezone()), array_map(strval(...), array_keys($entry->tags)), $this->clock, $this->defaultLifetime)
                 : Items::miss($key, $this->clock, $this->defaultLifetime);
@@ -241,7 +280,7 @@ final class Core
         return $items;
     }
 
-    private function entry(CacheItemInterface $item): Entry
+    private function entry(CacheItemInterface $item): ?Entry
     {
         $key = Keys::key($item->getKey());
         [$payload, $serialized] = Codec::pack($key, $item->get());
@@ -250,7 +289,66 @@ final class Core
 
         $this->onSave?->__invoke($key, $item->get(), $expiration, $tags);
 
-        return new Entry($payload, $serialized, $expiration instanceof DateTimeImmutable ? (float) $expiration->format('U.u') : null, 0.0, array_fill_keys($tags, 0));
+        $versions = $this->versions($tags);
+
+        return $versions === null ? null : new Entry($payload, $serialized, $expiration instanceof DateTimeImmutable ? (float) $expiration->format('U.u') : null, 0.0, $versions);
+    }
+
+    /**
+     * @param list<string> $tags
+     * @return array<array-key, int>|null
+     */
+    private function versions(array $tags): ?array
+    {
+        if ($tags === []) {
+            return [];
+        }
+
+        $keys = array_map(static fn(string $tag): string => self::TAG . $tag, $tags);
+        $found = $this->store->fetch($keys);
+        $versions = [];
+
+        foreach ($keys as $index => $key) {
+            $version = $found[$key] ?? null;
+
+            if (!is_int($version)) {
+                $fresh = $this->randomizer->getInt(1, 2 ** 62);
+                $version = $this->store->add($key, $fresh) ? $fresh : ($this->store->fetch([$key])[$key] ?? null);
+            }
+
+            if (!is_int($version)) {
+                return null;
+            }
+
+            $versions[$tags[$index]] = $version;
+        }
+
+        return $versions;
+    }
+
+    /**
+     * @param array<array-key, Entry> $entries
+     * @return array<array-key, Entry|int>
+     */
+    private function counters(array $entries): array
+    {
+        $keys = [];
+
+        foreach ($entries as $entry) {
+            foreach (array_keys($entry->tags) as $tag) {
+                $keys[self::TAG . $tag] = true;
+            }
+        }
+
+        return $keys === [] ? [] : $this->store->fetch(array_map(strval(...), array_keys($keys)));
+    }
+
+    /**
+     * @param array<array-key, Entry|int> $counters
+     */
+    private static function current(Entry $entry, array $counters): bool
+    {
+        return array_all($entry->tags, fn(int $version, $tag): bool => !(($counters[self::TAG . $tag] ?? null) !== $version));
     }
 
     /**
