@@ -206,11 +206,12 @@ The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Gu
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
-| GET with a 1 KiB response | 29 μs | 27 μs | 46 μs | 57 μs |
-| POST a 64 KiB body | 48 μs | 49 μs | 85 μs | 85 μs |
-| GET with a 1 MiB response | 324 μs | 321 μs | 250 μs | 595 μs |
+| GET with a 1 KiB response | 31 μs | 31 μs | 49 μs | 60 μs |
+| POST a 64 KiB body | 54 μs | 54 μs | 94 μs | 88 μs |
+| GET with a 1 MiB response | 356 μs | 350 μs | 260 μs | 594 μs |
+| 20 GETs at once, 1 KiB each | 622 μs | 593 μs | 974 μs | 721 μs |
 
-When nothing fails, the decorators cost less than the run-to-run noise.
+When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
 For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Client` copies each read through PHP into the response stream.
 

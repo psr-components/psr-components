@@ -6,6 +6,8 @@ namespace PsrComponents\Benchmarks\HttpClient;
 
 use Generator;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Promise\Utils;
 use InvalidArgumentException;
 use PhpBench\Attributes\AfterMethods;
 use PhpBench\Attributes\BeforeMethods;
@@ -14,10 +16,13 @@ use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Message\Request;
 use RuntimeException;
+use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[BeforeMethods('setUp')]
 #[AfterMethods('tearDown')]
@@ -26,6 +31,18 @@ use Symfony\Component\HttpClient\Psr18Client;
 final class ClientBench
 {
     private ClientInterface $client;
+
+    private string $name = '';
+
+    private ?HttpClientInterface $symfony = null;
+
+    /** @var list<RequestInterface> */
+    private array $twenty = [];
+
+    /** @var list<string> */
+    private array $twentyUrls = [];
+
+    private string $smallUrl = '';
 
     /** @var resource|null */
     private $server;
@@ -48,6 +65,7 @@ final class ClientBench
     /** @param array{name: string} $params */
     public function setUp(array $params): void
     {
+        $this->name = $params['name'];
         $this->client = match ($params['name']) {
             'psr-components' => new Client(),
             'psr-components-resilient' => Client::resilient(),
@@ -68,7 +86,15 @@ final class ClientBench
         $this->small = new Request('GET', "{$base}/small");
         $this->upload = new Request('POST', "{$base}/upload", ['Content-Type' => 'application/octet-stream'], str_repeat('c', 65536));
         $this->large = new Request('GET', "{$base}/large");
+        $this->smallUrl = "{$base}/small";
+        $this->twentyUrls = array_map(static fn(int $i): string => "{$base}/small?{$i}", range(1, 20));
+        $this->twenty = array_map(static fn(string $url): RequestInterface => new Request('GET', $url), $this->twentyUrls);
         $this->client->sendRequest($this->small);
+
+        if ($this->name === 'symfony') {
+            $this->symfony = HttpClient::create();
+            $this->symfony->request('GET', $this->smallUrl)->getContent();
+        }
     }
 
     public function tearDown(): void
@@ -98,5 +124,43 @@ final class ClientBench
     public function benchGet1m(): void
     {
         $this->client->sendRequest($this->large)->getBody()->getContents();
+    }
+
+    #[Revs(20)]
+    public function benchConcurrent20(): void
+    {
+        $client = $this->client;
+
+        if ($client instanceof GuzzleClient) {
+            $promises = array_map(static fn(RequestInterface $request): PromiseInterface => $client->sendAsync($request), $this->twenty);
+
+            /** @var list<ResponseInterface> $responses */
+            $responses = Utils::unwrap($promises);
+
+            foreach ($responses as $response) {
+                $response->getBody()->getContents();
+            }
+
+            return;
+        }
+
+        $symfony = $this->symfony;
+
+        if ($symfony instanceof HttpClientInterface) {
+            $responses = array_map(static fn(string $url) => $symfony->request('GET', $url), $this->twentyUrls);
+
+            foreach ($responses as $response) {
+                $response->getContent();
+            }
+
+            return;
+        }
+
+        $responses = Client::concurrently($this->client, $this->twenty, limit: 20);
+        $responses->throwIfAnyFailed();
+
+        foreach ($responses->responses as $response) {
+            $response->getBody()->getContents();
+        }
     }
 }

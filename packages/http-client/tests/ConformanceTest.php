@@ -140,3 +140,32 @@ it('throws a request exception for a request it cannot send', function (string $
         expect($error->getRequest())->toBe($request);
     }
 })->with('clients');
+
+it('answers the same in a batch of one', function (string $kind): void {
+    $subject = Conformance::answering($kind, 201, ['X-Answer' => 'yes'], 'answer');
+    $responses = Client::concurrently($subject->client, ['only' => new Request('GET', $subject->base . '/resource')]);
+    $response = $responses->responses['only'];
+
+    expect($response->getStatusCode())->toBe(201)
+        ->and($response->getHeaderLine('X-Answer'))->toBe('yes')
+        ->and((string) $response->getBody())->toBe('answer')
+        ->and($responses->failures)->toBe([]);
+})->with('clients');
+
+it('records a network failure in a batch of one', function (string $kind): void {
+    if (str_ends_with($kind, 'fake')) {
+        $fake = new FakeClient();
+        $fake->fail('*');
+        $client = conformant($kind, $fake);
+        $request = new Request('GET', 'https://api.example.com/');
+    } else {
+        $client = conformant($kind, new Client());
+        $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
+    }
+
+    $responses = Client::concurrently($client, ['only' => $request]);
+
+    expect($responses->responses)->toBe([])
+        ->and($responses->failures['only'])->toBeInstanceOf(NetworkExceptionInterface::class)
+        ->and($responses->failures['only'] instanceof NetworkExceptionInterface ? $responses->failures['only']->getRequest() : null)->toBe($request);
+})->with('clients');
