@@ -53,24 +53,47 @@ final class CircuitBreakingClient implements ClientInterface
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $origin = Connector::origin($request->getUri());
-        $until = $this->openUntil($request);
+        $circuit = $this->circuits[$origin] ??= new Circuit();
+        $now = $this->clock->now();
 
-        if ($until instanceof DateTimeImmutable) {
-            throw new CircuitOpen($request, $origin, $until);
+        if ($circuit->trial instanceof DateTimeImmutable) {
+            throw new CircuitOpen($request, $origin, $circuit->trial, trial: true);
         }
+
+        if ($circuit->until instanceof DateTimeImmutable && $now < $circuit->until) {
+            throw new CircuitOpen($request, $origin, $circuit->until);
+        }
+
+        $trial = $circuit->until instanceof DateTimeImmutable;
+
+        if ($trial) {
+            $circuit->trial = $now;
+            ++$circuit->generation;
+        }
+
+        $generation = $circuit->generation;
+        ++$circuit->inFlight;
 
         try {
             $response = $this->client->sendRequest($request);
         } catch (NetworkExceptionInterface $error) {
-            $this->failed($origin);
+            $this->failed($origin, $circuit, $generation);
 
             throw $error;
+        } finally {
+            --$circuit->inFlight;
+
+            if ($trial && $circuit->generation === $generation) {
+                $circuit->trial = null;
+            }
+
+            $this->prune($origin, $circuit);
         }
 
         if (in_array($response->getStatusCode(), [502, 503, 504], true)) {
-            $this->failed($origin);
+            $this->failed($origin, $circuit, $generation);
         } else {
-            $this->succeeded($origin);
+            $this->succeeded($origin, $circuit, $generation);
         }
 
         return $response;
@@ -78,14 +101,24 @@ final class CircuitBreakingClient implements ClientInterface
 
     public function openUntil(RequestInterface $request): ?DateTimeImmutable
     {
-        $until = ($this->circuits[Connector::origin($request->getUri())] ?? null)?->until;
+        $circuit = $this->circuits[Connector::origin($request->getUri())] ?? null;
+
+        if ($circuit?->trial instanceof DateTimeImmutable) {
+            return $circuit->trial;
+        }
+
+        $until = $circuit?->until;
 
         return $until instanceof DateTimeImmutable && $this->clock->now() < $until ? $until : null;
     }
 
-    private function failed(string $origin): void
+    private function failed(string $origin, Circuit $circuit, int $generation): void
     {
-        $circuit = $this->circuits[$origin] ??= new Circuit();
+        if ($generation !== $circuit->generation) {
+            return;
+        }
+
+        $this->circuits[$origin] = $circuit;
         ++$circuit->failures;
 
         if (!$circuit->until instanceof DateTimeImmutable && $circuit->failures < $this->failures) {
@@ -93,16 +126,33 @@ final class CircuitBreakingClient implements ClientInterface
         }
 
         $circuit->until = Seconds::after($this->clock->now(), $this->cooldown);
+        $circuit->trial = null;
+        ++$circuit->generation;
         $this->observer->opened($origin, $circuit->until);
     }
 
-    private function succeeded(string $origin): void
+    private function succeeded(string $origin, Circuit $circuit, int $generation): void
     {
-        $until = ($this->circuits[$origin] ?? null)?->until;
-        unset($this->circuits[$origin]);
+        if ($generation !== $circuit->generation) {
+            return;
+        }
 
-        if ($until instanceof DateTimeImmutable) {
+        $closed = $circuit->until instanceof DateTimeImmutable;
+        $circuit->failures = 0;
+        $circuit->until = null;
+
+        if ($closed) {
+            ++$circuit->generation;
             $this->observer->closed($origin);
+        }
+
+        $this->prune($origin, $circuit);
+    }
+
+    private function prune(string $origin, Circuit $circuit): void
+    {
+        if ($circuit->inFlight === 0 && $circuit->failures === 0 && !$circuit->until instanceof DateTimeImmutable && ($this->circuits[$origin] ?? null) === $circuit) {
+            unset($this->circuits[$origin]);
         }
     }
 }
