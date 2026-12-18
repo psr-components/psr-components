@@ -16,9 +16,12 @@ use PsrComponents\Cache\Events\CacheMiss;
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\CacheWritten;
 use PsrComponents\Cache\Events\TagsInvalidated;
+use PsrComponents\Cache\Events\ValueComputed;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
 use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\InvalidOption;
+use PsrComponents\Clock\Waiting;
+use Random\IntervalBoundary;
 use Random\Randomizer;
 
 /**
@@ -38,7 +41,7 @@ final class Core
         private readonly Store $store,
         private readonly string $namespace,
         private readonly ?int $defaultLifetime,
-        float $lockTimeout,
+        private readonly float $lockTimeout,
         private readonly ClockInterface $clock,
         private readonly ?EventDispatcherInterface $dispatcher,
         private readonly Randomizer $randomizer,
@@ -130,8 +133,13 @@ final class Core
 
     public function save(CacheItemInterface $item): bool
     {
+        return $this->write($item, 0.0);
+    }
+
+    private function write(CacheItemInterface $item, float $delta): bool
+    {
         $key = $item->getKey();
-        $entry = $this->entry($item);
+        $entry = $this->entry($item, $delta);
         unset($this->deferred[$key]);
 
         if (!$entry instanceof Entry) {
@@ -146,7 +154,7 @@ final class Core
     public function saveDeferred(CacheItemInterface $item): bool
     {
         $key = $item->getKey();
-        $entry = $this->entry($item);
+        $entry = $this->entry($item, 0.0);
 
         if (!$entry instanceof Entry) {
             unset($this->deferred[$key]);
@@ -182,16 +190,44 @@ final class Core
             throw new InvalidBeta($beta);
         }
 
-        $item = $this->read([Keys::key($key)], true)[$key];
+        $key = Keys::key($key);
+        $flight = $this->store->scope() . "\0" . $this->namespace . "\0" . $key;
+        $deadline = null;
+        $observe = true;
 
-        if ($item->isHit()) {
-            return $item->get();
+        while (true) {
+            $hits = [];
+            $item = $this->read([$key], $observe, $hits)[$key];
+            $observe = false;
+            $entry = $hits[$key] ?? null;
+
+            if ($entry instanceof Entry) {
+                if (!$this->early($entry, $beta) || InFlight::busy($flight) || !$this->store->lock($key)) {
+                    return $item->get();
+                }
+
+                return $this->compute($key, $compute, $flight, true, true);
+            }
+
+            if (!InFlight::busy($flight) && $this->store->lock($key)) {
+                $hits = [];
+                $current = $this->read([$key], false, $hits)[$key];
+
+                if (isset($hits[$key])) {
+                    $this->store->unlock($key);
+
+                    return $current->get();
+                }
+
+                return $this->compute($key, $compute, $flight, true, false);
+            }
+
+            $deadline ??= $this->clock->now()->modify(sprintf('+%d microseconds', (int) round($this->lockTimeout * 1_000_000.0)));
+
+            if ($this->clock->now() >= $deadline || !Waiting::wait($this->clock, 0.01)) {
+                return $this->compute($key, $compute, $flight, false, false);
+            }
         }
-
-        $value = $compute($item);
-        $this->save($item->set($value));
-
-        return $value;
     }
 
     public function invalidateTags(string ...$tags): bool
@@ -237,9 +273,11 @@ final class Core
 
     /**
      * @param list<string> $keys
+     * @param array<array-key, Entry> $hits
+     * @param-out array<array-key, Entry> $hits
      * @return array<array-key, CacheItem>
      */
-    private function read(array $keys, bool $observe): array
+    private function read(array $keys, bool $observe, array &$hits = []): array
     {
         $now = $this->clock->now();
         $timestamp = (float) $now->format('U.u');
@@ -268,6 +306,10 @@ final class Core
         foreach ($keys as $key) {
             $entry = $entries[$key] ?? null;
             [$hit, $value] = $entry instanceof Entry && ($entry->expiresAt === null || $entry->expiresAt > $timestamp) && self::current($entry, $counters) ? Codec::unpack($entry) : [false, null];
+            if ($hit && $entry instanceof Entry) {
+                $hits[$key] = $entry;
+            }
+
             $items[$key] = $hit && $entry instanceof Entry
                 ? Items::hit($key, $value, self::time($entry->expiresAt, $now->getTimezone()), array_map(strval(...), array_keys($entry->tags)), $this->clock, $this->defaultLifetime)
                 : Items::miss($key, $this->clock, $this->defaultLifetime);
@@ -280,7 +322,47 @@ final class Core
         return $items;
     }
 
-    private function entry(CacheItemInterface $item): ?Entry
+    /**
+     * @param callable(CacheItem): mixed $compute
+     */
+    private function compute(string $key, callable $compute, string $flight, bool $locked, bool $early): mixed
+    {
+        InFlight::begin($flight);
+
+        try {
+            $item = Items::miss($key, $this->clock, $this->defaultLifetime);
+            $started = hrtime(true);
+            $value = $compute($item);
+            $duration = (float) (hrtime(true) - $started) / 1e9;
+            $this->write($item->set($value), $duration);
+            $this->dispatcher?->dispatch(new ValueComputed($this->namespace, $key, $duration, $early));
+
+            return $value;
+        } finally {
+            InFlight::end($flight);
+
+            if ($locked) {
+                $this->store->unlock($key);
+            }
+        }
+    }
+
+    private function early(Entry $entry, float $beta): bool
+    {
+        if ($beta === INF) {
+            return true;
+        }
+
+        if ($entry->expiresAt === null || $beta === 0.0) {
+            return false;
+        }
+
+        $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
+
+        return (float) $this->clock->now()->format('U.u') - $entry->delta * $beta * log($random) >= $entry->expiresAt;
+    }
+
+    private function entry(CacheItemInterface $item, float $delta): ?Entry
     {
         $key = Keys::key($item->getKey());
         [$payload, $serialized] = Codec::pack($key, $item->get());
@@ -291,7 +373,7 @@ final class Core
 
         $versions = $this->versions($tags);
 
-        return $versions === null ? null : new Entry($payload, $serialized, $expiration instanceof DateTimeImmutable ? (float) $expiration->format('U.u') : null, 0.0, $versions);
+        return $versions === null ? null : new Entry($payload, $serialized, $expiration instanceof DateTimeImmutable ? (float) $expiration->format('U.u') : null, $delta, $versions);
     }
 
     /**

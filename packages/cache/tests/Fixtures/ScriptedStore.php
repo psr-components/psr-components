@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Cache\Tests\Fixtures;
 
+use Closure;
 use Override;
 use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\MemoryStore;
@@ -17,6 +18,13 @@ final class ScriptedStore implements Store
 
     /** @var list<bool> */
     public array $locks = [];
+
+    public bool $lockable = true;
+
+    /** @var (Closure(int): void)|null */
+    public ?Closure $onFetch = null;
+
+    private int $fetches = 0;
 
     /** @var list<string> */
     public array $calls = [];
@@ -33,6 +41,7 @@ final class ScriptedStore implements Store
     public function fetch(array $keys): array
     {
         $this->calls[] = 'fetch ' . implode(',', $keys);
+        $this->onFetch?->__invoke(++$this->fetches);
 
         return $this->inner->fetch($keys);
     }
@@ -80,7 +89,7 @@ final class ScriptedStore implements Store
     {
         $this->calls[] = 'lock ' . $key;
 
-        return $this->locks === [] ? true : array_shift($this->locks);
+        return $this->locks === [] ? $this->lockable : array_shift($this->locks);
     }
 
     #[Override]
