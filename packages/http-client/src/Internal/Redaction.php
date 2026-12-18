@@ -39,6 +39,13 @@ final class Redaction
         return $shown;
     }
 
+    public static function sensitive(string $name): bool
+    {
+        $name = strtolower($name);
+
+        return in_array($name, self::NAMES, true) || array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
+    }
+
     private static function query(string $query): string
     {
         return implode('&', array_map(static function (string $piece): string {
@@ -55,10 +62,6 @@ final class Redaction
     /** @param list<string> $listed */
     private static function hidden(string $name, array $listed): bool
     {
-        if (in_array($name, self::NAMES, true) || in_array($name, $listed, true)) {
-            return true;
-        }
-
-        return array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
+        return in_array($name, $listed, true) || self::sensitive($name);
     }
 }
