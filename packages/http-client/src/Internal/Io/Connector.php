@@ -25,7 +25,27 @@ final readonly class Connector
         $origin = self::origin($uri);
         $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
         $context = stream_context_create($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'))] : []);
-        [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client($address, $code, $message, $connectDeadline->remaining(), STREAM_CLIENT_CONNECT, $context));
+        $socket = self::dial($address, $context, $connectDeadline, true);
+
+        if (!self::connected($socket, $connectTimeout, $connectDeadline)) {
+            fclose($socket);
+            $socket = self::dial($address, $context, $connectDeadline, false);
+        }
+
+        if ($secure) {
+            self::handshake($socket, $connectTimeout, $connectDeadline);
+        }
+
+        return new Connection($origin, $socket);
+    }
+
+    /**
+     * @param resource $context
+     * @return resource
+     */
+    private static function dial(string $address, $context, Deadline $deadline, bool $async)
+    {
+        [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client($address, $code, $message, $deadline->remaining(), $async ? STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT : STREAM_CLIENT_CONNECT, $context));
 
         if (!is_resource($socket)) {
             $detail = (string) $warning;
@@ -36,11 +56,21 @@ final readonly class Connector
 
         stream_set_blocking($socket, false);
 
-        if ($secure) {
-            self::handshake($socket, $connectTimeout, $connectDeadline);
+        return $socket;
+    }
+
+    /** @param resource $socket */
+    private static function connected($socket, float $connectTimeout, Deadline $deadline): bool
+    {
+        try {
+            Loop::running()->writable($socket, $deadline);
+        } catch (Failure) {
+            fclose($socket);
+
+            throw new Failure(NetworkFailure::Connect, sprintf('the connection did not open within %s seconds', $connectTimeout));
         }
 
-        return new Connection($origin, $socket);
+        return stream_socket_get_name($socket, true) !== false;
     }
 
     /** @param resource $socket */

@@ -4,6 +4,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Changed
+
+- `psr-components/http-client`: `Client` opens TCP connections without blocking, so a new connection no longer holds up the other requests in a `Client::concurrently()` batch. When the first address of a host fails, it tries the others with a blocking connect, as before.
+
 ## 0.8.0 - 2026-12-17
 
 ### Added
