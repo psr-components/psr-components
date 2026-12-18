@@ -8,7 +8,9 @@ use Psr\Http\Client\RequestExceptionInterface;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Testing\FakeClient;
+use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
@@ -48,6 +50,21 @@ final readonly class Conformance
             });
         }
 
+        if (str_ends_with($kind, 'h2 client')) {
+            $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::response(1, $status, array_change_key_case($headers), $body))]]);
+
+            return new self(conformant($kind, new Client(redirects: 0, http2: Http2::PriorKnowledge)), rtrim($server->uri(), '/'), static function () use ($server): array {
+                $fields = [];
+                $pseudo = [];
+
+                foreach ($server->requests()[0][0]['fields'] as [$name, $value]) {
+                    str_starts_with($name, ':') ? $pseudo[$name] = $value : $fields[$name] = $value;
+                }
+
+                return ['method' => $pseudo[':method'], 'target' => $pseudo[':path'], 'headers' => $fields, 'body' => $server->requests()[0][0]['data']];
+            });
+        }
+
         $lines = "HTTP/1.1 {$status} Status\r\n";
 
         foreach ($headers as $name => $value) {
@@ -72,7 +89,12 @@ final readonly class Conformance
     }
 }
 
-dataset('clients', ['client', 'fake', 'resilient client', 'resilient fake']);
+dataset('clients', ['client', 'h2 client', 'fake', 'resilient client', 'resilient h2 client', 'resilient fake']);
+
+function realClient(string $kind): Client
+{
+    return new Client(http2: str_contains($kind, 'h2') ? Http2::PriorKnowledge : Http2::Negotiate);
+}
 
 it('sends every method, with and without a body', function (string $kind, string $method, string $body): void {
     $subject = Conformance::answering($kind, 200, ['X-Answer' => 'yes'], $method === 'HEAD' ? '' : 'answer');
@@ -117,7 +139,7 @@ it('throws a network exception that carries the request', function (string $kind
         $client = conformant($kind, $fake);
         $request = new Request('GET', 'https://api.example.com/');
     } else {
-        $client = conformant($kind, new Client());
+        $client = conformant($kind, realClient($kind));
         $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
     }
 
@@ -130,7 +152,7 @@ it('throws a network exception that carries the request', function (string $kind
 })->with('clients');
 
 it('throws a request exception for a request it cannot send', function (string $kind): void {
-    $client = conformant($kind, str_ends_with($kind, 'fake') ? new FakeClient() : new Client());
+    $client = conformant($kind, str_ends_with($kind, 'fake') ? new FakeClient() : realClient($kind));
     $request = new Request('GET', '/relative');
 
     try {
@@ -159,7 +181,7 @@ it('records a network failure in a batch of one', function (string $kind): void 
         $client = conformant($kind, $fake);
         $request = new Request('GET', 'https://api.example.com/');
     } else {
-        $client = conformant($kind, new Client());
+        $client = conformant($kind, realClient($kind));
         $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
     }
 
