@@ -55,8 +55,8 @@ final class Core
             throw new InvalidOption('namespace', sprintf('"%s" %s; use letters, digits, dots and dashes, such as "my-sdk"', addcslashes($namespace, "\0..\37\177"), $error->reason));
         }
 
-        if ($defaultLifetime !== null && $defaultLifetime < 0) {
-            throw new InvalidOption('defaultLifetime', sprintf('must be 0 or more seconds; got %d. Pass null for no expiry', $defaultLifetime));
+        if ($defaultLifetime !== null && $defaultLifetime < 1) {
+            throw new InvalidOption('defaultLifetime', sprintf('must be 1 or more seconds; got %d. Pass null for no expiry', $defaultLifetime));
         }
 
         if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {

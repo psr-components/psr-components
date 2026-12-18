@@ -15,7 +15,13 @@ use PsrComponents\Cache\Internal\Keys;
 
 final class CacheItem implements CacheItemInterface
 {
-    public private(set) ?DateTimeImmutable $expiration;
+    public ?DateTimeImmutable $expiration {
+        get => $this->explicit ? $this->until : $this->defaultExpiration();
+    }
+
+    private ?DateTimeImmutable $until;
+
+    private bool $explicit;
 
     /**
      * @param list<string> $tags
@@ -29,7 +35,8 @@ final class CacheItem implements CacheItemInterface
         ?DateTimeImmutable $expiration = null,
         public private(set) array $tags = [],
     ) {
-        $this->expiration = $hit ? $expiration : $this->defaultExpiration();
+        $this->until = $expiration;
+        $this->explicit = $hit;
     }
 
     #[Override]
@@ -61,7 +68,8 @@ final class CacheItem implements CacheItemInterface
     #[Override]
     public function expiresAt(?DateTimeInterface $expiration): static
     {
-        $this->expiration = $expiration instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($expiration) : $this->defaultExpiration();
+        $this->until = $expiration instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($expiration) : null;
+        $this->explicit = $this->until instanceof DateTimeImmutable;
 
         return $this;
     }

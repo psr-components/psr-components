@@ -162,6 +162,26 @@ it('adds counters only once and increments only valid ones', function (): void {
         ->and($store->delete(['tag@t', 'never']))->toBeTrue();
 });
 
+it('prunes and clears without throwing when a subdirectory cannot be read', function (): void {
+    $clock = fsClock();
+    $directory = Filesystems::fresh();
+    $pool = Filesystems::pool($clock, directory: $directory);
+    $pool->save($pool->getItem('k')->set(1)->expiresAfter(1));
+    $shard = dirname(Filesystems::path($directory, '', 'k'), 2);
+    $clock->advance(2);
+    chmod($shard, 0o000);
+
+    try {
+        expect($pool->prune())->toBe(0)
+            ->and($pool->clear())->toBeTrue()
+            ->and($pool->hasItem('k'))->toBeFalse();
+    } finally {
+        foreach (glob($directory . '/.trash-*/*') ?: [] as $moved) {
+            chmod($moved, 0o700);
+        }
+    }
+})->skip(Filesystems::root(), 'root reads everywhere');
+
 it('reports writes it cannot make', function (): void {
     $directory = Filesystems::fresh();
     $events = new FakeEventDispatcher();

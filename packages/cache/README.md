@@ -82,7 +82,7 @@ new MemoryPool(
 );
 ```
 
-`defaultLifetime` is the expiry in seconds for items you save without one, and `null` keeps them until they're deleted. `lockTimeout` is the longest `get()` waits for another caller's computation, in seconds. `clock` is any PSR-20 clock, and every expiry is measured on it. `randomizer` drives early recomputation (see below); tests pass a seeded one. `MemoryPool`'s `maxItems` bounds how many items it holds, evicting the least recently used. `ApcuPool` takes no extra arguments. `FilesystemPool` adds `directory` and `trustGroup`, described under [Filesystem security](#filesystem-security).
+`defaultLifetime` is the expiry in seconds for items you save without one, counted from the save, and `null` keeps them until they're deleted. `lockTimeout` is the longest `get()` waits for another caller's computation, in seconds. `clock` is any PSR-20 clock, and every expiry is measured on it. `randomizer` drives early recomputation (see below); tests pass a seeded one. `MemoryPool`'s `maxItems` bounds how many items it holds, evicting the least recently used. `ApcuPool` takes no extra arguments. `FilesystemPool` adds `directory` and `trustGroup`, described under [Filesystem security](#filesystem-security).
 
 `ApcuPool` throws `ApcuUnavailable` when the extension isn't loaded, or is loaded but turned off; on the command line APCu also needs `apc.enable_cli=1`. `ApcuUnavailable::$extensionLoaded` says which.
 
@@ -201,7 +201,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 | `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
 | `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
 | `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
-| `InvalidOption` | `InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is negative, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `InvalidOption` | `InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is below 1, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
 | `ApcuUnavailable` | `CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
 | `UnsafeDirectory` | `CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
 | `DirectoryNotWritable` | `CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
