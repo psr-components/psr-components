@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Message\RequestInterface;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\RequestError;
+use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest;
 use PsrComponents\Http\Message\Request;
 
@@ -38,7 +39,7 @@ it('refuses requests it cannot send', function (Closure $make, string $message):
 ]);
 
 it('accepts a body already encoded before chunking', function (): void {
-    expect(new Client()->sendRequest(new Request('POST', 'https://example.com/', ['Transfer-Encoding' => 'gzip, chunked']))->getStatusCode())->toBe(501);
+    expect(new Client(http2: Http2::Off)->sendRequest(new Request('POST', 'https://example.com/', ['Transfer-Encoding' => 'gzip, chunked']))->getStatusCode())->toBe(501);
 });
 
 it('keeps credentials out of its messages', function (): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
+use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\NetworkFailure;
 
 final class Connection
@@ -14,12 +15,14 @@ final class Connection
 
     public bool $received = false;
 
+    public ?Session $session = null;
+
     private int $idleSince = 0;
 
     private bool $open = true;
 
     /** @param resource $socket */
-    public function __construct(public readonly string $origin, private $socket) {}
+    public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1') {}
 
     public function write(string $bytes, Deadline $deadline): void
     {
@@ -43,6 +46,11 @@ final class Connection
         }
     }
 
+    public function tryWrite(string $bytes): void
+    {
+        Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
+    }
+
     public function read(Deadline $deadline): string
     {
         while (true) {
@@ -64,6 +72,19 @@ final class Connection
         }
     }
 
+    public function available(): ?string
+    {
+        [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
+
+        if ($data === false || ($data === '' && feof($this->socket))) {
+            $this->reusable = false;
+
+            return null;
+        }
+
+        return $data;
+    }
+
     public function idle(): void
     {
         $this->idleSince = hrtime(true);
@@ -78,6 +99,10 @@ final class Connection
 
     public function alive(): bool
     {
+        if ($this->session instanceof Session) {
+            return $this->session->alive();
+        }
+
         [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));
 
         return $data === '' && !feof($this->socket);
