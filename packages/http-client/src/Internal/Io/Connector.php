@@ -11,8 +11,6 @@ use PsrComponents\Http\Client\Tls;
 
 final readonly class Connector
 {
-    public function __construct(private Loop $loop) {}
-
     public static function origin(UriInterface $uri): string
     {
         $scheme = strtolower($uri->getScheme());
@@ -20,7 +18,7 @@ final readonly class Connector
         return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
     }
 
-    public function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline): Connection
+    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline): Connection
     {
         $secure = strtolower($uri->getScheme()) === 'https';
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
@@ -39,14 +37,14 @@ final readonly class Connector
         stream_set_blocking($socket, false);
 
         if ($secure) {
-            $this->handshake($socket, $connectTimeout, $connectDeadline);
+            self::handshake($socket, $connectTimeout, $connectDeadline);
         }
 
-        return new Connection($origin, $socket, $this->loop);
+        return new Connection($origin, $socket);
     }
 
     /** @param resource $socket */
-    private function handshake($socket, float $connectTimeout, Deadline $deadline): void
+    private static function handshake($socket, float $connectTimeout, Deadline $deadline): void
     {
         while (true) {
             [$result, $warning] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT));
@@ -62,7 +60,7 @@ final readonly class Connector
             }
 
             try {
-                $this->loop->readable($socket, $deadline);
+                Loop::running()->readable($socket, $deadline);
             } catch (Failure) {
                 fclose($socket);
 

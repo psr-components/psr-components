@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Connection;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 
@@ -14,7 +16,7 @@ function pair(string $origin = 'http://a:80'): array
     stream_set_blocking($client, false);
     $peers[] = $server;
 
-    return [new Connection($origin, $client, new Loop()), $server];
+    return [new Connection($origin, $client), $server];
 }
 
 it('hands back the most recently released connection for an origin', function (): void {
@@ -113,4 +115,178 @@ it('keeps a quiet, open connection', function (): void {
 
     expect($pool->take('http://a:80'))->toBe($connection)
         ->and(is_resource($server))->toBeTrue();
+});
+
+it('reserves a slot per origin until the limit', function (): void {
+    $pool = new Pool(perOrigin: 2);
+    $loop = new Loop();
+
+    expect($loop->run(fn(): array => [
+        $pool->acquire('http://a:80', Deadline::in(1)),
+        $pool->acquire('http://a:80', Deadline::in(1)),
+        $pool->acquire('http://b:80', Deadline::in(1)),
+    ]))->toBe([null, null, null]);
+});
+
+it('times out a wait for a slot and holds nothing afterwards', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    $outcome = $loop->run(function () use ($pool): string {
+        $pool->acquire('http://a:80', Deadline::in(1));
+
+        try {
+            $pool->acquire('http://a:80', Deadline::in(0.05));
+        } catch (Failure $failure) {
+            $pool->vacate('http://a:80');
+
+            return $failure->getMessage() . ' / ' . var_export($pool->acquire('http://a:80', Deadline::in(0.05)), true);
+        }
+
+        return 'no timeout';
+    });
+
+    expect($outcome)->toBe('no connection to http://a:80 became free before the timeout passed / NULL');
+});
+
+it('hands released connections to waiting requests in arrival order', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    [$connection] = pair();
+    $order = $loop->run(function () use ($pool, $loop, $connection): array {
+        $main = Fiber::getCurrent();
+        $order = [];
+        $pool->acquire('http://a:80', Deadline::in(1));
+
+        foreach (['b', 'c'] as $name) {
+            $loop->spawn(function () use ($pool, $loop, $main, $name, &$order): void {
+                $given = $pool->acquire('http://a:80', Deadline::in(1));
+                $order[] = $name;
+                $pool->release($given ?? throw new LogicException('no connection'));
+
+                if (count($order) === 2) {
+                    $loop->wake($main);
+                }
+            });
+        }
+
+        $pool->release($connection);
+        $loop->park(Deadline::in(1));
+
+        return $order;
+    });
+
+    expect($order)->toBe(['b', 'c'])
+        ->and($pool->take('http://a:80'))->toBe($connection);
+});
+
+it('gives a vacated slot to the request waiting for it', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    $result = $loop->run(function () use ($pool, $loop): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        $pool->vacate('http://a:80');
+        $loop->sleep(0.01);
+
+        try {
+            $pool->acquire('http://a:80', Deadline::in(0.02));
+        } catch (Failure) {
+            return [$waiter->isTerminated(), $waiter->getReturn(), 'full'];
+        }
+
+        return [];
+    });
+
+    expect($result)->toBe([true, null, 'full']);
+});
+
+it('returns a connection handed to a request whose deadline passed', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    [$connection] = pair();
+    $outcome = $loop->run(function () use ($pool, $loop, $connection): string {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $waiter = $loop->spawn(function () use ($pool): string {
+            try {
+                $pool->acquire('http://a:80', Deadline::in(0.02));
+            } catch (Failure) {
+                return 'timed out';
+            }
+
+            return 'served';
+        });
+        usleep(30_000);
+        $pool->release($connection);
+        $loop->sleep(0.01);
+
+        return $waiter->getReturn();
+    });
+
+    expect($outcome)->toBe('timed out')
+        ->and($pool->take('http://a:80'))->toBe($connection);
+});
+
+it('frees a slot handed to a request whose deadline passed', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    $outcome = $loop->run(function () use ($pool, $loop): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $waiter = $loop->spawn(function () use ($pool): string {
+            try {
+                $pool->acquire('http://a:80', Deadline::in(0.02));
+            } catch (Failure) {
+                return 'timed out';
+            }
+
+            return 'served';
+        });
+        usleep(30_000);
+        $pool->vacate('http://a:80');
+        $loop->sleep(0.01);
+
+        return [$waiter->getReturn(), $pool->acquire('http://a:80', Deadline::in(0.02))];
+    });
+
+    expect($outcome)->toBe(['timed out', null]);
+});
+
+it('gives back what was handed to a waiting request that is stopped', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    [$connection] = pair();
+    $taken = $loop->run(function () use ($pool, $loop, $connection): ?Connection {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        $pool->release($connection);
+
+        try {
+            $waiter->throw(new RuntimeException('stopped'));
+        } catch (RuntimeException) {
+        }
+
+        return $pool->take('http://a:80');
+    });
+
+    expect($taken)->toBe($connection);
+});
+
+it('frees one slot of several', function (): void {
+    $pool = new Pool(perOrigin: 2);
+    $loop = new Loop();
+    $outcome = $loop->run(function () use ($pool): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->vacate('http://a:80');
+        $freed = $pool->acquire('http://a:80', Deadline::in(0.02));
+
+        try {
+            $pool->acquire('http://a:80', Deadline::in(0.02));
+        } catch (Failure) {
+            return [$freed, 'full'];
+        }
+
+        return [];
+    });
+
+    expect($outcome)->toBe([null, 'full']);
 });

@@ -13,6 +13,7 @@ final readonly class Reply
         private int $microsBetween = 0,
         private bool $close = false,
         private bool $continue = false,
+        private int $delay = 0,
     ) {}
 
     public static function with(string $bytes): self
@@ -42,17 +43,22 @@ final readonly class Reply
 
     public function slowly(int $bytesPerWrite, int $microsBetween = 0): self
     {
-        return new self($this->kind, $this->bytes, $bytesPerWrite, $microsBetween, $this->close, $this->continue);
+        return new self($this->kind, $this->bytes, $bytesPerWrite, $microsBetween, $this->close, $this->continue, $this->delay);
     }
 
     public function thenClose(): self
     {
-        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, true, $this->continue);
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, true, $this->continue, $this->delay);
     }
 
     public function continueFirst(): self
     {
-        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, true);
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, true, $this->delay);
+    }
+
+    public function delayed(int $micros): self
+    {
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, $this->continue, $micros);
     }
 
     /** @return array<string, bool|int|string> */
@@ -65,6 +71,7 @@ final readonly class Reply
             'microsBetween' => $this->microsBetween,
             'close' => $this->close,
             'continue' => $this->continue,
+            'delay' => $this->delay,
         ];
     }
 }
