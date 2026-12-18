@@ -211,8 +211,6 @@ it('reports a stream the server resets as a NetworkError', function (string $res
 })->with([
     'INTERNAL_ERROR' => [fn(): string => H2::rst(1, ErrorCode::InternalError), 'INTERNAL_ERROR'],
     'an unknown code' => [fn(): string => H2::encode(new Frame(FrameType::RstStream, 0, 1, pack('N', 0x99))), 'error code 0x99'],
-    'a GOAWAY below the stream' => [fn(): string => H2::goaway(0, ErrorCode::NoError), 'NO_ERROR'],
-    'a GOAWAY with an unknown code' => [fn(): string => H2::encode(new Frame(FrameType::Goaway, 0, 0, pack('NN', 0, 0x77))), 'error code 0x77'],
 ]);
 
 it('opens a new connection once the old one cannot take another request', function (string $after): void {

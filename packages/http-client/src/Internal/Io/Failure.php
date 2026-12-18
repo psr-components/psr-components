@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class Failure extends RuntimeException
 {
-    public function __construct(public readonly NetworkFailure $failure, string $detail)
+    public function __construct(public readonly NetworkFailure $failure, string $detail, public readonly ?bool $sent = null, public readonly bool $stale = false)
     {
         parent::__construct($detail);
     }

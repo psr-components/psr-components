@@ -53,6 +53,8 @@ final class Pool
             if ($available instanceof Connection) {
                 return $available;
             }
+        } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
+            $this->spare($origin);
         }
 
         if (!isset($this->pending[$origin]) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
@@ -107,14 +109,15 @@ final class Pool
     {
         $id = spl_object_id($connection);
         $this->streams[$id] = max(0, ($this->streams[$id] ?? 1) - 1);
+        $usable = $this->session($connection) instanceof Session;
 
-        if ($this->streams[$id] > 0 || $this->session($connection) instanceof Session) {
-            if ($this->streams[$id] === 0) {
-                $connection->idle();
-            }
+        if ($usable && $this->streams[$id] === 0) {
+            $connection->idle();
+        }
 
-            $this->share($connection);
+        $this->share($connection);
 
+        if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], static fn(array $waiter): bool => $waiter[2]))) {
             return;
         }
 
@@ -197,6 +200,25 @@ final class Pool
             $this->open[$origin] = $open;
         } else {
             unset($this->open[$origin]);
+        }
+    }
+
+    private function spare(string $origin): void
+    {
+        foreach ($this->shared[$origin] ?? [] as $id => $connection) {
+            if ($this->streams[$id] === 0) {
+                $this->discard($connection);
+
+                return;
+            }
+        }
+
+        foreach ($this->idle as $index => $connection) {
+            if ($connection->origin === $origin) {
+                $this->evict($index);
+
+                return;
+            }
         }
     }
 

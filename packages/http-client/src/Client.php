@@ -30,6 +30,7 @@ use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\Options;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
+use PsrComponents\Http\Client\Internal\Retryable;
 use PsrComponents\Http\Factory\HttpFactory;
 use Random\Randomizer;
 use Throwable;
@@ -179,19 +180,23 @@ final readonly class Client implements ClientInterface
         $origin = Connector::origin($request->getUri());
         $reused = $this->acquire($request, $origin, $deadline);
 
-        if ($reused instanceof Connection) {
-            try {
-                return $this->over($reused, $request, $deadline);
-            } catch (NetworkError $error) {
-                if ($error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
-                    throw $error;
-                }
+        try {
+            return $this->over($reused ?? $this->open($request, $origin, $deadline), $request, $deadline);
+        } catch (Retryable $retry) {
+            if (!($retry->unprocessed ? self::rewindable($request) : $reused instanceof Connection && self::repeatable($request))) {
+                throw $retry->error;
             }
-
-            $reused = $this->acquire($request, $origin, $deadline, true);
+        } catch (NetworkError $error) {
+            if (!$reused instanceof Connection || $reused->protocol === '2' || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
+                throw $error;
+            }
         }
 
-        return $this->over($reused ?? $this->open($request, $origin, $deadline), $request, $deadline);
+        try {
+            return $this->over($this->acquire($request, $origin, $deadline, true) ?? $this->open($request, $origin, $deadline), $request, $deadline);
+        } catch (Retryable $retry) {
+            throw $retry->error;
+        }
     }
 
     private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
@@ -235,9 +240,13 @@ final readonly class Client implements ClientInterface
 
     private static function repeatable(RequestInterface $request): bool
     {
-        $safe = in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true);
+        return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true) && self::rewindable($request);
+    }
+
+    private static function rewindable(RequestInterface $request): bool
+    {
         $body = $request->getBody();
 
-        return $safe && ($body->isSeekable() || $body->getSize() === 0);
+        return $body->isSeekable() || $body->getSize() === 0;
     }
 }

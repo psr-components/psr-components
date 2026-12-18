@@ -24,6 +24,7 @@ use PsrComponents\Http\Client\Internal\Http1\ResponseParser;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http2\RequestFields;
 use PsrComponents\Http\Client\Internal\Http2\Session;
+use PsrComponents\Http\Client\Internal\Http2\Unprocessed;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -94,8 +95,12 @@ final readonly class Exchange
             [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress), $body, $head, $deadline, $sinkFor);
 
             return $this->response($request, new ResponseHead($status, '', '2', ...self::headers($fields)), $sink->finish(), $sink->decodes());
+        } catch (Unprocessed $unprocessed) {
+            throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
         } catch (Failure $failure) {
-            throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
+            $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
+
+            throw $failure->stale ? new Retryable($error, false) : $error;
         } catch (Malformed|ProtocolError $error) {
             throw new ResponseError($request, $error->getMessage());
         }
