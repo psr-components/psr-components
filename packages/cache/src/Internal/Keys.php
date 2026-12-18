@@ -16,16 +16,20 @@ final class Keys
 
     public static function key(string $key): string
     {
-        $problem = self::problem($key);
+        if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
+            return $key;
+        }
 
-        return $problem === null ? $key : throw new InvalidKey($key, $problem);
+        throw new InvalidKey($key, self::problem($key));
     }
 
     public static function tag(string $tag): string
     {
-        $problem = self::problem($tag);
+        if ($tag !== '' && strpbrk($tag, self::RESERVED) === false) {
+            return $tag;
+        }
 
-        return $problem === null ? $tag : throw new InvalidTag($tag, $problem);
+        throw new InvalidTag($tag, self::problem($tag));
     }
 
     public static function namespace(string $namespace): string
@@ -33,14 +37,8 @@ final class Keys
         return $namespace === '' ? '' : self::key($namespace);
     }
 
-    private static function problem(string $value): ?string
+    private static function problem(string $value): string
     {
-        if ($value === '') {
-            return 'is empty';
-        }
-
-        $at = strpbrk($value, self::RESERVED);
-
-        return $at === false ? null : sprintf('contains the reserved character "%s"', $at[0]);
+        return $value === '' ? 'is empty' : sprintf('contains the reserved character "%s"', substr((string) strpbrk($value, self::RESERVED), 0, 1));
     }
 }
