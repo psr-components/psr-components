@@ -4,6 +4,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/clock`: `Waiting::wait()` waits without freezing a fiber's event loop. Outside fibers it blocks through the clock; inside a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber; inside any other fiber it returns `false` without waiting.
+
 ## 0.9.0 - 2026-12-17
 
 ### Added

@@ -88,6 +88,23 @@ final readonly class Backoff
 }
 ```
 
+### Waiting inside fibers
+
+A blocking wait inside a fiber stops every other fiber its scheduler runs. `Waiting::wait(ClockInterface $clock, float|int $seconds)` waits the right way wherever it is called, and returns whether it waited:
+
+- Outside any fiber it blocks, through the clock's `sleep()` when the clock is a `SleepingClock`, and returns `true`.
+- Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `FakeClock` it moves the clock forward and lets the scheduler's other fibers run once.
+- Inside a fiber that no registered scheduler runs, it returns `false` without waiting, because blocking would freeze that fiber's event loop. The caller decides what to do instead.
+
+A scheduler implements `Scheduler` (`owns()`, `sleep()` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
+
+```php
+use PsrComponents\Clock\SystemClock;
+use PsrComponents\Clock\Waiting;
+
+$waited = Waiting::wait(new SystemClock(), 0.05);
+```
+
 ## Testing with `FakeClock`
 
 `FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
