@@ -10,6 +10,10 @@ use Throwable;
 
 final class Stream
 {
+    public int $id = 0;
+
+    public int $sendWindow = 0;
+
     public ?int $status = null;
 
     /** @var list<array{string, string}> */
@@ -28,10 +32,5 @@ final class Stream
     public int $unacked = 0;
 
     /** @param Closure(int, list<array{string, string}>): BodySink $sinkFor */
-    public function __construct(
-        public readonly int $id,
-        public int $sendWindow,
-        public readonly bool $head,
-        public readonly Closure $sinkFor,
-    ) {}
+    public function __construct(public readonly bool $head, public readonly Closure $sinkFor) {}
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Http2;
 
 use Closure;
+use Fiber;
+use LogicException;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
@@ -12,6 +14,7 @@ use PsrComponents\Http\Client\Internal\Http2\Hpack\HpackCodec;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
@@ -35,7 +38,7 @@ final class Session
 
     private const int MAX_CONTROL_FRAMES = 100;
 
-    public int $maxStreams = 100;
+    private int $maxStreams = 100;
 
     private bool $started = false;
 
@@ -68,6 +71,20 @@ final class Session
 
     private int $controlFrames = 0;
 
+    /**
+     * @psalm-var Fiber|null
+     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
+     */
+    private ?Fiber $reader = null;
+
+    private bool $writing = false;
+
+    /**
+     * @psalm-var array<int, Fiber>
+     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
+     */
+    private array $parked = [];
+
     public function __construct(
         private readonly Connection $connection,
         private readonly HpackCodec $hpack = new Hpack(),
@@ -82,17 +99,11 @@ final class Session
      */
     public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
     {
-        $id = $this->nextId;
-        $this->nextId += 2;
-        $stream = new Stream($id, $this->initialWindow, $head, $sinkFor);
-        $this->streams[$id] = $stream;
+        $stream = new Stream($head, $sinkFor);
 
         try {
             $this->transmit($stream, $fields, $body, $deadline);
-
-            while (!$stream->ended && !$stream->error instanceof Throwable) {
-                $this->pump($deadline);
-            }
+            $this->await(static fn(): bool => $stream->ended || $stream->error instanceof Throwable, $deadline);
 
             if ($stream->error instanceof Throwable) {
                 throw $stream->error;
@@ -100,12 +111,36 @@ final class Session
 
             return [(int) $stream->status, $stream->fields, $stream->sink ?? throw new Malformed('the response ended without a body')];
         } catch (ProtocolError $error) {
-            $this->fail($error->error);
+            $this->fail($error);
+
+            throw $error;
+        } catch (Throwable $error) {
+            $this->cancel($stream);
 
             throw $error;
         } finally {
-            unset($this->streams[$id]);
+            unset($this->streams[$stream->id]);
         }
+    }
+
+    public function streams(): int
+    {
+        return count($this->streams);
+    }
+
+    public function limit(): int
+    {
+        return $this->maxStreams;
+    }
+
+    public function draining(): bool
+    {
+        return $this->lastStream !== null;
+    }
+
+    public function closed(): bool
+    {
+        return !$this->open;
     }
 
     public function alive(): bool
@@ -113,15 +148,16 @@ final class Session
         try {
             while ($this->open && ($data = $this->connection->available()) !== '') {
                 if ($data === null) {
-                    $this->open = false;
+                    $this->broken('the server closed the HTTP/2 connection');
 
                     break;
                 }
 
                 $this->feed($data, Deadline::in(1));
             }
-        } catch (ProtocolError|Failure $error) {
-            $this->fail($error instanceof ProtocolError ? $error->error : ErrorCode::NoError);
+        } catch (ProtocolError $error) {
+            $this->fail($error);
+        } catch (Failure) {
         }
 
         return $this->open && $this->lastStream === null;
@@ -133,22 +169,14 @@ final class Session
      */
     private function transmit(Stream $stream, array $fields, Closure $body, Deadline $deadline): void
     {
-        $out = $this->started ? '' : self::PREFACE
-            . $this->frames->encode(Frames::settings([
-                Setting::HeaderTableSize->value => 4096,
-                Setting::EnablePush->value => 0,
-                Setting::InitialWindowSize->value => self::STREAM_WINDOW,
-                Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
-            ]))
-            . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
-        $pending = $this->next($stream, $body, false, $deadline);
-        $this->headers($stream, $out, $fields, $pending === null, $deadline);
+        $pending = $body();
+        $this->open($stream, $fields, $pending === null, $deadline);
 
         if ($pending === null) {
             return;
         }
 
-        while (($chunk = $this->next($stream, $body, true, $deadline)) !== null) {
+        while (($chunk = $body()) !== null) {
             if (!$this->data($stream, $pending, false, $deadline)) {
                 return;
             }
@@ -159,36 +187,43 @@ final class Session
         $this->data($stream, $pending, true, $deadline);
     }
 
-    /** @param Closure(): ?string $body */
-    private function next(Stream $stream, Closure $body, bool $opened, Deadline $deadline): ?string
+    /** @param list<array{string, string}> $fields */
+    private function open(Stream $stream, array $fields, bool $end, Deadline $deadline): void
     {
+        $this->lock($deadline);
+
         try {
-            return $body();
-        } catch (Throwable $error) {
-            if ($opened) {
-                $this->reset($stream->id, ErrorCode::Cancel, $deadline);
+            $stream->id = $this->nextId;
+            $stream->sendWindow = $this->initialWindow;
+            $this->nextId += 2;
+            $this->streams[$stream->id] = $stream;
+            $out = $this->started ? '' : self::PREFACE
+                . $this->frames->encode(Frames::settings([
+                    Setting::HeaderTableSize->value => 4096,
+                    Setting::EnablePush->value => 0,
+                    Setting::InitialWindowSize->value => self::STREAM_WINDOW,
+                    Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
+                ]))
+                . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
+            $this->started = true;
+
+            foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
+                $out .= $this->frames->encode($frame);
             }
 
-            throw $error;
+            $this->put($out, $deadline);
+        } finally {
+            $this->unlock();
         }
-    }
-
-    /** @param list<array{string, string}> $fields */
-    private function headers(Stream $stream, string $out, array $fields, bool $end, Deadline $deadline): void
-    {
-        foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
-            $out .= $this->frames->encode($frame);
-        }
-
-        $this->connection->write($out, $deadline);
-        $this->started = true;
     }
 
     private function data(Stream $stream, string $bytes, bool $end, Deadline $deadline): bool
     {
-        while (true) {
+        while ($bytes !== '') {
+            $this->await(fn(): bool => $stream->ended || $stream->error instanceof Throwable || ($stream->sendWindow > 0 && $this->sendWindow > 0), $deadline);
+
             if ($stream->ended) {
-                $this->reset($stream->id, ErrorCode::Cancel, $deadline);
+                $this->write($this->frames->encode(Frames::rst($stream->id, ErrorCode::Cancel)), $deadline);
 
                 return false;
             }
@@ -198,22 +233,93 @@ final class Session
             }
 
             $size = min(strlen($bytes), $this->maxFrameSize, $stream->sendWindow, $this->sendWindow);
-
-            if ($size <= 0) {
-                $this->pump($deadline);
-
-                continue;
-            }
-
             $piece = substr($bytes, 0, $size);
             $bytes = substr($bytes, $size);
             $stream->sendWindow -= $size;
             $this->sendWindow -= $size;
-            $this->connection->write($this->frames->encode(Frames::data($stream->id, $piece, $end && $bytes === '')), $deadline);
+            $this->write($this->frames->encode(Frames::data($stream->id, $piece, $end && $bytes === '')), $deadline);
+        }
 
-            if ($bytes === '') {
-                return true;
+        return true;
+    }
+
+    /** @param Closure(): bool $done */
+    private function await(Closure $done, Deadline $deadline): void
+    {
+        while (!$done()) {
+            if ($this->reader instanceof Fiber) {
+                $this->park($deadline);
+
+                continue;
             }
+
+            $this->reader = Fiber::getCurrent();
+
+            try {
+                $this->pump($deadline);
+            } finally {
+                $this->reader = null;
+                $this->wake();
+            }
+        }
+    }
+
+    private function park(Deadline $deadline): void
+    {
+        $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/2 stream waits only inside Loop::run().');
+        $id = spl_object_id($fiber);
+        $this->parked[$id] = $fiber;
+
+        try {
+            if (!Loop::running()->park($deadline)) {
+                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+            }
+        } finally {
+            unset($this->parked[$id]);
+        }
+    }
+
+    private function wake(): void
+    {
+        foreach ($this->parked as $fiber) {
+            Loop::running()->wake($fiber);
+        }
+    }
+
+    private function lock(Deadline $deadline): void
+    {
+        while ($this->writing) {
+            $this->park($deadline);
+        }
+
+        $this->writing = true;
+    }
+
+    private function unlock(): void
+    {
+        $this->writing = false;
+        $this->wake();
+    }
+
+    private function write(string $bytes, Deadline $deadline): void
+    {
+        $this->lock($deadline);
+
+        try {
+            $this->put($bytes, $deadline);
+        } finally {
+            $this->unlock();
+        }
+    }
+
+    private function put(string $bytes, Deadline $deadline): void
+    {
+        try {
+            $this->connection->write($bytes, $deadline);
+        } catch (Throwable $error) {
+            $this->broken('the HTTP/2 connection broke while a frame was being sent');
+
+            throw $error;
         }
     }
 
@@ -222,9 +328,9 @@ final class Session
         $data = $this->connection->read($deadline);
 
         if ($data === '') {
-            $this->open = false;
+            $this->broken('the server closed the HTTP/2 connection before the response was complete');
 
-            throw new Failure(NetworkFailure::Closed, 'the server closed the HTTP/2 connection before the response was complete');
+            return;
         }
 
         $this->feed($data, $deadline);
@@ -282,7 +388,7 @@ final class Session
         $this->unacked += $length;
 
         if ($this->unacked >= self::CONNECTION_WINDOW / 2) {
-            $this->connection->write($this->frames->encode(Frames::windowUpdate(0, $this->unacked)), $deadline);
+            $this->write($this->frames->encode(Frames::windowUpdate(0, $this->unacked)), $deadline);
             $this->unacked = 0;
         }
 
@@ -320,7 +426,7 @@ final class Session
         if ($frame->has(Frame::END_STREAM)) {
             $this->end($stream, $deadline);
         } elseif ($stream->unacked >= self::STREAM_WINDOW / 2) {
-            $this->connection->write($this->frames->encode(Frames::windowUpdate($stream->id, $stream->unacked)), $deadline);
+            $this->write($this->frames->encode(Frames::windowUpdate($stream->id, $stream->unacked)), $deadline);
             $stream->unacked = 0;
         }
     }
@@ -487,7 +593,7 @@ final class Session
             };
         }
 
-        $this->connection->write($this->frames->encode(Frames::settings([], true)), $deadline);
+        $this->write($this->frames->encode(Frames::settings([], true)), $deadline);
     }
 
     private function window(int $value): void
@@ -509,7 +615,7 @@ final class Session
         $this->control();
 
         if (!$frame->has(Frame::ACK)) {
-            $this->connection->write($this->frames->encode(Frames::ping($frame->payload, true)), $deadline);
+            $this->write($this->frames->encode(Frames::ping($frame->payload, true)), $deadline);
         }
     }
 
@@ -595,18 +701,37 @@ final class Session
             $stream->error = $error;
         }
 
-        $this->reset($id, $code, $deadline);
+        $this->write($this->frames->encode(Frames::rst($id, $code)), $deadline);
     }
 
-    private function reset(int $id, ErrorCode $code, Deadline $deadline): void
+    private function cancel(Stream $stream): void
     {
-        $this->connection->write($this->frames->encode(Frames::rst($id, $code)), $deadline);
+        if ($stream->id === 0 || $stream->ended || $stream->error instanceof Throwable) {
+            return;
+        }
+
+        $stream->error = new Failure(NetworkFailure::Closed, 'the request was cancelled');
+
+        if ($this->writing || !$this->connection->tryWrite($this->frames->encode(Frames::rst($stream->id, ErrorCode::Cancel)))) {
+            $this->broken('the HTTP/2 connection broke while a request was being cancelled');
+        }
     }
 
-    private function fail(ErrorCode $code): void
+    private function broken(string $why): void
     {
         $this->open = false;
         $this->connection->reusable = false;
-        $this->connection->tryWrite($this->frames->encode(Frames::goaway(0, $code)));
+
+        foreach ($this->streams as $stream) {
+            if (!$stream->ended && !$stream->error instanceof Throwable) {
+                $stream->error = new Failure(NetworkFailure::Closed, $why);
+            }
+        }
+    }
+
+    private function fail(ProtocolError $error): void
+    {
+        $this->broken(sprintf('the HTTP/2 connection closed after a protocol error: %s', $error->getMessage()));
+        $this->connection->tryWrite($this->frames->encode(Frames::goaway(0, $error->error)));
     }
 }

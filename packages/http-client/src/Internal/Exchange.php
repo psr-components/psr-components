@@ -95,8 +95,6 @@ final readonly class Exchange
 
             return $this->response($request, new ResponseHead($status, '', '2', ...self::headers($fields)), $sink->finish(), $sink->decodes());
         } catch (Failure $failure) {
-            $connection->reusable = false;
-
             throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
         } catch (Malformed|ProtocolError $error) {
             throw new ResponseError($request, $error->getMessage());
