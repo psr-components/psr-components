@@ -4,6 +4,14 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/http-client`: `Client::concurrently()` sends a batch of requests through any PSR-18 client and returns `Responses`, keyed and ordered like the input, with `Responses::throwIfAnyFailed()` and the new `BatchFailed`. With `Client` at the bottom of the stack, the whole batch runs on one event loop. Inside a batch, retry waits hold back only their own request, `CircuitBreakingClient` sends one trial request at a time and refuses the others with `CircuitOpen::$trial`, and outcomes of requests that started before a circuit opened or closed no longer change it. The new `Client` option `connectionsPerOrigin` caps open connections per origin.
+
+### Changed
+
+- `psr-components/http-client`: `Client` keeps at most `connectionsPerOrigin` connections per origin, 6 by default, instead of 8 idle ones.
+
 ## 0.7.0 - 2026-12-17
 
 ### Added
