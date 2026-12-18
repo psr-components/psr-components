@@ -40,3 +40,15 @@ it('finishes the write once the peer drains a full buffer', function (): void {
     expect(stream_get_contents($pipes[1]))->toBe((string) (8 * 1024 * 1024));
     proc_close($reader);
 });
+
+it('fails a read at the timeout even while data keeps arriving', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    fwrite($server, str_repeat('x', 1_000));
+    $connection = new Connection('http://a:80', $client);
+    $deadline = Deadline::in(0);
+    usleep(1_000);
+
+    expect(fn() => new Loop()->run(static fn(): string => $connection->read($deadline)))->toThrow(Failure::class, 'the timeout passed');
+    fclose($server);
+});

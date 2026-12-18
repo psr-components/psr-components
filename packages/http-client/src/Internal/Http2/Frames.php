@@ -19,25 +19,27 @@ final class Frames implements FrameCodec
     }
 
     #[Override]
-    public function decode(string &$buffer, int $maxFrameSize): ?Frame
+    public function decode(string $buffer, int &$offset, int $maxFrameSize): ?Frame
     {
-        if (strlen($buffer) < self::HEADER) {
+        $available = strlen($buffer) - $offset;
+
+        if ($available < self::HEADER) {
             return null;
         }
 
-        $length = (ord($buffer[0]) << 16) | (ord($buffer[1]) << 8) | ord($buffer[2]);
+        $length = (ord($buffer[$offset]) << 16) | (ord($buffer[$offset + 1]) << 8) | ord($buffer[$offset + 2]);
 
         if ($length > $maxFrameSize) {
             throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a frame of %d bytes, above the maximum of %d', $length, $maxFrameSize));
         }
 
-        if (strlen($buffer) < self::HEADER + $length) {
+        if ($available < self::HEADER + $length) {
             return null;
         }
 
-        $stream = (ord($buffer[5]) << 24 | ord($buffer[6]) << 16 | ord($buffer[7]) << 8 | ord($buffer[8])) & 0x7fffffff;
-        $frame = new Frame(FrameType::tryFrom(ord($buffer[3])), ord($buffer[4]), $stream, substr($buffer, self::HEADER, $length));
-        $buffer = substr($buffer, self::HEADER + $length);
+        $stream = (ord($buffer[$offset + 5]) << 24 | ord($buffer[$offset + 6]) << 16 | ord($buffer[$offset + 7]) << 8 | ord($buffer[$offset + 8])) & 0x7fffffff;
+        $frame = new Frame(FrameType::tryFrom(ord($buffer[$offset + 3])), ord($buffer[$offset + 4]), $stream, substr($buffer, $offset + self::HEADER, $length));
+        $offset += self::HEADER + $length;
 
         if ($frame->type instanceof FrameType) {
             self::validate($frame, $frame->type);

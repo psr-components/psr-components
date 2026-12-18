@@ -519,3 +519,50 @@ it('stops sending the body of a stream the server resets', function (): void {
         ->and(array_map(static fn(Frame $frame): int => strlen($frame->payload), sentOfType($server, FrameType::Data)))->toBe([10])
         ->and(sentOfType($server, FrameType::RstStream))->toBe([]);
 });
+
+function continued(int $frames): string
+{
+    $bytes = H2::encode(new Frame(FrameType::Headers, Frame::END_STREAM, 1, ''));
+
+    for ($i = 1; $i < $frames; ++$i) {
+        $bytes .= H2::encode(new Frame(FrameType::Continuation, 0, 1, ''));
+    }
+
+    return $bytes . H2::encode(new Frame(FrameType::Continuation, Frame::END_HEADERS, 1, "\x88"));
+}
+
+it('reads a header block split over 32 CONTINUATION frames', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(continued(32))]);
+
+    expect(h2c()->sendRequest(new Request('GET', $server->uri()))->getStatusCode())->toBe(200);
+});
+
+it('closes the connection on a 33rd CONTINUATION frame', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(continued(33))]);
+
+    expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '32 CONTINUATION')
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
+});
+
+it('closes the connection when the server sends more than 100 malformed frames in a second', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(str_repeat(H2::encode(new Frame(FrameType::Priority, 0, 1, 'xx')), 101) . H2::response(1, 200))]);
+
+    expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class)
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
+});
+
+it('closes the connection when a settings change raises a stream window above 2^31 - 1', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::windowUpdate(1, 0x7fffffff - 65_535) . H2::settings([4 => 65_536]))]);
+
+    expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '2^31 - 1')
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
+});
+
+it('closes the connection when the server keeps sending DATA on a cancelled stream past its window', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::headers(1, [[':status', '200']]) . H2::data(1, str_repeat('d', 4_194_304 + 65_536)))]);
+    $client = h2c(maxBodySize: 10);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/big'))))->toThrow(ResponseError::class, 'maxBodySize')
+        ->and(fn() => $client->sendRequest(new Request('GET', $server->uri('/next'))))->toThrow(ResponseError::class, 'window')
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
+});

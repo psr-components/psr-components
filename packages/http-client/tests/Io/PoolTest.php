@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\Tests\Support\H2;
 
 /** @return array{Connection, resource} */
 function pair(string $origin = 'http://a:80'): array
@@ -381,3 +382,42 @@ it('closes an idle connection when a request that needs a fresh one finds its or
     expect($result)->toBeNull()
         ->and($connection->reusable)->toBeFalse();
 })->with(['HTTP/2' => '2', 'HTTP/1.1' => '1.1']);
+
+it('does not hand a request the HTTP/2 connection it must avoid', function (): void {
+    $pool = new Pool(perOrigin: 2, http2: Http2::PriorKnowledge);
+    $connection = h2Pair();
+    $pool->acquire('http://a:80', Deadline::in(1));
+    $pool->opened($connection);
+
+    expect($pool->acquire('http://a:80', Deadline::in(1), avoid: $connection))->toBeNull()
+        ->and($pool->acquire('http://a:80', Deadline::in(1)))->toBe($connection);
+});
+
+it('keeps at most 64 idle connections, HTTP/2 ones included', function (): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    $connections = [];
+
+    for ($i = 0; $i <= 64; ++$i) {
+        $connection = h2Pair('http://h' . $i . ':80');
+        $pool->acquire($connection->origin, Deadline::in(1));
+        $pool->opened($connection);
+        $pool->finished($connection);
+        $connections[] = $connection;
+    }
+
+    expect($connections[0]->reusable)->toBeFalse()
+        ->and(count(array_filter($connections, static fn(Connection $connection): bool => $connection->reusable)))->toBe(64);
+});
+
+it('reads the settings a server sent before an HTTP/2 connection is handed out', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    fwrite($server, H2::settings([3 => 1]));
+    $connection = new Connection('http://a:80', $client, '2');
+    $pool = new Pool(http2: Http2::PriorKnowledge);
+    $pool->acquire('http://a:80', Deadline::in(1));
+    $pool->opened($connection);
+
+    expect($connection->session?->limit())->toBe(1);
+    fclose($server);
+});

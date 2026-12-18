@@ -13,9 +13,10 @@ require __DIR__ . '/../../vendor/autoload.php';
 /** @var Config $config */
 $config->setTarget(static function (string $input): void {
     $codec = new Frames();
+    $offset = 0;
 
     try {
-        while (($frame = $codec->decode($input, 16_384)) instanceof Frame) {
+        while (($frame = $codec->decode($input, $offset, 16_384)) instanceof Frame) {
             match ($frame->type) {
                 FrameType::Data, FrameType::Headers => Frames::unpad($frame),
                 FrameType::Settings => Frames::parseSettings($frame),
@@ -26,8 +27,8 @@ $config->setTarget(static function (string $input): void {
             };
 
             $copy = $codec->encode($frame);
-
-            $again = $codec->decode($copy, 16_384);
+            $start = 0;
+            $again = $codec->decode($copy, $start, 16_384);
 
             if ($frame->type instanceof FrameType && [$again?->type, $again?->flags, $again?->stream, $again?->payload] !== [$frame->type, $frame->flags, $frame->stream, $frame->payload]) {
                 throw new LogicException('A decoded frame did not survive a round trip through the encoder.');

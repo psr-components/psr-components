@@ -179,13 +179,19 @@ final readonly class Client implements ClientInterface
     {
         $origin = Connector::origin($request->getUri());
         $reused = $this->acquire($request, $origin, $deadline);
+        $connection = null;
+        $avoid = null;
 
         try {
-            return $this->over($reused ?? $this->open($request, $origin, $deadline), $request, $deadline);
+            $connection = $reused ?? $this->open($request, $origin, $deadline);
+
+            return $this->over($connection, $request, $deadline);
         } catch (Retryable $retry) {
             if (!($retry->unprocessed ? self::rewindable($request) : $reused instanceof Connection && self::repeatable($request))) {
                 throw $retry->error;
             }
+
+            $avoid = $retry->unprocessed ? $connection : null;
         } catch (NetworkError $error) {
             if (!$reused instanceof Connection || $reused->protocol === '2' || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
                 throw $error;
@@ -193,7 +199,7 @@ final readonly class Client implements ClientInterface
         }
 
         try {
-            return $this->over($this->acquire($request, $origin, $deadline, true) ?? $this->open($request, $origin, $deadline), $request, $deadline);
+            return $this->over($this->acquire($request, $origin, $deadline, !$avoid instanceof Connection, $avoid) ?? $this->open($request, $origin, $deadline), $request, $deadline);
         } catch (Retryable $retry) {
             throw $retry->error;
         }
@@ -214,10 +220,10 @@ final readonly class Client implements ClientInterface
         return $connection;
     }
 
-    private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false): ?Connection
+    private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
     {
         try {
-            return $this->pool->acquire($origin, $deadline, $fresh);
+            return $this->pool->acquire($origin, $deadline, $fresh, $avoid);
         } catch (Failure $failure) {
             throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
         }

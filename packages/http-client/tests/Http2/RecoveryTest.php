@@ -202,3 +202,14 @@ it('keeps the circuit closed when a GOAWAY retries many streams successfully', f
     expect(count($responses->responses))->toBe(10)
         ->and($events->seen)->not->toContain(CircuitOpened::class);
 });
+
+it('retries the streams a GOAWAY left unprocessed over one new connection', function (): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), ...array_fill(0, 5, Reply::h2('')), Reply::h2(H2::goaway(0))],
+        freshH2(...array_fill(0, 6, 'retried')),
+    ]);
+    $responses = Client::concurrently(recovering(), array_map(static fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(1, 6)));
+
+    expect(count($responses->responses))->toBe(6)
+        ->and($server->accepted())->toBe(2);
+});
