@@ -47,6 +47,8 @@
         <MixedAssignment>
             <errorLevel type="suppress">
                 <file name="packages/http-message/src/Internal/Headers.php" />
+                <file name="packages/cache/src/Internal/Codec.php" />
+                <file name="packages/cache/src/Internal/Core.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>

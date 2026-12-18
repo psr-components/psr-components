@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+use Psr\EventDispatcher\EventDispatcherInterface;
+use PsrComponents\Cache\Cache;
+use PsrComponents\Cache\Events\CacheHit;
+use PsrComponents\Cache\Events\CacheMiss;
+use PsrComponents\Cache\Events\CacheWritten;
+use PsrComponents\Cache\Exceptions\InvalidKey;
+use PsrComponents\Cache\Exceptions\ValueNotSerializable;
+use PsrComponents\Cache\MemoryPool;
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
+
+/**
+ * @return array<string, array{Closure(FakeClock, ?EventDispatcherInterface=, ?int=): Cache}>
+ */
+function pools(): array
+{
+    return [
+        'memory' => [static fn(FakeClock $clock, ?EventDispatcherInterface $dispatcher = null, ?int $defaultLifetime = null): Cache => new MemoryPool(defaultLifetime: $defaultLifetime, clock: $clock, dispatcher: $dispatcher)],
+    ];
+}
+
+dataset('pools', pools());
+
+function poolClock(): FakeClock
+{
+    return new FakeClock('2026-12-18T00:00:00+00:00');
+}
+
+it('misses, saves and hits', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $item = $pool->getItem('user.42');
+
+    expect($item->isHit())->toBeFalse()
+        ->and($pool->hasItem('user.42'))->toBeFalse()
+        ->and($pool->save($item->set(['name' => 'Ada'])))->toBeTrue()
+        ->and($pool->getItem('user.42')->isHit())->toBeTrue()
+        ->and($pool->getItem('user.42')->get())->toBe(['name' => 'Ada'])
+        ->and($pool->hasItem('user.42'))->toBeTrue();
+})->with('pools');
+
+it('expires items on the clock', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock);
+    $pool->save($pool->getItem('k')->set('v')->expiresAfter(60));
+
+    $clock->advance(59);
+    expect($pool->getItem('k')->isHit())->toBeTrue()
+        ->and($pool->getItem('k')->expiration?->format('H:i:s'))->toBe('00:01:00');
+
+    $clock->advance(2);
+    expect($pool->getItem('k')->isHit())->toBeFalse();
+})->with('pools');
+
+it('applies the default lifetime when the item sets none', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock, null, 30);
+    $pool->save($pool->getItem('k')->set('v'));
+
+    $clock->advance(29);
+    expect($pool->getItem('k')->isHit())->toBeTrue();
+
+    $clock->advance(2);
+    expect($pool->getItem('k')->isHit())->toBeFalse();
+})->with('pools');
+
+it('removes an item saved already expired', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->save($pool->getItem('k')->set('v'));
+
+    expect($pool->save($pool->getItem('k')->set('w')->expiresAfter(-1)))->toBeTrue()
+        ->and($pool->hasItem('k'))->toBeFalse();
+})->with('pools');
+
+it('treats falsy values as hits', function (Closure $make, mixed $value): void {
+    $pool = $make(poolClock());
+    $pool->save($pool->getItem('k')->set($value));
+
+    expect($pool->getItem('k')->isHit())->toBeTrue()
+        ->and($pool->getItem('k')->get())->toBe($value);
+})->with('pools')->with([[null], [false], [0], [''], [[]], [0.0]]);
+
+it('keeps saved objects apart from later changes', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $value = new ArrayObject(['a' => 1]);
+    $pool->save($pool->getItem('k')->set($value));
+    $value['a'] = 2;
+
+    $first = $pool->getItem('k')->get();
+    $first['a'] = 3;
+
+    expect($pool->getItem('k')->get()->getArrayCopy())->toBe(['a' => 1]);
+})->with('pools');
+
+it('rejects values it cannot serialize', function (Closure $make, mixed $value, string $type): void {
+    $pool = $make(poolClock());
+
+    foreach (['save', 'saveDeferred'] as $method) {
+        try {
+            $pool->{$method}($pool->getItem('k')->set($value));
+            $this->fail($method . ' accepted it');
+        } catch (ValueNotSerializable $error) {
+            expect($error->key)->toBe('k')->and($error->type)->toBe($type);
+        }
+    }
+
+    expect($pool->hasItem('k'))->toBeFalse();
+})->with('pools')->with([
+    'a closure' => [static fn(): null => null, 'Closure'],
+    'a nested closure' => [['a' => [static fn(): null => null]], 'Closure'],
+    'a resource' => [STDOUT, 'resource (stream)'],
+    'a nested resource' => [['a' => STDOUT], 'resource (stream)'],
+]);
+
+it('defers saves until commit and commits on destruct', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $item = $pool->getItem('k')->set('v');
+
+    expect($pool->saveDeferred($item))->toBeTrue();
+    $item->set('changed');
+
+    expect($pool->hasItem('k'))->toBeTrue()
+        ->and($pool->getItem('k')->get())->toBe('v')
+        ->and($pool->commit())->toBeTrue()
+        ->and($pool->getItem('k')->get())->toBe('v')
+        ->and($pool->commit())->toBeTrue();
+})->with('pools');
+
+it('drops a deferred item that expires before commit', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock);
+    $pool->saveDeferred($pool->getItem('k')->set('v')->expiresAfter(5));
+    $clock->advance(6);
+
+    expect($pool->hasItem('k'))->toBeFalse()
+        ->and($pool->commit())->toBeTrue()
+        ->and($pool->hasItem('k'))->toBeFalse();
+})->with('pools');
+
+it('reads many items at once, keyed like the request', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->save($pool->getItem('a')->set(1));
+    $pool->saveDeferred($pool->getItem('b')->set(2));
+    $items = $pool->getItems(['a', 'b', 'c', '42']);
+
+    expect(array_map(static fn($item): bool => $item->isHit(), iterator_to_array($items)))->toBe(['a' => true, 'b' => true, 'c' => false, 42 => false])
+        ->and([...$pool->getItems([])])->toBe([])
+        ->and(array_keys(iterator_to_array($pool->getItems(['7']))))->toBe([7]);
+})->with('pools');
+
+it('deletes and clears', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->save($pool->getItem('a')->set(1));
+    $pool->save($pool->getItem('b')->set(2));
+    $pool->saveDeferred($pool->getItem('c')->set(3));
+
+    expect($pool->deleteItem('a'))->toBeTrue()
+        ->and($pool->hasItem('a'))->toBeFalse()
+        ->and($pool->deleteItems(['b', 'c', 'missing']))->toBeTrue()
+        ->and($pool->hasItem('b'))->toBeFalse()
+        ->and($pool->hasItem('c'))->toBeFalse();
+
+    $pool->save($pool->getItem('d')->set(4));
+    $pool->saveDeferred($pool->getItem('e')->set(5));
+
+    expect($pool->clear())->toBeTrue()
+        ->and($pool->hasItem('d'))->toBeFalse()
+        ->and($pool->hasItem('e'))->toBeFalse();
+})->with('pools');
+
+it('keeps numeric keys as strings when iterating', function (Closure $make): void {
+    $keys = [];
+
+    foreach ($make(poolClock())->getItems(['42']) as $key => $item) {
+        $keys[] = $key;
+    }
+
+    expect($keys)->toBe(['42']);
+})->with('pools');
+
+it('computes a missing value through get', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $calls = 0;
+    $compute = static function () use (&$calls): string {
+        ++$calls;
+
+        return 'v';
+    };
+
+    expect($pool->get('k', $compute))->toBe('v')
+        ->and($pool->get('k', $compute))->toBe('v')
+        ->and($calls)->toBe(1);
+})->with('pools');
+
+it('rejects a negative or NaN beta', function (Closure $make, float $beta): void {
+    $make(poolClock())->get('k', static fn(): int => 1, $beta);
+})->with('pools')->with([-0.5, NAN])->throws(PsrComponents\Cache\Exceptions\InvalidBeta::class);
+
+it('validates tags when invalidating', function (Closure $make): void {
+    $pool = $make(poolClock());
+
+    expect($pool->invalidateTags('users'))->toBeTrue()
+        ->and(static fn() => $pool->invalidateTags('a:b'))->toThrow(PsrComponents\Cache\Exceptions\InvalidTag::class);
+})->with('pools');
+
+it('validates keys on every method', function (Closure $make): void {
+    $pool = $make(poolClock());
+
+    expect(static fn() => $pool->getItem('a:b'))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->getItems(['ok', '']))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->hasItem('{'))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->deleteItem('@'))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->deleteItems(['ok', '/']))->toThrow(InvalidKey::class);
+})->with('pools');
+
+it('saves items from other PSR-6 pools', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $foreign = new Symfony\Component\Cache\Adapter\ArrayAdapter()->getItem('k')->set('v');
+
+    expect($pool->save($foreign))->toBeTrue()
+        ->and($pool->getItem('k')->get())->toBe('v');
+})->with('pools');
+
+it('dispatches hit, miss and write events', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $pool = $make(poolClock(), $events);
+    $pool->getItem('k');
+    $pool->save($pool->getItem('k')->set('v'));
+    $pool->saveDeferred($pool->getItem('d')->set('v'));
+    $pool->commit();
+    $pool->getItems(['k']);
+    $pool->hasItem('k');
+
+    $events->assertDispatched(CacheMiss::class, static fn(CacheMiss $event): bool => $event->key === 'k' && $event->namespace === '', 2);
+    $events->assertDispatched(CacheMiss::class, static fn(CacheMiss $event): bool => $event->key === 'd', 1);
+    $events->assertDispatched(CacheWritten::class, static fn(CacheWritten $event): bool => in_array($event->key, ['k', 'd'], true), 2);
+    $events->assertDispatched(CacheHit::class, static fn(CacheHit $event): bool => $event->key === 'k', 1);
+})->with('pools');

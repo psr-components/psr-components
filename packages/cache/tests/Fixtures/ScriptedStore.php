@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Cache\Tests\Fixtures;
+
+use Override;
+use PsrComponents\Cache\Internal\Entry;
+use PsrComponents\Cache\Internal\MemoryStore;
+use PsrComponents\Cache\Internal\Store;
+
+final class ScriptedStore implements Store
+{
+    public bool $writable = true;
+
+    /** @var list<bool> */
+    public array $locks = [];
+
+    /** @var list<string> */
+    public array $calls = [];
+
+    public function __construct(public readonly MemoryStore $inner = new MemoryStore()) {}
+
+    #[Override]
+    public function scope(): string
+    {
+        return 'scripted:' . spl_object_id($this);
+    }
+
+    #[Override]
+    public function fetch(array $keys): array
+    {
+        $this->calls[] = 'fetch ' . implode(',', $keys);
+
+        return $this->inner->fetch($keys);
+    }
+
+    #[Override]
+    public function store(array $entries, float $now): bool
+    {
+        $this->calls[] = 'store ' . implode(',', array_map(strval(...), array_keys($entries)));
+
+        return $this->writable && $this->inner->store($entries, $now);
+    }
+
+    #[Override]
+    public function delete(array $keys): bool
+    {
+        $this->calls[] = 'delete ' . implode(',', $keys);
+
+        return $this->writable && $this->inner->delete($keys);
+    }
+
+    #[Override]
+    public function add(string $key, int $value): bool
+    {
+        $this->calls[] = 'add ' . $key;
+
+        return $this->writable && $this->inner->add($key, $value);
+    }
+
+    #[Override]
+    public function increment(string $key): ?int
+    {
+        $this->calls[] = 'increment ' . $key;
+
+        return $this->writable ? $this->inner->increment($key) : null;
+    }
+
+    #[Override]
+    public function lock(string $key): bool
+    {
+        $this->calls[] = 'lock ' . $key;
+
+        return $this->locks === [] ? true : array_shift($this->locks);
+    }
+
+    #[Override]
+    public function unlock(string $key): void
+    {
+        $this->calls[] = 'unlock ' . $key;
+    }
+
+    #[Override]
+    public function clear(): bool
+    {
+        $this->calls[] = 'clear';
+
+        return $this->writable && $this->inner->clear();
+    }
+
+    public function put(string $key, Entry $entry): void
+    {
+        $this->inner->store([$key => $entry], 0.0);
+    }
+}
