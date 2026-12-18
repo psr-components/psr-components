@@ -19,7 +19,7 @@ final class Connection
     private bool $open = true;
 
     /** @param resource $socket */
-    public function __construct(public readonly string $origin, private $socket, private readonly Loop $loop) {}
+    public function __construct(public readonly string $origin, private $socket) {}
 
     public function write(string $bytes, Deadline $deadline): void
     {
@@ -33,7 +33,7 @@ final class Connection
             }
 
             if ($written === 0) {
-                $this->loop->writable($this->socket, $deadline);
+                Loop::running()->writable($this->socket, $deadline);
 
                 continue;
             }
@@ -60,7 +60,7 @@ final class Connection
                 return '';
             }
 
-            $this->loop->readable($this->socket, $deadline);
+            Loop::running()->readable($this->socket, $deadline);
         }
     }
 

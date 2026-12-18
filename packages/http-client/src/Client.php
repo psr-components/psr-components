@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client;
 
 use Closure;
+use Fiber;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -35,8 +36,6 @@ final readonly class Client implements ClientInterface
 {
     private Loop $loop;
 
-    private Connector $connector;
-
     private Exchange $exchange;
 
     private Pool $pool;
@@ -52,6 +51,7 @@ final readonly class Client implements ClientInterface
         StreamFactoryInterface $streamFactory = new HttpFactory(),
         ?int $maxBodySize = null,
         private ?Closure $redirectPolicy = null,
+        int $connectionsPerOrigin = 6,
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -77,11 +77,14 @@ final readonly class Client implements ClientInterface
             throw new InvalidOption('maxBodySize', sprintf('must be 0 or more; got %d. Pass null for no limit', $maxBodySize));
         }
 
+        if ($connectionsPerOrigin < 1) {
+            throw new InvalidOption('connectionsPerOrigin', sprintf('must be 1 or more; got %d. Pass how many connections one origin may have open, such as 6', $connectionsPerOrigin));
+        }
+
         $this->loop = new Loop();
-        $this->connector = new Connector($this->loop);
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize);
         $this->follow = new Redirects($streamFactory);
-        $this->pool = new Pool();
+        $this->pool = new Pool(perOrigin: $connectionsPerOrigin);
     }
 
     /** @param list<string> $redact */
@@ -117,7 +120,7 @@ final readonly class Client implements ClientInterface
         RequestValidator::check($request);
         $deadline = Deadline::in($this->timeout);
 
-        return $this->loop->run(function () use ($request, $deadline): ResponseInterface {
+        $send = function () use ($request, $deadline): ResponseInterface {
             $current = $request;
 
             for ($hop = 0; ; ++$hop) {
@@ -134,7 +137,9 @@ final readonly class Client implements ClientInterface
 
                 $current = $next;
             }
-        });
+        };
+
+        return Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber ? $send() : $this->loop->run($send);
     }
 
     private function allows(RequestInterface $next, ResponseInterface $redirect): bool
@@ -154,7 +159,8 @@ final readonly class Client implements ClientInterface
 
     private function exchange(RequestInterface $request, Deadline $deadline): ResponseInterface
     {
-        $reused = $this->pool->take(Connector::origin($request->getUri()));
+        $origin = Connector::origin($request->getUri());
+        $reused = $this->acquire($request, $origin, $deadline);
 
         if ($reused instanceof Connection) {
             try {
@@ -164,15 +170,31 @@ final readonly class Client implements ClientInterface
                     throw $error;
                 }
             }
+
+            $reused = $this->acquire($request, $origin, $deadline);
         }
 
+        return $this->over($reused ?? $this->open($request, $origin, $deadline), $request, $deadline);
+    }
+
+    private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
+    {
         try {
-            $connection = $this->connector->open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
+            return Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
+        } catch (Throwable $error) {
+            $this->pool->vacate($origin);
+
+            throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
+        }
+    }
+
+    private function acquire(RequestInterface $request, string $origin, Deadline $deadline): ?Connection
+    {
+        try {
+            return $this->pool->acquire($origin, $deadline);
         } catch (Failure $failure) {
             throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
         }
-
-        return $this->over($connection, $request, $deadline);
     }
 
     private function over(Connection $connection, RequestInterface $request, Deadline $deadline): ResponseInterface
@@ -180,7 +202,7 @@ final readonly class Client implements ClientInterface
         try {
             $response = $this->exchange->send($request, $connection, $deadline);
         } catch (Throwable $error) {
-            $connection->close();
+            $this->pool->discard($connection);
 
             throw $error;
         }

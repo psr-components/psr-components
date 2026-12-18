@@ -44,6 +44,11 @@ final class Loop
         return self::$active;
     }
 
+    public static function running(): self
+    {
+        return self::$active ?? throw new LogicException('A loop wait runs only inside Loop::run().');
+    }
+
     /**
      * @template T
      * @param Closure(): T $task

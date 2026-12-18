@@ -70,7 +70,7 @@ function schedule(array &$client, array $reply): void
 {
     $bytes = base64_decode($reply['bytes'], true);
     $step = $reply['bytesPerWrite'] > 0 ? $reply['bytesPerWrite'] : max(1, strlen($bytes));
-    $at = microtime(true);
+    $at = microtime(true) + ($reply['delay'] ?? 0) / 1_000_000;
 
     foreach (str_split($bytes, $step) as $piece) {
         $client['out'][] = [$piece, $at];

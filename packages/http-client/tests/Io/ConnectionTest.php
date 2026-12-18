@@ -12,7 +12,7 @@ it('waits for the socket to drain when its buffer is full, up to the deadline', 
     [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
     stream_set_blocking($client, false);
     $loop = new Loop();
-    $connection = new Connection('http://a:80', $client, $loop);
+    $connection = new Connection('http://a:80', $client);
     $started = hrtime(true);
 
     try {
@@ -33,7 +33,7 @@ it('finishes the write once the peer drains a full buffer', function (): void {
     $reader = proc_open([PHP_BINARY, '-r', 'usleep(100000); $n = 0; while ($n < 8388608 && !feof(STDIN)) { $n += strlen((string) fread(STDIN, 65536)); } echo $n;'], [0 => $server, 1 => ['pipe', 'w']], $pipes);
     fclose($server);
     $loop = new Loop();
-    $connection = new Connection('http://a:80', $client, $loop);
+    $connection = new Connection('http://a:80', $client);
     $loop->run(static fn() => $connection->write(str_repeat('x', 8 * 1024 * 1024), Deadline::in(10)));
     $connection->close();
 
