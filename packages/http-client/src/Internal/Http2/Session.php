@@ -67,6 +67,8 @@ final class Session
 
     private ?int $lastStream = null;
 
+    private string $goaway = '';
+
     private int $controlSince = 0;
 
     private int $controlFrames = 0;
@@ -115,6 +117,10 @@ final class Session
             $this->fail($error);
 
             throw $error;
+        } catch (Failure $failure) {
+            $this->cancel($stream);
+
+            throw $failure->sent === null ? new Failure($failure->failure, $failure->getMessage(), $stream->sent, $failure->stale) : $failure;
         } catch (Throwable $error) {
             $this->cancel($stream);
 
@@ -195,6 +201,14 @@ final class Session
         $this->lock($deadline);
 
         try {
+            if (!$this->open) {
+                throw new Failure(NetworkFailure::Closed, 'the HTTP/2 connection closed before the request was sent', false, true);
+            }
+
+            if ($this->lastStream !== null) {
+                throw $this->unprocessed();
+            }
+
             $stream->id = $this->nextId;
             $stream->sendWindow = $this->initialWindow;
             $this->nextId += 2;
@@ -214,6 +228,7 @@ final class Session
             }
 
             $this->put($out, $deadline);
+            $stream->sent = true;
         } finally {
             $this->unlock();
         }
@@ -319,7 +334,7 @@ final class Session
         try {
             $this->connection->write($bytes, $deadline);
         } catch (Throwable $error) {
-            $this->broken('the HTTP/2 connection broke while a frame was being sent');
+            $this->broken('the HTTP/2 connection broke while a frame was being sent', true);
 
             throw $error;
         }
@@ -330,7 +345,7 @@ final class Session
         $data = $this->connection->read($deadline);
 
         if ($data === '') {
-            $this->broken('the server closed the HTTP/2 connection before the response was complete');
+            $this->broken('the server closed the HTTP/2 connection before the response was complete', true);
 
             return;
         }
@@ -409,6 +424,7 @@ final class Session
         }
 
         $stream->unacked += $length;
+        $stream->answered = true;
 
         if (!$stream->sink instanceof \PsrComponents\Http\Client\Internal\BodySink) {
             $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed('the server sent DATA before the response headers'), $deadline);
@@ -478,6 +494,8 @@ final class Session
         $stream = $this->stream($frame->stream);
 
         if ($stream instanceof Stream) {
+            $stream->answered = true;
+
             try {
                 $this->fields($stream, $fields, $deadline);
             } catch (Malformed $error) {
@@ -580,7 +598,10 @@ final class Session
 
         if ($stream instanceof Stream) {
             $code = Frames::parseRst($frame);
-            $stream->error = new Failure(NetworkFailure::Closed, sprintf('the server reset the HTTP/2 stream with %s', $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code)));
+            $stream->answered = true;
+            $stream->error = $code === ErrorCode::RefusedStream
+                ? new Unprocessed('the server refused the HTTP/2 stream (REFUSED_STREAM) without processing the request')
+                : new Failure(NetworkFailure::Closed, sprintf('the server reset the HTTP/2 stream with %s', $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code)), true);
         }
     }
 
@@ -656,12 +677,18 @@ final class Session
     {
         [$last, $code] = Frames::parseGoaway($frame);
         $this->lastStream = min($last, $this->lastStream ?? $last);
+        $this->goaway = $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code);
 
         foreach ($this->streams as $stream) {
-            if ($stream->id > $this->lastStream) {
-                $stream->error = new Failure(NetworkFailure::Closed, sprintf('the server closed the HTTP/2 connection with %s before processing the request', $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code)));
+            if ($stream->id > $this->lastStream && $this->stream($stream->id) instanceof Stream) {
+                $stream->error = $this->unprocessed();
             }
         }
+    }
+
+    private function unprocessed(): Unprocessed
+    {
+        return new Unprocessed(sprintf('the server closed the HTTP/2 connection with %s (GOAWAY) before processing the request', $this->goaway));
     }
 
     private function onWindowUpdate(Frame $frame, Deadline $deadline): void
@@ -736,14 +763,14 @@ final class Session
         }
     }
 
-    private function broken(string $why): void
+    private function broken(string $why, bool $dead = false): void
     {
         $this->open = false;
         $this->connection->reusable = false;
 
         foreach ($this->streams as $stream) {
             if (!$stream->ended && !$stream->error instanceof Throwable) {
-                $stream->error = new Failure(NetworkFailure::Closed, $why);
+                $stream->error = new Failure(NetworkFailure::Closed, $why, $stream->sent, $dead && !$stream->answered);
             }
         }
     }

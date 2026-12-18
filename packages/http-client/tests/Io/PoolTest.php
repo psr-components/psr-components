@@ -8,7 +8,6 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
-use PsrComponents\Http\Client\NetworkFailure;
 
 /** @return array{Connection, resource} */
 function pair(string $origin = 'http://a:80'): array
@@ -338,7 +337,7 @@ it('shares an HTTP/2 connection and closes it once idle past its expiry', functi
         ->and($connection->reusable)->toBeFalse();
 });
 
-it('does not hand a shared HTTP/2 connection to a request that needs a fresh one', function (): void {
+it('closes an idle HTTP/2 connection to make room for a waiting request that needs a fresh one', function (): void {
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = h2Pair();
 
@@ -348,12 +347,12 @@ it('does not hand a shared HTTP/2 connection to a request that needs a fresh one
         $outcome = '';
         Loop::running()->spawn(static function () use ($pool, &$outcome): void {
             try {
-                $pool->acquire('http://a:80', Deadline::in(0.1), true);
-                $outcome = 'handed';
+                $outcome = $pool->acquire('http://a:80', Deadline::in(0.1), true) === null ? 'slot' : 'handed';
             } catch (Failure $failure) {
                 $outcome = $failure->failure->name;
             }
         });
+        Loop::running()->sleep(0.01);
         $pool->finished($connection);
 
         while ($outcome === '') {
@@ -363,5 +362,22 @@ it('does not hand a shared HTTP/2 connection to a request that needs a fresh one
         return $outcome;
     });
 
-    expect($result)->toBe(NetworkFailure::Timeout->name);
+    expect($result)->toBe('slot')
+        ->and($connection->reusable)->toBeFalse();
 });
+
+it('closes an idle connection when a request that needs a fresh one finds its origin full', function (string $protocol): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    $connection = $protocol === '2' ? h2Pair() : pair()[0];
+
+    $result = new Loop()->run(static function () use ($pool, $connection, $protocol): ?Connection {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $protocol === '2' ? $pool->finished($connection) : $pool->release($connection);
+
+        return $pool->acquire('http://a:80', Deadline::in(0.1), true);
+    });
+
+    expect($result)->toBeNull()
+        ->and($connection->reusable)->toBeFalse();
+})->with(['HTTP/2' => '2', 'HTTP/1.1' => '1.1']);

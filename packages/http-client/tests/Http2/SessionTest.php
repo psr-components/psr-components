@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http2\Session;
+use PsrComponents\Http\Client\Internal\Http2\Unprocessed;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -122,4 +123,76 @@ it('breaks the session when a frame is left half-handled', function (): void {
 
     expect($results['reader'][0])->toBeInstanceOf(Failure::class)
         ->and($results['reader'][1])->toBeTrue();
+});
+
+it('fails a request queued behind a frame as not sent when the session breaks', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $results = new Loop()->run(static function () use ($session): array {
+        $results = [];
+        $loop = Loop::running();
+        $loop->spawn(static function () use ($session, &$results): void {
+            $sent = 0;
+            $results['writer'] = sessionSend($session, 0.2, static function () use (&$sent): ?string {
+                return $sent++ < 256 ? str_repeat('w', 65_536) : null;
+            }, 'POST');
+        });
+        $loop->spawn(static function () use ($session, &$results): void {
+            Loop::running()->sleep(0.05);
+            $results['queued'] = sessionSend($session, 1);
+        });
+
+        while (count($results) < 2) {
+            $loop->sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results['writer'])->toBeInstanceOf(Failure::class)
+        ->and($results['queued'])->toBeInstanceOf(Failure::class)
+        ->and([$results['queued']->failure, $results['queued']->sent, $results['queued']->stale])->toBe([NetworkFailure::Closed, false, true]);
+});
+
+it('reports a request queued behind a frame as unprocessed when a GOAWAY arrives', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    stream_set_blocking($peer, false);
+    $results = new Loop()->run(static function () use ($session, $peer): array {
+        $results = [];
+        $loop = Loop::running();
+        $loop->spawn(static function () use ($session, &$results): void {
+            $results['reader'] = sessionSend($session, 1);
+        });
+        $loop->spawn(static function () use ($session, &$results): void {
+            Loop::running()->sleep(0.05);
+            $sent = 0;
+            $results['writer'] = sessionSend($session, 1, static function () use (&$sent): ?string {
+                return $sent++ < 64 ? str_repeat('w', 65_536) : null;
+            }, 'POST');
+        });
+        $loop->spawn(static function () use ($session, &$results): void {
+            Loop::running()->sleep(0.1);
+            $results['queued'] = sessionSend($session, 1);
+        });
+        $loop->sleep(0.15);
+        fwrite($peer, H2::goaway(1));
+
+        while (count($results) < 2) {
+            fread($peer, 1_048_576);
+            $loop->sleep(0.005);
+        }
+
+        fwrite($peer, H2::response(1, 200, [], 'ok'));
+
+        while (count($results) < 3) {
+            $loop->sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results['reader'])->toBeArray()
+        ->and($results['writer'])->toBeInstanceOf(Unprocessed::class)
+        ->and($results['queued'])->toBeInstanceOf(Unprocessed::class);
 });

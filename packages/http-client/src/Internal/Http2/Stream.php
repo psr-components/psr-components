@@ -14,6 +14,10 @@ final class Stream
 
     public int $sendWindow = 0;
 
+    public bool $sent = false;
+
+    public bool $answered = false;
+
     public ?int $status = null;
 
     /** @var list<array{string, string}> */
