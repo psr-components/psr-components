@@ -34,6 +34,8 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
+          extensions: apcu
+          ini-values: apc.enable_cli=1
       - name: Install dependencies
         env:
           DEPENDENCIES: ${{ matrix.dependencies }}
@@ -57,6 +59,8 @@ jobs:
           php-version: '8.5'
           coverage: pcov
           tools: composer:v2
+          extensions: apcu
+          ini-values: apc.enable_cli=1
       - run: composer update --no-interaction --no-progress
       - run: composer test:coverage
 
@@ -72,6 +76,8 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
+          extensions: apcu
+          ini-values: apc.enable_cli=1
       - run: composer update --no-interaction --no-progress
       - run: composer validate --strict
       - name: Check composer.json normalization
@@ -105,6 +111,8 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
+          extensions: apcu
+          ini-values: apc.enable_cli=1
       - run: composer update --no-interaction --no-progress
       - run: composer bench:linux
       - name: Benchmarks with the tracing JIT (reported, not gated)

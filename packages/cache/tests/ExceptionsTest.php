@@ -28,3 +28,14 @@ it('explains a value that cannot be cached', function (): void {
         ->and($error->type)->toBe('a Closure')
         ->and($error->getMessage())->toBe('Cannot cache "user\\n42": it holds a Closure, which cannot be serialized. Cache plain data instead, such as an array or a value object without closures or resources.');
 });
+
+it('says how to enable APCu', function (bool $loaded, string $hint): void {
+    $error = new PsrComponents\Cache\Exceptions\ApcuUnavailable($loaded);
+
+    expect($error)->toBeInstanceOf(Psr\Cache\CacheException::class)
+        ->and($error->extensionLoaded)->toBe($loaded)
+        ->and($error->getMessage())->toContain($hint)->toContain('apc.enable_cli=1');
+})->with([
+    'loaded' => [true, 'disabled'],
+    'missing' => [false, 'pecl install apcu'],
+]);
