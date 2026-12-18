@@ -73,10 +73,11 @@ new Client(
     streamFactory: new HttpFactory(),
     maxBodySize: null,
     redirectPolicy: null,
+    connectionsPerOrigin: 6,
 );
 ```
 
-`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
+`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. `connectionsPerOrigin` is the most connections `Client` keeps open to one origin at a time, idle ones included, and must be at least 1. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
 
 ### Redirects
 
@@ -106,7 +107,27 @@ When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range
 
 ### Keep-alive
 
-Each `Client` keeps the connections the server leaves open and reuses them for the next request to the same origin: up to 8 idle connections per origin and 64 in all, each for at most 30 seconds. Before reuse, a connection the server has closed is dropped. When a reused connection fails before any byte of the response arrives, a GET, HEAD, OPTIONS, TRACE, PUT or DELETE whose body can be read again is sent once more on a new connection; any other request throws. Two `Client` objects never share connections.
+Each `Client` keeps the connections the server leaves open and reuses them for the next request to the same origin: up to `connectionsPerOrigin` per origin and 64 idle connections in all, each idle for at most 30 seconds. Before reuse, a connection the server has closed is dropped. When a reused connection fails before any byte of the response arrives, a GET, HEAD, OPTIONS, TRACE, PUT or DELETE whose body can be read again is sent once more on a new connection; any other request throws. Two `Client` objects never share connections.
+
+### Concurrent sending
+
+`Client::concurrently()` sends many requests at once through any PSR-18 client and returns when every one has finished:
+
+```php
+$responses = Client::concurrently($client, [
+    'user' => $http->createRequest('GET', 'https://api.example.com/user'),
+    'orgs' => $http->createRequest('GET', 'https://api.example.com/user/orgs'),
+], limit: 10);
+
+$responses->throwIfAnyFailed();
+$user = json_decode((string) $responses->responses['user']->getBody(), true, flags: JSON_THROW_ON_ERROR);
+```
+
+Pass an array or a generator of requests. A generator is read only as earlier requests finish, so a long list never sits in memory at once. `limit`, from 1 to 512, caps the requests in flight; it defaults to 10.
+
+The `Responses` it returns keeps your keys in your order. Each request lands in `Responses::$responses` or, when the client threw a PSR-18 exception for it, in `Responses::$failures`; one failure never stops the others. `Responses::throwIfAnyFailed()` throws `BatchFailed`, whose message names the first failure and whose `BatchFailed::$failures` holds them all. Any other exception, such as a bug in a listener, stops the batch and is thrown as it is, and the connections of requests still in flight are closed.
+
+Pass the stack you already use. With `Client` at the bottom, every request in the batch runs on one event loop, so their network waits overlap, and `RetryingClient`, `CircuitBreakingClient` and `ObservedClient` behave as they do for one request. Requests to one origin share at most `connectionsPerOrigin` connections; the rest wait their turn, and that wait counts toward `timeout`. Another library's client still gets correct results, one request at a time, unless it suspends Fibers itself, as clients built on an asynchronous event loop do: then `Client::concurrently()` throws `InvalidOption`.
 
 ### Retrying
 
@@ -172,7 +193,7 @@ Events carry the real request and response. Logs don't: a request is logged at `
 ### Limits
 
 - HTTP/1.1 only in this release. HTTP/2 is planned.
-- Connecting blocks the process until it finishes or `connectTimeout` passes. DNS lookups also block, and neither timeout bounds them.
+- Connecting blocks the process until it finishes or `connectTimeout` passes, other requests in a batch included. DNS lookups also block, and neither timeout bounds them.
 - No proxies and no cookie jar.
 - Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
 - A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.
@@ -247,11 +268,12 @@ $clock->assertSlept(2);
 | `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent` |
 | `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()` |
 | `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until` |
-| `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range, or a `Tls` CA file or directory doesn't exist | `InvalidOption::$option` |
+| `BatchFailed` | `ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests |
+| `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option` |
 | `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times` or `response` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
 
-The first five live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next.
+The first six live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next.
 
 ## Next steps
 

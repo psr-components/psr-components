@@ -18,6 +18,7 @@ use Psr\Log\LoggerInterface;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\Exchange;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
@@ -114,6 +115,12 @@ final readonly class Client implements ClientInterface
         return new RetryingClient($stack, $retries, maxElapsed: $maxElapsed, clock: $clock, events: $events, logger: $logger, random: $random);
     }
 
+    /** @param iterable<array-key, RequestInterface> $requests */
+    public static function concurrently(ClientInterface $client, iterable $requests, int $limit = 10): Responses
+    {
+        return Batch::send($client, $requests, $limit);
+    }
+
     #[Override]
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
@@ -171,7 +178,7 @@ final readonly class Client implements ClientInterface
                 }
             }
 
-            $reused = $this->acquire($request, $origin, $deadline);
+            $reused = $this->acquire($request, $origin, $deadline, true);
         }
 
         return $this->over($reused ?? $this->open($request, $origin, $deadline), $request, $deadline);
@@ -188,10 +195,10 @@ final readonly class Client implements ClientInterface
         }
     }
 
-    private function acquire(RequestInterface $request, string $origin, Deadline $deadline): ?Connection
+    private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false): ?Connection
     {
         try {
-            return $this->pool->acquire($origin, $deadline);
+            return $this->pool->acquire($origin, $deadline, $fresh);
         } catch (Failure $failure) {
             throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
         }

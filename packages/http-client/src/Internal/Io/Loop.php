@@ -126,6 +126,16 @@ final class Loop
      * @psalm-param Fiber $fiber
      * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
      */
+    public function cancel(Fiber $fiber): void
+    {
+        $id = spl_object_id($fiber);
+        unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id]);
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
     public function wake(Fiber $fiber): void
     {
         $id = spl_object_id($fiber);
