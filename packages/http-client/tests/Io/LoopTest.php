@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Clock\SystemClock;
+use PsrComponents\Clock\Waiting;
 use PsrComponents\Http\Client\Internal\Abandoned;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -223,4 +225,40 @@ it('gives up on a fiber that keeps waiting after it is abandoned', function (): 
     expect($failed)->toBe('the run failed')
         ->and($abandoned)->toBe(8)
         ->and(elapsedSince($start))->toBeLessThan(0.5);
+});
+
+it('owns the fibers it runs and spawns', function (): void {
+    $loop = new Loop();
+    $outsider = new Fiber(static fn(): null => null);
+    $owned = [];
+    $loop->run(function () use ($loop, &$owned): void {
+        $owned[] = $loop->owns(Fiber::getCurrent() ?? throw new LogicException('no fiber'));
+        $spawned = $loop->spawn(static fn(): null => null);
+        $owned[] = $loop->owns($spawned);
+    });
+
+    expect($owned)->toBe([true, true])
+        ->and($loop->owns($outsider))->toBeFalse();
+});
+
+it('lets Waiting::wait suspend one fiber of a batch', function (): void {
+    $loop = new Loop();
+    $start = hrtime(true);
+    $events = [];
+    $loop->run(function () use ($loop, $start, &$events): void {
+        $waiter = $loop->spawn(function () use ($start, &$events): void {
+            $events[] = ['waited', Waiting::wait(new SystemClock(), 0.05), elapsedSince($start)];
+        });
+        $loop->spawn(function () use ($start, &$events): void {
+            $events[] = ['other', true, elapsedSince($start)];
+        });
+
+        while (!$waiter->isTerminated()) {
+            $loop->pass();
+        }
+    });
+
+    expect(array_column($events, 0))->toBe(['other', 'waited'])
+        ->and($events[1][1])->toBeTrue()
+        ->and($events[1][2])->toBeGreaterThanOrEqual(0.05);
 });

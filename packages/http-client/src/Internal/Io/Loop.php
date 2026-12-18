@@ -7,11 +7,15 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Closure;
 use Fiber;
 use LogicException;
+use Override;
+use PsrComponents\Clock\Scheduler;
+use PsrComponents\Clock\Waiting;
 use PsrComponents\Http\Client\Internal\Abandoned;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
+use WeakMap;
 
-final class Loop
+final class Loop implements Scheduler
 {
     private static ?self $active = null;
 
@@ -42,7 +46,16 @@ final class Loop
     /** @var array<int, true> */
     private array $cancelled = [];
 
-    public function __construct(private readonly Poller $poller = new SelectPoller()) {}
+    /**
+     * @psalm-var WeakMap<Fiber, true>
+     * @phpstan-var WeakMap<Fiber<mixed, mixed, mixed, mixed>, true>
+     */
+    private WeakMap $fibers;
+
+    public function __construct(private readonly Poller $poller = new SelectPoller())
+    {
+        $this->fibers = new WeakMap();
+    }
 
     public static function active(): ?self
     {
@@ -61,11 +74,22 @@ final class Loop
      */
     public function run(Closure $task): mixed
     {
+        return Waiting::within($this, fn(): mixed => $this->drive($task));
+    }
+
+    /**
+     * @template T
+     * @param Closure(): T $task
+     * @return T
+     */
+    private function drive(Closure $task): mixed
+    {
         $previous = self::$active;
         self::$active = $this;
 
         try {
             $fiber = new Fiber($task);
+            $this->fibers[$fiber] = true;
             $this->step($fiber, static fn(): mixed => $fiber->start());
 
             while (!$fiber->isTerminated()) {
@@ -92,9 +116,20 @@ final class Loop
     public function spawn(Closure $task): Fiber
     {
         $fiber = new Fiber($task);
+        $this->fibers[$fiber] = true;
         $this->step($fiber, static fn(): mixed => $fiber->start());
 
         return $fiber;
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    #[Override]
+    public function owns(Fiber $fiber): bool
+    {
+        return isset($this->fibers[$fiber]);
     }
 
     /** @param resource $socket */
@@ -109,6 +144,7 @@ final class Loop
         $this->await($socket, true, $deadline);
     }
 
+    #[Override]
     public function sleep(float $seconds): void
     {
         $fiber = self::current();
@@ -116,6 +152,7 @@ final class Loop
         Fiber::suspend();
     }
 
+    #[Override]
     public function pass(): void
     {
         $fiber = self::current();

@@ -8,6 +8,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock`: `Waiting::wait()` waits without freezing a fiber's event loop. Outside fibers it blocks through the clock; inside a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber; inside any other fiber it returns `false` without waiting.
 
+### Changed
+
+- `psr-components/http-client`: `Client::concurrently()` registers its event loop with the clock's `Waiting`, so any library that waits through `Waiting::wait()` inside a batch holds back only its own request. Retry waits use the same mechanism.
+
 ## 0.9.0 - 2026-12-17
 
 ### Added
