@@ -29,6 +29,8 @@ final class Session
 
     private const int MAX_BLOCK = 65_536;
 
+    private const int RECEIVE_FRAME_SIZE = 16_384;
+
     private const int MAX_FIELDS = 200;
 
     private const int MAX_CONTROL_FRAMES = 100;
@@ -234,7 +236,7 @@ final class Session
 
         while (true) {
             try {
-                $frame = $this->frames->decode($this->buffer, $this->maxFrameSize);
+                $frame = $this->frames->decode($this->buffer, self::RECEIVE_FRAME_SIZE);
             } catch (ProtocolError $error) {
                 if ($error->stream === null) {
                     throw $error;

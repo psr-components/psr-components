@@ -161,6 +161,12 @@ it('resets only the stream of a malformed response', function (string $reply, st
     'a status that is not three digits' => [fn(): string => H2::headers(1, [':status' => '20x'], true), '20x'],
     'a 101' => [fn(): string => H2::headers(1, [':status' => '101'], true), '101'],
     'a value with a line break' => [fn(): string => H2::headers(1, [':status' => '200', 'x-a' => "a\nb"], true), 'x-a'],
+    'a value with a control character' => [fn(): string => H2::headers(1, [':status' => '200', 'x-a' => "a\x01b"], true), 'x-a'],
+    'a value with leading whitespace' => [fn(): string => H2::headers(1, [':status' => '200', 'x-a' => ' a'], true), 'x-a'],
+    'a value with trailing whitespace' => [fn(): string => H2::headers(1, [':status' => '200', 'x-a' => "a\t"], true), 'x-a'],
+    'a name with a space' => [fn(): string => H2::headers(1, [[':status', '200'], ['x a', 'v']], true), 'x a'],
+    'a name with a colon inside' => [fn(): string => H2::headers(1, [[':status', '200'], ['x:a', 'v']], true), 'x:a'],
+    'an empty name' => [fn(): string => H2::headers(1, [[':status', '200'], ['', 'v']], true), 'field name'],
     'a Content-Length the body disagrees with' => [fn(): string => H2::headers(1, [':status' => '200', 'content-length' => '5']) . H2::data(1, 'abc'), 'Content-Length'],
     'trailers with a pseudo-header' => [fn(): string => H2::headers(1, [':status' => '200']) . H2::headers(1, [':status' => '200'], true), 'trailers'],
     'trailers that do not end the stream' => [fn(): string => H2::headers(1, [':status' => '200']) . H2::headers(1, ['x-t' => 'v']) . H2::data(1, ''), 'trailers'],
@@ -493,6 +499,7 @@ it('closes the connection when the server breaks the protocol', function (string
     'CONTINUATION without a header block' => [fn(): string => H2::encode(new Frame(FrameType::Continuation, Frame::END_HEADERS, 1, "\x88")), ErrorCode::ProtocolError],
     'more than 100 PINGs in a second' => [fn(): string => str_repeat(H2::ping('12345678'), 101), ErrorCode::EnhanceYourCalm],
     'a connection window past 2^31 - 1' => [fn(): string => H2::windowUpdate(0, 0x7fffffff), ErrorCode::FlowControlError],
+    'a frame larger than 16384 after the server raised its own MAX_FRAME_SIZE' => [fn(): string => H2::settings([5 => 20_000]) . H2::headers(1, [':status' => '200']) . H2::encode(Frames::data(1, str_repeat('x', 16_385), true)), ErrorCode::FrameSizeError],
     'a frame larger than 16384' => [fn(): string => H2::encode(Frames::data(1, str_repeat('x', 16_385), true)), ErrorCode::FrameSizeError],
 ]);
 

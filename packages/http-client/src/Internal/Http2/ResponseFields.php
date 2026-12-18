@@ -73,16 +73,16 @@ final class ResponseFields
 
     private static function field(string $name, string $value): void
     {
-        if ($name !== strtolower($name)) {
-            throw new Malformed(sprintf('the response has the field name %s, which is not lower case', $name));
+        if (preg_match('/^[!#$%&\'*+\-.^_`|~0-9a-z]+$/D', $name) !== 1) {
+            throw new Malformed(sprintf('the response has the field name "%s", which is not a lower-case token', addcslashes($name, "\0..\37\177")));
         }
 
         if (in_array($name, self::CONNECTION_SPECIFIC, true)) {
             throw new Malformed(sprintf('the response has the connection-specific field %s, which HTTP/2 does not allow', $name));
         }
 
-        if (strpbrk($value, "\r\n\0") !== false) {
-            throw new Malformed(sprintf('the response field %s has a value with a line break or NUL in it', $name));
+        if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]|^[ \t]|[ \t]$/D', $value) === 1) {
+            throw new Malformed(sprintf('the response field %s has a value with a control character or surrounding whitespace', $name));
         }
     }
 }
