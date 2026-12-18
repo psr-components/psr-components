@@ -4,6 +4,8 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-17
+
 ### Added
 
 - `psr-components/http-client`: `Client` speaks HTTP/2. It offers HTTP/2 through ALPN on `https://` and falls back to HTTP/1.1 when the server doesn't choose it; the new `http2` option takes the new `Http2` enum: `Http2::Negotiate` (the default), `Http2::Off`, or `Http2::PriorKnowledge` for HTTP/2 without TLS (h2c). Requests to one origin share HTTP/2 connections as streams, up to the stream limit the server announces. A request the server says it never processed, through `REFUSED_STREAM` or a GOAWAY, is sent once more on another connection whatever its method, when its body can be read again; otherwise it throws `NetworkError` with `$sent` false.
@@ -14,6 +16,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/http-client`: `Client` opens TCP connections without blocking, so a new connection no longer holds up the other requests in a `Client::concurrently()` batch. When the first address of a host fails, it tries the others with a blocking connect, as before.
 - `psr-components/http-client`: a request with a `Transfer-Encoding` other than `chunked` throws `RequestError` when it would go over HTTP/2, which has no transfer codings. Under the default `Http2::Negotiate` that is any `https://` server that chooses HTTP/2; set `http2: Http2::Off` to keep sending such requests over HTTP/1.1.
 - `psr-components/http-client`: `ResponseError` messages end with "Check that the server speaks HTTP correctly" instead of naming HTTP/1.1.
+- `psr-components/clock`, `psr-components/http-message`, `psr-components/http-factory`, `psr-components/log` and `psr-components/event-dispatcher` have no changes; they move to 0.9.0 because every package shares one version.
 
 ### Fixed
 
