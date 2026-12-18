@@ -10,7 +10,7 @@ namespace PsrComponents\Cache\Internal;
 final readonly class Entry
 {
     /**
-     * @param array<string, int> $tags
+     * @param array<array-key, int> $tags
      */
     public function __construct(
         public mixed $payload,

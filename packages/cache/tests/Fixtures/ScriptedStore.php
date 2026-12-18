@@ -13,6 +13,8 @@ final class ScriptedStore implements Store
 {
     public bool $writable = true;
 
+    public bool $loseAdds = false;
+
     /** @var list<bool> */
     public array $locks = [];
 
@@ -55,6 +57,12 @@ final class ScriptedStore implements Store
     public function add(string $key, int $value): bool
     {
         $this->calls[] = 'add ' . $key;
+
+        if ($this->loseAdds) {
+            $this->inner->add($key, 7);
+
+            return false;
+        }
 
         return $this->writable && $this->inner->add($key, $value);
     }
