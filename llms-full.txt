@@ -4,7 +4,9 @@
 
 ## psr-components/cache
 
-**PSR-6 cache pools for PHP 8.5 (memory, filesystem, APCu) with tags, stampede protection, and a fake.**
+**PSR-6 cache pools for PHP 8.5 (memory, filesystem, and APCu) with tags, stampede protection, and a fake.**
+
+An SDK that caches an access token or a slow lookup shouldn't make its users pick a cache: it accepts whatever PSR-6 pool the app hands it and needs a default that works with no setup. What it needs from a cache package is that default, a `get()` that computes a missing value once instead of once per request, tags to drop related entries together, failures that never take the app down, and a fake to prove in tests what it cached. This package is those: three pools behind one `Cache` interface, and `FakeCache`, which runs on the same core and asserts on what was saved.
 
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
@@ -21,29 +23,209 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/cache
 ```
 
+Requires PHP 8.5 or newer. `ApcuPool` needs ext-apcu, and `FilesystemPool` with `trustGroup: true` needs ext-posix. The package declares `psr/cache-implementation`, so libraries that ask for "any PSR-6 implementation" accept it.
+
 ### Quickstart
 
-This package is under construction.
+```php
+use PsrComponents\Cache\CacheItem;
+use PsrComponents\Cache\FilesystemPool;
+
+$cache = new FilesystemPool(namespace: 'my-app');
+
+$product = $cache->get('product.42', function (CacheItem $item) use ($api): array {
+    $item->expiresAfter(300);
+
+    return $api->product(42);
+});
+```
+
+`Cache::get()` returns the cached value, or calls the closure, saves what it returns, and returns that. When many requests miss the same key at once, one of them computes and the others wait for its result.
+
+Code that accepts any PSR-6 pool uses the standard methods, which every pool here implements as the specification says:
+
+```php
+$item = $cache->getItem('product.42');
+
+if (!$item->isHit()) {
+    $cache->save($item->set($api->product(42))->expiresAfter(300));
+}
+
+$product = $item->get();
+```
 
 ### Core concepts
 
-`Cache` extends PSR-6's pool interface with `get()` and `invalidateTags()`. `CacheItem` is its item: `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()`, `expiresAfter()`, `tag()`, `$item->tags` and `$item->expiration`.
+#### `Cache` and `CacheItem`
 
-`MemoryPool` keeps items in the process. `FilesystemPool` keeps them in files under a directory only your user can write, checked once when the pool is built; it throws `UnsafeDirectory` (with `$directory` and `$reason`), `DirectoryNotWritable` (with `$directory`), `UnsupportedPlatform` (with `$os`, on Windows) or `PosixUnavailable` (for `trustGroup: true` without ext-posix). Call `prune()` from a scheduled job to delete expired files. `ApcuPool` keeps them in APCu shared memory, so every PHP process on the host shares them; it throws `ApcuUnavailable` (see `$extensionLoaded`) when the extension is missing or turned off. With a dispatcher, pools dispatch `CacheHit`, `CacheMiss`, `CacheWritten` `CacheWriteFailed` `TagsInvalidated` (with `$tags`) and `ValueComputed` (with `$duration` and `$early`, after `get()` computes); each carries `$namespace`, plus `$key`, or `$keys` and `$operation` for a failure.
+Every pool implements `Cache`, which extends PSR-6's `CacheItemPoolInterface` with `Cache::get()` and `Cache::invalidateTags()`. Its items are `CacheItem`s, with PSR-6's `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()` and `expiresAfter()`, plus `tag()` and two read-only properties, `$item->tags` and `$item->expiration`. Only pools create items.
+
+A hit is a hit whatever the value: `null`, `false`, `0`, `''` and `[]` are cached like anything else. Values must be serializable, and every pool stores a copy, so changing an object after `save()` doesn't change what the next `getItem()` returns. A value holding a closure, at any depth, or a resource throws `ValueNotSerializable` from `save()`, `saveDeferred()` and `get()`.
+
+Keys and tags are non-empty strings without PSR-6's reserved characters `{}()/\@:`, of any length.
+
+#### Choosing a pool
+
+| Pool | Keeps entries | Shared between | Use it for |
+| --- | --- | --- | --- |
+| `MemoryPool` | in the process | nothing: gone when the process ends | long-running workers, and per-request memoization |
+| `ApcuPool` | in APCu shared memory | every PHP process on the host | the fastest cache that survives requests, on one server |
+| `FilesystemPool` | in files under a directory | every process that can read the directory | a default that needs no extension or server |
+
+All three take these named arguments, each with a default:
+
+```php
+new MemoryPool(
+    namespace: '',
+    defaultLifetime: null,
+    maxItems: null,
+    lockTimeout: 10.0,
+    clock: new SystemClock(),
+    dispatcher: null,
+    randomizer: new Randomizer(),
+);
+```
+
+`defaultLifetime` is the expiry in seconds for items you save without one, and `null` keeps them until they're deleted. `lockTimeout` is the longest `get()` waits for another caller's computation, in seconds. `clock` is any PSR-20 clock, and every expiry is measured on it. `randomizer` drives early recomputation (see below); tests pass a seeded one. `MemoryPool`'s `maxItems` bounds how many items it holds, evicting the least recently used. `ApcuPool` takes no extra arguments. `FilesystemPool` adds `directory` and `trustGroup`, described under [Filesystem security](#filesystem-security).
+
+`ApcuPool` throws `ApcuUnavailable` when the extension isn't loaded, or is loaded but turned off; on the command line APCu also needs `apc.enable_cli=1`. `ApcuUnavailable::$extensionLoaded` says which.
+
+#### Expiry
+
+`expiresAfter()` takes seconds or a `DateInterval` and `expiresAt()` takes a date; `null` for either means the pool's `defaultLifetime`. An item saved with an expiry already past is deleted instead. An expired item is a miss, but `FilesystemPool` leaves its file on disk until the key is saved again; call `FilesystemPool::prune()` from a scheduled job to delete expired files. It returns how many it deleted.
+
+#### Tags
+
+```php
+$item = $cache->getItem('product.42')->set($product)->tag('products', 'vendor.7');
+$cache->save($item);
+
+$cache->invalidateTags('vendor.7');
+```
+
+`Cache::invalidateTags()` makes every item carrying any of the tags a miss. It costs the same however many items carry a tag: each tag has a version counter, every item records the versions of its tags when it's saved, and invalidating a tag increments its counter. Reading an item also reads its tags' counters in one batched call. `tag()` validates each tag and throws `InvalidTag`.
+
+#### Stampede protection
+
+When a popular entry expires, every request that misses it would recompute it at once. `Cache::get()` prevents that two ways:
+
+- **One computation per key.** On a miss, `get()` takes a lock on the key. The caller that gets it re-checks the cache, computes, saves and releases; the others poll, re-reading the cache every 10 milliseconds, and return the saved value as soon as it appears. After `lockTimeout` seconds they stop waiting and compute it themselves. In `ApcuPool` and `FilesystemPool` the lock works across processes; callers in one process wait for each other without touching it. A closure that throws releases the lock, saves nothing, and the exception reaches the caller unchanged.
+- **Early recomputation.** On a hit, `get()` may recompute before the item expires, with a probability that rises as expiry nears and with how long the value took to compute last time (the XFetch algorithm). The caller that draws it recomputes and saves, while the others keep getting the cached value. `beta` scales how early: 1.0 is the default, 0 turns it off, a larger number recomputes earlier, and `INF` recomputes every time. A negative or NaN `beta` throws `InvalidBeta`.
+
+Inside the closure, the item is the one being saved, so `expiresAfter()`, `expiresAt()` and `tag()` set its expiry and tags.
+
+#### Waiting inside fibers
+
+Polling for another caller's result would freeze every fiber of an event loop, so `get()` waits through `Waiting::wait()` from [psr-components/clock](https://github.com/psr-components/clock). Outside fibers it blocks. Inside a `Client::concurrently()` batch from psr-components/http-client, or any scheduler registered with `Waiting::within()`, it suspends only its own fiber, so the batch keeps running and the fiber that computes can finish. Inside a fiber that no registered scheduler runs, `get()` doesn't wait: it computes the value itself.
+
+#### Namespaces
+
+Pools with different `namespace`s on the same APCu or directory never see each other's items, even when one name starts with the other, and `clear()` removes only its own namespace, tag versions included. A namespace follows the rules for keys, except that it may be empty, and an invalid one throws `InvalidOption`.
+
+#### Filesystem security
+
+Cached values are unserialized when they're read, so anyone who can write to the cache directory can run code in your app. `FilesystemPool` checks the directory once, when it's built:
+
+- It creates the directory with mode `0700` and writes files with mode `0600`, through a temporary file and an atomic `rename()`.
+- By default it throws `UnsafeDirectory` (`UnsafeDirectory::$directory` and `UnsafeDirectory::$reason`) when the directory belongs to another user, or its group or every user can write to it.
+- With no `directory`, it uses `psr-components-cache-<uid>` in the system temporary directory, and also refuses that path when it's a symbolic link. When another user created it first, pass `directory:` with a path of your own; the pool never falls back to a random path, which would quietly stop sharing entries between requests.
+- `trustGroup: true` also accepts a `directory` you pass that another user owns, or that its group can write, when that group is one of the process's groups, for a web server and a CLI user that share one. It needs ext-posix, and throws `PosixUnavailable` without it. A directory every user can write is always refused, and `trustGroup` never applies to the default path.
+- A directory it can't create or write throws `DirectoryNotWritable` (`DirectoryNotWritable::$directory`).
+
+Windows isn't supported: `FilesystemPool` relies on POSIX permissions, `flock()` and `rename()`, and throws `UnsupportedPlatform` (`UnsupportedPlatform::$os`) there. `MemoryPool` and `ApcuPool` work everywhere.
+
+#### When the storage fails
+
+A cache failure never throws. `save()`, `saveDeferred()`, `commit()`, `deleteItem()`, `deleteItems()`, `clear()` and `invalidateTags()` return `false` when the storage refuses the write, and a full disk or an evicted APCu entry costs only a miss. An unreadable or corrupt entry is a miss too. `Cache::get()` returns the value it computed even when saving it failed.
+
+#### Events
+
+With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cache\Events`. Each carries the pool's `$namespace`.
+
+| Event | When | Also carries |
+| --- | --- | --- |
+| `CacheHit` | a read found the key | `$key` |
+| `CacheMiss` | a read didn't | `$key` |
+| `CacheWritten` | an item was saved | `$key` |
+| `CacheWriteFailed` | a write returned `false` | `$keys`, and `$operation`: `save`, `commit`, `delete`, `clear` or `invalidateTags` |
+| `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
+| `ValueComputed` | `get()` called its closure | `$key`, `$duration` in seconds, and `$early` for an early recomputation |
 
 ### Testing
 
-Under construction.
+`Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Saved` with `$key`, `$value`, `$expiresAt` and `$tags`:
 
-`Testing\FakeCache` is a `Cache` over the same core as the real pools. It records every save, as a `Saved` with `$key`, `$value`, `$expiresAt` and `$tags`, readable through `saved()` and cleared by `reset()`. Assert on that history with `assertCached()`, `assertNotCached()`, `assertNothingCached()` and `assertInvalidated()`. A failed assertion throws `AssertionFailed`; an impossible expectation throws `InvalidExpectation`, with `$times` or `$returned`.
+```php
+use PsrComponents\Cache\Cache;
+use PsrComponents\Cache\CacheItem;
+use PsrComponents\Cache\Testing\FakeCache;
+use PsrComponents\Clock\Testing\FakeClock;
+
+final readonly class TokenProvider
+{
+    public function __construct(private Cache $cache, private OAuthApi $oauth) {}
+
+    public function token(): string
+    {
+        return $this->cache->get('oauth.token', function (CacheItem $item): string {
+            $token = $this->oauth->requestToken();
+            $item->expiresAfter($token->expiresIn - 60);
+
+            return $token->value;
+        }, beta: 0);
+    }
+}
+
+it('requests a token once and again after it expires', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+    $cache = new FakeCache($clock);
+    $tokens = new TokenProvider($cache, new StubOAuthApi(expiresIn: 3600));
+
+    $tokens->token();
+    $tokens->token();
+    $cache->assertCached('oauth.token', times: 1);
+
+    $clock->advance(3540);
+    $tokens->token();
+    $cache->assertCached('oauth.token', fn (string $token): bool => $token !== '', times: 2);
+});
+```
+
+`FakeCache::assertCached()` passes when the key was saved, with `$match` receiving each saved value and `$times` counting the saves that match. `FakeCache::assertNotCached()` passes when the key was never saved, `FakeCache::assertNothingCached()` when nothing was, and `FakeCache::assertInvalidated()` when `invalidateTags()` named the tag, `$times` times if you pass it. Check what the cache holds now through the ordinary PSR-6 methods. `FakeCache::saved()` returns every save in order, and `FakeCache::reset()` forgets them and the recorded invalidations, keeping what is cached.
+
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion; its message lists every save along with its tags and expiry. An expectation that can never be met, such as a negative `times`, or a `$match` that returns something other than a bool, throws `InvalidExpectation`, with `InvalidExpectation::$times` or `InvalidExpectation::$returned`.
+
+`FakeCache` takes a clock and a `Random\Randomizer`. Pass a `FakeClock` to expire items without waiting, and pass `beta: 0` to `get()`, or a seeded randomizer, to make early recomputation predictable. `FakeCache` runs the same PSR-6 conformance tests as the pools.
 
 ### Errors
 
-`InvalidKey` (`$key`, `$reason`), `InvalidTag` (`$tag`, `$reason`), `InvalidBeta` (`$beta`), `InvalidOption` (`$option`, `$reason`) and `ValueNotSerializable` (`$key`, `$type`).
+| Exception | PSR-6 interface | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidKey` | `InvalidArgumentException` | a key is empty or holds one of `{}()/\@:` | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
+| `InvalidOption` | `InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is negative, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `ApcuUnavailable` | `CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
+| `UnsafeDirectory` | `CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
+| `DirectoryNotWritable` | `CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
+| `UnsupportedPlatform` | `CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
+| `PosixUnavailable` | `CacheException` | `trustGroup: true` without ext-posix | none |
+| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$times`, `InvalidExpectation::$returned` |
+| `AssertionFailed` | none, extends `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
+
+The first ten live in `PsrComponents\Cache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Cache\Testing`. Every message says what to do next. Constructors throw the `CacheException`s, so a misconfigured pool fails at startup, never on a read.
 
 ### Next steps
 
-Under construction.
+- Read the [PSR-6 specification](https://www.php-fig.org/psr/psr-6/) for the full interface contract.
+- Expire items in tests with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock), and check cache events with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher).
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-APACHE), at your option.
 
 ## psr-components/clock
 
