@@ -16,6 +16,7 @@ use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Responses;
 use Throwable;
+use WeakMap;
 
 final class Batch
 {
@@ -37,6 +38,12 @@ final class Batch
 
     private ?Throwable $stop = null;
 
+    /**
+     * @psalm-var WeakMap<Fiber, string>|null
+     * @phpstan-var WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>|null
+     */
+    private static ?WeakMap $clients = null;
+
     private function __construct(private readonly ClientInterface $client, private readonly Loop $loop, private readonly int $limit) {}
 
     /** @param iterable<mixed, mixed> $requests */
@@ -54,18 +61,27 @@ final class Batch
             }
 
             $loop = new Loop();
-            $batch = new self($client, $loop, $limit);
 
-            try {
-                return $loop->run(static fn(): Responses => $batch->drive($requests));
-            } catch (Throwable $error) {
-                $batch->abandon();
-
-                throw $error;
-            }
-        } catch (ForeignSuspension) {
-            throw new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", get_debug_type($client)));
+            return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
+        } catch (ForeignSuspension $suspension) {
+            throw self::refusal($suspension);
         }
+    }
+
+    public static function refusal(ForeignSuspension $suspension): InvalidOption
+    {
+        $client = self::clients()[$suspension->fiber] ?? 'a client';
+
+        return new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", $client));
+    }
+
+    /**
+     * @psalm-return WeakMap<Fiber, string>
+     * @phpstan-return WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>
+     */
+    private static function clients(): WeakMap
+    {
+        return self::$clients ??= new WeakMap();
     }
 
     /** @param iterable<mixed, mixed> $requests */
@@ -98,6 +114,8 @@ final class Batch
                 $this->check($key, $request);
                 $this->start($controller, $key, $request);
             }
+        } catch (Abandoned $abandoned) {
+            $this->stop ??= $abandoned;
         } catch (Throwable $error) {
             $pending = $error;
         }
@@ -158,6 +176,12 @@ final class Batch
     private function start(Fiber $controller, int|string $key, RequestInterface $request): void
     {
         $spawned = $this->loop->spawn(function () use ($controller, $key, $request): void {
+            $self = Fiber::getCurrent();
+
+            if ($self instanceof Fiber) {
+                self::clients()->offsetSet($self, get_debug_type($this->client));
+            }
+
             try {
                 $this->responses[$key] = $this->client->sendRequest($request);
             } catch (ClientExceptionInterface $failure) {
@@ -195,6 +219,10 @@ final class Batch
             $this->loop->cancel($fiber);
 
             $fiber->throw(new Abandoned('The batch stopped.'));
+
+            if (!$fiber->isTerminated()) {
+                $this->loop->cancel($fiber);
+            }
         }
 
         $this->inFlight = [];

@@ -7,7 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Closure;
 use Fiber;
 use LogicException;
+use PsrComponents\Http\Client\Internal\Abandoned;
 use PsrComponents\Http\Client\NetworkFailure;
+use Throwable;
 
 final class Loop
 {
@@ -74,6 +76,10 @@ final class Loop
             $result = $fiber->getReturn();
 
             return $result;
+        } catch (Throwable $error) {
+            $this->abandonAll();
+
+            throw $error;
         } finally {
             self::$active = $previous;
         }
@@ -267,7 +273,41 @@ final class Loop
             return;
         }
 
-        throw new ForeignSuspension('A Fiber suspended without waiting on the loop; the code it runs suspends Fibers itself.');
+        throw new ForeignSuspension($fiber);
+    }
+
+    private function abandonAll(): void
+    {
+        for ($round = 0; $round < 8; ++$round) {
+            $fibers = [];
+
+            foreach ([...$this->waiting, ...$this->timers, ...$this->parked] as [$fiber]) {
+                $fibers[] = $fiber;
+            }
+
+            $fibers = [...$fibers, ...array_values($this->ready)];
+
+            if ($fibers === []) {
+                return;
+            }
+
+            $this->waiting = [];
+            $this->timers = [];
+            $this->parked = [];
+            $this->ready = [];
+
+            foreach ($fibers as $fiber) {
+                try {
+                    $fiber->throw(new Abandoned('The loop stopped.'));
+                } catch (Throwable) {
+                }
+            }
+        }
+
+        $this->waiting = [];
+        $this->timers = [];
+        $this->parked = [];
+        $this->ready = [];
     }
 
     private static function sooner(?float $timeout, float $seconds): float

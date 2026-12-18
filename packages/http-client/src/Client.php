@@ -24,6 +24,7 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\Options;
@@ -146,7 +147,15 @@ final readonly class Client implements ClientInterface
             }
         };
 
-        return Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber ? $send() : $this->loop->run($send);
+        if (Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
+            return $send();
+        }
+
+        try {
+            return $this->loop->run($send);
+        } catch (ForeignSuspension $suspension) {
+            throw Batch::refusal($suspension);
+        }
     }
 
     private function allows(RequestInterface $next, ResponseInterface $redirect): bool
