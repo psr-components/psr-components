@@ -89,6 +89,7 @@ final class Session
         private readonly Connection $connection,
         private readonly HpackCodec $hpack = new Hpack(),
         private readonly FrameCodec $frames = new Frames(),
+        private readonly ?Closure $onLimit = null,
     ) {}
 
     /**
@@ -158,6 +159,7 @@ final class Session
         } catch (ProtocolError $error) {
             $this->fail($error);
         } catch (Failure) {
+            $this->broken('the HTTP/2 connection stopped in the middle of a frame');
         }
 
         return $this->open && $this->lastStream === null;
@@ -333,7 +335,15 @@ final class Session
             return;
         }
 
-        $this->feed($data, $deadline);
+        try {
+            $this->feed($data, $deadline);
+        } catch (ProtocolError $error) {
+            throw $error;
+        } catch (Throwable $error) {
+            $this->broken('the HTTP/2 connection stopped in the middle of a frame');
+
+            throw $error;
+        }
     }
 
     private function feed(string $data, Deadline $deadline): void
@@ -586,7 +596,7 @@ final class Session
             match (Setting::tryFrom($id)) {
                 Setting::HeaderTableSize => $this->hpack->resize($value),
                 Setting::EnablePush => $value > 1 ? throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent SETTINGS_ENABLE_PUSH %d, which is neither 0 nor 1', $value)) : null,
-                Setting::MaxConcurrentStreams => $this->maxStreams = $value,
+                Setting::MaxConcurrentStreams => $this->limitTo($value),
                 Setting::InitialWindowSize => $this->window($value),
                 Setting::MaxFrameSize => $this->maxFrameSize = $value >= 16_384 && $value <= 16_777_215 ? $value : throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent SETTINGS_MAX_FRAME_SIZE %d, outside 16384 to 16777215', $value)),
                 default => null,
@@ -594,6 +604,15 @@ final class Session
         }
 
         $this->write($this->frames->encode(Frames::settings([], true)), $deadline);
+    }
+
+    private function limitTo(int $value): void
+    {
+        $this->maxStreams = $value;
+
+        if ($this->onLimit instanceof Closure) {
+            ($this->onLimit)();
+        }
     }
 
     private function window(int $value): void

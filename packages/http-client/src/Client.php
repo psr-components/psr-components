@@ -87,7 +87,7 @@ final readonly class Client implements ClientInterface
         $this->loop = new Loop();
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize);
         $this->follow = new Redirects($streamFactory);
-        $this->pool = new Pool(perOrigin: $connectionsPerOrigin);
+        $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2);
     }
 
     /** @param list<string> $redact */
@@ -197,12 +197,16 @@ final readonly class Client implements ClientInterface
     private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
     {
         try {
-            return Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
+            $connection = Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
         } catch (Throwable $error) {
-            $this->pool->vacate($origin);
+            $this->pool->failed($origin, $error instanceof Failure ? $error : null);
 
             throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
         }
+
+        $this->pool->opened($connection);
+
+        return $connection;
     }
 
     private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false): ?Connection
@@ -219,16 +223,12 @@ final readonly class Client implements ClientInterface
         try {
             $response = $this->exchange->send($request, $connection, $deadline);
         } catch (Throwable $error) {
-            if ($connection->protocol === '2' && $connection->reusable) {
-                $this->pool->release($connection);
-            } else {
-                $this->pool->discard($connection);
-            }
+            $connection->protocol === '2' ? $this->pool->finished($connection) : $this->pool->discard($connection);
 
             throw $error;
         }
 
-        $this->pool->release($connection);
+        $connection->protocol === '2' ? $this->pool->finished($connection) : $this->pool->release($connection);
 
         return $response;
     }

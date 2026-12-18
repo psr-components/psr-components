@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\NetworkFailure;
 
 /** @return array{Connection, resource} */
 function pair(string $origin = 'http://a:80'): array
@@ -305,4 +307,61 @@ it('gives a request that needs a new connection a slot, not a used connection', 
     });
 
     expect($given)->toBe([null, false]);
+});
+
+function h2Pair(string $origin = 'http://a:80'): Connection
+{
+    static $peers = [];
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    $peers[] = $server;
+
+    return new Connection($origin, $client, '2');
+}
+
+it('shares an HTTP/2 connection and closes it once idle past its expiry', function (): void {
+    $pool = new Pool(idleSeconds: 0.05, perOrigin: 1, http2: Http2::PriorKnowledge);
+    $connection = h2Pair();
+
+    $results = new Loop()->run(static function () use ($pool, $connection): array {
+        $first = $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $shared = $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->finished($connection);
+        $pool->finished($connection);
+        usleep(100_000);
+
+        return [$first, $shared, $pool->acquire('http://a:80', Deadline::in(1))];
+    });
+
+    expect($results)->toBe([null, $connection, null])
+        ->and($connection->reusable)->toBeFalse();
+});
+
+it('does not hand a shared HTTP/2 connection to a request that needs a fresh one', function (): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    $connection = h2Pair();
+
+    $result = new Loop()->run(static function () use ($pool, $connection): string {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $outcome = '';
+        Loop::running()->spawn(static function () use ($pool, &$outcome): void {
+            try {
+                $pool->acquire('http://a:80', Deadline::in(0.1), true);
+                $outcome = 'handed';
+            } catch (Failure $failure) {
+                $outcome = $failure->failure->name;
+            }
+        });
+        $pool->finished($connection);
+
+        while ($outcome === '') {
+            Loop::running()->sleep(0.01);
+        }
+
+        return $outcome;
+    });
+
+    expect($result)->toBe(NetworkFailure::Timeout->name);
 });
