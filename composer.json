@@ -99,7 +99,10 @@
     "docs:links": "@php tools/bin/docs links",
     "docs:lint": "@php tools/bin/docs lint",
     "docs:llms": "@php tools/bin/docs llms",
-    "fuzz": "@php tools/bin/fuzz",
+    "fuzz": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php tools/bin/fuzz"
+    ],
     "lint": [
       "@php vendor/bin/phpstan analyse --no-progress",
       "@php vendor/bin/psalm --no-progress",

@@ -21,6 +21,8 @@ final class Hpack implements HpackCodec
 
     private ?int $pendingUpdate = null;
 
+    private ?int $smallestUpdate = null;
+
     public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536)
     {
         $this->decoderTable = new DynamicTable($decoderTableSize);
@@ -33,8 +35,13 @@ final class Hpack implements HpackCodec
         $out = '';
 
         if ($this->pendingUpdate !== null) {
+            if ($this->smallestUpdate !== null && $this->smallestUpdate < $this->pendingUpdate) {
+                $out .= Primitives::integer($this->smallestUpdate, 5, 0x20);
+            }
+
             $out .= Primitives::integer($this->pendingUpdate, 5, 0x20);
             $this->pendingUpdate = null;
+            $this->smallestUpdate = null;
         }
 
         foreach ($fields as [$name, $value]) {
@@ -100,17 +107,19 @@ final class Hpack implements HpackCodec
         $this->encoderCapacity = $capacity;
         $this->encoderTable->resize($capacity);
         $this->pendingUpdate = $capacity;
+        $this->smallestUpdate = min($this->smallestUpdate ?? $capacity, $capacity);
     }
 
     private function field(string $name, string $value): string
     {
         [$static, $staticExact] = StaticTable::find($name, $value);
+        $sensitive = !str_starts_with($name, ':') && Redaction::sensitive($name);
 
-        if ($staticExact && !Redaction::sensitive($name)) {
+        if ($staticExact && !$sensitive) {
             return Primitives::integer($static, 7, 0x80);
         }
 
-        if (Redaction::sensitive($name)) {
+        if ($sensitive) {
             return $this->literalField($static, $name, $value, 4, 0x10);
         }
 
@@ -121,7 +130,13 @@ final class Hpack implements HpackCodec
             return Primitives::integer($dynamicIndex, 7, 0x80);
         }
 
-        $encoded = $this->literalField($static > 0 ? $static : $dynamicIndex, $name, $value, 6, 0x40);
+        $nameIndex = $static > 0 ? $static : $dynamicIndex;
+
+        if (strlen($name) + strlen($value) + 32 > intdiv($this->encoderCapacity * 3, 4)) {
+            return $this->literalField($nameIndex, $name, $value, 4, 0x00);
+        }
+
+        $encoded = $this->literalField($nameIndex, $name, $value, 6, 0x40);
         $this->encoderTable->add($name, $value);
 
         return $encoded;

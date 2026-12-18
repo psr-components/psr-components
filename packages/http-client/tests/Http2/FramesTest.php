@@ -130,13 +130,20 @@ it('refuses frames that break RFC 9113', function (string $bytes, ErrorCode $cod
     'PING of 7 bytes' => [frameBytes(6, 0, 0, '1234567'), ErrorCode::FrameSizeError, 'PING'],
     'WINDOW_UPDATE of 3 bytes' => [frameBytes(8, 0, 0, '123'), ErrorCode::FrameSizeError, 'WINDOW_UPDATE'],
     'RST_STREAM of 5 bytes' => [frameBytes(3, 0, 1, '12345'), ErrorCode::FrameSizeError, 'RST_STREAM'],
-    'PRIORITY of 4 bytes' => [frameBytes(2, 0, 1, '1234'), ErrorCode::FrameSizeError, 'PRIORITY'],
     'GOAWAY of 7 bytes' => [frameBytes(7, 0, 0, '1234567'), ErrorCode::FrameSizeError, 'GOAWAY'],
-    'padded DATA with no pad length' => [frameBytes(0, 0x8, 1, ''), ErrorCode::ProtocolError, 'padding'],
+    'padded DATA with no pad length' => [frameBytes(0, 0x8, 1, ''), ErrorCode::FrameSizeError, 'DATA'],
     'padding longer than DATA' => [frameBytes(0, 0x8, 1, "\x05abc"), ErrorCode::ProtocolError, 'padding'],
     'padding longer than HEADERS with priority' => [frameBytes(1, 0x28, 1, "\x01\x00\x00\x00\x00\x10"), ErrorCode::ProtocolError, 'padding'],
     'HEADERS too short for its priority fields' => [frameBytes(1, 0x20, 1, "\x00\x00"), ErrorCode::FrameSizeError, 'HEADERS'],
 ]);
+
+it('resets only the stream of a PRIORITY frame of the wrong size', function (): void {
+    $error = frameFailure(frameBytes(2, 0, 5, '1234'));
+
+    expect($error?->error)->toBe(ErrorCode::FrameSizeError)
+        ->and($error?->stream)->toBe(5)
+        ->and($error?->getMessage())->toContain('PRIORITY');
+});
 
 it('decodes random frame sequences fed in random slices', function (): void {
     $random = new Randomizer(new Mt19937(11));
