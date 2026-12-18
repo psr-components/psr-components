@@ -11,21 +11,21 @@ require __DIR__ . '/../../vendor/autoload.php';
 /** @var Config $config */
 $config->setTarget(static function (string $input): void {
     $decoder = new Hpack(decoderTableSize: 4096, maxListSize: 8192);
+    $encoder = new Hpack();
+    $peer = new Hpack();
 
-    foreach (explode("\xfe", $input, 3) as $block) {
+    foreach (explode("\xfe", $input, 4) as $block) {
         try {
             $fields = $decoder->decode($block);
         } catch (ProtocolError) {
             return;
         }
 
-        if ($fields === null) {
-            continue;
+        if ($fields !== null && $peer->decode($encoder->encode($fields)) !== $fields) {
+            throw new LogicException('A decoded header list did not survive a round trip through a long-lived encoder and decoder.');
         }
 
-        if (new Hpack()->decode(new Hpack()->encode($fields)) !== $fields) {
-            throw new LogicException('A decoded header list did not survive a round trip through the encoder.');
-        }
+        $encoder->resize(ord($block[0] ?? "\0") * 32);
     }
 });
 $config->setMaxLen(4096);

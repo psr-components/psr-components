@@ -128,6 +128,36 @@ it('tells the decoder when the peer shrinks its table', function () use ($reques
     expect(bin2hex(substr($encoder->encode([[':method', 'GET']]), 0, 3)))->toBe('3fe11f');
 });
 
+it('indexes pseudo-headers whose names look like credentials', function (): void {
+    $encoder = new Hpack();
+    $encoder->encode([[':authority', 'api.example.com']]);
+
+    expect(strlen($encoder->encode([[':authority', 'api.example.com']])))->toBe(1);
+});
+
+it('signals the smallest table size the peer asked for between two blocks', function (): void {
+    $encoder = new Hpack();
+    $encoder->encode([['x-a', 'b']]);
+    $encoder->resize(0);
+    $encoder->resize(4096);
+    $block = $encoder->encode([['x-a', 'b']]);
+    $decoder = new Hpack();
+
+    expect(bin2hex(substr($block, 0, 4)))->toBe('203fe11f')
+        ->and($decoder->decode($block))->toBe([['x-a', 'b']]);
+});
+
+it('does not index a field too large for most of the table', function (): void {
+    $encoder = new Hpack();
+    $small = $encoder->encode([['x-small', 'v']]);
+    $large = [['x-large', str_repeat('l', 3_100)]];
+    $first = $encoder->encode($large);
+
+    expect(strlen($encoder->encode($large)))->toBe(strlen($first))
+        ->and(strlen($encoder->encode([['x-small', 'v']])))->toBe(1)
+        ->and(strlen($small))->toBeGreaterThan(1);
+});
+
 it('refuses malformed HPACK blocks', function (string $block, int $tableSize, string $message): void {
     $error = hpackFailure($block, $tableSize);
 

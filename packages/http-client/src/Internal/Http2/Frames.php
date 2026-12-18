@@ -162,11 +162,15 @@ final class Frames implements FrameCodec
             FrameType::Settings => $length % 6 !== 0 || ($frame->has(Frame::ACK) && $length > 0),
             FrameType::Ping => $length !== 8,
             FrameType::WindowUpdate, FrameType::RstStream => $length !== 4,
-            FrameType::Priority => $length !== 5,
             FrameType::Goaway => $length < 8,
             FrameType::Headers => $length < ($frame->has(Frame::PADDED) ? 1 : 0) + ($frame->has(Frame::PRIORITY) ? 5 : 0),
+            FrameType::Data => $frame->has(Frame::PADDED) && $length < 1,
             default => false,
         };
+
+        if ($type === FrameType::Priority && $length !== 5) {
+            throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a PRIORITY frame of %d bytes on stream %d', $length, $frame->stream), $frame->stream);
+        }
 
         if ($sizeIsWrong) {
             throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a %s frame of %d bytes, a size RFC 9113 does not allow', $type->label(), $length));
@@ -175,7 +179,7 @@ final class Frames implements FrameCodec
         if (($type === FrameType::Data || $type === FrameType::Headers) && $frame->has(Frame::PADDED)) {
             $fixed = 1 + ($type === FrameType::Headers && $frame->has(Frame::PRIORITY) ? 5 : 0);
 
-            if ($length < 1 || ord($frame->payload[0]) > $length - $fixed) {
+            if (ord($frame->payload[0]) > $length - $fixed) {
                 throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent a %s frame whose padding is longer than its payload', $type->label()));
             }
         }

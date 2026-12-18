@@ -38,6 +38,16 @@ if ($process === false) {
     exit(1);
 }
 
+if (function_exists('pcntl_async_signals')) {
+    pcntl_async_signals(true);
+    $stop = static function () use ($process): never {
+        proc_terminate($process);
+        exit(143);
+    };
+    pcntl_signal(SIGTERM, $stop);
+    pcntl_signal(SIGINT, $stop);
+}
+
 $deadline = microtime(true) + (float) $seconds;
 $status = proc_get_status($process);
 
@@ -75,4 +85,10 @@ if (!$stoppedByUs) {
     exit(1);
 }
 
+foreach ([...array_filter((array) glob($work . '/corpus/*'), is_string(...)), $log] as $leftover) {
+    unlink($leftover);
+}
+
+rmdir($work . '/corpus');
+rmdir($work);
 echo sprintf('No crash in %d seconds of fuzzing the %s target.', $seconds, $target), PHP_EOL, (string) end($lines), PHP_EOL;

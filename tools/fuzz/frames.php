@@ -27,7 +27,9 @@ $config->setTarget(static function (string $input): void {
 
             $copy = $codec->encode($frame);
 
-            if ($frame->type instanceof FrameType && $codec->decode($copy, 16_384) != $frame) {
+            $again = $codec->decode($copy, 16_384);
+
+            if ($frame->type instanceof FrameType && [$again?->type, $again?->flags, $again?->stream, $again?->payload] !== [$frame->type, $frame->flags, $frame->stream, $frame->payload]) {
                 throw new LogicException('A decoded frame did not survive a round trip through the encoder.');
             }
         }
