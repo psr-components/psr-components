@@ -256,6 +256,7 @@ while (microtime(true) - $started < 60) {
             }
 
             stream_set_blocking($socket, false);
+            file_put_contents($log, json_encode(['connection' => $accepted, 'accepted' => true]) . "\n", FILE_APPEND);
             $clients[] = [
                 'socket' => $socket,
                 'id' => $accepted,
@@ -288,6 +289,7 @@ while (microtime(true) - $started < 60) {
             if (($data === '' || $data === false) && feof($client['socket'])) {
                 fclose($client['socket']);
                 $client['closed'] = true;
+                file_put_contents($log, json_encode(['connection' => $client['id'], 'ended' => true]) . "\n", FILE_APPEND);
 
                 continue;
             }

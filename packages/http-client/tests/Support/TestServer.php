@@ -120,6 +120,36 @@ final class TestServer
         return array_values($connections);
     }
 
+    /** @return list<int> */
+    public function ended(): array
+    {
+        return $this->marked('ended');
+    }
+
+    public function accepted(): int
+    {
+        return count($this->marked('accepted'));
+    }
+
+    /** @return list<int> */
+    private function marked(string $mark): array
+    {
+        usleep(20_000);
+        $connections = [];
+
+        foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $entry = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+
+            if (isset($entry[$mark])) {
+                $connections[] = $entry['connection'];
+            }
+        }
+
+        sort($connections);
+
+        return $connections;
+    }
+
     /** @return list<list<Frame>> */
     public function frames(): array
     {

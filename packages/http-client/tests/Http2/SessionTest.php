@@ -89,3 +89,37 @@ it('queues writers behind a blocked frame and breaks the session when a stream i
         ->and($session->closed())->toBeTrue()
         ->and($connection->reusable)->toBeFalse();
 });
+
+it('breaks the session when a frame is left half-handled', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $results = new Loop()->run(static function () use ($session, $peer): array {
+        $results = [];
+        $loop = Loop::running();
+        $loop->spawn(static function () use ($session, &$results): void {
+            $result = sessionSend($session, 0.3);
+            $results['reader'] = [$result, $session->closed()];
+        });
+        $loop->spawn(static function () use ($session, &$results): void {
+            Loop::running()->sleep(0.05);
+            $sent = 0;
+            $results['writer'] = sessionSend($session, 0.6, static function () use (&$sent): ?string {
+                return $sent++ < 256 ? str_repeat('w', 65_536) : null;
+            }, 'POST');
+        });
+        $loop->spawn(static function () use ($peer, &$results): void {
+            Loop::running()->sleep(0.15);
+            fwrite($peer, H2::response(1, 200) . H2::ping('blocked!'));
+            $results['peer'] = [];
+        });
+
+        while (count($results) < 3) {
+            $loop->sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results['reader'][0])->toBeInstanceOf(Failure::class)
+        ->and($results['reader'][1])->toBeTrue();
+});
