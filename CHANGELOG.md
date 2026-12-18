@@ -4,8 +4,13 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/http-client`: `Client` speaks HTTP/2. It offers HTTP/2 through ALPN on `https://` and falls back to HTTP/1.1 when the server doesn't choose it; the new `http2` option takes the new `Http2` enum: `Http2::Negotiate` (the default), `Http2::Off`, or `Http2::PriorKnowledge` for HTTP/2 without TLS (h2c). Requests to one origin share HTTP/2 connections as streams, up to the stream limit the server announces. A request the server says it never processed, through `REFUSED_STREAM` or a GOAWAY, is sent once more on another connection whatever its method, when its body can be read again; otherwise it throws `NetworkError` with `$sent` false.
+
 ### Changed
 
+- `psr-components/http-client`: `connectionsPerOrigin` counts HTTP/2 connections as well as HTTP/1.1 ones.
 - `psr-components/http-client`: `Client` opens TCP connections without blocking, so a new connection no longer holds up the other requests in a `Client::concurrently()` batch. When the first address of a host fails, it tries the others with a blocking connect, as before.
 
 ## 0.8.0 - 2026-12-17

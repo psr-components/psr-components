@@ -202,18 +202,20 @@ Events carry the real request and response. Logs don't: a request is logged at `
 
 ### Performance
 
-The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
-| GET with a 1 KiB response | 31 μs | 31 μs | 49 μs | 60 μs |
-| POST a 64 KiB body | 54 μs | 54 μs | 94 μs | 88 μs |
-| GET with a 1 MiB response | 356 μs | 350 μs | 260 μs | 594 μs |
-| 20 GETs at once, 1 KiB each | 622 μs | 593 μs | 974 μs | 721 μs |
+| GET with a 1 KiB response | 30 μs | 31 μs | 49 μs | 61 μs |
+| POST a 64 KiB body | 55 μs | 52 μs | 90 μs | 87 μs |
+| GET with a 1 MiB response | 348 μs | 350 μs | 261 μs | 592 μs |
+| 20 GETs at once, 1 KiB each | 594 μs | 600 μs | 918 μs | 695 μs |
+| GET with a 1 KiB response, HTTP/2 | 90 μs | 93 μs | 114 μs | 122 μs |
+| 20 GETs at once, 1 KiB each, HTTP/2 | 963 μs | 1041 μs | 1067 μs | 789 μs |
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
-For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Client` copies each read through PHP into the response stream.
+For a 1 MiB response, Guzzle is faster: curl reads the socket in C, while `Client` copies each read through PHP into the response stream. For 20 requests at once over HTTP/2, Symfony is faster: curl frames and multiplexes the streams in C, while `Client` does it in PHP.
 
 ## Testing
 
