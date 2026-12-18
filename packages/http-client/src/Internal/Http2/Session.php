@@ -38,9 +38,13 @@ final class Session
 
     private const int MAX_CONTROL_FRAMES = 100;
 
-    private int $maxStreams = 100;
+    private const int MAX_CONTINUATIONS = 32;
 
-    private bool $started = false;
+    private const int RECENT_STREAMS = 100;
+
+    private const int IDLE_READS = 16;
+
+    private int $maxStreams = 100;
 
     private bool $open = true;
 
@@ -61,6 +65,15 @@ final class Session
 
     private ?int $continuing = null;
 
+    private int $continuations = 0;
+
+    /** @var array<int, Stream> */
+    private array $closed = [];
+
+    private string $outbox;
+
+    private int $queued;
+
     private string $block = '';
 
     private bool $blockEnds = false;
@@ -79,8 +92,6 @@ final class Session
      */
     private ?Fiber $reader = null;
 
-    private bool $writing = false;
-
     /**
      * @psalm-var array<int, Fiber>
      * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
@@ -92,7 +103,17 @@ final class Session
         private readonly HpackCodec $hpack = new Hpack(),
         private readonly FrameCodec $frames = new Frames(),
         private readonly ?Closure $onLimit = null,
-    ) {}
+    ) {
+        $this->outbox = self::PREFACE
+            . $this->frames->encode(Frames::settings([
+                Setting::HeaderTableSize->value => 4096,
+                Setting::EnablePush->value => 0,
+                Setting::InitialWindowSize->value => self::STREAM_WINDOW,
+                Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
+            ]))
+            . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
+        $this->queued = strlen($this->outbox);
+    }
 
     /**
      * @param list<array{string, string}> $fields
@@ -118,15 +139,18 @@ final class Session
 
             throw $error;
         } catch (Failure $failure) {
+            $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale);
             $this->cancel($stream);
 
-            throw $failure->sent === null ? new Failure($failure->failure, $failure->getMessage(), $stream->sent, $failure->stale) : $failure;
+            throw $error;
         } catch (Throwable $error) {
             $this->cancel($stream);
 
             throw $error;
         } finally {
             unset($this->streams[$stream->id]);
+            $this->closed[$stream->id] = $stream;
+            $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
         }
     }
 
@@ -153,19 +177,17 @@ final class Session
     public function alive(): bool
     {
         try {
-            while ($this->open && ($data = $this->connection->available()) !== '') {
+            for ($reads = 0; $this->open && $reads < self::IDLE_READS && ($data = $this->connection->available()) !== ''; ++$reads) {
                 if ($data === null) {
                     $this->broken('the server closed the HTTP/2 connection');
 
                     break;
                 }
 
-                $this->feed($data, Deadline::in(1));
+                $this->feed($data);
             }
         } catch (ProtocolError $error) {
             $this->fail($error);
-        } catch (Failure) {
-            $this->broken('the HTTP/2 connection stopped in the middle of a frame');
         }
 
         return $this->open && $this->lastStream === null;
@@ -198,40 +220,27 @@ final class Session
     /** @param list<array{string, string}> $fields */
     private function open(Stream $stream, array $fields, bool $end, Deadline $deadline): void
     {
-        $this->lock($deadline);
-
-        try {
-            if (!$this->open) {
-                throw new Failure(NetworkFailure::Closed, 'the HTTP/2 connection closed before the request was sent', false, true);
-            }
-
-            if ($this->lastStream !== null) {
-                throw $this->unprocessed();
-            }
-
-            $stream->id = $this->nextId;
-            $stream->sendWindow = $this->initialWindow;
-            $this->nextId += 2;
-            $this->streams[$stream->id] = $stream;
-            $out = $this->started ? '' : self::PREFACE
-                . $this->frames->encode(Frames::settings([
-                    Setting::HeaderTableSize->value => 4096,
-                    Setting::EnablePush->value => 0,
-                    Setting::InitialWindowSize->value => self::STREAM_WINDOW,
-                    Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
-                ]))
-                . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
-            $this->started = true;
-
-            foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
-                $out .= $this->frames->encode($frame);
-            }
-
-            $this->put($out, $deadline);
-            $stream->sent = true;
-        } finally {
-            $this->unlock();
+        if (!$this->open) {
+            throw new Failure(NetworkFailure::Closed, 'the HTTP/2 connection closed before the request was sent', false, true);
         }
+
+        if ($this->lastStream !== null) {
+            throw $this->unprocessed();
+        }
+
+        $stream->id = $this->nextId;
+        $stream->sendWindow = $this->initialWindow;
+        $stream->startsAt = $this->queued;
+        $this->nextId += 2;
+        $this->streams[$stream->id] = $stream;
+        $out = '';
+
+        foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
+            $out .= $this->frames->encode($frame);
+        }
+
+        $this->queue($out);
+        $this->flush($deadline);
     }
 
     private function data(Stream $stream, string $bytes, bool $end, Deadline $deadline): bool
@@ -240,7 +249,7 @@ final class Session
             $this->await(fn(): bool => $stream->ended || $stream->error instanceof Throwable || ($stream->sendWindow > 0 && $this->sendWindow > 0), $deadline);
 
             if ($stream->ended) {
-                $this->write($this->frames->encode(Frames::rst($stream->id, ErrorCode::Cancel)), $deadline);
+                $this->reply(Frames::rst($stream->id, ErrorCode::Cancel));
 
                 return false;
             }
@@ -254,7 +263,8 @@ final class Session
             $bytes = substr($bytes, $size);
             $stream->sendWindow -= $size;
             $this->sendWindow -= $size;
-            $this->write($this->frames->encode(Frames::data($stream->id, $piece, $end && $bytes === '')), $deadline);
+            $this->queue($this->frames->encode(Frames::data($stream->id, $piece, $end && $bytes === '')));
+            $this->flush($deadline);
         }
 
         return true;
@@ -303,45 +313,58 @@ final class Session
         }
     }
 
-    private function lock(Deadline $deadline): void
+    private function queue(string $bytes): void
     {
-        while ($this->writing) {
-            $this->park($deadline);
-        }
-
-        $this->writing = true;
+        $this->outbox .= $bytes;
+        $this->queued += strlen($bytes);
     }
 
-    private function unlock(): void
+    private function reply(Frame $frame): void
     {
-        $this->writing = false;
-        $this->wake();
+        $this->queue($this->frames->encode($frame));
+        $this->nudge();
     }
 
-    private function write(string $bytes, Deadline $deadline): void
+    private function flush(Deadline $deadline): void
     {
-        $this->lock($deadline);
+        $until = $this->queued;
 
         try {
-            $this->put($bytes, $deadline);
-        } finally {
-            $this->unlock();
+            while (true) {
+                $this->connection->drain($this->outbox);
+
+                if ($this->queued - strlen($this->outbox) >= $until) {
+                    return;
+                }
+
+                $this->connection->writable($deadline);
+            }
+        } catch (Failure $failure) {
+            if ($failure->failure !== NetworkFailure::Timeout) {
+                $this->broken('the HTTP/2 connection broke while a frame was being sent', true);
+            }
+
+            throw $failure;
         }
     }
 
-    private function put(string $bytes, Deadline $deadline): void
+    private function nudge(): void
     {
         try {
-            $this->connection->write($bytes, $deadline);
-        } catch (Throwable $error) {
+            $this->connection->drain($this->outbox);
+        } catch (Failure) {
             $this->broken('the HTTP/2 connection broke while a frame was being sent', true);
-
-            throw $error;
         }
+    }
+
+    private function sent(Stream $stream): bool
+    {
+        return $stream->id > 0 && $this->queued - strlen($this->outbox) > $stream->startsAt;
     }
 
     private function pump(Deadline $deadline): void
     {
+        $this->nudge();
         $data = $this->connection->read($deadline);
 
         if ($data === '') {
@@ -350,71 +373,74 @@ final class Session
             return;
         }
 
-        try {
-            $this->feed($data, $deadline);
-        } catch (ProtocolError $error) {
-            throw $error;
-        } catch (Throwable $error) {
-            $this->broken('the HTTP/2 connection stopped in the middle of a frame');
-
-            throw $error;
-        }
+        $this->feed($data);
     }
 
-    private function feed(string $data, Deadline $deadline): void
+    private function feed(string $data): void
     {
         $this->buffer .= $data;
+        $offset = 0;
 
-        while (true) {
-            try {
-                $frame = $this->frames->decode($this->buffer, self::RECEIVE_FRAME_SIZE);
-            } catch (ProtocolError $error) {
-                if ($error->stream === null) {
-                    throw $error;
+        try {
+            while (true) {
+                try {
+                    $frame = $this->frames->decode($this->buffer, $offset, self::RECEIVE_FRAME_SIZE);
+                } catch (ProtocolError $error) {
+                    if ($error->stream === null) {
+                        throw $error;
+                    }
+
+                    $this->streamError($error->stream, $error->error, new Malformed($error->getMessage()));
+
+                    continue;
                 }
 
-                $this->streamError($error->stream, $error->error, new Malformed($error->getMessage()), $deadline);
+                if (!$frame instanceof Frame) {
+                    return;
+                }
 
-                continue;
+                $this->dispatch($frame);
             }
-
-            if (!$frame instanceof Frame) {
-                return;
-            }
-
-            $this->dispatch($frame, $deadline);
+        } finally {
+            $this->buffer = substr($this->buffer, $offset);
         }
     }
 
-    private function dispatch(Frame $frame, Deadline $deadline): void
+    private function dispatch(Frame $frame): void
     {
         if ($this->continuing !== null && ($frame->type !== FrameType::Continuation || $frame->stream !== $this->continuing)) {
             throw new ProtocolError(ErrorCode::ProtocolError, 'the server interrupted a header block with another frame');
         }
 
         match ($frame->type) {
-            FrameType::Data => $this->onData($frame, $deadline),
-            FrameType::Headers => $this->onHeaders($frame, $deadline),
-            FrameType::Continuation => $this->onContinuation($frame, $deadline),
+            FrameType::Data => $this->onData($frame),
+            FrameType::Headers => $this->onHeaders($frame),
+            FrameType::Continuation => $this->onContinuation($frame),
             FrameType::RstStream => $this->onReset($frame),
-            FrameType::Settings => $this->onSettings($frame, $deadline),
-            FrameType::Ping => $this->onPing($frame, $deadline),
+            FrameType::Settings => $this->onSettings($frame),
+            FrameType::Ping => $this->onPing($frame),
             FrameType::Goaway => $this->onGoaway($frame),
-            FrameType::WindowUpdate => $this->onWindowUpdate($frame, $deadline),
+            FrameType::WindowUpdate => $this->onWindowUpdate($frame),
             FrameType::PushPromise => throw new ProtocolError(ErrorCode::ProtocolError, 'the server sent PUSH_PROMISE, though push is disabled'),
             default => null,
         };
     }
 
-    private function onData(Frame $frame, Deadline $deadline): void
+    private function onData(Frame $frame): void
     {
         $this->opened($frame->stream);
         $length = strlen($frame->payload);
         $this->unacked += $length;
 
         if ($this->unacked >= self::CONNECTION_WINDOW / 2) {
-            $this->write($this->frames->encode(Frames::windowUpdate(0, $this->unacked)), $deadline);
+            $this->reply(Frames::windowUpdate(0, $this->unacked));
             $this->unacked = 0;
+        }
+
+        $known = $this->streams[$frame->stream] ?? $this->closed[$frame->stream] ?? null;
+
+        if ($known instanceof Stream && ($known->unacked += $length) > self::STREAM_WINDOW) {
+            throw new ProtocolError(ErrorCode::FlowControlError, sprintf('the server sent more DATA on stream %d than its window of %d bytes allows', $frame->stream, self::STREAM_WINDOW));
         }
 
         $stream = $this->stream($frame->stream);
@@ -423,11 +449,10 @@ final class Session
             return;
         }
 
-        $stream->unacked += $length;
         $stream->answered = true;
 
-        if (!$stream->sink instanceof \PsrComponents\Http\Client\Internal\BodySink) {
-            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed('the server sent DATA before the response headers'), $deadline);
+        if (!$stream->sink instanceof BodySink) {
+            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed('the server sent DATA before the response headers'));
 
             return;
         }
@@ -436,7 +461,7 @@ final class Session
         $stream->received += strlen($bytes);
 
         if ($bytes !== '' && self::bodiless($stream)) {
-            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the server sent DATA with a %d response, which has no body', (int) $stream->status)), $deadline);
+            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the server sent DATA with a %d response, which has no body', (int) $stream->status)));
 
             return;
         }
@@ -444,37 +469,42 @@ final class Session
         try {
             $stream->sink->push($bytes);
         } catch (Malformed $error) {
-            $this->streamError($stream->id, ErrorCode::Cancel, $error, $deadline);
+            $this->streamError($stream->id, ErrorCode::Cancel, $error);
 
             return;
         }
 
         if ($frame->has(Frame::END_STREAM)) {
-            $this->end($stream, $deadline);
+            $this->end($stream);
         } elseif ($stream->unacked >= self::STREAM_WINDOW / 2) {
-            $this->write($this->frames->encode(Frames::windowUpdate($stream->id, $stream->unacked)), $deadline);
+            $this->reply(Frames::windowUpdate($stream->id, $stream->unacked));
             $stream->unacked = 0;
         }
     }
 
-    private function onHeaders(Frame $frame, Deadline $deadline): void
+    private function onHeaders(Frame $frame): void
     {
         $this->opened($frame->stream);
         $this->block = '';
+        $this->continuations = 0;
         $this->blockEnds = $frame->has(Frame::END_STREAM);
-        $this->append($frame, Frames::unpad($frame), $deadline);
+        $this->append($frame, Frames::unpad($frame));
     }
 
-    private function onContinuation(Frame $frame, Deadline $deadline): void
+    private function onContinuation(Frame $frame): void
     {
         if ($this->continuing === null) {
             throw new ProtocolError(ErrorCode::ProtocolError, 'the server sent CONTINUATION without a header block to continue');
         }
 
-        $this->append($frame, $frame->payload, $deadline);
+        if (++$this->continuations > self::MAX_CONTINUATIONS) {
+            throw new ProtocolError(ErrorCode::EnhanceYourCalm, sprintf('the server split a header block over more than %d CONTINUATION frames', self::MAX_CONTINUATIONS));
+        }
+
+        $this->append($frame, $frame->payload);
     }
 
-    private function append(Frame $frame, string $piece, Deadline $deadline): void
+    private function append(Frame $frame, string $piece): void
     {
         $this->block .= $piece;
 
@@ -497,15 +527,15 @@ final class Session
             $stream->answered = true;
 
             try {
-                $this->fields($stream, $fields, $deadline);
+                $this->fields($stream, $fields);
             } catch (Malformed $error) {
-                $this->streamError($stream->id, ErrorCode::ProtocolError, $error, $deadline);
+                $this->streamError($stream->id, ErrorCode::ProtocolError, $error);
             }
         }
     }
 
     /** @param ?list<array{string, string}> $fields */
-    private function fields(Stream $stream, ?array $fields, Deadline $deadline): void
+    private function fields(Stream $stream, ?array $fields): void
     {
         if ($fields === null) {
             throw new Malformed(sprintf('the response header fields are larger than %d bytes', self::MAX_BLOCK));
@@ -521,7 +551,7 @@ final class Session
             }
 
             ResponseFields::trailers($fields);
-            $this->end($stream, $deadline);
+            $this->end($stream);
 
             return;
         }
@@ -543,13 +573,13 @@ final class Session
         try {
             $stream->sink = ($stream->sinkFor)($status, $headers);
         } catch (Malformed $error) {
-            $this->streamError($stream->id, ErrorCode::Cancel, $error, $deadline);
+            $this->streamError($stream->id, ErrorCode::Cancel, $error);
 
             return;
         }
 
         if ($this->blockEnds) {
-            $this->end($stream, $deadline);
+            $this->end($stream);
         }
     }
 
@@ -580,10 +610,10 @@ final class Session
         return $stream->head || $stream->status === 204 || $stream->status === 304;
     }
 
-    private function end(Stream $stream, Deadline $deadline): void
+    private function end(Stream $stream): void
     {
         if (!self::bodiless($stream) && $stream->expected !== null && $stream->expected !== $stream->received) {
-            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the response body has %d bytes, not the %d its Content-Length declares', $stream->received, $stream->expected)), $deadline);
+            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the response body has %d bytes, not the %d its Content-Length declares', $stream->received, $stream->expected)));
 
             return;
         }
@@ -605,7 +635,7 @@ final class Session
         }
     }
 
-    private function onSettings(Frame $frame, Deadline $deadline): void
+    private function onSettings(Frame $frame): void
     {
         $this->control();
 
@@ -624,7 +654,7 @@ final class Session
             };
         }
 
-        $this->write($this->frames->encode(Frames::settings([], true)), $deadline);
+        $this->reply(Frames::settings([], true));
     }
 
     private function limitTo(int $value): void
@@ -646,16 +676,18 @@ final class Session
         $this->initialWindow = $value;
 
         foreach ($this->streams as $stream) {
-            $stream->sendWindow += $delta;
+            if (($stream->sendWindow += $delta) > self::MAX_WINDOW) {
+                throw new ProtocolError(ErrorCode::FlowControlError, sprintf('the server raised the window of stream %d above 2^31 - 1 with SETTINGS_INITIAL_WINDOW_SIZE', $stream->id));
+            }
         }
     }
 
-    private function onPing(Frame $frame, Deadline $deadline): void
+    private function onPing(Frame $frame): void
     {
         $this->control();
 
         if (!$frame->has(Frame::ACK)) {
-            $this->write($this->frames->encode(Frames::ping($frame->payload, true)), $deadline);
+            $this->reply(Frames::ping($frame->payload, true));
         }
     }
 
@@ -669,7 +701,7 @@ final class Session
         }
 
         if (++$this->controlFrames > self::MAX_CONTROL_FRAMES) {
-            throw new ProtocolError(ErrorCode::EnhanceYourCalm, sprintf('the server sent more than %d PING or SETTINGS frames in one second', self::MAX_CONTROL_FRAMES));
+            throw new ProtocolError(ErrorCode::EnhanceYourCalm, sprintf('the server sent more than %d PING, SETTINGS or invalid stream frames in one second', self::MAX_CONTROL_FRAMES));
         }
     }
 
@@ -691,7 +723,7 @@ final class Session
         return new Unprocessed(sprintf('the server closed the HTTP/2 connection with %s (GOAWAY) before processing the request', $this->goaway));
     }
 
-    private function onWindowUpdate(Frame $frame, Deadline $deadline): void
+    private function onWindowUpdate(Frame $frame): void
     {
         $increment = Frames::parseWindowUpdate($frame);
 
@@ -719,9 +751,9 @@ final class Session
         $stream->sendWindow += $increment;
 
         if ($increment === 0) {
-            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the server sent a WINDOW_UPDATE of 0 on stream %d', $stream->id)), $deadline);
+            $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the server sent a WINDOW_UPDATE of 0 on stream %d', $stream->id)));
         } elseif ($stream->sendWindow > self::MAX_WINDOW) {
-            $this->streamError($stream->id, ErrorCode::FlowControlError, new Malformed(sprintf('the server raised the window of stream %d above 2^31 - 1', $stream->id)), $deadline);
+            $this->streamError($stream->id, ErrorCode::FlowControlError, new Malformed(sprintf('the server raised the window of stream %d above 2^31 - 1', $stream->id)));
         }
     }
 
@@ -739,15 +771,16 @@ final class Session
         return $stream instanceof Stream && !$stream->ended && !$stream->error instanceof Throwable ? $stream : null;
     }
 
-    private function streamError(int $id, ErrorCode $code, Throwable $error, Deadline $deadline): void
+    private function streamError(int $id, ErrorCode $code, Throwable $error): void
     {
+        $this->control();
         $stream = $this->streams[$id] ?? null;
 
         if ($stream instanceof Stream && !$stream->ended && !$stream->error instanceof Throwable) {
             $stream->error = $error;
         }
 
-        $this->write($this->frames->encode(Frames::rst($id, $code)), $deadline);
+        $this->reply(Frames::rst($id, $code));
     }
 
     private function cancel(Stream $stream): void
@@ -757,10 +790,7 @@ final class Session
         }
 
         $stream->error = new Failure(NetworkFailure::Closed, 'the request was cancelled');
-
-        if ($this->writing || !$this->connection->tryWrite($this->frames->encode(Frames::rst($stream->id, ErrorCode::Cancel)))) {
-            $this->broken('the HTTP/2 connection broke while a request was being cancelled');
-        }
+        $this->reply(Frames::rst($stream->id, ErrorCode::Cancel));
     }
 
     private function broken(string $why, bool $dead = false): void
@@ -770,7 +800,7 @@ final class Session
 
         foreach ($this->streams as $stream) {
             if (!$stream->ended && !$stream->error instanceof Throwable) {
-                $stream->error = new Failure(NetworkFailure::Closed, $why, $stream->sent, $dead && !$stream->answered);
+                $stream->error = new Failure(NetworkFailure::Closed, $why, $this->sent($stream), $dead && !$stream->answered);
             }
         }
     }
@@ -778,6 +808,6 @@ final class Session
     private function fail(ProtocolError $error): void
     {
         $this->broken(sprintf('the HTTP/2 connection closed after a protocol error: %s', $error->getMessage()));
-        $this->connection->tryWrite($this->frames->encode(Frames::goaway(0, $error->error)));
+        $this->reply(Frames::goaway(0, $error->error));
     }
 }

@@ -14,7 +14,7 @@ final class Stream
 
     public int $sendWindow = 0;
 
-    public bool $sent = false;
+    public int $startsAt = 0;
 
     public bool $answered = false;
 

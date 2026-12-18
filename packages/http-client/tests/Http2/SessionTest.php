@@ -43,6 +43,7 @@ it('breaks the session when a frame cannot be written', function (): void {
     $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
 
     expect($result)->toBeInstanceOf(Failure::class)
+        ->and($result instanceof Failure ? [$result->failure, $result->sent, $result->stale] : [])->toBe([NetworkFailure::Closed, false, true])
         ->and($session->closed())->toBeTrue()
         ->and($connection->reusable)->toBeFalse();
 });
@@ -57,7 +58,7 @@ it('reports an idle session dead when it cannot answer the server', function ():
         ->and($session->closed())->toBeTrue();
 });
 
-it('queues writers behind a blocked frame and breaks the session when a stream is cancelled mid-frame', function (): void {
+it('times out streams queued behind a blocked frame without breaking the session', function (): void {
     [$session, $connection, $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = new Loop()->run(static function () use ($session): array {
@@ -87,11 +88,11 @@ it('queues writers behind a blocked frame and breaks the session when a stream i
 
     expect(array_map(static fn(Throwable|array $result): ?NetworkFailure => $result instanceof Failure ? $result->failure : null, $results))
         ->toEqual(['queued' => NetworkFailure::Timeout, 'reader' => NetworkFailure::Timeout, 'writer' => NetworkFailure::Timeout])
-        ->and($session->closed())->toBeTrue()
-        ->and($connection->reusable)->toBeFalse();
+        ->and($session->closed())->toBeFalse()
+        ->and($connection->reusable)->toBeTrue();
 });
 
-it('breaks the session when a frame is left half-handled', function (): void {
+it('reads a response and answers a PING while another stream waits for the socket', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = new Loop()->run(static function () use ($session, $peer): array {
@@ -121,40 +122,47 @@ it('breaks the session when a frame is left half-handled', function (): void {
         return $results;
     });
 
-    expect($results['reader'][0])->toBeInstanceOf(Failure::class)
-        ->and($results['reader'][1])->toBeTrue();
+    expect($results['reader'][0])->toBeArray()
+        ->and($results['reader'][1])->toBeFalse();
 });
 
-it('fails a request queued behind a frame as not sent when the session breaks', function (): void {
+it('refuses a stream on a session that has broken, as not sent', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
-    $results = new Loop()->run(static function () use ($session): array {
-        $results = [];
-        $loop = Loop::running();
-        $loop->spawn(static function () use ($session, &$results): void {
-            $sent = 0;
-            $results['writer'] = sessionSend($session, 0.2, static function () use (&$sent): ?string {
-                return $sent++ < 256 ? str_repeat('w', 65_536) : null;
-            }, 'POST');
-        });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.05);
-            $results['queued'] = sessionSend($session, 1);
-        });
+    fclose($peer);
+    $alive = $session->alive();
+    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
 
-        while (count($results) < 2) {
-            $loop->sleep(0.01);
-        }
-
-        return $results;
-    });
-
-    expect($results['writer'])->toBeInstanceOf(Failure::class)
-        ->and($results['queued'])->toBeInstanceOf(Failure::class)
-        ->and([$results['queued']->failure, $results['queued']->sent, $results['queued']->stale])->toBe([NetworkFailure::Closed, false, true]);
+    expect($alive)->toBeFalse()
+        ->and($result instanceof Failure ? [$result->failure, $result->sent, $result->stale] : $result)->toBe([NetworkFailure::Closed, false, true]);
 });
 
-it('reports a request queued behind a frame as unprocessed when a GOAWAY arrives', function (): void {
+it('reports a stream started after a GOAWAY as unprocessed', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::goaway(0));
+    $alive = $session->alive();
+    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
+
+    expect($alive)->toBeFalse()
+        ->and($result)->toBeInstanceOf(Unprocessed::class);
+});
+
+it('fails a stream at its timeout while the server floods the connection', function (): void {
+    [$session, , $peer] = socketSession();
+    $flood = proc_open([PHP_BINARY, '-r', '$s = fopen("php://fd/3", "w"); $f = str_repeat("\x00\x00\x00\xfa\x00\x00\x00\x00\x00", 10000); $end = microtime(true) + 3; while (microtime(true) < $end && @fwrite($s, $f)) {}'], [3 => $peer], $pipes);
+    $start = hrtime(true);
+    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 0.3));
+    $elapsed = (float) (hrtime(true) - $start) / 1e9;
+
+    if (is_resource($flood)) {
+        proc_terminate($flood);
+        proc_close($flood);
+    }
+
+    expect($result instanceof Failure ? $result->failure : $result)->toBe(NetworkFailure::Timeout)
+        ->and($elapsed)->toBeLessThan(1.0);
+});
+
+it('fails a stream that times out behind a blocked frame alone', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     stream_set_blocking($peer, false);
@@ -162,37 +170,35 @@ it('reports a request queued behind a frame as unprocessed when a GOAWAY arrives
         $results = [];
         $loop = Loop::running();
         $loop->spawn(static function () use ($session, &$results): void {
-            $results['reader'] = sessionSend($session, 1);
+            $results['timed out'] = sessionSend($session, 0.3);
         });
         $loop->spawn(static function () use ($session, &$results): void {
             Loop::running()->sleep(0.05);
             $sent = 0;
-            $results['writer'] = sessionSend($session, 1, static function () use (&$sent): ?string {
+            $results['writer'] = sessionSend($session, 3, static function () use (&$sent): ?string {
                 return $sent++ < 64 ? str_repeat('w', 65_536) : null;
             }, 'POST');
         });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.1);
-            $results['queued'] = sessionSend($session, 1);
-        });
-        $loop->sleep(0.15);
-        fwrite($peer, H2::goaway(1));
+        $loop->sleep(0.4);
+        $received = 0;
+        $responded = false;
+        $start = hrtime(true);
 
-        while (count($results) < 2) {
-            fread($peer, 1_048_576);
-            $loop->sleep(0.005);
-        }
+        while (count($results) < 2 && hrtime(true) - $start < 4_000_000_000) {
+            $received += strlen((string) fread($peer, 1_048_576));
 
-        fwrite($peer, H2::response(1, 200, [], 'ok'));
+            if (!$responded && $received >= 4_194_304) {
+                fwrite($peer, H2::response(3, 200, [], 'done'));
+                $responded = true;
+            }
 
-        while (count($results) < 3) {
-            $loop->sleep(0.01);
+            $loop->sleep(0.001);
         }
 
         return $results;
     });
 
-    expect($results['reader'])->toBeArray()
-        ->and($results['writer'])->toBeInstanceOf(Unprocessed::class)
-        ->and($results['queued'])->toBeInstanceOf(Unprocessed::class);
+    expect($results['timed out'] instanceof Failure ? $results['timed out']->failure : $results['timed out'])->toBe(NetworkFailure::Timeout)
+        ->and($results['writer'])->toBeArray()
+        ->and($session->closed())->toBeFalse();
 });

@@ -162,7 +162,8 @@ final class TestServer
 
             if (isset($entry['frame'])) {
                 $bytes = (string) base64_decode($entry['frame'], true);
-                $connections[$entry['connection']][] = $codec->decode($bytes, 16_777_215);
+                $offset = 0;
+                $connections[$entry['connection']][] = $codec->decode($bytes, $offset, 16_777_215);
             }
         }
 

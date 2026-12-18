@@ -12,6 +12,12 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/http-client`: `connectionsPerOrigin` counts HTTP/2 connections as well as HTTP/1.1 ones.
 - `psr-components/http-client`: `Client` opens TCP connections without blocking, so a new connection no longer holds up the other requests in a `Client::concurrently()` batch. When the first address of a host fails, it tries the others with a blocking connect, as before.
+- `psr-components/http-client`: a request with a `Transfer-Encoding` other than `chunked` throws `RequestError` when it would go over HTTP/2, which has no transfer codings. Under the default `Http2::Negotiate` that is any `https://` server that chooses HTTP/2; set `http2: Http2::Off` to keep sending such requests over HTTP/1.1.
+- `psr-components/http-client`: `ResponseError` messages end with "Check that the server speaks HTTP correctly" instead of naming HTTP/1.1.
+
+### Fixed
+
+- `psr-components/http-client`: the timeout holds while a server keeps sending a response body faster than `Client` reads it; before, a steady stream of bytes could keep a request running past its timeout.
 
 ## 0.8.0 - 2026-12-17
 

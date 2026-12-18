@@ -17,13 +17,14 @@ function readFrames($socket, int $count): array
 {
     $codec = new Frames();
     $buffer = '';
+    $offset = 0;
     $frames = [];
     $until = microtime(true) + 2;
 
     while (count($frames) < $count && microtime(true) < $until) {
         $buffer .= (string) fread($socket, 65_536);
 
-        while (($frame = $codec->decode($buffer, 16_384)) instanceof Frame) {
+        while (($frame = $codec->decode($buffer, $offset, 16_384)) instanceof Frame) {
             $frames[] = $frame;
         }
 

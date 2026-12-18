@@ -15,6 +15,8 @@ final class Pool
 {
     private const int TOTAL = 64;
 
+    private const float POLL = 0.05;
+
     /** @var list<Connection> */
     private array $idle = [];
 
@@ -34,9 +36,9 @@ final class Pool
     private array $pending = [];
 
     /**
-     * @var array<string, array<int, array{Fiber, Loop, bool}>>
-     * @psalm-var array<string, array<int, array{Fiber, Loop, bool}>>
-     * @phpstan-var array<string, array<int, array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool}>>
+     * @var array<string, array<int, array{Fiber, Loop, bool, ?Connection}>>
+     * @psalm-var array<string, array<int, array{Fiber, Loop, bool, ?Connection}>>
+     * @phpstan-var array<string, array<int, array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}>>
      */
     private array $waiting = [];
 
@@ -45,10 +47,10 @@ final class Pool
 
     public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off) {}
 
-    public function acquire(string $origin, Deadline $deadline, bool $fresh = false): ?Connection
+    public function acquire(string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
     {
         if (!$fresh) {
-            $available = $this->stream($origin) ?? $this->take($origin);
+            $available = $this->stream($origin, $avoid) ?? $this->take($origin);
 
             if ($available instanceof Connection) {
                 return $available;
@@ -57,17 +59,17 @@ final class Pool
             $this->spare($origin);
         }
 
-        if (!isset($this->pending[$origin]) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
+        if (($fresh || !isset($this->pending[$origin])) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
             $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
 
-            if (!isset($this->protocols[$origin]) && $this->mayShare($origin)) {
+            if (!$fresh && ($this->protocols[$origin] ?? '2') === '2' && $this->mayShare($origin)) {
                 $this->pending[$origin] = true;
             }
 
             return null;
         }
 
-        return $this->wait($origin, $deadline, $fresh);
+        return $this->wait($origin, $deadline, $fresh, $avoid);
     }
 
     public function opened(Connection $connection): void
@@ -87,6 +89,7 @@ final class Pool
         $connection->session ??= new Session($connection, onLimit: fn() => $this->share($connection));
         $this->shared[$origin][spl_object_id($connection)] = $connection;
         $this->streams[spl_object_id($connection)] = 1;
+        $connection->session->alive();
         $this->share($connection);
     }
 
@@ -118,6 +121,8 @@ final class Pool
         $this->share($connection);
 
         if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], static fn(array $waiter): bool => $waiter[2]))) {
+            $this->trim();
+
             return;
         }
 
@@ -168,11 +173,8 @@ final class Pool
             $this->evict($sameOrigin[0]);
         }
 
-        if (count($this->idle) + $this->idleShared() >= self::TOTAL && $this->idle !== []) {
-            $this->evict(0);
-        }
-
         $this->idle[] = $connection;
+        $this->trim();
     }
 
     public function discard(Connection $connection): void
@@ -190,7 +192,7 @@ final class Pool
 
     public function vacate(string $origin): void
     {
-        if ($this->hand($origin, true)) {
+        if (!isset($this->pending[$origin]) && $this->hand($origin, true)) {
             return;
         }
 
@@ -234,20 +236,24 @@ final class Pool
         return $connection->reusable && $session instanceof Session && !$session->closed() && !$session->draining() ? $session : null;
     }
 
-    private function stream(string $origin): ?Connection
+    private function stream(string $origin, ?Connection $avoid): ?Connection
     {
         $this->sweep();
 
         foreach ($this->shared[$origin] ?? [] as $id => $connection) {
-            $session = $this->session($connection);
-
-            if (!$session instanceof Session || $this->streams[$id] >= $session->limit()) {
+            if ($connection === $avoid) {
                 continue;
             }
 
             if ($this->streams[$id] === 0 && !$connection->alive()) {
                 $this->discard($connection);
 
+                continue;
+            }
+
+            $session = $this->session($connection);
+
+            if (!$session instanceof Session || $this->streams[$id] >= $session->limit()) {
                 continue;
             }
 
@@ -263,14 +269,14 @@ final class Pool
     {
         $id = spl_object_id($connection);
 
-        foreach ($this->waiting[$connection->origin] ?? [] as $waiter => [$fiber, $loop, $fresh]) {
+        foreach ($this->waiting[$connection->origin] ?? [] as $waiter => [$fiber, $loop, $fresh, $avoid]) {
             $session = $this->session($connection);
 
             if (!$session instanceof Session || $this->streams[$id] >= $session->limit()) {
                 return;
             }
 
-            if ($fresh) {
+            if ($fresh || $avoid === $connection) {
                 continue;
             }
 
@@ -281,21 +287,41 @@ final class Pool
         }
     }
 
-    private function idleShared(): int
+    private function trim(): void
     {
-        return count(array_filter($this->streams, static fn(int $streams): bool => $streams === 0));
+        $idle = [...$this->idle, ...array_filter(array_merge(...array_values($this->shared)), fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0)];
+        $ages = array_map(static fn(Connection $connection): float => $connection->idleFor(), $idle);
+        arsort($ages);
+
+        foreach (array_slice(array_keys($ages), 0, max(0, count($ages) - self::TOTAL)) as $key) {
+            $index = array_search($idle[$key], $this->idle, true);
+            $index === false ? $this->discard($idle[$key]) : $this->evict($index);
+        }
     }
 
-    private function wait(string $origin, Deadline $deadline, bool $fresh): ?Connection
+    /** @return list<Connection> */
+    private function stalled(string $origin): array
+    {
+        return array_values(array_filter($this->shared[$origin] ?? [], fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0 && $this->session($connection)?->limit() === 0));
+    }
+
+    private function wait(string $origin, Deadline $deadline, bool $fresh, ?Connection $avoid): ?Connection
     {
         $loop = Loop::running();
         $fiber = Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().');
         $id = spl_object_id($fiber);
-        $this->waiting[$origin][$id] = [$fiber, $loop, $fresh];
+        $this->waiting[$origin][$id] = [$fiber, $loop, $fresh, $avoid];
 
         try {
             do {
-                $loop->park($deadline);
+                $stalled = $this->stalled($origin);
+                $loop->park($stalled === [] ? $deadline : $deadline->earlier(Deadline::in(self::POLL)));
+
+                foreach ($stalled as $connection) {
+                    if (!$connection->alive()) {
+                        $this->discard($connection);
+                    }
+                }
             } while (!isset($this->handed[$id]) && !$deadline->passed());
         } catch (Throwable $error) {
             $this->giveBack($origin, $this->claim($origin, $id));

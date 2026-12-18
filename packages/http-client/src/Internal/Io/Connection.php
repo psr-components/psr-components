@@ -26,6 +26,19 @@ final class Connection
 
     public function write(string $bytes, Deadline $deadline): void
     {
+        while (true) {
+            $this->drain($bytes);
+
+            if ($bytes === '') {
+                return;
+            }
+
+            $this->writable($deadline);
+        }
+    }
+
+    public function drain(string &$bytes): void
+    {
         while ($bytes !== '') {
             [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
 
@@ -36,9 +49,7 @@ final class Connection
             }
 
             if ($written === 0) {
-                Loop::running()->writable($this->socket, $deadline);
-
-                continue;
+                return;
             }
 
             $this->wrote = true;
@@ -46,15 +57,17 @@ final class Connection
         }
     }
 
-    public function tryWrite(string $bytes): bool
+    public function writable(Deadline $deadline): void
     {
-        [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
-
-        return $written === strlen($bytes);
+        Loop::running()->writable($this->socket, $deadline);
     }
 
     public function read(Deadline $deadline): string
     {
+        if ($deadline->passed()) {
+            throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+        }
+
         while (true) {
             [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
 

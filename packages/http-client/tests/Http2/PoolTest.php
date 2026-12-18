@@ -162,3 +162,57 @@ it('opens a new connection once the old one drains, and closes the old one after
         ->and($server->frames())->toHaveCount(2)
         ->and($server->ended())->toBe([0]);
 });
+
+it('waits for one handshake when an origin that speaks HTTP/2 has no live connection', function (): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'warm'))->thenClose()],
+        [Reply::h2(H2::settings()), ...array_map(static fn(Reply $reply): Reply => $reply->delayed(100_000), answers(...range(1, 11, 2)))],
+    ], tls: true, alpn: ['h2', 'http/1.1']);
+    $client = sharedClient(connectionsPerOrigin: 6);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    usleep(50_000);
+    $responses = Client::concurrently($client, array_map(static fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(1, 6)));
+
+    expect(count($responses->responses))->toBe(6)
+        ->and($server->accepted())->toBe(2);
+});
+
+it('lets waiting requests in when an idle connection raises its stream limit from 0', function (): void {
+    $server = TestServer::start([[
+        Reply::h2(H2::settings()),
+        Reply::h2(H2::response(1, 200, [], 'warm') . H2::settings([3 => 0])),
+        Reply::h2(H2::settings([3 => 2]))->afterData(0)->delayed(300_000),
+        ...answers(3, 5),
+    ]], tls: true, alpn: ['h2', 'http/1.1']);
+    $client = sharedClient(connectionsPerOrigin: 1, timeout: 1.5);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    $responses = Client::concurrently($client, [new Request('GET', $server->uri('/a')), new Request('GET', $server->uri('/b'))]);
+
+    expect(array_map(static fn(ResponseInterface $response): string => (string) $response->getBody(), $responses->responses))->toEqualCanonicalizing(['3', '5'])
+        ->and($server->accepted())->toBe(1);
+});
+
+it('opens another connection when an idle connection lowers its stream limit to 0', function (): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'warm')), Reply::h2(H2::settings([3 => 0]))->afterData(0)->delayed(50_000)],
+        [Reply::h2(H2::settings()), ...answers(1)],
+    ], tls: true, alpn: ['h2', 'http/1.1']);
+    $client = sharedClient(connectionsPerOrigin: 2, timeout: 1);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    usleep(150_000);
+
+    expect((string) $client->sendRequest(new Request('GET', $server->uri('/next')))->getBody())->toBe('1')
+        ->and($server->accepted())->toBe(2);
+});
+
+it('opens a new connection when an idle connection held at a stream limit of 0 closes', function (): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'warm') . H2::settings([3 => 0])), Reply::h2(H2::settings())->afterData(0)->delayed(150_000)->thenClose()],
+        [Reply::h2(H2::settings()), ...answers(1)],
+    ], tls: true, alpn: ['h2', 'http/1.1']);
+    $client = sharedClient(connectionsPerOrigin: 1, timeout: 1);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+
+    expect((string) $client->sendRequest(new Request('GET', $server->uri('/next')))->getBody())->toBe('1')
+        ->and($server->accepted())->toBe(2);
+});

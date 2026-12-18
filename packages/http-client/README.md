@@ -198,7 +198,8 @@ Events carry the real request and response. Logs don't: a request is logged at `
 - DNS lookups block the process, other requests in a batch included, and neither timeout bounds them. Connecting doesn't block, except when the first address of a host fails: `Client` then tries the others with a blocking connect.
 - No proxies and no cookie jar.
 - Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
-- A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`. Over HTTP/2 the same limits apply to the decoded header fields, and a compressed header block larger than 64 KiB closes the connection.
+- A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`. Over HTTP/2 the same limits apply to the decoded header fields, and a compressed header block larger than 64 KiB, or split over more than 32 CONTINUATION frames, closes the connection.
+- An HTTP/2 server that sends more than 100 PING, SETTINGS or invalid stream frames in one second, or more DATA than the window `Client` granted, has its connection closed; the requests on it get a `ResponseError`.
 
 ### Performance
 
@@ -269,7 +270,7 @@ $clock->assertSlept(2);
 
 | Exception | PSR-18 interface | Thrown when | Context |
 | --- | --- | --- | --- |
-| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()` |
+| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()` |
 | `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent` |
 | `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()` |
 | `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |

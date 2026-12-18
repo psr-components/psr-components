@@ -21,7 +21,8 @@ function frameBytes(int $type, int $flags, int $stream, string $payload): string
 function frameFailure(string $bytes, int $max = 16_384): ?ProtocolError
 {
     try {
-        new Frames()->decode($bytes, $max);
+        $offset = 0;
+        new Frames()->decode($bytes, $offset, $max);
     } catch (ProtocolError $error) {
         return $error;
     }
@@ -32,8 +33,9 @@ function frameFailure(string $bytes, int $max = 16_384): ?ProtocolError
 it('round-trips every frame type', function (Frame $frame): void {
     $codec = new Frames();
     $bytes = $codec->encode($frame);
+    $offset = 0;
 
-    expect($codec->decode($bytes, 16_384))->toEqual($frame)->and($bytes)->toBe('');
+    expect($codec->decode($bytes, $offset, 16_384))->toEqual($frame)->and($offset)->toBe(strlen($bytes));
 })->with([
     'DATA' => [Frames::data(1, 'hello', true)],
     'empty DATA' => [Frames::data(3, '', false)],
@@ -64,30 +66,36 @@ it('waits for the rest of a frame', function (): void {
     $partial = substr($bytes, 0, 8);
     $short = substr($bytes, 0, 12);
 
-    expect($codec->decode($partial, 16_384))->toBeNull()
-        ->and($partial)->toBe(substr($bytes, 0, 8))
-        ->and($codec->decode($short, 16_384))->toBeNull()
-        ->and($short)->toBe(substr($bytes, 0, 12));
+    $offset = 0;
+
+    expect($codec->decode($partial, $offset, 16_384))->toBeNull()
+        ->and($codec->decode($short, $offset, 16_384))->toBeNull()
+        ->and($offset)->toBe(0);
 });
 
 it('decodes frames in order from one buffer', function (): void {
     $codec = new Frames();
     $buffer = $codec->encode(Frames::ping('aaaaaaaa', false)) . $codec->encode(Frames::data(1, 'x', true)) . 'tail';
 
-    expect($codec->decode($buffer, 16_384)?->type)->toBe(FrameType::Ping)
-        ->and($codec->decode($buffer, 16_384)?->type)->toBe(FrameType::Data)
-        ->and($buffer)->toBe('tail');
+    $offset = 0;
+
+    expect($codec->decode($buffer, $offset, 16_384)?->type)->toBe(FrameType::Ping)
+        ->and($codec->decode($buffer, $offset, 16_384)?->type)->toBe(FrameType::Data)
+        ->and($codec->decode($buffer, $offset, 16_384))->toBeNull()
+        ->and(substr($buffer, $offset))->toBe('tail');
 });
 
 it('ignores the reserved bit of a stream id', function (): void {
     $buffer = frameBytes(0, 0, 0x80000003, 'x');
+    $offset = 0;
 
-    expect(new Frames()->decode($buffer, 16_384)?->stream)->toBe(3);
+    expect(new Frames()->decode($buffer, $offset, 16_384)?->stream)->toBe(3);
 });
 
 it('reads frames of unknown type without a type', function (): void {
     $buffer = frameBytes(0xfa, 0x3, 1, 'whatever');
-    $frame = new Frames()->decode($buffer, 16_384);
+    $offset = 0;
+    $frame = new Frames()->decode($buffer, $offset, 16_384);
 
     expect($frame?->type)->toBeNull()->and($frame?->payload)->toBe('whatever');
 });
@@ -169,6 +177,7 @@ it('decodes random frame sequences fed in random slices', function (): void {
 
         $wire = implode('', array_map($codec->encode(...), $frames));
         $buffer = '';
+        $offset = 0;
         $decoded = [];
 
         while ($wire !== '') {
@@ -176,11 +185,25 @@ it('decodes random frame sequences fed in random slices', function (): void {
             $buffer .= substr($wire, 0, $slice);
             $wire = substr($wire, $slice);
 
-            while (($frame = $codec->decode($buffer, 16_384)) instanceof Frame) {
+            while (($frame = $codec->decode($buffer, $offset, 16_384)) instanceof Frame) {
                 $decoded[] = $frame;
             }
         }
 
-        expect($decoded)->toEqual($frames)->and($buffer)->toBe('');
+        expect($decoded)->toEqual($frames)->and($offset)->toBe(strlen($buffer));
     }
+});
+
+it('skips a malformed frame before reporting it', function (): void {
+    $buffer = frameBytes(0x2, 0, 1, 'xx') . frameBytes(0x6, 0, 0, '12345678');
+    $offset = 0;
+    $codec = new Frames();
+
+    try {
+        $codec->decode($buffer, $offset, 16_384);
+    } catch (ProtocolError) {
+    }
+
+    expect($offset)->toBe(11)
+        ->and($codec->decode($buffer, $offset, 16_384)?->type)->toBe(FrameType::Ping);
 });

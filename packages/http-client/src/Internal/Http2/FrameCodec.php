@@ -8,5 +8,5 @@ interface FrameCodec
 {
     public function encode(Frame $frame): string;
 
-    public function decode(string &$buffer, int $maxFrameSize): ?Frame;
+    public function decode(string $buffer, int &$offset, int $maxFrameSize): ?Frame;
 }
