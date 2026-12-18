@@ -18,8 +18,13 @@ final class CircuitOpen extends RuntimeException implements NetworkExceptionInte
         public readonly RequestInterface $request,
         public readonly string $origin,
         public readonly DateTimeImmutable $until,
+        public readonly bool $trial = false,
     ) {
-        parent::__construct(sprintf(
+        parent::__construct($trial ? sprintf(
+            "%s was not sent: a trial request to %s is in flight after repeated failures. Wait for it, or check the server's health.",
+            RequestValidator::describe($request),
+            addcslashes($origin, "\0..\37\177"),
+        ) : sprintf(
             "%s was not sent: the circuit for %s is open until %s after repeated failures. Wait until then, or check the server's health.",
             RequestValidator::describe($request),
             addcslashes($origin, "\0..\37\177"),

@@ -155,7 +155,7 @@ It retries:
 
 A network exception from another PSR-18 client counts as possibly sent. Request errors, response errors, and a body that can't be rewound are never retried, and a seekable body is rewound before each retry. Each wait is a random number of seconds between 0 and `baseDelay` doubled per retry, capped at `maxDelay`. A `Retry-After` replaces it, and a `Retry-After` longer than `maxDelay` returns the response at once. Nothing is retried once the attempts, counted to the millisecond, plus the next wait would pass `maxElapsed` seconds. When the client it wraps is a `CircuitBreakingClient` whose circuit will still be open after the wait, it returns at once instead of waiting for a refusal. If you build the stack yourself, put `RetryingClient` directly around `CircuitBreakingClient` and your own decorators inside or outside the pair, as `Client::resilient()` does. With another decorator between them, a retry waits before it's refused. When the retries run out, you get the last response or the last exception, unchanged.
 
-Waits read the PSR-20 clock you pass as `clock` and sleep through it when it's a `SleepingClock`, so `FakeClock` makes them instant in tests. Pass a seeded `Random\Randomizer` as `random` to fix the jitter.
+Waits read the PSR-20 clock you pass as `clock` and sleep through it when it's a `SleepingClock`, so `FakeClock` makes them instant in tests. Pass a seeded `Random\Randomizer` as `random` to fix the jitter. Inside `Client::concurrently()`, a wait holds back only its own request: on `SystemClock`, or on a clock that can't sleep, the other requests run while it waits, and a `FakeClock` still records each request's own wait. A custom `SleepingClock` that blocks for real blocks the whole batch.
 
 ### Circuit breaker
 
@@ -166,6 +166,8 @@ $client = new CircuitBreakingClient(new Client(), failures: 5, cooldown: 30);
 ```
 
 A failure is a network exception or a 502, 503 or 504 response; any other response resets the count, and other client exceptions leave it as it is. After `failures` in a row, the circuit for that origin opens for `cooldown` seconds, read from the PSR-20 clock you pass as `clock`, and every request to it throws `CircuitOpen` without being sent. After the cooldown, the next request is a trial: a success closes the circuit, a failure opens it again. Each origin, meaning scheme, host and port, has its own circuit. `CircuitBreakingClient::openUntil()` returns when the circuit for a request's origin lets requests through again, or null when it's closed or ready for a trial.
+
+Inside `Client::concurrently()`, only one trial goes out at a time: while it's in flight, other requests to that origin throw `CircuitOpen` with `CircuitOpen::$trial` true and `CircuitOpen::$until` set to when the trial started, which `CircuitBreakingClient::openUntil()` also returns. Outcomes of requests that started before the circuit last opened or closed don't change it, so a slow response from before an outage can't close the circuit again.
 
 Circuits live in memory for the life of the object, so the breaker suits workers, daemons, and CLI tools. Under PHP-FPM every request starts with closed circuits.
 
@@ -267,7 +269,7 @@ $clock->assertSlept(2);
 | `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()` |
 | `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent` |
 | `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()` |
-| `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until` |
+| `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |
 | `BatchFailed` | `ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests |
 | `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option` |
 | `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times` or `response` |
