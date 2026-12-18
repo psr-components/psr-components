@@ -11,6 +11,9 @@
     displayDetailsOnTestsThatTriggerDeprecations="true"
 >
     <testsuites>
+        <testsuite name="cache">
+            <directory>packages/cache/tests</directory>
+        </testsuite>
         <testsuite name="clock">
             <directory>packages/clock/tests</directory>
         </testsuite>

@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+use Psr\Cache\InvalidArgumentException;
+use PsrComponents\Cache\Exceptions\InvalidBeta;
+use PsrComponents\Cache\Exceptions\InvalidOption;
+use PsrComponents\Cache\Exceptions\ValueNotSerializable;
+
+it('explains a bad beta', function (): void {
+    expect(new InvalidBeta(-1.0))->toBeInstanceOf(InvalidArgumentException::class)
+        ->and(new InvalidBeta(-1.0)->getMessage())->toBe('The beta of -1 is not allowed: pass 0 to turn early recomputation off, 1.0 for the default, or a larger number to recompute earlier.')
+        ->and(new InvalidBeta(NAN)->getMessage())->toStartWith('The beta of NAN is not allowed');
+});
+
+it('explains a bad option', function (): void {
+    $error = new InvalidOption('lockTimeout', 'must be greater than 0; got -1. Pass a number of seconds, such as 10');
+
+    expect($error)->toBeInstanceOf(InvalidArgumentException::class)
+        ->and($error->option)->toBe('lockTimeout')
+        ->and($error->getMessage())->toBe('The lockTimeout option must be greater than 0; got -1. Pass a number of seconds, such as 10.');
+});
+
+it('explains a value that cannot be cached', function (): void {
+    $error = new ValueNotSerializable("user\n42", 'a Closure');
+
+    expect($error)->toBeInstanceOf(InvalidArgumentException::class)
+        ->and($error->type)->toBe('a Closure')
+        ->and($error->getMessage())->toBe('Cannot cache "user\\n42": it holds a Closure, which cannot be serialized. Cache plain data instead, such as an array or a value object without closures or resources.');
+});

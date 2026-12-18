@@ -12,6 +12,8 @@
   "require-dev": {
     "ext-dom": "*",
     "ext-libxml": "*",
+    "cache/integration-tests": "^1.0.5",
+    "cache/tag-interop": "^2.0",
     "ergebnis/composer-normalize": "^2",
     "friendsofphp/php-cs-fixer": "^3.95",
     "guzzlehttp/guzzle": "^8.8",
@@ -26,6 +28,7 @@
     "phpbench/phpbench": "^1.7.1",
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
+    "psr-components/cache": "@dev",
     "psr-components/clock": "@dev",
     "psr-components/event-dispatcher": "@dev",
     "psr-components/http-client": "@dev",
@@ -35,6 +38,7 @@
     "psr/http-client": "^1.0",
     "psr/http-factory": "^1.1",
     "rector/rector": "^2.9",
+    "symfony/cache": "^8.0",
     "symfony/event-dispatcher": "^8.2",
     "symfony/http-client": "^8.2",
     "vimeo/psalm": "^7.43"
@@ -53,6 +57,7 @@
   "autoload-dev": {
     "psr-4": {
       "PsrComponents\\Benchmarks\\": "benchmarks/",
+      "PsrComponents\\Cache\\Tests\\": "packages/cache/tests/",
       "PsrComponents\\EventDispatcher\\Tests\\": "packages/event-dispatcher/tests/",
       "PsrComponents\\Http\\Client\\Tests\\": "packages/http-client/tests/",
       "PsrComponents\\Http\\Factory\\Tests\\": "packages/http-factory/tests/",

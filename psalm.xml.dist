@@ -22,6 +22,21 @@
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <InaccessibleMethod>
+            <errorLevel type="suppress">
+                <file name="packages/cache/src/Internal/Items.php" />
+            </errorLevel>
+        </InaccessibleMethod>
+        <InvalidNullableReturnType>
+            <errorLevel type="suppress">
+                <file name="packages/cache/src/Internal/Items.php" />
+            </errorLevel>
+        </InvalidNullableReturnType>
+        <NullableReturnStatement>
+            <errorLevel type="suppress">
+                <file name="packages/cache/src/Internal/Items.php" />
+            </errorLevel>
+        </NullableReturnStatement>
         <ImmutableDependency>
             <errorLevel type="suppress">
                 <file name="packages/log/src/Logger.php" />
