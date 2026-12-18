@@ -39,3 +39,24 @@ it('says how to enable APCu', function (bool $loaded, string $hint): void {
     'loaded' => [true, 'disabled'],
     'missing' => [false, 'pecl install apcu'],
 ]);
+
+it('explains directory and platform errors', function (Closure $make, string $hint): void {
+    $error = $make();
+
+    expect($error)->toBeInstanceOf(Psr\Cache\CacheException::class)
+        ->and($error->getMessage())->toContain($hint);
+})->with([
+    'unsafe' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\UnsafeDirectory("/tmp/x\n", 'is a symbolic link'), 'directory:'],
+    'not writable' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\DirectoryNotWritable('/tmp/x'), 'directory:'],
+    'platform' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\UnsupportedPlatform('Windows'), 'ApcuPool'],
+    'posix' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\PosixUnavailable(), 'ext-posix'],
+]);
+
+it('carries the directory and the reason', function (): void {
+    $error = new PsrComponents\Cache\Exceptions\UnsafeDirectory('/tmp/x', 'is a symbolic link');
+
+    expect($error->directory)->toBe('/tmp/x')
+        ->and($error->reason)->toBe('is a symbolic link')
+        ->and(new PsrComponents\Cache\Exceptions\DirectoryNotWritable('/tmp/y')->directory)->toBe('/tmp/y')
+        ->and(new PsrComponents\Cache\Exceptions\UnsupportedPlatform('Windows')->os)->toBe('Windows');
+});

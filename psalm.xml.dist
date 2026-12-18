@@ -44,12 +44,18 @@
                 <file name="packages/log/src/Testing/FakeLogger.php" />
             </errorLevel>
         </ImmutableDependency>
+        <InvalidPropertyAssignmentValue>
+            <errorLevel type="suppress">
+                <file name="packages/cache/src/Internal/FilesystemStore.php" />
+            </errorLevel>
+        </InvalidPropertyAssignmentValue>
         <MixedAssignment>
             <errorLevel type="suppress">
                 <file name="packages/http-message/src/Internal/Headers.php" />
                 <file name="packages/cache/src/Internal/Codec.php" />
                 <file name="packages/cache/src/Internal/Core.php" />
                 <file name="packages/cache/src/Internal/ApcuStore.php" />
+                <file name="packages/cache/src/Internal/FilesystemStore.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>

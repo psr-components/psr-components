@@ -25,7 +25,7 @@ This package is under construction.
 
 `Cache` extends PSR-6's pool interface with `get()` and `invalidateTags()`. `CacheItem` is its item: `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()`, `expiresAfter()`, `tag()`, `$item->tags` and `$item->expiration`.
 
-`MemoryPool` keeps items in the process. `ApcuPool` keeps them in APCu shared memory, so every PHP process on the host shares them; it throws `ApcuUnavailable` (see `$extensionLoaded`) when the extension is missing or turned off. With a dispatcher, pools dispatch `CacheHit`, `CacheMiss`, `CacheWritten` `CacheWriteFailed` `TagsInvalidated` (with `$tags`) and `ValueComputed` (with `$duration` and `$early`, after `get()` computes); each carries `$namespace`, plus `$key`, or `$keys` and `$operation` for a failure.
+`MemoryPool` keeps items in the process. `FilesystemPool` keeps them in files under a directory only your user can write, checked once when the pool is built; it throws `UnsafeDirectory` (with `$directory` and `$reason`), `DirectoryNotWritable` (with `$directory`), `UnsupportedPlatform` (with `$os`, on Windows) or `PosixUnavailable` (for `trustGroup: true` without ext-posix). Call `prune()` from a scheduled job to delete expired files. `ApcuPool` keeps them in APCu shared memory, so every PHP process on the host shares them; it throws `ApcuUnavailable` (see `$extensionLoaded`) when the extension is missing or turned off. With a dispatcher, pools dispatch `CacheHit`, `CacheMiss`, `CacheWritten` `CacheWriteFailed` `TagsInvalidated` (with `$tags`) and `ValueComputed` (with `$duration` and `$early`, after `get()` computes); each carries `$namespace`, plus `$key`, or `$keys` and `$operation` for a failure.
 
 ## Testing
 

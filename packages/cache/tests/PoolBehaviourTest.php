@@ -11,6 +11,7 @@ use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\MemoryPool;
 use PsrComponents\Cache\Tests\Fixtures\ApcuPools;
+use PsrComponents\Cache\Tests\Fixtures\Filesystems;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 
@@ -21,6 +22,7 @@ function pools(): array
 {
     return [
         'memory' => [static fn(FakeClock $clock, ?EventDispatcherInterface $dispatcher = null, ?int $defaultLifetime = null): Cache => new MemoryPool(defaultLifetime: $defaultLifetime, clock: $clock, dispatcher: $dispatcher)],
+        'filesystem' => [static fn(FakeClock $clock, ?EventDispatcherInterface $dispatcher = null, ?int $defaultLifetime = null): Cache => Filesystems::pool($clock, $dispatcher, $defaultLifetime)],
         'apcu' => [static fn(FakeClock $clock, ?EventDispatcherInterface $dispatcher = null, ?int $defaultLifetime = null): Cache => ApcuPools::make(clock: $clock, dispatcher: $dispatcher, defaultLifetime: $defaultLifetime)],
     ];
 }
