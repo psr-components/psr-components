@@ -1,0 +1,48 @@
+{
+  "name": "psr-components/cache",
+  "description": "PSR-6 cache pools for PHP 8.5 (memory, filesystem, APCu) with tags, stampede protection, and a fake.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-6",
+    "cache",
+    "apcu",
+    "filesystem",
+    "tags",
+    "stampede",
+    "fake",
+    "testing"
+  ],
+  "homepage": "https://github.com/psr-components/cache",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/clock": "^0.9",
+    "psr/cache": "^3.0",
+    "psr/clock": "^1.0",
+    "psr/event-dispatcher": "^1.0"
+  },
+  "provide": {
+    "psr/cache-implementation": "3.0.0"
+  },
+  "suggest": {
+    "ext-apcu": "Needed by ApcuPool",
+    "ext-posix": "Needed by FilesystemPool with trustGroup"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Cache\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.9.x-dev"
+    }
+  }
+}
