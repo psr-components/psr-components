@@ -6,6 +6,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ### Added
 
+- `psr-components/cache`: the first release. PSR-6 pools `MemoryPool`, `FilesystemPool` and `ApcuPool` implement `Cache`, which adds `get()`, computing a missing value once per key across processes and recomputing early before expiry, and `invalidateTags()` for tags. `FilesystemPool` refuses a directory another local user could write. `Testing\FakeCache` records saves and invalidations for assertions.
 - `psr-components/clock`: `Waiting::wait()` waits without freezing a fiber's event loop. Outside fibers it blocks through the clock; inside a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber; inside any other fiber it returns `false` without waiting.
 
 ### Changed

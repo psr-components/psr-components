@@ -18,7 +18,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.9 |
 | [`psr-components/log`](packages/log) | PSR-3 Logger | 0.9 |
 | `psr-components/container` | PSR-11 Container | planned |
-| `psr-components/cache` | PSR-6 Cache | planned |
+| [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.9 |
 | `psr-components/simple-cache` | PSR-16 Simple cache | planned |
 | `psr-components/link` | PSR-13 Links | planned |
 | `psr-components/all` | Every package in this table | planned |
