@@ -54,6 +54,7 @@ final readonly class Client implements ClientInterface
         ?int $maxBodySize = null,
         private ?Closure $redirectPolicy = null,
         int $connectionsPerOrigin = 6,
+        private Http2 $http2 = Http2::Negotiate,
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -196,7 +197,7 @@ final readonly class Client implements ClientInterface
     private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
     {
         try {
-            return Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline);
+            return Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
         } catch (Throwable $error) {
             $this->pool->vacate($origin);
 
@@ -218,7 +219,11 @@ final readonly class Client implements ClientInterface
         try {
             $response = $this->exchange->send($request, $connection, $deadline);
         } catch (Throwable $error) {
-            $this->pool->discard($connection);
+            if ($connection->protocol === '2' && $connection->reusable) {
+                $this->pool->release($connection);
+            } else {
+                $this->pool->discard($connection);
+            }
 
             throw $error;
         }

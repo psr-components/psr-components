@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal;
 
 use Closure;
+use Generator;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -20,6 +21,9 @@ use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
 use PsrComponents\Http\Client\Internal\Http1\ResponseHead;
 use PsrComponents\Http\Client\Internal\Http1\ResponseParser;
+use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
+use PsrComponents\Http\Client\Internal\Http2\RequestFields;
+use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -39,6 +43,10 @@ final readonly class Exchange
 
     public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
     {
+        if ($connection->protocol === '2') {
+            return $this->stream($request, $connection, $deadline);
+        }
+
         try {
             return $this->exchange($request, $connection, $deadline);
         } catch (Failure $failure) {
@@ -50,6 +58,66 @@ final readonly class Exchange
 
             throw new ResponseError($request, $malformed->getMessage());
         }
+    }
+
+    private function stream(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
+    {
+        $session = $connection->session ??= new Session($connection);
+        $decompress = $this->decompress && !$request->hasHeader('Range');
+        $head = strtoupper($request->getMethod()) === 'HEAD';
+        $decode = $decompress && !$request->hasHeader('Accept-Encoding') && !$head;
+        $chunks = self::chunks($request, RequestWriter::framing($request));
+        $body = static function () use ($chunks): ?string {
+            if (!$chunks->valid()) {
+                return null;
+            }
+
+            $chunk = $chunks->current();
+            $chunks->next();
+
+            return $chunk;
+        };
+        $sinkFor = function (int $status, array $fields) use ($decode): BodySink {
+            /** @var list<array{string, string}> $fields */
+            $codings = [];
+
+            foreach ($fields as [$name, $value]) {
+                if ($name === 'content-encoding') {
+                    $codings[] = $value;
+                }
+            }
+
+            return BodySink::open($this->streamFactory, $this->maxBodySize, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
+        };
+
+        try {
+            [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress), $body, $head, $deadline, $sinkFor);
+
+            return $this->response($request, new ResponseHead($status, '', '2', ...self::headers($fields)), $sink->finish(), $sink->decodes());
+        } catch (Failure $failure) {
+            $connection->reusable = false;
+
+            throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
+        } catch (Malformed|ProtocolError $error) {
+            throw new ResponseError($request, $error->getMessage());
+        }
+    }
+
+    /**
+     * @param list<array{string, string}> $fields
+     * @return array{array<string, list<string>>, array<string, string>}
+     */
+    private static function headers(array $fields): array
+    {
+        $headers = [];
+        $names = [];
+
+        foreach ($fields as [$name, $value]) {
+            $headers[$name][] = $value;
+            $names[$name] = $name;
+        }
+
+        return [$headers, $names];
     }
 
     private function exchange(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
@@ -79,32 +147,9 @@ final readonly class Exchange
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
 
-        try {
-            $body = $this->streamFactory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b');
-            $stored = 0;
-            $limit = $this->maxBodySize;
-            $write = static function (string $bytes) use ($body, &$stored, $limit): void {
-                $stored += strlen($bytes);
-
-                if ($limit !== null && $stored > $limit) {
-                    throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $limit));
-                }
-
-                $body->write($bytes);
-            };
-            $sink = $decoder instanceof Decoder
-                ? static function (string $bytes) use ($decoder, $write): void {
-                    $decoder->push($bytes, $write);
-                }
-            : $write;
-            $this->readBody($bodyFraming, $connection, $buffer, $sink, $deadline);
-            $decoder?->finish($write);
-            $body->rewind();
-        } catch (Failure|Malformed $error) {
-            throw $error;
-        } catch (Throwable $error) {
-            throw new ResponseError($request, 'the response body could not be stored: ' . rtrim($error->getMessage(), '.'));
-        }
+        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $decoder);
+        $this->readBody($bodyFraming, $connection, $buffer, $sink->push(...), $deadline);
+        $body = $sink->finish();
 
         $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
         $legacyFraming = $head->version === '1.0' && $head->header('Transfer-Encoding') !== [];
@@ -167,6 +212,24 @@ final readonly class Exchange
 
     private function writeBody(RequestInterface $request, Framing $framing, Connection $connection, Deadline $deadline): void
     {
+        try {
+            foreach (self::chunks($request, $framing) as $bytes) {
+                $connection->write($framing->kind === FramingKind::Chunked ? RequestWriter::chunk($bytes) : $bytes, $deadline);
+            }
+        } catch (RequestError $error) {
+            $connection->reusable = false;
+
+            throw $error;
+        }
+
+        if ($framing->kind === FramingKind::Chunked) {
+            $connection->write(RequestWriter::lastChunk(), $deadline);
+        }
+    }
+
+    /** @return Generator<int, string> */
+    private static function chunks(RequestInterface $request, Framing $framing): Generator
+    {
         if ($framing->kind === FramingKind::None) {
             return;
         }
@@ -181,10 +244,8 @@ final readonly class Exchange
         try {
             if ($framing->kind === FramingKind::Chunked) {
                 while (($bytes = self::fromBody($request, static fn(): string => $body->read(self::CHUNK))) !== '') {
-                    $connection->write(RequestWriter::chunk($bytes), $deadline);
+                    yield $bytes;
                 }
-
-                $connection->write(RequestWriter::lastChunk(), $deadline);
 
                 return;
             }
@@ -195,18 +256,14 @@ final readonly class Exchange
                 $bytes = self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining)));
 
                 if ($bytes === '') {
-                    $connection->reusable = false;
-
                     throw new RequestError($request, sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length));
                 }
 
-                $connection->write($bytes, $deadline);
+                yield $bytes;
                 $remaining -= strlen($bytes);
             }
 
             if (self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
-                $connection->reusable = false;
-
                 throw new RequestError($request, sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length));
             }
         } finally {

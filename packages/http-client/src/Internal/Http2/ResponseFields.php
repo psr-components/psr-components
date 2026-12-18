@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Http2;
+
+use PsrComponents\Http\Client\Internal\Http1\Malformed;
+
+final class ResponseFields
+{
+    private const array CONNECTION_SPECIFIC = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade'];
+
+    /**
+     * @param list<array{string, string}> $fields
+     * @return array{int, list<array{string, string}>}
+     */
+    public static function check(array $fields): array
+    {
+        $status = null;
+        $regular = false;
+        $headers = [];
+
+        foreach ($fields as [$name, $value]) {
+            if (!str_starts_with($name, ':')) {
+                $regular = true;
+                self::field($name, $value);
+                $headers[] = [$name, $value];
+
+                continue;
+            }
+
+            if ($regular) {
+                throw new Malformed(sprintf('the response has the pseudo-header %s after a regular field', $name));
+            }
+
+            if ($name !== ':status') {
+                throw new Malformed(sprintf('the response has the pseudo-header %s, which responses may not carry', $name));
+            }
+
+            if ($status !== null) {
+                throw new Malformed('the response has more than one :status pseudo-header');
+            }
+
+            if (preg_match('/^[1-5][0-9]{2}$/', $value) !== 1) {
+                throw new Malformed(sprintf('the response has the invalid status %s', $value));
+            }
+
+            $status = (int) $value;
+        }
+
+        if ($status === null) {
+            throw new Malformed('the response has no :status pseudo-header');
+        }
+
+        if ($status === 101) {
+            throw new Malformed('the server answered 101, which HTTP/2 does not allow');
+        }
+
+        return [$status, $headers];
+    }
+
+    /** @param list<array{string, string}> $fields */
+    public static function trailers(array $fields): void
+    {
+        foreach ($fields as [$name, $value]) {
+            if (str_starts_with($name, ':')) {
+                throw new Malformed(sprintf('the response trailers carry the pseudo-header %s', $name));
+            }
+
+            self::field($name, $value);
+        }
+    }
+
+    private static function field(string $name, string $value): void
+    {
+        if ($name !== strtolower($name)) {
+            throw new Malformed(sprintf('the response has the field name %s, which is not lower case', $name));
+        }
+
+        if (in_array($name, self::CONNECTION_SPECIFIC, true)) {
+            throw new Malformed(sprintf('the response has the connection-specific field %s, which HTTP/2 does not allow', $name));
+        }
+
+        if (strpbrk($value, "\r\n\0") !== false) {
+            throw new Malformed(sprintf('the response field %s has a value with a line break or NUL in it', $name));
+        }
+    }
+}

@@ -2,7 +2,7 @@
 
 **A PSR-18 HTTP client for PHP 8.5 on native sockets, with safe redirects, decompression, keep-alive and a fake that asserts on sent requests.**
 
-An SDK shouldn't pick its users' HTTP stack: it accepts whatever `ClientInterface` the app hands it. What it needs from an HTTP package is a default that works with no configuration and no ext-curl, safe behaviour it doesn't have to reimplement, errors that say whether a retry is safe, and a fake to prove in tests what it sent. This package is those: `Client`, which speaks HTTP/1.1 over PHP's own sockets and TLS, and `FakeClient`, which answers from definitions and asserts on the requests it received.
+An SDK shouldn't pick its users' HTTP stack: it accepts whatever `ClientInterface` the app hands it. What it needs from an HTTP package is a default that works with no configuration and no ext-curl, safe behaviour it doesn't have to reimplement, errors that say whether a retry is safe, and a fake to prove in tests what it sent. This package is those: `Client`, which speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, and `FakeClient`, which answers from definitions and asserts on the requests it received.
 
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
@@ -59,7 +59,7 @@ final readonly class UsersApi
 
 ### Responses and exceptions
 
-PSR-18 separates a response from a failure: a 404 or a 503 is a response, and your code reads its status. `Client` throws only when there's no response to read: the request can't be sent (`RequestError`), the network failed (`NetworkError`), or the server answered with something that isn't HTTP/1.1 (`ResponseError`). It doesn't change the caller's request object: it reads the body from the start, restores a seekable body's position afterward and adds its own headers to the bytes it writes, not to the request.
+PSR-18 separates a response from a failure: a 404 or a 503 is a response, and your code reads its status. `Client` throws only when there's no response to read: the request can't be sent (`RequestError`), the network failed (`NetworkError`), or the server answered with something that isn't valid HTTP (`ResponseError`). It doesn't change the caller's request object: it reads the body from the start, restores a seekable body's position afterward and adds its own headers to the bytes it writes, not to the request.
 
 ### Options
 
@@ -74,10 +74,11 @@ new Client(
     maxBodySize: null,
     redirectPolicy: null,
     connectionsPerOrigin: 6,
+    http2: Http2::Negotiate,
 );
 ```
 
-`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. `connectionsPerOrigin` is the most connections `Client` keeps open to one origin at a time, idle ones included, and must be at least 1. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
+`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. `connectionsPerOrigin` is the most connections `Client` keeps open to one origin at a time, idle ones included, and must be at least 1. `http2` picks the protocol: `Http2::Negotiate` offers HTTP/2 to `https://` servers during the TLS handshake and uses it when the server picks it, falling back to HTTP/1.1; `Http2::Off` speaks HTTP/1.1 only; `Http2::PriorKnowledge` also speaks HTTP/2 without TLS (h2c) to `http://` servers you know accept it. Over `http://`, `Negotiate` uses HTTP/1.1. Responses read over HTTP/2 report `getProtocolVersion()` `'2'`. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
 
 ### Redirects
 
@@ -194,11 +195,10 @@ Events carry the real request and response. Logs don't: a request is logged at `
 
 ### Limits
 
-- HTTP/1.1 only in this release. HTTP/2 is planned.
 - DNS lookups block the process, other requests in a batch included, and neither timeout bounds them. Connecting doesn't block, except when the first address of a host fails: `Client` then tries the others with a blocking connect.
 - No proxies and no cookie jar.
 - Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
-- A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`.
+- A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`. Over HTTP/2 the same limits apply to the decoded header fields, and a compressed header block larger than 64 KiB closes the connection.
 
 ### Performance
 

@@ -20,4 +20,9 @@ enum ErrorCode: int
     case EnhanceYourCalm = 0xb;
     case InadequateSecurity = 0xc;
     case Http11Required = 0xd;
+
+    public function label(): string
+    {
+        return $this === self::Http11Required ? 'HTTP_1_1_REQUIRED' : strtoupper((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->name));
+    }
 }

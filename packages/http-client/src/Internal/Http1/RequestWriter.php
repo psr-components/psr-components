@@ -85,7 +85,7 @@ final class RequestWriter
         return "0\r\n\r\n";
     }
 
-    private static function host(RequestInterface $request): string
+    public static function host(RequestInterface $request): string
     {
         if ($request->hasHeader('Host')) {
             return $request->getHeaderLine('Host');

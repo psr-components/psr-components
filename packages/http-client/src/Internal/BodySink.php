@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal;
+
+use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Http\Message\StreamInterface;
+use PsrComponents\Http\Client\Internal\Http1\Malformed;
+use Throwable;
+
+final class BodySink
+{
+    private int $stored = 0;
+
+    private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?Decoder $decoder) {}
+
+    public static function open(StreamFactoryInterface $factory, ?int $limit, ?Decoder $decoder): self
+    {
+        try {
+            return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $decoder);
+        } catch (Throwable $error) {
+            throw self::unstored($error);
+        }
+    }
+
+    public function push(string $bytes): void
+    {
+        if ($this->decoder instanceof Decoder) {
+            $this->decoder->push($bytes, $this->write(...));
+        } else {
+            $this->write($bytes);
+        }
+    }
+
+    public function decodes(): bool
+    {
+        return $this->decoder instanceof Decoder;
+    }
+
+    public function finish(): StreamInterface
+    {
+        $this->decoder?->finish($this->write(...));
+
+        try {
+            $this->body->rewind();
+        } catch (Throwable $error) {
+            throw self::unstored($error);
+        }
+
+        return $this->body;
+    }
+
+    private function write(string $bytes): void
+    {
+        $this->stored += strlen($bytes);
+
+        if ($this->limit !== null && $this->stored > $this->limit) {
+            throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $this->limit));
+        }
+
+        try {
+            $this->body->write($bytes);
+        } catch (Throwable $error) {
+            throw self::unstored($error);
+        }
+    }
+
+    private static function unstored(Throwable $error): Malformed
+    {
+        return new Malformed('the response body could not be stored: ' . rtrim($error->getMessage(), '.'));
+    }
+}

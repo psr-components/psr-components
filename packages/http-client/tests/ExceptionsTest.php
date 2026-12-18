@@ -55,7 +55,7 @@ it('keeps query strings and fragments out of its messages', function (): void {
 it('describes a bad response', function (): void {
     $error = new ResponseError(new Request('GET', 'https://api.example.com/'), 'the status line is not HTTP/1.x');
 
-    expect($error->getMessage())->toBe('GET https://api.example.com/ received an invalid response: the status line is not HTTP/1.x. Check that the server speaks HTTP/1.1, or report it to its owner.');
+    expect($error->getMessage())->toBe('GET https://api.example.com/ received an invalid response: the status line is not HTTP/1.x. Check that the server speaks HTTP correctly, or report it to its owner.');
 });
 
 it('escapes control characters', function (): void {

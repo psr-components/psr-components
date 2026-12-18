@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Io;
 
 use Psr\Http\Message\UriInterface;
+use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
@@ -18,13 +19,13 @@ final readonly class Connector
         return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
     }
 
-    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline): Connection
+    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
     {
         $secure = strtolower($uri->getScheme()) === 'https';
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
         $origin = self::origin($uri);
         $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
-        $context = stream_context_create($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'))] : []);
+        $context = stream_context_create($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []);
         $socket = self::dial($address, $context, $connectDeadline, true);
 
         if (!self::connected($socket, $connectTimeout, $connectDeadline)) {
@@ -32,11 +33,18 @@ final readonly class Connector
             $socket = self::dial($address, $context, $connectDeadline, false);
         }
 
-        if ($secure) {
-            self::handshake($socket, $connectTimeout, $connectDeadline);
+        if (!$secure) {
+            return new Connection($origin, $socket, $http2 === Http2::PriorKnowledge ? '2' : '1.1');
         }
 
-        return new Connection($origin, $socket);
+        self::handshake($socket, $connectTimeout, $connectDeadline);
+        return new Connection($origin, $socket, self::negotiatedH2(stream_get_meta_data($socket)['crypto'] ?? []) ? '2' : '1.1');
+    }
+
+    /** @param array<array-key, mixed> $crypto */
+    private static function negotiatedH2(array $crypto): bool
+    {
+        return ($crypto['alpn_protocol'] ?? null) === 'h2';
     }
 
     /**
