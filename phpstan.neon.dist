@@ -9,6 +9,7 @@ parameters:
     - tools/bin/monorepo
     - tools/bin/docs
     - tools/bin/bench
+    - tools/bin/fuzz
     - benchmarks
   excludePaths:
     analyseAndScan:
