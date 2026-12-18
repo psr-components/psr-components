@@ -18,6 +18,7 @@
     "guzzlehttp/psr7": "^3.7",
     "http-interop/http-factory-tests": "^2.4",
     "monolog/monolog": "^3.14",
+    "nikic/php-fuzzer": "^0.0.11",
     "nikic/php-parser": "^5.10",
     "nyholm/psr7": "^1.8",
     "pestphp/pest": "^5.4",
@@ -98,6 +99,7 @@
     "docs:links": "@php tools/bin/docs links",
     "docs:lint": "@php tools/bin/docs lint",
     "docs:llms": "@php tools/bin/docs llms",
+    "fuzz": "@php tools/bin/fuzz",
     "lint": [
       "@php vendor/bin/phpstan analyse --no-progress",
       "@php vendor/bin/psalm --no-progress",

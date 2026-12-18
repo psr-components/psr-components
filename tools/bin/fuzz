@@ -1,0 +1,78 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\Fuzz;
+
+$arguments = array_slice($argv ?? [], 1);
+$targets = ['hpack', 'frames'];
+
+if (count($arguments) !== 2 || !in_array($arguments[0], $targets, true) || !ctype_digit($arguments[1]) || (int) $arguments[1] < 1) {
+    fwrite(STDERR, 'Usage: tools/bin/fuzz <' . implode('|', $targets) . '> <seconds>' . PHP_EOL);
+    exit(2);
+}
+
+$target = $arguments[0];
+$seconds = (int) $arguments[1];
+$root = dirname(__DIR__, 2);
+$work = sys_get_temp_dir() . '/psr-components-fuzz-' . $target . '-' . (string) getmypid();
+mkdir($work . '/corpus', 0o700, true);
+
+$seeds = glob($root . '/tools/fuzz/corpus/' . $target . '/*');
+
+foreach ($seeds === false ? [] : $seeds as $seed) {
+    copy($seed, $work . '/corpus/' . basename($seed));
+}
+
+$log = $work . '/fuzzer.log';
+$process = proc_open(
+    [PHP_BINARY, $root . '/vendor/bin/php-fuzzer', 'fuzz', $root . '/tools/fuzz/' . $target . '.php', $work . '/corpus'],
+    [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']],
+    $pipes,
+    $work,
+);
+
+if ($process === false) {
+    fwrite(STDERR, 'php-fuzzer did not start.' . PHP_EOL);
+    exit(1);
+}
+
+$deadline = microtime(true) + (float) $seconds;
+$status = proc_get_status($process);
+
+while ($status['running'] && microtime(true) < $deadline) {
+    usleep(200_000);
+    $status = proc_get_status($process);
+}
+
+$stoppedByUs = $status['running'];
+
+if ($stoppedByUs) {
+    proc_terminate($process);
+}
+
+proc_close($process);
+$lines = file($log, FILE_IGNORE_NEW_LINES);
+$lines = $lines === false ? [] : $lines;
+$crashes = glob($work . '/crash-*.txt');
+$crashes = $crashes === false ? [] : $crashes;
+
+if ($crashes !== []) {
+    fwrite(STDERR, sprintf('The %s target crashed. Inputs that reproduce it:%s', $target, PHP_EOL));
+
+    foreach ($crashes as $crash) {
+        fwrite(STDERR, '  ' . $crash . ': ' . bin2hex(substr((string) file_get_contents($crash), 0, 256)) . PHP_EOL);
+    }
+
+    fwrite(STDERR, implode(PHP_EOL, array_slice($lines, -20)) . PHP_EOL);
+    exit(1);
+}
+
+if (!$stoppedByUs) {
+    fwrite(STDERR, sprintf('php-fuzzer stopped on its own before %d seconds; its log is %s:%s', $seconds, $log, PHP_EOL));
+    fwrite(STDERR, implode(PHP_EOL, array_slice($lines, -20)) . PHP_EOL);
+    exit(1);
+}
+
+echo sprintf('No crash in %d seconds of fuzzing the %s target.', $seconds, $target), PHP_EOL, (string) end($lines), PHP_EOL;

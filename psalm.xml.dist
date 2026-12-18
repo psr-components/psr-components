@@ -14,6 +14,7 @@
         <file name="tools/bin/monorepo" />
         <file name="tools/bin/docs" />
         <file name="tools/bin/bench" />
+        <file name="tools/bin/fuzz" />
         <directory name="benchmarks" />
         <ignoreFiles allowMissingFiles="true">
             <directory name="vendor" />

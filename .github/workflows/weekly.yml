@@ -1,4 +1,4 @@
-name: Links
+name: Weekly
 
 on:
   schedule:
@@ -26,3 +26,20 @@ jobs:
           tools: composer:v2
       - run: composer update --no-interaction --no-progress
       - run: php tools/bin/docs links --external
+
+  fuzz:
+    name: Fuzzing for 30 minutes per target
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --no-progress
+      - run: composer fuzz -- hpack 1800
+      - run: composer fuzz -- frames 1800

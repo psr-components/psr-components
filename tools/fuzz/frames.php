@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+use PhpFuzzer\Config;
+use PsrComponents\Http\Client\Internal\Http2\Frame;
+use PsrComponents\Http\Client\Internal\Http2\Frames;
+use PsrComponents\Http\Client\Internal\Http2\FrameType;
+use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
+
+require __DIR__ . '/../../vendor/autoload.php';
+
+/** @var Config $config */
+$config->setTarget(static function (string $input): void {
+    $codec = new Frames();
+
+    try {
+        while (($frame = $codec->decode($input, 16_384)) instanceof Frame) {
+            match ($frame->type) {
+                FrameType::Data, FrameType::Headers => Frames::unpad($frame),
+                FrameType::Settings => Frames::parseSettings($frame),
+                FrameType::WindowUpdate => Frames::parseWindowUpdate($frame),
+                FrameType::RstStream => Frames::parseRst($frame),
+                FrameType::Goaway => Frames::parseGoaway($frame),
+                default => null,
+            };
+
+            $copy = $codec->encode($frame);
+
+            if ($frame->type instanceof FrameType && $codec->decode($copy, 16_384) != $frame) {
+                throw new LogicException('A decoded frame did not survive a round trip through the encoder.');
+            }
+        }
+    } catch (ProtocolError) {
+    }
+});
+$config->setMaxLen(20_000);
