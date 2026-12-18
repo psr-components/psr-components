@@ -14,6 +14,7 @@ final readonly class Reply
         private bool $close = false,
         private bool $continue = false,
         private int $delay = 0,
+        private int $afterData = -1,
     ) {}
 
     public static function with(string $bytes): self
@@ -24,6 +25,11 @@ final readonly class Reply
     public static function afterHead(string $bytes): self
     {
         return new self('afterHead', $bytes);
+    }
+
+    public static function h2(string $bytes): self
+    {
+        return new self('h2', $bytes);
     }
 
     public static function silent(): self
@@ -43,12 +49,12 @@ final readonly class Reply
 
     public function slowly(int $bytesPerWrite, int $microsBetween = 0): self
     {
-        return new self($this->kind, $this->bytes, $bytesPerWrite, $microsBetween, $this->close, $this->continue, $this->delay);
+        return new self($this->kind, $this->bytes, $bytesPerWrite, $microsBetween, $this->close, $this->continue, $this->delay, $this->afterData);
     }
 
     public function thenClose(): self
     {
-        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, true, $this->continue, $this->delay);
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, true, $this->continue, $this->delay, $this->afterData);
     }
 
     public function continueFirst(): self
@@ -58,7 +64,12 @@ final readonly class Reply
 
     public function delayed(int $micros): self
     {
-        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, $this->continue, $micros);
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, $this->continue, $micros, $this->afterData);
+    }
+
+    public function afterData(int $bytes): self
+    {
+        return new self($this->kind, $this->bytes, $this->bytesPerWrite, $this->microsBetween, $this->close, $this->continue, $this->delay, $bytes);
     }
 
     /** @return array<string, bool|int|string> */
@@ -72,6 +83,7 @@ final readonly class Reply
             'close' => $this->close,
             'continue' => $this->continue,
             'delay' => $this->delay,
+            'afterData' => $this->afterData,
         ];
     }
 }

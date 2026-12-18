@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support;
 
+use PsrComponents\Http\Client\Internal\Http2\Frame;
+use PsrComponents\Http\Client\Internal\Http2\Frames;
+use PsrComponents\Http\Client\Internal\Http2\FrameType;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use RuntimeException;
 
 final class TestServer
@@ -22,8 +26,11 @@ final class TestServer
         $this->process = $process;
     }
 
-    /** @param list<list<Reply>> $connections */
-    public static function start(array $connections, bool $tls = false): self
+    /**
+     * @param list<list<Reply>> $connections
+     * @param list<string> $alpn
+     */
+    public static function start(array $connections, bool $tls = false, array $alpn = []): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
         if (!is_dir($directory)) {
@@ -31,7 +38,7 @@ final class TestServer
         }
         $script = tempnam($directory, 'script');
         $log = tempnam($directory, 'log');
-        file_put_contents($script, json_encode(array_map(static fn(array $replies): array => array_map(static fn(Reply $reply): array => $reply->toArray(), $replies), $connections), JSON_THROW_ON_ERROR));
+        file_put_contents($script, json_encode(['connections' => array_map(static fn(array $replies): array => array_map(static fn(Reply $reply): array => $reply->toArray(), $replies), $connections), 'alpn' => implode(',', $alpn)], JSON_THROW_ON_ERROR));
         $command = [PHP_BINARY, __DIR__ . '/server.php', $script, $log];
 
         if ($tls) {
@@ -102,12 +109,66 @@ final class TestServer
 
         foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
             $entry = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-            $connections[$entry['connection']][] = base64_decode($entry['request'], true);
+
+            if (isset($entry['request'])) {
+                $connections[$entry['connection']][] = base64_decode($entry['request'], true);
+            }
         }
 
         ksort($connections);
 
         return array_values($connections);
+    }
+
+    /** @return list<list<Frame>> */
+    public function frames(): array
+    {
+        usleep(20_000);
+        $codec = new Frames();
+        $connections = [];
+
+        foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $entry = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+
+            if (isset($entry['frame'])) {
+                $bytes = (string) base64_decode($entry['frame'], true);
+                $connections[$entry['connection']][] = $codec->decode($bytes, 16_777_215);
+            }
+        }
+
+        ksort($connections);
+
+        return array_values($connections);
+    }
+
+    /** @return list<list<array{stream: int, fields: list<array{string, string}>, data: string}>> */
+    public function requests(): array
+    {
+        $all = [];
+
+        foreach ($this->frames() as $frames) {
+            $hpack = new Hpack();
+            $streams = [];
+            $blocks = [];
+
+            foreach ($frames as $frame) {
+                if ($frame->type === FrameType::Headers || $frame->type === FrameType::Continuation) {
+                    $blocks[$frame->stream] = ($blocks[$frame->stream] ?? '') . ($frame->type === FrameType::Headers ? Frames::unpad($frame) : $frame->payload);
+
+                    if ($frame->has(Frame::END_HEADERS)) {
+                        $fields = $hpack->decode($blocks[$frame->stream]) ?? [];
+                        unset($blocks[$frame->stream]);
+                        $streams[$frame->stream] ??= ['stream' => $frame->stream, 'fields' => $fields, 'data' => ''];
+                    }
+                } elseif ($frame->type === FrameType::Data && isset($streams[$frame->stream])) {
+                    $streams[$frame->stream]['data'] .= Frames::unpad($frame);
+                }
+            }
+
+            $all[] = array_values($streams);
+        }
+
+        return $all;
     }
 
     public function stop(): void

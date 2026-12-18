@@ -2,15 +2,22 @@
 
 declare(strict_types=1);
 
-$connections = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+$config = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+$connections = $config['connections'];
+$alpn = $config['alpn'];
 $log = $argv[2];
 $certificate = $argv[3] ?? '';
 $key = $argv[4] ?? '';
-$context = stream_context_create($certificate === '' ? [] : ['ssl' => [
+$context = stream_context_create($certificate === '' ? [] : ['ssl' => $alpn === '' ? [
     'local_cert' => $argv[5],
     'local_pk' => $argv[6],
     'SNI_server_certs' => ['localhost' => ['local_cert' => $certificate, 'local_pk' => $key]],
     'verify_peer' => false,
+] : [
+    'local_cert' => $certificate,
+    'local_pk' => $key,
+    'verify_peer' => false,
+    'alpn_protocols' => $alpn,
 ]]);
 $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 
@@ -80,10 +87,92 @@ function schedule(array &$client, array $reply): void
     if ($reply['close']) {
         $client['closeAfterWrite'] = true;
     }
+
+    if ($client['h2']) {
+        usort($client['out'], static fn(array $a, array $b): int => $a[1] <=> $b[1]);
+    }
+}
+
+function serveH2(array &$client, string $log): void
+{
+    if (!$client['prefaced']) {
+        if (strlen($client['buffer']) < 24) {
+            return;
+        }
+
+        if (substr($client['buffer'], 0, 24) !== "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") {
+            fclose($client['socket']);
+            $client['closed'] = true;
+
+            return;
+        }
+
+        $client['buffer'] = substr($client['buffer'], 24);
+        $client['prefaced'] = true;
+        $first = array_shift($client['script']);
+
+        if ($first !== null) {
+            schedule($client, $first);
+        }
+    }
+
+    while (strlen($client['buffer']) >= 9) {
+        $length = (ord($client['buffer'][0]) << 16) | (ord($client['buffer'][1]) << 8) | ord($client['buffer'][2]);
+
+        if (strlen($client['buffer']) < 9 + $length) {
+            break;
+        }
+
+        $frame = substr($client['buffer'], 0, 9 + $length);
+        $client['buffer'] = substr($client['buffer'], 9 + $length);
+        file_put_contents($log, json_encode(['connection' => $client['id'], 'frame' => base64_encode($frame)]) . "\n", FILE_APPEND);
+        $type = ord($frame[3]);
+        $flags = ord($frame[4]);
+
+        if ($type === 0) {
+            $client['dataBytes'] += $length;
+
+            if (($flags & 1) !== 0) {
+                ++$client['requestsDone'];
+            }
+        } elseif ($type === 1 && ($flags & 1) !== 0) {
+            if (($flags & 4) !== 0) {
+                ++$client['requestsDone'];
+            } else {
+                $client['pendingEnd'] = true;
+            }
+        } elseif ($type === 9 && ($flags & 4) !== 0 && $client['pendingEnd']) {
+            ++$client['requestsDone'];
+            $client['pendingEnd'] = false;
+        }
+    }
+
+    while ($client['script'] !== []) {
+        $next = $client['script'][0];
+        $ready = $next['afterData'] >= 0 ? $client['dataBytes'] >= $next['afterData'] : $client['requestsDone'] > $client['answered'];
+
+        if (!$ready) {
+            break;
+        }
+
+        array_shift($client['script']);
+
+        if ($next['afterData'] < 0) {
+            ++$client['answered'];
+        }
+
+        schedule($client, $next);
+    }
 }
 
 function serve(array &$client, string $log): void
 {
+    if ($client['h2']) {
+        serveH2($client, $log);
+
+        return;
+    }
+
     while (!$client['closed'] && !$client['silent']) {
         $headEnd = strpos($client['buffer'], "\r\n\r\n");
 
@@ -177,6 +266,12 @@ while (microtime(true) - $started < 60) {
                 'closeAfterWrite' => false,
                 'silent' => ($script[0]['kind'] ?? '') === 'noHandshake',
                 'continued' => false,
+                'h2' => ($script[0]['kind'] ?? '') === 'h2',
+                'prefaced' => false,
+                'dataBytes' => 0,
+                'requestsDone' => 0,
+                'answered' => 0,
+                'pendingEnd' => false,
             ];
             ++$accepted;
         }
