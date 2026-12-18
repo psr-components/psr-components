@@ -11,10 +11,38 @@ use PsrComponents\Http\Client\NetworkFailure;
 
 final class Loop
 {
-    /** @var array<int, array{resource, bool, Deadline, Closure(bool): void}> */
+    private static ?self $active = null;
+
+    /**
+     * @psalm-var array<int, array{Fiber, resource, bool, Deadline}>
+     * @phpstan-var array<int, array{Fiber<mixed, mixed, mixed, mixed>, resource, bool, Deadline}>
+     */
     private array $waiting = [];
 
+    /**
+     * @psalm-var array<int, array{Fiber, int}>
+     * @phpstan-var array<int, array{Fiber<mixed, mixed, mixed, mixed>, int}>
+     */
+    private array $timers = [];
+
+    /**
+     * @psalm-var array<int, array{Fiber, ?Deadline}>
+     * @phpstan-var array<int, array{Fiber<mixed, mixed, mixed, mixed>, ?Deadline}>
+     */
+    private array $parked = [];
+
+    /**
+     * @psalm-var array<int, Fiber>
+     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
+     */
+    private array $ready = [];
+
     public function __construct(private readonly Poller $poller = new SelectPoller()) {}
+
+    public static function active(): ?self
+    {
+        return self::$active;
+    }
 
     /**
      * @template T
@@ -23,38 +51,100 @@ final class Loop
      */
     public function run(Closure $task): mixed
     {
-        $fiber = new Fiber($task);
-        $fiber->start();
+        $previous = self::$active;
+        self::$active = $this;
 
-        while (!$fiber->isTerminated()) {
-            $this->tick();
+        try {
+            $fiber = new Fiber($task);
+            $this->step($fiber, static fn(): mixed => $fiber->start());
+
+            while (!$fiber->isTerminated()) {
+                $this->tick();
+            }
+
+            /** @var T $result */
+            $result = $fiber->getReturn();
+
+            return $result;
+        } finally {
+            self::$active = $previous;
         }
+    }
 
-        /** @var T $result */
-        $result = $fiber->getReturn();
+    /**
+     * @psalm-return Fiber
+     * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
+     */
+    public function spawn(Closure $task): Fiber
+    {
+        $fiber = new Fiber($task);
+        $this->step($fiber, static fn(): mixed => $fiber->start());
 
-        return $result;
+        return $fiber;
     }
 
     /** @param resource $socket */
     public function readable($socket, Deadline $deadline): void
     {
-        $this->suspend($socket, false, $deadline);
+        $this->await($socket, false, $deadline);
     }
 
     /** @param resource $socket */
     public function writable($socket, Deadline $deadline): void
     {
-        $this->suspend($socket, true, $deadline);
+        $this->await($socket, true, $deadline);
+    }
+
+    public function sleep(float $seconds): void
+    {
+        $fiber = self::current();
+        $this->timers[spl_object_id($fiber)] = [$fiber, hrtime(true) + (int) round(max(0.0, $seconds) * 1e9)];
+        Fiber::suspend();
+    }
+
+    public function pass(): void
+    {
+        $fiber = self::current();
+        $this->ready[spl_object_id($fiber)] = $fiber;
+        Fiber::suspend();
+    }
+
+    public function park(?Deadline $deadline = null): bool
+    {
+        $fiber = self::current();
+        $this->parked[spl_object_id($fiber)] = [$fiber, $deadline];
+
+        return Fiber::suspend() === true;
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    public function wake(Fiber $fiber): void
+    {
+        $id = spl_object_id($fiber);
+
+        if (isset($this->parked[$id])) {
+            unset($this->parked[$id]);
+            $this->ready[$id] = $fiber;
+        }
+    }
+
+    /**
+     * @psalm-return Fiber
+     * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
+     */
+    private static function current(): Fiber
+    {
+        return Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().');
     }
 
     /** @param resource $socket */
-    private function suspend($socket, bool $write, Deadline $deadline): void
+    private function await($socket, bool $write, Deadline $deadline): void
     {
-        $fiber = Fiber::getCurrent() ?? throw new LogicException('Loop::suspend() runs only inside Loop::run().');
-        $this->waiting[spl_object_id($fiber)] = [$socket, $write, $deadline, static function (bool $ready) use ($fiber): void {
-            $fiber->resume($ready);
-        }];
+        $fiber = self::current();
+        $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
 
         if (Fiber::suspend() !== true) {
             throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
@@ -65,22 +155,99 @@ final class Loop
     {
         $read = [];
         $write = [];
-        $timeout = null;
+        $timeout = $this->ready === [] ? null : 0.0;
 
-        foreach ($this->waiting as [$socket, $forWrite, $deadline]) {
+        foreach ($this->waiting as [, $socket, $forWrite, $deadline]) {
             $forWrite ? $write[] = $socket : $read[] = $socket;
-            $timeout = min($timeout ?? PHP_FLOAT_MAX, $deadline->remaining());
+            $timeout = self::sooner($timeout, $deadline->remaining());
         }
 
-        [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
+        $now = hrtime(true);
 
-        foreach ($this->waiting as $id => [$socket, $forWrite, $deadline, $resume]) {
+        foreach ($this->timers as [, $due]) {
+            $timeout = self::sooner($timeout, (float) max(0, $due - $now) / 1e9);
+        }
+
+        foreach ($this->parked as [, $deadline]) {
+            if ($deadline instanceof Deadline) {
+                $timeout = self::sooner($timeout, $deadline->remaining());
+            }
+        }
+
+        if ($read === [] && $write === []) {
+            if ($timeout === null) {
+                throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
+            }
+
+            usleep((int) ceil($timeout * 1e6));
+            $readable = [];
+            $writable = [];
+        } else {
+            [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
+        }
+
+        $resume = [];
+
+        foreach ($this->waiting as $id => [$fiber, $socket, $forWrite, $deadline]) {
             $ready = in_array($socket, $forWrite ? $writable : $readable, true);
 
             if ($ready || $deadline->passed()) {
                 unset($this->waiting[$id]);
-                $resume($ready);
+                $resume[] = [$fiber, $ready];
             }
         }
+
+        $now = hrtime(true);
+
+        foreach ($this->timers as $id => [$fiber, $due]) {
+            if ($due <= $now) {
+                unset($this->timers[$id]);
+                $resume[] = [$fiber, true];
+            }
+        }
+
+        foreach ($this->parked as $id => [$fiber, $deadline]) {
+            if ($deadline instanceof Deadline && $deadline->passed()) {
+                unset($this->parked[$id]);
+                $resume[] = [$fiber, false];
+            }
+        }
+
+        foreach ($this->ready as $fiber) {
+            $resume[] = [$fiber, true];
+        }
+
+        $this->ready = [];
+
+        foreach ($resume as [$fiber, $value]) {
+            $this->step($fiber, static fn(): mixed => $fiber->resume($value));
+        }
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     * @param Closure(): mixed $go
+     */
+    private function step(Fiber $fiber, Closure $go): void
+    {
+        $go();
+
+        if (!$fiber->isSuspended()) {
+            return;
+        }
+
+        $id = spl_object_id($fiber);
+
+        if (isset($this->waiting[$id]) || isset($this->timers[$id]) || isset($this->parked[$id]) || isset($this->ready[$id])) {
+            return;
+        }
+
+        throw new ForeignSuspension('A Fiber suspended without waiting on the loop; the code it runs suspends Fibers itself.');
+    }
+
+    private static function sooner(?float $timeout, float $seconds): float
+    {
+        return $timeout === null ? $seconds : min($timeout, $seconds);
     }
 }
