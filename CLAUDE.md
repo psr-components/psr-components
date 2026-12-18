@@ -44,7 +44,7 @@ A package is published when its directory is listed in the `split` job matrix of
 - PHP `^8.5`; licence `["MIT", "Apache-2.0"]` with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.
 - Runtime `require` keys only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`. Public signatures use PSR interfaces, never another package's classes.
 - One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
-- Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.8.x-dev"}}`; sibling constraints are `^0.8`. A release bumps both in every manifest.
+- Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.9.x-dev"}}`; sibling constraints are `^0.9`. A release bumps both in every manifest.
 - Only the latest major of each `psr/*` package.
 - README sections in order: Installation, Quickstart, Core concepts, Testing, Errors, Next steps. The README names every public symbol outside `Internal`; the validator enforces both.
 - `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, native types on everything public. No code comments; PHPDoc only for types native syntax cannot express.
