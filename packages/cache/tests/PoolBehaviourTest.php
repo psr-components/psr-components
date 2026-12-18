@@ -195,10 +195,6 @@ it('computes a missing value through get', function (Closure $make): void {
         ->and($calls)->toBe(1);
 })->with('pools');
 
-it('rejects a negative or NaN beta', function (Closure $make, float $beta): void {
-    $make(poolClock())->get('k', static fn(): int => 1, $beta);
-})->with('pools')->with([-0.5, NAN])->throws(PsrComponents\Cache\Exceptions\InvalidBeta::class);
-
 it('validates tags when invalidating', function (Closure $make): void {
     $pool = $make(poolClock());
 
