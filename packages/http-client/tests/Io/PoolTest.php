@@ -290,3 +290,19 @@ it('frees one slot of several', function (): void {
 
     expect($outcome)->toBe([null, 'full']);
 });
+
+it('gives a request that needs a new connection a slot, not a used connection', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    $loop = new Loop();
+    [$connection] = pair();
+    $given = $loop->run(function () use ($pool, $loop, $connection): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1), fresh: true));
+        $pool->release($connection);
+        $loop->sleep(0.01);
+
+        return [$waiter->getReturn(), $connection->reusable];
+    });
+
+    expect($given)->toBe([null, false]);
+});

@@ -20,9 +20,9 @@ final class Pool
     private array $open = [];
 
     /**
-     * @var array<string, array<int, array{Fiber, Loop}>>
-     * @psalm-var array<string, array<int, array{Fiber, Loop}>>
-     * @phpstan-var array<string, array<int, array{Fiber<mixed, mixed, mixed, mixed>, Loop}>>
+     * @var array<string, array<int, array{Fiber, Loop, bool}>>
+     * @psalm-var array<string, array<int, array{Fiber, Loop, bool}>>
+     * @phpstan-var array<string, array<int, array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool}>>
      */
     private array $waiting = [];
 
@@ -31,9 +31,9 @@ final class Pool
 
     public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8) {}
 
-    public function acquire(string $origin, Deadline $deadline): ?Connection
+    public function acquire(string $origin, Deadline $deadline, bool $fresh = false): ?Connection
     {
-        $idle = $this->take($origin);
+        $idle = $fresh ? null : $this->take($origin);
 
         if ($idle instanceof Connection) {
             return $idle;
@@ -45,7 +45,7 @@ final class Pool
             return null;
         }
 
-        return $this->wait($origin, $deadline);
+        return $this->wait($origin, $deadline, $fresh);
     }
 
     public function take(string $origin): ?Connection
@@ -120,12 +120,12 @@ final class Pool
         }
     }
 
-    private function wait(string $origin, Deadline $deadline): ?Connection
+    private function wait(string $origin, Deadline $deadline, bool $fresh): ?Connection
     {
         $loop = Loop::running();
         $fiber = Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().');
         $id = spl_object_id($fiber);
-        $this->waiting[$origin][$id] = [$fiber, $loop];
+        $this->waiting[$origin][$id] = [$fiber, $loop, $fresh];
 
         try {
             $loop->park($deadline);
@@ -171,8 +171,14 @@ final class Pool
 
     private function hand(string $origin, Connection|true $what): bool
     {
-        foreach ($this->waiting[$origin] ?? [] as $id => [$fiber, $loop]) {
+        foreach ($this->waiting[$origin] ?? [] as $id => [$fiber, $loop, $fresh]) {
             unset($this->waiting[$origin][$id]);
+
+            if ($fresh && $what instanceof Connection) {
+                $what->close();
+                $what = true;
+            }
+
             $this->handed[$id] = $what;
             $loop->wake($fiber);
 

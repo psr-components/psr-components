@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
+use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
@@ -95,4 +96,13 @@ it('keeps credentials and fragments out of a rejected absolute-form target', fun
             ->and($error->getMessage())->not->toContain('s3cret')
             ->and($error->getMessage())->not->toContain('frag');
     }
+});
+
+it('reports a failed batch as a client exception', function (): void {
+    $failure = new NetworkError(new Request('GET', 'https://api.example.com/'), NetworkFailure::Connect, false, 'connection refused');
+    $failed = new BatchFailed(['only' => $failure], 1);
+
+    expect($failed)->toBeInstanceOf(ClientExceptionInterface::class)
+        ->and($failed->failures)->toBe(['only' => $failure])
+        ->and($failed->getMessage())->toStartWith('1 of 1 requests failed: only: ');
 });
