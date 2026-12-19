@@ -143,13 +143,15 @@ final class FilesystemStore implements Store
         set_error_handler(static fn(): bool => true);
 
         try {
-            $handle = $this->open($path, 'c');
+            if (!file_exists($path) && !is_link($path)) {
+                $this->write($path, '', true);
+            }
+
+            $handle = is_link($path) ? false : fopen($path, 'r');
 
             if ($handle === false) {
                 return true;
             }
-
-            chmod($path, $this->fileMode);
 
             if (flock($handle, LOCK_EX | LOCK_NB)) {
                 $this->locks[$key] = $handle;
@@ -317,8 +319,14 @@ final class FilesystemStore implements Store
 
     private static function remove(string $directory): void
     {
+        if (is_link($directory)) {
+            unlink($directory);
+
+            return;
+        }
+
         foreach (self::files($directory, RecursiveIteratorIterator::CHILD_FIRST) as $file) {
-            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+            $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
         }
 
         rmdir($directory);

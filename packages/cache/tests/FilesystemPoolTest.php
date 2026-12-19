@@ -92,6 +92,25 @@ it('shares directories and files with its group under trustGroup', function (): 
         ->and($pool->getItem('k')->get())->toBe('v');
 })->skip(!extension_loaded('posix'), 'trustGroup needs ext-posix');
 
+it('never changes or deletes what a planted symlink points to', function (): void {
+    $directory = Filesystems::fresh();
+    $outside = Filesystems::fresh();
+    file_put_contents($outside . '/victim', 'keep');
+    chmod($outside . '/victim', 0o644);
+    $store = new FilesystemStore($directory, '');
+    $store->store(['k' => new Entry('v', false, null, 0.0, [])], 0.0);
+    symlink($outside . '/victim', Filesystems::path($directory, '', 'k') . '.lock');
+    symlink($outside, $directory . '/.trash-planted');
+
+    $store->lock('k');
+    $store->unlock('k');
+    $store->prune(0.0);
+
+    expect(fileperms($outside . '/victim') & 0o777)->toBe(0o644)
+        ->and(file_get_contents($outside . '/victim'))->toBe('keep')
+        ->and(is_link($directory . '/.trash-planted'))->toBeFalse();
+});
+
 it('prunes leftover temporary files and trash', function (): void {
     $directory = Filesystems::fresh();
     $pool = Filesystems::pool(fsClock(), directory: $directory);
