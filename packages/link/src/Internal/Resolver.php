@@ -78,23 +78,36 @@ final class Resolver
         }
 
         $kept = [];
-        $segments = explode('/', $path);
-        $last = $segments[\count($segments) - 1];
+        $at = 0;
+        $length = \strlen($path);
 
-        foreach ($segments as $segment) {
-            if ($segment === '..') {
+        while ($at < $length) {
+            $rest = $length - $at;
+
+            if (substr_compare($path, '../', $at, 3) === 0) {
+                $at += 3;
+            } elseif (substr_compare($path, './', $at, 2) === 0 || substr_compare($path, '/./', $at, 3) === 0) {
+                $at += 2;
+            } elseif ($rest === 2 && substr_compare($path, '/.', $at, 2) === 0) {
+                $kept[] = '/';
+                $at = $length;
+            } elseif (substr_compare($path, '/../', $at, 4) === 0) {
+                $at += 3;
                 array_pop($kept);
-            } elseif ($segment !== '.') {
-                $kept[] = $segment;
+            } elseif ($rest === 3 && substr_compare($path, '/..', $at, 3) === 0) {
+                array_pop($kept);
+                $kept[] = '/';
+                $at = $length;
+            } elseif (($rest === 1 && $path[$at] === '.') || ($rest === 2 && substr_compare($path, '..', $at, 2) === 0)) {
+                $at = $length;
+            } else {
+                $end = strpos($path, '/', $at + 1);
+                $end = $end === false ? $length : $end;
+                $kept[] = substr($path, $at, $end - $at);
+                $at = $end;
             }
         }
 
-        $result = implode('/', $kept);
-
-        if ($path[0] === '/' && !str_starts_with($result, '/')) {
-            return '/' . $result;
-        }
-
-        return $result !== '' && ($last === '.' || $last === '..') ? $result . '/' : $result;
+        return implode('', $kept);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Link;
 
+use Error;
 use Override;
 use Psr\Link\EvolvableLinkInterface;
 use PsrComponents\Link\Internal\Rules;
@@ -25,6 +26,10 @@ final class Link implements EvolvableLinkInterface
      */
     public function __construct(string|Stringable $href = '', string|array $rel = [], array $attributes = [])
     {
+        if (isset($this->href)) {
+            throw new Error(\sprintf('Cannot modify readonly property %s::$href', self::class));
+        }
+
         $href = (string) $href;
         $this->href = preg_match('/[\x00\r\n\x80-\xff]/', $href) === 0 ? $href : Rules::href($href);
 
@@ -51,6 +56,48 @@ final class Link implements EvolvableLinkInterface
         }
 
         $this->attributes = $normalised;
+    }
+
+    /**
+     * @return array{href: string, rels: list<string>, attributes: array<array-key, string|int|float|bool|list<string|int|float|bool>>}
+     */
+    public function __serialize(): array
+    {
+        return ['href' => $this->href, 'rels' => $this->rels, 'attributes' => $this->attributes];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $href = $data['href'] ?? null;
+        $rels = $data['rels'] ?? null;
+        $attributes = $data['attributes'] ?? null;
+
+        if (!\is_string($href) || !\is_array($rels) || !\is_array($attributes)) {
+            throw new Error(\sprintf('Invalid serialization data for %s object', self::class));
+        }
+
+        $this->href = Rules::href($href);
+        $this->rels = [];
+        $this->attributes = [];
+
+        foreach ($rels as $rel) {
+            if (!\is_string($rel)) {
+                throw new Error(\sprintf('Invalid serialization data for %s object', self::class));
+            }
+
+            $rel = Rules::rel($rel);
+
+            if (!\in_array($rel, $this->rels, true)) {
+                $this->rels[] = $rel;
+            }
+        }
+
+        foreach ($attributes as $name => $value) {
+            $this->attributes[$name] = Rules::attribute((string) $name, $value);
+        }
     }
 
     #[Override]

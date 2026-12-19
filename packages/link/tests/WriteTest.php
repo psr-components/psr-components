@@ -37,6 +37,10 @@ it('encodes a list holding a non-ASCII value entirely', function (): void {
         ->toBe("</>; rel=\"next\"; title*=UTF-8''tab%09here%01");
 });
 
+it('refuses a foreign link with a value that is not finite', function (): void {
+    expect(unserializable(new Links(new ForeignLink('/a', ['next'], ['weight' => NAN])))->reason)->toContain('finite');
+});
+
 it('writes numeric attribute names and relations', function (): void {
     expect((string) new Links(new Link('/', ['0', '1'], ['1' => 'a', '2' => true])))->toBe('</>; rel="0 1"; 1="a"; 2')
         ->and((string) Links::from('</a>; rel=0; 1=x; 2'))->toBe('</a>; rel="0"; 1="x"; 2');

@@ -65,7 +65,9 @@ A `Link` has a target, its relations, and its attributes: `new Link($href, $rel,
 
 `Link::isTemplated()` is `true` when the href holds a URI template expression such as `/users/{id}`.
 
-The constructor and every `with` method check their input and throw `InvalidLink` for anything a `Link` header can't carry: an empty relation, or one with whitespace, a quote, a comma, or a semicolon; an attribute name that isn't an HTTP token, is `rel`, or ends in `*`; a line break, NUL byte, or invalid UTF-8 in the href or a value; and a value of an unsupported type. A link you build can always be written.
+The constructor and every `with` method check their input and throw `InvalidLink` for anything a `Link` header can't carry: an empty relation, or one with whitespace, a quote, a comma, or a semicolon; an attribute name that isn't an HTTP token, is `rel`, or ends in `*`; a line break, NUL byte, or invalid UTF-8 in the href or a value; and a value of an unsupported type or a float that isn't finite. A link you build can always be written.
+
+`Link` and `Links` behave as readonly classes: calling the constructor of one that already exists throws `Error`, as changing a readonly property does. Both can be serialized, for example into a cache, and unserializing checks every value again, so a tampered payload throws `InvalidLink` rather than producing a link that would inject a header.
 
 ### Relations
 
@@ -73,7 +75,7 @@ Registered relations such as `next` and `preload` are case-insensitive, so they'
 
 ### Attributes
 
-An attribute value is a string, an int, a float, a bool, or a list of those. `true` means the attribute is present without a value, as in `crossorigin`; `false` leaves it out of the header. A list repeats the attribute, as `hreflang` sometimes is. Attributes keep the order you set them in, and setting one again replaces its value in place.
+An attribute value is a string, an int, a finite float, a bool, or a list of those. `true` means the attribute is present without a value, as in `crossorigin`; `false` leaves it out of the header. A list repeats the attribute, as `hreflang` sometimes is. Attributes keep the order you set them in, and setting one again replaces its value in place.
 
 ### Link sets
 
@@ -90,15 +92,15 @@ An attribute value is a string, an int, a float, a bool, or a list of those. `tr
 - Parameter names are lower-cased. A parameter without a value becomes `true`, and a repeated one becomes a list.
 - An encoded parameter such as `title*=UTF-8''n%C3%A4chstes%20Kapitel` is decoded into `title` and wins over a plain `title`. Only UTF-8 is decoded; any other character set, broken encoding, line break, or NUL byte drops the encoded value.
 - Characters a URI can't contain, such as spaces and non-ASCII letters, are escaped in the href with `%` and their hexadecimal code. A parsed link is never templated, because its braces are encoded.
-- A link without a relation is skipped. A link that can't be read, such as one with a stray or unterminated quote, is skipped up to the first comma after its `>`, and the links after it are still read. Each header line is read on its own, so a broken line never affects the others.
+- A link without a relation is skipped. A link that can't be read is skipped up to the next comma outside quotes, and the links after it are still read, so a comma inside a quoted value never starts a link. When a quote never closes, parsing resumes at the next comma followed by `<`, and the rest of that header line resumes only at such commas. Each header line is read on its own, so a broken line never affects the others.
 
 Given a base URI, relative hrefs are resolved against it following RFC 3986. A base without a scheme throws `InvalidBaseUri`, the only exception `Links::from()` throws. The `anchor` attribute is left as it was sent.
 
-Parsing takes time proportional to the header's length, whatever it contains: 100 KB of stray brackets, quotes, or parameters parses in milliseconds.
+Parsing takes time proportional to the header's length, whatever it contains: 100 KB of stray brackets, quotes, or parameters parses in milliseconds, and a megabyte of parameters or escapes, past what PHP's regular expressions handle, still parses completely.
 
 ### Writing headers
 
-`(string) $links` calls `Links::__toString()`, which writes each link as `<href>; rel="a b"` followed by its attributes in order. String values are quoted and escaped; ints and floats are written as they are. A value with characters outside printable ASCII is written in the encoded form, as `title*=UTF-8''…`, along with the rest of that attribute's values. The href is escaped the same way where it needs to be.
+`(string) $links` calls `Links::__toString()`, which writes each link as `<href>; rel="a b"` followed by its attributes in order. String values are quoted and escaped; ints and floats are written as they are. A value holding any character other than printable ASCII or a tab is written in the encoded form, as `title*=UTF-8''…`, along with the rest of that attribute's values. The href is escaped the same way where it needs to be.
 
 `Links::addTo()` adds one `Link` header line to a message and returns the same kind of message; an empty set returns the message unchanged.
 
@@ -110,9 +112,9 @@ Well-formed headers are parsed with two regular expressions, and only a malforme
 
 | Implementation | Parse | Write | Build |
 | --- | --- | --- | --- |
-| psr-components | 2.15 µs | 2.07 µs | 2.29 µs |
-| symfony/web-link | 2.74 µs | 2.19 µs | 2.11 µs |
-| fig/link-util | none | none | 2.66 µs |
+| psr-components | 2.03 µs | 1.98 µs | 2.16 µs |
+| symfony/web-link | 2.54 µs | 2.07 µs | 1.97 µs |
+| fig/link-util | none | none | 2.48 µs |
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 
