@@ -99,6 +99,7 @@
     "bench:linux": "docker run --rm -v \"$PWD\":/app -w /app php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 sh -c 'apt-get update -qq && apt-get install -y -qq nghttp2-server > /dev/null && pecl install apcu > /dev/null && docker-php-ext-enable apcu && mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml'",
     "bench:linux:jit": "docker run --rm -v \"$PWD\":/app -w /app php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 sh -c 'apt-get update -qq && apt-get install -y -qq nghttp2-server > /dev/null && pecl install apcu > /dev/null && docker-php-ext-enable apcu && mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --config=phpbench.jit.json --dump-file=build/bench-linux-jit.xml --report=aggregate && php tools/bin/bench compare build/bench-linux-jit.xml'",
     "check": [
+      "@lint:composer",
       "@monorepo:validate",
       "@docs",
       "@lint",
@@ -122,7 +123,14 @@
       "@php vendor/bin/rector process --dry-run",
       "@php vendor/bin/php-cs-fixer fix --dry-run --diff"
     ],
+    "lint:composer": [
+      "@composer validate --strict",
+      "@composer normalize --dry-run",
+      "for manifest in packages/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" --dry-run || exit 1; done"
+    ],
     "lint:fix": [
+      "@composer normalize",
+      "for manifest in packages/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" || exit 1; done",
       "@php vendor/bin/rector process",
       "@php vendor/bin/php-cs-fixer fix"
     ],

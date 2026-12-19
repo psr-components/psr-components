@@ -14,7 +14,7 @@ composer install
 composer check
 ```
 
-`mise.toml` pins PHP 8.5, the oldest version the suite supports, and Vale, the prose linter. `composer check` runs everything CI runs: the monorepo validator, the documentation checks, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
+`mise.toml` pins PHP 8.5, the oldest version the suite supports, and Vale, the prose linter. `composer check` runs everything CI runs: `composer validate` and `composer normalize` on every manifest, the monorepo validator, the documentation checks, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
 
 After changing a README, run `composer docs:llms` and commit the regenerated `llms.txt` and `llms-full.txt`; `composer check` fails until you do. The weekly Links workflow checks external URLs, which `composer check` skips so it never depends on the network; run it locally with `php tools/bin/docs links --external`.
 

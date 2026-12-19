@@ -12,14 +12,15 @@ The design spec and implementation plans live in `docs/superpowers/`, which is g
 
 Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins both; run `mise trust && mise install` once per checkout).
 
-- `composer check` - validator, documentation checks, linters and tests; CI runs the same
+- `composer check` - manifest checks, validator, documentation checks, linters and tests; CI runs the same
 - `composer docs` - documentation checks: Vale (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt` is current
 - `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt`; commit them after any README change
 - `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
 - `composer test` - Pest, failing on risky tests, warnings and deprecations
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
-- `composer lint:fix` - apply Rector and php-cs-fixer
+- `composer lint:composer` - `composer validate --strict` and `composer normalize --dry-run` on the root and every package manifest
+- `composer lint:fix` - normalize every manifest, then apply Rector and php-cs-fixer
 - `composer monorepo:validate` - check every package against the suite's packaging rules
 - `composer fuzz -- <hpack|frames> <seconds>` - run php-fuzzer on the HTTP/2 HPACK or frame decoder for that long, from the seeds in `tools/fuzz/corpus`; fails on a crash and prints the inputs that cause it; CI runs each target for 60 seconds on every change and 30 minutes weekly; not part of `composer check`
 - `composer bench` - phpbench against nyholm/psr7 and guzzlehttp/psr7 (http-message), monolog (log), symfony/event-dispatcher (event-dispatcher), and guzzlehttp/guzzle and symfony/http-client (http-client); fails when psr-components takes more than 1.10x nyholm's time on any subject that has a nyholm result (`tools/bin/bench compare`); log, event-dispatcher and http-client subjects are reported against their competitors without gating; not part of `composer check`
