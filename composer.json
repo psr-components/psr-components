@@ -33,6 +33,7 @@
     "phpbench/phpbench": "^1.7.1",
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
+    "psr-components/all": "@dev",
     "psr-components/cache": "@dev",
     "psr-components/clock": "@dev",
     "psr-components/container": "@dev",

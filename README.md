@@ -21,7 +21,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.10 |
 | [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) | 0.10 |
 | [`psr-components/link`](packages/link) | PSR-13 Links (a forgiving `Link` header parser and a writer that always round-trips) | 0.10 |
-| `psr-components/all` | Every package in this table | planned |
+| [`psr-components/all`](packages/all) | Every package in this table, in one install | 0.10 |
 
 Every package uses the same version number. Until 1.0, each one is published once it's ready, at the suite's current `0.x` version.
 
