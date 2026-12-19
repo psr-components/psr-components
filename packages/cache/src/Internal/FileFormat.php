@@ -15,7 +15,7 @@ final class FileFormat
 
     private const int HEADER = 25;
 
-    public static function encode(Entry $entry): string
+    public static function encode(Entry $entry, string $key): string
     {
         $bytes = self::ENTRY . pack('qeV', $entry->expiresAt === null ? 0 : (int) round($entry->expiresAt * 1_000_000.0), $entry->delta, count($entry->tags));
 
@@ -23,6 +23,8 @@ final class FileFormat
             $tag = (string) $tag;
             $bytes .= pack('V', strlen($tag)) . $tag . pack('q', $version);
         }
+
+        $bytes .= pack('V', strlen($key)) . $key;
 
         return $bytes . ($entry->serialized && is_string($entry->payload) ? $entry->payload : serialize($entry->payload));
     }
@@ -32,7 +34,7 @@ final class FileFormat
         return self::COUNTER . pack('q', $value);
     }
 
-    public static function decode(string $bytes): Entry|int|null
+    public static function decode(string $bytes, ?string $key = null): Entry|int|null
     {
         $magic = substr($bytes, 0, 5);
 
@@ -64,7 +66,14 @@ final class FileFormat
             $offset += 12 + $length;
         }
 
-        $payload = substr($bytes, $offset);
+        $length = self::uint32($bytes, $offset) ?? -1;
+        $stored = substr($bytes, $offset + 4, max(0, $length));
+
+        if ($length < 0 || strlen($stored) !== $length || ($key !== null && $stored !== $key)) {
+            return null;
+        }
+
+        $payload = substr($bytes, $offset + 4 + $length);
 
         return $payload === '' ? null : new Entry($payload, true, $expiry === 0 ? null : $expiry / 1_000_000, $delta[1], $tags);
     }

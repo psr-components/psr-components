@@ -8,7 +8,7 @@ use PsrComponents\Cache\Internal\FileFormat;
 
 it('round-trips entries', function (Closure $make, mixed $value): void {
     $entry = $make();
-    $decoded = FileFormat::decode(FileFormat::encode($entry));
+    $decoded = FileFormat::decode(FileFormat::encode($entry, 'k'), 'k');
 
     expect($decoded)->toBeInstanceOf(Entry::class)
         ->and($decoded?->expiresAt)->toBe($entry->expiresAt)
@@ -34,7 +34,7 @@ it('reads every truncation of a valid file as a miss, without a warning', functi
         expect($decoded === null || ($decoded instanceof Entry && !Codec::unpack($decoded)[0]))->toBeTrue("truncated to {$length} bytes");
     }
 })->with([
-    'entry' => [static fn(): string => FileFormat::encode(new Entry(['name' => 'Ada'], false, 1797552060.0, 0.5, ['users' => 9, 'admins' => 3]))],
+    'entry' => [static fn(): string => FileFormat::encode(new Entry(['name' => 'Ada'], false, 1797552060.0, 0.5, ['users' => 9, 'admins' => 3]), 'k')],
     'counter' => [static fn(): string => FileFormat::counter(42)],
 ]);
 
@@ -44,11 +44,19 @@ it('rejects files it did not write', function (Closure $make): void {
     'another format' => [static fn(): string => '<?php return 1;'],
     'a later version' => [static fn(): string => "PSRC\x02" . str_repeat("\0", 30) . 'N;'],
     'a long counter' => [static fn(): string => FileFormat::counter(1) . 'x'],
-    'no payload' => [static fn(): string => substr(FileFormat::encode(new Entry('x', false, null, 0.0, [])), 0, 25)],
+    'no payload' => [static fn(): string => substr(FileFormat::encode(new Entry('x', false, null, 0.0, []), 'k'), 0, 25)],
 ]);
 
 it('reads the expiry from the header alone', function (): void {
-    expect(FileFormat::expiry(FileFormat::encode(new Entry('x', false, 1797552060.5, 0.0, []))))->toBe(1797552060.5)
-        ->and(FileFormat::expiry(FileFormat::encode(new Entry('x', false, null, 0.0, []))))->toBeNull()
+    expect(FileFormat::expiry(FileFormat::encode(new Entry('x', false, 1797552060.5, 0.0, []), 'k')))->toBe(1797552060.5)
+        ->and(FileFormat::expiry(FileFormat::encode(new Entry('x', false, null, 0.0, []), 'k')))->toBeNull()
         ->and(FileFormat::expiry(FileFormat::counter(3)))->toBeNull();
+});
+
+it('reads an entry only under the key it was written for', function (): void {
+    $bytes = FileFormat::encode(new Entry('v', false, null, 0.0, []), 'user.42');
+
+    expect(FileFormat::decode($bytes, 'user.42'))->toBeInstanceOf(Entry::class)
+        ->and(FileFormat::decode($bytes, 'user.43'))->toBeNull()
+        ->and(FileFormat::decode($bytes))->toBeInstanceOf(Entry::class);
 });

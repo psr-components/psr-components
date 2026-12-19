@@ -41,7 +41,7 @@ final readonly class FilesystemPool implements Cache
         ?EventDispatcherInterface $dispatcher = null,
         Randomizer $randomizer = new Randomizer(),
     ) {
-        $this->store = new FilesystemStore(Directory::prepare($directory, $trustGroup), $namespace);
+        $this->store = new FilesystemStore(Directory::prepare($directory, $trustGroup), $namespace, $trustGroup);
         $this->core = new Core($this->store, $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
     }
 

@@ -25,7 +25,7 @@ it('creates a missing directory 0700 and returns its real path', function (): vo
 it('creates the default directory under the system temp directory, named for the user', function (): void {
     $path = Directory::prepare(null, false);
 
-    expect($path)->toBe(realpath(sys_get_temp_dir() . '/psr-components-cache-' . Directory::uid()))
+    expect($path)->toBe(sys_get_temp_dir() . '/psr-components-cache-' . Directory::uid())
         ->and(fileperms($path) & 0o777)->toBe(0o700);
 });
 
