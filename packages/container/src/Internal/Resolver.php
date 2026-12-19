@@ -32,11 +32,13 @@ final class Resolver
 
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
+     * @param array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $planned
      */
     public function __construct(
         private readonly Container $root,
         private readonly array $definitions = [],
         private readonly ?EventDispatcherInterface $dispatcher = null,
+        private readonly array $planned = [],
     ) {}
 
     public function resolve(string $id, Container $container, ?Instances $scope): object
@@ -68,7 +70,7 @@ final class Resolver
                 $this->enter($id, false);
 
                 try {
-                    throw $this->failure(null, \sprintf("%s %s, so it can't be autowired. Point the definition at a concrete class.", $definition->class, $plan));
+                    throw $this->failure(null, Reasons::concrete($definition->class, $plan));
                 } finally {
                     $this->leave();
                 }
@@ -90,7 +92,7 @@ final class Resolver
 
                 throw $this->building === []
                     ? new NotFound($id, $plan)
-                    : $this->failure($id, \sprintf('%s %s with no definition. Add a definition for it, such as %s::class => SomeImplementation::class.', $id, $plan, $id));
+                    : $this->failure($id, Reasons::unbound($id, $plan));
             }
 
             if ($plan->class !== $id) {
@@ -181,7 +183,7 @@ final class Resolver
                 }
             });
         } catch (Error $failure) {
-            throw $this->failure(null, \sprintf('PHP could not make %s lazy: %s Remove Lazy from its definition.', $plan->class, $failure->getMessage()), $failure);
+            throw $this->failure(null, Reasons::lazy($plan->class, $failure->getMessage()), $failure);
         }
     }
 
@@ -242,7 +244,7 @@ final class Resolver
 
             if ($class === null) {
                 if (!$optional) {
-                    throw $this->failure($type . ' $' . $name, \sprintf('the parameter has no default and no type the container can build. Pass it with new Autowire(%s: ...) or define a factory.', $name));
+                    throw $this->failure($type . ' $' . $name, Reasons::builtin($name));
                 }
 
                 continue;
@@ -253,14 +255,14 @@ final class Resolver
             if ($known === true) {
                 $arguments[$name] = $scope->items[$class] ?? $this->shared[$class] ?? $this->resolve($class, $container, $scope);
             } elseif (!$optional) {
-                throw $this->failure($type . ' $' . $name, \sprintf('%s %s with no definition. Add a definition for it, such as %s::class => SomeImplementation::class.', $class, $known, $class));
+                throw $this->failure($type . ' $' . $name, Reasons::unbound($class, $known));
             }
         }
 
         $unknown = array_diff_key($given, $names);
 
         if ($unknown !== []) {
-            throw $this->failure(null, \sprintf('Autowire names %s, which %s has no constructor parameter for. Use the parameter names of %s::__construct().', implode(', ', array_keys($unknown)), $plan->class, $plan->class));
+            throw $this->failure(null, Reasons::arguments(array_keys($unknown), $plan->class));
         }
 
         return $arguments;
@@ -268,7 +270,7 @@ final class Resolver
 
     private function plan(string $id): Plan|string
     {
-        return $this->plans[$id] ??= Reflector::plan(ltrim($id, '\\'));
+        return $this->plans[$id] ??= isset($this->planned[$id]) ? Plan::import($id, $this->planned[$id]) : Reflector::plan(ltrim($id, '\\'));
     }
 
     private function known(string $class): true|string

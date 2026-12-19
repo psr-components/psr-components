@@ -29,7 +29,9 @@ To be written.
 
 ## Errors
 
-`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `CircularDependency` carries `$cycle`.
+`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `InvalidContainer` carries `$problems`. `PlanFileUnreadable` and `PlanFileNotWritable` carry `$path` and `$reason`.
+
+`$container->verify($roots)` and `$container->writePlans($path, $roots)` return a `PlanReport` with `$planned` and `$skipped`. `CircularDependency` carries `$cycle`.
 
 Definitions use `Autowire`, with `$class` and `$arguments`, `Scoped` and `Lazy`, each with `$definition`. `$container->scope()` opens a scope, and `$container->with([...])` returns a copy with overrides. With a dispatcher, the container dispatches `ServiceCreated`, with `$id` and `$class`. `ScopeViolation` carries `$shared`, `$scoped` and `$path`.
 
