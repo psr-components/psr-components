@@ -4,6 +4,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/container`: the first release. `Container` implements PSR-11 and autowires concrete classes from their constructors, with aliases, factories, instances, and `Autowire` arguments as definitions. Services are shared by default; `#[Scoped]` services live for one `scope()` and the root refuses them, and `#[Lazy]` services are native lazy objects. `writePlans()` writes a plan file at deploy time that replaces reflection in production, and `verify()` checks the whole graph in a test. `Testing\FakeContainer` records lookups for assertions.
+
 ## 0.10.0 - 2026-12-18
 
 ### Added

@@ -17,7 +17,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
 | [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.10 |
 | [`psr-components/log`](packages/log) | PSR-3 Logger | 0.10 |
-| `psr-components/container` | PSR-11 Container | planned |
+| [`psr-components/container`](packages/container) | PSR-11 Container (autowiring, scopes, lazy services, and a deploy-time plan file) | 0.10 |
 | [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.10 |
 | [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) | 0.10 |
 | `psr-components/link` | PSR-13 Links | planned |

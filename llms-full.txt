@@ -432,6 +432,10 @@ Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/
 
 **A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.**
 
+An app asks for services by class, and most of them need no setup: `Container` reads constructor types and builds the graph itself. A short array covers interfaces, settings, and services that live for one request or job. In production, an optional plan file written at deploy time replaces reflection with an array OPcache keeps in shared memory. `Testing\FakeContainer` stands in for any PSR-11 container in an SDK's tests.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
 - [Installation](#installation)
 - [Quickstart](#quickstart)
 - [Core concepts](#core-concepts)
@@ -445,31 +449,198 @@ Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/
 composer require psr-components/container
 ```
 
+Requires PHP 8.5 or newer. The package declares `psr/container-implementation`, so libraries that ask for "any PSR-11 container" accept it. It depends on `psr/event-dispatcher` only for the interface; events are off unless you pass a dispatcher.
+
 ### Quickstart
 
-`Container` autowires any concrete class: `$container->get(Checkout::class)`, and `$container->has(Checkout::class)` says whether it can.
+Concrete classes resolve with no definition. Interfaces and settings take one line each:
+
+```php
+use Psr\Log\LoggerInterface;
+use PsrComponents\Container\Autowire;
+use PsrComponents\Container\Container;
+
+$container = new Container([
+    LoggerInterface::class => FileLogger::class,
+    PaymentGateway::class => StripeGateway::class,
+    StripeGateway::class => new Autowire(apiKey: getenv('STRIPE_KEY')),
+]);
+
+$checkout = $container->get(Checkout::class);
+```
+
+`Checkout` asks for a `PaymentGateway` and a `LoggerInterface` in its constructor; the container builds a `StripeGateway` with the key and a `FileLogger`, and hands back the same `Checkout` on every later call. `$container->has(Checkout::class)` says whether an ID can be resolved, without building it.
+
+A worker that handles many requests or jobs opens a scope for each one. Services marked `#[Scoped]` live as long as that scope:
+
+```php
+use PsrComponents\Container\Scoped;
+
+#[Scoped]
+final class CurrentUser
+{
+    public ?User $user = null;
+}
+
+foreach ($queue->jobs() as $job) {
+    $scope = $container->scope();
+    $scope->get(CurrentUser::class)->user = $job->user;
+    $scope->get(JobRunner::class)->run($job);
+}
+```
 
 ### Core concepts
 
-To be written.
+#### Autowiring
+
+For a class with no definition, the container reads its constructor and resolves each parameter in order:
+
+- A parameter typed with a class or interface gets that service.
+- A parameter with a default the container can't supply keeps its default, so `?LoggerInterface $logger = null` gets `null` when nothing provides a logger. A nullable parameter without a default, such as `?LoggerInterface $logger`, fails: the container never makes up a `null`.
+- A `string`, `int` or other built-in parameter without a default needs a value from `Autowire`.
+
+Class IDs ignore case and a leading backslash, as PHP does: `get('\\App\\Checkout')` and `get(Checkout::class)` return the same instance. `ContainerInterface` and `Container` resolve to the container itself.
+
+#### Definitions
+
+The constructor takes an array from ID to definition. Definitions are fixed once the container exists, and the constructor checks their shape without loading any class.
+
+| Definition | Meaning |
+| --- | --- |
+| `LoggerInterface::class => FileLogger::class` | An alias: asking for the key returns the target service. |
+| `Connection::class => fn (ContainerInterface $c): Connection => new Connection(getenv('DATABASE_URL'))` | A factory, called once with the container. |
+| `Clock::class => new SystemClock()` | An instance, returned as given. |
+| `StripeGateway::class => new Autowire(apiKey: 'sk_live_…')` | The key's class, autowired with these named arguments. |
+| `PaymentGateway::class => new Autowire(StripeGateway::class, apiKey: 'sk_live_…')` | Another class, autowired with these named arguments. |
+| `new Scoped(...)`, `new Lazy(...)` | A scoped or lazy version of one of the preceding definitions. |
+
+`Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
+
+#### Shared and scoped services
+
+A service is shared by default: the container builds it once and returns it for the life of the process. A scoped service is built once per scope instead. Mark the class `#[Scoped]`, or wrap its definition: `CurrentUser::class => new Scoped(fn (): CurrentUser => new CurrentUser())`. `Scoped::$definition` holds the wrapped definition.
+
+`$container->scope()` returns a container that shares the root's shared services and holds its own scoped ones. Only a scope resolves scoped services. Asking the root for one throws `ScopeViolation`, and so does a shared service that depends on a scoped one, since it would keep the first request's user for every request after it. Make the dependent service scoped too, or pass the value to its methods.
+
+#### Lazy services
+
+A lazy service is a native PHP lazy object: `get()` returns it at once, and the container builds it the first time code reads or writes it. Use it for an expensive service that most requests never use, or to break a constructor cycle. Mark the class `#[Lazy]`, or wrap an autowired definition: `Report::class => new Lazy(new Autowire())`. `Lazy::$definition` holds the wrapped definition.
+
+If the constructor throws, the first access throws `ResolutionFailed` with the original as `previous`, the object stays lazy, and the next access tries again. PHP can't make its own classes lazy, so laziness applies to autowired classes only; a factory can return a lazy object it makes itself.
+
+#### Events
+
+Pass a PSR-14 dispatcher as the third argument, and the container dispatches `ServiceCreated` after it builds each service, with `ServiceCreated::$id` and `ServiceCreated::$class`. A lazy service counts as created when it's first used.
+
+#### The plan file
+
+Without a plan file, the container reflects on each class the first time it builds it. A long-running worker pays that once. A PHP-FPM app pays it on every request, so for production, write the plans at deploy time:
+
+```php
+$definitions = require __DIR__ . '/config/services.php';
+
+$report = new Container($definitions)->writePlans(__DIR__ . '/var/container.php', [
+    'App\\',
+    Checkout::class,
+]);
+```
+
+and point the app at the file:
+
+```php
+$container = new Container($definitions, plans: __DIR__ . '/var/container.php');
+```
+
+Roots are class names, or namespace prefixes ending in a backslash. `writePlans()` walks the graph from each root without calling any factory. Every definition and every class root must resolve, or it throws `InvalidContainer` listing every problem and writes nothing. Under a namespace root, classes that aren't services, such as interfaces, abstract classes and classes with unresolvable parameters, are skipped. The returned `PlanReport` lists `PlanReport::$planned` and `PlanReport::$skipped`, which maps each skipped class to the reason. The file holds plain arrays, never objects, and is replaced atomically.
+
+Rebuild the plan file on every deploy. A class missing from the file falls back to reflection, but the file doesn't notice a constructor that changed after it was written.
+
+`$container->verify($roots)` runs the same check without writing anything, so a test can catch a broken graph before a deploy does:
+
+```php
+it('wires every service', function (): void {
+    $report = new Container(require __DIR__ . '/../config/services.php')->verify(['App\\']);
+
+    expect($report->planned)->toContain(Checkout::class);
+});
+```
+
+Building a 50-service graph from scratch, as PHP-FPM does on each request, measured with `composer bench:linux` (OPcache on, no JIT):
+
+| Container | Build | `get()` of a built service |
+| --- | --- | --- |
+| psr-components, plan file | 21 µs | 0.05 µs |
+| psr-components, runtime | 63 µs | 0.05 µs |
+| Symfony, compiled | 7 µs | 0.04 µs |
+| PHP-DI, compiled | 15 µs | 0.04 µs |
+| PHP-DI | 107 µs | 0.04 µs |
+| Illuminate | 111 µs | 0.11 µs |
+| League | 201 µs | 0.81 µs |
+
+Compiled containers generate a PHP class per app, which is faster to build and adds a code generator to the deploy. The plan file keeps one code path for development and production alike.
 
 ### Testing
 
-To be written.
+An app test swaps a service with `$container->with([...])`, which returns a new container with the overrides on top of the original definitions and none of its built services:
+
+```php
+$container = app()->with([PaymentGateway::class => new FakePaymentGateway()]);
+
+$container->get(Checkout::class)->pay($order);
+```
+
+An SDK that takes a PSR-11 container uses `Testing\FakeContainer`, which returns only the entries it was given and records every `get()`:
+
+```php
+use PsrComponents\Container\Testing\FakeContainer;
+
+it('looks up the logger once', function (): void {
+    $container = new FakeContainer([LoggerInterface::class => new NullLogger()]);
+    $sdk = new WeatherSdk($container);
+
+    $sdk->forecast('Oslo');
+    $sdk->forecast('Bergen');
+
+    $container->assertResolved(LoggerInterface::class, times: 1);
+});
+```
+
+`FakeContainer` never autowires: an ID it wasn't given throws `NotFound`, which names the missing entry. `FakeContainer::resolved()` returns every ID passed to `get()` in order, including ones it rejected, and `FakeContainer::reset()` forgets them.
+
+- `FakeContainer::assertResolved()` passes when the ID was resolved, `$times` times if you pass it.
+- `FakeContainer::assertNotResolved()` passes when the ID was never resolved, and `FakeContainer::assertNothingResolved()` when nothing was.
+
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with every resolved ID in the message. A passing one counts as an assertion when PHPUnit is loaded. A negative `$times` throws `InvalidExpectation`.
 
 ### Errors
 
-`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `InvalidContainer` carries `$problems`. `PlanFileUnreadable` and `PlanFileNotWritable` carry `$path` and `$reason`.
+Every exception implements `Psr\Container\ContainerExceptionInterface`, carries its context in `readonly` properties, and says what to do next.
 
-Tests use `FakeContainer`, which has `resolved()`, `reset()`, `assertResolved()`, `assertNotResolved()` and `assertNothingResolved()`; its failures are `AssertionFailed`, and a negative count is `InvalidExpectation` with `$times`.
+| Exception | Thrown when | Context |
+| --- | --- | --- |
+| `NotFound` | `get()` asks for an ID with no definition that isn't a concrete class; implements `NotFoundExceptionInterface` | `NotFound::$id`, `NotFound::$reason` |
+| `ResolutionFailed` | a service or one of its dependencies can't be built, or its constructor or factory threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
+| `CircularDependency` | services depend on each other in a loop | `CircularDependency::$cycle` |
+| `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
+| `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
+| `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
+| `PlanFileUnreadable` | the plan file is missing or doesn't return plans | `PlanFileUnreadable::$path`, `PlanFileUnreadable::$reason` |
+| `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
+| `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$times` |
+| `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |
 
-`$container->verify($roots)` and `$container->writePlans($path, $roots)` return a `PlanReport` with `$planned` and `$skipped`. `CircularDependency` carries `$cycle`.
-
-Definitions use `Autowire`, with `$class` and `$arguments`, `Scoped` and `Lazy`, each with `$definition`. `$container->scope()` opens a scope, and `$container->with([...])` returns a copy with overrides. With a dispatcher, the container dispatches `ServiceCreated`, with `$id` and `$class`. `ScopeViolation` carries `$shared`, `$scoped` and `$path`.
+Paths in messages join each step with ` → `, as in `App\Checkout → App\PaymentGateway → string $apiKey`.
 
 ### Next steps
 
-To be written.
+- Read the [PSR-11 specification](https://www.php-fig.org/psr/psr-11/) for the full interface contract.
+- Dispatch `ServiceCreated` with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher).
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-APACHE), at your option.
 
 ## psr-components/event-dispatcher
 
