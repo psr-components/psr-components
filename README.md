@@ -10,16 +10,16 @@ The suite is built for library and SDK authors first: packages small enough to r
 
 | Package | PSR | Status |
 |---|---|---|
-| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.9 |
-| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.9 |
-| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.9 |
-| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets, with retries, a circuit breaker and concurrent sending) | 0.9 |
+| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.10 |
+| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.10 |
+| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.10 |
+| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets, with retries, a circuit breaker and concurrent sending) | 0.10 |
 | `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
-| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.9 |
-| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.9 |
+| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.10 |
+| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.10 |
 | `psr-components/container` | PSR-11 Container | planned |
-| [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.9 |
-| [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) | 0.9 |
+| [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.10 |
+| [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) | 0.10 |
 | `psr-components/link` | PSR-13 Links | planned |
 | `psr-components/all` | Every package in this table | planned |
 

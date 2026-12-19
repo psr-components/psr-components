@@ -4,6 +4,8 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-18
+
 ### Added
 
 - `psr-components/cache`: the first release. PSR-6 pools `MemoryPool`, `FilesystemPool` and `ApcuPool` implement `Cache`, which adds `get()`, computing a missing value once per key across processes and recomputing early before expiry, `invalidateTags()` for tags, `fetch()` and `fetchMany()`, which read values without building items, and `put()`, which writes a value without reading the key first. `MemoryPool` holds 1000 items by default, evicting the least recently used. `FilesystemPool` refuses a directory another local user could write. `Testing\FakeCache` records saves and invalidations for assertions.
@@ -13,6 +15,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 ### Changed
 
 - `psr-components/http-client`: `Client::concurrently()` registers its event loop with the clock's `Waiting`, so any library that waits through `Waiting::wait()` inside a batch holds back only its own request. Retry waits use the same mechanism.
+- `psr-components/http-message`, `psr-components/http-factory`, `psr-components/log` and `psr-components/event-dispatcher` have no changes; they move to 0.10.0 because every package shares one version.
 
 ## 0.9.0 - 2026-12-17
 
