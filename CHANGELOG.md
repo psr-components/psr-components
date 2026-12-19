@@ -4,12 +4,18 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-19
+
 ### Added
 
 - `psr-components/container`: the first release. `Container` implements PSR-11 and autowires concrete classes from their constructors, with aliases, factories, instances, and `Autowire` arguments as definitions. Services are shared by default; `#[Scoped]` services live for one `scope()` and the root refuses them, and `#[Lazy]` services are native lazy objects. `writePlans()` writes a plan file at deploy time that replaces reflection in production, and `verify()` checks the whole graph in a test. `Testing\FakeContainer` records lookups for assertions.
 - `psr-components/http-handlers`: the first release. `Pipeline` implements PSR-15's request handler and middleware interfaces and runs middleware objects, closures, and container IDs resolved only when a request reaches them, then a fallback. `pipe()` appends, and a pipeline nests inside another as middleware. `Emitter` sends a response through the SAPI: the response's headers replace earlier ones, other headers and cookies stay, and the body streams in chunks. `Testing\FakeHandler` records requests for assertions.
 - `psr-components/link`: the first release. `Link` and `Links` implement PSR-13's evolvable interfaces and refuse, when a link is built, any value a `Link` header can't carry. `Links::from()` reads the `Link` header of a PSR-7 message or a string following RFC 8288, decoding `title*` and resolving relative links against a base, and skips what it can't read instead of throwing. `Links::addTo()` and `(string) $links` write the header back; what the parser returns always writes and parses back to the same links. Relation lookups ignore case for registered relations.
 - `psr-components/all`: the first release. A metapackage that requires every published package in the suite at the same minor version, for applications that want them all in one `composer require`.
+
+### Changed
+
+- `psr-components/cache`, `psr-components/clock`, `psr-components/event-dispatcher`, `psr-components/http-client`, `psr-components/http-factory`, `psr-components/http-message`, `psr-components/log` and `psr-components/simple-cache` have no changes; they move to 0.11.0 because every package shares one version.
 
 ## 0.10.0 - 2026-12-18
 
