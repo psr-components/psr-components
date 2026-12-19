@@ -33,7 +33,7 @@ final class Writer
     {
         $checked = self::checked($link);
 
-        if ($link->isTemplated() || $checked->isTemplated()) {
+        if ($checked->isTemplated() || ($checked !== $link && $link->isTemplated())) {
             throw new UnserializableLink($link, 'It is a URI template. Expand the template first.');
         }
 
@@ -43,41 +43,50 @@ final class Writer
             throw new UnserializableLink($link, 'It has no relation. Add one with withRel().');
         }
 
-        $value = '<' . Uri::encode($checked->getHref()) . '>; rel="' . addcslashes(implode(' ', $rels), '"\\') . '"';
+        $value = '<' . Uri::encode($checked->getHref()) . '>; rel="' . addcslashes(implode(' ', $rels), '\\') . '"';
 
         foreach ($checked->getAttributes() as $name => $attribute) {
-            $items = \is_array($attribute) ? $attribute : [$attribute];
+            $name = (string) $name;
+
+            if (!\is_array($attribute)) {
+                $value .= self::parameter($name, $attribute, \is_string($attribute) && preg_match('/[^\t\x20-\x7e]/', $attribute) === 1);
+
+                continue;
+            }
+
             $extended = false;
 
-            foreach ($items as $item) {
+            foreach ($attribute as $item) {
                 if (\is_string($item) && preg_match('/[^\t\x20-\x7e]/', $item) === 1) {
                     $extended = true;
+
+                    break;
                 }
             }
 
-            foreach ($items as $item) {
-                if ($item === true) {
-                    $value .= '; ' . $name;
-                } elseif ($item !== false) {
-                    $value .= '; ' . self::parameter($name, (string) $item, $extended);
-                }
+            foreach ($attribute as $item) {
+                $value .= self::parameter($name, $item, $extended);
             }
         }
 
         return $value;
     }
 
-    private static function parameter(string $name, string $text, bool $extended): string
+    private static function parameter(string $name, string|int|float|bool $item, bool $extended): string
     {
+        if (\is_bool($item)) {
+            return $item ? '; ' . $name : '';
+        }
+
         if ($extended) {
-            return $name . "*=UTF-8''" . rawurlencode($text);
+            return '; ' . $name . "*=UTF-8''" . rawurlencode((string) $item);
         }
 
-        if ($text !== '' && strspn($text, Rules::TOKEN) === \strlen($text)) {
-            return $name . '=' . $text;
+        if (\is_string($item)) {
+            return '; ' . $name . '="' . addcslashes($item, '"\\') . '"';
         }
 
-        return $name . '="' . addcslashes($text, '"\\') . '"';
+        return \sprintf('; %s=%s', $name, $item);
     }
 
     private static function checked(LinkInterface $link): Link
