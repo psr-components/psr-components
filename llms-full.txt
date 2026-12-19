@@ -12,7 +12,7 @@ Every psr-components package in one install: implementations of eleven PSRs for 
 composer require psr-components/all
 ```
 
-This installs every package below at the same version. Requires PHP 8.5.
+This installs every package below at the same minor version. Requires PHP 8.5.
 
 | Package | PSR |
 | --- | --- |
@@ -53,7 +53,7 @@ use PsrComponents\SimpleCache\SimpleCache;
 
 $container = new Container([
     ClockInterface::class => new SystemClock(),
-    LoggerInterface::class => new Logger(),
+    LoggerInterface::class => fn (ContainerInterface $c): LoggerInterface => new Logger(clock: $c->get(ClockInterface::class)),
     CacheItemPoolInterface::class => fn (ContainerInterface $c): CacheItemPoolInterface => new FilesystemPool(
         namespace: 'my-app',
         clock: $c->get(ClockInterface::class),
@@ -88,7 +88,7 @@ Cache lifetimes, retry backoff, circuit breaker timeouts and log timestamps all 
 
 #### One version
 
-Every package releases together with one version number, so `psr-components/all` at a version installs the set of packages that were tested together.
+Every package releases together with one version number, and `psr-components/all` requires each one at its own minor version, so Composer installs packages from one release line that was tested together.
 
 ### Testing
 
@@ -105,7 +105,7 @@ Each package that does I/O or keeps state ships a fake under its `Testing` names
 | `FakeLogger` | log | a PSR-3 logger |
 | `FakeSimpleCache` | simple-cache | a PSR-16 cache |
 
-The fakes work together. Here, a retry is tested without a network and without waiting:
+The fakes work together. Here, a retry is tested without a network and without waiting, and the log shows the client waited before trying again:
 
 ```php
 use PsrComponents\Clock\Testing\FakeClock;
@@ -126,12 +126,14 @@ $client->sendRequest(new Request('GET', 'https://api.example.com/users/42'));
 
 $server->assertSent('GET https://api.example.com/*', times: 2);
 $clock->assertSlept();
-$logger->assertLogged(LogLevel::Warning, times: 1);
+$logger->assertLogged(LogLevel::Info, 'Retrying {method} {uri} in {delay}s, attempt {attempt}, after {reason}', times: 1);
 ```
 
 ### Errors
 
-Each package throws its own exceptions from its `Exceptions` namespace, such as `PsrComponents\Http\Client\Exceptions\NetworkError` or `PsrComponents\Container\Exceptions\NotFound`. Where the PSR defines exception interfaces, each one implements the right one. Each exception carries the details as typed `readonly` properties, and says in its message what to do next. Catch the PSR interface in code that should work with any implementation, and the class when you need its details. Each package's README lists its exceptions under Errors.
+Each package throws its own exceptions from its `Exceptions` namespace, such as `PsrComponents\Http\Client\Exceptions\NetworkError` or `PsrComponents\Container\Exceptions\NotFound`. Where the PSR defines exception interfaces, each one implements the right one. An exception with details to share carries them as typed `readonly` properties, and every message says what to do next. Catch the PSR interface in code that should work with any implementation, and the class when you need its details.
+
+Each package lists its exceptions under Errors in its README: [cache](https://github.com/psr-components/cache#errors), [clock](https://github.com/psr-components/clock#errors), [container](https://github.com/psr-components/container#errors), [event-dispatcher](https://github.com/psr-components/event-dispatcher#errors), [http-client](https://github.com/psr-components/http-client#errors), [http-factory](https://github.com/psr-components/http-factory#errors), [http-handlers](https://github.com/psr-components/http-handlers#errors), [http-message](https://github.com/psr-components/http-message#errors), [link](https://github.com/psr-components/link#errors), [log](https://github.com/psr-components/log#errors), [simple-cache](https://github.com/psr-components/simple-cache#errors).
 
 ### Next steps
 

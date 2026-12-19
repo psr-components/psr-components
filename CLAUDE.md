@@ -31,14 +31,15 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 ## Layout
 
 - `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, licences and the workflow that closes pull requests on the split repository
+- `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README and the standard files; no code or tests
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
 - `docs/superpowers/` - design specs and plans, git-ignored and local to the maintainer's working copy
 
-The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both.
+The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both. A metapackage (`"type": "metapackage"`) has no code, autoload or testsuite.
 
 ## Publishing a package
 
-A package is published when its directory is listed in the `split` job matrix of `.github/workflows/ci.yml`. Each split repository has its own write deploy key; the private half is the monorepo secret `SPLIT_KEY_<NAME>` (upper case, hyphens as underscores), named in the matrix entry's `key`. To publish a new package: create the empty repository `psr-components/<name>` with issues and wiki disabled, generate an ed25519 key pair, add the public key to that repository as a deploy key with write access, store the private key as the secret, add the matrix entry, and submit the repository to Packagist.
+A package is published when its directory is listed in the `split` job matrix of `.github/workflows/ci.yml`. Each split repository has its own write deploy key; the private half is the monorepo secret `SPLIT_KEY_<NAME>` (upper case, hyphens as underscores), named in the matrix entry's `key`. To publish a new package: create the empty repository `psr-components/<name>` with issues and wiki disabled, generate an ed25519 key pair, add the public key to that repository as a deploy key with write access, store the private key as the secret, add the matrix entry, add the package to `packages/all/composer.json` (the validator requires `all` to list exactly the packages in the matrix), and submit the repository to Packagist. Tag a release only once every package in it is on Packagist.
 
 ## Rules every package follows
 
