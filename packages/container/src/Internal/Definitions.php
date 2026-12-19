@@ -7,6 +7,7 @@ namespace PsrComponents\Container\Internal;
 use Closure;
 use PsrComponents\Container\Autowire;
 use PsrComponents\Container\Exceptions\InvalidDefinition;
+use PsrComponents\Container\Lazy;
 use PsrComponents\Container\Scoped;
 
 final class Definitions
@@ -39,29 +40,49 @@ final class Definitions
                 : new Alias(ltrim($value, '\\')),
             $value instanceof Closure => new Factory($value),
             $value instanceof Autowire => self::autowire($id, $value),
-            $value instanceof Scoped => self::scoped($id, $value),
+            $value instanceof Scoped, $value instanceof Lazy => self::wrapped($id, $value),
             \is_object($value) => new Instance($value),
             default => throw new InvalidDefinition($id, \sprintf('is %s. Use a class name, a factory closure, an object, or new Autowire(...).', get_debug_type($value))),
         };
     }
 
-    private static function scoped(string $id, Scoped $scoped): Factory|Autowired
+    private static function wrapped(string $id, Scoped|Lazy $wrapper): Factory|Autowired
     {
-        $inner = $scoped->definition;
+        $scoped = false;
+        $lazy = false;
+        $inner = $wrapper;
+
+        while ($inner instanceof Scoped || $inner instanceof Lazy) {
+            $name = $inner instanceof Scoped ? 'Scoped' : 'Lazy';
+
+            if ($inner instanceof Scoped ? $scoped : $lazy) {
+                throw new InvalidDefinition($id, \sprintf('wraps %s twice. Wrap the definition in %s once.', $name, $name));
+            }
+
+            $scoped = $scoped || $inner instanceof Scoped;
+            $lazy = $lazy || $inner instanceof Lazy;
+            $inner = $inner->definition;
+        }
+
+        $attributes = implode(' and ', array_filter([$scoped ? '#[Scoped]' : null, $lazy ? '#[Lazy]' : null]));
 
         if ($inner instanceof Closure) {
-            return new Factory($inner, true);
+            if ($lazy) {
+                throw new InvalidDefinition($id, 'wraps a factory in Lazy. The container can only make autowired classes lazy, so have the factory return a lazy object itself, such as with ReflectionClass::newLazyGhost().');
+            }
+
+            return new Factory($inner, $scoped);
         }
 
         if ($inner instanceof Autowire) {
             $autowired = self::autowire($id, $inner);
 
-            return new Autowired($autowired->class, $autowired->arguments, true);
+            return new Autowired($autowired->class, $autowired->arguments, $scoped, $lazy);
         }
 
         throw new InvalidDefinition($id, $inner === null
-            ? 'uses new Scoped() without a definition. Scoped needs a definition when used in a definition array, such as new Scoped(fn () => ...); to make a class scoped, mark it with #[Scoped].'
-            : \sprintf('wraps the class name %s in Scoped. Mark %s with #[Scoped] instead, or wrap new Autowire(%s::class).', $inner, $inner, $inner));
+            ? \sprintf('uses a wrapper without a definition. A wrapper in a definition array needs a definition, such as new Autowire(...); to mark a class, use %s on the class itself.', $attributes)
+            : \sprintf('wraps the class name %s. Mark %s with %s instead, or wrap new Autowire(%s::class).', $inner, $inner, $attributes, $inner));
     }
 
     private static function autowire(string $id, Autowire $autowire): Autowired
