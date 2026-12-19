@@ -24,7 +24,7 @@ $cache->get('greeting');
 
 ## Testing
 
-Use a `SimpleCache` in your tests.
+`FakeSimpleCache` records writes, deletes and clears: `FakeSimpleCache::written()` returns `Written` records with `$key`, `$value` and `$expiresAt`, and `FakeSimpleCache::reset()` forgets them. `FakeSimpleCache::assertWritten()`, `FakeSimpleCache::assertNotWritten()`, `FakeSimpleCache::assertNothingWritten()`, `FakeSimpleCache::assertDeleted()` and `FakeSimpleCache::assertCleared()` throw `AssertionFailed` on failure, and `InvalidExpectation` (with `$times` or `$returned`) for an impossible expectation.
 
 ## Errors
 
