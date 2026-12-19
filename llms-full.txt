@@ -1263,7 +1263,7 @@ To be written.
 
 ### Testing
 
-To be written.
+`Testing\FakeHandler` records requests: `FakeHandler::handle()`, `FakeHandler::handled()`, `FakeHandler::reset()`, `FakeHandler::assertHandled()`, `FakeHandler::assertNotHandled()` and `FakeHandler::assertNothingHandled()`. Failures throw `AssertionFailed`; impossible expectations throw `InvalidExpectation` with `InvalidExpectation::$expectation`.
 
 ### Errors
 
