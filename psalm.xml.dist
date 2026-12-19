@@ -49,6 +49,11 @@
                 <file name="packages/cache/src/Internal/FilesystemStore.php" />
             </errorLevel>
         </InvalidPropertyAssignmentValue>
+        <MixedMethodCall>
+            <errorLevel type="suppress">
+                <file name="packages/container/src/Internal/Resolver.php" />
+            </errorLevel>
+        </MixedMethodCall>
         <MixedAssignment>
             <errorLevel type="suppress">
                 <file name="packages/http-message/src/Internal/Headers.php" />

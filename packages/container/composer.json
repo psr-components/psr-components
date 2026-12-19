@@ -1,0 +1,41 @@
+{
+  "name": "psr-components/container",
+  "description": "A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-11",
+    "container",
+    "dependency-injection",
+    "autowiring",
+    "lazy",
+    "fake",
+    "testing"
+  ],
+  "homepage": "https://github.com/psr-components/container",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr/container": "^2.0",
+    "psr/event-dispatcher": "^1.0"
+  },
+  "provide": {
+    "psr/container-implementation": "2.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Container\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.10.x-dev"
+    }
+  }
+}
