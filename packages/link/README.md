@@ -10,7 +10,7 @@ composer require psr-components/link
 
 ## Quickstart
 
-`Links` has `Links::getLinks()`, `Links::getLinksByRel()`, `Links::withLink()`, `Links::withoutLink()`, `Links::first()`, `Links::href()`, `Links::getIterator()` and `Links::count()`.
+`Links` has `Links::getLinks()`, `Links::getLinksByRel()`, `Links::withLink()`, `Links::withoutLink()`, `Links::first()`, `Links::href()`, `Links::getIterator()` and `Links::count()`. `Links::from()` parses.
 
 ## Core concepts
 
@@ -22,7 +22,7 @@ To be written.
 
 ## Errors
 
-`InvalidLink` carries `InvalidLink::$reason` and `InvalidLink::$attribute`.
+`InvalidLink` carries `InvalidLink::$reason` and `InvalidLink::$attribute`. `InvalidBaseUri` carries `InvalidBaseUri::$base`.
 
 ## Next steps
 
