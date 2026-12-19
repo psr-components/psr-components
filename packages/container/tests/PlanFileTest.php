@@ -6,10 +6,14 @@ use PsrComponents\Container\Container;
 use PsrComponents\Container\Exceptions\PlanFileNotWritable;
 use PsrComponents\Container\Exceptions\PlanFileUnreadable;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
+use PsrComponents\Container\Internal\PlanFile;
 use PsrComponents\Container\Tests\Fixtures\Checkout;
 use PsrComponents\Container\Tests\Fixtures\Containers;
+use PsrComponents\Container\Tests\Fixtures\CycleA;
 use PsrComponents\Container\Tests\Fixtures\Defaulted;
 use PsrComponents\Container\Tests\Fixtures\FileLogger;
+use PsrComponents\Container\Tests\Fixtures\LoggerContract;
+use PsrComponents\Container\Tests\Fixtures\Suspending;
 use PsrComponents\Container\Tests\Fixtures\Timer;
 
 it('writes a plan file and reports what it planned', function (): void {
@@ -130,4 +134,12 @@ it('rejects a missing or malformed plan file', function (): void {
         ->and($missing->path)->toBe('/nowhere/plans.php')
         ->and($wrong)->toBeInstanceOf(PlanFileUnreadable::class)
         ->and($wrong->reason)->toContain('array');
+});
+
+it('plans every fixture class for the planned test containers', function (): void {
+    $plans = PlanFile::read(Containers::plans());
+
+    expect($plans)->toHaveKey(CycleA::class)
+        ->and($plans)->toHaveKey(Suspending::class)
+        ->and($plans)->not->toHaveKey(LoggerContract::class);
 });

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Events\ServiceCreated;
+use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Scoped;
 use PsrComponents\Container\Tests\Fixtures\Checkout;
 use PsrComponents\Container\Tests\Fixtures\Containers;
@@ -52,4 +54,22 @@ it('dispatches once per service built', function (Closure $make): void {
         [Session::class, Session::class],
         [CurrentUser::class, CurrentUser::class],
     ]);
+})->with(Containers::modes());
+
+it('wraps a listener that throws', function (Closure $make): void {
+    $events = new class implements EventDispatcherInterface {
+        public function dispatch(object $event): object
+        {
+            throw new RuntimeException('listener down');
+        }
+    };
+    $container = $make(['clock' => fn(): Timer => new Timer()], $events);
+    $built = Containers::failure(fn() => $container->get(Timer::class));
+    $made = Containers::failure(fn() => $container->get('clock'));
+
+    expect($built)->toBeInstanceOf(ResolutionFailed::class)
+        ->and($built->getMessage())->toContain('a ServiceCreated listener threw RuntimeException: listener down')
+        ->and($built->getPrevious())->toBeInstanceOf(RuntimeException::class)
+        ->and($made)->toBeInstanceOf(ResolutionFailed::class)
+        ->and($made->getPrevious()?->getMessage())->toBe('listener down');
 })->with(Containers::modes());

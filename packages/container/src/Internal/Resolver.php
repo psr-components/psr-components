@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Container\Internal;
 
 use Error;
+use Fiber;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Container;
@@ -15,6 +16,7 @@ use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Exceptions\ScopeViolation;
 use ReflectionClass;
 use Throwable;
+use WeakMap;
 
 /**
  * @psalm-type Parameters = list<array{string, ?string, string, bool}>
@@ -28,8 +30,10 @@ final class Resolver
     /** @var array<string, Recipe|string> */
     private array $plans;
 
-    /** @var array<string, bool> */
-    private array $building = [];
+    private readonly Frames $main;
+
+    /** @var WeakMap<object, Frames> */
+    private readonly WeakMap $fibers;
 
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
@@ -42,9 +46,16 @@ final class Resolver
         array $planned = [],
     ) {
         $this->plans = $planned;
+        $this->main = new Frames();
+        $this->fibers = new WeakMap();
     }
 
     public function resolve(string $id, Container $container, ?Instances $scope): object
+    {
+        return $this->make($id, $container, $scope, $this->frames());
+    }
+
+    private function make(string $id, Container $container, ?Instances $scope, Frames $frames): object
     {
         if ($id === ContainerInterface::class || $id === Container::class) {
             return $container;
@@ -60,19 +71,23 @@ final class Resolver
             if (\is_string($plan)) {
                 $canonical = Reflector::name($id);
 
-                if ($canonical !== null && $canonical !== $id && isset($this->definitions[$canonical])) {
-                    return $this->alias($id, $canonical, $container, $scope);
+                if ($canonical === ContainerInterface::class || $canonical === Container::class) {
+                    return $container;
                 }
 
-                throw $this->building === []
+                if ($canonical !== null && $canonical !== $id && isset($this->definitions[$canonical])) {
+                    return $this->alias($id, $canonical, $container, $scope, $frames);
+                }
+
+                throw $frames->items === []
                     ? new NotFound($id, $plan)
-                    : $this->failure($id, Reasons::unbound($id, $plan));
+                    : $this->failure($frames, $id, Reasons::unbound($id, $plan));
             }
 
             $class = $plan[3] ?? $id;
 
             if ($class !== $id) {
-                return $this->alias($id, $class, $container, $scope);
+                return $this->alias($id, $class, $container, $scope, $frames);
             }
 
             $scoped = $plan[1];
@@ -80,7 +95,7 @@ final class Resolver
         } elseif ($definition instanceof Instance) {
             return $this->shared[$id] = $definition->instance;
         } elseif ($definition instanceof Alias) {
-            return $this->alias($id, $definition->target, $container, $scope);
+            return $this->alias($id, $definition->target, $container, $scope, $frames);
         } elseif ($definition instanceof Factory) {
             $factory = $definition;
             $plan = [false, $definition->scoped, []];
@@ -92,7 +107,7 @@ final class Resolver
             $plan = $this->plans[$class] ?? $this->plan($class);
 
             if (\is_string($plan)) {
-                throw $this->failure($id, Reasons::concrete($class, $plan));
+                throw $this->failure($frames, $id, Reasons::concrete($class, $plan));
             }
 
             $scoped = $definition->scoped || $plan[1];
@@ -104,21 +119,21 @@ final class Resolver
             $container = $this->root;
             $scope = null;
         } elseif (!$scope instanceof Instances) {
-            throw $this->violation($id);
+            throw $this->violation($frames, $id);
         }
 
         /** @var class-string $class */
         $service = match (true) {
-            $factory instanceof Factory => $this->call($id, $factory, $container, !$scoped),
-            $lazy => $this->ghost($id, $class, $plan[2], $given, $container, $scope, !$scoped),
-            default => $this->build($id, $class, $plan[2], $given, $container, $scope, !$scoped),
+            $factory instanceof Factory => $this->call($id, $factory, $container, !$scoped, $frames),
+            $lazy => $this->ghost($id, $class, $plan[2], $given, $container, $scope, !$scoped, $frames),
+            default => $this->build($id, $class, $plan[2], $given, $container, $scope, !$scoped, $frames),
         };
 
         if ($scope instanceof Instances) {
-            return $scope->items[$id] = $service;
+            return $scope->items[$id] ??= $service;
         }
 
-        return $this->shared[$id] = $service;
+        return $this->shared[$id] ??= $service;
     }
 
     public function has(string $id): bool
@@ -129,28 +144,28 @@ final class Resolver
 
         $canonical = Reflector::name($id);
 
-        return $canonical !== null && $canonical !== $id && isset($this->definitions[$canonical]);
+        return $canonical !== null && $canonical !== $id && (isset($this->definitions[$canonical]) || $canonical === ContainerInterface::class || $canonical === Container::class);
     }
 
-    private function alias(string $id, string $target, Container $container, ?Instances $scope): object
+    private function alias(string $id, string $target, Container $container, ?Instances $scope, Frames $frames): object
     {
-        if (isset($this->building[$id])) {
-            throw $this->cycle($id);
+        if (isset($frames->items[$id])) {
+            throw $this->cycle($frames, $id);
         }
 
-        $this->building[$id] = false;
+        $frames->items[$id] = false;
 
         try {
-            $service = $scope->items[$target] ?? $this->shared[$target] ?? $this->resolve($target, $container, $scope);
+            $service = $scope->items[$target] ?? $this->shared[$target] ?? $this->make($target, $container, $scope, $frames);
         } finally {
-            unset($this->building[$id]);
+            unset($frames->items[$id]);
         }
 
         if (!$scope instanceof Instances || isset($this->shared[$target])) {
-            return $this->shared[$id] = $service;
+            return $this->shared[$id] ??= $service;
         }
 
-        return $scope->items[$id] = $service;
+        return $scope->items[$id] ??= $service;
     }
 
     /**
@@ -158,13 +173,13 @@ final class Resolver
      * @param Parameters $parameters
      * @param array<string, mixed> $given
      */
-    private function build(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner, ?object $ghost = null): object
+    private function build(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner, Frames $frames, ?object $ghost = null): object
     {
-        if (isset($this->building[$id])) {
-            throw $this->cycle($id);
+        if (isset($frames->items[$id])) {
+            throw $this->cycle($frames, $id);
         }
 
-        $this->building[$id] = $owner;
+        $frames->items[$id] = $owner;
 
         try {
             $arguments = [];
@@ -175,7 +190,7 @@ final class Resolver
                     $value = $given[$name];
                 } elseif ($type === null) {
                     if (!$optional) {
-                        throw $this->failure($label . ' $' . $name, Reasons::builtin($name));
+                        throw $this->failure($frames, $label . ' $' . $name, Reasons::builtin($name));
                     }
 
                     $named = true;
@@ -191,7 +206,7 @@ final class Resolver
 
                         if (\is_string($known)) {
                             if (!$optional) {
-                                throw $this->failure($label . ' $' . $name, Reasons::unbound($type, $known));
+                                throw $this->failure($frames, $label . ' $' . $name, Reasons::unbound($type, $known));
                             }
 
                             $named = true;
@@ -199,7 +214,7 @@ final class Resolver
                             continue;
                         }
 
-                        $value = $this->resolve($type, $container, $scope);
+                        $value = $this->make($type, $container, $scope, $frames);
                     }
                 }
 
@@ -214,7 +229,7 @@ final class Resolver
                 $unknown = array_diff_key($given, array_flip(array_column($parameters, 0)));
 
                 if ($unknown !== []) {
-                    throw $this->failure(null, Reasons::arguments(array_keys($unknown), $class));
+                    throw $this->failure($frames, null, Reasons::arguments(array_keys($unknown), $class));
                 }
             }
 
@@ -228,16 +243,16 @@ final class Resolver
             } catch (ResolutionFailed|CircularDependency|ScopeViolation $failure) {
                 throw $failure;
             } catch (Throwable $failure) {
-                throw $this->failure(null, \sprintf('the constructor threw %s: %s', $failure::class, $failure->getMessage()), $failure);
+                throw $this->failure($frames, null, \sprintf('the constructor threw %s: %s', $failure::class, $failure->getMessage()), $failure);
             }
 
-            if ($this->dispatcher instanceof \Psr\EventDispatcher\EventDispatcherInterface) {
-                $this->dispatcher->dispatch(new ServiceCreated($id, $class));
+            if ($this->dispatcher instanceof EventDispatcherInterface) {
+                $this->created($id, $class, $frames);
             }
 
             return $service;
         } finally {
-            unset($this->building[$id]);
+            unset($frames->items[$id]);
         }
     }
 
@@ -246,28 +261,28 @@ final class Resolver
      * @param Parameters $parameters
      * @param array<string, mixed> $given
      */
-    private function ghost(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner): object
+    private function ghost(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner, Frames $frames): object
     {
-        $this->building[$id] = $owner;
+        $frames->items[$id] = $owner;
 
         try {
             return new ReflectionClass($class)->newLazyGhost(function (object $object) use ($id, $class, $parameters, $given, $container, $scope, $owner): void {
-                $this->build($id, $class, $parameters, $given, $container, $scope, $owner, $object);
+                $this->build($id, $class, $parameters, $given, $container, $scope, $owner, $this->frames(), $object);
             });
         } catch (Error $failure) {
-            throw $this->failure(null, Reasons::lazy($class, $failure->getMessage()), $failure);
+            throw $this->failure($frames, null, Reasons::lazy($class, $failure->getMessage()), $failure);
         } finally {
-            unset($this->building[$id]);
+            unset($frames->items[$id]);
         }
     }
 
-    private function call(string $id, Factory $definition, Container $container, bool $owner): object
+    private function call(string $id, Factory $definition, Container $container, bool $owner, Frames $frames): object
     {
-        if (isset($this->building[$id])) {
-            throw $this->cycle($id);
+        if (isset($frames->items[$id])) {
+            throw $this->cycle($frames, $id);
         }
 
-        $this->building[$id] = $owner;
+        $frames->items[$id] = $owner;
 
         try {
             try {
@@ -275,20 +290,29 @@ final class Resolver
             } catch (ResolutionFailed|CircularDependency|ScopeViolation $failure) {
                 throw $failure;
             } catch (Throwable $failure) {
-                throw $this->failure(null, \sprintf('the factory threw %s: %s', $failure::class, $failure->getMessage()), $failure);
+                throw $this->failure($frames, null, \sprintf('the factory threw %s: %s', $failure::class, $failure->getMessage()), $failure);
             }
 
             if (!\is_object($service)) {
-                throw $this->failure(null, \sprintf('the factory returned %s, not an object.', get_debug_type($service)));
+                throw $this->failure($frames, null, \sprintf('the factory returned %s, not an object.', get_debug_type($service)));
             }
 
-            if ($this->dispatcher instanceof \Psr\EventDispatcher\EventDispatcherInterface) {
-                $this->dispatcher->dispatch(new ServiceCreated($id, $service::class));
+            if ($this->dispatcher instanceof EventDispatcherInterface) {
+                $this->created($id, $service::class, $frames);
             }
 
             return $service;
         } finally {
-            unset($this->building[$id]);
+            unset($frames->items[$id]);
+        }
+    }
+
+    private function created(string $id, string $class, Frames $frames): void
+    {
+        try {
+            $this->dispatcher?->dispatch(new ServiceCreated($id, $class));
+        } catch (Throwable $failure) {
+            throw $this->failure($frames, null, \sprintf('a ServiceCreated listener threw %s: %s', $failure::class, $failure->getMessage()), $failure);
         }
     }
 
@@ -302,29 +326,37 @@ final class Resolver
         return $this->plans[$id] = $plan instanceof Plan ? [...$plan->export(), $plan->class] : $plan;
     }
 
-    private function cycle(string $id): CircularDependency
+    private function frames(): Frames
     {
-        $path = array_keys($this->building);
+        $current = Fiber::getCurrent();
+
+        return $current instanceof Fiber ? $this->fibers[$current] ??= new Frames() : $this->main;
+    }
+
+    private function cycle(Frames $frames, string $id): CircularDependency
+    {
+        $path = array_keys($frames->items);
 
         return new CircularDependency([...\array_slice($path, (int) array_search($id, $path, true)), $id]);
     }
 
-    private function violation(string $scoped): ScopeViolation
+    private function violation(Frames $frames, string $scoped): ScopeViolation
     {
         $owner = null;
+        $frames = $frames->items;
 
-        foreach ($this->building as $frame => $owns) {
+        foreach ($frames as $frame => $owns) {
             if ($owns) {
                 $owner = $frame;
             }
         }
 
-        return new ScopeViolation($owner, $scoped, [...array_keys($this->building), $scoped]);
+        return new ScopeViolation($owner, $scoped, [...array_keys($frames), $scoped]);
     }
 
-    private function failure(?string $step, string $reason, ?Throwable $previous = null): ResolutionFailed
+    private function failure(Frames $frames, ?string $step, string $reason, ?Throwable $previous = null): ResolutionFailed
     {
-        $path = array_keys($this->building);
+        $path = array_keys($frames->items);
 
         if ($step !== null) {
             $path[] = $step;

@@ -70,3 +70,10 @@ it('counts passing assertions toward PHPUnit', function (): void {
 
     expect(Assert::getCount())->toBe($before + 3);
 });
+
+it('quotes an ID with control characters as a PHP literal in its advice', function (): void {
+    $failure = Containers::failure(fn() => new FakeContainer()->get("a\nb\"\$c"));
+
+    expect($failure->getMessage())->not->toContain("\n")
+        ->and($failure->getMessage())->toContain('new FakeContainer(["a\\x0Ab\\"\\$c" => ...])');
+});

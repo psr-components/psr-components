@@ -95,6 +95,17 @@ it('resolves itself', function (Closure $make): void {
         ->and($container->has(Container::class))->toBeTrue();
 })->with(Containers::modes());
 
+it('resolves itself under any spelling of its name', function (Closure $make): void {
+    $container = $make(['self' => strtolower(ContainerInterface::class)]);
+
+    expect($container->get('\\' . ContainerInterface::class))->toBe($container)
+        ->and($container->get(strtoupper(Container::class)))->toBe($container)
+        ->and($container->has(strtolower(ContainerInterface::class)))->toBeTrue()
+        ->and($container->has('\\' . Container::class))->toBeTrue()
+        ->and($container->get('self'))->toBe($container)
+        ->and($container->verify(['\\' . ContainerInterface::class, strtolower(Container::class)])->planned)->toBe([]);
+})->with(Containers::modes());
+
 it('throws NotFound for an unknown or uninstantiable ID', function (Closure $make, string $id, string $why): void {
     $container = $make();
     $failure = Containers::failure(fn() => $container->get($id));

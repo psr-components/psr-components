@@ -514,6 +514,8 @@ The constructor takes an array from ID to definition. Definitions are fixed once
 | `PaymentGateway::class => new Autowire(StripeGateway::class, apiKey: 'sk_live_…')` | Another class, autowired with these named arguments. |
 | `new Scoped(...)`, `new Lazy(...)` | A scoped or lazy version of one of the preceding definitions. |
 
+A key is matched exactly, so write class keys with `::class`. `verify()` reports a key that differs from its class name in case, since a dependency typed with the class never reaches it.
+
 `Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
 
 #### Shared and scoped services
@@ -521,6 +523,10 @@ The constructor takes an array from ID to definition. Definitions are fixed once
 A service is shared by default: the container builds it once and returns it for the life of the process. A scoped service is built once per scope instead. Mark the class `#[Scoped]`, or wrap its definition: `CurrentUser::class => new Scoped(fn (): CurrentUser => new CurrentUser())`. `Scoped::$definition` holds the wrapped definition.
 
 `$container->scope()` returns a container that shares the root's shared services and holds its own scoped ones. Only a scope resolves scoped services. Asking the root for one throws `ScopeViolation`, and so does a shared service that depends on a scoped one, since it would keep the first request's user for every request after it. Make the dependent service scoped too, or pass the value to its methods.
+
+A scoped service that takes the container holds its own scope, so the two form a reference cycle that PHP frees only when its cycle collector runs. A worker that needs the destructors of scoped services to run at the end of each request injects their dependencies instead of the container, or calls `gc_collect_cycles()` after it drops the scope.
+
+Coroutine servers such as Swoole and AMPHP can resolve services from several fibers at once. When two fibers build the same shared service at the same time, each builds one, and both get the one finished first.
 
 #### Lazy services
 
@@ -530,7 +536,7 @@ If the constructor throws, the first access throws `ResolutionFailed` with the o
 
 #### Events
 
-Pass a PSR-14 dispatcher as the third argument, and the container dispatches `ServiceCreated` after it builds each service, with `ServiceCreated::$id` and `ServiceCreated::$class`. A lazy service counts as created when it's first used.
+Pass a PSR-14 dispatcher as the third argument, and the container dispatches `ServiceCreated` after it builds each service, with `ServiceCreated::$id` and `ServiceCreated::$class`. A lazy service counts as created when it's first used. If a listener throws, `get()` throws `ResolutionFailed` with the listener's exception as `previous`, and the container doesn't keep the service.
 
 #### The plan file
 
@@ -551,9 +557,9 @@ and point the app at the file:
 $container = new Container($definitions, plans: __DIR__ . '/var/container.php');
 ```
 
-Roots are class names, or namespace prefixes ending in a backslash. `writePlans()` walks the graph from each root without calling any factory. Every definition and every class root must resolve, or it throws `InvalidContainer` listing every problem and writes nothing. Under a namespace root, classes that aren't services, such as interfaces, abstract classes and classes with unresolvable parameters, are skipped. The returned `PlanReport` lists `PlanReport::$planned` and `PlanReport::$skipped`, which maps each skipped class to the reason. The file holds plain arrays, never objects, and is replaced atomically.
+Roots are class names, or namespace prefixes ending in a backslash. `writePlans()` walks the graph from each root without calling any factory. Every definition and every class root must resolve, or it throws `InvalidContainer` listing every problem and writes nothing. Under a namespace root, classes that aren't services are skipped: interfaces, enums, abstract classes, classes without a public constructor, and classes whose own constructor needs a `string`, `int` or other built-in value with no default. Every other class under the root must resolve, so an unbound interface, a cycle, or a scope violation is reported, not skipped. Point namespace roots at code that holds services, such as `App\\Http\\`, rather than at value objects. The returned `PlanReport` lists `PlanReport::$planned` and `PlanReport::$skipped`, which maps each skipped class to the reason. The file holds plain arrays, never objects, and is replaced atomically.
 
-Rebuild the plan file on every deploy. A class missing from the file falls back to reflection, but the file doesn't notice a constructor that changed after it was written.
+Rebuild the plan file on every deploy. A class missing from the file falls back to reflection, but the file doesn't notice a constructor that changed after it was written. `writePlans()` clears the file from OPcache only in the process that runs it, so a deploy script run from the CLI doesn't reach PHP-FPM. FPM picks up the new file by its timestamp, unless `opcache.validate_timestamps` is off; then reload FPM after writing it.
 
 `$container->verify($roots)` runs the same check without writing anything, so a test can catch a broken graph before a deploy does:
 
@@ -569,13 +575,13 @@ Building a 50-service graph from scratch, as PHP-FPM does on each request, measu
 
 | Container | Build | `get()` of a built service |
 | --- | --- | --- |
-| psr-components, plan file | 21 µs | 0.05 µs |
-| psr-components, runtime | 63 µs | 0.05 µs |
+| psr-components, plan file | 23 µs | 0.05 µs |
+| psr-components, runtime | 66 µs | 0.05 µs |
 | Symfony, compiled | 7 µs | 0.04 µs |
 | PHP-DI, compiled | 15 µs | 0.04 µs |
 | PHP-DI | 107 µs | 0.04 µs |
-| Illuminate | 111 µs | 0.11 µs |
-| League | 201 µs | 0.81 µs |
+| Illuminate | 112 µs | 0.11 µs |
+| League | 200 µs | 0.82 µs |
 
 Compiled containers generate a PHP class per app, which is faster to build and adds a code generator to the deploy. The plan file keeps one code path for development and production alike.
 
@@ -614,12 +620,12 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ### Errors
 
-Every exception implements `Psr\Container\ContainerExceptionInterface`, carries its context in `readonly` properties, and says what to do next.
+Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, report a broken test instead. Each carries its context in `readonly` properties and says what to do next.
 
 | Exception | Thrown when | Context |
 | --- | --- | --- |
 | `NotFound` | `get()` asks for an ID with no definition that isn't a concrete class; implements `NotFoundExceptionInterface` | `NotFound::$id`, `NotFound::$reason` |
-| `ResolutionFailed` | a service or one of its dependencies can't be built, or its constructor or factory threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
+| `ResolutionFailed` | a service or one of its dependencies can't be built, or its constructor, its factory, or a `ServiceCreated` listener threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
 | `CircularDependency` | services depend on each other in a loop | `CircularDependency::$cycle` |
 | `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
 | `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
