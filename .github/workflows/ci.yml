@@ -199,6 +199,8 @@ jobs:
             key: SPLIT_KEY_HTTP_HANDLERS
           - package: link
             key: SPLIT_KEY_LINK
+          - package: all
+            key: SPLIT_KEY_ALL
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
