@@ -36,6 +36,10 @@ final class Reflector
         $parameters = [];
 
         foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+            if ($parameter->isVariadic()) {
+                break;
+            }
+
             $type = $parameter->getType();
             $parameters[] = [
                 $parameter->getName(),

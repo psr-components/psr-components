@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Container\Internal;
 
+use ParseError;
 use PsrComponents\Container\Exceptions\PlanFileNotWritable;
 use PsrComponents\Container\Exceptions\PlanFileUnreadable;
 
@@ -18,6 +19,8 @@ final class PlanFile
 
         try {
             $plans = include $path;
+        } catch (ParseError $failure) {
+            throw new PlanFileUnreadable($path, 'it is not valid PHP: ' . $failure->getMessage());
         } finally {
             restore_error_handler();
         }
@@ -46,9 +49,23 @@ final class PlanFile
         }
 
         $temporary = $directory . '/.plans-' . bin2hex(random_bytes(8)) . '.php';
-        file_put_contents($temporary, "<?php\n\nreturn " . var_export($plans, true) . ";\n");
-        chmod($temporary, 0o644);
-        rename($temporary, $path);
+        $code = "<?php\n\nreturn " . var_export($plans, true) . ";\n";
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            $written = file_put_contents($temporary, $code) === \strlen($code) && chmod($temporary, 0o644) && rename($temporary, $path);
+        } finally {
+            restore_error_handler();
+        }
+
+        if (!$written) {
+            if (is_file($temporary)) {
+                unlink($temporary);
+            }
+
+            throw new PlanFileNotWritable($path, 'the file could not be written in full or put in place');
+        }
+
         opcache_invalidate($path, true);
     }
 }

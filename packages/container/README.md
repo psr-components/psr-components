@@ -69,7 +69,7 @@ For a class with no definition, the container reads its constructor and resolves
 - A parameter with a default the container can't supply keeps its default, so `?LoggerInterface $logger = null` gets `null` when nothing provides a logger. A nullable parameter without a default, such as `?LoggerInterface $logger`, fails: the container never makes up a `null`.
 - A `string`, `int` or other built-in parameter without a default needs a value from `Autowire`.
 
-Class IDs ignore case and a leading backslash, as PHP does: `get('\\App\\Checkout')` and `get(Checkout::class)` return the same instance. `ContainerInterface` and `Container` resolve to the container itself.
+Class IDs ignore a leading backslash, and ignore case once the class is loaded, as PHP does: `get('\\App\\Checkout')` and `get(Checkout::class)` return the same instance. `ContainerInterface` and `Container` resolve to the container itself.
 
 ### Definitions
 

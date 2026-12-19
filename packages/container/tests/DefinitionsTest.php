@@ -31,6 +31,13 @@ it('aliases a class name', function (Closure $make): void {
         ->and($container->get(strtolower(LoggerContract::class)))->toBe($container->get(FileLogger::class));
 })->with(Containers::modes());
 
+it('has a mis-cased definition ID before resolving it', function (Closure $make): void {
+    $container = $make([LoggerContract::class => FileLogger::class]);
+
+    expect(interface_exists(LoggerContract::class))->toBeTrue()
+        ->and($container->has(strtolower(LoggerContract::class)))->toBeTrue();
+})->with(Containers::modes());
+
 it('calls a factory once with the container', function (Closure $make): void {
     $calls = [];
     $container = $make([Connection::class => function (ContainerInterface $c) use (&$calls): Connection {
