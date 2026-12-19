@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Link;
+
+use ArrayIterator;
+use Countable;
+use IteratorAggregate;
+use Override;
+use Psr\Link\EvolvableLinkProviderInterface;
+use Psr\Link\LinkInterface;
+use PsrComponents\Link\Internal\Normal;
+use PsrComponents\Link\Internal\Rules;
+
+/**
+ * @implements IteratorAggregate<int, LinkInterface>
+ */
+final readonly class Links implements EvolvableLinkProviderInterface, IteratorAggregate, Countable
+{
+    /** @var list<LinkInterface> */
+    private array $links;
+
+    public function __construct(LinkInterface ...$links)
+    {
+        $this->links = array_values($links);
+    }
+
+    /** @return list<LinkInterface> */
+    #[Override]
+    public function getLinks(): array
+    {
+        return $this->links;
+    }
+
+    /** @return list<LinkInterface> */
+    #[Override]
+    public function getLinksByRel(string $rel): array
+    {
+        $rel = Rules::canonical($rel);
+
+        return array_values(array_filter($this->links, static fn(LinkInterface $link): bool => self::has($link, $rel)));
+    }
+
+    #[Override]
+    public function withLink(LinkInterface $link): static
+    {
+        return \in_array($link, $this->links, true) ? $this : clone($this, ['links' => [...$this->links, $link]]);
+    }
+
+    #[Override]
+    public function withoutLink(LinkInterface $link): static
+    {
+        $key = Normal::of($link);
+        $kept = array_values(array_filter($this->links, static fn(LinkInterface $one): bool => $one !== $link && Normal::of($one) !== $key));
+
+        return \count($kept) === \count($this->links) ? $this : clone($this, ['links' => $kept]);
+    }
+
+    public function first(string $rel): ?LinkInterface
+    {
+        $rel = Rules::canonical($rel);
+
+        foreach ($this->links as $link) {
+            if (self::has($link, $rel)) {
+                return $link;
+            }
+        }
+
+        return null;
+    }
+
+    public function href(string $rel): ?string
+    {
+        return $this->first($rel)?->getHref();
+    }
+
+    /** @return ArrayIterator<int, LinkInterface> */
+    #[Override]
+    public function getIterator(): ArrayIterator
+    {
+        return new ArrayIterator($this->links);
+    }
+
+    #[Override]
+    public function count(): int
+    {
+        return \count($this->links);
+    }
+
+    private static function has(LinkInterface $link, string $rel): bool
+    {
+        if ($link instanceof Link) {
+            return \in_array($rel, $link->getRels(), true);
+        }
+        return array_any($link->getRels(), fn(string $one): bool => Rules::canonical($one) === $rel);
+    }
+}

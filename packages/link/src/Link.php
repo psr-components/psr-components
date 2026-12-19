@@ -85,7 +85,7 @@ final readonly class Link implements EvolvableLinkInterface
     #[Override]
     public function withoutRel(string $rel): static
     {
-        $canonical = str_contains($rel, ':') ? $rel : strtolower($rel);
+        $canonical = Rules::canonical($rel);
 
         return clone($this, ['rels' => array_values(array_filter($this->rels, static fn(string $one): bool => $one !== $canonical))]);
     }

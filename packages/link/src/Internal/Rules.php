@@ -18,6 +18,11 @@ final class Rules
             throw new InvalidLink(\sprintf('The relation "%s" can\'t be written in a Link header: a relation must be non-empty and hold no spaces, control characters, quotes, commas or semicolons, in valid UTF-8. Pass each relation separately.', self::shown($rel)));
         }
 
+        return self::canonical($rel);
+    }
+
+    public static function canonical(string $rel): string
+    {
         return str_contains($rel, ':') ? $rel : strtolower($rel);
     }
 
