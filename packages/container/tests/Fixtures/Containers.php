@@ -12,7 +12,7 @@ use Throwable;
 final class Containers
 {
     /**
-     * @return array<string, array{Closure(): Container}>
+     * @return array<string, array{Closure(array<string, mixed>=): Container}>
      */
     public static function modes(): array
     {
@@ -32,8 +32,11 @@ final class Containers
         throw new LogicException('Expected an exception.');
     }
 
-    public static function runtime(): Container
+    /**
+     * @param array<string, mixed> $definitions
+     */
+    public static function runtime(array $definitions = []): Container
     {
-        return new Container();
+        return new Container($definitions);
     }
 }

@@ -29,7 +29,9 @@ To be written.
 
 ## Errors
 
-`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`.
+`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `CircularDependency` carries `$cycle`.
+
+Definitions use `Autowire`, with `$class` and `$arguments`.
 
 ## Next steps
 

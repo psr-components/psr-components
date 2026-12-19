@@ -6,15 +6,19 @@ namespace PsrComponents\Container;
 
 use Override;
 use Psr\Container\ContainerInterface;
+use PsrComponents\Container\Internal\Definitions;
 use PsrComponents\Container\Internal\Resolver;
 
 final readonly class Container implements ContainerInterface
 {
     private Resolver $resolver;
 
-    public function __construct()
+    /**
+     * @param array<array-key, mixed> $definitions
+     */
+    public function __construct(array $definitions = [])
     {
-        $this->resolver = new Resolver();
+        $this->resolver = new Resolver(Definitions::normalise($definitions));
     }
 
     #[Override]
