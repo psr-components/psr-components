@@ -17,6 +17,9 @@
         <testsuite name="container">
             <directory>packages/container/tests</directory>
         </testsuite>
+        <testsuite name="http-handlers">
+            <directory>packages/http-handlers/tests</directory>
+        </testsuite>
         <testsuite name="simple-cache">
             <directory>packages/simple-cache/tests</directory>
         </testsuite>

@@ -1243,6 +1243,36 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 
 Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-APACHE), at your option.
 
+## psr-components/http-handlers
+
+A PSR-15 middleware pipeline.
+
+### Installation
+
+```bash
+composer require psr-components/http-handlers
+```
+
+### Quickstart
+
+`Pipeline::handle()` runs middleware in order, then its fallback.
+
+### Core concepts
+
+To be written.
+
+### Testing
+
+To be written.
+
+### Errors
+
+`RequestNotHandled` carries `RequestNotHandled::$request`. `InvalidMiddleware` carries `InvalidMiddleware::$position`, `InvalidMiddleware::$entry` and `InvalidMiddleware::$reason`.
+
+### Next steps
+
+To be written.
+
 ## psr-components/http-message
 
 **A fast, strictly validated PSR-7 implementation for PHP 8.5: immutable messages, strict headers, and PHP's native URI parser.**
