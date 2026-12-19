@@ -14,7 +14,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.10 |
 | [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.10 |
 | [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets, with retries, a circuit breaker and concurrent sending) | 0.10 |
-| `psr-components/http-handlers` | PSR-15 HTTP handlers and middleware | planned |
+| [`psr-components/http-handlers`](packages/http-handlers) | PSR-15 HTTP handlers and middleware (a lazy pipeline, a response emitter, and a fake handler) | 0.10 |
 | [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.10 |
 | [`psr-components/log`](packages/log) | PSR-3 Logger | 0.10 |
 | [`psr-components/container`](packages/container) | PSR-11 Container (autowiring, scopes, lazy services, and a deploy-time plan file) | 0.10 |
