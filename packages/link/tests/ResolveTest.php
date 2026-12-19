@@ -26,6 +26,21 @@ it('resolves the RFC 3986 abnormal examples', function (string $reference, strin
     ['http:g', 'http:g'],
 ]);
 
+it('removes dot segments from a rootless path as RFC 3986 does', function (string $reference, string $base, string $expected): void {
+    expect(Resolver::resolve($reference, $base))->toBe($expected);
+})->with([
+    ['../c', 'urn:a/b', 'urn:/c'],
+    ['..', 'foo:a/b', 'foo:/'],
+    ['../../c', 'foo:a/b', 'foo:/c'],
+    ['.', 'foo:a/b', 'foo:a/'],
+    ['./c/../d', 'foo:a/b', 'foo:a/d'],
+    ['c/./d/..', 'foo:a/b', 'foo:a/c/'],
+    ['foo:../c', 'http://x/', 'foo:c'],
+    ['foo:a/./../c', 'http://x/', 'foo:/c'],
+    ['foo:.', 'http://x/', 'foo:'],
+    ['foo:..', 'http://x/', 'foo:'],
+]);
+
 it('merges into a base with an authority and no path', function (): void {
     expect(Resolver::resolve('g', 'http://a'))->toBe('http://a/g')
         ->and(Resolver::resolve('g', 'urn:example:a'))->toBe('urn:g');

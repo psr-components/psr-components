@@ -73,3 +73,29 @@ it('counts and iterates', function (): void {
     expect(count($links))->toBe(2)
         ->and(iterator_to_array($links))->toBe([$a, $b]);
 });
+
+it('cannot be rebuilt in place', function (): void {
+    $link = new Link('/a', 'next');
+    $links = new Links($link);
+
+    expect(static fn() => $links->__construct())->toThrow(Error::class, 'readonly')
+        ->and($links->getLinks())->toBe([$link]);
+});
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $links = new Links(new Link('/a', 'next', ['title' => 'A']), new Link('/b', 'prev'));
+    $copy = unserialize(serialize($links));
+
+    expect($copy)->toEqual($links)
+        ->and((string) $copy)->toBe((string) $links)
+        ->and(static fn(): mixed => unserialize('O:24:"PsrComponents\\Link\\Links":1:{s:5:"links";a:1:{i:0;s:1:"x";}}'))->toThrow(Error::class, 'Invalid serialization data')
+        ->and(static fn(): mixed => unserialize('O:24:"PsrComponents\\Link\\Links":0:{}'))->toThrow(Error::class, 'Invalid serialization data');
+});
+
+it('compares links with values that are not finite without warnings', function (): void {
+    $links = new Links(new Link('/a', 'next', ['weight' => 1.5]));
+
+    expect($links->withoutLink(new ForeignLink('/a', ['next'], ['weight' => NAN])))->toBe($links)
+        ->and($links->withoutLink(new ForeignLink('/a', ['next'], ['weight' => INF])))->toBe($links)
+        ->and(Normal::of(new ForeignLink('/a', ['next'], ['weight' => NAN])))->not->toBe(Normal::of(new ForeignLink('/a', ['next'], ['weight' => INF])));
+});

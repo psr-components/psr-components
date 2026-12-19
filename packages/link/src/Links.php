@@ -6,6 +6,7 @@ namespace PsrComponents\Link;
 
 use ArrayIterator;
 use Countable;
+use Error;
 use IteratorAggregate;
 use Override;
 use Psr\Http\Message\MessageInterface;
@@ -29,6 +30,10 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
 
     public function __construct(LinkInterface ...$links)
     {
+        if (isset($this->links)) {
+            throw new Error(\sprintf('Cannot modify readonly property %s::$links', self::class));
+        }
+
         $this->links = array_values($links);
     }
 
@@ -55,6 +60,36 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
         }
 
         return $links;
+    }
+
+    /**
+     * @return array{links: list<LinkInterface>}
+     */
+    public function __serialize(): array
+    {
+        return ['links' => $this->links];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $links = $data['links'] ?? null;
+
+        if (!\is_array($links)) {
+            throw new Error(\sprintf('Invalid serialization data for %s object', self::class));
+        }
+
+        $this->links = [];
+
+        foreach ($links as $link) {
+            if (!$link instanceof LinkInterface) {
+                throw new Error(\sprintf('Invalid serialization data for %s object', self::class));
+            }
+
+            $this->links[] = $link;
+        }
     }
 
     /** @return list<LinkInterface> */

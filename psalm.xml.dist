@@ -73,6 +73,8 @@
                 <file name="packages/http-handlers/src/Internal/Entries.php" />
                 <file name="packages/link/src/Internal/Rules.php" />
                 <file name="packages/link/src/Internal/Normal.php" />
+                <file name="packages/link/src/Link.php" />
+                <file name="packages/link/src/Links.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>

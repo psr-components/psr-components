@@ -47,11 +47,17 @@ final class Rules
             throw new InvalidLink(\sprintf('The relation "%s" can\'t be written in a Link header: a relation must be non-empty and hold no spaces, control characters, quotes, commas or semicolons, in valid UTF-8. Pass each relation separately.', self::shown($rel)));
         }
 
+        $canonical = self::canonical($rel);
+
+        if ((string) (int) $rel === $rel) {
+            return $canonical;
+        }
+
         if (\count(self::$rels) >= self::REMEMBERED) {
             self::$rels = [];
         }
 
-        return self::$rels[$rel] = self::canonical($rel);
+        return self::$rels[$rel] = $canonical;
     }
 
     public static function canonical(string $rel): string
@@ -122,6 +128,10 @@ final class Rules
             self::text($value, $name);
 
             return $value;
+        }
+
+        if (\is_float($value) && !is_finite($value)) {
+            throw new InvalidLink(\sprintf('The value of "%s" is %s, which a Link header can\'t carry. Pass a finite number.', $name, Normal::float($value)), $name);
         }
 
         if (\is_int($value) || \is_float($value) || \is_bool($value)) {

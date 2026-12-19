@@ -53,13 +53,19 @@ final class Normal
         return $values;
     }
 
+    public static function float(float $value): string
+    {
+        return is_nan($value) ? 'NAN' : (string) $value;
+    }
+
     public static function text(mixed $value): string|true|null
     {
         return match (true) {
             $value === true => true,
             $value === false, $value === null => null,
             \is_string($value) => $value,
-            \is_int($value), \is_float($value), $value instanceof Stringable => (string) $value,
+            \is_float($value) => self::float($value),
+            \is_int($value), $value instanceof Stringable => (string) $value,
             default => '<' . get_debug_type($value) . '>',
         };
     }

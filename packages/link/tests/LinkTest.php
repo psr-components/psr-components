@@ -113,3 +113,39 @@ it('keeps its memory of checked relations and names bounded', function (): void 
 it('names the relation it rejects', function (): void {
     expect(rejection(fn() => new Link('/', 'bad rel'))->getMessage())->toContain('"bad rel"');
 });
+
+it('rejects a float that is not finite', function (float $value): void {
+    $built = rejection(static fn(): Link => new Link('/', 'next', ['weight' => $value]));
+    $added = rejection(static fn(): Link => new Link('/', 'next')->withAttribute('weight', [1.5, $value]));
+
+    expect($built->attribute)->toBe('weight')
+        ->and($built->getMessage())->toContain('finite')
+        ->and($added->attribute)->toBe('weight');
+})->with(['NAN' => [NAN], 'INF' => [INF], '-INF' => [-INF]]);
+
+it('refuses relations that are not strings whatever it has checked before', function (mixed $rel): void {
+    new Link('/', '1');
+
+    expect(static fn(): Link => new Link('/', [$rel]))->toThrow(TypeError::class);
+})->with(['int' => [1], 'bool' => [true]]);
+
+it('cannot be rebuilt in place', function (): void {
+    $link = new Link('/a', 'next', ['title' => 'A']);
+
+    expect(static fn() => $link->__construct('/evil', 'prev'))->toThrow(Error::class, 'readonly')
+        ->and([$link->getHref(), $link->getRels(), $link->getAttributes()])->toBe(['/a', ['next'], ['title' => 'A']]);
+});
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $link = new Link('/a', ['next', 'last'], ['title' => 'A', 'hreflang' => ['en', 'de'], 'crossorigin' => true, 7 => 'seven']);
+    $copy = unserialize(serialize($link));
+    $tampered = static fn(string $from, string $to): string => str_replace(\sprintf('s:%d:"%s"', \strlen($from), $from), \sprintf('s:%d:"%s"', \strlen($to), $to), serialize($link));
+
+    expect($copy)->toEqual($link)
+        ->and($copy)->not->toBe($link)
+        ->and(rejection(static fn(): mixed => unserialize($tampered('next', "next\r\nX-Injected: 1"))))->toBeInstanceOf(InvalidLink::class)
+        ->and(rejection(static fn(): mixed => unserialize($tampered('/a', "/a\r\nX-Injected: 1"))))->toBeInstanceOf(InvalidLink::class)
+        ->and(rejection(static fn(): mixed => unserialize($tampered('title', 'rel'))))->toBeInstanceOf(InvalidLink::class)
+        ->and(static fn(): mixed => unserialize('O:23:"PsrComponents\\Link\\Link":1:{s:4:"href";i:1;}'))->toThrow(Error::class, 'Invalid serialization data')
+        ->and(static fn(): mixed => unserialize('O:23:"PsrComponents\\Link\\Link":3:{s:4:"href";s:1:"/";s:4:"rels";a:1:{i:0;i:1;}s:10:"attributes";a:0:{}}'))->toThrow(Error::class, 'Invalid serialization data');
+});

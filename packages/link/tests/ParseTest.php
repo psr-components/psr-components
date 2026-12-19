@@ -93,13 +93,16 @@ it('drops broken parameters and keeps the link', function (): void {
         ->and(summary(Links::from('</a>; rel="next bad,rel"')))->toBe([['/a', ['next'], []]]);
 });
 
-it('ends a link it cannot read at the first comma after its href', function (string $header, array $hrefs): void {
+it('skips a link it cannot read up to the next comma outside quotes', function (string $header, array $hrefs): void {
     expect(array_map(static fn($link): string => $link->getHref(), Links::from($header)->getLinks()))->toBe($hrefs);
 })->with([
     'in a parameter' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last', ['/a', '/c']],
     'after an escape' => ['</a>; rel=next, </b>; rel=prev; title="ends in \\', ['/a']],
     'in a skipped value' => ['</a>; rel=next, broken "never closed, </c>; rel=last', ['/a', '/c']],
     'with quotes after it' => ['</a>; rel=x; title="open, </b>; rel="next"; title="b", </c>; rel=last', ['/b', '/c']],
+    'balanced quotes hiding a link' => ['</a>; rel=x junk "a, </evil>; rel=next, b", </c>; rel=last', ['/c']],
+    'balanced quotes hiding a link after a valid link' => ['</a>; rel=x, </b>; rel=y; t="1" junk "a, </evil>; rel=next, b", </c>; rel=last', ['/a', '/c']],
+    'quoted values before an unterminated quote' => ['</a>; rel=r; v=1"; t="p, </b>; rel=next; v=1"; t="q\\"x"; w=2"; t="y, </c>; rel=last; v=1"; t="s', []],
     'in a skipped value with a comma inside' => ['</a>; rel=x junk "a, </b>; rel=next; t="z", </c>; rel=last', ['/b', '/c']],
 ]);
 
@@ -107,6 +110,18 @@ it('recovers from a stray quote in a value', function (): void {
     $links = Links::from('<https://api.x/items?page=1>; rel="prev"; title="5" screen", <https://api.x/items?page=3>; rel="next"');
 
     expect($links->href('next'))->toBe('https://api.x/items?page=3');
+});
+
+it('reads headers past the limits of PCRE', function (): void {
+    $parameters = Links::from('</a>; rel=next' . str_repeat('; a', 200_000) . ', </b>; rel=last');
+    $escaped = Links::from('</a>; rel=next; title="' . str_repeat('\\a', 500_000) . '", </b>; rel=last');
+    $broken = Links::from('</a>; rel=next; t="x" y' . str_repeat('"\\"', 300_000) . '", </b>; rel=last');
+
+    expect($parameters->href('last'))->toBe('/b')
+        ->and(\count((array) ($parameters->first('next')?->getAttributes()['a'] ?? [])))->toBe(200_000)
+        ->and($escaped->href('last'))->toBe('/b')
+        ->and($escaped->first('next')?->getAttributes() === ['title' => str_repeat('a', 500_000)])->toBeTrue()
+        ->and($broken->href('last'))->toBe('/b');
 });
 
 it('reads each header line on its own', function (): void {
@@ -151,6 +166,7 @@ it('never throws and stays linear on hostile input', function (string $input): v
     'stray quotes' => [str_repeat('<a>"\\", ', 12_000) . '"'],
     'quoted spans' => ['</a>; t="' . str_repeat(', </a>; t=x', 10_000) . '"x'],
     'broken quoted spans' => [str_repeat('</a>; t="x" y, ', 10_000)],
+    'quoted values chained to an unterminated quote' => [str_repeat('<a>; v=1"; t="p, ', 6_000)],
 ]);
 
 it('parses the same with and without the regular-expression fast path', function (string $header): void {

@@ -13,9 +13,7 @@ final class Parser
 {
     private const string LINKS = '/(*NO_START_OPT)\\G[ \\t,]*+<((?:[A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&\'()*+,;=]++|%[0-9A-Fa-f]{2})*+)>(?:[ \\t]*+;[ \\t]*+(?i:rel)[ \\t]*+=[ \\t]*+("[^"\\\\]*+"|[^ \\t;,"]++)[ \\t]*+(?:,|$)|((?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+)[ \\t]*+(?:,|$))/sD';
 
-    private const string PARAMS = '/;[ \\t]*+([!#$%&\'*+\\-.^_`|~0-9A-Za-z]++)(?:[ \\t]*+=[ \\t]*+("(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,]*+))?/s';
 
-    private const string PREFIX = '/\\G(?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+/s';
 
 
 
@@ -28,9 +26,15 @@ final class Parser
         $links = [];
         $length = \strlen($header);
         $at = 0;
+        $literal = false;
 
         while ($at < $length) {
-            if ($fast && preg_match_all(self::LINKS, $header, $matches, PREG_SET_ORDER, $at) > 0) {
+            $matches = [];
+            $count = $fast && !$literal ? preg_match_all(self::LINKS, $header, $matches, PREG_SET_ORDER, $at) : 0;
+
+            if ($count === false) {
+                $fast = false;
+            } elseif ($count > 0) {
                 foreach ($matches as $match) {
                     $at += \strlen($match[0]);
                     $rel = $match[2] ?? '';
@@ -53,7 +57,7 @@ final class Parser
                 continue;
             }
 
-            if (!self::scan($header, $at, $length, $base, $links)) {
+            if (!self::scan($header, $at, $length, $base, $links, $literal)) {
                 break;
             }
         }
@@ -64,7 +68,7 @@ final class Parser
     /**
      * @param list<Link> $links
      */
-    private static function scan(string $header, int &$at, int $length, ?string $base, array &$links): bool
+    private static function scan(string $header, int &$at, int $length, ?string $base, array &$links, bool &$literal): bool
     {
         $at += strspn($header, " \t,", $at);
 
@@ -73,7 +77,7 @@ final class Parser
         }
 
         if ($header[$at] !== '<') {
-            $at = self::skip($header, $at, $length);
+            $at = self::skip($header, $at, $at, $length, $literal);
 
             return true;
         }
@@ -93,27 +97,103 @@ final class Parser
         }
 
         $href = substr($header, $at + 1, $close - $at - 1);
-        preg_match(self::PREFIX, $header, $prefix, 0, $close + 1);
-        $text = $prefix[0] ?? '';
-        $at = $close + 1 + \strlen($text);
+        $found = [];
+        $at = self::prefix($header, $close + 1, $length, $found, $literal);
         $at += strspn($header, " \t", $at);
 
         if ($at < $length && $header[$at] !== ',') {
-            $at = self::skip($header, $close + 1, $length);
+            $at = self::skip($header, $at, $close + 1, $length, $literal);
 
             return true;
         }
 
         $rel = null;
         $params = [];
-        self::params($text, $rel, $params);
+
+        foreach ($found as [$name, $value]) {
+            self::parameter($name, $value, $rel, $params);
+        }
+
         $link = self::link(Uri::encode($href), $rel, $params, $base);
 
-        if ($link instanceof \PsrComponents\Link\Link) {
+        if ($link instanceof Link) {
             $links[] = $link;
         }
 
         return true;
+    }
+
+    /**
+     * @param list<array{string, string|true}> $found
+     */
+    private static function prefix(string $header, int $at, int $length, array &$found, bool $literal = false): int
+    {
+        while (true) {
+            $next = $at + strspn($header, " \t", $at);
+
+            if ($next >= $length || $header[$next] !== ';') {
+                return $at;
+            }
+
+            $next += 1 + strspn($header, " \t", $next + 1);
+            $size = strspn($header, Rules::TOKEN, $next);
+
+            if ($size === 0) {
+                $at = $next;
+
+                continue;
+            }
+
+            $name = substr($header, $next, $size);
+            $at = $next + $size;
+            $next = $at + strspn($header, " \t", $at);
+
+            if ($next >= $length || $header[$next] !== '=') {
+                $found[] = [$name, true];
+
+                continue;
+            }
+
+            $next += 1 + strspn($header, " \t", $next + 1);
+
+            if ($next < $length && $header[$next] === '"') {
+                $end = self::quoted($header, $next, $length, $literal);
+
+                if ($end === null) {
+                    return $next;
+                }
+
+                $found[] = [$name, substr($header, $next, $end - $next)];
+                $at = $end;
+
+                continue;
+            }
+
+            $size = strcspn($header, " \t;,", $next);
+            $found[] = [$name, substr($header, $next, $size)];
+            $at = $next + $size;
+        }
+    }
+
+    private static function quoted(string $header, int $at, int $length, bool $literal = false): ?int
+    {
+        ++$at;
+
+        while ($at < $length) {
+            $at += strcspn($header, $literal ? '"\\,' : '"\\', $at);
+
+            if ($at >= $length || $header[$at] === ',') {
+                return null;
+            }
+
+            if ($header[$at] === '"') {
+                return $at + 1;
+            }
+
+            $at += 2;
+        }
+
+        return null;
     }
 
     /**
@@ -125,28 +205,29 @@ final class Parser
             return;
         }
 
-        preg_match_all(self::PARAMS, $text, $found, PREG_SET_ORDER);
+        $found = [];
+        self::prefix($text, 0, \strlen($text), $found);
 
-        foreach ($found as $param) {
-            $value = $param[2] ?? true;
-
-            if (\is_string($value) && str_starts_with($value, '"')) {
-                $value = substr($value, 1, -1);
-
-                if (str_contains($value, '\\')) {
-                    $value = (string) preg_replace('/\\\\(.)/s', '$1', $value);
-                }
-            }
-
-            self::collect(strtolower($param[1]), $value, $rel, $params);
+        foreach ($found as [$name, $value]) {
+            self::parameter($name, $value, $rel, $params);
         }
     }
 
     /**
      * @param array<array-key, list<string|true|array{string|true}>> $params
      */
-    private static function collect(string $name, string|true $value, string|true|null &$rel, array &$params): void
+    private static function parameter(string $name, string|true $value, string|true|null &$rel, array &$params): void
     {
+        if (\is_string($value) && str_starts_with($value, '"')) {
+            $value = substr($value, 1, -1);
+
+            if (str_contains($value, '\\')) {
+                $value = (string) preg_replace('/\\\\(.)/s', '$1', $value);
+            }
+        }
+
+        $name = strtolower($name);
+
         if ($name === 'rel') {
             $rel ??= $value;
         } elseif (str_ends_with($name, '*')) {
@@ -224,10 +305,37 @@ final class Parser
         return Rules::isText($text) ? $text : null;
     }
 
-    private static function skip(string $header, int $at, int $length): int
+    private static function skip(string $header, int $at, int $resync, int $length, bool &$literal): int
     {
-        $comma = strpos($header, ',', $at);
+        while (!$literal) {
+            $at += strcspn($header, ',"', $at);
 
-        return $comma === false ? $length : $comma + 1;
+            if ($at >= $length) {
+                return $length;
+            }
+
+            if ($header[$at] === ',') {
+                return $at + 1;
+            }
+
+            $end = self::quoted($header, $at, $length);
+
+            if ($end === null) {
+                $literal = true;
+            } else {
+                $at = $end;
+            }
+        }
+
+        while (($comma = strpos($header, ',', $resync)) !== false) {
+            $resync = $comma + 1;
+            $next = $resync + strspn($header, " \t", $resync);
+
+            if ($next < $length && $header[$next] === '<') {
+                return $resync;
+            }
+        }
+
+        return $length;
     }
 }
