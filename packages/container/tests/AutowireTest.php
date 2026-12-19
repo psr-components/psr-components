@@ -15,6 +15,7 @@ use PsrComponents\Container\Tests\Fixtures\Exploding;
 use PsrComponents\Container\Tests\Fixtures\LoggerContract;
 use PsrComponents\Container\Tests\Fixtures\OptionalLogger;
 use PsrComponents\Container\Tests\Fixtures\PaymentGateway;
+use PsrComponents\Container\Tests\Fixtures\Pipeline;
 use PsrComponents\Container\Tests\Fixtures\RequiredLogger;
 use PsrComponents\Container\Tests\Fixtures\Retrying;
 use PsrComponents\Container\Tests\Fixtures\Shape;
@@ -49,6 +50,13 @@ it('uses parameter defaults and skips variadics', function (Closure $make): void
         ->and($retrying->tags)->toBe([]);
 })->with(Containers::modes());
 
+it('passes nothing to a class-typed variadic', function (Closure $make): void {
+    $pipeline = $make()->get(Pipeline::class);
+
+    expect($pipeline->size)->toBe(1)
+        ->and($pipeline->stages)->toBe([]);
+})->with(Containers::modes());
+
 it('passes a dependency by name after a skipped default', function (Closure $make): void {
     $throttle = $make([])->get(Throttle::class);
 
@@ -70,11 +78,12 @@ it('passes null only as a default', function (Closure $make): void {
 it('normalises class IDs', function (Closure $make): void {
     $container = $make();
     $timer = $container->get(Timer::class);
+    $checkout = $container->get(Checkout::class);
 
     expect($container->get(strtolower(Timer::class)))->toBe($timer)
         ->and($container->get('\\' . Timer::class))->toBe($timer)
         ->and($container->has('\\' . strtoupper(Timer::class)))->toBeTrue()
-        ->and($container->get(strtoupper(Checkout::class)))->toBe($container->get(Checkout::class));
+        ->and($container->get(strtoupper(Checkout::class)))->toBe($checkout);
 })->with(Containers::modes());
 
 it('resolves itself', function (Closure $make): void {

@@ -86,6 +86,39 @@ it('fails to write into a read-only directory', function (): void {
         ->and($failure->path)->toBe($directory . '/plans.php');
 })->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root can write into a read-only directory');
 
+it('rejects a plan file that is not valid PHP', function (): void {
+    $path = dirname(Containers::temporary()) . '/broken-plans.php';
+    file_put_contents($path, '<?php return [');
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $path));
+    } finally {
+        unlink($path);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileUnreadable::class)
+        ->and($failure->reason)->toContain('not valid PHP');
+});
+
+it('leaves nothing behind when the file cannot be put in place', function (): void {
+    $directory = dirname(Containers::temporary()) . '/occupied';
+    mkdir($directory . '/plans.php', 0o755, true);
+    touch($directory . '/plans.php/keep');
+
+    try {
+        $failure = Containers::failure(fn() => new Container()->writePlans($directory . '/plans.php', [Timer::class]));
+        $left = array_values(array_filter(scandir($directory) ?: [], static fn(string $file): bool => str_starts_with($file, '.plans')));
+    } finally {
+        unlink($directory . '/plans.php/keep');
+        rmdir($directory . '/plans.php');
+        array_map(unlink(...), glob($directory . '/.plans-*') ?: []);
+        rmdir($directory);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotWritable::class)
+        ->and($left)->toBe([]);
+});
+
 it('rejects a missing or malformed plan file', function (): void {
     $malformed = Containers::temporary();
     file_put_contents($malformed, '<?php return 42;');

@@ -123,11 +123,13 @@ final class Resolver
 
     public function has(string $id): bool
     {
-        return isset($this->shared[$id])
-            || isset($this->definitions[$id])
-            || $id === ContainerInterface::class
-            || $id === Container::class
-            || \is_array($this->plans[$id] ?? $this->plan($id));
+        if (isset($this->shared[$id]) || isset($this->definitions[$id]) || $id === ContainerInterface::class || $id === Container::class || \is_array($this->plans[$id] ?? $this->plan($id))) {
+            return true;
+        }
+
+        $canonical = Reflector::name($id);
+
+        return $canonical !== null && $canonical !== $id && isset($this->definitions[$canonical]);
     }
 
     private function alias(string $id, string $target, Container $container, ?Instances $scope): object
