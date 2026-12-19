@@ -116,9 +116,15 @@ final class ApcuStore implements Store
     #[Override]
     public function lock(string $key): bool
     {
-        $this->tokens[$key] = random_int(1, PHP_INT_MAX);
+        $token = random_int(1, PHP_INT_MAX);
 
-        return apcu_add($this->prefix . 'lock@' . $key, $this->tokens[$key], (int) ceil($this->lockTimeout));
+        if (!apcu_add($this->prefix . 'lock@' . $key, $token, (int) ceil($this->lockTimeout))) {
+            return false;
+        }
+
+        $this->tokens[$key] = $token;
+
+        return true;
     }
 
     #[Override]

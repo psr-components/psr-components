@@ -15,6 +15,16 @@ function fakeCache(): FakeCache
     return new FakeCache(new FakeClock('2026-12-18T00:00:00+00:00'));
 }
 
+it('records saved values as they were when saved', function (): void {
+    $cache = fakeCache();
+    $value = new ArrayObject(['n' => 1]);
+    $cache->save($cache->getItem('k')->set($value));
+    $value['n'] = 2;
+
+    $cache->assertCached('k', static fn(ArrayObject $saved): bool => $saved['n'] === 1);
+    expect($cache->saved()[0]->value)->toEqual(new ArrayObject(['n' => 1]));
+});
+
 it('records save, saveDeferred and get in order', function (): void {
     $cache = fakeCache();
     $cache->save($cache->getItem('a')->set(1)->tag('users'));

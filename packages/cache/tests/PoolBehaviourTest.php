@@ -124,6 +124,16 @@ it('treats falsy values as hits', function (Closure $make, mixed $value): void {
         ->and($pool->getItem('k')->get())->toBe($value);
 })->with('pools')->with([[null], [false], [0], [''], [[]], [0.0]]);
 
+it('keeps saved arrays apart from references into them', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $value = ['n' => 1];
+    $reference = &$value['n'];
+    $pool->save($pool->getItem('k')->set($value));
+    $reference = 2;
+
+    expect($pool->getItem('k')->get())->toBe(['n' => 1]);
+})->with('pools');
+
 it('keeps saved objects apart from later changes', function (Closure $make): void {
     $pool = $make(poolClock());
     $value = new ArrayObject(['a' => 1]);
