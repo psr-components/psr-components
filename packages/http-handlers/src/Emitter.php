@@ -63,9 +63,13 @@ final readonly class Emitter
             $body->rewind();
         }
 
-        while (($chunk = $body->read($this->chunkSize)) !== '') {
-            echo $chunk;
-            flush();
+        while (!$body->eof()) {
+            $chunk = $body->read($this->chunkSize);
+
+            if ($chunk !== '') {
+                echo $chunk;
+                flush();
+            }
         }
     }
 }

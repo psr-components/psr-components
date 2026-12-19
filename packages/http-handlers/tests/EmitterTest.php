@@ -118,3 +118,11 @@ it('keeps buffers when there is no body to send', function (): void {
 it('rejects a non-positive chunk size', function (int $size): void {
     expect(fn() => new Emitter($size))->toThrow(InvalidChunkSize::class, (string) $size);
 })->with([0, -1]);
+
+it('keeps reading when a stream has nothing available yet', function (): void {
+    $stream = new OneWayStream('late');
+    $stream->stalls = 2;
+
+    expect(emitted(new Response(body: $stream)))->toBe('late')
+        ->and(Sapi::of('flush'))->toHaveCount(1);
+});

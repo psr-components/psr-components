@@ -12,8 +12,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use PsrComponents\Http\Handlers\Internal\ClosureHandler;
+use PsrComponents\Http\Handlers\Internal\ClosureStep;
 use PsrComponents\Http\Handlers\Internal\Entries;
-use PsrComponents\Http\Handlers\Internal\Slot;
+use PsrComponents\Http\Handlers\Internal\Step;
 use PsrComponents\Http\Handlers\Internal\Unhandled;
 
 final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInterface
@@ -23,7 +24,6 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
 
     private RequestHandlerInterface $chain;
 
-    private Slot $nested;
 
     /**
      * @param list<MiddlewareInterface|Closure|string> $middleware
@@ -39,8 +39,7 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
             $fallback instanceof RequestHandlerInterface => $fallback,
             default => new Unhandled(),
         };
-        $this->chain = Entries::chain($this->entries, $terminal);
-        $this->nested = new Slot();
+        $this->chain = self::chain($this->entries, $terminal);
     }
 
     public function pipe(MiddlewareInterface|Closure|string ...$middleware): self
@@ -57,13 +56,23 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
     #[Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $cached = $this->nested->chain;
+        return self::chain($this->entries, $handler)->handle($request);
+    }
 
-        if ($cached === null || $cached[0] !== $handler) {
-            $cached = [$handler, Entries::chain($this->entries, $handler)];
-            $this->nested->chain = $cached;
+    /**
+     * @param list<MiddlewareInterface|Closure> $entries
+     */
+    private static function chain(array $entries, RequestHandlerInterface $next): RequestHandlerInterface
+    {
+        for ($position = \count($entries) - 1; $position >= 0; $position--) {
+            $entry = $entries[$position];
+            $next = match (true) {
+                $entry instanceof self => self::chain($entry->entries, $next),
+                $entry instanceof Closure => new ClosureStep($entry, $next, $position),
+                default => new Step($entry, $next),
+            };
         }
 
-        return $cached[1]->handle($request);
+        return $next;
     }
 }
