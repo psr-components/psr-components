@@ -60,6 +60,7 @@
                 <file name="packages/simple-cache/src/Internal/Keys.php" />
                 <file name="packages/simple-cache/src/Internal/Values.php" />
                 <file name="packages/simple-cache/src/SimpleCache.php" />
+                <file name="packages/simple-cache/src/Testing/FakeSimpleCache.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>
