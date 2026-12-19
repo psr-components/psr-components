@@ -194,6 +194,8 @@ jobs:
             key: SPLIT_KEY_SIMPLE_CACHE
           - package: container
             key: SPLIT_KEY_CONTAINER
+          - package: http-handlers
+            key: SPLIT_KEY_HTTP_HANDLERS
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
