@@ -13,6 +13,7 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use PsrComponents\Http\Handlers\Internal\ClosureHandler;
 use PsrComponents\Http\Handlers\Internal\Entries;
+use PsrComponents\Http\Handlers\Internal\Slot;
 use PsrComponents\Http\Handlers\Internal\Unhandled;
 
 final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInterface
@@ -21,6 +22,8 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
     private array $entries;
 
     private RequestHandlerInterface $chain;
+
+    private Slot $nested;
 
     /**
      * @param list<MiddlewareInterface|Closure|string> $middleware
@@ -37,6 +40,7 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
             default => new Unhandled(),
         };
         $this->chain = Entries::chain($this->entries, $terminal);
+        $this->nested = new Slot();
     }
 
     public function pipe(MiddlewareInterface|Closure|string ...$middleware): self
@@ -53,6 +57,13 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
     #[Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        return Entries::chain($this->entries, $handler)->handle($request);
+        $cached = $this->nested->chain;
+
+        if ($cached === null || $cached[0] !== $handler) {
+            $cached = [$handler, Entries::chain($this->entries, $handler)];
+            $this->nested->chain = $cached;
+        }
+
+        return $cached[1]->handle($request);
     }
 }
