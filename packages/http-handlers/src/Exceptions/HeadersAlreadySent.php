@@ -12,5 +12,4 @@ final class HeadersAlreadySent extends RuntimeException
     {
         parent::__construct(\sprintf('The response cannot be emitted: %s. Nothing was sent. Remove the stray output, or emit before anything is echoed.', $reason));
     }
-
 }

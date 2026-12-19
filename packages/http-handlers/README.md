@@ -93,9 +93,9 @@ foreach ($requests as $request) {
 
 ### Emitting responses
 
-`Emitter::emit()` checks first and sends nothing when it can't send everything: when PHP has already sent headers, or when an output buffer holds content that would go out ahead of the response, it throws `HeadersAlreadySent`. Empty buffers, such as the one `output_buffering` starts, are fine.
+`Emitter::emit()` checks first and sends nothing when it can't send everything: when PHP has already sent headers, or when an output buffer holds content that would go out ahead of the response, it throws `HeadersAlreadySent`. Empty buffers, such as the one `output_buffering` starts, are fine. A header name or value with a line break or NUL byte, which PHP would refuse to send, and a body that can't be read throw `InvalidResponse`, also before anything is sent.
 
-Headers in the response win: each one replaces any header of the same name set earlier with `header()`, and repeated values are all sent. Headers the response doesn't mention stay, so headers PHP's session extension sets survive. `Set-Cookie` values are always added, never replaced, so a native session cookie and the response's own cookies all arrive. The status line goes out last, so PHP's automatic 302 for a `Location` header never overrides the response's status.
+Headers in the response win: each one replaces any header of the same name set earlier with `header()`, and repeated values are all sent. Headers the response doesn't mention stay, so headers PHP's session extension sets survive. `Set-Cookie` values are always added, never replaced, so a native session cookie and the response's own cookies all arrive. The status line goes out last, so PHP's automatic 302 for a `Location` header never overrides the response's status. It says `HTTP/1.0` for a 1.0 response and `HTTP/1.1` otherwise; the server speaks HTTP/2 or HTTP/3 to the client on its own. PHP appends its `default_charset` to a `text/*` `Content-Type` without a charset, so `text/plain` arrives as `text/plain;charset=UTF-8`; set `default_charset` to an empty string to turn that off.
 
 Responses with a 1xx, 204, or 304 status get no body. Otherwise a seekable body is rewound, then read in chunks of 8192 bytes, or the size passed to `new Emitter(chunkSize: ...)`, with `flush()` after each. Before the body, the emitter ends empty plain output buffers so the body streams; compression buffers such as `ob_gzhandler` and `zlib.output_compression`, and buffers with a callback, stay in place. It doesn't add `Content-Length`, drop bodies for `HEAD`, serve ranges, or compress: those belong to middleware or the web server. It calls only PHP's own `header()` and output functions, so it works the same under FPM, Apache, and the built-in server.
 
@@ -161,6 +161,7 @@ Each exception carries its context in `readonly` properties and says what to do 
 | `RequestNotHandled` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
 | `InvalidMiddleware` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
 | `HeadersAlreadySent` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
+| `InvalidResponse` | a header holds a line break or NUL byte, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
 | `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
 | `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation` |
 | `AssertionFailed` | a `FakeHandler` assertion failed; extends `AssertionError` | the message |

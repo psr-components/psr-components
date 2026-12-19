@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Handlers;
 use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Http\Handlers\Exceptions\HeadersAlreadySent;
 use PsrComponents\Http\Handlers\Exceptions\InvalidChunkSize;
+use PsrComponents\Http\Handlers\Exceptions\InvalidResponse;
 
 final readonly class Emitter
 {
@@ -32,7 +33,25 @@ final readonly class Emitter
             }
         }
 
-        foreach ($response->getHeaders() as $name => $values) {
+        $headers = $response->getHeaders();
+
+        foreach ($headers as $name => $values) {
+            foreach ([$name, ...$values] as $text) {
+                if (strpbrk((string) $text, "\r\n\0") !== false) {
+                    throw new InvalidResponse($response, \sprintf('the %s header holds a line break or NUL byte, which PHP refuses to send', addcslashes((string) $name, "\0..\37\177")));
+                }
+            }
+        }
+
+        $status = $response->getStatusCode();
+        $hasBody = $status >= 200 && $status !== 204 && $status !== 304;
+        $body = $response->getBody();
+
+        if ($hasBody && !$body->isReadable()) {
+            throw new InvalidResponse($response, 'its body is not readable');
+        }
+
+        foreach ($headers as $name => $values) {
             $replace = strcasecmp((string) $name, 'Set-Cookie') !== 0;
 
             foreach ($values as $value) {
@@ -41,11 +60,11 @@ final readonly class Emitter
             }
         }
 
-        $status = $response->getStatusCode();
+        $version = $response->getProtocolVersion();
         $reason = $response->getReasonPhrase();
-        header(\sprintf('HTTP/%s %d%s', $response->getProtocolVersion(), $status, $reason === '' ? '' : ' ' . $reason), true, $status);
+        header(\sprintf('HTTP/%s %d%s', $version === '1.0' ? '1.0' : '1.1', $status, $reason === '' ? '' : ' ' . $reason), true, $status);
 
-        if ($status < 200 || $status === 204 || $status === 304) {
+        if (!$hasBody) {
             return;
         }
 
@@ -56,8 +75,6 @@ final readonly class Emitter
 
             ob_end_clean();
         }
-
-        $body = $response->getBody();
 
         if ($body->isSeekable()) {
             $body->rewind();
