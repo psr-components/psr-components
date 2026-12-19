@@ -1259,7 +1259,7 @@ composer require psr-components/http-handlers
 
 ### Core concepts
 
-To be written.
+`Emitter::emit()` sends a response through the SAPI.
 
 ### Testing
 
@@ -1267,7 +1267,7 @@ To be written.
 
 ### Errors
 
-`RequestNotHandled` carries `RequestNotHandled::$request`. `InvalidMiddleware` carries `InvalidMiddleware::$position`, `InvalidMiddleware::$entry` and `InvalidMiddleware::$reason`.
+`RequestNotHandled` carries `RequestNotHandled::$request`. `InvalidMiddleware` carries `InvalidMiddleware::$position`, `InvalidMiddleware::$entry` and `InvalidMiddleware::$reason`. `HeadersAlreadySent` carries `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine` and `HeadersAlreadySent::$reason`. `InvalidChunkSize` carries `InvalidChunkSize::$chunkSize`.
 
 ### Next steps
 

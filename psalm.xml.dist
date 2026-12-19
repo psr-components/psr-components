@@ -95,14 +95,21 @@
                 <file name="packages/http-message/src/UploadedFile.php" />
             </errorLevel>
         </TaintedFile>
+        <TaintedHeader>
+            <errorLevel type="suppress">
+                <file name="packages/http-handlers/src/Emitter.php" />
+            </errorLevel>
+        </TaintedHeader>
         <TaintedHtml>
             <errorLevel type="suppress">
                 <directory name="tools" />
+                <file name="packages/http-handlers/src/Emitter.php" />
             </errorLevel>
         </TaintedHtml>
         <TaintedTextWithQuotes>
             <errorLevel type="suppress">
                 <directory name="tools" />
+                <file name="packages/http-handlers/src/Emitter.php" />
             </errorLevel>
         </TaintedTextWithQuotes>
         <TaintedSSRF>
