@@ -28,6 +28,8 @@ CI gates on `composer bench:linux`, which runs the suite in a pinned `php:8.5-cl
 
 `composer monorepo:validate` fails when a package breaks the suite's packaging rules: its name, the dual licence and identical licence files, the PHP 8.5 floor, runtime dependencies limited to `php`, `ext-*`, `psr/*` and sibling packages, one PSR-4 namespace under `PsrComponents\`, the shared version, and registration in the root `composer.json` and `phpunit.xml.dist`.
 
+A package with `"type": "metapackage"`, such as `psr-components/all`, holds no code: it has no `autoload`, `src/` or testsuite, and must require exactly the packages published through the `split` matrix in `.github/workflows/ci.yml`. When you publish a new package, add it to `packages/all/composer.json` in the same change.
+
 It also checks each package README. The level-2 sections must include, in order, Installation, Quickstart, Core concepts, Testing (when the package has `src/Testing/`), Errors (when it has `src/Exceptions/`) and Next steps. The README must name every public class, interface, method, constant and property outside `Internal` namespaces, so nothing reaches users undocumented. When two classes in a package share a short name, the README names each by its namespace within the package, such as `Testing\InvalidTime`.
 
 ## Releases
