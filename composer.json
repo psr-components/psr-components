@@ -15,6 +15,7 @@
     "cache/integration-tests": "^1.0.5",
     "cache/tag-interop": "^2.0",
     "ergebnis/composer-normalize": "^2",
+    "fig/link-util": "^1.2",
     "friendsofphp/php-cs-fixer": "^3.95",
     "guzzlehttp/guzzle": "^8.8",
     "guzzlehttp/psr7": "^3.7",
@@ -51,6 +52,7 @@
     "symfony/dependency-injection": "^8.2",
     "symfony/event-dispatcher": "^8.2",
     "symfony/http-client": "^8.2",
+    "symfony/web-link": "^8.2",
     "vimeo/psalm": "^7.43"
   },
   "repositories": [
