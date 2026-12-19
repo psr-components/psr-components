@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Container\Internal;
 
+use PsrComponents\Container\Lazy;
 use PsrComponents\Container\Scoped;
 use ReflectionClass;
 use ReflectionNamedType;
@@ -44,6 +45,6 @@ final class Reflector
             ];
         }
 
-        return new Plan($class->getName(), $parameters, scoped: $class->getAttributes(Scoped::class) !== []);
+        return new Plan($class->getName(), $parameters, $class->getAttributes(Lazy::class) !== [], $class->getAttributes(Scoped::class) !== []);
     }
 }

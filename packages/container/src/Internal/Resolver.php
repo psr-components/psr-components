@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace PsrComponents\Container\Internal;
 
+use Error;
 use Psr\Container\ContainerInterface;
 use PsrComponents\Container\Container;
 use PsrComponents\Container\Exceptions\CircularDependency;
 use PsrComponents\Container\Exceptions\NotFound;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Exceptions\ScopeViolation;
+use ReflectionClass;
 use Throwable;
 
 final class Resolver
@@ -48,6 +50,7 @@ final class Resolver
         }
 
         $given = [];
+        $lazy = false;
 
         if ($definition instanceof Factory) {
             $source = $definition;
@@ -67,6 +70,7 @@ final class Resolver
 
             $source = $plan;
             $scoped = $definition->scoped || $plan->scoped;
+            $lazy = $definition->lazy || $plan->lazy;
             $given = $definition->arguments;
         } else {
             $plan = $this->plan($id);
@@ -89,17 +93,18 @@ final class Resolver
 
             $source = $plan;
             $scoped = $plan->scoped;
+            $lazy = $plan->lazy;
         }
 
         if (!$scoped) {
-            return $this->shared[$id] = $this->make($id, $source, $given, $this->root, null);
+            return $this->shared[$id] = $this->make($id, $source, $lazy, $given, $this->root, null);
         }
 
-        if (!$scope instanceof \PsrComponents\Container\Internal\Instances) {
+        if (!$scope instanceof Instances) {
             throw $this->violation($id);
         }
 
-        return $scope->items[$id] = $this->make($id, $source, $given, $container, $scope);
+        return $scope->items[$id] = $this->make($id, $source, $lazy, $given, $container, $scope);
     }
 
     public function has(string $id): bool
@@ -121,7 +126,7 @@ final class Resolver
             $this->leave();
         }
 
-        if (!$scope instanceof \PsrComponents\Container\Internal\Instances || isset($this->shared[$target])) {
+        if (!$scope instanceof Instances || isset($this->shared[$target])) {
             return $this->shared[$id] = $service;
         }
 
@@ -131,16 +136,64 @@ final class Resolver
     /**
      * @param array<string, mixed> $given
      */
-    private function make(string $id, Factory|Plan $source, array $given, Container $container, ?Instances $scope): object
+    private function make(string $id, Factory|Plan $source, bool $lazy, array $given, Container $container, ?Instances $scope): object
     {
-        $this->enter($id, !$scope instanceof \PsrComponents\Container\Internal\Instances);
+        $this->enter($id, !$scope instanceof Instances);
 
         try {
-            return $source instanceof Factory
-                ? $this->call($source, $container)
-                : $this->construct($source, $given, $container, $scope);
+            if ($source instanceof Factory) {
+                return $this->call($source, $container);
+            }
+
+            if ($lazy) {
+                return $this->ghost($id, $source, $given, $container, $scope);
+            }
+
+            return $this->construct($source, $this->arguments($source, $given, $container, $scope));
         } finally {
             $this->leave();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $given
+     */
+    private function ghost(string $id, Plan $plan, array $given, Container $container, ?Instances $scope): object
+    {
+        try {
+            $reflection = new ReflectionClass($plan->class);
+
+            return $reflection->newLazyGhost(function (object $object) use ($id, $plan, $given, $container, $scope): void {
+                $this->enter($id, !$scope instanceof Instances);
+
+                try {
+                    $this->construct($plan, $this->arguments($plan, $given, $container, $scope), $object);
+                } finally {
+                    $this->leave();
+                }
+            });
+        } catch (Error $failure) {
+            throw $this->failure(null, \sprintf('PHP could not make %s lazy: %s Remove Lazy from its definition.', $plan->class, $failure->getMessage()), $failure);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function construct(Plan $plan, array $arguments, ?object $ghost = null): object
+    {
+        try {
+            if ($ghost === null) {
+                return new ($plan->class)(...$arguments);
+            }
+
+            new ReflectionClass($ghost)->getConstructor()?->invokeArgs($ghost, $arguments);
+
+            return $ghost;
+        } catch (ResolutionFailed|CircularDependency|ScopeViolation $failure) {
+            throw $failure;
+        } catch (Throwable $failure) {
+            throw $this->failure(null, \sprintf('the constructor threw %s: %s', $failure::class, $failure->getMessage()), $failure);
         }
     }
 
@@ -163,8 +216,9 @@ final class Resolver
 
     /**
      * @param array<string, mixed> $given
+     * @return array<string, mixed>
      */
-    private function construct(Plan $plan, array $given, Container $container, ?Instances $scope): object
+    private function arguments(Plan $plan, array $given, Container $container, ?Instances $scope): array
     {
         $arguments = [];
         $names = [];
@@ -201,13 +255,7 @@ final class Resolver
             throw $this->failure(null, \sprintf('Autowire names %s, which %s has no constructor parameter for. Use the parameter names of %s::__construct().', implode(', ', array_keys($unknown)), $plan->class, $plan->class));
         }
 
-        try {
-            return new ($plan->class)(...$arguments);
-        } catch (ResolutionFailed|CircularDependency|ScopeViolation $failure) {
-            throw $failure;
-        } catch (Throwable $failure) {
-            throw $this->failure(null, \sprintf('the constructor threw %s: %s', $failure::class, $failure->getMessage()), $failure);
-        }
+        return $arguments;
     }
 
     private function plan(string $id): Plan|string
