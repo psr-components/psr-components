@@ -26,11 +26,10 @@ final class Parser
         $links = [];
         $length = \strlen($header);
         $at = 0;
-        $literal = false;
 
         while ($at < $length) {
             $matches = [];
-            $count = $fast && !$literal ? preg_match_all(self::LINKS, $header, $matches, PREG_SET_ORDER, $at) : 0;
+            $count = $fast ? preg_match_all(self::LINKS, $header, $matches, PREG_SET_ORDER, $at) : 0;
 
             if ($count === false) {
                 $fast = false;
@@ -57,7 +56,7 @@ final class Parser
                 continue;
             }
 
-            if (!self::scan($header, $at, $length, $base, $links, $literal)) {
+            if (!self::scan($header, $at, $length, $base, $links)) {
                 break;
             }
         }
@@ -68,7 +67,7 @@ final class Parser
     /**
      * @param list<Link> $links
      */
-    private static function scan(string $header, int &$at, int $length, ?string $base, array &$links, bool &$literal): bool
+    private static function scan(string $header, int &$at, int $length, ?string $base, array &$links): bool
     {
         $at += strspn($header, " \t,", $at);
 
@@ -77,7 +76,7 @@ final class Parser
         }
 
         if ($header[$at] !== '<') {
-            $at = self::skip($header, $at, $at, $length, $literal);
+            $at = self::skip($header, $at, $length);
 
             return true;
         }
@@ -98,11 +97,11 @@ final class Parser
 
         $href = substr($header, $at + 1, $close - $at - 1);
         $found = [];
-        $at = self::prefix($header, $close + 1, $length, $found, $literal);
+        $at = self::prefix($header, $close + 1, $length, $found);
         $at += strspn($header, " \t", $at);
 
         if ($at < $length && $header[$at] !== ',') {
-            $at = self::skip($header, $at, $close + 1, $length, $literal);
+            $at = self::skip($header, $at, $length);
 
             return true;
         }
@@ -126,7 +125,7 @@ final class Parser
     /**
      * @param list<array{string, string|true}> $found
      */
-    private static function prefix(string $header, int $at, int $length, array &$found, bool $literal = false): int
+    private static function prefix(string $header, int $at, int $length, array &$found): int
     {
         while (true) {
             $next = $at + strspn($header, " \t", $at);
@@ -157,7 +156,7 @@ final class Parser
             $next += 1 + strspn($header, " \t", $next + 1);
 
             if ($next < $length && $header[$next] === '"') {
-                $end = self::quoted($header, $next, $length, $literal);
+                $end = self::quoted($header, $next, $length);
 
                 if ($end === null) {
                     return $next;
@@ -175,14 +174,14 @@ final class Parser
         }
     }
 
-    private static function quoted(string $header, int $at, int $length, bool $literal = false): ?int
+    private static function quoted(string $header, int $at, int $length): ?int
     {
         ++$at;
 
         while ($at < $length) {
-            $at += strcspn($header, $literal ? '"\\,' : '"\\', $at);
+            $at += strcspn($header, '"\\', $at);
 
-            if ($at >= $length || $header[$at] === ',') {
+            if ($at >= $length) {
                 return null;
             }
 
@@ -305,9 +304,9 @@ final class Parser
         return Rules::isText($text) ? $text : null;
     }
 
-    private static function skip(string $header, int $at, int $resync, int $length, bool &$literal): int
+    private static function skip(string $header, int $at, int $length): int
     {
-        while (!$literal) {
+        while (true) {
             $at += strcspn($header, ',"', $at);
 
             if ($at >= $length) {
@@ -318,24 +317,7 @@ final class Parser
                 return $at + 1;
             }
 
-            $end = self::quoted($header, $at, $length);
-
-            if ($end === null) {
-                $literal = true;
-            } else {
-                $at = $end;
-            }
+            $at = self::quoted($header, $at, $length) ?? $length;
         }
-
-        while (($comma = strpos($header, ',', $resync)) !== false) {
-            $resync = $comma + 1;
-            $next = $resync + strspn($header, " \t", $resync);
-
-            if ($next < $length && $header[$next] === '<') {
-                return $resync;
-            }
-        }
-
-        return $length;
     }
 }
