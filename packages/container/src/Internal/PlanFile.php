@@ -14,11 +14,17 @@ final class PlanFile
      */
     public static function read(string $path): array
     {
-        if (!is_file($path) || !is_readable($path)) {
-            throw new PlanFileUnreadable($path, 'it does not exist or cannot be read');
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            $plans = include $path;
+        } finally {
+            restore_error_handler();
         }
 
-        $plans = include $path;
+        if ($plans === false) {
+            throw new PlanFileUnreadable($path, 'it does not exist or cannot be read');
+        }
 
         if (!\is_array($plans)) {
             throw new PlanFileUnreadable($path, \sprintf('it returns %s, not an array of plans', get_debug_type($plans)));

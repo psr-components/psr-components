@@ -75,6 +75,17 @@
                 <directory name="benchmarks" />
             </errorLevel>
         </MissingConstructor>
+        <InvalidStringClass>
+            <errorLevel type="suppress">
+                <file name="benchmarks/Container/ContainerBench.php" />
+            </errorLevel>
+        </InvalidStringClass>
+        <UnresolvableInclude>
+            <errorLevel type="suppress">
+                <file name="benchmarks/Container/ContainerBench.php" />
+                <file name="packages/container/src/Internal/PlanFile.php" />
+            </errorLevel>
+        </UnresolvableInclude>
         <TaintedFile>
             <errorLevel type="suppress">
                 <directory name="tools" />

@@ -20,6 +20,7 @@ use PsrComponents\Container\Tests\Fixtures\Retrying;
 use PsrComponents\Container\Tests\Fixtures\Shape;
 use PsrComponents\Container\Tests\Fixtures\Store;
 use PsrComponents\Container\Tests\Fixtures\Suit;
+use PsrComponents\Container\Tests\Fixtures\Throttle;
 use PsrComponents\Container\Tests\Fixtures\Timer;
 use PsrComponents\Container\Tests\Fixtures\Unbound;
 use PsrComponents\Container\Tests\Fixtures\Union;
@@ -46,6 +47,13 @@ it('uses parameter defaults and skips variadics', function (Closure $make): void
 
     expect($retrying->retries)->toBe(3)
         ->and($retrying->tags)->toBe([]);
+})->with(Containers::modes());
+
+it('passes a dependency by name after a skipped default', function (Closure $make): void {
+    $throttle = $make([])->get(Throttle::class);
+
+    expect($throttle->limit)->toBe(10)
+        ->and($throttle->timer)->toBeInstanceOf(Timer::class);
 })->with(Containers::modes());
 
 it('passes null only as a default', function (Closure $make): void {
