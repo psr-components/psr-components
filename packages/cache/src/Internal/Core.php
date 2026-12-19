@@ -209,9 +209,16 @@ final class Core
         }
 
         $deadline = null;
+        $flight = $this->flight($key);
 
         while (true) {
-            if (!InFlight::busy($this->flight($key)) && $this->store->lock($key)) {
+            $busy = InFlight::busy($flight);
+
+            if ($busy && !InFlight::waitable($flight)) {
+                return $this->compute($key, $compute, false, false);
+            }
+
+            if (!$busy && $this->store->lock($key)) {
                 $hit = $this->one($key);
 
                 if ($hit !== null) {
@@ -249,7 +256,7 @@ final class Core
 
         foreach ($tags as $tag) {
             $key = self::TAG . $tag;
-            $failed = ($this->store->increment($key) === null && isset($this->store->fetch([$key])[$key])) || $failed;
+            $failed = !$this->bump($key) || $failed;
         }
 
         if ($failed) {
@@ -262,6 +269,11 @@ final class Core
         $this->dispatcher?->dispatch(new TagsInvalidated($this->namespace, $tags));
 
         return true;
+    }
+
+    private function bump(string $key): bool
+    {
+        return array_any([1, 2], fn(int $ignored): bool => $this->store->increment($key) !== null || !isset($this->store->fetch([$key])[$key]));
     }
 
     /**

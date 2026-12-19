@@ -8,6 +8,18 @@ use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Tests\Fixtures\ApcuPools;
 use PsrComponents\Clock\Testing\FakeClock;
 
+it('keeps its lock token when a second lock() fails', function (): void {
+    $store = new ApcuStore('locktoken', 10.0);
+
+    expect($store->lock('k'))->toBeTrue()
+        ->and($store->lock('k'))->toBeFalse();
+
+    $store->unlock('k');
+
+    expect($store->lock('k'))->toBeTrue();
+    $store->unlock('k');
+});
+
 it('keeps namespaces that prefix each other apart', function (): void {
     apcu_store('foreign', 1);
     $pools = ['app' => ApcuPools::make('app'), 'app2' => ApcuPools::make('app2'), '' => ApcuPools::make('')];

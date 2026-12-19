@@ -36,7 +36,7 @@ final class FakeCache implements Cache
             null,
             $randomizer,
             function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
-                $this->saved[] = new Saved($key, $value, $expiresAt, $tags);
+                $this->saved[] = new Saved($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
             },
             function (array $tags): void {
                 array_push($this->invalidated, ...$tags);

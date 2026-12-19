@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Exceptions\InvalidOption;
+use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\Internal\Core;
 use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\Items;
@@ -11,6 +12,14 @@ use PsrComponents\Cache\MemoryPool;
 use PsrComponents\Cache\Tests\Fixtures\ScriptedStore;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
+
+final class ThrowsOnSerialize
+{
+    public function __serialize(): array
+    {
+        throw new RuntimeException('nope');
+    }
+}
 
 function scriptedCore(ScriptedStore $store, ?FakeEventDispatcher $events = null, string $namespace = 'app'): Core
 {
@@ -44,6 +53,35 @@ it('validates its options', function (Closure $make, string $option): void {
     'infinite lockTimeout' => [static fn() => new MemoryPool(lockTimeout: INF), 'lockTimeout'],
     'namespace' => [static fn() => new MemoryPool(namespace: 'a:b'), 'namespace'],
 ]);
+
+it('keeps tag counters outside maxItems', function (): void {
+    $pool = new MemoryPool(maxItems: 1);
+    $pool->save($pool->getItem('k')->set('v')->tag('a', 'b'));
+
+    expect($pool->hasItem('k'))->toBeTrue();
+});
+
+it('treats a counter another process creates mid-invalidation as invalidated', function (): void {
+    $store = new ScriptedStore();
+    $store->onFetch = static function () use ($store): void {
+        $store->inner->add('tag@t', 5);
+    };
+
+    expect(scriptedCore($store)->invalidateTags('t'))->toBeTrue()
+        ->and($store->inner->fetch(['tag@t']))->toBe(['tag@t' => 6]);
+});
+
+it('keeps the exception a value threw while serializing', function (): void {
+    $pool = new MemoryPool();
+
+    try {
+        $pool->save($pool->getItem('k')->set(new ThrowsOnSerialize()));
+        $this->fail('No exception');
+    } catch (ValueNotSerializable $error) {
+        expect($error->type)->toBe(ThrowsOnSerialize::class)
+            ->and($error->getPrevious())->toBeInstanceOf(RuntimeException::class);
+    }
+});
 
 it('keeps pools apart', function (): void {
     $one = new MemoryPool();

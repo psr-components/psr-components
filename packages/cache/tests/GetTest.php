@@ -236,6 +236,28 @@ it('computes in-process after lockTimeout when the other caller never finishes',
     expect($results)->toBe(['v1', 'v2']);
 });
 
+it('computes at once when the same caller asks again for a key it is computing', function (): void {
+    $clock = getClock();
+    $core = getCore(new ScriptedStore(), $clock);
+    $start = $clock->now()->format('U.u');
+
+    expect($core->get('k', static fn(): string => 'outer ' . $core->get('k', static fn(): string => 'inner')))->toBe('outer inner')
+        ->and($clock->now()->format('U.u'))->toBe($start);
+});
+
+it('computes at once when a fiber asks again for a key it is computing', function (): void {
+    $clock = getClock();
+    $core = getCore(new ScriptedStore(), $clock);
+    $start = $clock->now()->format('U.u');
+
+    $results = new FiberScheduler()->run([
+        static fn(): mixed => $core->get('k', static fn(): string => 'outer ' . $core->get('k', static fn(): string => 'inner')),
+    ]);
+
+    expect($results)->toBe(['outer inner'])
+        ->and($clock->now()->format('U.u'))->toBe($start);
+});
+
 it('dispatches ValueComputed', function (): void {
     $clock = getClock();
     $events = new FakeEventDispatcher();

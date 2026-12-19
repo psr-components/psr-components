@@ -11,8 +11,13 @@ use Override;
  */
 final class MemoryStore implements Store
 {
-    /** @var array<array-key, Entry|int> */
+    /** @var array<array-key, Entry> */
     private array $items = [];
+
+    /** @var array<array-key, int> */
+    private array $counters = [];
+
+    private int $sweepAt = 64;
 
     public function __construct(private readonly ?int $maxItems = null) {}
 
@@ -28,16 +33,22 @@ final class MemoryStore implements Store
         $found = [];
 
         foreach ($keys as $key) {
+            if (isset($this->counters[$key])) {
+                $found[$key] = $this->counters[$key];
+
+                continue;
+            }
+
             if (!isset($this->items[$key])) {
                 continue;
             }
 
-            $value = $this->items[$key];
-            $found[$key] = $value;
+            $entry = $this->items[$key];
+            $found[$key] = $entry;
 
             if ($this->maxItems !== null) {
                 unset($this->items[$key]);
-                $this->items[$key] = $value;
+                $this->items[$key] = $entry;
             }
         }
 
@@ -48,7 +59,17 @@ final class MemoryStore implements Store
     public function store(array $entries, float $now): bool
     {
         foreach ($entries as $key => $entry) {
-            $this->put((string) $key, $entry);
+            unset($this->items[$key]);
+            $this->items[$key] = $entry;
+        }
+
+        while ($this->maxItems !== null && count($this->items) > $this->maxItems) {
+            unset($this->items[(string) array_key_first($this->items)]);
+        }
+
+        if (count($this->items) > $this->sweepAt) {
+            $this->items = array_filter($this->items, static fn(Entry $entry): bool => $entry->expiresAt === null || $entry->expiresAt > $now);
+            $this->sweepAt = max(64, 2 * count($this->items));
         }
 
         return true;
@@ -58,7 +79,7 @@ final class MemoryStore implements Store
     public function delete(array $keys): bool
     {
         foreach ($keys as $key) {
-            unset($this->items[$key]);
+            unset($this->items[$key], $this->counters[$key]);
         }
 
         return true;
@@ -67,11 +88,11 @@ final class MemoryStore implements Store
     #[Override]
     public function add(string $key, int $value): bool
     {
-        if (isset($this->items[$key])) {
+        if (isset($this->counters[$key])) {
             return false;
         }
 
-        $this->put($key, $value);
+        $this->counters[$key] = $value;
 
         return true;
     }
@@ -79,15 +100,11 @@ final class MemoryStore implements Store
     #[Override]
     public function increment(string $key): ?int
     {
-        $value = $this->items[$key] ?? null;
-
-        if (!is_int($value)) {
+        if (!isset($this->counters[$key])) {
             return null;
         }
 
-        $this->items[$key] = ++$value;
-
-        return $value;
+        return ++$this->counters[$key];
     }
 
     #[Override]
@@ -103,17 +120,8 @@ final class MemoryStore implements Store
     public function clear(): bool
     {
         $this->items = [];
+        $this->counters = [];
 
         return true;
-    }
-
-    private function put(string $key, Entry|int $value): void
-    {
-        unset($this->items[$key]);
-        $this->items[$key] = $value;
-
-        while ($this->maxItems !== null && count($this->items) > $this->maxItems) {
-            unset($this->items[(string) array_key_first($this->items)]);
-        }
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Cache\Internal;
 
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
+use ReflectionReference;
 use Throwable;
 
 /**
@@ -25,7 +26,7 @@ final class Codec
         try {
             return [serialize($value), true];
         } catch (Throwable $error) {
-            throw new ValueNotSerializable($key, self::culprit($error));
+            throw new ValueNotSerializable($key, self::culprit($error) ?? get_debug_type($value), $error);
         }
     }
 
@@ -77,15 +78,15 @@ final class Codec
 
         $plain = true;
 
-        foreach ($value as $item) {
-            $plain = self::plain($key, $item) && $plain;
+        foreach ($value as $index => $item) {
+            $plain = self::plain($key, $item) && !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && $plain;
         }
 
         return $plain;
     }
 
-    private static function culprit(Throwable $error): string
+    private static function culprit(Throwable $error): ?string
     {
-        return preg_match("/Serialization of '([^']+)'/", $error->getMessage(), $match) === 1 ? $match[1] : 'a value';
+        return preg_match("/Serialization of '([^']+)'/", $error->getMessage(), $match) === 1 ? $match[1] : null;
     }
 }

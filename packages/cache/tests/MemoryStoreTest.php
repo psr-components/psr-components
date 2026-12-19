@@ -13,6 +13,22 @@ it('names its scope per instance', function (): void {
         ->and(new MemoryStore()->scope())->not->toBe($one->scope());
 });
 
+it('drops expired entries as it grows', function (): void {
+    $store = new MemoryStore();
+    $store->add('tag@t', 3);
+
+    foreach (range(1, 100) as $index) {
+        $store->store(['old' . $index => new Entry('v', false, 1.0, 0.0, [])], 0.0);
+    }
+
+    foreach (range(1, 100) as $index) {
+        $store->store(['new' . $index => new Entry('v', false, null, 0.0, [])], 2.0);
+    }
+
+    expect($store->fetch(['old1', 'old100']))->toBe([])
+        ->and(array_keys($store->fetch(['new1', 'new100', 'tag@t'])))->toBe(['new1', 'new100', 'tag@t']);
+});
+
 it('adds only when absent and increments counters', function (): void {
     $store = new MemoryStore();
 
@@ -35,10 +51,11 @@ it('locks without waiting', function (): void {
         ->and($store->lock('k'))->toBeTrue();
 });
 
-it('evicts counters too when full', function (): void {
+it('keeps counters when full of entries', function (): void {
     $store = new MemoryStore(maxItems: 1);
     $store->add('a', 1);
     $store->add('b', 1);
+    $store->store(['x' => new Entry('v', false, null, 0.0, []), 'y' => new Entry('w', false, null, 0.0, [])], 0.0);
 
-    expect($store->fetch(['a', 'b']))->toBe(['b' => 1]);
+    expect(array_keys($store->fetch(['a', 'b', 'x', 'y'])))->toBe(['a', 'b', 'y']);
 });
