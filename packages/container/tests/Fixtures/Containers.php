@@ -6,13 +6,14 @@ namespace PsrComponents\Container\Tests\Fixtures;
 
 use Closure;
 use LogicException;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Container;
 use Throwable;
 
 final class Containers
 {
     /**
-     * @return array<string, array{Closure(array<string, mixed>=): Container}>
+     * @return array<string, array{Closure(array<string, mixed>=, ?EventDispatcherInterface=): Container}>
      */
     public static function modes(): array
     {
@@ -35,8 +36,8 @@ final class Containers
     /**
      * @param array<string, mixed> $definitions
      */
-    public static function runtime(array $definitions = []): Container
+    public static function runtime(array $definitions = [], ?EventDispatcherInterface $dispatcher = null): Container
     {
-        return new Container($definitions);
+        return new Container($definitions, dispatcher: $dispatcher);
     }
 }
