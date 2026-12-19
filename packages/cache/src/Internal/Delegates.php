@@ -83,6 +83,12 @@ trait Delegates
     }
 
     #[Override]
+    public function fetch(string $key, mixed $default = null): mixed
+    {
+        return $this->core->fetch($key, $default);
+    }
+
+    #[Override]
     public function invalidateTags(string ...$tags): bool
     {
         return $this->core->invalidateTags(...$tags);

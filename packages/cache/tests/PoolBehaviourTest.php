@@ -116,6 +116,51 @@ it('removes an item saved already expired', function (Closure $make): void {
         ->and($pool->hasItem('k'))->toBeFalse();
 })->with('pools');
 
+it('fetches a value or the default without an item', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock);
+
+    expect($pool->fetch('k', 'd'))->toBe('d');
+
+    $pool->save($pool->getItem('k')->set(null));
+    $pool->save($pool->getItem('e')->set('v')->expiresAfter(10));
+    $pool->save($pool->getItem('t')->set('v')->tag('x'));
+
+    expect($pool->fetch('k', 'd'))->toBeNull()
+        ->and($pool->fetch('e'))->toBe('v')
+        ->and($pool->fetch('t'))->toBe('v');
+
+    $clock->advance(11);
+    $pool->invalidateTags('x');
+
+    expect($pool->fetch('e', 'd'))->toBe('d')
+        ->and($pool->fetch('t', 'd'))->toBe('d');
+})->with('pools');
+
+it('fetches deferred items before commit', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->saveDeferred($pool->getItem('k')->set('v'));
+
+    expect($pool->fetch('k'))->toBe('v');
+})->with('pools');
+
+it('dispatches one hit or miss per fetch', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $pool = $make(poolClock(), $events);
+    $pool->fetch('k');
+    $pool->save($pool->getItem('k')->set('v'));
+    $pool->fetch('k');
+
+    $events->assertDispatched(CacheMiss::class, null, 2);
+    $events->assertDispatched(CacheHit::class, null, 1);
+})->with('pools');
+
+it('rejects an invalid key in fetch', function (Closure $make): void {
+    $pool = $make(poolClock());
+
+    expect(static fn(): mixed => $pool->fetch('a:b'))->toThrow(InvalidKey::class);
+})->with('pools');
+
 it('treats falsy values as hits', function (Closure $make, mixed $value): void {
     $pool = $make(poolClock());
     $pool->save($pool->getItem('k')->set($value));

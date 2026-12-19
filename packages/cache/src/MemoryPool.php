@@ -23,7 +23,7 @@ final readonly class MemoryPool implements Cache
     public function __construct(
         string $namespace = '',
         ?int $defaultLifetime = null,
-        ?int $maxItems = null,
+        ?int $maxItems = 1000,
         float $lockTimeout = 10.0,
         ClockInterface $clock = new SystemClock(),
         ?EventDispatcherInterface $dispatcher = null,

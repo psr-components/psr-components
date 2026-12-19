@@ -58,7 +58,7 @@ $product = $item->get();
 
 #### `Cache` and `CacheItem`
 
-Every pool implements `Cache`, which extends PSR-6's `CacheItemPoolInterface` with `Cache::get()` and `Cache::invalidateTags()`. Its items are `CacheItem`s, with PSR-6's `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()` and `expiresAfter()`, plus `tag()` and two read-only properties, `$item->tags` and `$item->expiration`. Only pools create items.
+Every pool implements `Cache`, which extends PSR-6's `CacheItemPoolInterface` with `Cache::get()`, `Cache::invalidateTags()` and `Cache::fetch()`. `Cache::fetch()` returns the cached value, or the default you pass on a miss, without building an item: it's the fastest read when you only need the value. Its items are `CacheItem`s, with PSR-6's `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()` and `expiresAfter()`, plus `tag()` and two read-only properties, `$item->tags` and `$item->expiration`. Only pools create items.
 
 A hit is a hit whatever the value: `null`, `false`, `0`, `''` and `[]` are cached like anything else. Values must be serializable, and every pool stores a copy, so changing an object after `save()` doesn't change what the next `getItem()` returns. A value holding a closure, at any depth, or a resource throws `ValueNotSerializable` from `save()`, `saveDeferred()` and `get()`.
 
@@ -68,7 +68,7 @@ Keys and tags are non-empty strings without PSR-6's reserved characters `{}()/\@
 
 | Pool | Keeps entries | Shared between | Use it for |
 | --- | --- | --- | --- |
-| `MemoryPool` | in the process | nothing: gone when the process ends | long-running workers, and per-request memoization |
+| `MemoryPool` | in the process, 1000 items by default | nothing: gone when the process ends | long-running workers, and per-request memoization |
 | `ApcuPool` | in APCu shared memory | every PHP process on the host | the fastest cache that survives requests, on one server |
 | `FilesystemPool` | in files under a directory | every process that can read the directory | a default that needs no extension or server |
 
@@ -78,7 +78,7 @@ All three take these named arguments, each with a default:
 new MemoryPool(
     namespace: '',
     defaultLifetime: null,
-    maxItems: null,
+    maxItems: 1000,
     lockTimeout: 10.0,
     clock: new SystemClock(),
     dispatcher: null,
@@ -86,7 +86,7 @@ new MemoryPool(
 );
 ```
 
-`defaultLifetime` is the expiry in seconds for items you save without one, counted from the save, and `null` keeps them until they're deleted. `lockTimeout` is the longest `get()` waits for another caller's computation, in seconds. `clock` is any PSR-20 clock, and every expiry is measured on it. `randomizer` drives early recomputation (see below); tests pass a seeded one. `MemoryPool`'s `maxItems` bounds how many items it holds, evicting the least recently used. `ApcuPool` takes no extra arguments. `FilesystemPool` adds `directory` and `trustGroup`, described under [Filesystem security](#filesystem-security).
+`defaultLifetime` is the expiry in seconds for items you save without one, counted from the save, and `null` keeps them until they're deleted. `lockTimeout` is the longest `get()` waits for another caller's computation, in seconds. `clock` is any PSR-20 clock, and every expiry is measured on it. `randomizer` drives early recomputation (see below); tests pass a seeded one. `MemoryPool`'s `maxItems` bounds how many items it holds, 1000 by default, evicting the least recently used; pass `null` for no limit. The bound keeps a long-running worker's memory flat, and an evicted item costs only a miss. `ApcuPool` takes no extra arguments. `FilesystemPool` adds `directory` and `trustGroup`, described under [Filesystem security](#filesystem-security).
 
 `ApcuPool` throws `ApcuUnavailable` when the extension isn't loaded, or is loaded but turned off; on the command line APCu also needs `apc.enable_cli=1`. `ApcuUnavailable::$extensionLoaded` says which.
 

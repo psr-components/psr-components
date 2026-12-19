@@ -54,6 +54,20 @@ it('validates its options', function (Closure $make, string $option): void {
     'namespace' => [static fn() => new MemoryPool(namespace: 'a:b'), 'namespace'],
 ]);
 
+it('holds 1000 items by default', function (): void {
+    $bounded = new MemoryPool();
+    $unbounded = new MemoryPool(maxItems: null);
+
+    foreach (range(0, 1000) as $index) {
+        $bounded->save($bounded->getItem('k' . $index)->set($index));
+        $unbounded->save($unbounded->getItem('k' . $index)->set($index));
+    }
+
+    expect($bounded->hasItem('k0'))->toBeFalse()
+        ->and($bounded->hasItem('k1000'))->toBeTrue()
+        ->and($unbounded->hasItem('k0'))->toBeTrue();
+});
+
 it('keeps tag counters outside maxItems', function (): void {
     $pool = new MemoryPool(maxItems: 1);
     $pool->save($pool->getItem('k')->set('v')->tag('a', 'b'));

@@ -24,4 +24,9 @@ interface Cache extends CacheItemPoolInterface
      * @throws InvalidTag
      */
     public function invalidateTags(string ...$tags): bool;
+
+    /**
+     * @throws InvalidKey
+     */
+    public function fetch(string $key, mixed $default = null): mixed;
 }
