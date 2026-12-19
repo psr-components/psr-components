@@ -79,7 +79,7 @@ final class Codec
         $plain = true;
 
         foreach ($value as $index => $item) {
-            $plain = self::plain($key, $item) && !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && $plain;
+            $plain = !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && self::plain($key, $item) && $plain;
         }
 
         return $plain;
