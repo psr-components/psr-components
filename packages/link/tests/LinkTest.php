@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Message\Uri;
 use PsrComponents\Link\Exceptions\InvalidLink;
+use PsrComponents\Link\Internal\Rules;
 use PsrComponents\Link\Link;
 
 function rejection(Closure $call): InvalidLink
@@ -32,6 +33,11 @@ it('accepts one relation or a list and drops duplicates', function (): void {
     expect(new Link('/', ['next', 'last', 'next'])->getRels())->toBe(['next', 'last'])
         ->and(new Link('/', 'next')->withRel('next')->getRels())->toBe(['next'])
         ->and(new Link('/')->getRels())->toBe([]);
+});
+
+it('keeps numeric relations as strings', function (): void {
+    expect(new Link('/', ['1', '2', '1'])->getRels())->toBe(['1', '2'])
+        ->and(new Link('/', '0')->withRel('7')->getRels())->toBe(['0', '7']);
 });
 
 it('lower-cases registered relations and keeps extension relations', function (): void {
@@ -92,6 +98,16 @@ it('keeps attribute order and replaces on withAttribute', function (): void {
     $link = new Link('/', 'next', ['a' => '1', 'b' => '2'])->withAttribute('a', '3')->withAttribute('c', '4');
 
     expect($link->getAttributes())->toBe(['a' => '3', 'b' => '2', 'c' => '4']);
+});
+
+it('keeps its memory of checked relations and names bounded', function (): void {
+    for ($index = 0; $index < 600; $index++) {
+        new Link('/', "rel-{$index}", ["name-{$index}" => 'value']);
+    }
+
+    expect(count(Rules::$rels))->toBeLessThanOrEqual(256)
+        ->and(count(Rules::$names))->toBeLessThanOrEqual(256)
+        ->and(new Link('/', 'REL-1', ['name-1' => 'v'])->getRels())->toBe(['rel-1']);
 });
 
 it('names the relation it rejects', function (): void {

@@ -14,13 +14,8 @@ final class Normal
 {
     public static function of(LinkInterface $link): string
     {
-        $rels = [];
-
-        foreach ($link->getRels() as $rel) {
-            $rels[Rules::canonical($rel)] = true;
-        }
-
-        ksort($rels, SORT_STRING);
+        $rels = array_values(array_unique(array_map(Rules::canonical(...), $link->getRels())));
+        sort($rels, SORT_STRING);
         $attributes = [];
 
         foreach ($link->getAttributes() as $name => $value) {
@@ -37,7 +32,7 @@ final class Normal
             }
         }
 
-        return serialize([Uri::encode($link->getHref()), array_keys($rels), $attributes]);
+        return serialize([Uri::encode($link->getHref()), $rels, $attributes]);
     }
 
     /**

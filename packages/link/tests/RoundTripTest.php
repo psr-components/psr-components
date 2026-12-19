@@ -49,7 +49,7 @@ function randomLink(): Link
             1 => seeded()->getInt(0, 100) / 8,
             2 => true,
             3 => false,
-            4 => [randomText('abc é"\\,;', 6), seeded()->getInt(0, 9)],
+            4 => [randomText('abc é"\\,;', 6), seeded()->getInt(0, 9), true, false],
             default => randomText("abcXYZ09 é€\"\\,;=<>/\t\x01'*", 12),
         };
     }

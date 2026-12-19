@@ -11,111 +11,150 @@ use PsrComponents\Link\Link;
  */
 final class Parser
 {
+    private const string LINKS = '/\\G[ \\t,]*+<((?:[A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&\'()*+,;=]++|%[0-9A-Fa-f]{2})*+)>(?:[ \\t]*+;[ \\t]*+(?i:rel)[ \\t]*+=[ \\t]*+("[^"\\\\]*+"|[^ \\t;,"]++)[ \\t]*+(?:,|$)|((?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+)[ \\t]*+(?:,|$))/sD';
+
+    private const string PARAMS = '/;[ \\t]*+([!#$%&\'*+\\-.^_`|~0-9A-Za-z]++)(?:[ \\t]*+=[ \\t]*+("(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,]*+))?/s';
+
+    private const string PREFIX = '/\\G(?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+/s';
+
     /**
      * @return list<Link>
      */
-    public static function parse(string $header, ?string $base): array
+    public static function parse(string $header, ?string $base, bool $fast = true): array
     {
         $links = [];
         $length = \strlen($header);
         $at = 0;
 
-        while (true) {
-            $at += strspn($header, " \t,", $at);
+        while ($at < $length) {
+            if ($fast && preg_match_all(self::LINKS, $header, $matches, PREG_SET_ORDER, $at) > 0) {
+                foreach ($matches as $match) {
+                    $at += \strlen($match[0]);
+                    $rel = $match[2] ?? '';
+                    $params = [];
 
-            if ($at >= $length) {
-                return $links;
-            }
+                    if ($rel === '') {
+                        $rel = null;
+                        self::params($match[3] ?? '', $rel, $params);
+                    } elseif ($rel[0] === '"') {
+                        $rel = substr($rel, 1, -1);
+                    }
 
-            if ($header[$at] !== '<') {
-                $at = self::skip($header, $at, $length);
+                    $link = self::link($match[1], $rel, $params, $base);
+
+                    if ($link instanceof \PsrComponents\Link\Link) {
+                        $links[] = $link;
+                    }
+                }
 
                 continue;
             }
 
-            $close = $at + 1 + strcspn($header, '<>', $at + 1);
+            if (!self::scan($header, $at, $length, $base, $links)) {
+                break;
+            }
+        }
 
-            if ($close >= $length) {
-                return $links;
+        return $links;
+    }
+
+    /**
+     * @param list<Link> $links
+     */
+    private static function scan(string $header, int &$at, int $length, ?string $base, array &$links): bool
+    {
+        $at += strspn($header, " \t,", $at);
+
+        if ($at >= $length) {
+            return true;
+        }
+
+        if ($header[$at] !== '<') {
+            $at = self::skip($header, $at, $length);
+
+            return true;
+        }
+
+        $close = strpos($header, '>', $at + 1);
+
+        if ($close === false) {
+            return false;
+        }
+
+        $open = (int) strrpos($header, '<', $close - $length);
+
+        if ($open > $at) {
+            $at = $open;
+
+            return true;
+        }
+
+        $href = substr($header, $at + 1, $close - $at - 1);
+        preg_match(self::PREFIX, $header, $prefix, 0, $close + 1);
+        $text = $prefix[0] ?? '';
+        $at = $close + 1 + \strlen($text);
+        $at += strspn($header, " \t", $at);
+
+        if ($at < $length && $header[$at] !== ',') {
+            $at = self::skip($header, $at, $length);
+
+            return true;
+        }
+
+        $rel = null;
+        $params = [];
+        self::params($text, $rel, $params);
+        $link = self::link(Uri::encode($href), $rel, $params, $base);
+
+        if ($link instanceof \PsrComponents\Link\Link) {
+            $links[] = $link;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<array-key, list<string|true|array{string|true}>> $params
+     */
+    private static function params(string $text, string|true|null &$rel, array &$params): void
+    {
+        if (stripos($text, 'rel') === false) {
+            return;
+        }
+
+        preg_match_all(self::PARAMS, $text, $found, PREG_SET_ORDER);
+
+        foreach ($found as $param) {
+            $value = $param[2] ?? true;
+
+            if (\is_string($value) && str_starts_with($value, '"')) {
+                $value = substr($value, 1, -1);
+
+                if (str_contains($value, '\\')) {
+                    $value = (string) preg_replace('/\\\\(.)/s', '$1', $value);
+                }
             }
 
-            if ($header[$close] === '<') {
-                $at = $close;
-
-                continue;
-            }
-
-            $href = substr($header, $at + 1, $close - $at - 1);
-            $at = $close + 1;
-            $rel = null;
-            $params = [];
-
-            while (true) {
-                $at += strspn($header, " \t", $at);
-
-                if ($at >= $length || $header[$at] === ',') {
-                    break;
-                }
-
-                if ($header[$at] !== ';') {
-                    $at = self::skip($header, $at, $length);
-
-                    continue 2;
-                }
-
-                $at += 1 + strspn($header, " \t", $at + 1);
-                $size = strspn($header, Rules::TOKEN, $at);
-
-                if ($size === 0) {
-                    if ($at < $length && $header[$at] !== ',' && $header[$at] !== ';') {
-                        $at = self::skip($header, $at, $length);
-
-                        continue 2;
-                    }
-
-                    continue;
-                }
-
-                $name = strtolower(substr($header, $at, $size));
-                $at += $size;
-                $at += strspn($header, " \t", $at);
-                $value = true;
-
-                if ($at < $length && $header[$at] === '=') {
-                    $at += 1 + strspn($header, " \t", $at + 1);
-
-                    if ($at < $length && $header[$at] === '"') {
-                        $value = self::quoted($header, $at, $length);
-
-                        if ($value === null) {
-                            return $links;
-                        }
-                    } else {
-                        $size = strcspn($header, " \t;,", $at);
-                        $value = substr($header, $at, $size);
-                        $at += $size;
-                    }
-                }
-
-                if ($name === 'rel') {
-                    $rel ??= $value;
-                } elseif (str_ends_with($name, '*')) {
-                    $params[substr($name, 0, -1)][1][] = $value;
-                } else {
-                    $params[$name][0][] = $value;
-                }
-            }
-
-            $link = self::link($href, $rel, $params, $base);
-
-            if ($link instanceof \PsrComponents\Link\Link) {
-                $links[] = $link;
-            }
+            self::collect(strtolower($param[1]), $value, $rel, $params);
         }
     }
 
     /**
-     * @param array<array-key, array{0?: list<string|true>, 1?: list<string|true>}> $params
+     * @param array<array-key, list<string|true|array{string|true}>> $params
+     */
+    private static function collect(string $name, string|true $value, string|true|null &$rel, array &$params): void
+    {
+        if ($name === 'rel') {
+            $rel ??= $value;
+        } elseif (str_ends_with($name, '*')) {
+            $params[substr($name, 0, -1)][] = [$value];
+        } else {
+            $params[$name][] = $value;
+        }
+    }
+
+    /**
+     * @param array<array-key, list<string|true|array{string|true}>> $params
      */
     private static function link(string $href, string|true|null $rel, array $params, ?string $base): ?Link
     {
@@ -123,46 +162,50 @@ final class Parser
             return null;
         }
 
-        $rels = [];
+        if (isset(Rules::$rels[$rel])) {
+            $rels = [Rules::$rels[$rel]];
+        } else {
+            $rels = [];
 
-        foreach (explode(' ', strtr($rel, "\t\r\n", '   ')) as $one) {
-            if (Rules::isRel($one)) {
-                $rels[] = $one;
+            foreach (explode(' ', strtr($rel, "\t\r\n", '   ')) as $one) {
+                if (Rules::isRel($one)) {
+                    $rels[] = $one;
+                }
             }
-        }
 
-        if ($rels === []) {
-            return null;
+            if ($rels === []) {
+                return null;
+            }
         }
 
         $attributes = [];
 
-        foreach ($params as $name => $values) {
+        foreach ($params as $name => $entries) {
             $name = (string) $name;
-            $kept = [];
+            $plain = [];
+            $extended = [];
+            $decoded = false;
 
-            foreach ($values[1] ?? [] as $value) {
-                $decoded = \is_string($value) ? self::decode($value) : null;
-
-                if ($decoded !== null) {
-                    $kept[] = $decoded;
-                }
-            }
-
-            if ($kept === []) {
-                foreach ($values[0] ?? [] as $value) {
-                    if ($value === true || Rules::isText($value)) {
-                        $kept[] = $value;
+            foreach ($entries as $entry) {
+                if ($entry === true) {
+                    $plain[] = true;
+                    $extended[] = true;
+                } elseif (\is_string($entry)) {
+                    if (Rules::isText($entry)) {
+                        $plain[] = $entry;
                     }
+                } elseif (\is_string($entry[0]) && ($text = self::decode($entry[0])) !== null) {
+                    $extended[] = $text;
+                    $decoded = true;
                 }
             }
+
+            $kept = $decoded ? $extended : $plain;
 
             if ($kept !== [] && Rules::isName($name)) {
                 $attributes[$name] = \count($kept) === 1 ? $kept[0] : $kept;
             }
         }
-
-        $href = Uri::encode($href);
 
         return new Link($base === null ? $href : Resolver::resolve($href, $base), $rels, $attributes);
     }
@@ -178,51 +221,11 @@ final class Parser
         return Rules::isText($text) ? $text : null;
     }
 
-    private static function quoted(string $header, int &$at, int $length): ?string
-    {
-        $value = '';
-        $at++;
-
-        while (true) {
-            $size = strcspn($header, '"\\', $at);
-            $value .= substr($header, $at, $size);
-            $at += $size;
-
-            if ($at >= $length) {
-                return null;
-            }
-
-            if ($header[$at] === '"') {
-                $at++;
-
-                return $value;
-            }
-
-            if ($at + 1 >= $length) {
-                return null;
-            }
-
-            $value .= $header[$at + 1];
-            $at += 2;
-        }
-    }
-
     private static function skip(string $header, int $at, int $length): int
     {
-        while (true) {
-            $at += strcspn($header, ',"', $at);
+        preg_match('/\\G(?:[^,"]++|"(?:[^"\\\\]++|\\\\.)*+")*+/s', $header, $match, 0, $at);
+        $at += \strlen($match[0] ?? '');
 
-            if ($at >= $length) {
-                return $length;
-            }
-
-            if ($header[$at] === ',') {
-                return $at + 1;
-            }
-
-            if (self::quoted($header, $at, $length) === null) {
-                return $length;
-            }
-        }
+        return $at < $length && $header[$at] === ',' ? $at + 1 : $length;
     }
 }

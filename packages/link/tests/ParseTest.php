@@ -5,6 +5,8 @@ declare(strict_types=1);
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Http\Message\Uri;
 use PsrComponents\Link\Exceptions\InvalidBaseUri;
+use PsrComponents\Link\Internal\Normal;
+use PsrComponents\Link\Internal\Parser;
 use PsrComponents\Link\Links;
 
 function summary(Links $links): array
@@ -62,6 +64,10 @@ it('prefers a decoded title* and drops an undecodable one', function (): void {
         ->and(summary(Links::from("</a>; rel=next; title*=UTF-8''%0d%0a")))->toBe([['/a', ['next'], []]]);
 });
 
+it('keeps bare parameters beside encoded ones in order', function (): void {
+    expect(summary(Links::from("</a>; rel=next; x*=UTF-8''%C3%A9; x; x=plain; x*=UTF-8''%01")))->toBe([['/a', ['next'], ['x' => ['é', true, "\x01"]]]]);
+});
+
 it('encodes characters a URI reference cannot hold', function (): void {
     $link = Links::from('<https://x/{id}/a b/é>; rel=item')->first('item');
 
@@ -113,9 +119,29 @@ it('never throws and stays linear on hostile input', function (string $input): v
     'semicolons' => [str_repeat(';', 100_000)],
     'empty hrefs' => [str_repeat('<>', 50_000)],
     'parameters' => ['</a>' . str_repeat('; a', 33_000)],
+    'parameters then a stray token' => ['</a>; rel=x' . str_repeat('; a=b', 20_000) . ' x, </b>; rel=y'],
+    'parameters then an unterminated quote' => ['</a>; rel=x' . str_repeat('; a="b"', 14_000) . '; c="d'],
     'escapes' => ['</a>; rel=next; title="' . str_repeat('\\', 100_000)],
     'nested brackets' => [str_repeat('<a', 50_000) . '>'],
     'line breaks' => [str_repeat("</a>; rel=\"x\r\n\", ", 5_000)],
+]);
+
+it('parses the same with and without the regular-expression fast path', function (string $header): void {
+    $key = static fn(array $links): array => array_map(Normal::of(...), $links);
+
+    expect($key(Parser::parse($header, null)))->toBe($key(Parser::parse($header, null, false)))
+        ->and($key(Parser::parse($header, 'https://example.com/a/b')))->toBe($key(Parser::parse($header, 'https://example.com/a/b', false)));
+})->with([
+    'GitHub' => ['<https://api.github.com/x?page=2>; rel="next", <https://api.github.com/x?page=9>; REL=last'],
+    'parameters' => ['</a,b>; rel=next; title="one, two; three \\"four\\""; Crossorigin; hreflang=en; HREFLANG=de; type = "text/html"'],
+    'extended' => ["</a>; rel=next; title*=UTF-8''%e2%82%ac; title=plain, </b>; rel=prev; title*=bad"],
+    'relative' => ['<../c?x=1#f>; rel="next prev"; anchor="#a", <?page=2>; rel=next'],
+    'escaped rel' => ['</a>; rel="ne\\xt", </b>; rel=" next  prev "'],
+    'encoded' => ['</a b/é/%zz>; rel=item, </ok>; rel=item'],
+    'broken' => ['</first>; rel=a, /broken; rel=b, </broken; rel=c, </x> rel=d, </y>; =b; rel=e, </last>; rel=f'],
+    'empty parameters' => ['</a>;; rel=next; ; type=text/html;, </b>; rel=last;'],
+    'unterminated' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last'],
+    'rel only, bare' => ['</a>; rel, </b>; rel=, </c>; rel=""'],
 ]);
 
 it('resolves relative hrefs against a base', function (): void {

@@ -22,7 +22,7 @@ use Stringable;
 /**
  * @implements IteratorAggregate<int, LinkInterface>
  */
-final readonly class Links implements EvolvableLinkProviderInterface, IteratorAggregate, Countable, Stringable
+final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, Countable, Stringable
 {
     /** @var list<LinkInterface> */
     private array $links;
@@ -41,7 +41,10 @@ final readonly class Links implements EvolvableLinkProviderInterface, IteratorAg
             $header = $header->getHeader('Link');
         }
 
-        return new self(...Parser::parse(\is_array($header) ? implode(', ', $header) : $header, $base === null ? null : Resolver::base((string) $base)));
+        $links = new self();
+        $links->links = Parser::parse(\is_array($header) ? implode(', ', $header) : $header, $base === null ? null : Resolver::base((string) $base));
+
+        return $links;
     }
 
     /** @return list<LinkInterface> */
@@ -63,7 +66,14 @@ final readonly class Links implements EvolvableLinkProviderInterface, IteratorAg
     #[Override]
     public function withLink(LinkInterface $link): static
     {
-        return \in_array($link, $this->links, true) ? $this : clone($this, ['links' => [...$this->links, $link]]);
+        if (\in_array($link, $this->links, true)) {
+            return $this;
+        }
+
+        $new = clone $this;
+        $new->links[] = $link;
+
+        return $new;
     }
 
     #[Override]
@@ -72,7 +82,14 @@ final readonly class Links implements EvolvableLinkProviderInterface, IteratorAg
         $key = Normal::of($link);
         $kept = array_values(array_filter($this->links, static fn(LinkInterface $one): bool => $one !== $link && Normal::of($one) !== $key));
 
-        return \count($kept) === \count($this->links) ? $this : clone($this, ['links' => $kept]);
+        if (\count($kept) === \count($this->links)) {
+            return $this;
+        }
+
+        $new = clone $this;
+        $new->links = $kept;
+
+        return $new;
     }
 
     public function first(string $rel): ?LinkInterface

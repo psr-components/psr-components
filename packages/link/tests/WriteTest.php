@@ -25,7 +25,7 @@ it('writes links, relations and attributes in order', function (): void {
         new Link('/b', 'prev', ['title' => 'nächstes Kapitel', 'type' => 'text/html']),
     );
 
-    expect((string) $links)->toBe('<https://example.com/a>; rel="next https://example.com/Rel"; title="Chapter \\"two\\" \\\\ end"; crossorigin; hreflang=en; hreflang=de; priority=3; weight=0.5; empty="", </b>; rel="prev"; title*=UTF-8\'\'n%C3%A4chstes%20Kapitel; type="text/html"')
+    expect((string) $links)->toBe('<https://example.com/a>; rel="next https://example.com/Rel"; title="Chapter \\"two\\" \\\\ end"; crossorigin; hreflang="en"; hreflang="de"; priority=3; weight=0.5; empty="", </b>; rel="prev"; title*=UTF-8\'\'n%C3%A4chstes%20Kapitel; type="text/html"')
         ->and((string) new Links())->toBe('');
 });
 
@@ -34,6 +34,11 @@ it('encodes a list holding a non-ASCII value entirely', function (): void {
         ->toBe("</>; rel=\"next\"; title*=UTF-8''plain; title*=UTF-8''%C3%A9; title*=UTF-8''7")
         ->and((string) new Links(new Link('/', 'next', ['title' => "tab\there\x01"])))
         ->toBe("</>; rel=\"next\"; title*=UTF-8''tab%09here%01");
+});
+
+it('writes numeric attribute names and relations', function (): void {
+    expect((string) new Links(new Link('/', ['0', '1'], ['1' => 'a', '2' => true])))->toBe('</>; rel="0 1"; 1="a"; 2')
+        ->and((string) Links::from('</a>; rel=0; 1=x; 2'))->toBe('</a>; rel="0"; 1="x"; 2');
 });
 
 it('percent-encodes an href that needs it', function (): void {
@@ -64,7 +69,7 @@ it('checks links from other implementations', function (ForeignLink $link, strin
 ]);
 
 it('writes a valid link from another implementation', function (): void {
-    expect((string) new Links(new ForeignLink('/a', ['Next'], ['title' => 'A'])))->toBe('</a>; rel="next"; title=A');
+    expect((string) new Links(new ForeignLink('/a', ['Next'], ['title' => 'A'])))->toBe('</a>; rel="next"; title="A"');
 });
 
 it('adds the header to a message and keeps its type', function (): void {

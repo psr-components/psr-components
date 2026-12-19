@@ -9,14 +9,14 @@ use Psr\Link\EvolvableLinkInterface;
 use PsrComponents\Link\Internal\Rules;
 use Stringable;
 
-final readonly class Link implements EvolvableLinkInterface
+final class Link implements EvolvableLinkInterface
 {
     private string $href;
 
     /** @var list<string> */
     private array $rels;
 
-    /** @var array<string, string|int|float|bool|list<string|int|float|bool>> */
+    /** @var array<array-key, string|int|float|bool|list<string|int|float|bool>> */
     private array $attributes;
 
     /**
@@ -25,18 +25,29 @@ final readonly class Link implements EvolvableLinkInterface
      */
     public function __construct(string|Stringable $href = '', string|array $rel = [], array $attributes = [])
     {
-        $this->href = Rules::href((string) $href);
-        $rels = [];
+        $href = (string) $href;
+        $this->href = preg_match('/[\x00\r\n\x80-\xff]/', $href) === 0 ? $href : Rules::href($href);
 
-        foreach (\is_string($rel) ? [$rel] : $rel as $one) {
-            $rels[Rules::rel($one)] = true;
+        if (\is_string($rel)) {
+            $this->rels = [Rules::$rels[$rel] ?? Rules::rel($rel)];
+        } else {
+            $rels = [];
+
+            foreach ($rel as $one) {
+                $one = Rules::$rels[$one] ?? Rules::rel($one);
+
+                if (!\in_array($one, $rels, true)) {
+                    $rels[] = $one;
+                }
+            }
+
+            $this->rels = $rels;
         }
 
-        $this->rels = array_keys($rels);
         $normalised = [];
 
         foreach ($attributes as $name => $value) {
-            $normalised[(string) $name] = Rules::attribute((string) $name, $value);
+            $normalised[$name] = \is_string($value) && isset(Rules::$names[$name]) && preg_match('/[\x00\r\n\x80-\xff]/', $value) === 0 ? $value : Rules::attribute((string) $name, $value);
         }
 
         $this->attributes = $normalised;
@@ -51,7 +62,7 @@ final readonly class Link implements EvolvableLinkInterface
     #[Override]
     public function isTemplated(): bool
     {
-        return preg_match('/\{[^{}]*\}/', $this->href) === 1;
+        return str_contains($this->href, '{') && preg_match('/\{[^{}]*\}/', $this->href) === 1;
     }
 
     /** @return list<string> */
@@ -61,7 +72,7 @@ final readonly class Link implements EvolvableLinkInterface
         return $this->rels;
     }
 
-    /** @return array<string, string|int|float|bool|list<string|int|float|bool>> */
+    /** @return array<array-key, string|int|float|bool|list<string|int|float|bool>> */
     #[Override]
     public function getAttributes(): array
     {
@@ -71,7 +82,11 @@ final readonly class Link implements EvolvableLinkInterface
     #[Override]
     public function withHref(string|Stringable $href): static
     {
-        return clone($this, ['href' => Rules::href((string) $href)]);
+        $href = (string) $href;
+        $new = clone $this;
+        $new->href = preg_match('/[\x00\r\n\x80-\xff]/', $href) === 0 ? $href : Rules::href($href);
+
+        return $new;
     }
 
     #[Override]
@@ -79,7 +94,14 @@ final readonly class Link implements EvolvableLinkInterface
     {
         $rel = Rules::rel($rel);
 
-        return \in_array($rel, $this->rels, true) ? $this : clone($this, ['rels' => [...$this->rels, $rel]]);
+        if (\in_array($rel, $this->rels, true)) {
+            return $this;
+        }
+
+        $new = clone $this;
+        $new->rels[] = $rel;
+
+        return $new;
     }
 
     #[Override]
@@ -87,7 +109,10 @@ final readonly class Link implements EvolvableLinkInterface
     {
         $canonical = Rules::canonical($rel);
 
-        return clone($this, ['rels' => array_values(array_filter($this->rels, static fn(string $one): bool => $one !== $canonical))]);
+        $new = clone $this;
+        $new->rels = array_values(array_filter($this->rels, static fn(string $one): bool => $one !== $canonical));
+
+        return $new;
     }
 
     /**
@@ -96,15 +121,18 @@ final readonly class Link implements EvolvableLinkInterface
     #[Override]
     public function withAttribute(string $attribute, string|Stringable|int|float|bool|array $value): static
     {
-        return clone($this, ['attributes' => [...$this->attributes, $attribute => Rules::attribute($attribute, $value)]]);
+        $new = clone $this;
+        $new->attributes[$attribute] = \is_string($value) && isset(Rules::$names[$attribute]) && preg_match('/[\x00\r\n\x80-\xff]/', $value) === 0 ? $value : Rules::attribute($attribute, $value);
+
+        return $new;
     }
 
     #[Override]
     public function withoutAttribute(string $attribute): static
     {
-        $attributes = $this->attributes;
-        unset($attributes[$attribute]);
+        $new = clone $this;
+        unset($new->attributes[$attribute]);
 
-        return clone($this, ['attributes' => $attributes]);
+        return $new;
     }
 }
