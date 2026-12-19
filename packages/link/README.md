@@ -90,7 +90,7 @@ An attribute value is a string, an int, a float, a bool, or a list of those. `tr
 - Parameter names are lower-cased. A parameter without a value becomes `true`, and a repeated one becomes a list.
 - An encoded parameter such as `title*=UTF-8''n%C3%A4chstes%20Kapitel` is decoded into `title` and wins over a plain `title`. Only UTF-8 is decoded; any other character set, broken encoding, line break, or NUL byte drops the encoded value.
 - Characters a URI can't contain, such as spaces and non-ASCII letters, are escaped in the href with `%` and their hexadecimal code. A parsed link is never templated, because its braces are encoded.
-- A malformed link, or one without a relation, is skipped and the rest are kept. A quoted value that never ends stops parsing, because nothing after it can be read reliably; the links before it are kept.
+- A link without a relation is skipped. A link that can't be read, such as one with a stray or unterminated quote, is skipped up to the first comma after its `>`, and the links after it are still read. Each header line is read on its own, so a broken line never affects the others.
 
 Given a base URI, relative hrefs are resolved against it following RFC 3986. A base without a scheme throws `InvalidBaseUri`, the only exception `Links::from()` throws. The `anchor` attribute is left as it was sent.
 
@@ -110,9 +110,9 @@ Well-formed headers are parsed with two regular expressions, and only a malforme
 
 | Implementation | Parse | Write | Build |
 | --- | --- | --- | --- |
-| psr-components | 2.32 µs | 2.20 µs | 2.70 µs |
-| symfony/web-link | 2.98 µs | 2.40 µs | 2.34 µs |
-| fig/link-util | none | none | 2.91 µs |
+| psr-components | 2.15 µs | 2.07 µs | 2.29 µs |
+| symfony/web-link | 2.74 µs | 2.19 µs | 2.11 µs |
+| fig/link-util | none | none | 2.66 µs |
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 
