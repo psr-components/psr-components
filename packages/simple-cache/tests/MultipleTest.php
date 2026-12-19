@@ -15,7 +15,7 @@ use Symfony\Component\Cache\Exception\InvalidArgumentException as SymfonyInvalid
  * @param iterable<mixed, mixed> $values
  * @return array<array-key, mixed>
  */
-function collect(iterable $values): array
+function pairsOf(iterable $values): array
 {
     $pairs = [];
 
@@ -38,13 +38,13 @@ it('gets many in request order with defaults', function (Closure $make, bool $sc
     $result = $cache->getMultiple(['a', 'b', '123', 'a'], 'd');
 
     expect($result)->toBeInstanceOf(Generator::class)
-        ->and(collect($result))->toBe([['a', 'd'], ['b', 2], ['123', 'numeric']]);
+        ->and(pairsOf($result))->toBe([['a', 'd'], ['b', 2], ['123', 'numeric']]);
 })->with(Caches::all())->with(['in order' => [false], 'scrambled' => [true]]);
 
 it('gets nothing for no keys without calling the pool', function (Closure $make): void {
     [$cache, $pool] = $make(Caches::clock());
 
-    expect(collect($cache->getMultiple([])))->toBe([])
+    expect(pairsOf($cache->getMultiple([])))->toBe([])
         ->and($cache->deleteMultiple([]))->toBeTrue()
         ->and($cache->setMultiple([]))->toBeTrue()
         ->and($pool->calls)->toBe([]);
@@ -74,7 +74,7 @@ it('expires many by TTL', function (Closure $make): void {
     $cache->setMultiple(['a' => 1, 'b' => 2], new DateInterval('PT10S'));
     $clock->advance(11);
 
-    expect(collect($cache->getMultiple(['a', 'b'])))->toBe([['a', null], ['b', null]]);
+    expect(pairsOf($cache->getMultiple(['a', 'b'])))->toBe([['a', null], ['b', null]]);
 })->with(Caches::all());
 
 it('deletes many', function (Closure $make): void {

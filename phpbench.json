@@ -5,7 +5,8 @@
   "runner.php_config": {
     "apc.enable_cli": 1,
     "opcache.enable_cli": 1,
-    "opcache.jit": "disable"
+    "opcache.jit": "disable",
+    "pcov.enabled": 0
   },
   "runner.revs": 1000,
   "runner.iterations": 10,

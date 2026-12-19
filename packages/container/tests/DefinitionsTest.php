@@ -122,6 +122,7 @@ it('reports a cycle', function (Closure $make, array $definitions, string $id, a
 })->with(Containers::modes())->with([
     'constructors' => [[], CycleA::class, [CycleA::class, CycleB::class, CycleA::class]],
     'aliases' => [[LoggerContract::class => RetryPolicy::class, RetryPolicy::class => LoggerContract::class], LoggerContract::class, [LoggerContract::class, RetryPolicy::class, LoggerContract::class]],
+    'factories' => [['loop' => static fn(ContainerInterface $container): mixed => $container->get('loop')], 'loop', ['loop', 'loop']],
 ]);
 
 it('retries after a failed build', function (Closure $make): void {
