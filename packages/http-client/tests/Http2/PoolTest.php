@@ -111,7 +111,7 @@ it('fails requests that wait past their timeout for a stream', function (): void
 
 it('waits for one handshake to learn an origin speaks HTTP/1.1, then opens up to the cap', function (): void {
     $ok = Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
-    $server = TestServer::start(array_fill(0, 4, [$ok, $ok]), tls: true, alpn: ['http/1.1']);
+    $server = TestServer::start(array_fill(0, 4, array_fill(0, 8, $ok)), tls: true, alpn: ['http/1.1']);
     $client = sharedClient(connectionsPerOrigin: 4);
     $batch = static fn(): int => count(Client::concurrently($client, array_map(static fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(1, 4)))->responses);
 
