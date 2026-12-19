@@ -27,21 +27,21 @@
   },
   "require": {
     "php": "^8.5",
-    "psr-components/cache": "^0.10",
-    "psr-components/clock": "^0.10",
-    "psr-components/container": "^0.10",
-    "psr-components/event-dispatcher": "^0.10",
-    "psr-components/http-client": "^0.10",
-    "psr-components/http-factory": "^0.10",
-    "psr-components/http-handlers": "^0.10",
-    "psr-components/http-message": "^0.10",
-    "psr-components/link": "^0.10",
-    "psr-components/log": "^0.10",
-    "psr-components/simple-cache": "^0.10"
+    "psr-components/cache": "^0.11",
+    "psr-components/clock": "^0.11",
+    "psr-components/container": "^0.11",
+    "psr-components/event-dispatcher": "^0.11",
+    "psr-components/http-client": "^0.11",
+    "psr-components/http-factory": "^0.11",
+    "psr-components/http-handlers": "^0.11",
+    "psr-components/http-message": "^0.11",
+    "psr-components/link": "^0.11",
+    "psr-components/log": "^0.11",
+    "psr-components/simple-cache": "^0.11"
   },
   "extra": {
     "branch-alias": {
-      "dev-main": "0.10.x-dev"
+      "dev-main": "0.11.x-dev"
     }
   }
 }
