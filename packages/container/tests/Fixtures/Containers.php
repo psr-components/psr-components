@@ -8,7 +8,10 @@ use Closure;
 use LogicException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Container;
-use PsrComponents\Container\Exceptions\InvalidContainer;
+use PsrComponents\Container\Internal\Classes;
+use PsrComponents\Container\Internal\Plan;
+use PsrComponents\Container\Internal\PlanFile;
+use PsrComponents\Container\Internal\Reflector;
 use Throwable;
 
 final class Containers
@@ -29,15 +32,29 @@ final class Containers
      */
     public static function planned(array $definitions = [], ?EventDispatcherInterface $dispatcher = null): Container
     {
-        $path = self::temporary();
+        return new Container($definitions, self::plans(), $dispatcher);
+    }
 
-        try {
-            new Container($definitions)->writePlans($path, ['PsrComponents\\Container\\Tests\\Fixtures\\']);
-        } catch (InvalidContainer) {
-            return self::runtime($definitions, $dispatcher);
+    public static function plans(): string
+    {
+        static $path = null;
+
+        if ($path === null) {
+            $plans = [];
+
+            foreach (Classes::under('PsrComponents\\Container\\Tests\\Fixtures\\') as $class) {
+                $plan = Reflector::plan($class);
+
+                if ($plan instanceof Plan) {
+                    $plans[$plan->class] = $plan->export();
+                }
+            }
+
+            $path = self::temporary();
+            PlanFile::write($path, $plans);
         }
 
-        return new Container($definitions, $path, $dispatcher);
+        return $path;
     }
 
     public static function temporary(): string

@@ -28,7 +28,7 @@ final class FakeContainer implements ContainerInterface
         $this->resolved[] = $id;
 
         if (!\array_key_exists($id, $this->entries)) {
-            throw new NotFound($id, "is not one of the fake's entries", \sprintf('Pass it to new FakeContainer([%s => ...]).', var_export($id, true)));
+            throw new NotFound($id, "is not one of the fake's entries", \sprintf('Pass it to new FakeContainer([%s => ...]).', self::literal($id)));
         }
 
         return $this->entries[$id];
@@ -104,6 +104,21 @@ final class FakeContainer implements ContainerInterface
     private static function times(int $count): string
     {
         return $count === 1 ? '1 time' : "{$count} times";
+    }
+
+    private static function literal(string $id): string
+    {
+        if (preg_match('/[\x00-\x1F\x7F]/', $id) !== 1) {
+            return var_export($id, true);
+        }
+
+        $escapes = ['"' => '\\"', '\\' => '\\\\', '$' => '\\$', "\x7F" => '\\x7F'];
+
+        foreach (range(0, 0x1F) as $code) {
+            $escapes[\chr($code)] = \sprintf('\\x%02X', $code);
+        }
+
+        return '"' . strtr($id, $escapes) . '"';
     }
 
     private static function line(string $text): string

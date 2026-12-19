@@ -2,15 +2,17 @@
 
 declare(strict_types=1);
 
+use Psr\Container\ContainerExceptionInterface;
 use PsrComponents\Container\Autowire;
 use PsrComponents\Container\Container;
 use PsrComponents\Container\Exceptions\CircularDependency;
 use PsrComponents\Container\Exceptions\InvalidContainer;
+use PsrComponents\Container\Exceptions\InvalidDefinition;
 use PsrComponents\Container\Exceptions\NotFound;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Exceptions\ScopeViolation;
 use PsrComponents\Container\Lazy;
-use PsrComponents\Container\Tests\Fixtures\ApiClient;
+use PsrComponents\Container\Tests\Fixtures\Billing;
 use PsrComponents\Container\Tests\Fixtures\Checkout;
 use PsrComponents\Container\Tests\Fixtures\Connection;
 use PsrComponents\Container\Tests\Fixtures\Containers;
@@ -24,6 +26,12 @@ use PsrComponents\Container\Tests\Fixtures\LazyB;
 use PsrComponents\Container\Tests\Fixtures\LoggerContract;
 use PsrComponents\Container\Tests\Fixtures\PaymentGateway;
 use PsrComponents\Container\Tests\Fixtures\Reporter;
+use PsrComponents\Container\Tests\Fixtures\Roots\Base;
+use PsrComponents\Container\Tests\Fixtures\Roots\Colour;
+use PsrComponents\Container\Tests\Fixtures\Roots\Contract;
+use PsrComponents\Container\Tests\Fixtures\Roots\Record;
+use PsrComponents\Container\Tests\Fixtures\Roots\Service;
+use PsrComponents\Container\Tests\Fixtures\Roots\Singleton;
 use PsrComponents\Container\Tests\Fixtures\ScopedLogger;
 use PsrComponents\Container\Tests\Fixtures\Shape;
 use PsrComponents\Container\Tests\Fixtures\Suit;
@@ -96,24 +104,53 @@ it('never calls factories', function (): void {
 });
 
 it('skips non-services under a namespace root', function (): void {
-    $report = new Container()->verify(['PsrComponents\\Container\\Tests\\Fixtures\\']);
+    $report = new Container()->verify(['PsrComponents\\Container\\Tests\\Fixtures\\Roots\\']);
 
-    expect($report->skipped)->toHaveKey(Suit::class)
-        ->and($report->skipped[Suit::class])->toContain('enum')
-        ->and($report->skipped[Shape::class])->toContain('abstract')
-        ->and($report->skipped[LoggerContract::class])->toContain('interface')
-        ->and($report->skipped[ApiClient::class])->toContain('string $apiKey')
-        ->and($report->skipped[CycleA::class])->toContain('Circular')
-        ->and($report->skipped)->not->toHaveKey(Timer::class)
-        ->and($report->planned)->toContain(Checkout::class)
-        ->and($report->planned)->toContain(Timer::class)
-        ->and(problems(new Container(), [ApiClient::class])[0])->toBeInstanceOf(ResolutionFailed::class);
+    expect(array_keys($report->skipped))->toBe([Base::class, Colour::class, Contract::class, Record::class, Singleton::class])
+        ->and($report->skipped[Colour::class])->toContain('enum')
+        ->and($report->skipped[Base::class])->toContain('abstract')
+        ->and($report->skipped[Contract::class])->toContain('interface')
+        ->and($report->skipped[Record::class])->toContain('string $name')
+        ->and($report->skipped[Singleton::class])->toContain('non-public constructor')
+        ->and($report->planned)->toBe([Service::class, Timer::class])
+        ->and(problems(new Container(), [Record::class])[0])->toBeInstanceOf(ResolutionFailed::class);
+});
+
+it('reports wiring bugs under a namespace root', function (): void {
+    $messages = array_map(static fn(Throwable $problem): string => $problem->getMessage(), problems(new Container(), ['PsrComponents\\Container\\Tests\\Fixtures\\']));
+    $about = static fn(string $class): array => array_values(array_filter($messages, static fn(string $message): bool => str_contains($message, $class)));
+
+    expect($about(CycleA::class))->not->toBe([])
+        ->and($about(Unbound::class))->not->toBe([])
+        ->and($about(Billing::class)[0] ?? '')->toContain('string $apiKey')
+        ->and(implode("\n", $messages))->not->toContain(Suit::class)
+        ->and(implode("\n", $messages))->not->toContain(Shape::class . ' ');
+});
+
+it('checks instance and autowired definitions', function (): void {
+    $problems = problems(new Container(['clock' => new Timer(), 'logger' => new Autowire(LoggerContract::class)]), []);
+
+    expect($problems)->toHaveCount(1)
+        ->and($problems[0]->getMessage())->toContain("can't be autowired");
+});
+
+it('checks a class under a namespace root once when it also has a definition', function (): void {
+    expect(new Container([Service::class => new Autowire()])->verify(['PsrComponents\\Container\\Tests\\Fixtures\\Roots\\'])->planned)->toBe([Service::class, Timer::class]);
 });
 
 it('scans broader and narrower namespace roots', function (): void {
-    expect(new Container()->verify(['PsrComponents\\Container\\'])->planned)->toContain(Timer::class, Autowire::class)
-        ->and(new Container()->verify(['Composer\\'])->planned)->toContain(Composer\InstalledVersions::class)
+    expect(new Container()->verify(['PsrComponents\\Container\\Tests\\Fixtures\\Roots\\'])->planned)->toContain(Service::class)
+        ->and(problems(new Container(), ['PsrComponents\\Container\\'])[0])->toBeInstanceOf(ContainerExceptionInterface::class)
+        ->and(new Container()->verify(['Composer\\XdebugHandler\\'])->skipped)->toHaveKey(Composer\XdebugHandler\XdebugHandler::class)
+        ->and(problems(new Container(), ['Composer\\']))->not->toBe([])
         ->and(new Container()->verify(['Nowhere\\'])->planned)->toBe([]);
+});
+
+it('reports a definition key whose case differs from its class', function (): void {
+    $problems = problems(new Container([strtolower(LoggerContract::class) => FileLogger::class]), []);
+
+    expect($problems[0])->toBeInstanceOf(InvalidDefinition::class)
+        ->and($problems[0]->getMessage())->toContain(LoggerContract::class . '::class');
 });
 
 it('follows mis-cased roots to their definitions and classes', function (): void {

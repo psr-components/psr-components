@@ -9,6 +9,7 @@ use Psr\Container\ContainerInterface;
 use PsrComponents\Container\Container;
 use PsrComponents\Container\Exceptions\CircularDependency;
 use PsrComponents\Container\Exceptions\InvalidContainer;
+use PsrComponents\Container\Exceptions\InvalidDefinition;
 use PsrComponents\Container\Exceptions\NotFound;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Exceptions\ScopeViolation;
@@ -20,7 +21,7 @@ final class Planner
     /** @var array<string, Plan|string> */
     private array $plans = [];
 
-    /** @var array<string, array{alias: bool, scoped: bool, lazy: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}> */
+    /** @var array<string, array{alias: bool, scoped: bool, lazy: bool, builtin: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}> */
     private array $nodes = [];
 
     /** @var list<ContainerExceptionInterface> */
@@ -64,11 +65,18 @@ final class Planner
             }
         }
 
+        $problems = [];
+
         foreach (array_keys($this->definitions) as $id) {
             $strict[$id] = true;
+            $canonical = Reflector::name($id);
+
+            if ($canonical !== null && $canonical !== $id) {
+                $problem = new InvalidDefinition($id, \sprintf('differs from the class name %s in case, so a dependency typed %s never reaches it. Key it as %s::class.', $canonical, $canonical, $canonical));
+                $problems[$problem->getMessage()] = $problem;
+            }
         }
 
-        $problems = [];
         $planned = [];
         $skipped = [];
 
@@ -87,13 +95,21 @@ final class Planner
                 continue;
             }
 
+            $reason = $this->unservable($class);
+
+            if ($reason !== null) {
+                $skipped[$class] = $reason;
+
+                continue;
+            }
+
             [$found, $plans] = $this->walk($class);
 
-            if ($found !== []) {
-                $skipped[$class] = $found[0]->getMessage();
-            } else {
-                $planned += $plans;
+            foreach ($found as $problem) {
+                $problems[$problem->getMessage()] ??= $problem;
             }
+
+            $planned += $plans;
         }
 
         if ($problems !== []) {
@@ -106,6 +122,21 @@ final class Planner
             new PlanReport(array_keys($planned), $skipped),
             array_map(static fn(Plan $plan): array => $plan->export(), $planned),
         ];
+    }
+
+    private function unservable(string $class): ?string
+    {
+        $node = $this->node($class);
+
+        if ($node['missing'] !== null) {
+            return new NotFound($class, $node['missing'])->getMessage();
+        }
+
+        if ($node['builtin']) {
+            return $this->walk($class)[0][0]->getMessage();
+        }
+
+        return null;
     }
 
     /**
@@ -195,7 +226,7 @@ final class Planner
     }
 
     /**
-     * @return array{alias: bool, scoped: bool, lazy: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
+     * @return array{alias: bool, scoped: bool, lazy: bool, builtin: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
      */
     private function node(string $id): array
     {
@@ -203,11 +234,11 @@ final class Planner
     }
 
     /**
-     * @return array{alias: bool, scoped: bool, lazy: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
+     * @return array{alias: bool, scoped: bool, lazy: bool, builtin: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
      */
     private function describe(string $id): array
     {
-        $node = ['alias' => false, 'scoped' => false, 'lazy' => false, 'plan' => null, 'missing' => null, 'edges' => [], 'faults' => []];
+        $node = ['alias' => false, 'scoped' => false, 'lazy' => false, 'builtin' => false, 'plan' => null, 'missing' => null, 'edges' => [], 'faults' => []];
 
         if ($id === ContainerInterface::class || $id === Container::class) {
             return $node;
@@ -245,6 +276,10 @@ final class Planner
             if (\is_string($plan)) {
                 $canonical = Reflector::name($id);
 
+                if ($canonical === ContainerInterface::class || $canonical === Container::class) {
+                    return $node;
+                }
+
                 return $canonical !== null && $canonical !== $id && isset($this->definitions[$canonical])
                     ? $this->alias($canonical, $node)
                     : ['missing' => $plan] + $node;
@@ -260,6 +295,7 @@ final class Planner
 
         $edges = [];
         $faults = [];
+        $builtin = false;
 
         if ($lazy && new ReflectionClass($plan->class)->isInternal()) {
             $faults[] = [null, Reasons::lazy($plan->class, \sprintf('%s is an internal class, which PHP cannot make lazy.', $plan->class))];
@@ -277,6 +313,7 @@ final class Planner
             if ($class === null) {
                 if (!$optional) {
                     $faults[] = [$type . ' $' . $name, Reasons::builtin($name)];
+                    $builtin = true;
                 }
 
                 continue;
@@ -297,12 +334,12 @@ final class Planner
             $faults[] = [null, Reasons::arguments($unknown, $plan->class)];
         }
 
-        return ['scoped' => $scoped, 'lazy' => $lazy, 'plan' => $plan, 'edges' => $edges, 'faults' => $faults] + $node;
+        return ['scoped' => $scoped, 'lazy' => $lazy, 'builtin' => $builtin, 'plan' => $plan, 'edges' => $edges, 'faults' => $faults] + $node;
     }
 
     /**
-     * @param array{alias: bool, scoped: bool, lazy: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>} $node
-     * @return array{alias: bool, scoped: bool, lazy: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
+     * @param array{alias: bool, scoped: bool, lazy: bool, builtin: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>} $node
+     * @return array{alias: bool, scoped: bool, lazy: bool, builtin: bool, plan: ?Plan, missing: ?string, edges: list<string>, faults: list<array{?string, string}>}
      */
     private function alias(string $target, array $node): array
     {
@@ -321,7 +358,13 @@ final class Planner
 
         $plan = $this->plan($class);
 
-        return \is_string($plan) ? $plan : true;
+        if (!\is_string($plan)) {
+            return true;
+        }
+
+        $canonical = Reflector::name($class);
+
+        return $canonical !== null && $canonical !== $class && ($canonical === ContainerInterface::class || $canonical === Container::class || isset($this->definitions[$canonical])) ? true : $plan;
     }
 
     private function plan(string $id): Plan|string

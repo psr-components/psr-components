@@ -35,6 +35,8 @@ final class ContainerBench
     /** @var Closure(): mixed */
     private Closure $request;
 
+    private static ?string $directory = null;
+
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
@@ -46,11 +48,7 @@ final class ContainerBench
     /** @param array{name: string} $params */
     public function setUp(array $params): void
     {
-        $directory = sys_get_temp_dir() . '/psr-components-bench-container-' . (int) getmypid();
-
-        if (!is_dir($directory)) {
-            mkdir($directory, 0o777, true);
-        }
+        $directory = self::directory();
 
         $this->fresh = match ($params['name']) {
             'psr-components' => static fn(): ContainerInterface => new Container([Request::class => new Scoped(new Autowire())]),
@@ -81,6 +79,29 @@ final class ContainerBench
     public function benchRequestScope(): void
     {
         ($this->request)();
+    }
+
+    private static function directory(): string
+    {
+        if (self::$directory !== null) {
+            return self::$directory;
+        }
+
+        $directory = sys_get_temp_dir() . '/psr-components-bench-container-' . bin2hex(random_bytes(6));
+        mkdir($directory, 0o700, true);
+        register_shutdown_function(static function () use ($directory): void {
+            $files = glob($directory . '/{,.}*', GLOB_BRACE);
+
+            foreach ($files === false ? [] : $files as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+
+            rmdir($directory);
+        });
+
+        return self::$directory = $directory;
     }
 
     /** @return list<string> */
