@@ -461,7 +461,7 @@ To be written.
 
 `NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `CircularDependency` carries `$cycle`.
 
-Definitions use `Autowire`, with `$class` and `$arguments`.
+Definitions use `Autowire`, with `$class` and `$arguments`, and `Scoped`, with `$definition`. `$container->scope()` opens a scope. `ScopeViolation` carries `$shared`, `$scoped` and `$path`.
 
 ### Next steps
 

@@ -8,5 +8,5 @@ use Closure;
 
 final readonly class Factory
 {
-    public function __construct(public Closure $factory) {}
+    public function __construct(public Closure $factory, public bool $scoped = false) {}
 }
