@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Link\Exceptions\UnserializableLink;
+use PsrComponents\Link\Internal\Normal;
 use PsrComponents\Link\Link;
 use PsrComponents\Link\Links;
 use PsrComponents\Link\Tests\Fixtures\ForeignLink;
@@ -40,6 +41,16 @@ it('writes numeric attribute names and relations', function (): void {
     expect((string) new Links(new Link('/', ['0', '1'], ['1' => 'a', '2' => true])))->toBe('</>; rel="0 1"; 1="a"; 2')
         ->and((string) Links::from('</a>; rel=0; 1=x; 2'))->toBe('</a>; rel="0"; 1="x"; 2');
 });
+
+it('round-trips attribute names that differ only in case', function (array $attributes): void {
+    $links = new Links(new Link('/', 'next', $attributes));
+
+    expect(array_map(Normal::of(...), Links::from((string) $links)->getLinks()))->toBe(array_map(Normal::of(...), $links->getLinks()));
+})->with([
+    'encoded first' => [['Title' => 'é', 'title' => 'plain']],
+    'encoded second' => [['Title' => 'a', 'title' => 'é']],
+    'bare beside encoded' => [['X' => true, 'x' => 'é']],
+]);
 
 it('percent-encodes an href that needs it', function (): void {
     expect((string) new Links(new Link('/a b/é/%zz/<x>/%41', 'next')))->toBe('</a%20b/%C3%A9/%25zz/%3Cx%3E/%41>; rel="next"');

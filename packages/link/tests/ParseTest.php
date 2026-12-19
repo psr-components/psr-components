@@ -93,13 +93,29 @@ it('drops broken parameters and keeps the link', function (): void {
         ->and(summary(Links::from('</a>; rel="next bad,rel"')))->toBe([['/a', ['next'], []]]);
 });
 
-it('stops at an unterminated quote', function (string $header): void {
-    expect(summary(Links::from($header)))->toBe([['/a', ['next'], []]]);
+it('ends a link it cannot read at the first comma after its href', function (string $header, array $hrefs): void {
+    expect(array_map(static fn($link): string => $link->getHref(), Links::from($header)->getLinks()))->toBe($hrefs);
 })->with([
-    'in a parameter' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last'],
-    'after an escape' => ['</a>; rel=next, </b>; rel=prev; title="ends in \\'],
-    'in a skipped value' => ['</a>; rel=next, broken "never closed, </c>; rel=last'],
+    'in a parameter' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last', ['/a', '/c']],
+    'after an escape' => ['</a>; rel=next, </b>; rel=prev; title="ends in \\', ['/a']],
+    'in a skipped value' => ['</a>; rel=next, broken "never closed, </c>; rel=last', ['/a', '/c']],
+    'with quotes after it' => ['</a>; rel=x; title="open, </b>; rel="next"; title="b", </c>; rel=last', ['/b', '/c']],
+    'in a skipped value with a comma inside' => ['</a>; rel=x junk "a, </b>; rel=next; t="z", </c>; rel=last', ['/b', '/c']],
 ]);
+
+it('recovers from a stray quote in a value', function (): void {
+    $links = Links::from('<https://api.x/items?page=1>; rel="prev"; title="5" screen", <https://api.x/items?page=3>; rel="next"');
+
+    expect($links->href('next'))->toBe('https://api.x/items?page=3');
+});
+
+it('reads each header line on its own', function (): void {
+    $lines = ['</a>; rel=x; title="oops', '</b>; rel=next'];
+    $response = new Response(200)->withHeader('Link', $lines);
+
+    expect(Links::from($lines)->href('next'))->toBe('/b')
+        ->and(Links::from($response)->href('next'))->toBe('/b');
+});
 
 it('ignores empty parameters', function (): void {
     expect(summary(Links::from('</a>;; rel=next; ; type=text/html;, </b>; rel=last;')))
@@ -107,10 +123,16 @@ it('ignores empty parameters', function (): void {
 });
 
 it('never throws and stays linear on hostile input', function (string $input): void {
+    $wellFormed = str_repeat('</a>; rel=next, ', intdiv(\strlen($input), 16) + 1);
+    Links::from($wellFormed);
+    $start = hrtime(true);
+    Links::from($wellFormed);
+    $budget = (hrtime(true) - $start) * 10;
+
     $start = hrtime(true);
     $links = Links::from($input);
 
-    expect((hrtime(true) - $start) / 1e6)->toBeLessThan(50.0)
+    expect(hrtime(true) - $start)->toBeLessThan($budget)
         ->and($links)->toBeInstanceOf(Links::class);
 })->with([
     'opening brackets' => [str_repeat('<', 100_000)],
@@ -124,6 +146,11 @@ it('never throws and stays linear on hostile input', function (string $input): v
     'escapes' => ['</a>; rel=next; title="' . str_repeat('\\', 100_000)],
     'nested brackets' => [str_repeat('<a', 50_000) . '>'],
     'line breaks' => [str_repeat("</a>; rel=\"x\r\n\", ", 5_000)],
+    'escaped quotes between commas' => ['"' . str_repeat('\\", ', 25_000)],
+    'unterminated values' => [str_repeat('</a>; rel=x; t="\\", ', 5_000)],
+    'stray quotes' => [str_repeat('<a>"\\", ', 12_000) . '"'],
+    'quoted spans' => ['</a>; t="' . str_repeat(', </a>; t=x', 10_000) . '"x'],
+    'broken quoted spans' => [str_repeat('</a>; t="x" y, ', 10_000)],
 ]);
 
 it('parses the same with and without the regular-expression fast path', function (string $header): void {
@@ -140,7 +167,8 @@ it('parses the same with and without the regular-expression fast path', function
     'encoded' => ['</a b/é/%zz>; rel=item, </ok>; rel=item'],
     'broken' => ['</first>; rel=a, /broken; rel=b, </broken; rel=c, </x> rel=d, </y>; =b; rel=e, </last>; rel=f'],
     'empty parameters' => ['</a>;; rel=next; ; type=text/html;, </b>; rel=last;'],
-    'unterminated' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last'],
+    'unterminated' => ['</a>; rel=next, </b>; rel=prev; title="never closed, </c>; rel=last; t="x", </d>; rel=y'],
+    'stray quote' => ['</a>; rel="prev"; title="5" screen", </b>; rel="next"'],
     'rel only, bare' => ['</a>; rel, </b>; rel=, </c>; rel=""'],
 ]);
 

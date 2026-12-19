@@ -11,11 +11,14 @@ use PsrComponents\Link\Link;
  */
 final class Parser
 {
-    private const string LINKS = '/\\G[ \\t,]*+<((?:[A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&\'()*+,;=]++|%[0-9A-Fa-f]{2})*+)>(?:[ \\t]*+;[ \\t]*+(?i:rel)[ \\t]*+=[ \\t]*+("[^"\\\\]*+"|[^ \\t;,"]++)[ \\t]*+(?:,|$)|((?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+)[ \\t]*+(?:,|$))/sD';
+    private const string LINKS = '/(*NO_START_OPT)\\G[ \\t,]*+<((?:[A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&\'()*+,;=]++|%[0-9A-Fa-f]{2})*+)>(?:[ \\t]*+;[ \\t]*+(?i:rel)[ \\t]*+=[ \\t]*+("[^"\\\\]*+"|[^ \\t;,"]++)[ \\t]*+(?:,|$)|((?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+)[ \\t]*+(?:,|$))/sD';
 
     private const string PARAMS = '/;[ \\t]*+([!#$%&\'*+\\-.^_`|~0-9A-Za-z]++)(?:[ \\t]*+=[ \\t]*+("(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,]*+))?/s';
 
     private const string PREFIX = '/\\G(?:[ \\t]*+;[ \\t]*+(?:[!#$%&\'*+\\-.^_`|~0-9A-Za-z]++(?:[ \\t]*+=[ \\t]*+(?:"(?:[^"\\\\]++|\\\\.)*+"|[^ \\t;,"][^ \\t;,]*+)?+)?+)?+)*+/s';
+
+
+
 
     /**
      * @return list<Link>
@@ -96,7 +99,7 @@ final class Parser
         $at += strspn($header, " \t", $at);
 
         if ($at < $length && $header[$at] !== ',') {
-            $at = self::skip($header, $at, $length);
+            $at = self::skip($header, $close + 1, $length);
 
             return true;
         }
@@ -223,9 +226,8 @@ final class Parser
 
     private static function skip(string $header, int $at, int $length): int
     {
-        preg_match('/\\G(?:[^,"]++|"(?:[^"\\\\]++|\\\\.)*+")*+/s', $header, $match, 0, $at);
-        $at += \strlen($match[0] ?? '');
+        $comma = strpos($header, ',', $at);
 
-        return $at < $length && $header[$at] === ',' ? $at + 1 : $length;
+        return $comma === false ? $length : $comma + 1;
     }
 }

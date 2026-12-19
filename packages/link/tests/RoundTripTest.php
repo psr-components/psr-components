@@ -43,7 +43,7 @@ function randomLink(): Link
     $attributes = [];
 
     for ($count = seeded()->getInt(0, 4); $count > 0; $count--) {
-        $name = pick(['title', 'type', 'hreflang', 'crossorigin', 'media', 'x-custom', 'anchor']);
+        $name = pick(['title', 'Title', 'type', 'TYPE', 'hreflang', 'crossorigin', 'media', 'x-custom', 'anchor']);
         $attributes[$name] = match (seeded()->getInt(0, 6)) {
             0 => seeded()->getInt(-5, 500),
             1 => seeded()->getInt(0, 100) / 8,

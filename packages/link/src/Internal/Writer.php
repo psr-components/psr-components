@@ -45,27 +45,39 @@ final class Writer
 
         $value = '<' . Uri::encode($checked->getHref()) . '>; rel="' . addcslashes(implode(' ', $rels), '\\') . '"';
 
-        foreach ($checked->getAttributes() as $name => $attribute) {
-            $name = (string) $name;
+        $attributes = $checked->getAttributes();
+        $extended = [];
 
+        foreach ($attributes as $name => $attribute) {
             if (!\is_array($attribute)) {
-                $value .= self::parameter($name, $attribute, \is_string($attribute) && preg_match('/[^\t\x20-\x7e]/', $attribute) === 1);
+                if (\is_string($attribute) && preg_match('/[^\t\x20-\x7e]/', $attribute) === 1) {
+                    $extended[strtolower((string) $name)] = true;
+                }
 
                 continue;
             }
 
-            $extended = false;
-
             foreach ($attribute as $item) {
                 if (\is_string($item) && preg_match('/[^\t\x20-\x7e]/', $item) === 1) {
-                    $extended = true;
+                    $extended[strtolower((string) $name)] = true;
 
                     break;
                 }
             }
+        }
+
+        foreach ($attributes as $name => $attribute) {
+            $name = (string) $name;
+            $encoded = $extended !== [] && isset($extended[strtolower($name)]);
+
+            if (!\is_array($attribute)) {
+                $value .= self::parameter($name, $attribute, $encoded);
+
+                continue;
+            }
 
             foreach ($attribute as $item) {
-                $value .= self::parameter($name, $item, $extended);
+                $value .= self::parameter($name, $item, $encoded);
             }
         }
 

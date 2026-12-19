@@ -41,8 +41,18 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
             $header = $header->getHeader('Link');
         }
 
+        $base = $base === null ? null : Resolver::base((string) $base);
         $links = new self();
-        $links->links = Parser::parse(\is_array($header) ? implode(', ', $header) : $header, $base === null ? null : Resolver::base((string) $base));
+
+        if (\is_string($header)) {
+            $links->links = Parser::parse($header, $base);
+
+            return $links;
+        }
+
+        foreach ($header as $line) {
+            array_push($links->links, ...Parser::parse($line, $base));
+        }
 
         return $links;
     }
