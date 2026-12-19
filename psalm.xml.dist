@@ -68,6 +68,9 @@
                 <file name="packages/simple-cache/src/Internal/Values.php" />
                 <file name="packages/simple-cache/src/SimpleCache.php" />
                 <file name="packages/simple-cache/src/Testing/FakeSimpleCache.php" />
+                <file name="packages/http-handlers/src/Internal/ClosureHandler.php" />
+                <file name="packages/http-handlers/src/Internal/ClosureStep.php" />
+                <file name="packages/http-handlers/src/Internal/Entries.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>
