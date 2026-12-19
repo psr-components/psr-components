@@ -126,3 +126,12 @@ it('keeps reading when a stream has nothing available yet', function (): void {
     expect(emitted(new Response(body: $stream)))->toBe('late')
         ->and(Sapi::of('flush'))->toHaveCount(1);
 });
+
+it('stops when a stream times out before its end', function (): void {
+    $stream = new OneWayStream('never');
+    $stream->stalls = PHP_INT_MAX;
+    $stream->timedOut = true;
+
+    expect(emitted(new Response(body: $stream)))->toBe('')
+        ->and($stream->reads)->toBe(1);
+});

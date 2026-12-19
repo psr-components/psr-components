@@ -69,7 +69,15 @@ final readonly class Emitter
             if ($chunk !== '') {
                 echo $chunk;
                 flush();
+
+                continue;
             }
+
+            if ($body->getMetadata('timed_out') === true) {
+                break;
+            }
+
+            usleep(1000);
         }
     }
 }

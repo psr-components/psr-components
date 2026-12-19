@@ -15,6 +15,8 @@ final class OneWayStream implements StreamInterface
 
     public int $stalls = 0;
 
+    public bool $timedOut = false;
+
     private string $remaining;
 
     public function __construct(string|Closure $content)
@@ -131,6 +133,8 @@ final class OneWayStream implements StreamInterface
     #[Override]
     public function getMetadata(?string $key = null): mixed
     {
-        return $key === null ? [] : null;
+        $metadata = ['timed_out' => $this->timedOut];
+
+        return $key === null ? $metadata : $metadata[$key] ?? null;
     }
 }
