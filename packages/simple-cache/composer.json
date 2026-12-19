@@ -1,0 +1,40 @@
+{
+  "name": "psr-components/simple-cache",
+  "description": "A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool, with a fake.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-16",
+    "simple-cache",
+    "cache",
+    "fake",
+    "testing"
+  ],
+  "homepage": "https://github.com/psr-components/simple-cache",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/cache": "^0.9",
+    "psr/cache": "^3.0",
+    "psr/simple-cache": "^3.0"
+  },
+  "provide": {
+    "psr/simple-cache-implementation": "3.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\SimpleCache\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.9.x-dev"
+    }
+  }
+}

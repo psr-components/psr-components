@@ -41,7 +41,8 @@
     "symfony/cache": "^8.0",
     "symfony/event-dispatcher": "^8.2",
     "symfony/http-client": "^8.2",
-    "vimeo/psalm": "^7.43"
+    "vimeo/psalm": "^7.43",
+    "psr-components/simple-cache": "@dev"
   },
   "repositories": [
     {
@@ -64,7 +65,8 @@
       "PsrComponents\\Http\\Message\\Tests\\": "packages/http-message/tests/",
       "PsrComponents\\Log\\Tests\\": "packages/log/tests/",
       "PsrComponents\\Tools\\": "tools/src/",
-      "PsrComponents\\Tools\\Tests\\": "tools/tests/"
+      "PsrComponents\\Tools\\Tests\\": "tools/tests/",
+      "PsrComponents\\SimpleCache\\Tests\\": "packages/simple-cache/tests/"
     },
     "files": [
       "packages/http-message/tests/Integration/Factories.php"

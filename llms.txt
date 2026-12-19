@@ -13,6 +13,7 @@ psr-components is a suite of implementations of eleven PHP-FIG standards, design
 - [psr-components/http-factory](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-factory/README.md): PSR-17 HTTP factories for PHP 8.5, building psr-components/http-message objects.
 - [psr-components/http-message](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-message/README.md): A fast, strictly validated PSR-7 implementation for PHP 8.5, with immutable messages and a native URI parser.
 - [psr-components/log](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/log/README.md): A small, strict PSR-3 logger for PHP 8.5, with line and JSON output and a fake that asserts on message templates.
+- [psr-components/simple-cache](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/simple-cache/README.md): A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool, with a fake.
 
 ## Optional
 
