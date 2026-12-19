@@ -57,6 +57,9 @@
                 <file name="packages/cache/src/Internal/ApcuStore.php" />
                 <file name="packages/cache/src/Internal/FilesystemStore.php" />
                 <file name="packages/cache/src/Testing/FakeCache.php" />
+                <file name="packages/simple-cache/src/Internal/Keys.php" />
+                <file name="packages/simple-cache/src/Internal/Values.php" />
+                <file name="packages/simple-cache/src/SimpleCache.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>

@@ -6,43 +6,16 @@ use Psr\SimpleCache\InvalidArgumentException;
 use PsrComponents\Cache\Exceptions\InvalidKey as PoolInvalidKey;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable as PoolValueNotSerializable;
 use PsrComponents\Cache\MemoryPool;
-use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\SimpleCache\Exceptions\InvalidKey;
 use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
 use PsrComponents\SimpleCache\SimpleCache;
+use PsrComponents\SimpleCache\Tests\Fixtures\Caches;
 use PsrComponents\SimpleCache\Tests\Fixtures\ForeignPool;
-use PsrComponents\SimpleCache\Tests\Fixtures\RecordingCache;
 use Symfony\Component\Cache\Exception\CacheException as SymfonyCacheException;
 use Symfony\Component\Cache\Exception\InvalidArgumentException as SymfonyInvalidArgument;
 
-/**
- * @return array<string, array{Closure(FakeClock, ?int=): array{SimpleCache, RecordingCache|ForeignPool}}>
- */
-function simpleCaches(): array
-{
-    return [
-        'ours' => [static function (FakeClock $clock, ?int $defaultLifetime = null): array {
-            $pool = new RecordingCache(new MemoryPool(defaultLifetime: $defaultLifetime, clock: $clock));
-
-            return [new SimpleCache($pool), $pool];
-        }],
-        'foreign' => [static function (FakeClock $clock, ?int $defaultLifetime = null): array {
-            $pool = new ForeignPool($clock, $defaultLifetime);
-
-            return [new SimpleCache($pool), $pool];
-        }],
-    ];
-}
-
-dataset('simple caches', simpleCaches());
-
-function simpleClock(): FakeClock
-{
-    return new FakeClock('2026-12-19T00:00:00+00:00');
-}
-
 it('sets, gets, has and deletes', function (Closure $make): void {
-    [$cache] = $make(simpleClock());
+    [$cache] = $make(Caches::clock());
 
     expect($cache->get('k', 'd'))->toBe('d')
         ->and($cache->has('k'))->toBeFalse()
@@ -52,10 +25,10 @@ it('sets, gets, has and deletes', function (Closure $make): void {
         ->and($cache->delete('k'))->toBeTrue()
         ->and($cache->get('k', 'd'))->toBe('d')
         ->and($cache->delete('missing'))->toBeTrue();
-})->with('simple caches');
+})->with(Caches::all());
 
 it('treats a cached null or false as a hit', function (Closure $make): void {
-    [$cache] = $make(simpleClock());
+    [$cache] = $make(Caches::clock());
     $cache->set('null', null);
     $cache->set('false', false);
 
@@ -63,10 +36,10 @@ it('treats a cached null or false as a hit', function (Closure $make): void {
         ->and($cache->get('false', 'd'))->toBeFalse()
         ->and($cache->has('null'))->toBeTrue()
         ->and($cache->has('false'))->toBeTrue();
-})->with('simple caches');
+})->with(Caches::all());
 
 it('expires by TTL', function (Closure $make): void {
-    $clock = simpleClock();
+    $clock = Caches::clock();
     [$cache] = $make($clock);
     $cache->set('seconds', 'v', 10);
     $cache->set('interval', 'v', new DateInterval('PT20S'));
@@ -78,16 +51,16 @@ it('expires by TTL', function (Closure $make): void {
     $clock->advance(10);
 
     expect($cache->get('interval', 'd'))->toBe('d');
-})->with('simple caches');
+})->with(Caches::all());
 
 it('deletes on a TTL in the past', function (Closure $make, int|DateInterval $ttl): void {
-    [$cache] = $make(simpleClock());
+    [$cache] = $make(Caches::clock());
     $cache->set('k', 'old');
 
     expect($cache->set('k', 'new', $ttl))->toBeTrue()
         ->and($cache->has('k'))->toBeFalse()
         ->and($cache->get('k', 'd'))->toBe('d');
-})->with('simple caches')->with([
+})->with(Caches::all())->with([
     'zero' => [0],
     'negative' => [-1],
     'empty interval' => [new DateInterval('PT0S')],
@@ -100,7 +73,7 @@ it('deletes on a TTL in the past', function (Closure $make, int|DateInterval $tt
 ]);
 
 it('uses the pool default lifetime for a null TTL', function (Closure $make): void {
-    $clock = simpleClock();
+    $clock = Caches::clock();
     [$cache] = $make($clock, 30);
     $cache->set('k', 'v');
     $clock->advance(29);
@@ -110,10 +83,10 @@ it('uses the pool default lifetime for a null TTL', function (Closure $make): vo
     $clock->advance(2);
 
     expect($cache->get('k', 'd'))->toBe('d');
-})->with('simple caches');
+})->with(Caches::all());
 
 it('rejects invalid keys before calling the pool', function (Closure $make, string $key, string $reason): void {
-    [$cache, $pool] = $make(simpleClock());
+    [$cache, $pool] = $make(Caches::clock());
     $calls = [
         'get' => static fn(): mixed => $cache->get($key),
         'set' => static fn(): bool => $cache->set($key, 'v'),
@@ -134,14 +107,14 @@ it('rejects invalid keys before calling the pool', function (Closure $make, stri
     }
 
     expect($pool->calls)->toBe([]);
-})->with('simple caches')->with([
+})->with(Caches::all())->with([
     'empty' => ['', 'is empty'],
     'brace' => ['a{b', 'contains the reserved character "{"'],
     'colon' => ['a:b', 'contains the reserved character ":"'],
 ]);
 
 it('throws ValueNotSerializable for a closure over our pools', function (): void {
-    $cache = new SimpleCache(new MemoryPool(clock: simpleClock()));
+    $cache = new SimpleCache(new MemoryPool(clock: Caches::clock()));
 
     try {
         $cache->set('k', ['f' => static fn(): int => 1]);
@@ -158,21 +131,21 @@ it('throws ValueNotSerializable for a closure over our pools', function (): void
 });
 
 it('returns false for a closure over a foreign pool that refuses it', function (): void {
-    $cache = new SimpleCache(new ForeignPool(simpleClock()));
+    $cache = new SimpleCache(new ForeignPool(Caches::clock()));
 
     expect($cache->set('k', static fn(): int => 1))->toBeFalse()
         ->and($cache->has('k'))->toBeFalse();
 });
 
 it('reads ours through fetch without building an item', function (): void {
-    [$cache, $pool] = simpleCaches()['ours'][0](simpleClock());
+    [$cache, $pool] = Caches::ours(Caches::clock());
     $cache->get('k');
 
     expect($pool->calls)->toBe(['fetch']);
 });
 
 it('reads a foreign pool through its items', function (): void {
-    [$cache, $pool] = simpleCaches()['foreign'][0](simpleClock());
+    [$cache, $pool] = Caches::foreign(Caches::clock());
     $cache->get('k');
 
     expect($pool->calls)->toBe(['getItem']);
@@ -190,17 +163,17 @@ it('defaults to a bounded MemoryPool', function (): void {
 });
 
 it('clears', function (Closure $make): void {
-    [$cache] = $make(simpleClock());
+    [$cache] = $make(Caches::clock());
     $cache->set('a', 1);
     $cache->set('b', 2);
 
     expect($cache->clear())->toBeTrue()
         ->and($cache->has('a'))->toBeFalse()
         ->and($cache->has('b'))->toBeFalse();
-})->with('simple caches');
+})->with(Caches::all());
 
 it('turns a foreign pool rejecting a key into InvalidKey', function (Closure $call): void {
-    $pool = new ForeignPool(simpleClock());
+    $pool = new ForeignPool(Caches::clock());
     $pool->failure = $rejection = new SymfonyInvalidArgument('Cache key "k" is too long.');
 
     try {
@@ -221,7 +194,7 @@ it('turns a foreign pool rejecting a key into InvalidKey', function (Closure $ca
 
 it('wraps an invalid key from our pool', function (): void {
     $rejection = new PoolInvalidKey('k', 'is reserved');
-    $pool = new ForeignPool(simpleClock());
+    $pool = new ForeignPool(Caches::clock());
     $pool->failure = $rejection;
 
     try {
@@ -234,7 +207,7 @@ it('wraps an invalid key from our pool', function (): void {
 });
 
 it('lets other exceptions from a foreign pool through', function (): void {
-    $pool = new ForeignPool(simpleClock());
+    $pool = new ForeignPool(Caches::clock());
     $pool->failure = $failure = new SymfonyCacheException('Connection refused.');
 
     expect(static fn(): mixed => new SimpleCache($pool)->get('k'))->toThrow($failure)
