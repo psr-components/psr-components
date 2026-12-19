@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Container\Container;
+use PsrComponents\Container\Exceptions\PlanFileNotWritable;
+use PsrComponents\Container\Exceptions\PlanFileUnreadable;
+use PsrComponents\Container\Exceptions\ResolutionFailed;
+use PsrComponents\Container\Tests\Fixtures\Checkout;
+use PsrComponents\Container\Tests\Fixtures\Containers;
+use PsrComponents\Container\Tests\Fixtures\Defaulted;
+use PsrComponents\Container\Tests\Fixtures\FileLogger;
+use PsrComponents\Container\Tests\Fixtures\Timer;
+
+it('writes a plan file and reports what it planned', function (): void {
+    $path = Containers::temporary();
+    $report = new Container()->writePlans($path, [Checkout::class]);
+    $plans = require $path;
+
+    expect($report->planned)->toBe(array_keys($plans))
+        ->and($plans)->toHaveKey(Checkout::class);
+});
+
+it('resolves from the plan file', function (): void {
+    $path = Containers::temporary();
+    new Container()->writePlans($path, [Checkout::class]);
+    $plans = require $path;
+    $plans[Checkout::class][2][0][1] = null;
+    file_put_contents($path, '<?php return ' . var_export($plans, true) . ';');
+    opcache_invalidate($path, true);
+
+    $failure = Containers::failure(fn() => new Container(plans: $path)->get(Checkout::class));
+
+    expect($failure)->toBeInstanceOf(ResolutionFailed::class)
+        ->and($failure->path)->toBe([Checkout::class, PsrComponents\Container\Tests\Fixtures\PaymentGateway::class . ' $gateway'])
+        ->and(new Container()->get(Checkout::class))->toBeInstanceOf(Checkout::class);
+});
+
+it('falls back to reflection for a class missing from the plan', function (): void {
+    $path = Containers::temporary();
+    new Container()->writePlans($path, [Timer::class]);
+
+    expect(new Container(plans: $path)->get(Checkout::class))->toBeInstanceOf(Checkout::class);
+});
+
+it('keeps object defaults out of the file', function (): void {
+    $path = Containers::temporary();
+    new Container()->writePlans($path, [Defaulted::class]);
+    $source = (string) file_get_contents($path);
+
+    expect(new Container(plans: $path)->get(Defaulted::class)->logger)->toBeInstanceOf(FileLogger::class)
+        ->and($source)->not->toContain('__set_state')
+        ->and($source)->not->toContain('FileLogger');
+});
+
+it('writes atomically over an existing file', function (): void {
+    $path = Containers::temporary();
+    $container = new Container();
+    $container->writePlans($path, [Timer::class]);
+    $container->writePlans($path, [Checkout::class]);
+
+    expect(require $path)->toHaveKey(Checkout::class)
+        ->and(array_filter(scandir(dirname($path)) ?: [], static fn(string $file): bool => str_starts_with($file, '.plans')))->toBe([]);
+});
+
+it('fails to write where it cannot', function (): void {
+    $directory = dirname(Containers::temporary()) . '/locked';
+    mkdir($directory, 0o555);
+
+    try {
+        $failure = Containers::failure(fn() => new Container()->writePlans($directory . '/plans.php', [Timer::class]));
+        $missing = Containers::failure(fn() => new Container()->writePlans($directory . '/missing/plans.php', [Timer::class]));
+    } finally {
+        chmod($directory, 0o755);
+        rmdir($directory);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotWritable::class)
+        ->and($failure->path)->toBe($directory . '/plans.php')
+        ->and($missing)->toBeInstanceOf(PlanFileNotWritable::class);
+});
+
+it('rejects a missing or malformed plan file', function (): void {
+    $malformed = Containers::temporary();
+    file_put_contents($malformed, '<?php return 42;');
+
+    $missing = Containers::failure(fn() => new Container(plans: '/nowhere/plans.php'));
+    $wrong = Containers::failure(fn() => new Container(plans: $malformed));
+
+    expect($missing)->toBeInstanceOf(PlanFileUnreadable::class)
+        ->and($missing->path)->toBe('/nowhere/plans.php')
+        ->and($wrong)->toBeInstanceOf(PlanFileUnreadable::class)
+        ->and($wrong->reason)->toContain('array');
+});

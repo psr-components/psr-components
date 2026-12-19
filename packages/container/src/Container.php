@@ -9,6 +9,8 @@ use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Internal\Definitions;
 use PsrComponents\Container\Internal\Instances;
+use PsrComponents\Container\Internal\PlanFile;
+use PsrComponents\Container\Internal\Planner;
 use PsrComponents\Container\Internal\Resolver;
 
 final readonly class Container implements ContainerInterface
@@ -20,9 +22,9 @@ final readonly class Container implements ContainerInterface
     /**
      * @param array<array-key, mixed> $definitions
      */
-    public function __construct(private array $definitions = [], private ?EventDispatcherInterface $dispatcher = null)
+    public function __construct(private array $definitions = [], private ?string $plans = null, private ?EventDispatcherInterface $dispatcher = null)
     {
-        $this->resolver = new Resolver($this, Definitions::normalise($definitions), $dispatcher);
+        $this->resolver = new Resolver($this, Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
         $this->instances = new Instances();
     }
 
@@ -43,7 +45,26 @@ final readonly class Container implements ContainerInterface
      */
     public function with(array $overrides): self
     {
-        return new self([...$this->definitions, ...$overrides], $this->dispatcher);
+        return new self([...$this->definitions, ...$overrides], $this->plans, $this->dispatcher);
+    }
+
+    /**
+     * @param list<string> $roots
+     */
+    public function verify(array $roots): PlanReport
+    {
+        return new Planner(Definitions::normalise($this->definitions))->check($roots)[0];
+    }
+
+    /**
+     * @param list<string> $roots
+     */
+    public function writePlans(string $path, array $roots): PlanReport
+    {
+        [$report, $plans] = new Planner(Definitions::normalise($this->definitions))->check($roots);
+        PlanFile::write($path, $plans);
+
+        return $report;
     }
 
     public function scope(): self
