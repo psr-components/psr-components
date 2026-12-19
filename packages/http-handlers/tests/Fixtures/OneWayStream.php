@@ -13,6 +13,8 @@ final class OneWayStream implements StreamInterface
 {
     public int $reads = 0;
 
+    public int $stalls = 0;
+
     private string $remaining;
 
     public function __construct(string|Closure $content)
@@ -99,6 +101,13 @@ final class OneWayStream implements StreamInterface
     {
         $this->reads++;
         $this->load();
+
+        if ($this->stalls > 0) {
+            $this->stalls--;
+
+            return '';
+        }
+
         $chunk = substr($this->remaining, 0, $length);
         $this->remaining = substr($this->remaining, \strlen($chunk));
 

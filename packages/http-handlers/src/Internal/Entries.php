@@ -7,7 +7,6 @@ namespace PsrComponents\Http\Handlers\Internal;
 use Closure;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Server\MiddlewareInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 use PsrComponents\Http\Handlers\Exceptions\InvalidMiddleware;
 
 /**
@@ -42,20 +41,6 @@ final class Entries
         return $normalised;
     }
 
-    /**
-     * @param list<MiddlewareInterface|Closure> $entries
-     */
-    public static function chain(array $entries, RequestHandlerInterface $terminal): RequestHandlerInterface
-    {
-        $next = $terminal;
-
-        for ($position = \count($entries) - 1; $position >= 0; $position--) {
-            $entry = $entries[$position];
-            $next = $entry instanceof Closure ? new ClosureStep($entry, $next, $position) : new Step($entry, $next);
-        }
-
-        return $next;
-    }
 
     public static function returned(int $position, mixed $value): InvalidMiddleware
     {

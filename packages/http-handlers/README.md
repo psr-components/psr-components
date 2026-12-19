@@ -101,15 +101,15 @@ Responses with a 1xx, 204, or 304 status get no body. Otherwise a seekable body 
 
 ### Performance
 
-The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. Ten pass-through middleware and a fallback, on Linux with OPcache and no JIT:
+The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Ten pass-through middleware and a fallback, on Linux with OPcache and no JIT:
 
 | Implementation | Time per request |
 | --- | --- |
-| psr-components | 0.50 µs |
-| psr-components, nested in another pipeline | 0.57 µs |
-| psr-components, every entry a container ID | 1.24 µs |
-| relay/relay | 1.20 µs |
-| laminas-stratigility | 1.43 µs |
+| psr-components | 0.49 µs |
+| psr-components, nested in another pipeline | 0.51 µs |
+| psr-components, every entry a container ID | 1.20 µs |
+| relay/relay | 1.16 µs |
+| laminas-stratigility | 1.41 µs |
 
 Run `composer bench` in the monorepo to measure on your own machine.
 
