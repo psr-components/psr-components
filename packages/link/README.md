@@ -92,7 +92,7 @@ An attribute value is a string, an int, a finite float, a bool, or a list of tho
 - Parameter names are lower-cased. A parameter without a value becomes `true`, and a repeated one becomes a list.
 - An encoded parameter such as `title*=UTF-8''n%C3%A4chstes%20Kapitel` is decoded into `title` and wins over a plain `title`. Only UTF-8 is decoded; any other character set, broken encoding, line break, or NUL byte drops the encoded value.
 - Characters a URI can't contain, such as spaces and non-ASCII letters, are escaped in the href with `%` and their hexadecimal code. A parsed link is never templated, because its braces are encoded.
-- A link without a relation is skipped. A link that can't be read is skipped up to the next comma outside quotes, and the links after it are still read, so a comma inside a quoted value never starts a link. When a quote never closes, parsing resumes at the next comma followed by `<`, and the rest of that header line resumes only at such commas. Each header line is read on its own, so a broken line never affects the others.
+- A link without a relation is skipped. A link that can't be read is skipped up to the next comma outside quotes, and the links after it are still read, so a comma inside a quoted value never starts a link. A quote that never closes ends that header line, as it does for a strict parser, and the links before it are kept. Each header line is read on its own, so a broken line never affects the others.
 
 Given a base URI, relative hrefs are resolved against it following RFC 3986. A base without a scheme throws `InvalidBaseUri`, the only exception `Links::from()` throws. The `anchor` attribute is left as it was sent.
 
