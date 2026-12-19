@@ -71,6 +71,7 @@
                 <file name="packages/http-handlers/src/Internal/ClosureHandler.php" />
                 <file name="packages/http-handlers/src/Internal/ClosureStep.php" />
                 <file name="packages/http-handlers/src/Internal/Entries.php" />
+                <file name="packages/link/src/Internal/Rules.php" />
             </errorLevel>
         </MixedAssignment>
         <MissingConstructor>

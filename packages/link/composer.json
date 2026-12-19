@@ -1,0 +1,41 @@
+{
+  "name": "psr-components/link",
+  "description": "PSR-13 links with an RFC 8288 Link header parser and writer for PHP 8.5.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "psr-13",
+    "link",
+    "links",
+    "rfc8288",
+    "link-header",
+    "hypermedia",
+    "pagination"
+  ],
+  "homepage": "https://github.com/psr-components/link",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr/http-message": "^2.0",
+    "psr/link": "^2.0"
+  },
+  "provide": {
+    "psr/link-implementation": "2.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Link\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.10.x-dev"
+    }
+  }
+}
