@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Handlers\Internal;
 
 use Closure;
+use Psr\Container\ContainerInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use PsrComponents\Http\Handlers\Exceptions\InvalidMiddleware;
@@ -18,7 +19,7 @@ final class Entries
      * @param array<array-key, mixed> $entries
      * @return list<MiddlewareInterface|Closure>
      */
-    public static function normalise(array $entries): array
+    public static function normalise(array $entries, ?ContainerInterface $container): array
     {
         $normalised = [];
         $position = 0;
@@ -30,6 +31,8 @@ final class Entries
 
             $normalised[] = match (true) {
                 $entry instanceof MiddlewareInterface, $entry instanceof Closure => $entry,
+                \is_string($entry) && $container instanceof ContainerInterface => new Lazy($container, $entry, $position),
+                \is_string($entry) => throw new InvalidMiddleware($position, $entry, 'is a container ID, but the pipeline has no container. Pass container: to new Pipeline().'),
                 default => throw new InvalidMiddleware($position, self::describe($entry), 'is not middleware. Pass a MiddlewareInterface, a closure that takes the request and the next handler, or a class name with container: set.'),
             };
 

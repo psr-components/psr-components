@@ -1255,7 +1255,7 @@ composer require psr-components/http-handlers
 
 ### Quickstart
 
-`Pipeline::handle()` runs middleware in order, then its fallback.
+`Pipeline::handle()` runs middleware in order, then its fallback. `Pipeline::pipe()` appends, and `Pipeline::process()` nests a pipeline inside another.
 
 ### Core concepts
 
