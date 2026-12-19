@@ -1632,7 +1632,7 @@ composer require psr-components/link
 
 ### Quickstart
 
-To be written.
+`Links` has `Links::getLinks()`, `Links::getLinksByRel()`, `Links::withLink()`, `Links::withoutLink()`, `Links::first()`, `Links::href()`, `Links::getIterator()` and `Links::count()`.
 
 ### Core concepts
 
