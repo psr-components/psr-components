@@ -129,6 +129,7 @@ jobs:
       - run: composer update --no-interaction --no-progress
       - run: composer fuzz -- hpack 60
       - run: composer fuzz -- frames 60
+      - run: composer fuzz -- link 60
 
   interop:
     name: HTTP/2 interop
