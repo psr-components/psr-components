@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Cache\Internal;
 
+use DateInterval;
 use Override;
 use Psr\Cache\CacheItemInterface;
 use PsrComponents\Cache\CacheItem;
@@ -86,6 +87,22 @@ trait Delegates
     public function fetch(string $key, mixed $default = null): mixed
     {
         return $this->core->fetch($key, $default);
+    }
+
+    /**
+     * @param array<array-key, string> $keys
+     * @return iterable<string, mixed>
+     */
+    #[Override]
+    public function fetchMany(array $keys, mixed $default = null): iterable
+    {
+        return $this->core->fetchMany($keys, $default);
+    }
+
+    #[Override]
+    public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
+    {
+        return $this->core->put($key, $value, $ttl);
     }
 
     #[Override]

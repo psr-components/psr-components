@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Cache;
 
+use DateInterval;
 use Psr\Cache\CacheItemPoolInterface;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
 use PsrComponents\Cache\Exceptions\InvalidKey;
@@ -29,4 +30,17 @@ interface Cache extends CacheItemPoolInterface
      * @throws InvalidKey
      */
     public function fetch(string $key, mixed $default = null): mixed;
+
+    /**
+     * @param array<array-key, string> $keys
+     * @return iterable<string, mixed>
+     * @throws InvalidKey
+     */
+    public function fetchMany(array $keys, mixed $default = null): iterable;
+
+    /**
+     * @throws InvalidKey
+     * @throws ValueNotSerializable
+     */
+    public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool;
 }

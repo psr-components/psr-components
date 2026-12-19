@@ -161,6 +161,101 @@ it('rejects an invalid key in fetch', function (Closure $make): void {
     expect(static fn(): mixed => $pool->fetch('a:b'))->toThrow(InvalidKey::class);
 })->with('pools');
 
+it('puts a value without reading it first', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $clock = poolClock();
+    $pool = $make($clock, $events);
+
+    expect($pool->put('k', 'v', 10))->toBeTrue();
+
+    $events->assertDispatched(CacheWritten::class, null, 1);
+    $events->assertNotDispatched(CacheHit::class);
+    $events->assertNotDispatched(CacheMiss::class);
+
+    expect($pool->fetch('k'))->toBe('v');
+
+    $clock->advance(11);
+
+    expect($pool->fetch('k', 'd'))->toBe('d');
+})->with('pools');
+
+it('puts with a lifetime in seconds, an interval or the default', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock);
+    $pool->put('seconds', 1, 10);
+    $pool->put('interval', 2, new DateInterval('PT20S'));
+    $pool->put('forever', 3);
+    $clock->advance(11);
+
+    expect($pool->fetch('seconds', 'd'))->toBe('d')
+        ->and($pool->fetch('interval'))->toBe(2)
+        ->and($pool->fetch('forever'))->toBe(3);
+})->with('pools');
+
+it('puts with the pool default lifetime', function (Closure $make): void {
+    $clock = poolClock();
+    $pool = $make($clock, null, 30);
+    $pool->put('k', 'v');
+    $clock->advance(31);
+
+    expect($pool->fetch('k', 'd'))->toBe('d');
+})->with('pools');
+
+it('deletes on a put with a lifetime in the past', function (Closure $make, int|DateInterval $ttl): void {
+    $pool = $make(poolClock());
+    $pool->put('k', 'old');
+    $pool->saveDeferred($pool->getItem('deferred')->set('old'));
+
+    expect($pool->put('k', 'new', $ttl))->toBeTrue()
+        ->and($pool->put('deferred', 'new', $ttl))->toBeTrue()
+        ->and($pool->hasItem('k'))->toBeFalse()
+        ->and($pool->hasItem('deferred'))->toBeFalse();
+})->with('pools')->with([
+    'zero' => [0],
+    'negative' => [-5],
+    'empty interval' => [new DateInterval('PT0S')],
+    'inverted interval' => [DateInterval::createFromDateString('-5 seconds')],
+]);
+
+it('puts over a deferred item', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->saveDeferred($pool->getItem('k')->set('deferred'));
+    $pool->put('k', 'put');
+    $pool->commit();
+
+    expect($pool->fetch('k'))->toBe('put');
+})->with('pools');
+
+it('rejects what put cannot store', function (Closure $make): void {
+    $pool = $make(poolClock());
+
+    expect(static fn(): bool => $pool->put('a:b', 1))->toThrow(InvalidKey::class)
+        ->and(static fn(): bool => $pool->put('k', static fn(): int => 1))->toThrow(ValueNotSerializable::class)
+        ->and($pool->hasItem('k'))->toBeFalse();
+})->with('pools');
+
+it('fetches many values in request order', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $pool = $make(poolClock(), $events);
+    $pool->put('b', 2);
+    $pool->put('123', 'numeric');
+    $pool->saveDeferred($pool->getItem('deferred')->set('later'));
+
+    $values = $pool->fetchMany(['a', 'b', '123', 'deferred'], 'd');
+    $pairs = [];
+
+    foreach ($values as $key => $value) {
+        $pairs[] = [$key, $value];
+    }
+
+    expect($pairs)->toBe([['a', 'd'], ['b', 2], ['123', 'numeric'], ['deferred', 'later']])
+        ->and(iterator_count($pool->fetchMany([])))->toBe(0)
+        ->and(static fn(): iterable => $pool->fetchMany(['ok', 'a:b']))->toThrow(InvalidKey::class);
+
+    $events->assertDispatched(CacheHit::class, null, 3);
+    $events->assertDispatched(CacheMiss::class, static fn(CacheMiss $miss): bool => $miss->key === 'a', 1);
+})->with('pools');
+
 it('caches a self-referencing array', function (Closure $make): void {
     $pool = $make(poolClock());
     $value = ['x' => 1];

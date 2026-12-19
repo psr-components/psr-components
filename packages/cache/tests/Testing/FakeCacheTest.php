@@ -15,6 +15,13 @@ function fakeCache(): FakeCache
     return new FakeCache(new FakeClock('2026-12-18T00:00:00+00:00'));
 }
 
+it('records a put as a save', function (): void {
+    $cache = fakeCache();
+    $cache->put('k', 'v', 60);
+
+    expect($cache->saved())->toEqual([new Saved('k', 'v', new DateTimeImmutable('2026-12-18T00:01:00+00:00'), [])]);
+});
+
 it('never evicts', function (): void {
     $cache = fakeCache();
 

@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use Psr\SimpleCache\InvalidArgumentException;
+use PsrComponents\Cache\Events\CacheHit;
+use PsrComponents\Cache\Events\CacheMiss;
+use PsrComponents\Cache\Events\CacheWritten;
 use PsrComponents\Cache\Exceptions\InvalidKey as PoolInvalidKey;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable as PoolValueNotSerializable;
 use PsrComponents\Cache\MemoryPool;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\SimpleCache\Exceptions\InvalidKey;
 use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
 use PsrComponents\SimpleCache\SimpleCache;
@@ -144,6 +148,24 @@ it('reads ours through fetch without building an item', function (): void {
     expect($pool->calls)->toBe(['fetch']);
 });
 
+it('writes ours through put without reading first', function (): void {
+    [$cache, $pool] = Caches::ours(Caches::clock());
+    $cache->set('k', 'v', 10);
+
+    expect($pool->calls)->toBe(['put']);
+});
+
+it('dispatches no hit or miss for a write over ours', function (): void {
+    $events = new FakeEventDispatcher();
+    $cache = new SimpleCache(new MemoryPool(clock: Caches::clock(), dispatcher: $events));
+    $cache->set('k', 'v');
+    $cache->setMultiple(['a' => 1, 'b' => 2]);
+
+    $events->assertDispatched(CacheWritten::class, null, 3);
+    $events->assertNotDispatched(CacheHit::class);
+    $events->assertNotDispatched(CacheMiss::class);
+});
+
 it('reads a foreign pool through its items', function (): void {
     [$cache, $pool] = Caches::foreign(Caches::clock());
     $cache->get('k');
@@ -182,6 +204,7 @@ it('turns a foreign pool rejecting a key into InvalidKey', function (Closure $ca
     } catch (InvalidKey $exception) {
         expect($exception->key)->toBe('k')
             ->and($exception->reason)->toBe('was rejected by the pool: Cache key "k" is too long')
+            ->and($exception->getMessage())->toBe('Cache key "k" was rejected by the pool: Cache key "k" is too long. Use a key this pool accepts.')
             ->and($exception->getPrevious())->toBe($rejection);
     }
 })->with([

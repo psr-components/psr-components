@@ -54,7 +54,7 @@ $product = $item->get();
 
 ### `Cache` and `CacheItem`
 
-Every pool implements `Cache`, which extends PSR-6's `CacheItemPoolInterface` with `Cache::get()`, `Cache::invalidateTags()` and `Cache::fetch()`. `Cache::fetch()` returns the cached value, or the default you pass on a miss, without building an item: it's the fastest read when you only need the value. Its items are `CacheItem`s, with PSR-6's `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()` and `expiresAfter()`, plus `tag()` and two read-only properties, `$item->tags` and `$item->expiration`. Only pools create items.
+Every pool implements `Cache`, which extends PSR-6's `CacheItemPoolInterface` with `Cache::get()`, `Cache::invalidateTags()` and `Cache::fetch()`. `Cache::fetch()` returns the cached value, or the default you pass on a miss, without building an item: it's the fastest read when you only need the value. `Cache::fetchMany()` does the same for a list of keys, in one batched read, and returns them in the order you asked with the default for misses. `Cache::put()` writes a value with an optional lifetime (seconds or a `DateInterval`; `null` for the pool's default) without reading the key first; a lifetime of zero or less, or an interval in the past, deletes the key. Its items are `CacheItem`s, with PSR-6's `getKey()`, `get()`, `isHit()`, `set()`, `expiresAt()` and `expiresAfter()`, plus `tag()` and two read-only properties, `$item->tags` and `$item->expiration`. Only pools create items.
 
 A hit is a hit whatever the value: `null`, `false`, `0`, `''` and `[]` are cached like anything else. Values must be serializable, and every pool stores a copy, so changing an object after `save()` doesn't change what the next `getItem()` returns. A value holding a closure, at any depth, or a resource throws `ValueNotSerializable` from `save()`, `saveDeferred()` and `get()`.
 
@@ -142,7 +142,7 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 | --- | --- | --- |
 | `CacheHit` | a read found the key | `$key` |
 | `CacheMiss` | a read didn't | `$key` |
-| `CacheWritten` | an item was saved | `$key` |
+| `CacheWritten` | an item was saved, or a value put | `$key` |
 | `CacheWriteFailed` | a write returned `false` | `$keys`, and `$operation`: `save`, `commit`, `delete`, `clear` or `invalidateTags` |
 | `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
 | `ValueComputed` | `get()` called its closure | `$key`, `$duration` in seconds, and `$early` for an early recomputation |
