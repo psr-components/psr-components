@@ -2,7 +2,7 @@
 
 **A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool, with a fake.**
 
-An SDK that caches an access token or a discovery document wants the smallest cache interface there is: `get`, `set` and a lifetime. PSR-16 is that interface, and this package is one implementation of it: `SimpleCache`, which works with no setup and runs over any PSR-6 pool the app already has, and `FakeSimpleCache`, which shows in tests what was written. Over the pools from [psr-components/cache](https://github.com/psr-components/cache), it reads values straight from the pool without building PSR-6 items.
+An SDK that caches an access token or a discovery document wants the smallest cache interface there is: `get`, `set` and a lifetime. PSR-16 is that interface, and this package is one implementation of it: `SimpleCache`, which works with no setup and runs over any PSR-6 pool the app already has, and `FakeSimpleCache`, which shows in tests what was written. Over the pools from [psr-components/cache](https://github.com/psr-components/cache), it reads and writes values straight through the pool without building PSR-6 items.
 
 It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
 
@@ -76,7 +76,7 @@ $weather = new WeatherClient($api, new SimpleCache(new FilesystemPool(namespace:
 
 `new SimpleCache()` builds a `MemoryPool`, whose 1000-entry bound keeps a long-running worker's memory flat; an evicted entry costs only a miss. The pools and their options are described in [psr-components/cache](https://github.com/psr-components/cache#choosing-a-pool).
 
-Over the pools from psr-components/cache, `SimpleCache::get()` reads through `Cache::fetch()`, without building a PSR-6 item. Over any other pool it uses `getItem()` and `isHit()`. Every write goes through PSR-6 items.
+Over the pools from psr-components/cache, `SimpleCache` reads through `Cache::fetch()` and `Cache::fetchMany()` and writes through `Cache::put()`, without building PSR-6 items, so a write never reads the key first or reports a hit or a miss. Over any other pool it uses PSR-6 items: `getItem()` and `isHit()` to read, and `save()`, or `saveDeferred()` and `commit()`, to write.
 
 ### Lifetimes
 
@@ -99,7 +99,7 @@ Anything serializable can be cached. `setMultiple()` checks every value before i
 
 ### Failures
 
-Keys are checked before the pool is called: they must be non-empty strings without `{}()/\\@:`, of any length. A bad key throws `InvalidKey`, from the `*Multiple` methods before any key is read, written, or deleted. If a pool rejects a key itself, that becomes `InvalidKey` with the pool's exception as its previous exception.
+Keys are checked before the pool is called: they must be non-empty strings without `{}()/\@:`, of any length. A bad key throws `InvalidKey`, from the `*Multiple` methods before any key is read, written, or deleted. If a pool rejects a key itself, that becomes `InvalidKey` with the pool's exception as its previous exception, naming the rejected key when the pool says which one.
 
 Writes return `false` when the pool couldn't store or delete; the psr-components pools also read a broken entry or an unreachable store as a miss. Any other exception from a third-party pool reaches you unchanged.
 
@@ -143,7 +143,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 | Exception | PSR-16 interface | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
 | `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
 | `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$times`, `InvalidExpectation::$returned` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |

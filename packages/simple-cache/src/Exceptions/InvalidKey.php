@@ -14,7 +14,8 @@ final class InvalidKey extends BaseInvalidArgument implements InvalidArgumentExc
         public readonly string $key,
         public readonly string $reason,
         ?Throwable $previous = null,
+        string $advice = 'Use a non-empty key without any of {}()/\\@:, such as "user.42".',
     ) {
-        parent::__construct(sprintf('Cache key "%s" %s. Use a non-empty key without any of {}()/\\@:, such as "user.42".', addcslashes($key, "\0..\37\177"), $reason), 0, $previous);
+        parent::__construct(sprintf('Cache key "%s" %s. %s', addcslashes($key, "\0..\37\177"), $reason, $advice), 0, $previous);
     }
 }

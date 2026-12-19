@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Cache\Internal;
 
 use Closure;
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Cache\CacheItemInterface;
@@ -76,6 +77,44 @@ final class Core
         $this->observe($key, $hit !== null);
 
         return $hit === null ? $default : $hit[1];
+    }
+
+    /**
+     * @param array<array-key, string> $keys
+     * @return iterable<string, mixed>
+     */
+    public function fetchMany(array $keys, mixed $default = null): iterable
+    {
+        $keys = self::keys($keys);
+        $hits = $keys === [] ? [] : $this->load($keys);
+
+        foreach ($keys as $key) {
+            $this->observe($key, isset($hits[$key]));
+        }
+
+        return (static function () use ($keys, $hits, $default): iterable {
+            foreach ($keys as $key) {
+                yield $key => isset($hits[$key]) ? $hits[$key][1] : $default;
+            }
+        })();
+    }
+
+    public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
+    {
+        $key = Keys::key($key);
+
+        if ($ttl === null) {
+            return $this->write(Items::miss($key, $this->clock, $this->defaultLifetime)->set($value), 0.0);
+        }
+
+        $now = DateTimeImmutable::createFromInterface($this->clock->now());
+        $until = $ttl instanceof DateInterval ? $now->add($ttl) : $now->modify("+{$ttl} seconds");
+
+        if ($until <= $now) {
+            return $this->deleteItems([$key]);
+        }
+
+        return $this->write(Items::miss($key, $this->clock, $this->defaultLifetime)->set($value)->expiresAt($until), 0.0);
     }
 
     public function getItem(string $key): CacheItem

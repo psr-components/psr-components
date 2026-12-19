@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Cache\Exceptions\InvalidKey as PoolInvalidKey;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable as PoolValueNotSerializable;
 use PsrComponents\SimpleCache\Exceptions\InvalidKey;
 use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
@@ -132,7 +133,8 @@ it('rejects keys that are not strings', function (string $method, mixed $key, st
         test()->fail('Expected InvalidKey, got ' . get_debug_type($result));
     } catch (InvalidKey $exception) {
         expect($exception->key)->toBe($shown)
-            ->and($exception->reason)->toBe($reason);
+            ->and($exception->reason)->toBe($reason)
+            ->and($exception->getMessage())->toEndWith('Pass each key as a string, such as "user.42".');
     }
 })->with([
     'int in getMultiple' => ['getMultiple', 2, '2', 'has type int, not string'],
@@ -181,7 +183,15 @@ it('caches a self-referencing array', function (Closure $make): void {
     }
 })->with(Caches::all());
 
-it('wraps a pool rejection in the multiple-key methods', function (Closure $call): void {
+it('uses fetchMany and put over ours', function (): void {
+    [$cache, $pool] = Caches::ours(Caches::clock());
+    $cache->setMultiple(['a' => 1, 'b' => 2]);
+    iterator_count($cache->getMultiple(['a', 'b']));
+
+    expect($pool->calls)->toBe(['put', 'put', 'fetchMany']);
+});
+
+it('names the keys when a pool rejects one of several without saying which', function (Closure $call): void {
     $pool = new ForeignPool(Caches::clock());
     $pool->failure = $rejection = new SymfonyInvalidArgument('No.');
 
@@ -189,14 +199,57 @@ it('wraps a pool rejection in the multiple-key methods', function (Closure $call
         $call(new SimpleCache($pool));
         test()->fail('Expected InvalidKey');
     } catch (InvalidKey $exception) {
-        expect($exception->key)->toBe('a')
+        expect($exception->key)->toBe('a, b')
+            ->and($exception->reason)->toBe('includes a key the pool rejected: No')
             ->and($exception->getPrevious())->toBe($rejection);
     }
 })->with([
     'getMultiple' => [static fn(SimpleCache $cache): iterable => $cache->getMultiple(['a', 'b'])],
     'setMultiple' => [static fn(SimpleCache $cache): bool => $cache->setMultiple(['a' => 1, 'b' => 2])],
-    'setMultiple in the past' => [static fn(SimpleCache $cache): bool => $cache->setMultiple(['a' => 1], -1)],
+    'setMultiple in the past' => [static fn(SimpleCache $cache): bool => $cache->setMultiple(['a' => 1, 'b' => 2], -1)],
     'deleteMultiple' => [static fn(SimpleCache $cache): bool => $cache->deleteMultiple(['a', 'b'])],
+]);
+
+it('names the key a Cache pool rejects in getMultiple', function (): void {
+    [$cache, $pool] = Caches::ours(Caches::clock());
+    $pool->failure = $rejection = new PoolInvalidKey('b', 'is too long');
+
+    try {
+        $cache->getMultiple(['a', 'b']);
+        test()->fail('Expected InvalidKey');
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe('b')
+            ->and($exception->getPrevious())->toBe($rejection);
+    }
+});
+
+it('names the one key when a pool rejects it', function (): void {
+    $pool = new ForeignPool(Caches::clock());
+    $pool->failure = new SymfonyInvalidArgument('No.');
+
+    try {
+        new SimpleCache($pool)->deleteMultiple(['a']);
+        test()->fail('Expected InvalidKey');
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe('a')
+            ->and($exception->reason)->toBe('was rejected by the pool: No');
+    }
+});
+
+it('names the key a pool rejects among several', function (Throwable $rejection): void {
+    $pool = new ForeignPool(Caches::clock());
+    $pool->failure = $rejection;
+
+    try {
+        iterator_count(new SimpleCache($pool)->getMultiple(['short', 'long']));
+        test()->fail('Expected InvalidKey');
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe('long')
+            ->and($exception->getPrevious())->toBe($rejection);
+    }
+})->with([
+    'named in the message' => [new SymfonyInvalidArgument('Cache key "long" is too long.')],
+    'our pool exception' => [new PoolInvalidKey('long', 'is too long')],
 ]);
 
 it('names the key a pool refused to serialize', function (): void {

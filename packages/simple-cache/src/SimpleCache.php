@@ -46,7 +46,7 @@ final readonly class SimpleCache implements CacheInterface
 
             return $item->isHit() ? $item->get() : $default;
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($key, $failure);
+            throw Failures::from([$key], $failure);
         }
     }
 
@@ -64,9 +64,13 @@ final readonly class SimpleCache implements CacheInterface
                 return $this->pool->deleteItem($key);
             }
 
+            if ($this->ours instanceof Cache) {
+                return $this->ours->put($key, $value, $ttl);
+            }
+
             return $this->pool->save($this->pool->getItem($key)->set($value)->expiresAfter($ttl));
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($key, $failure);
+            throw Failures::from([$key], $failure);
         }
     }
 
@@ -81,7 +85,7 @@ final readonly class SimpleCache implements CacheInterface
         try {
             return $this->pool->deleteItem($key);
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($key, $failure);
+            throw Failures::from([$key], $failure);
         }
     }
 
@@ -102,6 +106,18 @@ final readonly class SimpleCache implements CacheInterface
         $keys = array_values(array_unique(Keys::list($keys)));
         $found = [];
 
+        if ($keys !== [] && $this->ours instanceof Cache) {
+            try {
+                $values = $this->ours->fetchMany($keys, $default);
+            } catch (PoolInvalidArgument $failure) {
+                throw Failures::from($keys, $failure);
+            }
+
+            return (static function () use ($values): Generator {
+                yield from $values;
+            })();
+        }
+
         if ($keys !== []) {
             try {
                 /** @var iterable<CacheItemInterface> $items */
@@ -113,7 +129,7 @@ final readonly class SimpleCache implements CacheInterface
                     }
                 }
             } catch (PoolInvalidArgument $failure) {
-                throw Failures::from($keys[0], $failure);
+                throw Failures::from($keys, $failure);
             }
         }
 
@@ -157,6 +173,15 @@ final readonly class SimpleCache implements CacheInterface
             }
 
             $saved = true;
+
+            if ($this->ours instanceof Cache) {
+                foreach ($keys as $key) {
+                    $saved = $this->ours->put($key, $values[$key], $ttl) && $saved;
+                }
+
+                return $saved;
+            }
+
             $seen = [];
             /** @var iterable<CacheItemInterface> $items */
             $items = $this->pool->getItems($keys);
@@ -172,7 +197,7 @@ final readonly class SimpleCache implements CacheInterface
 
             return $this->pool->commit() && $saved;
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($keys[0], $failure);
+            throw Failures::from($keys, $failure);
         }
     }
 
@@ -192,7 +217,7 @@ final readonly class SimpleCache implements CacheInterface
         try {
             return $this->pool->deleteItems($keys);
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($keys[0], $failure);
+            throw Failures::from($keys, $failure);
         }
     }
 
@@ -207,7 +232,7 @@ final readonly class SimpleCache implements CacheInterface
         try {
             return $this->pool->hasItem($key);
         } catch (PoolInvalidArgument $failure) {
-            throw Failures::from($key, $failure);
+            throw Failures::from([$key], $failure);
         }
     }
 }

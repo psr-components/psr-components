@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace PsrComponents\SimpleCache\Tests\Fixtures;
 
+use DateInterval;
 use Override;
 use Psr\Cache\CacheItemInterface;
 use PsrComponents\Cache\Cache;
 use PsrComponents\Cache\CacheItem;
+use Throwable;
 
 final class RecordingCache implements Cache
 {
     /** @var list<string> */
     public array $calls = [];
+
+    public ?Throwable $failure = null;
 
     public function __construct(private readonly Cache $inner) {}
 
@@ -109,6 +113,30 @@ final class RecordingCache implements Cache
         $this->calls[] = __FUNCTION__;
 
         return $this->inner->invalidateTags(...$tags);
+    }
+
+    /**
+     * @param array<array-key, string> $keys
+     * @return iterable<string, mixed>
+     */
+    #[Override]
+    public function fetchMany(array $keys, mixed $default = null): iterable
+    {
+        $this->calls[] = __FUNCTION__;
+
+        if ($this->failure !== null) {
+            throw $this->failure;
+        }
+
+        return $this->inner->fetchMany($keys, $default);
+    }
+
+    #[Override]
+    public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
+    {
+        $this->calls[] = __FUNCTION__;
+
+        return $this->inner->put($key, $value, $ttl);
     }
 
     #[Override]

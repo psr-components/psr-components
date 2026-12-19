@@ -21,7 +21,9 @@
   "require": {
     "php": "^8.5",
     "psr-components/cache": "^0.9",
+    "psr-components/clock": "^0.9",
     "psr/cache": "^3.0",
+    "psr/clock": "^1.0",
     "psr/simple-cache": "^3.0"
   },
   "provide": {
