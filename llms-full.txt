@@ -1620,6 +1620,36 @@ try {
 
 Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-APACHE), at your option.
 
+## psr-components/link
+
+PSR-13 links.
+
+### Installation
+
+```bash
+composer require psr-components/link
+```
+
+### Quickstart
+
+To be written.
+
+### Core concepts
+
+`Link` has `Link::getHref()`, `Link::isTemplated()`, `Link::getRels()`, `Link::getAttributes()`, `Link::withHref()`, `Link::withRel()`, `Link::withoutRel()`, `Link::withAttribute()` and `Link::withoutAttribute()`.
+
+### Testing
+
+To be written.
+
+### Errors
+
+`InvalidLink` carries `InvalidLink::$reason` and `InvalidLink::$attribute`.
+
+### Next steps
+
+To be written.
+
 ## psr-components/log
 
 **A small, strict PSR-3 logger for PHP 8.5, with line and JSON output and a fake that asserts on message templates.**
