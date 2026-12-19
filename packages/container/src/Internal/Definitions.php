@@ -7,6 +7,7 @@ namespace PsrComponents\Container\Internal;
 use Closure;
 use PsrComponents\Container\Autowire;
 use PsrComponents\Container\Exceptions\InvalidDefinition;
+use PsrComponents\Container\Scoped;
 
 final class Definitions
 {
@@ -38,9 +39,29 @@ final class Definitions
                 : new Alias(ltrim($value, '\\')),
             $value instanceof Closure => new Factory($value),
             $value instanceof Autowire => self::autowire($id, $value),
+            $value instanceof Scoped => self::scoped($id, $value),
             \is_object($value) => new Instance($value),
             default => throw new InvalidDefinition($id, \sprintf('is %s. Use a class name, a factory closure, an object, or new Autowire(...).', get_debug_type($value))),
         };
+    }
+
+    private static function scoped(string $id, Scoped $scoped): Factory|Autowired
+    {
+        $inner = $scoped->definition;
+
+        if ($inner instanceof Closure) {
+            return new Factory($inner, true);
+        }
+
+        if ($inner instanceof Autowire) {
+            $autowired = self::autowire($id, $inner);
+
+            return new Autowired($autowired->class, $autowired->arguments, true);
+        }
+
+        throw new InvalidDefinition($id, $inner === null
+            ? 'uses new Scoped() without a definition. Scoped needs a definition when used in a definition array, such as new Scoped(fn () => ...); to make a class scoped, mark it with #[Scoped].'
+            : \sprintf('wraps the class name %s in Scoped. Mark %s with #[Scoped] instead, or wrap new Autowire(%s::class).', $inner, $inner, $inner));
     }
 
     private static function autowire(string $id, Autowire $autowire): Autowired
