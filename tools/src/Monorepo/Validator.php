@@ -21,6 +21,8 @@ final readonly class Validator
 
     private const string WORKFLOW = '.github/workflows/close-pull-request.yml';
 
+    private const string CI = '.github/workflows/ci.yml';
+
     private const array SECTIONS = ['Installation', 'Quickstart', 'Core concepts', 'Testing', 'Errors', 'Next steps'];
 
     private const array OPTIONAL_SECTIONS = ['Testing' => 'src/Testing', 'Errors' => 'src/Exceptions'];
@@ -50,6 +52,7 @@ final readonly class Validator
             }
         }
 
+        $published = $this->published();
         $metapackages = array_keys(array_filter($manifests, static fn(?array $manifest): bool => 'metapackage' === ($manifest['type'] ?? null)));
         $violations = [];
 
@@ -62,7 +65,7 @@ final readonly class Validator
 
             array_push(
                 $violations,
-                ...$this->checkPackage($package, $manifest, $rootManifest, $alias, array_keys($manifests), $namespaces, $metapackages),
+                ...$this->checkPackage($package, $manifest, $rootManifest, $alias, array_keys($manifests), $namespaces, $metapackages, $published),
             );
         }
 
@@ -75,10 +78,11 @@ final readonly class Validator
      * @param list<string> $packages
      * @param array<string, list<string>> $namespaces
      * @param list<string> $metapackages
+     * @param list<string> $published
      *
      * @return list<Violation>
      */
-    private function checkPackage(string $package, array $manifest, array $rootManifest, ?string $alias, array $packages, array $namespaces, array $metapackages): array
+    private function checkPackage(string $package, array $manifest, array $rootManifest, ?string $alias, array $packages, array $namespaces, array $metapackages, array $published): array
     {
         $directory = "{$this->root}/packages/{$package}";
         $metapackage = in_array($package, $metapackages, true);
@@ -148,12 +152,22 @@ final readonly class Validator
             }
 
             $missing = array_filter(
-                $packages,
-                static fn(string $other): bool => $other !== $package && !in_array($other, $metapackages, true) && !array_key_exists("psr-components/{$other}", $require),
+                $published,
+                static fn(string $other): bool => !in_array($other, $metapackages, true) && !array_key_exists("psr-components/{$other}", $require),
             );
 
+            sort($missing);
+
             if ([] !== $missing) {
-                $add('metapackage', 'A metapackage must require every package in packages/; missing ' . implode(', ', array_map(static fn(string $other): string => "\"psr-components/{$other}\"", $missing)) . '.');
+                $add('metapackage', 'A metapackage must require every package in the split matrix of ' . self::CI . '; missing ' . implode(', ', array_map(static fn(string $other): string => "\"psr-components/{$other}\"", $missing)) . '.');
+            }
+
+            foreach (array_keys($require) as $dependency) {
+                $sibling = substr((string) $dependency, strlen('psr-components/'));
+
+                if (str_starts_with((string) $dependency, 'psr-components/') && in_array($sibling, $packages, true) && !in_array($sibling, $published, true)) {
+                    $add('metapackage', "A metapackage may require only published packages; \"{$dependency}\" has no entry in the split matrix of " . self::CI . '.');
+                }
             }
         } elseif (1 !== count($psr4)) {
             $add('autoload', 'autoload.psr-4 must have exactly one entry; found ' . count($psr4) . '.');
@@ -272,6 +286,17 @@ final readonly class Validator
         };
 
         return 1 === preg_match($pattern, $readme);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function published(): array
+    {
+        $ci = is_file("{$this->root}/" . self::CI) ? (string) file_get_contents("{$this->root}/" . self::CI) : '';
+        preg_match_all('/^\s*-\s*package:\s*([a-z0-9-]+)\s*$/m', $ci, $matches);
+
+        return $matches[1];
     }
 
     /**

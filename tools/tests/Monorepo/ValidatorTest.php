@@ -83,6 +83,11 @@ function addBundle(string $root, string $name = 'bundle', ?Closure $change = nul
     ]);
 }
 
+function publish(string $root, string $name): void
+{
+    file_put_contents($root . '/.github/workflows/ci.yml', "          - package: {$name}\n            key: SPLIT_KEY\n", FILE_APPEND);
+}
+
 function widgetJson(Closure $change): Closure
 {
     return fn(string $root) => mutateJson($root . '/packages/widget/composer.json', $change);
@@ -472,28 +477,59 @@ it('accepts a metapackage that requires every other package', function (): void 
     expect(violations(monorepoFixture(fn(string $root) => addBundle($root))))->toBe([]);
 });
 
-it('rejects a metapackage that leaves out a package', function (): void {
+it('rejects a metapackage that leaves out a published package', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root);
+        publish($root, 'gadget');
+        addBundle($root);
+    });
+
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in the split matrix of .github/workflows/ci.yml; missing "psr-components/gadget".']);
+});
+
+it('names every published package a metapackage leaves out', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root);
+        publish($root, 'gadget');
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
+    });
+
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in the split matrix of .github/workflows/ci.yml; missing "psr-components/gadget", "psr-components/widget".']);
+});
+
+it('does not require a metapackage to list an unpublished package', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addGadget($root);
         addBundle($root);
     });
 
-    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in packages/; missing "psr-components/gadget".']);
+    expect(violations($root))->toBe([]);
 });
 
-it('names every package a metapackage leaves out', function (): void {
+it('rejects a metapackage that requires an unpublished package', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addGadget($root);
-        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/gadget' => '^0.1']]);
     });
 
-    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in packages/; missing "psr-components/gadget", "psr-components/widget".']);
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage may require only published packages; "psr-components/gadget" has no entry in the split matrix of .github/workflows/ci.yml.']);
+});
+
+it('treats every package as unpublished without a CI workflow', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
+        unlink($root . '/.github/workflows/ci.yml');
+    });
+
+    expect(violations($root))->toBe([]);
 });
 
 it('does not require a metapackage to list another metapackage', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addBundle($root);
         addBundle($root, 'bundle2');
+        publish($root, 'bundle');
+        publish($root, 'bundle2');
     });
 
     expect(violations($root))->toBe([]);
