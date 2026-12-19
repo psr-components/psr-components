@@ -15,6 +15,16 @@ function fakeCache(): FakeCache
     return new FakeCache(new FakeClock('2026-12-18T00:00:00+00:00'));
 }
 
+it('never evicts', function (): void {
+    $cache = fakeCache();
+
+    foreach (range(0, 1000) as $index) {
+        $cache->save($cache->getItem('k' . $index)->set($index));
+    }
+
+    expect($cache->hasItem('k0'))->toBeTrue();
+});
+
 it('records saved values as they were when saved', function (): void {
     $cache = fakeCache();
     $value = new ArrayObject(['n' => 1]);

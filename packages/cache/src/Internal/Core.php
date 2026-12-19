@@ -69,6 +69,15 @@ final class Core
         $this->commit();
     }
 
+    public function fetch(string $key, mixed $default = null): mixed
+    {
+        $key = Keys::key($key);
+        $hit = $this->one($key);
+        $this->observe($key, $hit !== null);
+
+        return $hit === null ? $default : $hit[1];
+    }
+
     public function getItem(string $key): CacheItem
     {
         $key = Keys::key($key);
