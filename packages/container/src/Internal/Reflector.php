@@ -9,6 +9,11 @@ use ReflectionNamedType;
 
 final class Reflector
 {
+    public static function name(string $id): ?string
+    {
+        return class_exists($id) || interface_exists($id) ? new ReflectionClass($id)->getName() : null;
+    }
+
     public static function plan(string $id): Plan|string
     {
         if (!class_exists($id) && !interface_exists($id) && !enum_exists($id)) {

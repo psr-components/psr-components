@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Container\Internal;
+
+final readonly class Autowired
+{
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    public function __construct(public string $class, public array $arguments = []) {}
+}
