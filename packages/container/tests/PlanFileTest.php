@@ -63,22 +63,28 @@ it('writes atomically over an existing file', function (): void {
         ->and(array_filter(scandir(dirname($path)) ?: [], static fn(string $file): bool => str_starts_with($file, '.plans')))->toBe([]);
 });
 
-it('fails to write where it cannot', function (): void {
+it('fails to write into a missing directory', function (): void {
+    $path = dirname(Containers::temporary()) . '/missing/plans.php';
+    $failure = Containers::failure(fn() => new Container()->writePlans($path, [Timer::class]));
+
+    expect($failure)->toBeInstanceOf(PlanFileNotWritable::class)
+        ->and($failure->path)->toBe($path);
+});
+
+it('fails to write into a read-only directory', function (): void {
     $directory = dirname(Containers::temporary()) . '/locked';
     mkdir($directory, 0o555);
 
     try {
         $failure = Containers::failure(fn() => new Container()->writePlans($directory . '/plans.php', [Timer::class]));
-        $missing = Containers::failure(fn() => new Container()->writePlans($directory . '/missing/plans.php', [Timer::class]));
     } finally {
         chmod($directory, 0o755);
         rmdir($directory);
     }
 
     expect($failure)->toBeInstanceOf(PlanFileNotWritable::class)
-        ->and($failure->path)->toBe($directory . '/plans.php')
-        ->and($missing)->toBeInstanceOf(PlanFileNotWritable::class);
-});
+        ->and($failure->path)->toBe($directory . '/plans.php');
+})->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root can write into a read-only directory');
 
 it('rejects a missing or malformed plan file', function (): void {
     $malformed = Containers::temporary();
