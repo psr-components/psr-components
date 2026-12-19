@@ -50,6 +50,7 @@ final readonly class Validator
             }
         }
 
+        $metapackages = array_keys(array_filter($manifests, static fn(?array $manifest): bool => 'metapackage' === ($manifest['type'] ?? null)));
         $violations = [];
 
         foreach ($manifests as $package => $manifest) {
@@ -61,7 +62,7 @@ final readonly class Validator
 
             array_push(
                 $violations,
-                ...$this->checkPackage($package, $manifest, $rootManifest, $alias, array_keys($manifests), $namespaces),
+                ...$this->checkPackage($package, $manifest, $rootManifest, $alias, array_keys($manifests), $namespaces, $metapackages),
             );
         }
 
@@ -73,11 +74,14 @@ final readonly class Validator
      * @param array<array-key, mixed> $rootManifest
      * @param list<string> $packages
      * @param array<string, list<string>> $namespaces
+     * @param list<string> $metapackages
      *
      * @return list<Violation>
      */
-    private function checkPackage(string $package, array $manifest, array $rootManifest, ?string $alias, array $packages, array $namespaces): array
+    private function checkPackage(string $package, array $manifest, array $rootManifest, ?string $alias, array $packages, array $namespaces, array $metapackages): array
     {
+        $directory = "{$this->root}/packages/{$package}";
+        $metapackage = in_array($package, $metapackages, true);
         $found = [];
         $add = static function (string $rule, string $message) use (&$found, $package): void {
             $found[] = new Violation($package, $rule, $message);
@@ -134,7 +138,24 @@ final readonly class Validator
 
         $psr4 = self::psr4($manifest);
 
-        if (1 !== count($psr4)) {
+        if ($metapackage) {
+            if (array_key_exists('autoload', $manifest)) {
+                $add('metapackage', 'A metapackage holds no code; remove "autoload".');
+            }
+
+            if (is_dir("{$directory}/src")) {
+                $add('metapackage', 'A metapackage holds no code; remove src/.');
+            }
+
+            $missing = array_filter(
+                $packages,
+                static fn(string $other): bool => $other !== $package && !in_array($other, $metapackages, true) && !array_key_exists("psr-components/{$other}", $require),
+            );
+
+            if ([] !== $missing) {
+                $add('metapackage', 'A metapackage must require every package in packages/; missing ' . implode(', ', array_map(static fn(string $other): string => "\"psr-components/{$other}\"", $missing)) . '.');
+            }
+        } elseif (1 !== count($psr4)) {
             $add('autoload', 'autoload.psr-4 must have exactly one entry; found ' . count($psr4) . '.');
         } else {
             $namespace = (string) array_key_first($psr4);
@@ -153,8 +174,6 @@ final readonly class Validator
             }
         }
 
-        $directory = "{$this->root}/packages/{$package}";
-
         if (!is_file("{$directory}/README.md")) {
             $add('files', 'README.md is missing.');
         }
@@ -171,7 +190,7 @@ final readonly class Validator
 
         $phpunit = is_file("{$this->root}/phpunit.xml.dist") ? (string) file_get_contents("{$this->root}/phpunit.xml.dist") : '';
 
-        if (!str_contains($phpunit, "<directory>packages/{$package}/tests</directory>")) {
+        if (!$metapackage && !str_contains($phpunit, "<directory>packages/{$package}/tests</directory>")) {
             $add('testsuite', "phpunit.xml.dist has no <directory>packages/{$package}/tests</directory> entry.");
         }
 

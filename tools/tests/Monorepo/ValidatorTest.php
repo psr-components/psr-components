@@ -61,6 +61,28 @@ function addGadget(string $root, ?Closure $change = null): void
     ));
 }
 
+function addBundle(string $root, string $name = 'bundle', ?Closure $change = null): void
+{
+    $package = $root . '/packages/' . $name;
+    mkdir($package . '/.github/workflows', recursive: true);
+
+    foreach (['README.md', 'LICENSE-MIT', 'LICENSE-APACHE', '.github/workflows/close-pull-request.yml'] as $file) {
+        copy($root . '/packages/widget/' . $file, $package . '/' . $file);
+    }
+
+    file_put_contents($package . '/composer.json', json_encode(($change ?? fn(array $c): array => $c)([
+        'name' => 'psr-components/' . $name,
+        'license' => ['MIT', 'Apache-2.0'],
+        'type' => 'metapackage',
+        'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.1'],
+        'extra' => ['branch-alias' => ['dev-main' => '0.1.x-dev']],
+    ]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    mutateJson($root . '/composer.json', fn(array $c): array => [
+        ...$c,
+        'require-dev' => [...$c['require-dev'], 'psr-components/' . $name => '@dev'],
+    ]);
+}
+
 function widgetJson(Closure $change): Closure
 {
     return fn(string $root) => mutateJson($root . '/packages/widget/composer.json', $change);
@@ -444,4 +466,58 @@ it('reports violations from the command line', function (): void {
 
     expect(proc_close($process))->toBe(1)
         ->and(trim((string) $output))->toBe('widget: [name] Package name must be "psr-components/widget"; found "acme/widget".');
+});
+
+it('accepts a metapackage that requires every other package', function (): void {
+    expect(violations(monorepoFixture(fn(string $root) => addBundle($root))))->toBe([]);
+});
+
+it('rejects a metapackage that leaves out a package', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root);
+        addBundle($root);
+    });
+
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in packages/; missing "psr-components/gadget".']);
+});
+
+it('names every package a metapackage leaves out', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root);
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
+    });
+
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in packages/; missing "psr-components/gadget", "psr-components/widget".']);
+});
+
+it('does not require a metapackage to list another metapackage', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addBundle($root);
+        addBundle($root, 'bundle2');
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a metapackage with code', function (): void {
+    $withAutoload = monorepoFixture(fn(string $root) => addBundle($root, change: fn(array $c): array => [...$c, 'autoload' => ['psr-4' => ['PsrComponents\\Bundle\\' => 'src/']]]));
+    $withSource = monorepoFixture(function (string $root): void {
+        addBundle($root);
+        mkdir($root . '/packages/bundle/src');
+    });
+
+    expect(violations($withAutoload))->toBe(['bundle: [metapackage] A metapackage holds no code; remove "autoload".'])
+        ->and(violations($withSource))->toBe(['bundle: [metapackage] A metapackage holds no code; remove src/.']);
+});
+
+it('applies the shared rules to a metapackage', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.2']]);
+        mutateJson($root . '/composer.json', fn(array $c): array => [...$c, 'require-dev' => ['psr-components/widget' => '@dev']]);
+    });
+
+    expect(violations($root))->toBe([
+        'bundle: [sibling] "psr-components/widget" must be required as "^0.1"; found "^0.2".',
+        'bundle: [root] Root composer.json require-dev must contain "psr-components/bundle": "@dev".',
+    ]);
 });
