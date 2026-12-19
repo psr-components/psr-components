@@ -164,6 +164,23 @@ it('writes nothing when one value cannot be serialized', function (Closure $make
     'resource' => [STDERR, 'resource (stream)'],
 ]);
 
+it('caches a self-referencing array', function (Closure $make): void {
+    [$cache] = $make(Caches::clock());
+    $value = ['x' => 1];
+    $value['self'] = &$value;
+
+    expect($cache->setMultiple(['many' => $value]))->toBeTrue()
+        ->and($cache->set('one', $value))->toBeTrue();
+
+    foreach (['many', 'one'] as $key) {
+        $cached = $cache->get($key);
+
+        expect($cached)->toBeArray()
+            ->and($cached['x'])->toBe(1)
+            ->and($cached['self']['x'])->toBe(1);
+    }
+})->with(Caches::all());
+
 it('wraps a pool rejection in the multiple-key methods', function (Closure $call): void {
     $pool = new ForeignPool(Caches::clock());
     $pool->failure = $rejection = new SymfonyInvalidArgument('No.');

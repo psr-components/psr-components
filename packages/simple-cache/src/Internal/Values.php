@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\SimpleCache\Internal;
 
 use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
+use ReflectionReference;
 use Throwable;
 
 /**
@@ -41,8 +42,8 @@ final class Values
 
         $plain = true;
 
-        foreach ($value as $item) {
-            $plain = self::plain($key, $item) && $plain;
+        foreach ($value as $index => $item) {
+            $plain = !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && self::plain($key, $item) && $plain;
         }
 
         return $plain;

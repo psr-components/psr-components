@@ -161,6 +161,20 @@ it('rejects an invalid key in fetch', function (Closure $make): void {
     expect(static fn(): mixed => $pool->fetch('a:b'))->toThrow(InvalidKey::class);
 })->with('pools');
 
+it('caches a self-referencing array', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $value = ['x' => 1];
+    $value['self'] = &$value;
+
+    expect($pool->save($pool->getItem('k')->set($value)))->toBeTrue();
+
+    $cached = $pool->getItem('k')->get();
+
+    expect($cached)->toBeArray()
+        ->and($cached['x'])->toBe(1)
+        ->and($cached['self']['x'])->toBe(1);
+})->with('pools');
+
 it('treats falsy values as hits', function (Closure $make, mixed $value): void {
     $pool = $make(poolClock());
     $pool->save($pool->getItem('k')->set($value));
