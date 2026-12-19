@@ -7,7 +7,7 @@ namespace PsrComponents\Tools\Docs;
 final class PhpExamples
 {
     /**
-     * @return array<string, string>
+     * @return array<array-key, string>
      */
     public static function fromMarkdown(string $path): array
     {
