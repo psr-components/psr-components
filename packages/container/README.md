@@ -1,0 +1,36 @@
+# psr-components/container
+
+**A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.**
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
+
+## Installation
+
+```bash
+composer require psr-components/container
+```
+
+## Quickstart
+
+`Container` autowires any concrete class: `$container->get(Checkout::class)`, and `$container->has(Checkout::class)` says whether it can.
+
+## Core concepts
+
+To be written.
+
+## Testing
+
+To be written.
+
+## Errors
+
+`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`.
+
+## Next steps
+
+To be written.

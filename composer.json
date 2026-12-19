@@ -30,6 +30,7 @@
     "phpstan/phpstan-strict-rules": "^2",
     "psr-components/cache": "@dev",
     "psr-components/clock": "@dev",
+    "psr-components/container": "@dev",
     "psr-components/event-dispatcher": "@dev",
     "psr-components/http-client": "@dev",
     "psr-components/http-factory": "@dev",
@@ -65,6 +66,7 @@
       "PsrComponents\\Http\\Message\\Tests\\": "packages/http-message/tests/",
       "PsrComponents\\Log\\Tests\\": "packages/log/tests/",
       "PsrComponents\\SimpleCache\\Tests\\": "packages/simple-cache/tests/",
+      "PsrComponents\\Container\\Tests\\": "packages/container/tests/",
       "PsrComponents\\Tools\\": "tools/src/",
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
     },

@@ -428,6 +428,43 @@ try {
 
 Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-APACHE), at your option.
 
+## psr-components/container
+
+**A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.**
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
+
+### Installation
+
+```bash
+composer require psr-components/container
+```
+
+### Quickstart
+
+`Container` autowires any concrete class: `$container->get(Checkout::class)`, and `$container->has(Checkout::class)` says whether it can.
+
+### Core concepts
+
+To be written.
+
+### Testing
+
+To be written.
+
+### Errors
+
+`NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`.
+
+### Next steps
+
+To be written.
+
 ## psr-components/event-dispatcher
 
 **A strict PSR-14 event dispatcher for PHP 8.5, with typed and attribute listener registration, priorities and a fake that asserts on dispatched events.**
