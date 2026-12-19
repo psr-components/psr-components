@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Cache\Exceptions\ValueNotSerializable as PoolValueNotSerializable;
+use PsrComponents\SimpleCache\Exceptions\InvalidKey;
+use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
+use PsrComponents\SimpleCache\SimpleCache;
+use PsrComponents\SimpleCache\Tests\Fixtures\Caches;
+use PsrComponents\SimpleCache\Tests\Fixtures\ForeignPool;
+use Symfony\Component\Cache\Exception\InvalidArgumentException as SymfonyInvalidArgument;
+
+/**
+ * @param iterable<mixed, mixed> $values
+ * @return array<array-key, mixed>
+ */
+function collect(iterable $values): array
+{
+    $pairs = [];
+
+    foreach ($values as $key => $value) {
+        $pairs[] = [$key, $value];
+    }
+
+    return $pairs;
+}
+
+it('gets many in request order with defaults', function (Closure $make, bool $scrambled): void {
+    [$cache, $pool] = $make(Caches::clock());
+    $cache->set('b', 2);
+    $cache->set('123', 'numeric');
+
+    if ($pool instanceof ForeignPool) {
+        $pool->scrambled = $scrambled;
+    }
+
+    $result = $cache->getMultiple(['a', 'b', '123', 'a'], 'd');
+
+    expect($result)->toBeInstanceOf(Generator::class)
+        ->and(collect($result))->toBe([['a', 'd'], ['b', 2], ['123', 'numeric']]);
+})->with(Caches::all())->with(['in order' => [false], 'scrambled' => [true]]);
+
+it('gets nothing for no keys without calling the pool', function (Closure $make): void {
+    [$cache, $pool] = $make(Caches::clock());
+
+    expect(collect($cache->getMultiple([])))->toBe([])
+        ->and($cache->deleteMultiple([]))->toBeTrue()
+        ->and($cache->setMultiple([]))->toBeTrue()
+        ->and($pool->calls)->toBe([]);
+})->with(Caches::all());
+
+it('sets many and casts integer keys', function (Closure $make, bool $scrambled): void {
+    [$cache, $pool] = $make(Caches::clock());
+
+    if ($pool instanceof ForeignPool) {
+        $pool->scrambled = $scrambled;
+    }
+
+    expect($cache->setMultiple((static function (): Generator {
+        yield 1 => 'a';
+        yield '2' => 'b';
+        yield 'c' => 'old';
+        yield 'c' => 'new';
+    })(), 10))->toBeTrue()
+        ->and($cache->get('1'))->toBe('a')
+        ->and($cache->get('2'))->toBe('b')
+        ->and($cache->get('c'))->toBe('new');
+})->with(Caches::all())->with(['in order' => [false], 'scrambled' => [true]]);
+
+it('expires many by TTL', function (Closure $make): void {
+    $clock = Caches::clock();
+    [$cache] = $make($clock);
+    $cache->setMultiple(['a' => 1, 'b' => 2], new DateInterval('PT10S'));
+    $clock->advance(11);
+
+    expect(collect($cache->getMultiple(['a', 'b'])))->toBe([['a', null], ['b', null]]);
+})->with(Caches::all());
+
+it('deletes many', function (Closure $make): void {
+    [$cache] = $make(Caches::clock());
+    $cache->setMultiple(['a' => 1, 'b' => 2, 'c' => 3]);
+
+    expect($cache->deleteMultiple(new ArrayIterator(['a', 'b'])))->toBeTrue()
+        ->and($cache->has('a'))->toBeFalse()
+        ->and($cache->has('b'))->toBeFalse()
+        ->and($cache->has('c'))->toBeTrue();
+})->with(Caches::all());
+
+it('deletes many on a TTL in the past', function (Closure $make): void {
+    [$cache] = $make(Caches::clock());
+    $cache->setMultiple(['a' => 1, 'b' => 2]);
+
+    expect($cache->setMultiple(['a' => 3, 'b' => 4], 0))->toBeTrue()
+        ->and($cache->has('a'))->toBeFalse()
+        ->and($cache->has('b'))->toBeFalse();
+})->with(Caches::all());
+
+it('validates every key before any work', function (Closure $make, string $method): void {
+    [$cache, $pool] = $make(Caches::clock());
+    $runs = 0;
+    $keys = static function () use (&$runs): Generator {
+        $runs++;
+
+        yield 'ok' => 'ok';
+        yield 'a:b' => 'a:b';
+    };
+    $argument = $method === 'setMultiple' ? $keys() : (static function () use ($keys): Generator {
+        foreach ($keys() as $key) {
+            yield $key;
+        }
+    })();
+
+    try {
+        $cache->{$method}($argument);
+        test()->fail('Expected InvalidKey');
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe('a:b');
+    }
+
+    expect($runs)->toBe(1)
+        ->and($pool->calls)->toBe([]);
+})->with(Caches::all())->with(['getMultiple', 'setMultiple', 'deleteMultiple']);
+
+it('rejects keys that are not strings', function (string $method, mixed $key, string $shown, string $reason): void {
+    $cache = new SimpleCache();
+    $argument = $method === 'setMultiple' ? (static function () use ($key): Generator {
+        yield $key => 'v';
+    })() : [$key];
+
+    try {
+        $result = $cache->{$method}($argument);
+        test()->fail('Expected InvalidKey, got ' . get_debug_type($result));
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe($shown)
+            ->and($exception->reason)->toBe($reason);
+    }
+})->with([
+    'int in getMultiple' => ['getMultiple', 2, '2', 'has type int, not string'],
+    'int in deleteMultiple' => ['deleteMultiple', 2, '2', 'has type int, not string'],
+    'float' => ['setMultiple', 2.5, '2.5', 'has type float, not string'],
+    'bool' => ['getMultiple', true, 'true', 'has type bool, not string'],
+    'null' => ['deleteMultiple', null, 'NULL', 'has type null, not string'],
+    'object' => ['setMultiple', new stdClass(), 'stdClass', 'has type stdClass, not string'],
+]);
+
+it('writes nothing when one value cannot be serialized', function (Closure $make, mixed $bad, string $type): void {
+    [$cache, $pool] = $make(Caches::clock());
+
+    try {
+        $cache->setMultiple(['a' => 1, 'b' => $bad, 'c' => 3]);
+        test()->fail('Expected ValueNotSerializable');
+    } catch (ValueNotSerializable $exception) {
+        expect($exception->key)->toBe('b')
+            ->and($exception->type)->toBe($type)
+            ->and($exception->getPrevious() === null)->toBe(str_starts_with($type, 'resource'));
+    }
+
+    expect($pool->calls)->toBe([])
+        ->and($cache->has('a'))->toBeFalse()
+        ->and($cache->has('c'))->toBeFalse();
+})->with(Caches::all())->with([
+    'closure' => [static fn(): int => 1, 'Closure'],
+    'nested closure' => [['x' => [static fn(): int => 1]], 'Closure'],
+    'resource' => [STDERR, 'resource (stream)'],
+]);
+
+it('wraps a pool rejection in the multiple-key methods', function (Closure $call): void {
+    $pool = new ForeignPool(Caches::clock());
+    $pool->failure = $rejection = new SymfonyInvalidArgument('No.');
+
+    try {
+        $call(new SimpleCache($pool));
+        test()->fail('Expected InvalidKey');
+    } catch (InvalidKey $exception) {
+        expect($exception->key)->toBe('a')
+            ->and($exception->getPrevious())->toBe($rejection);
+    }
+})->with([
+    'getMultiple' => [static fn(SimpleCache $cache): iterable => $cache->getMultiple(['a', 'b'])],
+    'setMultiple' => [static fn(SimpleCache $cache): bool => $cache->setMultiple(['a' => 1, 'b' => 2])],
+    'setMultiple in the past' => [static fn(SimpleCache $cache): bool => $cache->setMultiple(['a' => 1], -1)],
+    'deleteMultiple' => [static fn(SimpleCache $cache): bool => $cache->deleteMultiple(['a', 'b'])],
+]);
+
+it('names the key a pool refused to serialize', function (): void {
+    $pool = new ForeignPool(Caches::clock());
+    $pool->failure = $refusal = new PoolValueNotSerializable('b', 'Closure');
+
+    try {
+        new SimpleCache($pool)->setMultiple(['a' => 1, 'b' => 2]);
+        test()->fail('Expected ValueNotSerializable');
+    } catch (ValueNotSerializable $exception) {
+        expect($exception->key)->toBe('b')
+            ->and($exception->getPrevious())->toBe($refusal);
+    }
+});

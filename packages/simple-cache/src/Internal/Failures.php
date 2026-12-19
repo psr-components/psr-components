@@ -17,7 +17,7 @@ final class Failures
     public static function from(string $key, PoolInvalidArgument $failure): InvalidKey|ValueNotSerializable
     {
         if ($failure instanceof PoolValueNotSerializable) {
-            return new ValueNotSerializable($key, $failure->type, $failure);
+            return new ValueNotSerializable($failure->key, $failure->type, $failure);
         }
 
         return new InvalidKey($key, 'was rejected by the pool: ' . rtrim($failure->getMessage(), '.'), $failure);
