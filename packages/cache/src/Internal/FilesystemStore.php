@@ -21,9 +21,19 @@ final class FilesystemStore implements Store
     /** @var array<string, resource> */
     private array $locks = [];
 
-    public function __construct(private readonly string $directory, private readonly string $namespace)
+    private readonly int $directoryMode;
+
+    private readonly int $fileMode;
+
+    private readonly ?int $group;
+
+    public function __construct(private readonly string $directory, private readonly string $namespace, bool $shared = false)
     {
         $this->root = $directory . '/' . hash('xxh128', $namespace);
+        $this->directoryMode = $shared ? 0o2770 : 0o700;
+        $this->fileMode = $shared ? 0o660 : 0o600;
+        $group = $shared ? filegroup($directory) : false;
+        $this->group = is_int($group) ? $group : null;
     }
 
     #[Override]
@@ -42,7 +52,7 @@ final class FilesystemStore implements Store
             foreach ($keys as $key) {
                 $path = $this->path($key);
                 $bytes = str_contains($key, '@') ? self::readLocked($path) : file_get_contents($path);
-                $value = is_string($bytes) ? FileFormat::decode($bytes) : null;
+                $value = is_string($bytes) ? FileFormat::decode($bytes, $key) : null;
 
                 if ($value !== null) {
                     $found[$key] = $value;
@@ -63,7 +73,7 @@ final class FilesystemStore implements Store
 
         try {
             foreach ($entries as $key => $entry) {
-                $stored = self::write($this->path((string) $key), FileFormat::encode($entry), false) && $stored;
+                $stored = $this->write($this->path((string) $key), FileFormat::encode($entry, (string) $key), false) && $stored;
             }
         } finally {
             restore_error_handler();
@@ -96,7 +106,7 @@ final class FilesystemStore implements Store
         set_error_handler(static fn(): bool => true);
 
         try {
-            return self::write($this->path($key), FileFormat::counter($value), true);
+            return $this->write($this->path($key), FileFormat::counter($value), true);
         } finally {
             restore_error_handler();
         }
@@ -133,11 +143,13 @@ final class FilesystemStore implements Store
         set_error_handler(static fn(): bool => true);
 
         try {
-            $handle = self::open($path, 'c');
+            $handle = $this->open($path, 'c');
 
             if ($handle === false) {
                 return true;
             }
+
+            chmod($path, $this->fileMode);
 
             if (flock($handle, LOCK_EX | LOCK_NB)) {
                 $this->locks[$key] = $handle;
@@ -178,11 +190,7 @@ final class FilesystemStore implements Store
                 return !is_dir($this->root);
             }
 
-            foreach (self::files($trash, RecursiveIteratorIterator::CHILD_FIRST) as $file) {
-                $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
-            }
-
-            rmdir($trash);
+            self::remove($trash);
 
             return true;
         } catch (UnexpectedValueException) {
@@ -194,19 +202,29 @@ final class FilesystemStore implements Store
 
     public function prune(float $now): int
     {
-        if (!is_dir($this->root)) {
-            return 0;
-        }
-
         $removed = 0;
         set_error_handler(static fn(): bool => true);
 
         try {
-            foreach (self::files($this->root, RecursiveIteratorIterator::LEAVES_ONLY) as $file) {
+            $trashes = glob($this->directory . '/.trash-*', GLOB_ONLYDIR);
+
+            foreach (is_array($trashes) ? $trashes : [] as $trash) {
+                self::remove($trash);
+            }
+
+            foreach (is_dir($this->root) ? self::files($this->root, RecursiveIteratorIterator::LEAVES_ONLY) : [] as $file) {
                 $path = $file->getPathname();
 
                 if (str_ends_with($path, '.lock')) {
                     self::pruneLock($path);
+
+                    continue;
+                }
+
+                if (str_starts_with($file->getFilename(), '.tmp-')) {
+                    if ($file->getMTime() < time() - 60) {
+                        unlink($path);
+                    }
 
                     continue;
                 }
@@ -248,16 +266,16 @@ final class FilesystemStore implements Store
         return $bytes;
     }
 
-    private static function write(string $path, string $bytes, bool $exclusive): bool
+    private function write(string $path, string $bytes, bool $exclusive): bool
     {
         $temp = dirname($path) . '/.tmp-' . bin2hex(random_bytes(8));
-        $handle = self::open($temp, 'x');
+        $handle = $this->open($temp, 'x');
 
         if ($handle === false) {
             return false;
         }
 
-        $written = chmod($temp, 0o600) && fwrite($handle, $bytes) === strlen($bytes);
+        $written = chmod($temp, $this->fileMode) && fwrite($handle, $bytes) === strlen($bytes);
         fclose($handle);
         $placed = $written && ($exclusive ? link($temp, $path) : rename($temp, $path));
 
@@ -271,15 +289,39 @@ final class FilesystemStore implements Store
     /**
      * @return resource|false
      */
-    private static function open(string $path, string $mode)
+    private function open(string $path, string $mode)
     {
         $handle = fopen($path, $mode);
 
-        if ($handle === false && (mkdir(dirname($path), 0o700, true) || is_dir(dirname($path)))) {
+        if ($handle === false && $this->directories(dirname($path))) {
             $handle = fopen($path, $mode);
         }
 
         return $handle;
+    }
+
+    private function directories(string $leaf): bool
+    {
+        foreach ([$this->root, dirname($leaf), $leaf] as $directory) {
+            if (!is_dir($directory) && mkdir($directory, 0o700)) {
+                if ($this->group !== null) {
+                    chgrp($directory, $this->group);
+                }
+
+                chmod($directory, $this->directoryMode);
+            }
+        }
+
+        return is_dir($leaf);
+    }
+
+    private static function remove(string $directory): void
+    {
+        foreach (self::files($directory, RecursiveIteratorIterator::CHILD_FIRST) as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+
+        rmdir($directory);
     }
 
     private static function pruneLock(string $path): void

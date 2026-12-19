@@ -88,7 +88,7 @@ new MemoryPool(
 
 ### Expiry
 
-`expiresAfter()` takes seconds or a `DateInterval` and `expiresAt()` takes a date; `null` for either means the pool's `defaultLifetime`. An item saved with an expiry already past is deleted instead. An expired item is a miss, but `FilesystemPool` leaves its file on disk until the key is saved again; call `FilesystemPool::prune()` from a scheduled job to delete expired files. It returns how many it deleted.
+`expiresAfter()` takes seconds or a `DateInterval` and `expiresAt()` takes a date; `null` for either means the pool's `defaultLifetime`. An item saved with an expiry already past is deleted instead. An expired item is a miss. `MemoryPool` drops expired items as it grows, but `FilesystemPool` leaves their files on disk until the key is saved again; call `FilesystemPool::prune()` from a scheduled job to delete expired files, along with lock files and temporary files that writes left behind. It returns how many expired entries it deleted.
 
 ### Tags
 
@@ -122,10 +122,10 @@ Pools with different `namespace`s on the same APCu or directory never see each o
 
 Cached values are unserialized when they're read, so anyone who can write to the cache directory can run code in your app. `FilesystemPool` checks the directory once, when it's built:
 
-- It creates the directory with mode `0700` and writes files with mode `0600`, through a temporary file and an atomic `rename()`.
+- It creates its folders with mode `0700` and writes files with mode `0600`, through a temporary file and an atomic `rename()`. Each file records its key, so a file can only answer for the key it was written for.
 - By default it throws `UnsafeDirectory` (`UnsafeDirectory::$directory` and `UnsafeDirectory::$reason`) when the directory belongs to another user, or its group or every user can write to it.
 - With no `directory`, it uses `psr-components-cache-<uid>` in the system temporary directory, and also refuses that path when it's a symbolic link. When another user created it first, pass `directory:` with a path of your own; the pool never falls back to a random path, which would quietly stop sharing entries between requests.
-- `trustGroup: true` also accepts a `directory` you pass that another user owns, or that its group can write, when that group is one of the process's groups, for a web server and a CLI user that share one. It needs ext-posix, and throws `PosixUnavailable` without it. A directory every user can write is always refused, and `trustGroup` never applies to the default path.
+- `trustGroup: true` lets the members of a group share one cache, such as a web server and a CLI user. It accepts a `directory` you pass that another user owns, or that its group can write, when that group is one of the process's groups. The pool then creates its folders with mode `2770` in the directory's group, so new files keep that group, and writes files with mode `0660`, so every member can read, write, and clear them. It needs ext-posix, and throws `PosixUnavailable` without it. A directory every user can write is always refused, and `trustGroup` never applies to the default path.
 - A directory it can't create or write throws `DirectoryNotWritable` (`DirectoryNotWritable::$directory`).
 
 Windows isn't supported: `FilesystemPool` relies on POSIX permissions, `flock()` and `rename()`, and throws `UnsupportedPlatform` (`UnsupportedPlatform::$os`) there. `MemoryPool` and `ApcuPool` work everywhere.

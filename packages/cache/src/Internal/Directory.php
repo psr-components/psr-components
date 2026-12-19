@@ -39,14 +39,14 @@ final class Directory
             throw new DirectoryNotWritable($path);
         }
 
-        if ($directory === null && is_link($path)) {
+        $real = $directory === null ? $path : realpath($path);
+        $stat = is_string($real) ? ($directory === null ? lstat($real) : stat($real)) : false;
+
+        if ($stat !== false && ($stat['mode'] & 0o170000) === 0o120000) {
             throw new UnsafeDirectory($path, 'is a symbolic link');
         }
 
-        $real = realpath($path);
-        $stat = is_string($real) && is_dir($real) ? stat($real) : false;
-
-        if (!is_string($real) || $stat === false) {
+        if (!is_string($real) || $stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
             throw new UnsafeDirectory($path, 'is not a directory');
         }
 

@@ -13,9 +13,11 @@ use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 
 final class WakeupBomb
 {
+    public static int $woken = 0;
+
     public function __unserialize(array $data): void
     {
-        throw new LogicException('woken');
+        ++self::$woken;
     }
 }
 
@@ -42,9 +44,69 @@ it('rejects expired and tag-stale entries without unserializing them', function 
     $pool->save($pool->getItem('stale')->set(new WakeupBomb())->tag('t'));
     $pool->invalidateTags('t');
     $clock->advance(11);
+    WakeupBomb::$woken = 0;
 
     expect($pool->hasItem('expired'))->toBeFalse()
-        ->and($pool->hasItem('stale'))->toBeFalse();
+        ->and($pool->hasItem('stale'))->toBeFalse()
+        ->and($pool->getItem('expired')->isHit())->toBeFalse()
+        ->and(WakeupBomb::$woken)->toBe(0);
+});
+
+it('misses when a file holds another key', function (): void {
+    $directory = Filesystems::fresh();
+    $pool = Filesystems::pool(directory: $directory);
+    $pool->save($pool->getItem('a')->set('from a'));
+    $target = Filesystems::path($directory, '', 'b');
+    mkdir(dirname($target), 0o700, true);
+    copy(Filesystems::path($directory, '', 'a'), $target);
+
+    expect($pool->hasItem('b'))->toBeFalse()
+        ->and($pool->getItem('a')->get())->toBe('from a');
+});
+
+it('creates lock files 0600', function (): void {
+    $directory = Filesystems::fresh();
+    $store = new FilesystemStore($directory, '');
+    $store->lock('k');
+    $store->unlock('k');
+
+    expect(fileperms(Filesystems::path($directory, '', 'k') . '.lock') & 0o777)->toBe(0o600);
+});
+
+it('shares directories and files with its group under trustGroup', function (): void {
+    $directory = Filesystems::fresh();
+    chmod($directory, 0o770);
+    $pool = new FilesystemPool(directory: $directory, trustGroup: true, clock: fsClock());
+    $pool->save($pool->getItem('k')->set('v')->tag('t'));
+    $store = new FilesystemStore($directory, '', true);
+    $store->lock('k');
+    $store->unlock('k');
+    $path = Filesystems::path($directory, '', 'k');
+
+    expect(fileperms($directory . '/' . hash('xxh128', '')) & 0o7777)->toBe(0o2770)
+        ->and(fileperms(dirname($path)) & 0o7777)->toBe(0o2770)
+        ->and(fileperms($path) & 0o777)->toBe(0o660)
+        ->and(fileperms(Filesystems::path($directory, '', 'tag@t')) & 0o777)->toBe(0o660)
+        ->and(fileperms($path . '.lock') & 0o777)->toBe(0o660)
+        ->and(filegroup(dirname($path)))->toBe(filegroup($directory))
+        ->and($pool->getItem('k')->get())->toBe('v');
+})->skip(!extension_loaded('posix'), 'trustGroup needs ext-posix');
+
+it('prunes leftover temporary files and trash', function (): void {
+    $directory = Filesystems::fresh();
+    $pool = Filesystems::pool(fsClock(), directory: $directory);
+    $pool->save($pool->getItem('k')->set('v'));
+    $leaf = dirname(Filesystems::path($directory, '', 'k'));
+    touch($leaf . '/.tmp-old', time() - 3600);
+    touch($leaf . '/.tmp-new');
+    mkdir($directory . '/.trash-old/a', 0o700, true);
+    touch($directory . '/.trash-old/a/f');
+
+    expect($pool->prune())->toBe(0)
+        ->and(file_exists($leaf . '/.tmp-old'))->toBeFalse()
+        ->and(file_exists($leaf . '/.tmp-new'))->toBeTrue()
+        ->and(file_exists($directory . '/.trash-old'))->toBeFalse()
+        ->and($pool->hasItem('k'))->toBeTrue();
 });
 
 it('keeps namespaces apart on one directory', function (): void {
@@ -220,5 +282,5 @@ it('reads entries written by FileFormat directly', function (): void {
     $store = new FilesystemStore($directory, '');
     $store->store(['k' => new Entry('v', false, null, 0.0, [])], 0.0);
 
-    expect(file_get_contents(Filesystems::path($directory, '', 'k')))->toBe(FileFormat::encode(new Entry('v', false, null, 0.0, [])));
+    expect(file_get_contents(Filesystems::path($directory, '', 'k')))->toBe(FileFormat::encode(new Entry('v', false, null, 0.0, []), 'k'));
 });
