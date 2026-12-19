@@ -24,14 +24,18 @@ final class Normal
         $attributes = [];
 
         foreach ($link->getAttributes() as $name => $value) {
-            $values = self::values($value);
-
-            if ($values !== []) {
-                $attributes[strtolower((string) $name)] = \count($values) === 1 ? $values[0] : $values;
+            foreach (self::values($value) as $one) {
+                $attributes[strtolower((string) $name)][] = $one;
             }
         }
 
         ksort($attributes, SORT_STRING);
+
+        foreach ($attributes as $name => $values) {
+            if (\count($values) === 1) {
+                $attributes[$name] = $values[0];
+            }
+        }
 
         return serialize([Uri::encode($link->getHref()), array_keys($rels), $attributes]);
     }

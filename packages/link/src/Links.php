@@ -16,11 +16,13 @@ use PsrComponents\Link\Internal\Normal;
 use PsrComponents\Link\Internal\Parser;
 use PsrComponents\Link\Internal\Resolver;
 use PsrComponents\Link\Internal\Rules;
+use PsrComponents\Link\Internal\Writer;
+use Stringable;
 
 /**
  * @implements IteratorAggregate<int, LinkInterface>
  */
-final readonly class Links implements EvolvableLinkProviderInterface, IteratorAggregate, Countable
+final readonly class Links implements EvolvableLinkProviderInterface, IteratorAggregate, Countable, Stringable
 {
     /** @var list<LinkInterface> */
     private array $links;
@@ -89,6 +91,24 @@ final readonly class Links implements EvolvableLinkProviderInterface, IteratorAg
     public function href(string $rel): ?string
     {
         return $this->first($rel)?->getHref();
+    }
+
+    /**
+     * @template T of MessageInterface
+     *
+     * @param T $message
+     *
+     * @return T
+     */
+    public function addTo(MessageInterface $message): MessageInterface
+    {
+        return $this->links === [] ? $message : $message->withAddedHeader('Link', Writer::write($this->links));
+    }
+
+    #[Override]
+    public function __toString(): string
+    {
+        return Writer::write($this->links);
     }
 
     /** @return ArrayIterator<int, LinkInterface> */
