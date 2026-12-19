@@ -12,9 +12,26 @@ use Stringable;
  */
 final class Rules
 {
+    public const string TOKEN = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+    public static function isRel(string $rel): bool
+    {
+        return $rel !== '' && preg_match('/[\x00-\x20\x7f",;]/', $rel) !== 1 && self::utf8($rel);
+    }
+
+    public static function isName(string $name): bool
+    {
+        return $name !== '' && strspn($name, self::TOKEN) === \strlen($name) && strcasecmp($name, 'rel') !== 0 && !str_ends_with($name, '*');
+    }
+
+    public static function isText(string $text): bool
+    {
+        return strpbrk($text, "\r\n\0") === false && self::utf8($text);
+    }
+
     public static function rel(string $rel): string
     {
-        if ($rel === '' || preg_match('/[\x00-\x20\x7f",;]/', $rel) === 1 || !self::utf8($rel)) {
+        if (!self::isRel($rel)) {
             throw new InvalidLink(\sprintf('The relation "%s" can\'t be written in a Link header: a relation must be non-empty and hold no spaces, control characters, quotes, commas or semicolons, in valid UTF-8. Pass each relation separately.', self::shown($rel)));
         }
 
@@ -38,7 +55,7 @@ final class Rules
      */
     public static function attribute(string $name, mixed $value): string|int|float|bool|array
     {
-        if (preg_match('/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/D', $name) !== 1) {
+        if ($name === '' || strspn($name, self::TOKEN) !== \strlen($name)) {
             throw new InvalidLink(\sprintf('The attribute name "%s" isn\'t an HTTP token, so a Link header can\'t carry it. Use letters, digits and !#$%%&\'*+-.^_`|~ only.', self::shown($name)), $name);
         }
 

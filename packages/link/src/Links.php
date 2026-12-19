@@ -8,9 +8,13 @@ use ArrayIterator;
 use Countable;
 use IteratorAggregate;
 use Override;
+use Psr\Http\Message\MessageInterface;
+use Psr\Http\Message\UriInterface;
 use Psr\Link\EvolvableLinkProviderInterface;
 use Psr\Link\LinkInterface;
 use PsrComponents\Link\Internal\Normal;
+use PsrComponents\Link\Internal\Parser;
+use PsrComponents\Link\Internal\Resolver;
 use PsrComponents\Link\Internal\Rules;
 
 /**
@@ -24,6 +28,18 @@ final readonly class Links implements EvolvableLinkProviderInterface, IteratorAg
     public function __construct(LinkInterface ...$links)
     {
         $this->links = array_values($links);
+    }
+
+    /**
+     * @param string|list<string>|MessageInterface $header
+     */
+    public static function from(string|array|MessageInterface $header, string|UriInterface|null $base = null): self
+    {
+        if ($header instanceof MessageInterface) {
+            $header = $header->getHeader('Link');
+        }
+
+        return new self(...Parser::parse(\is_array($header) ? implode(', ', $header) : $header, $base === null ? null : Resolver::base((string) $base)));
     }
 
     /** @return list<LinkInterface> */
