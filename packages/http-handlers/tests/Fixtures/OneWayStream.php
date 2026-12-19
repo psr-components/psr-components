@@ -17,6 +17,8 @@ final class OneWayStream implements StreamInterface
 
     public bool $timedOut = false;
 
+    public bool $readable = true;
+
     private string $remaining;
 
     public function __construct(string|Closure $content)
@@ -95,7 +97,7 @@ final class OneWayStream implements StreamInterface
     #[Override]
     public function isReadable(): bool
     {
-        return true;
+        return $this->readable;
     }
 
     #[Override]

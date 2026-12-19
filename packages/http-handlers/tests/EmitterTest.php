@@ -7,6 +7,7 @@ require_once __DIR__ . '/Sapi.php';
 use PsrComponents\Http\Handlers\Emitter;
 use PsrComponents\Http\Handlers\Exceptions\HeadersAlreadySent;
 use PsrComponents\Http\Handlers\Exceptions\InvalidChunkSize;
+use PsrComponents\Http\Handlers\Exceptions\InvalidResponse;
 use PsrComponents\Http\Handlers\Tests\Fixtures\OneWayStream;
 use PsrComponents\Http\Handlers\Tests\Fixtures\Sapi;
 use PsrComponents\Http\Message\Response;
@@ -40,9 +41,51 @@ it('sends headers in order and the status line last', function (): void {
 });
 
 it('omits an empty reason phrase', function (): void {
-    emitted(new Response(299)->withProtocolVersion('2'));
+    emitted(new Response(299)->withProtocolVersion('1.0'));
 
-    expect(Sapi::of('header'))->toBe([['header', 'HTTP/2 299', true, 299]]);
+    expect(Sapi::of('header'))->toBe([['header', 'HTTP/1.0 299', true, 299]]);
+});
+
+it('sends an HTTP/1.1 status line for HTTP/2 and later', function (string $version): void {
+    emitted(new Response(200)->withProtocolVersion($version));
+
+    expect(Sapi::of('header'))->toBe([['header', 'HTTP/1.1 200 OK', true, 200]]);
+})->with(['2', '3']);
+
+it('refuses a header PHP would not send, before sending anything', function (string $name, string $value): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaders')->willReturn(['X-Fine' => ['yes'], $name => [$value]]);
+    $response->method('getStatusCode')->willReturn(200);
+
+    try {
+        emitted($response);
+        $this->fail('Expected InvalidResponse.');
+    } catch (InvalidResponse $exception) {
+        expect($exception->response)->toBe($response)
+            ->and($exception->getMessage())->toContain('Nothing was sent')
+            ->and(Sapi::$calls)->toBe([]);
+    }
+})->with([
+    'line feed in a value' => ['X-Evil', "a\nSet-Cookie: x=1"],
+    'carriage return in a value' => ['X-Evil', "a\rb"],
+    'NUL in a value' => ['X-Evil', "a\0b"],
+    'line feed in a name' => ["X-Evil\nX-More", 'a'],
+]);
+
+it('refuses a body it cannot read, before sending anything', function (): void {
+    $stream = new OneWayStream('x');
+    $stream->readable = false;
+
+    expect(fn() => emitted(new Response(200, body: $stream)))->toThrow(InvalidResponse::class, 'body is not readable')
+        ->and(Sapi::$calls)->toBe([]);
+});
+
+it('sends a 204 even when its body is unreadable', function (): void {
+    $stream = new OneWayStream('');
+    $stream->readable = false;
+    emitted(new Response(204, body: $stream));
+
+    expect(Sapi::of('header'))->toBe([['header', 'HTTP/1.1 204 No Content', true, 204]]);
 });
 
 it('sends no body for 1xx, 204 and 304', function (int $status): void {
