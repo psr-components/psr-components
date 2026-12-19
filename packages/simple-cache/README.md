@@ -1,6 +1,17 @@
 # psr-components/simple-cache
 
-A [PSR-16](https://www.php-fig.org/psr/psr-16/) simple cache for PHP 8.5 over any PSR-6 pool.
+**A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool, with a fake.**
+
+An SDK that caches an access token or a discovery document wants the smallest cache interface there is: `get`, `set` and a lifetime. PSR-16 is that interface, and this package is one implementation of it: `SimpleCache`, which works with no setup and runs over any PSR-6 pool the app already has, and `FakeSimpleCache`, which shows in tests what was written. Over the pools from [psr-components/cache](https://github.com/psr-components/cache), it reads values straight from the pool without building PSR-6 items.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
 
 ## Installation
 
@@ -8,31 +19,145 @@ A [PSR-16](https://www.php-fig.org/psr/psr-16/) simple cache for PHP 8.5 over an
 composer require psr-components/simple-cache
 ```
 
+Requires PHP 8.5 or newer. The package declares `psr/simple-cache-implementation`, so libraries that ask for "any PSR-16 implementation" accept it.
+
 ## Quickstart
 
+An SDK takes any PSR-16 cache and falls back to a `SimpleCache` of its own:
+
 ```php
+use Psr\SimpleCache\CacheInterface;
 use PsrComponents\SimpleCache\SimpleCache;
 
-$cache = new SimpleCache();
-$cache->set('greeting', 'hello', 60);
-$cache->get('greeting');
+final readonly class WeatherClient
+{
+    private CacheInterface $cache;
+
+    public function __construct(private WeatherApi $api, ?CacheInterface $cache = null)
+    {
+        $this->cache = $cache ?? new SimpleCache();
+    }
+
+    public function forecast(string $city): array
+    {
+        $forecast = $this->cache->get("forecast.{$city}");
+
+        if ($forecast === null) {
+            $forecast = $this->api->forecast($city);
+            $this->cache->set("forecast.{$city}", $forecast, 600);
+        }
+
+        return $forecast;
+    }
+}
+```
+
+The app that uses it hands over a cache that outlives the request:
+
+```php
+use PsrComponents\Cache\FilesystemPool;
+use PsrComponents\SimpleCache\SimpleCache;
+
+$weather = new WeatherClient($api, new SimpleCache(new FilesystemPool(namespace: 'weather')));
 ```
 
 ## Core concepts
 
-`SimpleCache` implements PSR-16 over any PSR-6 pool: `SimpleCache::get()`, `SimpleCache::set()`, `SimpleCache::delete()`, `SimpleCache::has()`, `SimpleCache::clear()`, `SimpleCache::getMultiple()`, `SimpleCache::setMultiple()` and `SimpleCache::deleteMultiple()`.
+### `SimpleCache` and its pool
+
+`SimpleCache` implements PSR-16's `CacheInterface`: `SimpleCache::get()`, `SimpleCache::set()`, `SimpleCache::delete()`, `SimpleCache::has()`, `SimpleCache::clear()`, `SimpleCache::getMultiple()`, `SimpleCache::setMultiple()` and `SimpleCache::deleteMultiple()`. It takes one argument, the PSR-6 pool that stores the entries:
+
+| Pool | Keeps entries | Use it for |
+| --- | --- | --- |
+| `MemoryPool` (the default) | in the process, 1000 entries by default, least recently used out first | a default that needs no setup, long-running workers, per-request memoization |
+| `ApcuPool` | in APCu shared memory, across PHP processes on the host | the fastest cache shared by PHP-FPM workers |
+| `FilesystemPool` | in files, across processes and restarts | anything that should survive a restart |
+| any other PSR-6 pool | wherever it keeps them | Redis, Memcached, or a framework's cache |
+
+`new SimpleCache()` builds a `MemoryPool`, whose 1000-entry bound keeps a long-running worker's memory flat; an evicted entry costs only a miss. The pools and their options are described in [psr-components/cache](https://github.com/psr-components/cache#choosing-a-pool).
+
+Over the pools from psr-components/cache, `SimpleCache::get()` reads through `Cache::fetch()`, without building a PSR-6 item. Over any other pool it uses `getItem()` and `isHit()`. Every write goes through PSR-6 items.
+
+### Lifetimes
+
+`set()` and `setMultiple()` take a TTL:
+
+- `null` keeps the entry for the pool's default lifetime, or until it's deleted or evicted when the pool has none.
+- A positive integer is a lifetime in seconds.
+- A `DateInterval` is added to the current time.
+- `0`, a negative integer, or a `DateInterval` that is zero or points back in time deletes the key instead, and returns whether the delete succeeded.
+
+### Hits, misses and `null`
+
+A cached `null` or `false` is a hit: `get()` returns it, not your default. To tell a cached `null` from a miss, call `has()` or pass a default that can't be a cached value.
+
+`getMultiple()` returns a generator with the keys in the order you asked for them, each once, with your default for misses. It validates the keys and reads the pool when you call it; iterating only hands back the results. Numeric keys such as `'123'` stay strings, which an array can't do. `setMultiple()` accepts integer keys and stores them as strings.
+
+### Values
+
+Anything serializable can be cached. `setMultiple()` checks every value before it writes anything, so a call that throws `ValueNotSerializable` writes nothing. Over the psr-components pools, `set()` throws `ValueNotSerializable` too. Over a pool that refuses such a value by returning `false`, `set()` returns `false`.
+
+### Failures
+
+Keys are checked before the pool is called: they must be non-empty strings without `{}()/\\@:`, of any length. A bad key throws `InvalidKey`, from the `*Multiple` methods before any key is read, written, or deleted. If a pool rejects a key itself, that becomes `InvalidKey` with the pool's exception as its previous exception.
+
+Writes return `false` when the pool couldn't store or delete; the psr-components pools also read a broken entry or an unreachable store as a miss. Any other exception from a third-party pool reaches you unchanged.
+
+### When to use `Cache` instead
+
+PSR-16 has no way to compute a missing value once for many concurrent requests, or to drop related entries together. When you need either, use a psr-components/cache pool directly: `Cache::get()` prevents stampedes, and `Cache::invalidateTags()` invalidates by tag. Both can share a pool with a `SimpleCache`.
 
 ## Testing
 
-`FakeSimpleCache` records writes, deletes and clears: `FakeSimpleCache::written()` returns `Written` records with `$key`, `$value` and `$expiresAt`, and `FakeSimpleCache::reset()` forgets them. `FakeSimpleCache::assertWritten()`, `FakeSimpleCache::assertNotWritten()`, `FakeSimpleCache::assertNothingWritten()`, `FakeSimpleCache::assertDeleted()` and `FakeSimpleCache::assertCleared()` throw `AssertionFailed` on failure, and `InvalidExpectation` (with `$times` or `$returned`) for an impossible expectation.
+`Testing\FakeSimpleCache` is a `SimpleCache` over the fake pool from psr-components/cache, so it validates keys and expires entries exactly as the real one does. It also records what the code under test asked for:
+
+```php
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\SimpleCache\Testing\FakeSimpleCache;
+
+it('caches a forecast for ten minutes', function (): void {
+    $clock = new FakeClock('2026-01-01 09:00:00');
+    $cache = new FakeSimpleCache($clock);
+    $weather = new WeatherClient(new StubWeatherApi(), $cache);
+
+    $weather->forecast('Oslo');
+    $weather->forecast('Oslo');
+    $cache->assertWritten('forecast.Oslo', fn (array $forecast): bool => $forecast !== [], times: 1);
+
+    $clock->advance(601);
+    $weather->forecast('Oslo');
+    $cache->assertWritten('forecast.Oslo', times: 2);
+});
+```
+
+`FakeSimpleCache::written()` returns every write in order as a `Written` with `$key`, `$value` (a copy taken at the time) and `$expiresAt` (`null` for no TTL). A write with a TTL in the past counts as a delete, a call that throws records nothing, and `FakeSimpleCache::reset()` forgets everything recorded.
+
+- `FakeSimpleCache::assertWritten()` passes when the key was written, with `$match` receiving each written value and `$times` counting the writes that match.
+- `FakeSimpleCache::assertNotWritten()` passes when the key was never written, and `FakeSimpleCache::assertNothingWritten()` when nothing was.
+- `FakeSimpleCache::assertDeleted()` passes when `delete()`, `deleteMultiple()` or a write with a past TTL removed the key, `$times` times if you pass it.
+- `FakeSimpleCache::assertCleared()` passes when `clear()` was called, `$times` times if you pass it.
+
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with everything that was written in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, a negative `$times` or a `$match` that returns something other than a boolean, throws `InvalidExpectation`.
 
 ## Errors
 
-| Exception | Thrown when |
-|---|---|
-| `InvalidKey` | a key is empty or contains a reserved character; `$key` and `$reason` say which |
-| `ValueNotSerializable` | a value can't be serialized; `$key` and `$type` say which |
+| Exception | PSR-16 interface | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$times`, `InvalidExpectation::$returned` |
+| `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |
+
+Each message names the key or value at fault and what to change.
 
 ## Next steps
 
-- [psr-components/cache](https://github.com/psr-components/cache)
+- Read the [PSR-16 specification](https://www.php-fig.org/psr/psr-16/) for the full interface contract.
+- Pick a pool, or reach for stampede protection and tags, in [psr-components/cache](https://github.com/psr-components/cache).
+- Expire entries in tests with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock).
+- Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
