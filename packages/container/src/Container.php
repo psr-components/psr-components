@@ -6,6 +6,7 @@ namespace PsrComponents\Container;
 
 use Override;
 use Psr\Container\ContainerInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Internal\Definitions;
 use PsrComponents\Container\Internal\Instances;
 use PsrComponents\Container\Internal\Resolver;
@@ -19,9 +20,9 @@ final readonly class Container implements ContainerInterface
     /**
      * @param array<array-key, mixed> $definitions
      */
-    public function __construct(array $definitions = [])
+    public function __construct(private array $definitions = [], private ?EventDispatcherInterface $dispatcher = null)
     {
-        $this->resolver = new Resolver($this, Definitions::normalise($definitions));
+        $this->resolver = new Resolver($this, Definitions::normalise($definitions), $dispatcher);
         $this->instances = new Instances();
     }
 
@@ -35,6 +36,14 @@ final readonly class Container implements ContainerInterface
     public function has(string $id): bool
     {
         return $this->resolver->has($id);
+    }
+
+    /**
+     * @param array<array-key, mixed> $overrides
+     */
+    public function with(array $overrides): self
+    {
+        return new self([...$this->definitions, ...$overrides], $this->dispatcher);
     }
 
     public function scope(): self

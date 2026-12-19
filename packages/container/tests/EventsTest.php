@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Container\Events\ServiceCreated;
+use PsrComponents\Container\Scoped;
+use PsrComponents\Container\Tests\Fixtures\Checkout;
+use PsrComponents\Container\Tests\Fixtures\Containers;
+use PsrComponents\Container\Tests\Fixtures\CurrentUser;
+use PsrComponents\Container\Tests\Fixtures\Ledger;
+use PsrComponents\Container\Tests\Fixtures\PaymentGateway;
+use PsrComponents\Container\Tests\Fixtures\Session;
+use PsrComponents\Container\Tests\Fixtures\Tally;
+use PsrComponents\Container\Tests\Fixtures\Timer;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
+
+function created(FakeEventDispatcher $events): array
+{
+    return array_map(static fn(object $event): array => $event instanceof ServiceCreated ? [$event->id, $event->class] : [], $events->dispatched());
+}
+
+it('dispatches once per service built', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $container = $make([Session::class => new Scoped(fn(): Session => new Session()), 'clock' => new Timer()], $events);
+    $container->get(Checkout::class);
+    $container->get(Checkout::class);
+    $container->get('clock');
+
+    expect(created($events))->toBe([
+        [Timer::class, Timer::class],
+        [PaymentGateway::class, PaymentGateway::class],
+        [Checkout::class, Checkout::class],
+    ]);
+
+    $events->reset();
+    $ledger = $container->get(Ledger::class);
+
+    expect(created($events))->toBe([]);
+
+    $ledger->timer;
+
+    expect(created($events))->toBe([[Tally::class, Tally::class], [Ledger::class, Ledger::class]]);
+
+    $events->reset();
+    $first = $container->scope();
+    $first->get(CurrentUser::class);
+    $first->get(Session::class);
+    $container->scope()->get(CurrentUser::class);
+
+    expect(created($events))->toBe([
+        [CurrentUser::class, CurrentUser::class],
+        [Session::class, Session::class],
+        [CurrentUser::class, CurrentUser::class],
+    ]);
+})->with(Containers::modes());

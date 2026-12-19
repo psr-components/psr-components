@@ -31,7 +31,7 @@ To be written.
 
 `NotFound` carries `$id` and `$reason`. `ResolutionFailed` carries `$id`, `$path` and `$reason`. `InvalidDefinition` carries `$id` and `$reason`. `CircularDependency` carries `$cycle`.
 
-Definitions use `Autowire`, with `$class` and `$arguments`, `Scoped` and `Lazy`, each with `$definition`. `$container->scope()` opens a scope. `ScopeViolation` carries `$shared`, `$scoped` and `$path`.
+Definitions use `Autowire`, with `$class` and `$arguments`, `Scoped` and `Lazy`, each with `$definition`. `$container->scope()` opens a scope, and `$container->with([...])` returns a copy with overrides. With a dispatcher, the container dispatches `ServiceCreated`, with `$id` and `$class`. `ScopeViolation` carries `$shared`, `$scoped` and `$path`.
 
 ## Next steps
 

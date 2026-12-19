@@ -6,7 +6,9 @@ namespace PsrComponents\Container\Internal;
 
 use Error;
 use Psr\Container\ContainerInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Container;
+use PsrComponents\Container\Events\ServiceCreated;
 use PsrComponents\Container\Exceptions\CircularDependency;
 use PsrComponents\Container\Exceptions\NotFound;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
@@ -31,7 +33,11 @@ final class Resolver
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      */
-    public function __construct(private readonly Container $root, private readonly array $definitions = []) {}
+    public function __construct(
+        private readonly Container $root,
+        private readonly array $definitions = [],
+        private readonly ?EventDispatcherInterface $dispatcher = null,
+    ) {}
 
     public function resolve(string $id, Container $container, ?Instances $scope): object
     {
@@ -141,15 +147,16 @@ final class Resolver
         $this->enter($id, !$scope instanceof Instances);
 
         try {
-            if ($source instanceof Factory) {
-                return $this->call($source, $container);
-            }
-
-            if ($lazy) {
+            if ($lazy && $source instanceof Plan) {
                 return $this->ghost($id, $source, $given, $container, $scope);
             }
 
-            return $this->construct($source, $this->arguments($source, $given, $container, $scope));
+            $service = $source instanceof Factory
+                ? $this->call($source, $container)
+                : $this->construct($source, $this->arguments($source, $given, $container, $scope));
+            $this->dispatcher?->dispatch(new ServiceCreated($id, $service::class));
+
+            return $service;
         } finally {
             $this->leave();
         }
@@ -168,6 +175,7 @@ final class Resolver
 
                 try {
                     $this->construct($plan, $this->arguments($plan, $given, $container, $scope), $object);
+                    $this->dispatcher?->dispatch(new ServiceCreated($id, $plan->class));
                 } finally {
                     $this->leave();
                 }
