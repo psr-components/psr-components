@@ -134,7 +134,7 @@ it('announces each order', function (): void {
 });
 ```
 
-`FakeEventDispatcher::assertDispatched()` takes an event class or interface, an optional closure, and an optional count. A parent class or interface matches every event that extends or implements it. The closure receives each matching event and returns `true` for a match; any other return value fails the assertion. With a count, the assertion wants exactly that many matching events. `FakeEventDispatcher::assertNotDispatched()` takes the same class and closure, and `FakeEventDispatcher::assertNothingDispatched()` wants no events at all.
+`FakeEventDispatcher::assertDispatched()` takes an event class or interface, an optional closure, and an optional count. A parent class or interface matches every event that extends or implements it. The closure receives each matching event and returns `true` for a match or `false`; any other return value throws `InvalidExpectation`. With a count, the assertion wants exactly that many matching events. `FakeEventDispatcher::assertNotDispatched()` takes the same class and closure, and `FakeEventDispatcher::assertNothingDispatched()` wants no events at all.
 
 A failed assertion throws `AssertionFailed`, which PHPUnit and Pest report as a test failure, and lists every event in the order it was dispatched:
 
@@ -153,7 +153,7 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
 | `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class |
-| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist or gets a negative count | `$exception->expectation`: `event` or `times` |
+| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist, gets a negative count, or its closure returns something other than a bool | `$exception->expectation`: `event`, `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every dispatched event |
 
 `InvalidListener` lives in `PsrComponents\EventDispatcher\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\EventDispatcher\Testing`. Every `InvalidListener` message says how to fix the listener. Listener exceptions are never wrapped.

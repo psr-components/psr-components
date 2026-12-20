@@ -149,11 +149,12 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 
 ## Testing
 
-`Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Saved` with `$key`, `$value`, `$expiresAt` and `$tags`:
+`Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Cached` record: `Cached::$key`, `Cached::$value` (a copy taken when it was saved), `Cached::$expiresAt` (`null` when the item never expires) and `Cached::$tags`:
 
 ```php
 use PsrComponents\Cache\Cache;
 use PsrComponents\Cache\CacheItem;
+use PsrComponents\Cache\Testing\Cached;
 use PsrComponents\Cache\Testing\FakeCache;
 use PsrComponents\Clock\Testing\FakeClock;
 
@@ -183,13 +184,13 @@ it('requests a token once and again after it expires', function (): void {
 
     $clock->advance(3540);
     $tokens->token();
-    $cache->assertCached('oauth.token', fn (string $token): bool => $token !== '', times: 2);
+    $cache->assertCached('oauth.token', fn (Cached $cached): bool => $cached->value !== '' && $cached->expiresAt !== null, times: 2);
 });
 ```
 
-`FakeCache::assertCached()` passes when the key was saved, with `$match` receiving each saved value and `$times` counting the saves that match. `FakeCache::assertNotCached()` passes when the key was never saved, `FakeCache::assertNothingCached()` when nothing was, and `FakeCache::assertInvalidated()` when `invalidateTags()` named the tag, `$times` times if you pass it. Check what the cache holds now through the ordinary PSR-6 methods. `FakeCache::saved()` returns every save in order, and `FakeCache::reset()` forgets them and the recorded invalidations, keeping what is cached.
+`FakeCache::assertCached()` passes when the key was saved, with `$match` receiving each `Cached` record for the key and `$times` counting the saves that match. `FakeCache::assertNotCached()` takes the same key and match and passes when no save matches, `FakeCache::assertNothingCached()` when nothing was saved, and `FakeCache::assertInvalidated()` when `invalidateTags()` named the tag, `$times` times if you pass it. Check what the cache holds now through the ordinary PSR-6 methods. `FakeCache::cached()` returns every save in order, `FakeCache::invalidated()` every tag passed to `invalidateTags()`, and `FakeCache::reset()` forgets both, keeping what is cached.
 
-A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion; its message lists every save along with its tags and expiry. An expectation that can never be met, such as a negative `times`, or a `$match` that returns something other than a bool, throws `InvalidExpectation`, with `InvalidExpectation::$times` or `InvalidExpectation::$returned`.
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion; its message lists every save along with its tags and expiry. An expectation that can never be met, a negative `$times` or a `$match` that returns something other than a bool, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
 `FakeCache` takes a clock and a `Random\Randomizer`. Pass a `FakeClock` to expire items without waiting, and pass `beta: 0` to `get()`, or a seeded randomizer, to make early recomputation predictable. `FakeCache` runs the same PSR-6 conformance tests as the pools.
 
@@ -207,7 +208,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 | `DirectoryNotWritable` | `CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
 | `UnsupportedPlatform` | `CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
 | `PosixUnavailable` | `CacheException` | `trustGroup: true` without ext-posix | none |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$times`, `InvalidExpectation::$returned` |
+| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
 
 The first ten live in `PsrComponents\Cache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Cache\Testing`. Every message says what to do next. Constructors throw the `CacheException`s, so a misconfigured pool fails at startup, never on a read.

@@ -6,7 +6,7 @@ namespace PsrComponents\Cache\Testing;
 
 use DateTimeImmutable;
 
-final readonly class Saved
+final readonly class Cached
 {
     /**
      * @param list<string> $tags

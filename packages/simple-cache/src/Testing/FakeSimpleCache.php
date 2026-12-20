@@ -144,6 +144,19 @@ final class FakeSimpleCache implements CacheInterface
         return $this->written;
     }
 
+    /**
+     * @return list<string>
+     */
+    public function deleted(): array
+    {
+        return $this->deleted;
+    }
+
+    public function cleared(): int
+    {
+        return $this->cleared;
+    }
+
     public function reset(): void
     {
         $this->written = [];
@@ -152,7 +165,7 @@ final class FakeSimpleCache implements CacheInterface
     }
 
     /**
-     * @param (Closure(mixed): bool)|null $match
+     * @param (Closure(Written): bool)|null $match
      * @throws InvalidExpectation
      */
     public function assertWritten(string $key, ?Closure $match = null, ?int $times = null): void
@@ -160,7 +173,7 @@ final class FakeSimpleCache implements CacheInterface
         self::expect($times);
         $found = $this->count($key, $match);
         $described = '"' . self::line($key) . '" to be written';
-        $matching = $match instanceof Closure ? ' with a value matching the given callback' : '';
+        $matching = self::matching($match);
 
         if ($times === null && $found === 0) {
             Assertions::fail("Expected {$described}{$matching}. " . $this->recorded());
@@ -173,12 +186,16 @@ final class FakeSimpleCache implements CacheInterface
         Assertions::pass();
     }
 
-    public function assertNotWritten(string $key): void
+    /**
+     * @param (Closure(Written): bool)|null $match
+     * @throws InvalidExpectation
+     */
+    public function assertNotWritten(string $key, ?Closure $match = null): void
     {
-        $found = $this->count($key, null);
+        $found = $this->count($key, $match);
 
         if ($found !== 0) {
-            Assertions::fail('Expected "' . self::line($key) . '" not to be written, but it was written ' . self::times($found) . '. ' . $this->recorded());
+            Assertions::fail('Expected "' . self::line($key) . '" not to be written' . self::matching($match) . ', but it was written ' . self::times($found) . '. ' . $this->recorded());
         }
 
         Assertions::pass();
@@ -251,14 +268,14 @@ final class FakeSimpleCache implements CacheInterface
     }
 
     /**
-     * @param (Closure(mixed): bool)|null $match
+     * @param (Closure(Written): bool)|null $match
      */
     private function count(string $key, ?Closure $match): int
     {
         $found = 0;
 
         foreach ($this->written as $written) {
-            if ($written->key === $key && (!$match instanceof Closure || self::matches($match, $written->value))) {
+            if ($written->key === $key && (!$match instanceof Closure || self::matches($match, $written))) {
                 ++$found;
             }
         }
@@ -267,23 +284,28 @@ final class FakeSimpleCache implements CacheInterface
     }
 
     /**
-     * @param Closure(mixed): mixed $match
+     * @param Closure(Written): mixed $match
      */
-    private static function matches(Closure $match, mixed $value): bool
+    private static function matches(Closure $match, Written $written): bool
     {
-        $result = $match($value);
+        $result = $match($written);
 
         if (!is_bool($result)) {
-            throw new InvalidExpectation(returned: get_debug_type($result));
+            throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
         }
 
         return $result;
     }
 
+    private static function matching(?Closure $match): string
+    {
+        return $match instanceof Closure ? ' matching the given callback' : '';
+    }
+
     private static function expect(?int $times): void
     {
         if ($times !== null && $times < 0) {
-            throw new InvalidExpectation($times);
+            throw new InvalidExpectation('times', "The expected number of times must be zero or greater; got {$times}.");
         }
     }
 

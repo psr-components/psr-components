@@ -16,7 +16,7 @@ use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Log\Testing\FakeLogger;
-use PsrComponents\Log\Testing\LogRecord;
+use PsrComponents\Log\Testing\Logged;
 
 function observedRequest(): Request
 {
@@ -26,7 +26,7 @@ function observedRequest(): Request
 /** @return list<string> */
 function levels(FakeLogger $logger): array
 {
-    return array_map(static fn(LogRecord $record): string => $record->level->value, $logger->records());
+    return array_map(static fn(Logged $record): string => $record->level->value, $logger->logged());
 }
 
 it('dispatches and logs a request and its response', function (): void {
@@ -50,7 +50,7 @@ it('dispatches and logs a request and its response', function (): void {
         ->and($received->response)->toBe($answer)
         ->and($received->seconds)->toBeGreaterThanOrEqual(0.0);
 
-    $info = $logger->records()[1];
+    $info = $logger->logged()[1];
     expect($info->context)->toMatchArray(['method' => 'POST', 'uri' => 'https://api.example.com/items?api_key=[redacted]', 'status' => 200]);
 });
 
@@ -101,7 +101,7 @@ it('never logs credentials or bodies', function (): void {
     $fake->respond('*', new Response(200, ['Set-Cookie' => 'session=abc'], 'response-body'));
     $logger = new FakeLogger();
     new ObservedClient($fake, logger: $logger, redact: ['X-Tenant'])->sendRequest(observedRequest());
-    $dump = var_export(array_map(static fn(LogRecord $record): array => [$record->message, $record->context], $logger->records()), true);
+    $dump = var_export(array_map(static fn(Logged $record): array => [$record->message, $record->context], $logger->logged()), true);
 
     expect($dump)->not->toContain('secret-token')
         ->and($dump)->not->toContain('acme')
@@ -110,7 +110,7 @@ it('never logs credentials or bodies', function (): void {
         ->and($dump)->not->toContain('top-secret-body')
         ->and($dump)->not->toContain('response-body')
         ->and($dump)->not->toContain('session=abc')
-        ->and($logger->records()[0]->context['headers'] ?? null)->toBe([
+        ->and($logger->logged()[0]->context['headers'] ?? null)->toBe([
             'Host' => 'api.example.com',
             'Authorization' => '[redacted]',
             'X-Tenant' => '[redacted]',
@@ -149,10 +149,10 @@ it('withholds the message of an exception from another client', function (): voi
     $logger = new FakeLogger();
 
     expect(fn() => new ObservedClient($fake, logger: $logger)->sendRequest(observedRequest()))->toThrow(NetworkExceptionInterface::class);
-    expect($logger->records()[1]->context['error'])->toStartWith('RuntimeException@anonymous')
-        ->and($logger->records()[1]->context['error'])->toEndWith('; its message is not logged because it may hold credentials')
-        ->and(var_export($logger->records(), true))->not->toContain('k123')
-        ->and(var_export($logger->records(), true))->not->toContain('pw@');
+    expect($logger->logged()[1]->context['error'])->toStartWith('RuntimeException@anonymous')
+        ->and($logger->logged()[1]->context['error'])->toEndWith('; its message is not logged because it may hold credentials')
+        ->and(var_export($logger->logged(), true))->not->toContain('k123')
+        ->and(var_export($logger->logged(), true))->not->toContain('pw@');
 });
 
 it('logs the message of its own exceptions as it is', function (): void {
@@ -163,7 +163,7 @@ it('logs the message of its own exceptions as it is', function (): void {
     try {
         new ObservedClient($fake, logger: $logger)->sendRequest(observedRequest());
     } catch (NetworkError $error) {
-        expect($logger->records()[1]->context['error'])->toBe($error->getMessage())
+        expect($logger->logged()[1]->context['error'])->toBe($error->getMessage())
             ->and($error->getMessage())->not->toContain('k123');
     }
 });

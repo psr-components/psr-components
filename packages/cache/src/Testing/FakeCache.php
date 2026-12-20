@@ -19,8 +19,8 @@ final class FakeCache implements Cache
 {
     use Delegates;
 
-    /** @var list<Saved> */
-    private array $saved = [];
+    /** @var list<Cached> */
+    private array $cached = [];
 
     /** @var list<string> */
     private array $invalidated = [];
@@ -36,7 +36,7 @@ final class FakeCache implements Cache
             null,
             $randomizer,
             function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
-                $this->saved[] = new Saved($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
+                $this->cached[] = new Cached($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
             },
             function (array $tags): void {
                 array_push($this->invalidated, ...$tags);
@@ -45,21 +45,29 @@ final class FakeCache implements Cache
     }
 
     /**
-     * @return list<Saved>
+     * @return list<Cached>
      */
-    public function saved(): array
+    public function cached(): array
     {
-        return $this->saved;
+        return $this->cached;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function invalidated(): array
+    {
+        return $this->invalidated;
     }
 
     public function reset(): void
     {
-        $this->saved = [];
+        $this->cached = [];
         $this->invalidated = [];
     }
 
     /**
-     * @param (Closure(mixed): bool)|null $match
+     * @param (Closure(Cached): bool)|null $match
      * @throws InvalidExpectation
      */
     public function assertCached(string $key, ?Closure $match = null, ?int $times = null): void
@@ -67,7 +75,7 @@ final class FakeCache implements Cache
         self::expect($times);
         $found = $this->count($key, $match);
         $described = '"' . self::line($key) . '" to be cached';
-        $matching = $match instanceof Closure ? ' with a value matching the given callback' : '';
+        $matching = self::matching($match);
 
         if ($times === null && $found === 0) {
             Assertions::fail("Expected {$described}{$matching}. " . $this->recorded());
@@ -80,12 +88,16 @@ final class FakeCache implements Cache
         Assertions::pass();
     }
 
-    public function assertNotCached(string $key): void
+    /**
+     * @param (Closure(Cached): bool)|null $match
+     * @throws InvalidExpectation
+     */
+    public function assertNotCached(string $key, ?Closure $match = null): void
     {
-        $found = $this->count($key, null);
+        $found = $this->count($key, $match);
 
         if ($found !== 0) {
-            Assertions::fail('Expected "' . self::line($key) . '" not to be cached, but it was cached ' . self::times($found) . '. ' . $this->recorded());
+            Assertions::fail('Expected "' . self::line($key) . '" not to be cached' . self::matching($match) . ', but it was cached ' . self::times($found) . '. ' . $this->recorded());
         }
 
         Assertions::pass();
@@ -93,7 +105,7 @@ final class FakeCache implements Cache
 
     public function assertNothingCached(): void
     {
-        if ($this->saved !== []) {
+        if ($this->cached !== []) {
             Assertions::fail('Expected nothing to be cached. ' . $this->recorded());
         }
 
@@ -122,14 +134,14 @@ final class FakeCache implements Cache
     }
 
     /**
-     * @param (Closure(mixed): bool)|null $match
+     * @param (Closure(Cached): bool)|null $match
      */
     private function count(string $key, ?Closure $match): int
     {
         $found = 0;
 
-        foreach ($this->saved as $saved) {
-            if ($saved->key === $key && (!$match instanceof Closure || self::matches($match, $saved->value))) {
+        foreach ($this->cached as $cached) {
+            if ($cached->key === $key && (!$match instanceof Closure || self::matches($match, $cached))) {
                 ++$found;
             }
         }
@@ -138,45 +150,50 @@ final class FakeCache implements Cache
     }
 
     /**
-     * @param Closure(mixed): mixed $match
+     * @param Closure(Cached): mixed $match
      */
-    private static function matches(Closure $match, mixed $value): bool
+    private static function matches(Closure $match, Cached $cached): bool
     {
-        $result = $match($value);
+        $result = $match($cached);
 
         if (!is_bool($result)) {
-            throw new InvalidExpectation(returned: get_debug_type($result));
+            throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
         }
 
         return $result;
     }
 
+    private static function matching(?Closure $match): string
+    {
+        return $match instanceof Closure ? ' matching the given callback' : '';
+    }
+
     private static function expect(?int $times): void
     {
         if ($times !== null && $times < 0) {
-            throw new InvalidExpectation($times);
+            throw new InvalidExpectation('times', "The expected number of times must be zero or greater; got {$times}.");
         }
     }
 
     private function recorded(): string
     {
-        if ($this->saved === []) {
+        if ($this->cached === []) {
             return 'Nothing was cached.';
         }
 
-        $lines = array_map(static function (Saved $saved): string {
+        $lines = array_map(static function (Cached $cached): string {
             $notes = [];
 
-            if ($saved->tags !== []) {
-                $notes[] = 'tags: ' . implode(', ', $saved->tags);
+            if ($cached->tags !== []) {
+                $notes[] = 'tags: ' . implode(', ', $cached->tags);
             }
 
-            if ($saved->expiresAt instanceof DateTimeImmutable) {
-                $notes[] = 'expires ' . $saved->expiresAt->format(DATE_ATOM);
+            if ($cached->expiresAt instanceof DateTimeImmutable) {
+                $notes[] = 'expires ' . $cached->expiresAt->format(DATE_ATOM);
             }
 
-            return self::line('- ' . $saved->key . ' => ' . self::describe($saved->value) . ($notes === [] ? '' : ' (' . implode('; ', $notes) . ')'));
-        }, $this->saved);
+            return self::line('- ' . $cached->key . ' => ' . self::describe($cached->value) . ($notes === [] ? '' : ' (' . implode('; ', $notes) . ')'));
+        }, $this->cached);
 
         return "Cached:\n" . implode("\n", $lines);
     }

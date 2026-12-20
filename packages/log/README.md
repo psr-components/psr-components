@@ -103,12 +103,12 @@ The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessag
 
 ## Testing
 
-`FakeLogger` records every call as a `LogRecord` and asserts on them. Pass it where your code expects a logger:
+`FakeLogger` records every call as a `Logged` record and asserts on them. Pass it where your code expects a logger:
 
 ```php
 use PsrComponents\Log\LogLevel;
 use PsrComponents\Log\Testing\FakeLogger;
-use PsrComponents\Log\Testing\LogRecord;
+use PsrComponents\Log\Testing\Logged;
 
 it('logs each retry', function (): void {
     $logger = new FakeLogger();
@@ -118,12 +118,12 @@ it('logs each retry', function (): void {
     $api->retry(2, 4);
 
     $logger->assertLogged(LogLevel::Warning, 'Retrying request in {delay}s (attempt {attempt})', times: 2);
-    $logger->assertLogged(match: fn(LogRecord $record): bool => $record->context['delay'] === 4);
+    $logger->assertLogged(match: fn(Logged $record): bool => $record->context['delay'] === 4);
     $logger->assertNotLogged(LogLevel::Error);
 });
 ```
 
-`FakeLogger::assertLogged()` takes three optional arguments: a level (a `LogLevel` or its string), a match, and a count. A string match is compared with the message template, not the interpolated message, so `'Retrying request in {delay}s (attempt {attempt})'` matches and `'Retrying request in 4s (attempt 2)'` doesn't. A closure receives each `LogRecord` and returns `true` for a match; any return value other than `true` or `false` fails the assertion, so a `preg_match()` result can't make `assertNotLogged()` pass by accident. With a count, the assertion wants exactly that many matching records. `FakeLogger::assertNotLogged()` takes the same level and match, and `FakeLogger::assertNothingLogged()` wants no records at all.
+`FakeLogger::assertLogged()` takes three optional arguments: a level (a `LogLevel` or its string), a match, and a count. A string match is compared with the message template, not the interpolated message, so `'Retrying request in {delay}s (attempt {attempt})'` matches and `'Retrying request in 4s (attempt 2)'` doesn't. A closure receives each `Logged` record and returns `true` for a match; any return value other than `true` or `false` throws `InvalidExpectation`, so a `preg_match()` result can't make `assertNotLogged()` pass by accident. With a count, the assertion wants exactly that many matching records. `FakeLogger::assertNotLogged()` takes the same level and match, and `FakeLogger::assertNothingLogged()` wants no records at all.
 
 A failed assertion throws `AssertionFailed`, which PHPUnit and Pest report as a test failure, and lists every record so you can see what was logged instead:
 
@@ -134,7 +134,7 @@ Expected a warning record matching "Retrying in 2s". Logged:
 
 A passing assertion counts as an assertion when PHPUnit is loaded, so a test that only uses the fake isn't flagged as risky.
 
-Each `LogRecord` has `$record->level`, `$record->template`, `$record->context`, `$record->message` (interpolated) and `$record->time`, from the clock you gave `FakeLogger`. `FakeLogger::records()` returns them in order and `FakeLogger::reset()` forgets them. `FakeLogger` runs the same conformance tests as `Logger`, so it fills placeholders and rejects levels exactly as `Logger` does.
+Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$context`, `Logged::$message` (interpolated) and `Logged::$time`, from the clock you gave `FakeLogger`. `FakeLogger::logged()` returns them in order and `FakeLogger::reset()` forgets them. `FakeLogger` runs the same conformance tests as `Logger`, so it fills placeholders and rejects levels exactly as `Logger` does.
 
 ## Errors
 
@@ -142,7 +142,7 @@ Each `LogRecord` has `$record->level`, `$record->template`, `$record->context`, 
 | --- | --- | --- | --- |
 | `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `$level`: the value, or its type when it isn't a string |
 | `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets something other than a writable open stream | `$stream`: the path, or the type of what it got |
-| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count | `$times` |
+| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `$expectation`: `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every record |
 
 `InvalidLogLevel` and `StreamNotOpened` live in `PsrComponents\Log\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Log\Testing`. A failed write is never an exception.

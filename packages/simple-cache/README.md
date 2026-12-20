@@ -114,6 +114,7 @@ PSR-16 has no way to compute a missing value once for many concurrent requests, 
 ```php
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\SimpleCache\Testing\FakeSimpleCache;
+use PsrComponents\SimpleCache\Testing\Written;
 
 it('caches a forecast for ten minutes', function (): void {
     $clock = new FakeClock('2026-01-01 09:00:00');
@@ -122,7 +123,7 @@ it('caches a forecast for ten minutes', function (): void {
 
     $weather->forecast('Oslo');
     $weather->forecast('Oslo');
-    $cache->assertWritten('forecast.Oslo', fn (array $forecast): bool => $forecast !== [], times: 1);
+    $cache->assertWritten('forecast.Oslo', fn (Written $written): bool => $written->value !== [] && $written->expiresAt !== null, times: 1);
 
     $clock->advance(601);
     $weather->forecast('Oslo');
@@ -130,14 +131,14 @@ it('caches a forecast for ten minutes', function (): void {
 });
 ```
 
-`FakeSimpleCache::written()` returns every write in order as a `Written` with `$key`, `$value` (a copy taken at the time) and `$expiresAt` (`null` for no TTL). A write with a TTL in the past counts as a delete, a call that throws records nothing, and `FakeSimpleCache::reset()` forgets everything recorded.
+`FakeSimpleCache::written()` returns every write in order as a `Written` record: `Written::$key`, `Written::$value` (a copy taken at the time) and `Written::$expiresAt` (`null` for no TTL). `FakeSimpleCache::deleted()` returns every deleted key in order and `FakeSimpleCache::cleared()` the number of `clear()` calls. A write with a TTL in the past counts as a delete, a call that throws records nothing, and `FakeSimpleCache::reset()` forgets everything recorded.
 
-- `FakeSimpleCache::assertWritten()` passes when the key was written, with `$match` receiving each written value and `$times` counting the writes that match.
-- `FakeSimpleCache::assertNotWritten()` passes when the key was never written, and `FakeSimpleCache::assertNothingWritten()` when nothing was.
+- `FakeSimpleCache::assertWritten()` passes when the key was written, with `$match` receiving each `Written` record for the key and `$times` counting the writes that match.
+- `FakeSimpleCache::assertNotWritten()` takes the same key and match and passes when no write matches, and `FakeSimpleCache::assertNothingWritten()` when nothing was written.
 - `FakeSimpleCache::assertDeleted()` passes when `delete()`, `deleteMultiple()` or a write with a past TTL removed the key, `$times` times if you pass it.
 - `FakeSimpleCache::assertCleared()` passes when `clear()` was called, `$times` times if you pass it.
 
-A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with everything that was written in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, a negative `$times` or a `$match` that returns something other than a boolean, throws `InvalidExpectation`.
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with everything that was written in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, a negative `$times` or a `$match` that returns something other than a boolean, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
 ## Errors
 
@@ -145,7 +146,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 | --- | --- | --- | --- |
 | `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
 | `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$times`, `InvalidExpectation::$returned` |
+| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |
 
 Each message names the key or value at fault and what to change.

@@ -186,7 +186,7 @@ it('lets a second pool compute at once after the first one\'s compute throws', f
     expect(static fn(): mixed => $one->get('k', static fn(): never => throw new RuntimeException('down')))->toThrow(RuntimeException::class, 'down')
         ->and($two->get('k', static fn(): string => 'v'))->toBe('v');
 
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('prunes expired entries and orphaned lock files, and counts the entries', function (): void {

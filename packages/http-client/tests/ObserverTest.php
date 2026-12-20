@@ -12,7 +12,7 @@ use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Log\Testing\FakeLogger;
-use PsrComponents\Log\Testing\LogRecord;
+use PsrComponents\Log\Testing\Logged;
 
 it('reports a retry after a response or an exception', function (): void {
     $events = new FakeEventDispatcher();
@@ -28,7 +28,7 @@ it('reports a retry after a response or an exception', function (): void {
     expect($first)->toEqual(new RetryScheduled($request, 2, 0.25, $response))
         ->and($first->cause)->toBe($response)
         ->and($second)->toEqual(new RetryScheduled($request, 3, 0.5, $error))
-        ->and(array_map(static fn(LogRecord $record): array => [$record->level->value, $record->context['attempt'], $record->context['delay'], $record->context['reason'], $record->context['uri']], $logger->records()))->toBe([
+        ->and(array_map(static fn(Logged $record): array => [$record->level->value, $record->context['attempt'], $record->context['delay'], $record->context['reason'], $record->context['uri']], $logger->logged()))->toBe([
             ['info', 2, 0.25, 'status 503', 'https://api.example.com/x?key=[redacted]'],
             ['info', 3, 0.5, $error->getMessage(), 'https://api.example.com/x?key=[redacted]'],
         ]);
@@ -43,7 +43,7 @@ it('reports a circuit opening and closing', function (): void {
     $observer->closed('https://api.example.com:443');
 
     expect($events->dispatched())->toEqual([new CircuitOpened('https://api.example.com:443', $until), new CircuitClosed('https://api.example.com:443')])
-        ->and(array_map(static fn(LogRecord $record): array => [$record->level->value, $record->context], $logger->records()))->toBe([
+        ->and(array_map(static fn(Logged $record): array => [$record->level->value, $record->context], $logger->logged()))->toBe([
             ['warning', ['origin' => 'https://api.example.com:443', 'until' => '2026-12-17T12:00:30+00:00']],
             ['info', ['origin' => 'https://api.example.com:443']],
         ]);

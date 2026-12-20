@@ -21,8 +21,8 @@ final class FakeLogger implements LoggerInterface
 {
     use LevelMethods;
 
-    /** @var list<LogRecord> */
-    private array $records = [];
+    /** @var list<Logged> */
+    private array $logged = [];
 
     public function __construct(private readonly ClockInterface $clock = new SystemClock()) {}
 
@@ -31,25 +31,25 @@ final class FakeLogger implements LoggerInterface
     public function log(mixed $level, string|Stringable $message, array $context = []): void
     {
         $template = (string) $message;
-        $this->records[] = new LogRecord(LogLevel::parse($level), $template, $context, Interpolator::interpolate($template, $context), $this->clock->now());
+        $this->logged[] = new Logged(LogLevel::parse($level), $template, $context, Interpolator::interpolate($template, $context), $this->clock->now());
     }
 
-    /** @return list<LogRecord> */
-    public function records(): array
+    /** @return list<Logged> */
+    public function logged(): array
     {
-        return $this->records;
+        return $this->logged;
     }
 
     public function reset(): void
     {
-        $this->records = [];
+        $this->logged = [];
     }
 
-    /** @param (Closure(LogRecord): bool)|string|null $match */
+    /** @param (Closure(Logged): bool)|string|null $match */
     public function assertLogged(LogLevel|string|null $level = null, Closure|string|null $match = null, ?int $times = null): void
     {
         if ($times !== null && $times < 0) {
-            throw new InvalidExpectation($times);
+            throw new InvalidExpectation('times', "The expected number of log records must be zero or greater; got {$times}.");
         }
 
         $level = $level === null ? null : LogLevel::parse($level);
@@ -66,7 +66,7 @@ final class FakeLogger implements LoggerInterface
         Assertions::pass();
     }
 
-    /** @param (Closure(LogRecord): bool)|string|null $match */
+    /** @param (Closure(Logged): bool)|string|null $match */
     public function assertNotLogged(LogLevel|string|null $level = null, Closure|string|null $match = null): void
     {
         $level = $level === null ? null : LogLevel::parse($level);
@@ -81,19 +81,19 @@ final class FakeLogger implements LoggerInterface
 
     public function assertNothingLogged(): void
     {
-        if ($this->records !== []) {
+        if ($this->logged !== []) {
             Assertions::fail('Expected nothing to be logged. ' . $this->recorded());
         }
 
         Assertions::pass();
     }
 
-    /** @param (Closure(LogRecord): bool)|string|null $match */
+    /** @param (Closure(Logged): bool)|string|null $match */
     private function count(?LogLevel $level, Closure|string|null $match): int
     {
         $found = 0;
 
-        foreach ($this->records as $record) {
+        foreach ($this->logged as $record) {
             if ($level instanceof LogLevel && $record->level !== $level) {
                 continue;
             }
@@ -106,13 +106,13 @@ final class FakeLogger implements LoggerInterface
         return $found;
     }
 
-    /** @param Closure(LogRecord): mixed $match */
-    private static function matches(Closure $match, LogRecord $record): bool
+    /** @param Closure(Logged): mixed $match */
+    private static function matches(Closure $match, Logged $record): bool
     {
         $result = $match($record);
 
         if (!is_bool($result)) {
-            Assertions::fail('The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
+            throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
         }
 
         return $result;
@@ -120,11 +120,11 @@ final class FakeLogger implements LoggerInterface
 
     private function recorded(): string
     {
-        if ($this->records === []) {
+        if ($this->logged === []) {
             return 'Nothing was logged.';
         }
 
-        $lines = array_map(static function (LogRecord $record): string {
+        $lines = array_map(static function (Logged $record): string {
             $line = sprintf('- %s "%s"', $record->level->value, Escaper::line($record->template));
 
             if ($record->message !== $record->template) {
@@ -136,12 +136,12 @@ final class FakeLogger implements LoggerInterface
             }
 
             return $line;
-        }, $this->records);
+        }, $this->logged);
 
         return "Logged:\n" . implode("\n", $lines);
     }
 
-    /** @param (Closure(LogRecord): bool)|string|null $match */
+    /** @param (Closure(Logged): bool)|string|null $match */
     private static function describe(?LogLevel $level, Closure|string|null $match, bool $plural): string
     {
         $noun = ($level instanceof LogLevel ? $level->value . ' ' : '') . ($plural ? 'records' : 'record');

@@ -8,7 +8,7 @@ use PsrComponents\Log\LogLevel;
 use PsrComponents\Log\Testing\AssertionFailed;
 use PsrComponents\Log\Testing\FakeLogger;
 use PsrComponents\Log\Testing\InvalidExpectation;
-use PsrComponents\Log\Testing\LogRecord;
+use PsrComponents\Log\Testing\Logged;
 
 function retried(): FakeLogger
 {
@@ -21,10 +21,10 @@ function retried(): FakeLogger
 }
 
 it('records every call with its template, context and interpolated message', function (): void {
-    $records = retried()->records();
+    $records = retried()->logged();
 
     expect($records)->toHaveCount(3)
-        ->and($records[0])->toBeInstanceOf(LogRecord::class)
+        ->and($records[0])->toBeInstanceOf(Logged::class)
         ->and($records[0]->level)->toBe(LogLevel::Warning)
         ->and($records[0]->template)->toBe('Retrying in {delay}s')
         ->and($records[0]->context)->toBe(['delay' => 2])
@@ -49,13 +49,13 @@ it('matches level, closure and count', function (): void {
     $logger->assertLogged();
     $logger->assertLogged(LogLevel::Warning);
     $logger->assertLogged('warning', times: 2);
-    $logger->assertLogged(match: fn(LogRecord $record): bool => $record->context === ['delay' => 4]);
+    $logger->assertLogged(match: fn(Logged $record): bool => $record->context === ['delay' => 4]);
     $logger->assertLogged(LogLevel::Error, times: 0);
     $logger->assertLogged(LogLevel::Info, 'Done', 1);
 
     expect(fn() => $logger->assertLogged(LogLevel::Warning, times: 1))->toThrow(AssertionFailed::class, 'Expected 1 warning record, but found 2.')
         ->and(fn() => $logger->assertLogged(LogLevel::Error))->toThrow(AssertionFailed::class, 'Expected an error record. Logged:')
-        ->and(fn() => $logger->assertLogged(match: fn(LogRecord $record): bool => false, times: 3))->toThrow(AssertionFailed::class, 'Expected 3 records matching the given callback, but found 0.')
+        ->and(fn() => $logger->assertLogged(match: fn(Logged $record): bool => false, times: 3))->toThrow(AssertionFailed::class, 'Expected 3 records matching the given callback, but found 0.')
         ->and(fn() => $logger->assertLogged(times: -1))->toThrow(InvalidExpectation::class, 'The expected number of log records must be zero or greater; got -1.')
         ->and(fn() => new FakeLogger()->assertLogged())->toThrow(AssertionFailed::class, 'Expected a record. Nothing was logged.');
 });
@@ -65,7 +65,7 @@ it('asserts what was not logged', function (): void {
 
     $logger->assertNotLogged(LogLevel::Error);
     $logger->assertNotLogged(LogLevel::Warning, 'Retrying in 2s');
-    $logger->assertNotLogged(match: fn(LogRecord $record): bool => $record->level === LogLevel::Debug);
+    $logger->assertNotLogged(match: fn(Logged $record): bool => $record->level === LogLevel::Debug);
     new FakeLogger()->assertNothingLogged();
     new FakeLogger()->assertNotLogged();
 
@@ -83,18 +83,40 @@ it('forgets records on reset', function (): void {
     $logger = retried();
     $logger->reset();
 
-    expect($logger->records())->toBe([]);
+    expect($logger->logged())->toBe([]);
     $logger->assertNothingLogged();
 });
 
-it('fails when a match callback returns something other than a bool', function (): void {
+it('rejects a match callback that returns something other than a bool', function (): void {
     $logger = new FakeLogger();
     $logger->info('token {t}', ['t' => 'secret-123']);
 
-    expect(fn() => $logger->assertNotLogged(match: fn(LogRecord $record): int|false => preg_match('/secret/', $record->message)))
-        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned int.')
-        ->and(fn() => $logger->assertLogged(match: fn(LogRecord $record): string => 'yes'))
-        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned string.');
+    expect(fn() => $logger->assertNotLogged(match: fn(Logged $record): int|false => preg_match('/secret/', $record->message)))
+        ->toThrow(InvalidExpectation::class, 'The match callback must return true or false; it returned int.')
+        ->and(fn() => $logger->assertLogged(match: fn(Logged $record): string => 'yes'))
+        ->toThrow(InvalidExpectation::class, 'The match callback must return true or false; it returned string.');
+
+    try {
+        $logger->assertLogged(match: fn(Logged $record): string => 'yes');
+    } catch (InvalidExpectation $exception) {
+        expect($exception->expectation)->toBe('match');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidExpectation was not thrown.');
+});
+
+it('names the argument a negative count came from', function (): void {
+    try {
+        retried()->assertLogged(times: -1);
+    } catch (InvalidExpectation $exception) {
+        expect($exception->expectation)->toBe('times');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidExpectation was not thrown.');
 });
 
 it('lists records whose context throws while being converted', function (): void {

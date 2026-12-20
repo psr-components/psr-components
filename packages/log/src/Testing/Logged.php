@@ -7,7 +7,7 @@ namespace PsrComponents\Log\Testing;
 use DateTimeImmutable;
 use PsrComponents\Log\LogLevel;
 
-final readonly class LogRecord
+final readonly class Logged
 {
     /** @param array<array-key, mixed> $context */
     public function __construct(

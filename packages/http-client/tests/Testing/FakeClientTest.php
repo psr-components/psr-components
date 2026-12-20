@@ -192,13 +192,20 @@ it('passes assertNothingSent when nothing was sent, and lists nothing on failure
     expect(fn() => $fake->assertSent('*'))->toThrow(AssertionFailed::class, 'Expected a request matching * to be sent. Nothing was sent.');
 });
 
-it('fails when a match callback returns something other than a bool', function (): void {
+it('rejects a match callback that returns something other than a bool', function (): void {
     $fake = new FakeClient();
     $fake->respond('*', new Response(200));
     $fake->sendRequest(get('https://api.example.com/'));
 
-    expect(fn() => $fake->assertSent(static fn(): int => 1))
-        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned int.');
+    foreach ([fn() => $fake->assertSent(static fn(): int => 1), fn() => $fake->assertNotSent(static fn(): int => 1)] as $call) {
+        try {
+            $call();
+            $this->fail('Expected InvalidExpectation.');
+        } catch (InvalidExpectation $error) {
+            expect($error->expectation)->toBe('match')
+                ->and($error->getMessage())->toBe('The match callback must return true or false; it returned int.');
+        }
+    }
 });
 
 it('rejects expectations that cannot be met', function (Closure $call, string $expectation, string $message): void {

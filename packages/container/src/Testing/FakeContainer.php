@@ -59,7 +59,7 @@ final class FakeContainer implements ContainerInterface
     public function assertResolved(string $id, ?int $times = null): void
     {
         if ($times !== null && $times < 0) {
-            throw new InvalidExpectation($times);
+            throw new InvalidExpectation('times', "The expected number of times must be zero or greater; got {$times}.");
         }
 
         $found = \count(array_keys($this->resolved, $id, true));

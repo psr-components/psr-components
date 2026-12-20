@@ -186,7 +186,7 @@ it('looks up the logger once', function (): void {
 - `FakeContainer::assertResolved()` passes when the ID was resolved, `$times` times if you pass it.
 - `FakeContainer::assertNotResolved()` passes when the ID was never resolved, and `FakeContainer::assertNothingResolved()` when nothing was.
 
-A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with every resolved ID in the message. A passing one counts as an assertion when PHPUnit is loaded. A negative `$times` throws `InvalidExpectation`.
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with every resolved ID in the message. A passing one counts as an assertion when PHPUnit is loaded. A negative `$times` throws `InvalidExpectation`, whose `$expectation` names the argument.
 
 ## Errors
 
@@ -202,7 +202,7 @@ Every exception the container throws implements `Psr\Container\ContainerExceptio
 | `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
 | `PlanFileUnreadable` | the plan file is missing or doesn't return plans | `PlanFileUnreadable::$path`, `PlanFileUnreadable::$reason` |
 | `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
-| `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$times` |
+| `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
 | `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |
 
 Paths in messages join each step with ` → `, as in `App\Checkout → App\PaymentGateway → string $apiKey`.
