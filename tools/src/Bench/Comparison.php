@@ -12,9 +12,10 @@ final readonly class Comparison
 {
     /**
      * @param array<string, array<string, float>> $fastest
+     * @param array<string, string> $names
      * @param array<string, string> $namespaces
      */
-    private function __construct(private array $fastest, private array $namespaces) {}
+    private function __construct(private array $fastest, private array $names, private array $namespaces) {}
 
     public static function fromXml(string $xml): self
     {
@@ -29,14 +30,22 @@ final readonly class Comparison
         }
 
         $results = [];
+        $names = [];
         $namespaces = [];
 
         foreach ($document->getElementsByTagName('variant') as $variant) {
             $subject = $variant->parentNode;
             $benchmark = $subject?->parentNode;
-            $segments = explode('\\', $benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '');
-            $name = array_pop($segments) . '::' . ($subject instanceof DOMElement ? $subject->getAttribute('name') : '');
-            $namespaces[$name] = (string) array_pop($segments);
+            $class = ltrim($benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '', '\\');
+            $method = $subject instanceof DOMElement ? $subject->getAttribute('name') : '';
+            $key = "{$class}::{$method}";
+            $segments = explode('\\', $class);
+            $short = array_pop($segments);
+            $root = array_search('Benchmarks', $segments, true);
+            $namespace = $root === false ? '' : implode('\\', array_slice($segments, $root + 1));
+            $name = ($namespace === '' ? '' : $namespace . '\\') . "{$short}::{$method}";
+            $names[$key] = $name;
+            $namespaces[$key] = $namespace;
             $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
             $times = [];
 
@@ -54,14 +63,14 @@ final readonly class Comparison
                 throw new RuntimeException("{$name} ({$set}) has a time that is not positive.");
             }
 
-            $results[$name][$set] = $best;
+            $results[$key][$set] = $best;
         }
 
         if ($results === []) {
             throw new RuntimeException('The benchmark report has no results; check that phpbench found the benchmarks.');
         }
 
-        return new self($results, $namespaces);
+        return new self($results, $names, $namespaces);
     }
 
     /**
@@ -73,7 +82,7 @@ final readonly class Comparison
         $ratios = [];
 
         foreach ($this->fastest as $subject => $implementations) {
-            if (!array_key_exists($baseline, $implementations) || ($namespaces !== [] && !in_array($this->namespaces[$subject] ?? '', $namespaces, true))) {
+            if (!array_key_exists($baseline, $implementations) || ($namespaces !== [] && !$this->within($subject, $namespaces))) {
                 continue;
             }
 
@@ -98,7 +107,7 @@ final readonly class Comparison
 
         foreach ($this->ratios($baseline, $candidate, $namespaces) as $subject => $ratio) {
             if ($ratio > $limit && !in_array($subject, $reported, true)) {
-                $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $subject, $candidate, $ratio, $baseline, $limit);
+                $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->name($subject), $candidate, $ratio, $baseline, $limit);
             }
         }
 
@@ -121,10 +130,10 @@ final readonly class Comparison
             }
 
             if ($base === null) {
-                throw new RuntimeException(sprintf('%s has no %s results.', $subject, self::either(array_values($baselines))));
+                throw new RuntimeException(sprintf('%s has no %s results.', $this->name($subject), self::either(array_values($baselines))));
             }
 
-            $table .= $subject . PHP_EOL;
+            $table .= $this->name($subject) . PHP_EOL;
 
             foreach ($implementations as $implementation => $time) {
                 $table .= sprintf('  %-16s%8.3fμs  %.2fx', $implementation, $time, $time / $base) . PHP_EOL;
@@ -136,7 +145,18 @@ final readonly class Comparison
 
     private function time(string $subject, string $implementation): float
     {
-        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$subject} has no \"{$implementation}\" results.");
+        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$this->name($subject)} has no \"{$implementation}\" results.");
+    }
+
+    private function name(string $subject): string
+    {
+        return $this->names[$subject] ?? $subject;
+    }
+
+    /** @param list<string> $namespaces */
+    private function within(string $subject, array $namespaces): bool
+    {
+        return in_array(explode('\\', $this->namespaces[$subject] ?? '')[0], $namespaces, true);
     }
 
     /** @param list<string> $names */
