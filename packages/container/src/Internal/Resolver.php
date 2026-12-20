@@ -32,7 +32,7 @@ final class Resolver
     /** @var array<string, Recipe|string> */
     private array $plans;
 
-    /** @var array<string, array{int, bool, ?array<string, true>, class-string, bool}> */
+    /** @var array<string, array{int, bool, ?array<string, true>, class-string, bool, ?list<string>}> */
     private readonly array $builders;
 
     private readonly Frames $main;
@@ -97,7 +97,13 @@ final class Resolver
                 throw $this->violation($frames, $id);
             }
 
-            return $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, $arguments);
+            $service = $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, $arguments);
+
+            if ($builder[5] !== null) {
+                $this->repeats[$id] ??= [$builder[3], $builder[5]];
+            }
+
+            return $service;
         }
 
         if ($scope instanceof Instances && isset($this->repeats[$id])) {
@@ -177,7 +183,8 @@ final class Resolver
 
         if ($scope instanceof Instances) {
             if (!$factory instanceof Factory && !$lazy && $given === [] && !isset($this->repeats[$id])) {
-                $this->repeats[$id] = self::repeatable($class, $plan[2]);
+                $dependencies = self::dependencies($plan[2]);
+                $this->repeats[$id] = $dependencies === null ? false : [$class, $dependencies];
             }
 
             return $scope->items[$id] ??= $service;
@@ -233,23 +240,22 @@ final class Resolver
     }
 
     /**
-     * @param class-string $class
      * @param Parameters $parameters
-     * @return array{class-string, list<string>}|false
+     * @return ?list<string>
      */
-    private static function repeatable(string $class, array $parameters): array|false
+    public static function dependencies(array $parameters): ?array
     {
         $dependencies = [];
 
         foreach ($parameters as [, $type, , $optional]) {
             if ($type === null || $optional || $type === ContainerInterface::class || $type === Container::class) {
-                return false;
+                return null;
             }
 
             $dependencies[] = $type;
         }
 
-        return [$class, $dependencies];
+        return $dependencies;
     }
 
     public function need(string $type, string $step, Container $container, Container $root, ?Instances $scope, Frames $frames): object

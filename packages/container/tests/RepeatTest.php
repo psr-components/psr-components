@@ -16,6 +16,7 @@ use PsrComponents\Container\Lazy;
 use PsrComponents\Container\Scoped;
 use PsrComponents\Container\Tests\Fixtures\Connection;
 use PsrComponents\Container\Tests\Fixtures\Containers;
+use PsrComponents\Container\Tests\Fixtures\CountingPlans;
 use PsrComponents\Container\Tests\Fixtures\CurrentUser;
 use PsrComponents\Container\Tests\Fixtures\Hook;
 use PsrComponents\Container\Tests\Fixtures\Hooked;
@@ -337,3 +338,36 @@ it('gives a repeated scoped service that asks for the container its own scope', 
 
     expect($container->scope()->get(ContainerInterface::class))->not->toBe($container);
 })->with(repeatModes());
+
+it('builds a repeated scoped service without the generated builder that built it first', function (bool $file): void {
+    $path = Containers::temporary();
+    $class = 'PsrComponents\\Container\\Tests\\Generated\\Counted' . bin2hex(random_bytes(6));
+    PlanFile::write($path, Containers::recipes(), [], $class);
+    require $path;
+    CountingPlans::$plans = $class;
+    CountingPlans::$built = [];
+
+    if ($file) {
+        $plans = Containers::temporary();
+        file_put_contents($plans, '<?php return ' . var_export(CountingPlans::class, true) . ';');
+        $container = new Container([], $plans);
+    } else {
+        $container = new Container(plansClass: CountingPlans::class);
+    }
+
+    $first = $container->scope();
+    $first->get(CurrentUser::class);
+    $first->get(Visit::class);
+    $first->get(Hooked::class);
+    $built = CountingPlans::$built;
+    $second = $container->scope();
+    $user = $second->get(CurrentUser::class);
+    $visit = $second->get(Visit::class);
+    $second->get(Hooked::class);
+
+    expect($built)->toBe([CurrentUser::class, Visit::class, Hooked::class])
+        ->and(CountingPlans::$built)->toBe($built)
+        ->and($visit->user)->toBe($user)
+        ->and($visit->timer)->toBe($container->get(Timer::class))
+        ->and($visit)->not->toBe($first->get(Visit::class));
+})->with(['plan file' => [true], 'plans class' => [false]]);

@@ -17,7 +17,7 @@ interface CompiledPlans
     public static function recipes(): array;
 
     /**
-     * @return array<string, array{int, bool, ?array<string, true>, class-string, bool}>
+     * @return array<string, array{int, bool, ?array<string, true>, class-string, bool, ?list<string>}>
      */
     public static function builders(): array;
 
