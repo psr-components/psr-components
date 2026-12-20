@@ -11,6 +11,7 @@ use PsrComponents\Cache\Exceptions\ApcuUnavailable;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class ApcuStore implements Store
 {
@@ -70,8 +71,9 @@ final class ApcuStore implements Store
         $groups = [];
 
         foreach ($entries as $key => $entry) {
-            $ttl = $entry->expiresAt === null ? 0 : max(1, (int) ceil($entry->expiresAt - $now));
-            $groups[$ttl][$this->prefix . $key] = [$entry->payload, $entry->serialized, $entry->expiresAt, $entry->delta, $entry->tags];
+            $expiresAt = $entry[2] ?? null;
+            $ttl = $expiresAt === null ? 0 : max(1, (int) ceil($expiresAt - $now));
+            $groups[$ttl][$this->prefix . $key] = $entry;
         }
 
         $stored = true;
@@ -147,17 +149,31 @@ final class ApcuStore implements Store
         return true;
     }
 
-    private static function decode(mixed $value): Entry|int|null
+    /**
+     * @return Entry|int|null
+     */
+    private static function decode(mixed $value): array|int|null
     {
-        if (is_int($value)) {
-            return $value;
+        if (!is_array($value)) {
+            return is_int($value) ? $value : null;
         }
 
-        if (!is_array($value) || !array_key_exists(0, $value) || !is_bool($value[1] ?? null) || !is_float($value[3] ?? null) || !is_array($value[4] ?? null)) {
+        if (!array_is_list($value)) {
             return null;
         }
 
-        $expiresAt = $value[2] ?? null;
+        if (count($value) === 1) {
+            return $value;
+        }
+
+        if (count($value) === 4) {
+            return is_bool($value[1]) && ($value[2] === null || is_float($value[2])) && is_float($value[3]) ? $value : null;
+        }
+
+        if (count($value) !== 5 || !is_bool($value[1]) || ($value[2] !== null && !is_float($value[2])) || !is_float($value[3]) || !is_array($value[4])) {
+            return null;
+        }
+
         $tags = [];
 
         foreach ($value[4] as $tag => $version) {
@@ -168,6 +184,6 @@ final class ApcuStore implements Store
             $tags[$tag] = $version;
         }
 
-        return is_float($expiresAt) || $expiresAt === null ? new Entry($value[0], $value[1], $expiresAt, $value[3], $tags) : null;
+        return [$value[0], $value[1], $value[2], $value[3], $tags];
     }
 }

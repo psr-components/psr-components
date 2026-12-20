@@ -6,6 +6,7 @@ namespace PsrComponents\Cache\Internal;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class FileFormat
 {
@@ -15,18 +16,23 @@ final class FileFormat
 
     private const int HEADER = 25;
 
-    public static function encode(Entry $entry, string $key): string
+    /**
+     * @param Entry $entry
+     */
+    public static function encode(array $entry, string $key): string
     {
-        $bytes = self::ENTRY . pack('qeV', $entry->expiresAt === null ? 0 : (int) round($entry->expiresAt * 1_000_000.0), $entry->delta, count($entry->tags));
+        $expiresAt = $entry[2] ?? null;
+        $tags = $entry[4] ?? [];
+        $bytes = self::ENTRY . pack('qeV', $expiresAt === null ? 0 : (int) round($expiresAt * 1_000_000.0), $entry[3] ?? 0.0, count($tags));
 
-        foreach ($entry->tags as $tag => $version) {
+        foreach ($tags as $tag => $version) {
             $tag = (string) $tag;
             $bytes .= pack('V', strlen($tag)) . $tag . pack('q', $version);
         }
 
         $bytes .= pack('V', strlen($key)) . $key;
 
-        return $bytes . ($entry->serialized && is_string($entry->payload) ? $entry->payload : serialize($entry->payload));
+        return $bytes . (($entry[1] ?? false) && is_string($entry[0]) ? $entry[0] : serialize($entry[0]));
     }
 
     public static function counter(int $value): string
@@ -34,7 +40,10 @@ final class FileFormat
         return self::COUNTER . pack('q', $value);
     }
 
-    public static function decode(string $bytes, ?string $key = null): Entry|int|null
+    /**
+     * @return Entry|int|null
+     */
+    public static function decode(string $bytes, ?string $key = null): array|int|null
     {
         $magic = substr($bytes, 0, 5);
 
@@ -75,7 +84,7 @@ final class FileFormat
 
         $payload = substr($bytes, $offset + 4 + $length);
 
-        return $payload === '' ? null : new Entry($payload, true, $expiry === 0 ? null : $expiry / 1_000_000, $delta[1], $tags);
+        return $payload === '' ? null : [$payload, true, $expiry === 0 ? null : $expiry / 1_000_000.0, $delta[1], $tags];
     }
 
     public static function expiry(string $bytes): ?float

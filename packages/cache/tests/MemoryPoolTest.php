@@ -7,7 +7,6 @@ use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\Exceptions\InvalidOption;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\Internal\Core;
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\Items;
 use PsrComponents\Cache\MemoryPool;
 use PsrComponents\Cache\Tests\Fixtures\ScriptedStore;
@@ -136,15 +135,15 @@ it('reports a failed delete of an already-expired save', function (): void {
 
 it('treats a corrupt serialized payload as a miss', function (): void {
     $store = new ScriptedStore();
-    $store->put('k', new Entry('O:8:"stdClass":1:{', true, null, 0.0, []));
+    $store->put('k', ['O:8:"stdClass":1:{', true, null, 0.0, []]);
 
     expect(scriptedCore($store)->getItem('k')->isHit())->toBeFalse();
 });
 
 it('treats a payload whose wakeup throws as a miss', function (): void {
     $store = new ScriptedStore();
-    $store->put('k', new Entry(serialize(new ArrayIterator([1])), true, null, 0.0, []));
-    $store->put('bad', new Entry('O:11:"ArrayObject":0:{}', true, null, 0.0, []));
+    $store->put('k', [serialize(new ArrayIterator([1])), true, null, 0.0, []]);
+    $store->put('bad', ['O:11:"ArrayObject":0:{}', true, null, 0.0, []]);
 
     expect(scriptedCore($store)->getItem('k')->isHit())->toBeTrue()
         ->and(scriptedCore($store)->getItem('bad')->isHit())->toBeFalse();
@@ -152,8 +151,8 @@ it('treats a payload whose wakeup throws as a miss', function (): void {
 
 it('reads a serialized false as a hit and a payload that is not a string as a miss', function (): void {
     $store = new ScriptedStore();
-    $store->put('f', new Entry('b:0;', true, null, 0.0, []));
-    $store->put('n', new Entry(42, true, null, 0.0, []));
+    $store->put('f', ['b:0;', true, null, 0.0, []]);
+    $store->put('n', [42, true, null, 0.0, []]);
     $core = scriptedCore($store);
 
     expect($core->getItem('f')->isHit())->toBeTrue()
@@ -168,7 +167,6 @@ it('stores scalars and arrays of scalars without serializing', function (): void
     $core->save(Items::miss('a', $clock)->set(['x' => [1, 'y', null, true, 1.5]]));
     $core->save(Items::miss('o', $clock)->set(new stdClass()));
 
-    expect($store->inner->fetch(['a'])['a'])->toBeInstanceOf(Entry::class)
-        ->and($store->inner->fetch(['a'])['a']->serialized)->toBeFalse()
-        ->and($store->inner->fetch(['o'])['o']->serialized)->toBeTrue();
+    expect($store->inner->fetch(['a'])['a'])->toBe([['x' => [1, 'y', null, true, 1.5]]])
+        ->and($store->inner->fetch(['o'])['o'])->toBe([serialize(new stdClass()), true, null, 0.0]);
 });

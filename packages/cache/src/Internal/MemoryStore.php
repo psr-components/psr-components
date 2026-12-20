@@ -8,6 +8,7 @@ use Override;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class MemoryStore implements Store
 {
@@ -68,7 +69,7 @@ final class MemoryStore implements Store
         }
 
         if (count($this->items) > $this->sweepAt) {
-            $this->items = array_filter($this->items, static fn(Entry $entry): bool => $entry->expiresAt === null || $entry->expiresAt > $now);
+            $this->items = array_filter($this->items, static fn(array $entry): bool => ($entry[2] ?? null) === null || $entry[2] > $now);
             $this->sweepAt = max(64, 2 * count($this->items));
         }
 

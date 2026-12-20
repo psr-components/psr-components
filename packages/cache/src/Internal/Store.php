@@ -6,6 +6,7 @@ namespace PsrComponents\Cache\Internal;
 
 /**
  * @internal
+ * @psalm-type Entry = list{0: mixed, 1?: bool, 2?: float|null, 3?: float, 4?: array<array-key, int>}
  */
 interface Store
 {
