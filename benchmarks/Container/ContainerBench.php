@@ -40,7 +40,7 @@ final class ContainerBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
-        foreach (['psr-components', 'psr-components-plans', 'symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'] as $name) {
+        foreach (['psr-components', 'psr-components-plans', 'psr-components-plans-class', 'symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'] as $name) {
             yield $name => ['name' => $name];
         }
     }
@@ -53,6 +53,7 @@ final class ContainerBench
         $this->fresh = match ($params['name']) {
             'psr-components' => static fn(): ContainerInterface => new Container([Request::class => new Scoped(new Autowire())]),
             'psr-components-plans' => self::planned($directory),
+            'psr-components-plans-class' => self::plansClass($directory),
             'symfony' => self::symfony($directory),
             'php-di' => static fn(): ContainerInterface => new \DI\Container([Request::class => \DI\factory(static fn(C49 $graph): Request => new Request($graph))]),
             'php-di-compiled' => self::phpDi($directory),
@@ -89,19 +90,26 @@ final class ContainerBench
 
         $directory = sys_get_temp_dir() . '/psr-components-bench-container-' . bin2hex(random_bytes(6));
         mkdir($directory, 0o700, true);
-        register_shutdown_function(static function () use ($directory): void {
-            $files = glob($directory . '/{,.}*', GLOB_BRACE);
-
-            foreach ($files === false ? [] : $files as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-
-            rmdir($directory);
-        });
+        register_shutdown_function(static fn() => self::remove($directory));
 
         return self::$directory = $directory;
+    }
+
+    private static function remove(string $path): void
+    {
+        if (is_link($path) || is_file($path)) {
+            unlink($path);
+
+            return;
+        }
+
+        $entries = scandir($path);
+
+        foreach ($entries === false ? [] : array_diff($entries, ['.', '..']) as $entry) {
+            self::remove($path . '/' . $entry);
+        }
+
+        rmdir($path);
     }
 
     /** @return list<string> */
@@ -114,14 +122,31 @@ final class ContainerBench
     private static function planned(string $directory): Closure
     {
         $definitions = [Request::class => new Scoped(new Autowire())];
-        $path = $directory . '/plans.php';
+        $path = $directory . '/app/current/var/cache/plans.php';
 
         if (!is_file($path)) {
+            mkdir($directory . '/app/releases/1/var/cache', 0o755, true);
+            symlink('releases/1', $directory . '/app/current');
             new Container($definitions)->writePlans($path, [C49::class]);
             touch($path, time() - 60);
         }
 
         return static fn(): ContainerInterface => new Container($definitions, $path);
+    }
+
+    /** @return Closure(): ContainerInterface */
+    private static function plansClass(string $directory): Closure
+    {
+        $definitions = [Request::class => new Scoped(new Autowire())];
+        $class = 'PsrComponents\\Benchmarks\\Container\\Compiled\\ContainerPlans';
+
+        if (!class_exists($class)) {
+            $path = $directory . '/ContainerPlans.php';
+            new Container($definitions)->writePlans($path, [C49::class], $class);
+            require_once $path;
+        }
+
+        return static fn(): ContainerInterface => new Container($definitions, plansClass: $class);
     }
 
     /** @return Closure(): ContainerInterface */
