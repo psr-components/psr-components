@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\Bench;
 
+use PsrComponents\Benchmarks\Cache\ApcuBench;
 use RuntimeException;
 
 require __DIR__ . '/../../vendor/autoload.php';
@@ -12,7 +13,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 const SYMFONY_GATED = ['Cache', 'SimpleCache'];
 
 const REPORTED_ONLY = [
-    'ApcuBench::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
+    ApcuBench::class . '::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
 ];
 
 $arguments = array_slice($argv ?? [], 1);

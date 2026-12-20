@@ -53,10 +53,11 @@ it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and r
         ->and($stderr)->toBe('')
         ->and($stdout)->toContain('ApcuBench::benchApcuHitTtl is reported, not gated: ')
         ->and($stdout)->not->toContain('ApcuBench::benchApcuHitTtl: psr-components takes')
+        ->and($stdout)->toContain('Container\\ContainerBench::benchGet' . PHP_EOL)
         ->and($stdout)->not->toContain('ContainerBench::benchGet: psr-components takes');
 
     if ($expected === 1) {
-        expect($stdout)->toContain("CacheBench::benchMemoryHit: psr-components takes 1.20x symfony's time (limit 1.10x).")
+        expect($stdout)->toContain("Cache\\CacheBench::benchMemoryHit: psr-components takes 1.20x symfony's time (limit 1.10x).")
             ->and($stdout)->not->toContain('within');
     } else {
         expect($stdout)->toEndWith('psr-components is within 1.10x of nyholm and of symfony/cache on every gated benchmark.' . PHP_EOL);
