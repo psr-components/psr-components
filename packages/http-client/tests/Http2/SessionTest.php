@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Http2\Frame;
+use PsrComponents\Http\Client\Internal\Http2\Frames;
+use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Http2\Unprocessed;
 use PsrComponents\Http\Client\Internal\Io\Connection;
@@ -201,4 +204,32 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
     expect($results['timed out'] instanceof Failure ? $results['timed out']->failure : $results['timed out'])->toBe(NetworkFailure::Timeout)
         ->and($results['writer'])->toBeArray()
         ->and($session->closed())->toBeFalse();
+});
+
+it('writes the HEADERS of streams opened together in one go', function (): void {
+    [$session, , $peer] = socketSession();
+    stream_set_blocking($peer, false);
+    [$before, $after] = new Loop()->run(static function () use ($session, $peer): array {
+        $loop = Loop::running();
+
+        foreach ([1, 2, 3] as $stream) {
+            $loop->spawn(static fn(): Throwable|array => sessionSend($session, 0.05));
+        }
+
+        $before = (string) fread($peer, 65_536);
+        $loop->pass();
+
+        return [$before, (string) fread($peer, 65_536)];
+    });
+    $codec = new Frames();
+    $offset = 24;
+    $types = [];
+
+    while (($frame = $codec->decode($after, $offset, 16_384)) instanceof Frame) {
+        $types[] = $frame->type;
+    }
+
+    expect($before)->toBe('')
+        ->and(substr($after, 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+        ->and(array_values(array_filter($types, static fn(FrameType $type): bool => $type === FrameType::Headers)))->toHaveCount(3);
 });

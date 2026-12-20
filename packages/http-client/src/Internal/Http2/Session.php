@@ -243,6 +243,11 @@ final class Session
         }
 
         $this->queue($out);
+
+        if ($end) {
+            Loop::active()?->share();
+        }
+
         $this->flush($deadline);
     }
 
