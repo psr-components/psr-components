@@ -45,7 +45,8 @@ it('hides credential-like header values', function (): void {
 it('hides headers whose names suggest a credential', function (string $name): void {
     expect(Redaction::sensitive($name))->toBeTrue()
         ->and(Redaction::headers([$name => ['v']], []))->toBe([$name => '[redacted]']);
-})->with(['X-Jwt-Assertion', 'X-Credentials', 'Client-Credential', 'X-Passphrase', 'X-Password', 'X-Csrf-Token', 'X-CSRF', 'X-Bearer', 'Cookie2', 'Set-Cookie2']);
+})->with(['X-Jwt-Assertion', 'X-Credentials', 'Client-Credential', 'X-Passphrase', 'X-Password', 'X-Passwd', 'X-Passcode', 'X-Pass', 'X-Api-Pass', 'Pass', 'x_pass_value', 'X-Pwd', 'X-Passenger-Count', 'Bypass-Tunnel-Reminder', 'X-Passkey-Hash', 'X-Bypass-Pass', 'X-Userpass', 'X-Pass1', 'X-Smtppass', 'X-Bypassword', 'X-Bypasswd', 'X-Compasswd', 'X-Passengerpass', 'X-Csrf-Token', 'X-CSRF', 'X-Bearer', 'Cookie2', 'Set-Cookie2']);
+
 
 it('hides headers named in the redact list whatever their case', function (): void {
     expect(Redaction::headers(['x-tenant' => ['acme'], 'Cookie' => ['c'], 'Password' => ['p'], 'X-Secret' => ['s']], ['X-TENANT']))->toBe([
