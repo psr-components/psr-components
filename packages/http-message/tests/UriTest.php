@@ -198,3 +198,57 @@ it('survives serialization and checks what it unserializes', function (): void {
         ->and(fn(): mixed => unserialize('O:' . strlen(Uri::class) . ':"' . Uri::class . '":0:{}'))->toThrow(Error::class, 'Invalid serialization data for PsrComponents\Http\Message\Uri object')
         ->and(fn(): mixed => unserialize(str_replace('i:8443;', 's:4:"8443";', serialize($uri))))->toThrow(Error::class, 'Invalid serialization data');
 });
+
+it('reads each component of a URI exactly as written', function (string $uri, string $string, string $scheme, string $userInfo, string $host, ?int $port, string $path, string $query, string $fragment): void {
+    $parsed = new Uri($uri);
+
+    expect([(string) $parsed, $parsed->getScheme(), $parsed->getUserInfo(), $parsed->getHost(), $parsed->getPort(), $parsed->getPath(), $parsed->getQuery(), $parsed->getFragment()])
+        ->toBe([$string, $scheme, $userInfo, $host, $port, $path, $query, $fragment])
+        ->and(unserialize(serialize($parsed)))->toEqual($parsed);
+})->with([
+    ['https://h:', 'https://h', 'https', '', 'h', null, '', '', ''],
+    ['https://h?', 'https://h', 'https', '', 'h', null, '', '', ''],
+    ['https://h#', 'https://h', 'https', '', 'h', null, '', '', ''],
+    ['https://h/?#', 'https://h/', 'https', '', 'h', null, '/', '', ''],
+    ['HTTP://EXAMPLE.com:08080//a?b#c', 'http://example.com:8080//a?b#c', 'http', '', 'example.com', 8080, '/a', 'b', 'c'],
+    ['https://h:00080/', 'https://h:80/', 'https', '', 'h', 80, '/', '', ''],
+    ['https://h:0/', 'https://h:0/', 'https', '', 'h', 0, '/', '', ''],
+    ['https://u:p@h/', 'https://u:p@h/', 'https', 'u:p', 'h', null, '/', '', ''],
+    ['https://@h', 'https://h', 'https', '', 'h', null, '', '', ''],
+    ['https://u%zz@h/', 'https://u%25zz@h/', 'https', 'u%25zz', 'h', null, '/', '', ''],
+    ['https://u%41:p%3A@h/', 'https://u%41:p%3A@h/', 'https', 'u%41:p%3A', 'h', null, '/', '', ''],
+    ['https://h/%2f%zz', 'https://h/%2f%25zz', 'https', '', 'h', null, '/%2f%25zz', '', ''],
+    ['https://h/a%2', 'https://h/a%252', 'https', '', 'h', null, '/a%252', '', ''],
+    ['https://h/a b?c d#e f', 'https://h/a%20b?c%20d#e%20f', 'https', '', 'h', null, '/a%20b', 'c%20d', 'e%20f'],
+    ['a+b-c.d://x', 'a+b-c.d://x', 'a+b-c.d', '', 'x', null, '', '', ''],
+    ['https://[::1]/', 'https://[::1]/', 'https', '', '[::1]', null, '/', '', ''],
+    ['https://[::1]:8080/a', 'https://[::1]:8080/a', 'https', '', '[::1]', 8080, '/a', '', ''],
+    ['ws://h:80/', 'ws://h/', 'ws', '', 'h', null, '/', '', ''],
+    ['wss://h:443/', 'wss://h/', 'wss', '', 'h', null, '/', '', ''],
+    ['foo://h:80/', 'foo://h:80/', 'foo', '', 'h', 80, '/', '', ''],
+    ['https://h/%7E?q=hello%20world#f%2F', 'https://h/%7E?q=hello%20world#f%2F', 'https', '', 'h', null, '/%7E', 'q=hello%20world', 'f%2F'],
+    ['http://1.2.3.4:65535/p:a@b?q/?#f/?', 'http://1.2.3.4:65535/p:a@b?q/?#f/?', 'http', '', '1.2.3.4', 65535, '/p:a@b', 'q/?', 'f/?'],
+    ['https://user:pass@example.com:8443/path/to/resource?query=1&b=2#frag', 'https://user:pass@example.com:8443/path/to/resource?query=1&b=2#frag', 'https', 'user:pass', 'example.com', 8443, '/path/to/resource', 'query=1&b=2', 'frag'],
+    ['https://h/\'()*+,;=!$&~-._:@', 'https://h/\'()*+,;=!$&~-._:@', 'https', '', 'h', null, '/\'()*+,;=!$&~-._:@', '', ''],
+    ['https://h/?a?b#c?d#e', 'https://h/?a?b#c?d%23e', 'https', '', 'h', null, '/', 'a?b', 'c?d%23e'],
+    ["https://h/caf\xC3\xA9", 'https://h/caf%C3%A9', 'https', '', 'h', null, '/caf%C3%A9', '', ''],
+    ["https://h/\t", 'https://h/%09', 'https', '', 'h', null, '/%09', '', ''],
+    ['https:/h', 'https:/h', 'https', '', '', null, '/h', '', ''],
+    ['HTTPS://H', 'https://h', 'https', '', 'h', null, '', '', ''],
+    ['https://h.:8080', 'https://h.:8080', 'https', '', 'h.', 8080, '', '', ''],
+    ['https://-h_.~!$&\'()*+,;=/', 'https://-h_.~!$&\'()*+,;=/', 'https', '', '-h_.~!$&\'()*+,;=', null, '/', '', ''],
+    ['h://x#', 'h://x', 'h', '', 'x', null, '', '', ''],
+]);
+
+it('rejects a malformed URI whichever way it is written', function (string $uri, string $message): void {
+    expect(fn() => new Uri($uri))->toThrow(InvalidUri::class, $message);
+})->with([
+    ['https://h:99999/', '"99999" is not a valid port: use a number from 0 to 65535.'],
+    ['https://h:65536/', '"65536" is not a valid port: use a number from 0 to 65535.'],
+    ['https://h:123456/', '"123456" is not a valid port: use a number from 0 to 65535.'],
+    ['https://u@p@h/', 'Cannot parse "https://***@h/" as a URI; check its scheme, host and port against RFC 3986.'],
+    ['https://ex%41mple.com', 'Cannot parse "https://ex%41mple.com" as a URI; check its scheme, host and port against RFC 3986.'],
+    ['http:///x', 'Cannot parse "http:///x" as a URI; check its scheme, host and port against RFC 3986.'],
+    ['https://', 'Cannot parse "https://" as a URI; check its scheme, host and port against RFC 3986.'],
+    ["https://h\xC3\xA9.test/", '"h%c3%a9.test" is not a valid host: convert an international domain name to its ASCII form with idn_to_ascii() first.'],
+]);
