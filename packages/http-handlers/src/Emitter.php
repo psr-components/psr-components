@@ -44,6 +44,10 @@ final readonly class Emitter
                 throw new InvalidResponse($response, \sprintf('the header name "%s" is not a token; use only letters, digits and !#$%%&\'*+-.^_`|~', addcslashes((string) $name, "\0..\37\177")));
             }
 
+            if (strcasecmp((string) $name, 'Status') === 0) {
+                throw new InvalidResponse($response, \sprintf('the %s header is not an HTTP field but a CGI one, which PHP-FPM and other CGI servers read as the response status in place of the status code; remove it and set the status with withStatus()', $name));
+            }
+
             foreach ($values as $value) {
                 if (strpbrk($name . ': ' . $value, "\r\n\0") !== false) {
                     throw new InvalidResponse($response, \sprintf('the %s header holds a line break or NUL byte, which PHP refuses to send', $name));
