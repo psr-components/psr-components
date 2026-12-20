@@ -310,7 +310,7 @@ final class Core
         }
 
         if ($entry !== null) {
-            if (!$this->early($entry, $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
+            if ((!isset($entry[2]) && $beta !== INF) || !$this->early($entry, $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
                 return $value;
             }
 
@@ -613,9 +613,16 @@ final class Core
             return false;
         }
 
+        $now = $this->now();
+        $window = ($entry[3] ?? 0.0) * $beta;
+
+        if ($expiresAt - $now > $window * 40.0) {
+            return false;
+        }
+
         $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
 
-        return $this->now() - ($entry[3] ?? 0.0) * $beta * log($random) >= $expiresAt;
+        return $now - $window * log($random) >= $expiresAt;
     }
 
     /**
