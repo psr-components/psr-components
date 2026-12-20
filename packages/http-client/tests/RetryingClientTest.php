@@ -75,6 +75,7 @@ it('retries what is safe to retry', function (array $answers, RequestInterface $
     'a 500' => [[new Response(500), new Response(200)], new Request('GET', 'https://api.example.com/x'), 500, 1],
     'a 404' => [[new Response(404), new Response(200)], new Request('GET', 'https://api.example.com/x'), 404, 1],
     'a body that cannot be sent again' => [[new Response(429), new Response(200)], new Request('PUT', 'https://api.example.com/x', [], new UnsizedStream('payload')), 429, 1],
+    'a body that cannot be sent again and reports no bytes' => [[new Response(429), new Response(200)], new Request('PUT', 'https://api.example.com/x', [], new UnsizedStream('payload', 0)), 429, 1],
 ]);
 
 it('never retries request or response errors', function (Closure $throw): void {

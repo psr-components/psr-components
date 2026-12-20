@@ -173,3 +173,28 @@ it('accepts an international domain name in its ASCII form', function (): void {
 it('rejects a percent-encoded ASCII host in withHost', function (string $host): void {
     expect(fn() => new Uri()->withHost($host))->toThrow(InvalidUri::class, "\"{$host}\" is not a valid host: use a registered name, an IPv4 address or a bracketed IPv6 address.");
 })->with(['a%2fb.example', 'evil%2ecom', 'a%00b']);
+
+it('rejects a web URI whose authority has no host', function (string $uri): void {
+    expect(fn() => new Uri($uri))->toThrow(InvalidUri::class, "Cannot parse \"{$uri}\" as a URI; check its scheme, host and port against RFC 3986.");
+})->with(['http://', 'http:///x', 'https://:443/x', 'ws://:80/', 'WSS:///']);
+
+it('keeps accepting an empty host where the scheme allows one', function (): void {
+    expect((string) new Uri('file:///etc/hosts'))->toBe('file:///etc/hosts')
+        ->and((string) new Uri('foo:///x'))->toBe('foo:/x')
+        ->and(new Uri('http:/x')->getPath())->toBe('/x');
+});
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $uri = new Uri('https://user:pass@example.com:8443/a%20b?q=1#top');
+    $copy = unserialize(serialize($uri));
+    $tampered = static fn(string $from, string $to): string => str_replace(sprintf('s:%d:"%s"', strlen($from), $from), sprintf('s:%d:"%s"', strlen($to), $to), serialize($uri));
+
+    expect($copy)->toEqual($uri)
+        ->and((string) $copy)->toBe((string) $uri)
+        ->and(fn(): mixed => unserialize($tampered('example.com', "example.com\r\nX: 1")))->toThrow(InvalidUri::class)
+        ->and(fn(): mixed => unserialize($tampered('https', 'ht tp')))->toThrow(InvalidUri::class)
+        ->and(fn(): mixed => unserialize(str_replace('i:8443;', 'i:70000;', serialize($uri))))->toThrow(InvalidUri::class)
+        ->and(unserialize($tampered('/a%20b', '/a b'))->getPath())->toBe('/a%20b')
+        ->and(fn(): mixed => unserialize('O:' . strlen(Uri::class) . ':"' . Uri::class . '":0:{}'))->toThrow(Error::class, 'Invalid serialization data for PsrComponents\Http\Message\Uri object')
+        ->and(fn(): mixed => unserialize(str_replace('i:8443;', 's:4:"8443";', serialize($uri))))->toThrow(Error::class, 'Invalid serialization data');
+});

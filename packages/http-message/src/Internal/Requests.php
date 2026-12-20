@@ -33,12 +33,8 @@ trait Requests
     #[NoDiscard]
     public function withRequestTarget(string $requestTarget): static
     {
-        if (preg_match('/^[\x21-\x7E]+$/D', $requestTarget) !== 1) {
-            throw new InvalidRequestTarget($requestTarget);
-        }
-
         $new = clone $this;
-        $new->target = $requestTarget;
+        $new->target = self::requestTarget($requestTarget);
 
         return $new;
     }
@@ -86,6 +82,34 @@ trait Requests
         $new->headerNames = $names;
 
         return $new;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private function restoreRequest(array $data): void
+    {
+        $method = $data['method'] ?? null;
+        $uri = $data['uri'] ?? null;
+        $target = $data['target'] ?? null;
+
+        if (!is_string($method) || !$uri instanceof UriInterface || ($target !== null && !is_string($target))) {
+            throw self::invalidSerialization();
+        }
+
+        $this->method = self::method($method);
+        $this->uri = $uri;
+        $this->target = $target === null ? null : self::requestTarget($target);
+        $this->restoreMessage($data);
+    }
+
+    private static function requestTarget(string $target): string
+    {
+        if (preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
+            throw new InvalidRequestTarget($target);
+        }
+
+        return $target;
     }
 
     private static function method(string $method): string

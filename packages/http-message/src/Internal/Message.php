@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Message\Internal;
 
+use Error;
 use NoDiscard;
 use Override;
 use Psr\Http\Message\StreamInterface;
@@ -145,6 +146,29 @@ trait Message
         $new->body = $body;
 
         return $new;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private function restoreMessage(array $data): void
+    {
+        $headers = $data['headers'] ?? null;
+        $body = $data['body'] ?? null;
+        $protocol = $data['protocol'] ?? null;
+
+        if (!is_array($headers) || !is_string($protocol) || ($body !== null && !$body instanceof StreamInterface)) {
+            throw self::invalidSerialization();
+        }
+
+        [$this->headers, $this->headerNames] = Headers::parse($headers);
+        $this->body = $body;
+        $this->protocol = self::protocol($protocol);
+    }
+
+    private static function invalidSerialization(): Error
+    {
+        return new Error(sprintf('Invalid serialization data for %s object', self::class));
     }
 
     private static function protocol(string $version): string

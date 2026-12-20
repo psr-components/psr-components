@@ -116,3 +116,30 @@ it('replaces an empty Host header even when asked to preserve the host', functio
     expect($request->getHeaderLine('Host'))->toBe('b.example:8080')
         ->and($request->getHeaders())->toBe(['Host' => ['b.example:8080']]);
 });
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $request = new Request('PATCH', 'https://example.com:8443/a?b=1', ['X-A' => ['a', 'b']], 'body', '2')->withRequestTarget('/target');
+    $copy = unserialize(serialize($request));
+    $tampered = static fn(string $from, string $to): string => str_replace(sprintf('s:%d:"%s"', strlen($from), $from), sprintf('s:%d:"%s"', strlen($to), $to), serialize($request));
+
+    expect($copy)->toEqual($request)
+        ->and($copy->getHeaders())->toBe($request->getHeaders())
+        ->and($copy->getRequestTarget())->toBe('/target')
+        ->and((string) $copy->getUri())->toBe('https://example.com:8443/a?b=1')
+        ->and((string) $copy->getBody())->toBe('body')
+        ->and(unserialize(serialize(new Request('GET', '/x')))->getRequestTarget())->toBe('/x')
+        ->and(fn(): mixed => unserialize($tampered('b', "\r\nb")))->toThrow(PsrComponents\Http\Message\Exceptions\InvalidHeader::class)
+        ->and(fn(): mixed => unserialize($tampered('PATCH', 'PA TCH')))->toThrow(InvalidMethod::class)
+        ->and(fn(): mixed => unserialize($tampered('/target', '/tar get')))->toThrow(InvalidRequestTarget::class)
+        ->and(fn(): mixed => unserialize($tampered('2', 'two')))->toThrow(InvalidProtocolVersion::class)
+        ->and(fn(): mixed => unserialize('O:' . strlen(Request::class) . ':"' . Request::class . '":0:{}'))->toThrow(Error::class, 'Invalid serialization data for PsrComponents\Http\Message\Request object')
+        ->and(fn(): mixed => unserialize($tampered('/target', '')))->toThrow(InvalidRequestTarget::class);
+});
+
+it('refuses a serialized request whose URI or body is not one', function (): void {
+    $serialized = serialize(new Request('GET', 'https://example.com/'));
+    $uri = serialize(new Uri('https://example.com/'));
+
+    expect(fn(): mixed => unserialize(str_replace($uri, 's:3:"uri";', $serialized)))->toThrow(Error::class, 'Invalid serialization data')
+        ->and(fn(): mixed => unserialize(str_replace('s:4:"body";N;', 's:4:"body";s:1:"x";', $serialized)))->toThrow(Error::class, 'Invalid serialization data');
+});

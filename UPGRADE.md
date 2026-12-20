@@ -79,6 +79,9 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `new UploadedFileMoveFailed($reason, $target)` → `new UploadedFileMoveFailed($target, $reason)`; `$target` is `null` when the upload was never available
 - `new InvalidUploadedFile($given, $message)` → `new InvalidUploadedFile($given, $reason)`, readable as `InvalidUploadedFile::$reason`
 - New: `StreamFailed::$reason`, `UploadedFileMoveFailed::$reason`, `InvalidUri::$reason` and `InvalidHeader::$type`
+- `ServerRequest::fromGlobals()` leaves out a header field it can't hold instead of throwing `InvalidHeader`; a `catch (InvalidHeader $e)` around it that answered 400 no longer runs, and the raw value is still in `getServerParams()`
+- `new Uri('https:///v1')` and any other `http`, `https`, `ws` or `wss` URI with `//` but no host throws `InvalidUri` instead of dropping the empty authority
+- `Stream::getSize()` returns `null` for a pipe, a socket or any stream other than a file, `php://temp` or `php://memory`, where it returned what `fstat()` reported
 
 ### psr-components/link
 

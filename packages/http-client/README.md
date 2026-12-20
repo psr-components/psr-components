@@ -61,6 +61,8 @@ final readonly class UsersApi
 
 PSR-18 separates a response from a failure: a 404 or a 503 is a response, and your code reads its status. `Client` throws only when there's no response to read: the request can't be sent (`RequestError`), the network failed (`NetworkError`), or the server answered with something that isn't valid HTTP (`ResponseError`). It doesn't change the caller's request object: it reads the body from the start, restores a seekable body's position afterward and adds its own headers to the bytes it writes, not to the request.
 
+A body whose stream reports its size goes out with that `Content-Length`, and one of unknown size, such as a pipe, goes out chunked over HTTP/1.1. A stream that isn't seekable and reports a size of 0 counts as unknown, because pipes in some PSR-7 implementations report 0. A path that starts with `//` is sent as `(string) $uri` writes it, although PSR-7's `getPath()` and `getRequestTarget()` collapse it to one slash, unless you set the request target yourself.
+
 ### Options
 
 ```php
@@ -271,7 +273,7 @@ $clock->assertSlept(2);
 
 | Exception | PSR-18 interface | Thrown when | Context |
 | --- | --- | --- | --- |
-| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
+| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` or from the size its stream reported | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
 | `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent`, `NetworkError::$reason` |
 | `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()`, and `ResponseError::$reason` |
 | `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |

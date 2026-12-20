@@ -44,3 +44,22 @@ it('never changes the original', function (): void {
 
     expect($response->getStatusCode())->toBe(200)->and($response->getHeaders())->toBe([]);
 });
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $response = new Response(404, ['X-A' => ['a', 'b'], 'Content-Type' => 'text/plain'], 'missing', '2', 'Gone Fishing');
+    $copy = unserialize(serialize($response));
+    $tampered = static fn(string $from, string $to): string => str_replace(sprintf('s:%d:"%s"', strlen($from), $from), sprintf('s:%d:"%s"', strlen($to), $to), serialize($response));
+
+    expect($copy)->toEqual($response)
+        ->and($copy->getHeaders())->toBe($response->getHeaders())
+        ->and($copy->getHeaderLine('content-type'))->toBe('text/plain')
+        ->and((string) $copy->getBody())->toBe('missing')
+        ->and(fn(): mixed => unserialize($tampered('b', "\r\nb")))->toThrow(PsrComponents\Http\Message\Exceptions\InvalidHeader::class)
+        ->and(fn(): mixed => unserialize($tampered('X-A', 'X A')))->toThrow(PsrComponents\Http\Message\Exceptions\InvalidHeader::class)
+        ->and(fn(): mixed => unserialize($tampered('Gone Fishing', "Gone\r\nFishing")))->toThrow(InvalidReasonPhrase::class)
+        ->and(fn(): mixed => unserialize($tampered('2', '2.0.0')))->toThrow(PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion::class)
+        ->and(fn(): mixed => unserialize(str_replace('i:404;', 'i:99;', serialize($response))))->toThrow(InvalidStatusCode::class)
+        ->and(unserialize(serialize(new Response()))->getBody()->getSize())->toBe(0)
+        ->and(fn(): mixed => unserialize('O:' . strlen(Response::class) . ':"' . Response::class . '":0:{}'))->toThrow(Error::class, 'Invalid serialization data for PsrComponents\Http\Message\Response object')
+        ->and(fn(): mixed => unserialize(str_replace('i:404;', 's:3:"404";', serialize($response))))->toThrow(Error::class, 'Invalid serialization data');
+});

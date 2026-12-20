@@ -12,7 +12,7 @@ final class UnsizedStream implements StreamInterface
 {
     private int $position = 0;
 
-    public function __construct(private readonly string $content) {}
+    public function __construct(private readonly string $content, private readonly ?int $size = null) {}
 
     #[Override]
     public function __toString(): string
@@ -32,7 +32,7 @@ final class UnsizedStream implements StreamInterface
     #[Override]
     public function getSize(): ?int
     {
-        return null;
+        return $this->size;
     }
 
     #[Override]

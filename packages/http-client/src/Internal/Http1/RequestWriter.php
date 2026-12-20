@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Http1;
 
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\StreamInterface;
 
 /**
  * @internal
@@ -15,8 +16,7 @@ final class RequestWriter
 
     public static function head(RequestInterface $request, bool $decompress): string
     {
-        $target = $request->getRequestTarget();
-        $head = sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n", $request->getMethod(), $target === '' ? '/' : $target, self::host($request));
+        $head = sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n", $request->getMethod(), self::target($request), self::host($request));
 
         foreach ($request->getHeaders() as $name => $values) {
             if (strcasecmp((string) $name, 'Host') === 0) {
@@ -65,7 +65,7 @@ final class RequestWriter
             return Framing::length((int) $request->getHeaderLine('Content-Length'));
         }
 
-        $size = $request->getBody()->getSize();
+        $size = self::size($request->getBody());
 
         if ($size === null) {
             return Framing::chunked();
@@ -76,6 +76,37 @@ final class RequestWriter
         }
 
         return Framing::length($size);
+    }
+
+    public static function size(StreamInterface $body): ?int
+    {
+        $size = $body->getSize();
+
+        return $size === 0 && !$body->isSeekable() ? null : $size;
+    }
+
+    public static function target(RequestInterface $request): string
+    {
+        $target = $request->getRequestTarget();
+        $uri = $request->getUri();
+        $path = $uri->getPath();
+        $query = $uri->getQuery() === '' ? '' : '?' . $uri->getQuery();
+
+        if ($target === '' || !str_starts_with($path, '/') || $target !== $path . $query) {
+            return $target === '' ? '/' : $target;
+        }
+
+        $string = (string) $uri;
+        $start = $uri->getScheme() === '' ? 0 : strlen($uri->getScheme()) + 1;
+
+        if (substr($string, $start, 2) !== '//') {
+            return $target;
+        }
+
+        $start += 2 + strcspn($string, '/?#', $start + 2);
+        $raw = substr($string, $start, strcspn($string, '?#', $start));
+
+        return str_starts_with($raw, '//') ? $raw . $query : $target;
     }
 
     public static function chunk(string $bytes): string

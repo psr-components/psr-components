@@ -46,4 +46,27 @@ final class Request implements RequestInterface
         $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
         $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
     }
+
+    /**
+     * @return array{method: string, uri: UriInterface, headers: array<string, list<string>>, body: ?StreamInterface, protocol: string, target: ?string}
+     */
+    public function __serialize(): array
+    {
+        return [
+            'method' => $this->method,
+            'uri' => $this->uri,
+            'headers' => $this->headers,
+            'body' => $this->body,
+            'protocol' => $this->protocol,
+            'target' => $this->target,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $this->restoreRequest($data);
+    }
 }

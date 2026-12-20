@@ -118,6 +118,18 @@ it('stops a body that does not match its declared length', function (string $con
     'shorter' => ['hello', '10', 'the body ended after 5 of its 10 declared bytes', null],
 ]);
 
+it('blames the stream, not Content-Length, when a body does not match the size its stream reported', function (int $size, string $problem): void {
+    $server = TestServer::start([[Reply::silent()]]);
+    $request = new Request('POST', $server->uri(), [], new UnsizedStream('hello', $size));
+
+    expect(fn() => new Client(timeout: 5)->sendRequest($request))->toThrow(function (RequestError $error) use ($problem): void {
+        expect($error->getMessage())->toContain($problem)->not->toContain('Remove Content-Length');
+    });
+})->with([
+    'longer' => [3, 'the body is longer than the 3 bytes its getSize() reported. Make getSize() return null when the length is not known'],
+    'shorter' => [10, 'the body ended after 5 of the 10 bytes its getSize() reported. Make getSize() return null when the length is not known'],
+]);
+
 it('rejects malformed responses', function (string $bytes, string $problem): void {
     $server = TestServer::start([[Reply::with($bytes)->thenClose()]]);
     $request = new Request('GET', $server->uri());

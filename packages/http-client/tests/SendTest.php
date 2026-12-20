@@ -128,7 +128,7 @@ it('sends bodies whole and leaves the request untouched', function (Closure $mak
         ->and($request->getHeaders())->toBe($headers)
         ->and($request->getBody()->tell())->toBe($request->getBody()->isSeekable() ? $position : 7);
 
-    if ($framing === 'Content-Length') {
+    if (str_starts_with($framing, 'Content-Length')) {
         expect(bodyOf($raw))->toBe('payload');
     } else {
         expect(bodyOf($raw))->toBe("7\r\npayload\r\n0\r\n\r\n");
@@ -141,7 +141,17 @@ it('sends bodies whole and leaves the request untouched', function (Closure $mak
         return new Request('POST', 'http://placeholder/', [], $body);
     }, 'Content-Length'],
     'not seekable' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new UnsizedStream('payload')), 'Transfer-Encoding: chunked'],
+    'a pipe' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new Stream(popen('printf payload', 'r'))), 'Transfer-Encoding: chunked'],
+    'a foreign pipe reporting no bytes' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new UnsizedStream('payload', 0)), 'Transfer-Encoding: chunked'],
+    'a foreign pipe reporting no bytes, with a length' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', ['Content-Length' => '7'], new UnsizedStream('payload', 0)), 'Content-Length: 7'],
 ]);
+
+it('sends a path that starts with an empty segment as written', function (): void {
+    $server = TestServer::start([[okReply()]]);
+    new Client()->sendRequest(new Request('GET', $server->uri('//report.csv?x=1')));
+
+    expect($server->received()[0])->toStartWith("GET //report.csv?x=1 HTTP/1.1\r\n");
+});
 
 it('keeps large binary bodies intact in both directions', function (bool $chunked): void {
     $payload = str_repeat("\r\n\r\n\0" . random_bytes(1_019), 3_072);
