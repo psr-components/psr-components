@@ -231,7 +231,7 @@ it('refuses a plan file reached through a link in a directory other users can wr
 
     expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
         ->and($failure->path)->toBe($directory . '/plans.php')
-        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" that links to it can be written by other users', realpath(dirname($directory)) . '/shared-links'));
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" holding the symbolic link "plans.php" can be written by other users', realpath(dirname($directory)) . '/shared-links'));
 });
 
 it('reads a plan file through a link in a trusted directory', function (): void {
@@ -249,6 +249,64 @@ it('reads a plan file through a link in a trusted directory', function (): void 
     }
 
     expect($plans)->toHaveKey(Timer::class);
+});
+
+it('refuses a plan file reached through a chain of links that passes a directory other users can write', function (): void {
+    $trusted = Containers::temporary();
+    new Container()->writePlans($trusted, [Timer::class]);
+    $base = dirname($trusted);
+    mkdir($base . '/chain-shared');
+    chmod($base . '/chain-shared', 0o1777);
+    symlink($trusted, $base . '/chain-shared/hop.php');
+    symlink($base . '/chain-shared/hop.php', $base . '/chain-entry.php');
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $base . '/chain-entry.php'));
+    } finally {
+        unlink($base . '/chain-entry.php');
+        unlink($base . '/chain-shared/hop.php');
+        rmdir($base . '/chain-shared');
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->path)->toBe($base . '/chain-entry.php')
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" holding the symbolic link "hop.php" can be written by other users', realpath($base) . '/chain-shared'));
+});
+
+it('reads a plan file through a release link, as deploy tools lay it out', function (): void {
+    $app = dirname(Containers::temporary()) . '/srv/app';
+    mkdir($app . '/releases/1', 0o755, true);
+    new Container()->writePlans($app . '/releases/1/plans.php', [Timer::class]);
+    symlink('releases/1', $app . '/current');
+
+    try {
+        $plans = PlanFile::read($app . '/releases/../current/plans.php');
+    } finally {
+        unlink($app . '/current');
+        unlink($app . '/releases/1/plans.php');
+        rmdir($app . '/releases/1');
+        rmdir($app . '/releases');
+        rmdir($app);
+        rmdir(dirname($app));
+    }
+
+    expect($plans)->toHaveKey(Timer::class);
+});
+
+it('refuses a plan path that loops through symbolic links', function (): void {
+    $directory = dirname(Containers::temporary());
+    symlink($directory . '/loop-b.php', $directory . '/loop-a.php');
+    symlink('loop-a.php', $directory . '/loop-b.php');
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $directory . '/loop-a.php'));
+    } finally {
+        unlink($directory . '/loop-a.php');
+        unlink($directory . '/loop-b.php');
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toContain('too many symbolic links');
 });
 
 it('skips the ownership and mode checks on Windows', function (): void {
