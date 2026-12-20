@@ -1,8 +1,8 @@
 # psr-components
 
-> Lightning-fast PSR implementations for modern PHP applications. Compatible, strictly typed, and built for scalability and testability.
+> Fast, strictly typed PSR implementations for PHP 8.5. The eleven packages work with `new` and no setup, and meet only at PSR interfaces, so you can mix them with any other implementation.
 
-psr-components is a suite of implementations of eleven PHP-FIG standards, designed as one system. Each package does exactly what its PSR says, works with `new` and no setup, and ships the fakes you need to test code that depends on it. Packages connect to each other only through PSR interfaces, so you can mix them with any other implementation.
+
 
 ## Packages
 
@@ -10,8 +10,10 @@ psr-components is a suite of implementations of eleven PHP-FIG standards, design
 - [psr-components/cache](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/cache/README.md): PSR-6 cache pools for PHP 8.5 (memory, filesystem, APCu) with tags, stampede protection, and a fake.
 - [psr-components/clock](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/clock/README.md): A PSR-20 clock with a fake that makes time-dependent code instant and deterministic to test.
 - [psr-components/container](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/container/README.md): A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.
+- [psr-components/container: Plans](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/container/docs/plans.md): Without plans, `Container` reflects on each class the first time it builds it. Plans written at deploy time replace that reflection with generated code that OPcache keeps in shared memory.
 - [psr-components/event-dispatcher](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/event-dispatcher/README.md): A strict PSR-14 event dispatcher for PHP 8.5, with typed and attribute listener registration, priorities and a fake that asserts on dispatched events.
 - [psr-components/http-client](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-client/README.md): A PSR-18 HTTP client for PHP 8.5 on native sockets, with safe redirects, decompression, keep-alive, retries, a circuit breaker, events and redacted logging, and a fake that asserts on sent requests.
+- [psr-components/http-client: Retries and circuit breaking](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-client/docs/resilience.md): `Client` sends each request once. The decorators in this package add retries, a circuit breaker, events and logs around any PSR-18 client, `Client` or not.
 - [psr-components/http-factory](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-factory/README.md): PSR-17 HTTP factories for PHP 8.5, building psr-components/http-message objects.
 - [psr-components/http-handlers](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-handlers/README.md): A PSR-15 middleware pipeline with lazy container-resolved middleware, a response emitter, and a fake handler.
 - [psr-components/http-message](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/http-message/README.md): A fast, strictly validated PSR-7 implementation for PHP 8.5, with immutable messages and a native URI parser.
@@ -21,5 +23,6 @@ psr-components is a suite of implementations of eleven PHP-FIG standards, design
 
 ## Optional
 
+- [Benchmarks](https://raw.githubusercontent.com/psr-components/psr-components/main/docs/benchmarks.md): How each package's speed compares with the most widely used implementations of its PSR, and which comparisons CI gates.
 - [Contributing](https://raw.githubusercontent.com/psr-components/psr-components/main/CONTRIBUTING.md): How to set up the monorepo, the rules every package follows, and how releases work.
 - [Changelog](https://raw.githubusercontent.com/psr-components/psr-components/main/CHANGELOG.md): Every release of every package, newest first.
