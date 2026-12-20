@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Primitives;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
@@ -56,6 +57,16 @@ function multiplexed(TestServer $server, array $requests, ?Connection $connectio
         return [$results, $connection];
     });
 }
+
+it('never indexes credential headers on a connection that has no session yet', function (): void {
+    $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'ok'))]]);
+    $response = new Loop()->run(static fn() => new Exchange(new HttpFactory(), new HttpFactory(), true, credentials: ['x-jfrog-art-api'])
+        ->send(new Request('GET', $server->uri(), ['X-JFrog-Art-Api' => 'k1']), h2Connection($server), Deadline::in(5)));
+    $headers = streamFrames($server, FrameType::Headers);
+
+    expect((string) $response->getBody())->toBe('ok')
+        ->and(Frames::unpad($headers[0]))->toContain("\x10" . Primitives::string('x-jfrog-art-api') . Primitives::string('k1'));
+});
 
 function streamFrames(TestServer $server, FrameType $type): array
 {
