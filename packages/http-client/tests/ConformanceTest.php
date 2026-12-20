@@ -28,7 +28,7 @@ function conformant(string $kind, ClientInterface $client): ClientInterface
 
 final readonly class Conformance
 {
-    /** @param Closure(): array{method: string, target: string, headers: array<string, string>, body: string} $received */
+    /** @param Closure(): array{method: string, target: string, version: string, headers: array<string, string>, body: string} $received */
     private function __construct(public ClientInterface $client, public string $base, public Closure $received) {}
 
     /** @param array<string, string> $headers */
@@ -46,7 +46,7 @@ final readonly class Conformance
                     $fields[strtolower((string) $name)] = $request->getHeaderLine((string) $name);
                 }
 
-                return ['method' => $request->getMethod(), 'target' => $request->getRequestTarget(), 'headers' => $fields, 'body' => (string) $request->getBody()];
+                return ['method' => $request->getMethod(), 'target' => $request->getRequestTarget(), 'version' => $request->getProtocolVersion(), 'headers' => $fields, 'body' => (string) $request->getBody()];
             });
         }
 
@@ -61,7 +61,7 @@ final readonly class Conformance
                     str_starts_with($name, ':') ? $pseudo[$name] = $value : $fields[$name] = $value;
                 }
 
-                return ['method' => $pseudo[':method'], 'target' => $pseudo[':path'], 'headers' => $fields, 'body' => $server->requests()[0][0]['data']];
+                return ['method' => $pseudo[':method'], 'target' => $pseudo[':path'], 'version' => '2', 'headers' => $fields, 'body' => $server->requests()[0][0]['data']];
             });
         }
 
@@ -76,7 +76,7 @@ final readonly class Conformance
         return new self(conformant($kind, new Client(redirects: 0)), rtrim($server->uri(), '/'), static function () use ($server): array {
             [$head, $body] = explode("\r\n\r\n", $server->received()[0], 2);
             $lines = explode("\r\n", $head);
-            [$method, $target] = explode(' ', (string) array_shift($lines));
+            [$method, $target, $version] = explode(' ', (string) array_shift($lines));
             $fields = [];
 
             foreach ($lines as $line) {
@@ -84,7 +84,7 @@ final readonly class Conformance
                 $fields[strtolower($name)] = trim($value);
             }
 
-            return ['method' => $method, 'target' => $target, 'headers' => $fields, 'body' => $body];
+            return ['method' => $method, 'target' => $target, 'version' => substr($version, 5), 'headers' => $fields, 'body' => $body];
         });
     }
 }
@@ -191,3 +191,82 @@ it('records a network failure in a batch of one', function (string $kind): void 
         ->and($responses->failures['only'])->toBeInstanceOf(NetworkExceptionInterface::class)
         ->and($responses->failures['only'] instanceof NetworkExceptionInterface ? $responses->failures['only']->getRequest() : null)->toBe($request);
 })->with('clients');
+
+dataset('suite requests', function (): iterable {
+    $form = http_build_query(['param1' => 'foo', 'param2' => ['bar', ['baz']]], '', '&');
+
+    foreach (['GET', 'HEAD', 'TRACE', 'POST', 'PUT', 'DELETE', 'OPTIONS'] as $method) {
+        foreach (['no body' => '', 'a form body' => $form] as $name => $body) {
+            if ($method !== 'TRACE' || $body === '') {
+                yield "{$method}, {$name}" => [$method, $body];
+            }
+        }
+    }
+});
+
+/** @return array<string, string> */
+function suiteHeaders(string $body): array
+{
+    return ['Connection' => 'close', 'User-Agent' => 'PHP HTTP Adapter', 'Content-Length' => (string) strlen($body), 'Accept-Charset' => 'utf-8', 'Accept-Language' => 'en'];
+}
+
+/**
+ * @param array<string, string> $sent
+ * @param array{method: string, target: string, version: string, headers: array<string, string>, body: string} $received
+ * @return array{array<string, ?string>, array<string, string>}
+ */
+function echoed(string $kind, string $method, array $sent, array $received): array
+{
+    $expected = array_change_key_case($sent);
+
+    if (str_contains($kind, 'h2')) {
+        unset($expected['connection']);
+    }
+
+    if (in_array($method, ['TRACE', 'HEAD'], true) && !isset($received['headers']['content-length'])) {
+        unset($expected['content-length']);
+    }
+
+    $echoed = [];
+
+    foreach (array_keys($expected) as $name) {
+        $echoed[$name] = $received['headers'][$name] ?? null;
+    }
+
+    return [$echoed, $expected];
+}
+
+it('sends the headers the PSR-18 suite checks, as given', function (string $kind, string $method, string $body): void {
+    $subject = Conformance::answering($kind, 200, ['Content-Type' => 'text/html'], $method === 'HEAD' ? '' : 'Ok');
+    $headers = suiteHeaders($body);
+    $response = $subject->client->sendRequest(new Request($method, $subject->base . '/', $headers, $body));
+    $received = ($subject->received)();
+    [$echoed, $expected] = echoed($kind, $method, $headers, $received);
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getHeaderLine('Content-Type'))->toStartWith('text/html')
+        ->and((string) $response->getBody())->toBe($method === 'HEAD' ? '' : 'Ok')
+        ->and($received['method'])->toBe($method)
+        ->and($received['body'])->toBe($body)
+        ->and($echoed)->toBe($expected);
+})->with('clients')->with('suite requests');
+
+it('sends a request that asks for HTTP/1.0 as HTTP/1.0 or later', function (string $kind, int $status): void {
+    $subject = Conformance::answering($kind, $status, $status === 302 ? ['Location' => '/elsewhere'] : [], 'outcome');
+    $headers = suiteHeaders('');
+    $response = $subject->client->sendRequest(new Request('GET', $subject->base . '/', $headers)->withProtocolVersion('1.0'));
+    $received = ($subject->received)();
+    [$echoed, $expected] = echoed($kind, 'GET', $headers, $received);
+
+    expect($response->getStatusCode())->toBe($status)
+        ->and((string) $response->getBody())->toBe('outcome')
+        ->and(version_compare($response->getProtocolVersion(), '1.0', '>='))->toBeTrue()
+        ->and($received['method'])->toBe('GET')
+        ->and(version_compare($received['version'], '1.0', '>='))->toBeTrue()
+        ->and($received['version'])->toBe(match (true) {
+            str_ends_with($kind, 'fake') => '1.0',
+            str_contains($kind, 'h2') => '2',
+            default => '1.1',
+        })
+        ->and($echoed)->toBe($expected);
+})->with('clients')->with([400, 500, 302]);
