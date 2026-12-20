@@ -8,6 +8,7 @@ use NoDiscard;
 use Override;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use PsrComponents\Container\Exceptions\PlanFileNotReadable;
 use PsrComponents\Container\Internal\Definitions;
 use PsrComponents\Container\Internal\Instances;
 use PsrComponents\Container\Internal\PlanFile;
@@ -28,9 +29,13 @@ final class Container implements ContainerInterface
     /**
      * @param array<array-key, mixed> $definitions
      */
-    public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null)
+    public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null, private readonly ?string $plansClass = null)
     {
-        [$recipes, $compiled] = $plans === null ? [[], null] : PlanFile::read($plans);
+        [$recipes, $compiled] = match (true) {
+            $plansClass === null => $plans === null ? [[], null] : PlanFile::read($plans),
+            $plans === null => PlanFile::load($plansClass),
+            default => throw new PlanFileNotReadable($plans, 'plansClass names plans as well; pass the plan file or the plans class, not both'),
+        };
         $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $recipes, $compiled);
         $this->shared = &$this->resolver->shared;
     }
@@ -53,7 +58,7 @@ final class Container implements ContainerInterface
     #[NoDiscard]
     public function with(array $overrides): self
     {
-        return new self([...$this->definitions, ...$overrides], $this->plans, $this->dispatcher);
+        return new self([...$this->definitions, ...$overrides], $this->plans, $this->dispatcher, $this->plansClass);
     }
 
     /**
@@ -67,11 +72,11 @@ final class Container implements ContainerInterface
     /**
      * @param list<string> $roots
      */
-    public function writePlans(string $path, array $roots): PlanReport
+    public function writePlans(string $path, array $roots, ?string $class = null): PlanReport
     {
         $definitions = Definitions::normalise($this->definitions);
         [$report, $plans] = new Planner($definitions)->check($roots);
-        PlanFile::write($path, $plans, $definitions);
+        PlanFile::write($path, $plans, $definitions, $class);
 
         return $report;
     }
