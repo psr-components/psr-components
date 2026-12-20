@@ -54,24 +54,25 @@ final class Compiler
         }
 
         foreach ($this->definitions as $id => $definition) {
-            if (!$definition instanceof Autowired || $definition->lazy || $definition->arguments !== [] || !isset($this->recipes[$definition->class])) {
+            if (!$definition instanceof Autowired || $definition->lazy || !isset($this->recipes[$definition->class])) {
                 continue;
             }
 
             $class = $definition->class;
             [$lazy, $scoped, $parameters] = $this->recipes[$class];
+            $names = array_fill_keys(array_keys($definition->arguments), true);
 
-            if (!$lazy && $this->eligible($class, $parameters, [])) {
-                $this->builders[$id] = [\count($this->builders), $definition->scoped || $scoped, [], $class, $scoped];
+            if (!$lazy && array_diff_key($names, array_flip(array_column($parameters, 0))) === [] && $this->eligible($class, $parameters, $names)) {
+                $this->builders[$id] = [\count($this->builders), $definition->scoped || $scoped, $names, $class, $scoped];
             }
         }
 
         $code = [];
         $arms = [];
 
-        foreach ($this->builders as $id => [$index, $scoped, , $class]) {
-            $arms[] = "    {$index} => self::b{$index}(" . ($scoped ? '$resolver, $root, $container, $scope, $frames' : '$resolver, $root, $frames') . '),';
-            $code = [...$code, '', ...$this->method($id, $index, $scoped, $class, $this->recipes[$class][2])];
+        foreach ($this->builders as $id => [$index, $scoped, $names, $class]) {
+            $arms[] = "    {$index} => self::b{$index}(" . ($scoped ? '$resolver, $root, $container, $scope, $frames' : '$resolver, $root, $frames') . ($names === null || $names === [] ? '' : ', $given') . '),';
+            $code = [...$code, '', ...$this->method($id, $index, $scoped, $names ?? [], $class, $this->recipes[$class][2])];
         }
 
         $code = [
@@ -145,10 +146,11 @@ final class Compiler
     }
 
     /**
+     * @param array<string, true> $names
      * @param Parameters $parameters
      * @return list<string>
      */
-    private function method(string $id, int $index, bool $scoped, string $class, array $parameters): array
+    private function method(string $id, int $index, bool $scoped, array $names, string $class, array $parameters): array
     {
         $key = self::export($id);
         $container = $scoped ? '$container' : '$root';
@@ -158,6 +160,12 @@ final class Compiler
         $named = false;
 
         foreach ($parameters as $position => [$name, $type, $label]) {
+            if (isset($names[$name])) {
+                $arguments[] = ($named ? $name . ': ' : '') . '$given[' . self::export($name) . ']';
+
+                continue;
+            }
+
             if ($type === null) {
                 $named = true;
 
@@ -186,7 +194,7 @@ final class Compiler
         }
 
         return [
-            "private static function b{$index}(" . self::INTERNAL . 'Resolver $resolver, ' . self::CONTAINER . ' $root, ' . ($scoped ? self::CONTAINER . ' $container, ' . self::INTERNAL . 'Instances $scope, ' : '') . self::INTERNAL . 'Frames $frames): object',
+            "private static function b{$index}(" . self::INTERNAL . 'Resolver $resolver, ' . self::CONTAINER . ' $root, ' . ($scoped ? self::CONTAINER . ' $container, ' . self::INTERNAL . 'Instances $scope, ' : '') . self::INTERNAL . 'Frames $frames' . ($names === [] ? '' : ', array $given') . '): object',
             '{',
             "    if (isset(\$frames->items[{$key}])) {",
             "        throw \$resolver->cycle(\$frames, {$key});",

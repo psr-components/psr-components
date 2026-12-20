@@ -13,6 +13,7 @@ use PsrComponents\Container\Internal\CompiledPlans;
 use PsrComponents\Container\Internal\PlanFile;
 use PsrComponents\Container\Lazy;
 use PsrComponents\Container\Scoped;
+use PsrComponents\Container\Tests\Fixtures\Backoff;
 use PsrComponents\Container\Tests\Fixtures\Checkout;
 use PsrComponents\Container\Tests\Fixtures\Containers;
 use PsrComponents\Container\Tests\Fixtures\CurrentUser;
@@ -90,6 +91,43 @@ it('builds a class the plan names with the arguments it was planned with', funct
         ->and($container->get(Reporter::class)->logger)->toBe($container->get(LoggerContract::class))
         ->and($container->get(Retrying::class)->retries)->toBe(3)
         ->and($container->get(Retrying::class)->timer)->toBe($container->get(Timer::class));
+});
+
+it('passes the runtime arguments to a generated Autowire definition', function (): void {
+    $path = plannedWith([Backoff::class => new Autowire(retries: 7), Throttle::class => new Autowire(timer: new Timer())], Backoff::class, Throttle::class);
+    $timer = new Timer();
+    $container = new Container([Backoff::class => new Autowire(retries: 9), Throttle::class => new Autowire(timer: $timer)], $path);
+    $class = require $path;
+
+    expect($class::builders()[Backoff::class][2])->toBe(['retries' => true])
+        ->and($class::builders()[Throttle::class][2])->toBe(['timer' => true])
+        ->and($container->get(Backoff::class)->retries)->toBe(9)
+        ->and($container->get(Backoff::class)->timer)->toBe($container->get(Timer::class))
+        ->and($container->get(Throttle::class)->limit)->toBe(10)
+        ->and($container->get(Throttle::class)->timer)->toBe($timer);
+});
+
+it('builds a generated Autowire definition only when the runtime arguments name the planned parameters', function (array $runtime, bool $generated): void {
+    $path = plannedWith([Backoff::class => new Autowire(retries: 7)], Backoff::class);
+    $failure = Containers::failure(fn() => new Container([Backoff::class => new Autowire(...$runtime)], $path)->get(Backoff::class));
+    $interpreted = Containers::failure(fn() => new Container([Backoff::class => new Autowire(...$runtime)])->get(Backoff::class));
+
+    expect($failure)->toBeInstanceOf($interpreted::class)
+        ->and($failure->path)->toBe($interpreted->path)
+        ->and($failure->getPrevious()::class)->toBe($interpreted->getPrevious()::class)
+        ->and(Containers::generated($failure))->toBe($generated);
+})->with([
+    'the same' => [['retries' => 'many'], true],
+    'more' => [['retries' => 'many', 'timer' => new Timer()], false],
+    'others' => [['timer' => 'none'], false],
+]);
+
+it('reports an argument for no parameter of a generated Autowire definition as the interpreter does', function (): void {
+    $path = plannedWith([Backoff::class => new Autowire(retries: 7)], Backoff::class);
+    $failure = Containers::failure(fn() => new Container([Backoff::class => new Autowire(retries: 7, nope: 1)], $path)->get(Backoff::class));
+
+    expect($failure)->toBeInstanceOf(ResolutionFailed::class)
+        ->and($failure->getMessage())->toBe(Containers::failure(fn() => new Container([Backoff::class => new Autowire(retries: 7, nope: 1)])->get(Backoff::class))->getMessage());
 });
 
 it('lets a runtime definition override a generated dependency', function (): void {
