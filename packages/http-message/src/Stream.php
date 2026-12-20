@@ -28,7 +28,7 @@ final class Stream implements StreamInterface
 
     private bool $seekable = true;
 
-    private bool $sized = false;
+    private ?bool $sized = false;
 
     public function __construct(mixed $body = '')
     {
@@ -89,13 +89,14 @@ final class Stream implements StreamInterface
             return strlen($this->string);
         }
 
-        if (!$this->sized || !is_resource($this->resource)) {
+        if ($this->sized === false || !is_resource($this->resource)) {
             return null;
         }
 
         $stat = fstat($this->resource);
+        $this->sized ??= $stat !== false && ($stat['mode'] & 0o170000) === 0o100000;
 
-        return $stat === false ? null : $stat['size'];
+        return $this->sized && $stat !== false ? $stat['size'] : null;
     }
 
     #[Override]
@@ -241,15 +242,11 @@ final class Stream implements StreamInterface
         $this->readable = str_contains($mode, 'r') || str_contains($mode, '+');
         $this->writable = strpbrk($mode, 'waxc+') !== false;
         $this->seekable = $metadata['seekable'];
-        $this->sized = in_array($metadata['stream_type'], ['MEMORY', 'TEMP'], true) || (in_array($metadata['stream_type'], ['STDIO', 'user-space'], true) && self::regular($resource));
-    }
-
-    /** @param resource $resource */
-    private static function regular(mixed $resource): bool
-    {
-        $stat = fstat($resource);
-
-        return $stat !== false && ($stat['mode'] & 0o170000) === 0o100000;
+        $this->sized = match ($metadata['stream_type']) {
+            'MEMORY', 'TEMP' => true,
+            'STDIO', 'user-space' => null,
+            default => false,
+        };
     }
 
     private function open(): bool

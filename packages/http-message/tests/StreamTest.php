@@ -200,7 +200,10 @@ it('closes quietly when its resource was closed behind its back', function (): v
 });
 
 it('knows the size only of files and temporary or memory streams', function (Closure $open, ?int $size): void {
-    expect(new Stream($open())->getSize())->toBe($size);
+    $stream = new Stream($open());
+
+    expect($stream->getSize())->toBe($size)
+        ->and($stream->getSize())->toBe($size);
 })->with([
     'file' => [function (): mixed {
         $path = (string) tempnam(sys_get_temp_dir(), 'psr');
@@ -231,6 +234,34 @@ it('knows the size only of files and temporary or memory streams', function (Clo
     'user-space file' => [fn(): mixed => SizedWrapper::open('file'), 5],
     'user-space pipe' => [fn(): mixed => SizedWrapper::open('fifo'), null],
 ]);
+
+it('follows a regular file as it grows', function (): void {
+    $stream = new Stream(fopen((string) tempnam(sys_get_temp_dir(), 'psr'), 'w+b'));
+
+    expect($stream->getSize())->toBe(0);
+    $stream->write('abc');
+    expect($stream->getSize())->toBe(3);
+    $stream->write('de');
+    expect($stream->getSize())->toBe(5);
+});
+
+it('asks a stream wrapper for its stat only when the size is wanted', function (): void {
+    SizedWrapper::$stats = 0;
+    $stream = new Stream(SizedWrapper::open('file'));
+
+    expect(SizedWrapper::$stats)->toBe(0)
+        ->and($stream->getSize())->toBe(5)
+        ->and(SizedWrapper::$stats)->toBe(1);
+});
+
+it('has no size once its resource is closed or detached', function (): void {
+    $closed = new Stream(fopen((string) tempnam(sys_get_temp_dir(), 'psr'), 'w+b'));
+    $closed->close();
+    $detached = new Stream(fopen('php://memory', 'w+b'));
+    $detached->detach();
+
+    expect($closed->getSize())->toBeNull()->and($detached->getSize())->toBeNull();
+});
 
 it('reports a resource closed behind its back as neither readable, writable nor seekable', function (): void {
     $resource = fopen('php://memory', 'r+b');

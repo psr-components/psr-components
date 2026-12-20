@@ -32,6 +32,8 @@ use ValueError;
 
 final readonly class HttpFactory implements RequestFactoryInterface, ResponseFactoryInterface, ServerRequestFactoryInterface, StreamFactoryInterface, UploadedFileFactoryInterface, UriFactoryInterface
 {
+    private const array MODES = ['r' => true, 'rb' => true, 'r+' => true, 'r+b' => true, 'w' => true, 'wb' => true, 'w+' => true, 'w+b' => true, 'a' => true, 'ab' => true, 'a+' => true, 'x' => true, 'c' => true];
+
     private Response $response;
 
     public function __construct()
@@ -67,7 +69,7 @@ final readonly class HttpFactory implements RequestFactoryInterface, ResponseFac
     #[Override]
     public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
     {
-        if (preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
+        if (!isset(self::MODES[$mode]) && preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
             throw new InvalidFileMode($mode);
         }
 

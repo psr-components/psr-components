@@ -6,6 +6,8 @@ namespace PsrComponents\Http\Message\Tests\Fixtures;
 
 final class SizedWrapper
 {
+    public static int $stats = 0;
+
     public mixed $context;
 
     private string $path = '';
@@ -39,6 +41,8 @@ final class SizedWrapper
     /** @return array{mode: int, size: int} */
     public function stream_stat(): array
     {
+        ++self::$stats;
+
         return $this->path === 'sized://file' ? ['mode' => 0o100644, 'size' => 5] : ['mode' => 0o010644, 'size' => 0];
     }
 }
