@@ -1,0 +1,3 @@
+# Agents
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md).
