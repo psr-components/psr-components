@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal;
 
 use Psr\Http\Message\UriInterface;
 
+/**
+ * @internal
+ */
 final class Redaction
 {
     private const string HIDDEN = '[redacted]';

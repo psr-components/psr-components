@@ -19,6 +19,8 @@ use Throwable;
 use WeakMap;
 
 /**
+ * @internal
+ *
  * @psalm-type Parameters = list<array{string, ?string, string, bool}>
  * @psalm-type Recipe = array{0: bool, 1: bool, 2: Parameters, 3?: class-string}
  */

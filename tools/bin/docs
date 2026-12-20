@@ -26,7 +26,7 @@ $executable = static function (string $name): bool {
 if ('lint' === $command) {
     $packages = glob($root . '/packages/*/README.md');
     $files = array_values(array_filter(
-        ['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', ...array_map(
+        ['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md', ...array_map(
             static fn(string $path): string => substr($path, strlen($root) + 1),
             false === $packages ? [] : $packages,
         )],

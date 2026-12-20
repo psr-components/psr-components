@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Container\Internal;
 
+/**
+ * @internal
+ */
 final readonly class Plan
 {
     /**

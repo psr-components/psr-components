@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Http2;
 
+/**
+ * @internal
+ */
 enum ErrorCode: int
 {
     case NoError = 0x0;

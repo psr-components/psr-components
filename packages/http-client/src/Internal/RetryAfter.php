@@ -9,6 +9,9 @@ use DateTimeZone;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 
+/**
+ * @internal
+ */
 final class RetryAfter
 {
     public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float

@@ -8,6 +8,9 @@ use Psr\Clock\ClockInterface;
 use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\Waiting;
 
+/**
+ * @internal
+ */
 final class Wait
 {
     public static function for(ClockInterface $clock, float $seconds): void

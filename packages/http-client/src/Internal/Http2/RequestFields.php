@@ -9,6 +9,9 @@ use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Internal\Http1\FramingKind;
 use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
 
+/**
+ * @internal
+ */
 final class RequestFields
 {
     private const array DROPPED = ['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade'];

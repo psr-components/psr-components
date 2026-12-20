@@ -6,4 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Http2;
 
 use RuntimeException;
 
+/**
+ * @internal
+ */
 final class Unprocessed extends RuntimeException {}

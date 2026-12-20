@@ -10,6 +10,9 @@ use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
 
+/**
+ * @internal
+ */
 final readonly class Connector
 {
     public static function origin(UriInterface $uri): string

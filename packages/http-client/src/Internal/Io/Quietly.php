@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Closure;
 
+/**
+ * @internal
+ */
 final class Quietly
 {
     /**

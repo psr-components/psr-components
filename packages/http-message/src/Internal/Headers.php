@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Message\Internal;
 
 use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 
+/**
+ * @internal
+ */
 final class Headers
 {
     private const string TOKEN = "/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/D";

@@ -9,6 +9,9 @@ use Psr\Http\Message\StreamInterface;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class BodySink
 {
     private int $stored = 0;

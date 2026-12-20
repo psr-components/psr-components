@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal;
 use Psr\Http\Message\RequestInterface;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 
+/**
+ * @internal
+ */
 final class RequestValidator
 {
     private const string ABSOLUTE = 'Use an absolute URI such as https://api.example.com/users';

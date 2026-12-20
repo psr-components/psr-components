@@ -11,6 +11,9 @@ use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class Pool
 {
     private const int TOTAL = 64;

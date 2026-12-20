@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal;
 
 use Psr\Http\Message\RequestInterface;
 
+/**
+ * @internal
+ */
 final class Safety
 {
     private const array SAFE = ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'];

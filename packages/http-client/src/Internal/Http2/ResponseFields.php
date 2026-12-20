@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Http2;
 
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 
+/**
+ * @internal
+ */
 final class ResponseFields
 {
     private const array CONNECTION_SPECIFIC = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade'];

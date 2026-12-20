@@ -11,6 +11,9 @@ use PsrComponents\Http\Message\Exceptions\InvalidMethod;
 use PsrComponents\Http\Message\Exceptions\InvalidRequestTarget;
 use PsrComponents\Http\Message\Uri;
 
+/**
+ * @internal
+ */
 trait Requests
 {
     #[Override]

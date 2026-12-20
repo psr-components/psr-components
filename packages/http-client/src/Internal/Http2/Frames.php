@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Http2;
 
 use Override;
 
+/**
+ * @internal
+ */
 final class Frames implements FrameCodec
 {
     private const int HEADER = 9;

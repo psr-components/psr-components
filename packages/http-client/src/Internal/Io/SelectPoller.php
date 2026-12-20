@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Override;
 
+/**
+ * @internal
+ */
 final class SelectPoller implements Poller
 {
     #[Override]

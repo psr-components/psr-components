@@ -8,6 +8,9 @@ use ParseError;
 use PsrComponents\Container\Exceptions\PlanFileNotReadable;
 use PsrComponents\Container\Exceptions\PlanFileNotWritable;
 
+/**
+ * @internal
+ */
 final class PlanFile
 {
     /**

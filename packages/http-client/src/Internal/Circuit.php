@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal;
 
 use DateTimeImmutable;
 
+/**
+ * @internal
+ */
 final class Circuit
 {
     public int $failures = 0;
