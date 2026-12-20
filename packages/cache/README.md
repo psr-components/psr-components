@@ -143,7 +143,7 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 | `CacheHit` | a read found the key | `$key` |
 | `CacheMiss` | a read didn't | `$key` |
 | `CacheWritten` | an item was saved, or a value put | `$key` |
-| `CacheWriteFailed` | a write returned `false` | `$keys`, and `$operation`, an `Operation`: `Operation::Save`, `Operation::Commit`, `Operation::Delete`, `Operation::Clear` or `Operation::InvalidateTags` |
+| `CacheWriteFailed` | a write returned `false` | `$keys`, and `$operation`, an `Operation`: `Operation::Save`, `Operation::Commit`, `Operation::Delete`, `Operation::Clear` or `Operation::InvalidateTags`, backed by the strings `save`, `commit`, `delete`, `clear` and `invalidateTags` |
 | `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
 | `ValueComputed` | `get()` called its closure | `$key`, `ValueComputed::$seconds` it took, and `$early` for an early recomputation |
 

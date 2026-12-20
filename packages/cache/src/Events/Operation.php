@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace PsrComponents\Cache\Events;
 
-enum Operation
+enum Operation: string
 {
-    case Save;
-    case Commit;
-    case Delete;
-    case Clear;
-    case InvalidateTags;
+    case Save = 'save';
+    case Commit = 'commit';
+    case Delete = 'delete';
+    case Clear = 'clear';
+    case InvalidateTags = 'invalidateTags';
 }

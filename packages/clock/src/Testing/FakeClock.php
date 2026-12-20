@@ -14,6 +14,7 @@ use PsrComponents\Clock\Exceptions\InvalidDuration;
 use PsrComponents\Clock\Exceptions\InvalidTime;
 use PsrComponents\Clock\Internal\Duration;
 use PsrComponents\Clock\Internal\Timezone;
+use PsrComponents\Clock\Operation;
 use PsrComponents\Clock\Testing\Internal\Assertions;
 use PsrComponents\Clock\VirtualClock;
 
@@ -43,7 +44,7 @@ final class FakeClock implements VirtualClock
     #[Override]
     public function sleep(float|int $seconds): void
     {
-        $microseconds = self::microseconds($seconds);
+        $microseconds = self::microseconds($seconds, Operation::Sleep);
         $this->move($microseconds);
         $this->slept[] = (float) $microseconds / 1_000_000.0;
     }
@@ -51,7 +52,7 @@ final class FakeClock implements VirtualClock
     public function advance(float|int|DateInterval $by): void
     {
         if (!$by instanceof DateInterval) {
-            $this->move(self::microseconds($by));
+            $this->move(self::microseconds($by, Operation::Advance));
 
             return;
         }
@@ -60,7 +61,7 @@ final class FakeClock implements VirtualClock
         $seconds = (float) $target->format('U.u') - (float) $this->now->format('U.u');
 
         if ($seconds < 0) {
-            throw new InvalidDuration(round($seconds, 6));
+            throw new InvalidDuration(round($seconds, 6), Operation::Advance);
         }
 
         $this->now = $target;
@@ -177,7 +178,7 @@ final class FakeClock implements VirtualClock
         foreach ($this->slept as $seconds) {
             $matches = $match instanceof Closure
                 ? self::matches($match, $seconds)
-                : self::microseconds($match) === self::microseconds($seconds);
+                : self::microseconds($match, Operation::Expect) === self::microseconds($seconds, Operation::Sleep);
 
             if ($matches) {
                 ++$found;
@@ -219,9 +220,9 @@ final class FakeClock implements VirtualClock
         return rtrim(rtrim(sprintf('%.6F', $seconds), '0'), '.');
     }
 
-    private static function microseconds(float|int $seconds): int
+    private static function microseconds(float|int $seconds, Operation $operation): int
     {
-        $valid = Duration::seconds($seconds);
+        $valid = Duration::seconds($seconds, $operation);
 
         return is_int($seconds) ? $seconds * 1_000_000 : (int) round($valid * 1_000_000.0);
     }

@@ -200,6 +200,6 @@ it('returns what the task returns', function (): void {
     expect(Waiting::within(new RecordingScheduler(), static fn(): int => 42))->toBe(42);
 });
 
-it('rejects negative and non-finite durations', function (float|int $seconds): void {
-    Waiting::wait(new FakeClock(), $seconds);
-})->throws(InvalidDuration::class)->with([-1, NAN, INF]);
+it('rejects negative and non-finite durations', function (float|int $seconds, string $shown): void {
+    expect(fn() => Waiting::wait(new FakeClock(), $seconds))->toThrow(InvalidDuration::class, "Cannot wait for {$shown} seconds.");
+})->with([[-1, '-1'], [NAN, 'NAN'], [INF, 'INF']]);
