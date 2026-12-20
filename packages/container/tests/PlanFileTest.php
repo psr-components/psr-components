@@ -214,6 +214,43 @@ it('refuses a plan file that belongs to another user', function (): void {
         ->and($ran)->toBeFalse();
 })->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root owns the file, and root is trusted');
 
+it('refuses a plan file reached through a link in a directory other users can write', function (): void {
+    $trusted = Containers::temporary();
+    new Container()->writePlans($trusted, [Timer::class]);
+    $directory = dirname(Containers::temporary()) . '/shared-links';
+    mkdir($directory);
+    chmod($directory, 0o1777);
+    symlink($trusted, $directory . '/plans.php');
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $directory . '/plans.php'));
+    } finally {
+        unlink($directory . '/plans.php');
+        rmdir($directory);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->path)->toBe($directory . '/plans.php')
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" that links to it can be written by other users', realpath(dirname($directory)) . '/shared-links'));
+});
+
+it('reads a plan file through a link in a trusted directory', function (): void {
+    $trusted = Containers::temporary();
+    new Container()->writePlans($trusted, [Timer::class]);
+    $directory = dirname(Containers::temporary()) . '/links';
+    mkdir($directory, 0o755);
+    symlink($trusted, $directory . '/plans.php');
+
+    try {
+        $plans = PlanFile::read($directory . '/plans.php');
+    } finally {
+        unlink($directory . '/plans.php');
+        rmdir($directory);
+    }
+
+    expect($plans)->toHaveKey(Timer::class);
+});
+
 it('skips the ownership and mode checks on Windows', function (): void {
     $directory = dirname(Containers::temporary());
     $path = untrustedPlans($directory, 0o666);

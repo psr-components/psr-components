@@ -112,8 +112,14 @@ final class PlanFile
     private static function trust(string $path, string $real, int $uid): void
     {
         $directory = \dirname($real);
+        $checks = [[$directory, \sprintf('its directory "%s"', $directory)], [$real, 'it']];
+        $linked = (string) realpath(\dirname($path));
 
-        foreach ([[$directory, \sprintf('its directory "%s"', $directory)], [$real, 'it']] as [$checked, $subject]) {
+        if ($linked !== $directory) {
+            $checks[] = [$linked, \sprintf('the directory "%s" that links to it', $linked)];
+        }
+
+        foreach ($checks as [$checked, $subject]) {
             $owner = fileowner($checked);
             $mode = fileperms($checked);
 
