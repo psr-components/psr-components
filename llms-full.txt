@@ -514,16 +514,16 @@ $waited = Waiting::wait(new SystemClock(), 0.05);
 
 #### Performance
 
-The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI reports them without gating. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI reports them without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
-| `now()` | 0.33 μs | 0.45 μs |
-| `now()`, formatted as RFC 3339 | 0.77 μs | 0.90 μs |
-| `sleep(0)` | 0.06 μs | 0.07 μs |
-| `now()` on the fake | 0.08 μs | 0.15 μs |
-| `sleep(0.25)` on the fake | 0.72 μs | 0.83 μs |
-| Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.34 μs | 0.65 μs |
+| `now()` | 0.15 μs | 0.22 μs |
+| `now()`, formatted as RFC 3339 | 0.34 μs | 0.42 μs |
+| `sleep(0)` | 0.03 μs | 0.03 μs |
+| `now()` on the fake | 0.04 μs | 0.07 μs |
+| `sleep(0.25)` on the fake | 0.35 μs | 0.39 μs |
+| Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.16 μs | 0.29 μs |
 
 ### Testing
 
@@ -1454,17 +1454,17 @@ Every method hands its arguments to the http-message constructor, so a bad metho
 
 #### Performance
 
-The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times Nyholm's time on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times Nyholm's time on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| `createRequest()` from a URI string | 1.31 μs | 2.02 μs | 6.13 μs |
-| `createRequest()` from a `UriInterface` | 0.70 μs | 1.01 μs | 1.56 μs |
-| `createResponse()` | 0.20 μs | 0.29 μs | 0.46 μs |
-| `createStream()` with 1 KB of JSON | 0.17 μs | 1.14 μs | 2.29 μs |
-| `createStreamFromFile()`, then `close()` | 5.71 μs | 4.80 μs | 6.06 μs |
-| `createUri()` | 0.69 μs | 0.96 μs | 4.52 μs |
-| `createServerRequest()` with 18 server params | 1.66 μs | 1.81 μs | 6.96 μs |
+| `createRequest()` from a URI string | 0.65 μs | 0.87 μs | 2.71 μs |
+| `createRequest()` from a `UriInterface` | 0.35 μs | 0.43 μs | 0.66 μs |
+| `createResponse()` | 0.09 μs | 0.15 μs | 0.21 μs |
+| `createStream()` with 1 KB of JSON | 0.08 μs | 0.47 μs | 1.06 μs |
+| `createStreamFromFile()`, then `close()` | 2.38 μs | 2.02 μs | 2.80 μs |
+| `createUri()` | 0.35 μs | 0.41 μs | 1.99 μs |
+| `createServerRequest()` with 18 server params | 0.69 μs | 0.97 μs | 3.15 μs |
 
 ### Testing
 
@@ -1809,16 +1809,16 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 #### Performance
 
-The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 2.58 μs | 3.14 μs | 9.22 μs |
-| `withHeader()` | 0.58 μs | 0.58 μs | 1.02 μs |
-| Parse a full URI | 0.81 μs | 1.45 μs | 7.99 μs |
-| Parse a URI with `%20` escapes | 0.78 μs | 1.27 μs | 5.74 μs |
-| Build a response with a 1 KB body | 1.27 μs | 2.32 μs | 4.92 μs |
-| Read a 64 KB body as a string | 0.31 μs | 3.17 μs | 4.60 μs |
+| Build a request with three headers | 1.22 μs | 1.39 μs | 3.95 μs |
+| `withHeader()` | 0.25 μs | 0.26 μs | 0.46 μs |
+| Parse a full URI | 0.40 μs | 0.63 μs | 3.54 μs |
+| Parse a URI with `%20` escapes | 0.40 μs | 0.51 μs | 2.42 μs |
+| Build a response with a 1 KB body | 0.61 μs | 1.01 μs | 2.13 μs |
+| Read a 64 KB body as a string | 0.13 μs | 1.35 μs | 1.98 μs |
 
 ### Testing
 

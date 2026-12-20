@@ -91,17 +91,17 @@ Every method hands its arguments to the http-message constructor, so a bad metho
 
 ### Performance
 
-The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times Nyholm's time on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times Nyholm's time on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| `createRequest()` from a URI string | 1.31 μs | 2.02 μs | 6.13 μs |
-| `createRequest()` from a `UriInterface` | 0.70 μs | 1.01 μs | 1.56 μs |
-| `createResponse()` | 0.20 μs | 0.29 μs | 0.46 μs |
-| `createStream()` with 1 KB of JSON | 0.17 μs | 1.14 μs | 2.29 μs |
-| `createStreamFromFile()`, then `close()` | 5.71 μs | 4.80 μs | 6.06 μs |
-| `createUri()` | 0.69 μs | 0.96 μs | 4.52 μs |
-| `createServerRequest()` with 18 server params | 1.66 μs | 1.81 μs | 6.96 μs |
+| `createRequest()` from a URI string | 0.65 μs | 0.87 μs | 2.71 μs |
+| `createRequest()` from a `UriInterface` | 0.35 μs | 0.43 μs | 0.66 μs |
+| `createResponse()` | 0.09 μs | 0.15 μs | 0.21 μs |
+| `createStream()` with 1 KB of JSON | 0.08 μs | 0.47 μs | 1.06 μs |
+| `createStreamFromFile()`, then `close()` | 2.38 μs | 2.02 μs | 2.80 μs |
+| `createUri()` | 0.35 μs | 0.41 μs | 1.99 μs |
+| `createServerRequest()` with 18 server params | 0.69 μs | 0.97 μs | 3.15 μs |
 
 ## Testing
 

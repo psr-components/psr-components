@@ -118,16 +118,16 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 ### Performance
 
-The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 2.58 μs | 3.14 μs | 9.22 μs |
-| `withHeader()` | 0.58 μs | 0.58 μs | 1.02 μs |
-| Parse a full URI | 0.81 μs | 1.45 μs | 7.99 μs |
-| Parse a URI with `%20` escapes | 0.78 μs | 1.27 μs | 5.74 μs |
-| Build a response with a 1 KB body | 1.27 μs | 2.32 μs | 4.92 μs |
-| Read a 64 KB body as a string | 0.31 μs | 3.17 μs | 4.60 μs |
+| Build a request with three headers | 1.22 μs | 1.39 μs | 3.95 μs |
+| `withHeader()` | 0.25 μs | 0.26 μs | 0.46 μs |
+| Parse a full URI | 0.40 μs | 0.63 μs | 3.54 μs |
+| Parse a URI with `%20` escapes | 0.40 μs | 0.51 μs | 2.42 μs |
+| Build a response with a 1 KB body | 0.61 μs | 1.01 μs | 2.13 μs |
+| Read a 64 KB body as a string | 0.13 μs | 1.35 μs | 1.98 μs |
 
 ## Testing
 
