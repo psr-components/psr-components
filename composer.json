@@ -50,6 +50,7 @@
     "rector/rector": "^2.9",
     "relay/relay": "^3.0",
     "symfony/cache": "^8.0",
+    "symfony/clock": "^8.2",
     "symfony/dependency-injection": "^8.2",
     "symfony/event-dispatcher": "^8.2",
     "symfony/http-client": "^8.2",
