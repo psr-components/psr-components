@@ -97,25 +97,24 @@ final readonly class Client implements ClientInterface
         int $retries = 3,
         float $maxElapsed = 60,
         bool $circuitBreaker = false,
-        ?ClockInterface $clock = null,
-        ?EventDispatcherInterface $events = null,
+        ClockInterface $clock = new SystemClock(),
+        ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
         array $redact = [],
-        ?Randomizer $random = null,
+        Randomizer $randomizer = new Randomizer(),
     ): ClientInterface {
         $redact = Options::redact($redact);
-        $clock ??= new SystemClock();
         $stack = $client ?? new self();
 
-        if ($events instanceof EventDispatcherInterface || $logger instanceof LoggerInterface) {
-            $stack = new ObservedClient($stack, $events, $logger, $redact);
+        if ($dispatcher instanceof EventDispatcherInterface || $logger instanceof LoggerInterface) {
+            $stack = new ObservedClient($stack, $dispatcher, $logger, $redact);
         }
 
         if ($circuitBreaker) {
-            $stack = new CircuitBreakingClient($stack, clock: $clock, events: $events, logger: $logger);
+            $stack = new CircuitBreakingClient($stack, clock: $clock, dispatcher: $dispatcher, logger: $logger);
         }
 
-        return new RetryingClient($stack, $retries, maxElapsed: $maxElapsed, clock: $clock, events: $events, logger: $logger, random: $random);
+        return new RetryingClient($stack, $retries, maxElapsed: $maxElapsed, clock: $clock, dispatcher: $dispatcher, logger: $logger, randomizer: $randomizer);
     }
 
     /** @param iterable<array-key, RequestInterface> $requests */

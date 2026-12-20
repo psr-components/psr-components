@@ -25,8 +25,6 @@ final class CircuitBreakingClient implements ClientInterface
 {
     private readonly float $cooldown;
 
-    private readonly ClockInterface $clock;
-
     private readonly Observer $observer;
 
     /** @var array<string, Circuit> */
@@ -34,19 +32,18 @@ final class CircuitBreakingClient implements ClientInterface
 
     public function __construct(
         private readonly ClientInterface $client,
-        private readonly int $failures = 5,
+        private readonly int $threshold = 5,
         float $cooldown = 30,
-        ?ClockInterface $clock = null,
-        ?EventDispatcherInterface $events = null,
+        private readonly ClockInterface $clock = new SystemClock(),
+        ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
     ) {
-        if ($failures < 1) {
-            throw new InvalidOption('failures', sprintf('must be 1 or more; got %d. Pass how many failures in a row open the circuit, such as 5', $failures));
+        if ($threshold < 1) {
+            throw new InvalidOption('threshold', sprintf('must be 1 or more; got %d. Pass how many failures in a row open the circuit, such as 5', $threshold));
         }
 
         $this->cooldown = Seconds::positive('cooldown', $cooldown, '30');
-        $this->clock = $clock ?? new SystemClock();
-        $this->observer = new Observer($events, $logger);
+        $this->observer = new Observer($dispatcher, $logger);
     }
 
     #[Override]
@@ -121,7 +118,7 @@ final class CircuitBreakingClient implements ClientInterface
         $this->circuits[$origin] = $circuit;
         ++$circuit->failures;
 
-        if (!$circuit->until instanceof DateTimeImmutable && $circuit->failures < $this->failures) {
+        if (!$circuit->until instanceof DateTimeImmutable && $circuit->failures < $this->threshold) {
             return;
         }
 

@@ -85,7 +85,7 @@ it('says so when nothing is defined', function (): void {
         ->toThrow(AssertionFailed::class, 'No response is defined for GET https://api.example.com/x. Nothing is defined; call respond() first.');
 });
 
-it('simulates network failures', function (NetworkFailure $failure): void {
+it('simulates network failures', function (NetworkFailure $failure, bool $sent): void {
     $fake = new FakeClient();
     $request = get('https://api.example.com/x');
     $fake->fail('GET https://api.example.com/*', $failure);
@@ -95,10 +95,16 @@ it('simulates network failures', function (NetworkFailure $failure): void {
         $this->fail('The fake should have thrown.');
     } catch (NetworkError $error) {
         expect($error->failure)->toBe($failure)
-            ->and($error->sent)->toBe($failure->sent())
+            ->and($error->sent)->toBe($sent)
             ->and($error->request)->toBe($request);
     }
-})->with(NetworkFailure::cases());
+})->with([
+    'resolve' => [NetworkFailure::Resolve, false],
+    'connect' => [NetworkFailure::Connect, false],
+    'tls' => [NetworkFailure::Tls, false],
+    'timeout' => [NetworkFailure::Timeout, true],
+    'closed' => [NetworkFailure::Closed, true],
+]);
 
 it('fails with Connect unless told otherwise', function (): void {
     $fake = new FakeClient();

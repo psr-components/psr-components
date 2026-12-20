@@ -14,6 +14,6 @@ final readonly class RetryScheduled
         public RequestInterface $request,
         public int $attempt,
         public float $delay,
-        public ResponseInterface|ClientExceptionInterface $reason,
+        public ResponseInterface|ClientExceptionInterface $cause,
     ) {}
 }

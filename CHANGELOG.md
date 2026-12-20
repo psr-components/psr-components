@@ -4,6 +4,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Changed
+
+- `psr-components/http-client`: collaborators take the names the rest of the suite uses: `events` is now `dispatcher` and `random` is now `randomizer` in `RetryingClient`, `CircuitBreakingClient`, `ObservedClient` and `Client::resilient()`, and `clock` and `randomizer` default to `new SystemClock()` and `new Randomizer()` instead of accepting null. `CircuitBreakingClient`'s `failures` option is now `threshold`, `RetryScheduled::$reason` is now `RetryScheduled::$cause`, and `NetworkFailure::sent()` is gone; read `NetworkError::$sent` instead. [UPGRADE.md](UPGRADE.md) lists each change.
+
 ## 0.11.0 - 2026-12-19
 
 ### Added

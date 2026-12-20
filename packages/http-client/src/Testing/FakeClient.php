@@ -163,7 +163,15 @@ final class FakeClient implements ClientInterface
 
     private static function simulate(NetworkFailure $failure, RequestInterface $request): never
     {
-        throw new NetworkError($request, $failure, $failure->sent(), "the fake client simulated a {$failure->name} failure");
+        throw new NetworkError($request, $failure, self::mayHaveBeenSent($failure), "the fake client simulated a {$failure->name} failure");
+    }
+
+    private static function mayHaveBeenSent(NetworkFailure $failure): bool
+    {
+        return match ($failure) {
+            NetworkFailure::Resolve, NetworkFailure::Connect, NetworkFailure::Tls => false,
+            NetworkFailure::Timeout, NetworkFailure::Closed => true,
+        };
     }
 
     private static function rewound(ResponseInterface $response): ResponseInterface
