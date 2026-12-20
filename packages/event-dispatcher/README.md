@@ -105,15 +105,16 @@ An event that implements `StoppableEventInterface` stops as soon as `isPropagati
 
 ### Performance
 
-The benchmarks compare `EventDispatcher` with symfony/event-dispatcher, dispatching a fresh event each time. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+The benchmarks compare `EventDispatcher` with symfony/event-dispatcher, dispatching a fresh event each time. CI reports these numbers on every change but doesn't gate on them. Median fastest-iteration times from five runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
-| Dispatch with no listeners | 0.10 μs | 0.08 μs |
-| Dispatch to one listener | 0.12 μs | 0.13 μs |
-| Dispatch to ten listeners with mixed priorities | 0.36 μs | 0.39 μs |
+| Dispatch with no listeners | 0.07 μs | 0.08 μs |
+| Dispatch an event nobody listens to, with listeners for other events | 0.07 μs | 0.08 μs |
+| Dispatch to one listener | 0.10 μs | 0.12 μs |
+| Dispatch to ten listeners with mixed priorities | 0.32 μs | 0.35 μs |
 
-With no listeners, `EventDispatcher` asks its provider through the PSR-14 interface, which costs one method call that Symfony's combined dispatcher and listener registry doesn't pay.
+Over a `ListenerProvider`, `EventDispatcher` reads the listeners the provider has cached for an event class without calling it through the PSR-14 interface, and returns the event at once when no listener matches. Any other PSR-14 provider is asked on every dispatch.
 
 ## Testing
 
