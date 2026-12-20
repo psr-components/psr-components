@@ -40,4 +40,5 @@ $config->setTarget(static function (string $input): void {
     } catch (ProtocolError) {
     }
 });
+$config->setAllowedExceptions([]);
 $config->setMaxLen(20_000);
