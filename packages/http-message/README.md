@@ -1,6 +1,6 @@
 # psr-components/http-message
 
-PSR-7 HTTP messages for PHP 8.5. Every `with` method carries `#[\NoDiscard]`, so PHP warns when you drop the copy it returns; a header value with a line break is rejected when you set it; and URIs are parsed by PHP 8.5's native RFC 3986 parser. With the JIT off, it beats nyholm/psr7 and guzzlehttp/psr7 on all six operations the suite benchmarks ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-message)).
+PSR-7 HTTP messages for PHP 8.5. Every `with` method carries `#[\NoDiscard]`, so PHP warns when you drop the copy it returns; a header value with a line break is rejected when you set it; and URIs are parsed by PHP 8.5's native RFC 3986 parser. It matches or beats nyholm/psr7 and guzzlehttp/psr7 on every benchmarked operation ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-message)).
 
 ## Installation
 
