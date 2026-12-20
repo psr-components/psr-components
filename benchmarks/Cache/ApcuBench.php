@@ -16,6 +16,8 @@ use Symfony\Component\Cache\Adapter\ApcuAdapter;
 #[ParamProviders('implementations')]
 final class ApcuBench
 {
+    private const array VALUE = ['id' => 42, 'name' => 'Ada Lovelace', 'roles' => ['admin', 'editor']];
+
     private CacheItemPoolInterface $pool;
 
     /** @return Generator<string, array{name: string}> */
@@ -38,11 +40,17 @@ final class ApcuBench
             default => throw new InvalidArgumentException("Unknown implementation \"{$params['name']}\"."),
         };
 
-        $this->pool->save($this->pool->getItem('hit')->set(['id' => 42, 'name' => 'Ada Lovelace', 'roles' => ['admin', 'editor']]));
+        $this->pool->save($this->pool->getItem('hit')->set(self::VALUE));
+        $this->pool->save($this->pool->getItem('ttl')->set(self::VALUE)->expiresAfter(3600));
     }
 
     public function benchApcuHit(): void
     {
         $this->pool->getItem('hit')->get();
+    }
+
+    public function benchApcuHitTtl(): void
+    {
+        $this->pool->getItem('ttl')->get();
     }
 }

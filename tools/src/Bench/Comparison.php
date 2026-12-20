@@ -10,8 +10,11 @@ use RuntimeException;
 
 final readonly class Comparison
 {
-    /** @param array<string, array<string, float>> $fastest */
-    private function __construct(private array $fastest) {}
+    /**
+     * @param array<string, array<string, float>> $fastest
+     * @param array<string, string> $namespaces
+     */
+    private function __construct(private array $fastest, private array $namespaces) {}
 
     public static function fromXml(string $xml): self
     {
@@ -26,12 +29,14 @@ final readonly class Comparison
         }
 
         $results = [];
+        $namespaces = [];
 
         foreach ($document->getElementsByTagName('variant') as $variant) {
             $subject = $variant->parentNode;
             $benchmark = $subject?->parentNode;
-            $class = $benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '';
-            $name = substr((string) strrchr('\\' . $class, '\\'), 1) . '::' . ($subject instanceof DOMElement ? $subject->getAttribute('name') : '');
+            $segments = explode('\\', $benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '');
+            $name = array_pop($segments) . '::' . ($subject instanceof DOMElement ? $subject->getAttribute('name') : '');
+            $namespaces[$name] = (string) array_pop($segments);
             $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
             $times = [];
 
@@ -56,16 +61,19 @@ final readonly class Comparison
             throw new RuntimeException('The benchmark report has no results; check that phpbench found the benchmarks.');
         }
 
-        return new self($results);
+        return new self($results, $namespaces);
     }
 
-    /** @return array<string, float> */
-    public function ratios(string $baseline, string $candidate): array
+    /**
+     * @param list<string> $namespaces
+     * @return array<string, float>
+     */
+    public function ratios(string $baseline, string $candidate, array $namespaces = []): array
     {
         $ratios = [];
 
         foreach ($this->fastest as $subject => $implementations) {
-            if (!array_key_exists($baseline, $implementations)) {
+            if (!array_key_exists($baseline, $implementations) || ($namespaces !== [] && !in_array($this->namespaces[$subject] ?? '', $namespaces, true))) {
                 continue;
             }
 
@@ -73,19 +81,23 @@ final readonly class Comparison
         }
 
         if ($ratios === []) {
-            throw new RuntimeException("No subject has \"{$baseline}\" results.");
+            throw new RuntimeException($namespaces === [] ? "No subject has \"{$baseline}\" results." : sprintf('No subject in %s has "%s" results.', self::either($namespaces), $baseline));
         }
 
         return $ratios;
     }
 
-    /** @return list<string> */
-    public function failures(string $baseline, string $candidate, float $limit): array
+    /**
+     * @param list<string> $namespaces
+     * @param list<string> $reported
+     * @return list<string>
+     */
+    public function failures(string $baseline, string $candidate, float $limit, array $namespaces = [], array $reported = []): array
     {
         $failures = [];
 
-        foreach ($this->ratios($baseline, $candidate) as $subject => $ratio) {
-            if ($ratio > $limit) {
+        foreach ($this->ratios($baseline, $candidate, $namespaces) as $subject => $ratio) {
+            if ($ratio > $limit && !in_array($subject, $reported, true)) {
                 $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $subject, $candidate, $ratio, $baseline, $limit);
             }
         }

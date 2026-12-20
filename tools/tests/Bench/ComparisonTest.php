@@ -68,6 +68,39 @@ it('gates only subjects that have the gated baseline', function (): void {
         ->and(mixedReport()->failures('nyholm', 'psr-components', 1.10))->toBe([]);
 });
 
+function packagedReport(): Comparison
+{
+    $subject = static fn(string $package, string $class, string $name, string $ours, string $theirs): string => "<benchmark class=\"\\PsrComponents\\Benchmarks\\{$package}\\{$class}\"><subject name=\"{$name}\">"
+        . "<variant><parameter-set name=\"psr-components\"/><iteration time-avg=\"{$ours}\"/></variant>"
+        . "<variant><parameter-set name=\"symfony\"/><iteration time-avg=\"{$theirs}\"/></variant></subject></benchmark>";
+
+    return Comparison::fromXml('<phpbench><suite>'
+        . $subject('Cache', 'CacheBench', 'benchHit', '1.2', '1')
+        . $subject('Cache', 'ApcuBench', 'benchApcuHitTtl', '2', '1')
+        . $subject('Container', 'ContainerBench', 'benchGet', '3', '1')
+        . $subject('SimpleCache', 'SimpleCacheBench', 'benchGet', '0.9', '1')
+        . '</suite></phpbench>');
+}
+
+it('gates a baseline only in the benchmark namespaces it names', function (): void {
+    expect(packagedReport()->ratios('symfony', 'psr-components', ['Cache', 'SimpleCache']))->toEqualWithDelta(['CacheBench::benchHit' => 1.2, 'ApcuBench::benchApcuHitTtl' => 2.0, 'SimpleCacheBench::benchGet' => 0.9], 0.0001)
+        ->and(packagedReport()->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache']))->toBe([
+            "CacheBench::benchHit: psr-components takes 1.20x symfony's time (limit 1.10x).",
+            "ApcuBench::benchApcuHitTtl: psr-components takes 2.00x symfony's time (limit 1.10x).",
+        ])
+        ->and(packagedReport()->failures('symfony', 'psr-components', 1.10))->toHaveCount(3);
+});
+
+it('reports the subjects it is told not to gate', function (): void {
+    expect(packagedReport()->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache'], ['ApcuBench::benchApcuHitTtl']))->toBe(["CacheBench::benchHit: psr-components takes 1.20x symfony's time (limit 1.10x)."])
+        ->and(packagedReport()->failures('symfony', 'psr-components', 1.30, ['Cache'], ['ApcuBench::benchApcuHitTtl']))->toBe([]);
+});
+
+it('refuses a gate whose namespaces have no baseline results', function (): void {
+    expect(fn() => packagedReport()->ratios('symfony', 'psr-components', ['Log']))->toThrow(RuntimeException::class, 'No subject in "Log" has "symfony" results.')
+        ->and(fn() => packagedReport()->failures('nyholm', 'psr-components', 1.10, ['Cache', 'SimpleCache']))->toThrow(RuntimeException::class, 'No subject in "Cache" or "SimpleCache" has "nyholm" results.');
+});
+
 it('refuses a report that is not XML or has no iterations', function (string $xml, string $message): void {
     expect(fn() => Comparison::fromXml($xml))->toThrow(RuntimeException::class, $message);
 })->with([

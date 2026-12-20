@@ -9,6 +9,12 @@ use RuntimeException;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
+const SYMFONY_GATED = ['Cache', 'SimpleCache'];
+
+const REPORTED_ONLY = [
+    'ApcuBench::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
+];
+
 $arguments = array_slice($argv ?? [], 1);
 $limit = 1.10;
 $positional = [];
@@ -36,10 +42,17 @@ if (false === $report) {
 try {
     $comparison = Comparison::fromXml($report);
     echo $comparison->table('nyholm', 'monolog', 'symfony', 'guzzle', 'relay');
-    $failures = $comparison->failures('nyholm', 'psr-components', $limit);
+    $failures = [
+        ...$comparison->failures('nyholm', 'psr-components', $limit),
+        ...$comparison->failures('symfony', 'psr-components', $limit, SYMFONY_GATED, array_keys(REPORTED_ONLY)),
+    ];
 } catch (RuntimeException $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
     exit(2);
+}
+
+foreach (REPORTED_ONLY as $subject => $reason) {
+    echo "{$subject} is reported, not gated: {$reason}.", PHP_EOL;
 }
 
 foreach ($failures as $failure) {
@@ -50,4 +63,4 @@ if ([] !== $failures) {
     exit(1);
 }
 
-printf('psr-components is within %.2fx of nyholm on every gated benchmark.%s', $limit, PHP_EOL);
+printf('psr-components is within %.2fx of nyholm and of symfony/cache on every gated benchmark.%s', $limit, PHP_EOL);

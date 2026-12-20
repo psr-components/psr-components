@@ -2,19 +2,66 @@
 
 declare(strict_types=1);
 
-it('exits 2 when a subject has neither the gated nor the reported baseline', function (): void {
+/**
+ * @return array{int, string, string}
+ */
+function runBench(string $xml): array
+{
     $report = tempnam(sys_get_temp_dir(), 'bench');
-    file_put_contents($report, '<phpbench><suite>'
-        . '<benchmark class="\\X\\MessageBench"><subject name="benchA"><variant><parameter-set name="psr-components"/><iteration time-avg="1"/></variant><variant><parameter-set name="nyholm"/><iteration time-avg="1"/></variant></subject></benchmark>'
-        . '<benchmark class="\\X\\TypoBench"><subject name="benchB"><variant><parameter-set name="psr-components"/><iteration time-avg="1"/></variant><variant><parameter-set name="nyhom"/><iteration time-avg="1"/></variant></subject></benchmark>'
-        . '</suite></phpbench>');
+    file_put_contents($report, $xml);
     $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/bench', 'compare', $report], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-    $stdout = stream_get_contents($pipes[1]);
-    $stderr = stream_get_contents($pipes[2]);
+    $stdout = (string) stream_get_contents($pipes[1]);
+    $stderr = (string) stream_get_contents($pipes[2]);
     $status = proc_close($process);
     unlink($report);
+
+    return [$status, $stdout, $stderr];
+}
+
+function benchSubject(string $class, string $name, string ...$times): string
+{
+    $variants = '';
+
+    foreach ($times as $set => $time) {
+        $variants .= "<variant><parameter-set name=\"{$set}\"/><iteration time-avg=\"{$time}\"/></variant>";
+    }
+
+    return "<benchmark class=\"{$class}\"><subject name=\"{$name}\">{$variants}</subject></benchmark>";
+}
+
+it('exits 2 when a subject has neither the gated nor the reported baseline', function (): void {
+    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
+        . benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
+        . benchSubject('\\X\\TypoBench', 'benchB', ...['psr-components' => '1', 'nyhom' => '1'])
+        . '</suite></phpbench>');
 
     expect($status)->toBe(2)
         ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", "symfony", "guzzle", or "relay" results.' . PHP_EOL)
         ->and($stdout)->not->toContain('within');
 });
+
+it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and reports other symfony comparisons', function (string $cache, int $expected): void {
+    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
+        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1.05'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchMemoryHit', ...['psr-components' => $cache, 'symfony' => '1'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\ApcuBench', 'benchApcuHitTtl', ...['psr-components' => '1.6', 'symfony' => '1'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\SimpleCache\\SimpleCacheBench', 'benchGetHit', ...['psr-components' => '0.7', 'symfony' => '1'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\Container\\ContainerBench', 'benchGet', ...['psr-components' => '3', 'symfony' => '1'])
+        . '</suite></phpbench>');
+
+    expect($status)->toBe($expected)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toContain('ApcuBench::benchApcuHitTtl is reported, not gated: ')
+        ->and($stdout)->not->toContain('ApcuBench::benchApcuHitTtl: psr-components takes')
+        ->and($stdout)->not->toContain('ContainerBench::benchGet: psr-components takes');
+
+    if ($expected === 1) {
+        expect($stdout)->toContain("CacheBench::benchMemoryHit: psr-components takes 1.20x symfony's time (limit 1.10x).")
+            ->and($stdout)->not->toContain('within');
+    } else {
+        expect($stdout)->toEndWith('psr-components is within 1.10x of nyholm and of symfony/cache on every gated benchmark.' . PHP_EOL);
+    }
+})->with([
+    'over the limit' => ['1.2', 1],
+    'within the limit' => ['1.05', 0],
+]);
