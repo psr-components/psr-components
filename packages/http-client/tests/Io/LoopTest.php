@@ -126,6 +126,24 @@ it('times out a socket wait while a timer is pending', function (): void {
     }))->toThrow(Failure::class, 'the timeout passed');
 });
 
+it('does not sleep between turns when only ready fibers remain', function (): void {
+    $loop = new Loop();
+    $start = hrtime(true);
+    $loop->run(function () use ($loop): void {
+        $loop->spawn(function () use ($loop): void {
+            for ($turn = 0; $turn < 2000; ++$turn) {
+                $loop->pass();
+            }
+        });
+
+        for ($turn = 0; $turn < 2000; ++$turn) {
+            $loop->pass();
+        }
+    });
+
+    expect(elapsedSince($start))->toBeLessThan(0.05);
+});
+
 it('wakes a parked fiber', function (): void {
     $loop = new Loop();
     $woken = $loop->run(function () use ($loop): bool {

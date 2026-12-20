@@ -244,7 +244,10 @@ final class Loop implements Scheduler
                 throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
             }
 
-            usleep((int) ceil($timeout * 1e6));
+            if ($timeout > 0.0) {
+                usleep((int) ceil($timeout * 1e6));
+            }
+
             $readable = [];
             $writable = [];
         } else {
