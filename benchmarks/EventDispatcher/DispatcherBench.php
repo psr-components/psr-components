@@ -19,6 +19,8 @@ final class DispatcherBench
 {
     private EventDispatcherInterface $none;
 
+    private EventDispatcherInterface $missed;
+
     private EventDispatcherInterface $one;
 
     private EventDispatcherInterface $ten;
@@ -52,6 +54,7 @@ final class DispatcherBench
             }
 
             $this->none = new EventDispatcher();
+            $this->missed = new EventDispatcher($ten);
             $this->one = new EventDispatcher($one);
             $this->ten = new EventDispatcher($ten);
 
@@ -70,11 +73,18 @@ final class DispatcherBench
         for ($i = 0; $i < 10; ++$i) {
             $this->ten->addListener(OrderPlaced::class, $listener, $i === 0 ? 5 : $i % 3);
         }
+
+        $this->missed = $this->ten;
     }
 
     public function benchNoListeners(): void
     {
         $this->none->dispatch(new OrderPlaced());
+    }
+
+    public function benchNoListenersForThisEvent(): void
+    {
+        $this->missed->dispatch(new OrderCancelled());
     }
 
     public function benchOneListener(): void
