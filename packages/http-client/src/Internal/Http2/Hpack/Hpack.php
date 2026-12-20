@@ -26,7 +26,8 @@ final class Hpack implements HpackCodec
 
     private ?int $smallestUpdate = null;
 
-    public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536)
+    /** @param list<string> $credentials */
+    public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536, private readonly array $credentials = [])
     {
         $this->decoderTable = new DynamicTable($decoderTableSize);
         $this->encoderTable = new DynamicTable(self::ENCODER_TABLE_SIZE);
@@ -116,7 +117,7 @@ final class Hpack implements HpackCodec
     private function field(string $name, string $value): string
     {
         [$static, $staticExact] = StaticTable::find($name, $value);
-        $sensitive = !str_starts_with($name, ':') && Redaction::sensitive($name);
+        $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
 
         if ($staticExact && !$sensitive) {
             return Primitives::integer($static, 7, 0x80);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\DynamicTable;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Primitives;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Redaction;
 use Random\Engine\Mt19937;
@@ -105,6 +106,19 @@ it('never indexes credentials', function (): void {
         ->and(strlen($second))->toBe(strlen($first) - strlen(new Hpack()->encode([['x-plain', 'v']])) + 1)
         ->and(Redaction::sensitive('X-Session-Id'))->toBeTrue()
         ->and(Redaction::sensitive('accept'))->toBeFalse();
+});
+
+it('never indexes the credential headers it is given', function (): void {
+    $encoder = new Hpack(credentials: ['x-jfrog-art-api']);
+    $fields = [['x-jfrog-art-api', 'k1']];
+    $literal = "\x10" . Primitives::string('x-jfrog-art-api') . Primitives::string('k1');
+    $plain = new Hpack();
+
+    expect($encoder->encode($fields))->toBe($literal)
+        ->and($encoder->encode($fields))->toBe($literal)
+        ->and(new Hpack()->decode($literal))->toBe($fields)
+        ->and(ord($plain->encode($fields)[0]))->toBe(0x40)
+        ->and(strlen($plain->encode($fields)))->toBe(1);
 });
 
 it('tells the decoder when the peer shrinks its table', function () use ($requests): void {
