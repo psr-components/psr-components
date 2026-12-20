@@ -85,6 +85,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `new Uri('https:///v1')` and any other `http`, `https`, `ws` or `wss` URI with `//` but no host throws `InvalidUri` instead of dropping the empty authority
 - `Stream::getSize()` returns `null` for a pipe, a socket or any stream other than a file, `php://temp`, `php://memory` or a userland stream wrapper's regular file, where it returned what `fstat()` reported
 - A `Request`, `ServerRequest`, `Response` or `Uri` serialized by 0.11 no longer unserializes: `unserialize()` throws an `Error` that reports invalid serialization data. When you upgrade, clear every cache or store that holds serialized messages or URIs, such as an HTTP response cache, sessions, or queued jobs
+- `serialize()` throws `Exception` for an `UploadedFile` that stands for a file on disk, such as every upload `ServerRequest::fromGlobals()` reads, and so for a `ServerRequest` that holds one, since PHP deletes the file when the request ends; an `UploadedFile` built from a stream still serializes. An `UploadedFile` serialized by 0.11 no longer unserializes. Move the file with `moveTo()` before storing the request, or store `withUploadedFiles([])` and the moved paths instead
 
 ### psr-components/link
 
