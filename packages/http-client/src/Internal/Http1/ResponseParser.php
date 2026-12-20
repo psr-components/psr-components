@@ -72,16 +72,18 @@ final class ResponseParser
                 throw new Malformed('the response folds a header over two lines, which HTTP/1.1 forbids');
             }
 
-            if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):[ \t]*(.*?)[ \t]*$/sD', $line, $field) !== 1) {
+            if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):(.*)$/sD', $line, $field) !== 1) {
                 throw new Malformed(sprintf('the header line "%s" is not a valid field', self::clip($line)));
             }
 
-            if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $field[2]) === 1) {
+            $value = trim($field[2], " \t");
+
+            if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
                 throw new Malformed(sprintf('the header %s contains a control character', $field[1]));
             }
 
             $name = $names[strtolower($field[1])] ??= $field[1];
-            $headers[$name][] = $field[2];
+            $headers[$name][] = $value;
         }
 
         return new ResponseHead($code, $match[3] ?? '', '1.' . $match[1], $headers, $names);

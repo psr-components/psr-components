@@ -56,6 +56,13 @@ it('keeps repeated fields as separate values under the first name it saw', funct
         ->and($head->header('missing'))->toBe([]);
 });
 
+it('reads a value with long runs of whitespace', function (): void {
+    $value = 'a' . str_repeat(' ', 10_000) . "\tb";
+
+    expect(headOf("HTTP/1.1 200 OK\r\nX-A: \t {$value}" . str_repeat(" \t", 5_000) . "\r\n\r\n")->header('x-a'))->toBe([$value])
+        ->and(headOf("HTTP/1.1 200 OK\r\nX-Empty:" . str_repeat(' ', 10_000) . "\r\n\r\n")->header('x-empty'))->toBe(['']);
+});
+
 it('keeps obs-text bytes', function (): void {
     expect(headOf(Corpus::accepted()['obs-text'])->header('x-name'))->toBe(["caf\xe9"]);
 });

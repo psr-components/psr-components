@@ -4,6 +4,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ## Unreleased
 
+### Added
+
+- `psr-components/http-client`: `Client` takes `maxCompressionRatio`, 100 by default: once more than 1 MiB of a response body has been decompressed, a body that has grown past that many times the bytes received throws `ResponseError`, as `maxBodySize` does, so a small compressed response can't fill memory or disk. Pass `null` for no limit.
+
 ### Changed
 
 - `psr-components/cache`: `FakeCache` speaks the suite's testing vocabulary: `Testing\Saved` is now `Testing\Cached` and `FakeCache::saved()` is now `FakeCache::cached()`, match closures receive the `Cached` record instead of the bare value, so they can check tags and expiry, `assertNotCached()` takes the same match as `assertCached()`, and the new `FakeCache::invalidated()` returns the invalidated tags. `Testing\InvalidExpectation` takes `(string $expectation, string $message)` and names the argument at fault in `$expectation`, as in every package. `CacheItem::$expiration` is now `CacheItem::$expiresAt` and `ValueComputed::$duration` is now `ValueComputed::$seconds`, and `CacheWriteFailed::$operation` is the new string-backed enum `Events\Operation` instead of a string, with the old strings as its values. Exception constructors are marked `@internal`, and messages escape control characters in the reasons they quote. `Cache::get()` takes its compute callback as a `Closure` instead of a `callable`. [UPGRADE.md](UPGRADE.md) lists each change.
@@ -17,6 +21,10 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/link`: `UnserializableLink` is now `LinkNotWritable`, and `InvalidLink` takes the attribute at fault before the reason, like every other exception. Exception constructors are marked `@internal`. `Links::getIterator()` declares `Iterator` instead of `ArrayIterator`, and `Link` and `Links` withers and `Links::addTo()` carry `#[\NoDiscard]`. [UPGRADE.md](UPGRADE.md) lists each change.
 - `psr-components/log`: `Testing\LogRecord` is now `Testing\Logged` and `FakeLogger::records()` is now `FakeLogger::logged()`, matching the assertion they serve. A match closure that returns something other than a bool throws `Testing\InvalidExpectation` instead of failing the assertion, and `InvalidExpectation` takes `(string $expectation, string $message)` and names the argument at fault in `$expectation`. `Logger` throws the new `Exceptions\InvalidStream`, a `Psr\Log\InvalidArgumentException`, for something that is neither a path nor an open stream, instead of `StreamNotOpened`, which keeps reporting paths it can't open and read-only streams and now exposes `StreamNotOpened::$reason`. Exception constructors are marked `@internal`. `Logger` takes its minimum level as a `LogLevel` or a PSR-3 string, and `NullLogger` is a readonly class. [UPGRADE.md](UPGRADE.md) lists each change.
 - `psr-components/simple-cache`: `FakeSimpleCache` match closures receive the `Written` record instead of the bare value, `assertNotWritten()` takes the same match as `assertWritten()`, and the new `FakeSimpleCache::deleted()` and `FakeSimpleCache::cleared()` return the deleted keys and the number of clears. `Testing\InvalidExpectation` takes `(string $expectation, string $message)` and names the argument at fault in `$expectation`. `InvalidKey` no longer takes an advice argument; its message picks the advice. Exception constructors are marked `@internal`. `SimpleCache::getMultiple()` and `FakeSimpleCache::getMultiple()` declare PSR-16's `iterable` instead of `Generator`. [UPGRADE.md](UPGRADE.md) lists each change.
+
+### Fixed
+
+- `psr-components/http-client`: a redirect to another origin drops every header whose name contains `key`, `token`, `secret`, `auth`, `session`, `password` or `signature`, the names logs redact by default, instead of only `Authorization`, `Cookie` and `Proxy-Authorization`, so a header such as `X-Api-Key` no longer reaches the redirect's target. Decoding a chunked response takes time linear in its size, where a feed of tiny chunks took quadratic time, and a header value with a long run of spaces or tabs is read instead of being reported as an invalid field.
 
 ## 0.11.0 - 2026-12-19
 

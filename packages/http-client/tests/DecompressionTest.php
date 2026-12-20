@@ -89,6 +89,49 @@ it('accepts an empty compressed body', function (): void {
         ->and($response->getHeaderLine('Content-Length'))->toBe('0');
 });
 
+function zeros(int $bytes): string
+{
+    return (string) gzencode(str_repeat("\0", $bytes));
+}
+
+it('rejects a body that decompresses past maxCompressionRatio', function (bool $chunked): void {
+    $server = TestServer::start([[encoded('gzip', zeros(2 * 1_048_576), $chunked)]]);
+
+    expect(fn() => new Client()->sendRequest(new Request('GET', $server->uri())))
+        ->toThrow(ResponseError::class, 'the response body decompresses to more than the maxCompressionRatio option of 100 times its compressed size');
+})->with(['Content-Length' => false, 'chunked' => true]);
+
+it('accepts a highly compressed body up to 1 MiB decoded', function (): void {
+    $server = TestServer::start([[encoded('gzip', zeros(1_048_576))]]);
+
+    expect(new Client()->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(1_048_576);
+});
+
+it('accepts a larger body that compresses less than maxCompressionRatio', function (): void {
+    $text = bin2hex(random_bytes(1_572_864));
+    $server = TestServer::start([[encoded('gzip', (string) gzencode($text))]]);
+
+    expect((string) new Client()->sendRequest(new Request('GET', $server->uri()))->getBody())->toBe($text);
+});
+
+it('follows the maxCompressionRatio it is given', function (): void {
+    $bomb = zeros(2 * 1_048_576);
+    $server = TestServer::start([[encoded('gzip', $bomb)], [encoded('gzip', $bomb)], [encoded('gzip', $bomb)]]);
+
+    expect(new Client(maxCompressionRatio: 5_000)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(2 * 1_048_576)
+        ->and(new Client(maxCompressionRatio: null)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(2 * 1_048_576)
+        ->and(fn() => new Client(maxCompressionRatio: 500)->sendRequest(new Request('GET', $server->uri())))
+        ->toThrow(ResponseError::class, 'the maxCompressionRatio option of 500 times its compressed size');
+});
+
+it('leaves a body it does not decode to maxBodySize', function (): void {
+    $bomb = zeros(2 * 1_048_576);
+    $server = TestServer::start([[encoded('gzip', $bomb)], [encoded('br', str_repeat("\0", 2 * 1_048_576))]]);
+
+    expect((string) new Client()->sendRequest(new Request('GET', $server->uri(), ['Accept-Encoding' => 'gzip']))->getBody())->toBe($bomb)
+        ->and(new Client()->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(2 * 1_048_576);
+});
+
 it('does not ask for compression on a range request', function (): void {
     $partial = substr((string) gzencode(str_repeat('a', 100)), 0, 10);
     $server = TestServer::start([[Reply::with("HTTP/1.1 206 Partial Content\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\n" . $partial)]]);

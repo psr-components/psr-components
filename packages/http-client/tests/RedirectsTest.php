@@ -83,20 +83,27 @@ it('returns a 307 whose body cannot be sent again', function (): void {
 });
 
 it('keeps credentials on the same origin and drops them elsewhere', function (string $location, bool $kept): void {
-    $request = new Request('GET', 'https://user:pass@api.example.com/a', ['Authorization' => 'Bearer t', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic p', 'X-Other' => 'stays']);
+    $credentials = ['Authorization' => 'Bearer t', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic p', 'X-Api-Key' => 'sk_live_123', 'X-Auth-Token' => 'abc', 'Private-Token' => 'p', 'X-Session-Id' => 's', 'X-Client-Secret' => 'c', 'X-Signature' => 'sig', 'X-Password' => 'pw'];
+    $request = new Request('GET', 'https://user:pass@api.example.com/a', [...$credentials, 'X-Other' => 'stays', 'Accept' => 'application/json']);
     $next = follow($request, 302, $location);
 
-    expect($next?->hasHeader('Authorization'))->toBe($kept)
-        ->and($next?->hasHeader('Cookie'))->toBe($kept)
-        ->and($next?->hasHeader('Proxy-Authorization'))->toBe($kept)
+    expect(array_map(static fn(string $name): bool => (bool) $next?->hasHeader($name), array_keys($credentials)))->toBe(array_fill(0, count($credentials), $kept))
         ->and($next?->getUri()->getUserInfo())->toBe($kept ? 'user:pass' : '')
-        ->and($next?->getHeaderLine('X-Other'))->toBe('stays');
+        ->and($next?->getHeaderLine('X-Other'))->toBe('stays')
+        ->and($next?->getHeaderLine('Accept'))->toBe('application/json');
 })->with([
     'same origin' => ['/b', true],
+    'same origin, other case and explicit port' => ['https://API.example.com:443/b', true],
     'other host' => ['https://evil.example.com/b', false],
     'other port' => ['https://api.example.com:8443/b', false],
-    'other scheme' => ['https://API.example.com:443/b', true],
 ]);
+
+it('treats another scheme as another origin', function (): void {
+    $next = follow(new Request('GET', 'http://api.example.com/a', ['Authorization' => 'Bearer t', 'X-Api-Key' => 'k']), 302, 'https://api.example.com/b');
+
+    expect($next?->hasHeader('Authorization'))->toBeFalse()
+        ->and($next?->hasHeader('X-Api-Key'))->toBeFalse();
+});
 
 it('compares origins with the original request', function (): void {
     $original = new Request('GET', 'https://api.example.com/a', ['Authorization' => 'Bearer t']);

@@ -14,14 +14,18 @@ use Throwable;
  */
 final class BodySink
 {
+    private const int UNCHECKED = 1_048_576;
+
+    private int $received = 0;
+
     private int $stored = 0;
 
-    private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?Decoder $decoder) {}
+    private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
 
-    public static function open(StreamFactoryInterface $factory, ?int $limit, ?Decoder $decoder): self
+    public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
     {
         try {
-            return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $decoder);
+            return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
         } catch (Throwable $error) {
             throw self::unstored($error);
         }
@@ -29,6 +33,8 @@ final class BodySink
 
     public function push(string $bytes): void
     {
+        $this->received += strlen($bytes);
+
         if ($this->decoder instanceof Decoder) {
             $this->decoder->push($bytes, $this->write(...));
         } else {
@@ -60,6 +66,10 @@ final class BodySink
 
         if ($this->limit !== null && $this->stored > $this->limit) {
             throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $this->limit));
+        }
+
+        if ($this->ratio !== null && $this->stored > self::UNCHECKED && $this->stored > $this->ratio * $this->received) {
+            throw new Malformed(sprintf('the response body decompresses to more than the maxCompressionRatio option of %d times its compressed size', $this->ratio));
         }
 
         try {

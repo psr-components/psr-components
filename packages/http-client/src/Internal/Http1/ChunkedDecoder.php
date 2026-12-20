@@ -27,19 +27,20 @@ final class ChunkedDecoder
 
     private string $buffer = '';
 
+    private int $at = 0;
+
     private int $remaining = 0;
 
     private int $trailers = 0;
 
     public function feed(string $bytes): string
     {
-        if ($this->state === self::DONE) {
-            $this->buffer .= $bytes;
+        $this->buffer .= $bytes;
 
+        if ($this->state === self::DONE) {
             return '';
         }
 
-        $this->buffer .= $bytes;
         $out = '';
 
         while (true) {
@@ -48,7 +49,7 @@ final class ChunkedDecoder
                     $line = $this->line(self::MAX_SIZE_LINE, 'a chunk-size line is longer than 1024 bytes', 'a chunk-size line ends with a bare LF');
 
                     if ($line === null) {
-                        return $out;
+                        return $this->consumed($out);
                     }
 
                     $size = trim(explode(';', $line, 2)[0], " \t");
@@ -63,14 +64,15 @@ final class ChunkedDecoder
                     break;
 
                 case self::DATA:
-                    if ($this->buffer === '') {
-                        return $out;
+                    $take = min($this->remaining, strlen($this->buffer) - $this->at);
+
+                    if ($take === 0) {
+                        return $this->consumed($out);
                     }
 
-                    $take = substr($this->buffer, 0, $this->remaining);
-                    $out .= $take;
-                    $this->remaining -= strlen($take);
-                    $this->buffer = substr($this->buffer, strlen($take));
+                    $out .= substr($this->buffer, $this->at, $take);
+                    $this->at += $take;
+                    $this->remaining -= $take;
 
                     if ($this->remaining === 0) {
                         $this->state = self::DATA_END;
@@ -79,19 +81,21 @@ final class ChunkedDecoder
                     break;
 
                 case self::DATA_END:
-                    if (strlen($this->buffer) < 2) {
-                        if ($this->buffer !== '' && $this->buffer !== "\r") {
+                    $left = strlen($this->buffer) - $this->at;
+
+                    if ($left < 2) {
+                        if ($left === 1 && $this->buffer[$this->at] !== "\r") {
                             throw new Malformed('a chunk is not followed by CRLF');
                         }
 
-                        return $out;
+                        return $this->consumed($out);
                     }
 
-                    if (!str_starts_with($this->buffer, "\r\n")) {
+                    if ($this->buffer[$this->at] !== "\r" || $this->buffer[$this->at + 1] !== "\n") {
                         throw new Malformed('a chunk is not followed by CRLF');
                     }
 
-                    $this->buffer = substr($this->buffer, 2);
+                    $this->at += 2;
                     $this->state = self::SIZE;
 
                     break;
@@ -100,7 +104,7 @@ final class ChunkedDecoder
                     $line = $this->line(self::MAX_TRAILERS - $this->trailers, 'the trailer section is larger than 65536 bytes', 'a trailer line ends with a bare LF');
 
                     if ($line === null) {
-                        return $out;
+                        return $this->consumed($out);
                     }
 
                     $this->trailers += strlen($line) + 2;
@@ -108,7 +112,7 @@ final class ChunkedDecoder
                     if ($line === '') {
                         $this->state = self::DONE;
 
-                        return $out;
+                        return $this->consumed($out);
                     }
             }
         }
@@ -124,28 +128,36 @@ final class ChunkedDecoder
         return $this->state === self::DONE ? $this->buffer : '';
     }
 
+    private function consumed(string $out): string
+    {
+        $this->buffer = substr($this->buffer, $this->at);
+        $this->at = 0;
+
+        return $out;
+    }
+
     private function line(int $limit, string $tooLong, string $bareLf): ?string
     {
-        $end = strpos($this->buffer, "\n");
+        $end = strpos($this->buffer, "\n", $this->at);
 
         if ($end === false) {
-            if (strlen($this->buffer) > $limit) {
+            if (strlen($this->buffer) - $this->at > $limit) {
                 throw new Malformed($tooLong);
             }
 
             return null;
         }
 
-        if ($end > $limit) {
+        if ($end - $this->at > $limit) {
             throw new Malformed($tooLong);
         }
 
-        if ($end === 0 || $this->buffer[$end - 1] !== "\r") {
+        if ($end === $this->at || $this->buffer[$end - 1] !== "\r") {
             throw new Malformed($bareLf);
         }
 
-        $line = substr($this->buffer, 0, $end - 1);
-        $this->buffer = substr($this->buffer, $end + 1);
+        $line = substr($this->buffer, $this->at, $end - 1 - $this->at);
+        $this->at = $end + 1;
 
         return $line;
     }

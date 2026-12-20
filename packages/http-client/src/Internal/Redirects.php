@@ -17,8 +17,6 @@ use Uri\Rfc3986\Uri;
  */
 final readonly class Redirects
 {
-    private const array CREDENTIALS = ['Authorization', 'Cookie', 'Proxy-Authorization'];
-
     public function __construct(private StreamFactoryInterface $streams) {}
 
     public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
@@ -56,8 +54,10 @@ final readonly class Redirects
         }
 
         if (!$sameOrigin) {
-            foreach (self::CREDENTIALS as $header) {
-                $next = $next->withoutHeader($header);
+            foreach (array_keys($next->getHeaders()) as $name) {
+                if (Redaction::sensitive((string) $name)) {
+                    $next = $next->withoutHeader((string) $name);
+                }
             }
         }
 

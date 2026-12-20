@@ -61,6 +61,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `new NetworkError(…, detail: …)` → `new NetworkError(…, reason: …)`: `new NetworkError($request, NetworkFailure::Timeout, sent: true, reason: 'upstream timed out')`; the explanation is readable as `NetworkError::$reason`
 - `problem:` → `reason:` in `InvalidOption`, `RequestError` and `ResponseError`, readable as `InvalidOption::$reason`, `RequestError::$reason` and `ResponseError::$reason`
 - New: `BatchFailed::$total`, the number of requests in the batch
+- New: `Client`'s `maxCompressionRatio`, after `maxBodySize`, 100 by default: a call that passes `redirectPolicy`, `connectionsPerOrigin` or `http2` by position passes them by name instead, and `maxCompressionRatio: null` restores unlimited decompression
 
 ### psr-components/http-factory
 
