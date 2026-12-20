@@ -174,7 +174,7 @@ final class Core
         if (is_array($entry)) {
             $expiresAt = $entry[2] ?? null;
 
-            if (($expiresAt !== null && $expiresAt <= ($this->system ? microtime(true) : $this->now())) || (($entry[4] ?? []) !== [] && !$this->tagged($entry))) {
+            if (($expiresAt !== null && $expiresAt <= ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) || (($entry[4] ?? []) !== [] && !$this->tagged($entry))) {
                 $entry = null;
             } elseif (!($entry[1] ?? false)) {
                 $value = $entry[0];
