@@ -11,6 +11,11 @@ use Closure;
  */
 final class Quietly
 {
+    private static ?string $error = null;
+
+    /** @var (Closure(int, string): bool)|null */
+    private static ?Closure $handler = null;
+
     /**
      * @template T
      * @param Closure(): T $call
@@ -18,17 +23,19 @@ final class Quietly
      */
     public static function run(Closure $call): array
     {
-        $error = null;
-        set_error_handler(static function (int $level, string $message) use (&$error): bool {
-            $error ??= $message;
+        $outer = self::$error;
+        self::$error = null;
+        set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
+            self::$error ??= $message;
 
             return true;
         });
 
         try {
-            return [$call(), $error];
+            return [$call(), self::$error];
         } finally {
             restore_error_handler();
+            self::$error = $outer;
         }
     }
 }
