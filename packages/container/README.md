@@ -147,17 +147,17 @@ it('wires every service', function (): void {
 });
 ```
 
-Building a 50-service graph from scratch, as PHP-FPM does on each request, measured with `composer bench:linux` (OPcache on, no JIT):
+The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each request. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Container | Build | `get()` of a built service |
 | --- | --- | --- |
-| psr-components, plan file | 23 µs | 0.05 µs |
-| psr-components, runtime | 66 µs | 0.05 µs |
-| Symfony, compiled | 7 µs | 0.04 µs |
-| PHP-DI, compiled | 15 µs | 0.04 µs |
-| PHP-DI | 107 µs | 0.04 µs |
-| Illuminate | 112 µs | 0.11 µs |
-| League | 200 µs | 0.82 µs |
+| psr-components, plan file | 23 μs | 0.05 μs |
+| psr-components, runtime | 66 μs | 0.05 μs |
+| Symfony, compiled | 7 μs | 0.04 μs |
+| PHP-DI, compiled | 15 μs | 0.04 μs |
+| PHP-DI | 107 μs | 0.04 μs |
+| Illuminate | 112 μs | 0.11 μs |
+| League | 200 μs | 0.82 μs |
 
 Compiled containers generate a PHP class per app, which is faster to build and adds a code generator to the deploy. The plan file keeps one code path for development and production alike.
 

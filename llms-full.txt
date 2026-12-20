@@ -293,6 +293,19 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 | `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
 | `ValueComputed` | `get()` called its closure | `$key`, `ValueComputed::$seconds` it took, and `$early` for an early recomputation |
 
+#### Performance
+
+The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+
+| Operation | psr-components | Symfony |
+|---|---|---|
+| `getItem()` hit in memory | 0.64 μs | 0.23 μs |
+| `getItem()` miss and `save()` in memory | 1.59 μs | 1.02 μs |
+| `Cache::get()` hit in memory | 0.47 μs | 0.32 μs |
+| `getItem()` hit on a tagged item in memory | 1.12 μs | 0.88 μs |
+| `getItem()` hit in APCu | 1.07 μs | 0.46 μs |
+| `getItem()` hit on the filesystem | 3.94 μs | 3.71 μs |
+
 ### Testing
 
 `Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Cached` record: `Cached::$key`, `Cached::$value` (a copy taken when it was saved), `Cached::$expiresAt` (`null` when the item never expires) and `Cached::$tags`:
@@ -338,7 +351,7 @@ it('requests a token once and again after it expires', function (): void {
 
 A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion; its message lists every save along with its tags and expiry. An expectation that can never be met, a negative `$times` or a `$match` that returns something other than a bool, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
-`FakeCache` takes a clock and a `Random\Randomizer`. Pass a `FakeClock` to expire items without waiting, and pass `beta: 0` to `get()`, or a seeded randomizer, to make early recomputation predictable. `FakeCache` runs the same PSR-6 conformance tests as the pools.
+`FakeCache` takes a clock and a `Random\Randomizer`. Pass a `FakeClock` to expire items without waiting, and pass `beta: 0` to `get()`, or a seeded randomizer, to make early recomputation predictable. Every pool and `FakeCache` pass the PSR-6 tests of [cache/integration-tests](https://github.com/php-cache/integration-tests), the PHP Cache project's suite for PSR-6 and PSR-16 implementations, tag tests included. `MemoryPool` and `FakeCache` skip its two tests that read a saved item through a second pool object, because their items live only as long as the object that holds them.
 
 ### Errors
 
@@ -724,17 +737,17 @@ it('wires every service', function (): void {
 });
 ```
 
-Building a 50-service graph from scratch, as PHP-FPM does on each request, measured with `composer bench:linux` (OPcache on, no JIT):
+The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each request. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Container | Build | `get()` of a built service |
 | --- | --- | --- |
-| psr-components, plan file | 23 µs | 0.05 µs |
-| psr-components, runtime | 66 µs | 0.05 µs |
-| Symfony, compiled | 7 µs | 0.04 µs |
-| PHP-DI, compiled | 15 µs | 0.04 µs |
-| PHP-DI | 107 µs | 0.04 µs |
-| Illuminate | 112 µs | 0.11 µs |
-| League | 200 µs | 0.82 µs |
+| psr-components, plan file | 23 μs | 0.05 μs |
+| psr-components, runtime | 66 μs | 0.05 μs |
+| Symfony, compiled | 7 μs | 0.04 μs |
+| PHP-DI, compiled | 15 μs | 0.04 μs |
+| PHP-DI | 107 μs | 0.04 μs |
+| Illuminate | 112 μs | 0.11 μs |
+| League | 200 μs | 0.82 μs |
 
 Compiled containers generate a PHP class per app, which is faster to build and adds a code generator to the deploy. The plan file keeps one code path for development and production alike.
 
@@ -1526,15 +1539,15 @@ Responses with a 1xx, 204, or 304 status get no body. Otherwise a seekable body 
 
 #### Performance
 
-The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Ten pass-through middleware and a fallback, on Linux with OPcache and no JIT:
+The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Implementation | Time per request |
 | --- | --- |
-| psr-components | 0.49 µs |
-| psr-components, nested in another pipeline | 0.51 µs |
-| psr-components, every entry a container ID | 1.20 µs |
-| relay/relay | 1.16 µs |
-| laminas-stratigility | 1.41 µs |
+| psr-components | 0.49 μs |
+| psr-components, nested in another pipeline | 0.51 μs |
+| psr-components, every entry a container ID | 1.20 μs |
+| relay/relay | 1.16 μs |
+| laminas-stratigility | 1.41 μs |
 
 Run `composer bench` in the monorepo to measure on your own machine.
 
@@ -1726,7 +1739,7 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 #### Performance
 
-The suite benchmarks five common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, Linux on Apple silicon), on 2026-12-17:
+The suite benchmarks five common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
@@ -1916,13 +1929,13 @@ A templated link and a link without a relation can't be written, and throw `Link
 
 #### Performance
 
-Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, so building a link costs one check per string. On Linux with OPcache and no JIT:
+Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, so building a link costs one check per string. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Implementation | Parse | Write | Build |
 | --- | --- | --- | --- |
-| psr-components | 2.03 µs | 1.98 µs | 2.16 µs |
-| symfony/web-link | 2.54 µs | 2.07 µs | 1.97 µs |
-| fig/link-util | none | none | 2.48 µs |
+| psr-components | 2.03 μs | 1.98 μs | 2.16 μs |
+| symfony/web-link | 2.54 μs | 2.07 μs | 1.97 μs |
+| fig/link-util | none | none | 2.48 μs |
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 
@@ -2241,6 +2254,19 @@ Writes return `false` when the pool couldn't store or delete; the psr-components
 
 PSR-16 has no way to compute a missing value once for many concurrent requests, or to drop related entries together. When you need either, use a psr-components/cache pool directly: `Cache::get()` prevents stampedes, and `Cache::invalidateTags()` invalidates by tag. Both can share a pool with a `SimpleCache`.
 
+#### Performance
+
+The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+
+| Operation | psr-components | Symfony |
+|---|---|---|
+| `get()` hit | 0.43 μs | 0.26 μs |
+| `get()` miss | 0.20 μs | 0.24 μs |
+| `set()` | 1.44 μs | 0.90 μs |
+| `getMultiple()` of ten keys | 5.31 μs | 3.06 μs |
+| `get()` hit in APCu | 0.88 μs | 0.51 μs |
+| `get()` hit on the filesystem | 3.72 μs | 3.68 μs |
+
 ### Testing
 
 `Testing\FakeSimpleCache` is a `SimpleCache` over the fake pool from psr-components/cache, so it validates keys and expires entries exactly as the real one does. It also records what the code under test asked for:
@@ -2271,6 +2297,8 @@ it('caches a forecast for ten minutes', function (): void {
 - `FakeSimpleCache::assertNotWritten()` takes the same key and match and passes when no write matches, and `FakeSimpleCache::assertNothingWritten()` when nothing was written.
 - `FakeSimpleCache::assertDeleted()` passes when `delete()`, `deleteMultiple()` or a write with a past TTL removed the key, `$times` times if you pass it.
 - `FakeSimpleCache::assertCleared()` passes when `clear()` was called, `$times` times if you pass it.
+
+`SimpleCache` passes the PSR-16 tests of [cache/integration-tests](https://github.com/php-cache/integration-tests), the PHP Cache project's suite for PSR-6 and PSR-16 implementations, over each pool from psr-components/cache and over a PSR-6 pool from outside the suite, and so does `FakeSimpleCache`.
 
 A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with everything that was written in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, a negative `$times` or a `$match` that returns something other than a boolean, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
