@@ -32,7 +32,22 @@ final class Link implements EvolvableLinkInterface
         }
 
         $href = (string) $href;
-        $this->href = preg_match('/[\x00\r\n\x80-\xff]/', $href) === 0 ? $href : Rules::href($href);
+        $checked = $href;
+        $known = [];
+
+        foreach ($attributes as $name => $value) {
+            if (!\is_string($value) || !isset(Rules::$names[$name])) {
+                $known = null;
+
+                break;
+            }
+
+            $checked .= $value;
+            $known[$name] = $value;
+        }
+
+        $plain = preg_match('/[\x00\r\n\x80-\xff]/', $checked) === 0;
+        $this->href = $plain || preg_match('/[\x00\r\n\x80-\xff]/', $href) === 0 ? $href : Rules::href($href);
 
         if (\is_string($rel)) {
             $this->rels = [Rules::$rels[$rel] ?? Rules::rel($rel)];
@@ -48,6 +63,18 @@ final class Link implements EvolvableLinkInterface
             }
 
             $this->rels = $rels;
+        }
+
+        if ($known !== null) {
+            if (!$plain) {
+                foreach ($known as $name => $value) {
+                    Rules::attribute((string) $name, $value);
+                }
+            }
+
+            $this->attributes = $known;
+
+            return;
         }
 
         $normalised = [];
