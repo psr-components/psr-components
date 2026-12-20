@@ -34,8 +34,8 @@ final class Resolver
 
     private readonly Frames $main;
 
-    /** @var WeakMap<object, Frames> */
-    private readonly WeakMap $fibers;
+    /** @var ?WeakMap<object, Frames> */
+    private ?WeakMap $fibers = null;
 
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
@@ -48,7 +48,6 @@ final class Resolver
     ) {
         $this->plans = $planned;
         $this->main = new Frames();
-        $this->fibers = new WeakMap();
     }
 
     public function resolve(string $id, Container $container, Container $root, ?Instances $scope): object
@@ -331,7 +330,13 @@ final class Resolver
     {
         $current = Fiber::getCurrent();
 
-        return $current instanceof Fiber ? $this->fibers[$current] ??= new Frames() : $this->main;
+        if (!$current instanceof Fiber) {
+            return $this->main;
+        }
+
+        $this->fibers ??= new WeakMap();
+
+        return $this->fibers[$current] ??= new Frames();
     }
 
     private function cycle(Frames $frames, string $id): CircularDependency
