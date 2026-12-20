@@ -30,7 +30,7 @@ CI gates on `composer bench:linux`, which runs the suite in a pinned `php:8.5-cl
 
 A package with `"type": "metapackage"`, such as `psr-components/all`, holds no code: it has no `autoload`, `src/` or testsuite, and must require exactly the packages published through the `split` matrix in `.github/workflows/ci.yml`. When you publish a new package, add it to `packages/all/composer.json` in the same change.
 
-It also checks each package README. The level-2 sections must include, in order, Installation, Quickstart, Core concepts, Testing (when the package has `src/Testing/`), Errors (when it has `src/Exceptions/`) and Next steps. The README must name every public class, interface, method, constant and property outside `Internal` namespaces, so nothing reaches users undocumented. When two classes in a package share a short name, the README names each by its namespace within the package, such as `Testing\InvalidTime`.
+It also checks each package README. The level-2 sections must include, in order, Installation, Quickstart, Core concepts, Testing (when the package has `src/Testing/`), Errors (when it has `src/Exceptions/`) and Next steps, and the Errors section's table has the columns Exception, Extends, Thrown when and Context, with each PSR exception interface under Extends and each property written as `Class::$property`. The README must name every public class, interface, method, constant and property outside `Internal` namespaces, so nothing reaches users undocumented. When two classes in a package share a short name, the README names each by its namespace within the package, such as `Testing\InvalidTime`.
 
 ## Releases
 

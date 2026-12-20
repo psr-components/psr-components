@@ -9,7 +9,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 - [Installation](#installation)
 - [Quickstart](#quickstart)
 - [Core concepts](#core-concepts)
-- [Testing with FakeClock](#testing-with-fakeclock)
+- [Testing](#testing)
 - [Errors](#errors)
 - [Next steps](#next-steps)
 
@@ -107,7 +107,7 @@ use PsrComponents\Clock\Waiting;
 $waited = Waiting::wait(new SystemClock(), 0.05);
 ```
 
-## Testing with `FakeClock`
+## Testing
 
 `FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
 
@@ -161,7 +161,7 @@ it('backs off exponentially between attempts', function (): void {
 | `assertNotSlept(2)` | no sleep lasted 2 seconds |
 | `assertNothingSlept()` | the clock never slept |
 
-A callback receives each sleep in seconds and must return `true` or `false`; anything else throws `InvalidExpectation`. `FakeClock::slept()` returns every sleep in order, in seconds as floats, and `FakeClock::reset()` forgets them and keeps the current time.
+A callback receives each sleep in seconds and must return `true` or `false`; anything else throws `InvalidExpectation`, which lives in `PsrComponents\Clock\Testing`. `FakeClock::slept()` returns every sleep in order, in seconds as floats, and `FakeClock::reset()` forgets them and keeps the current time.
 
 When an assertion fails, the message shows what actually happened:
 
@@ -173,12 +173,15 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ## Errors
 
-Every exception extends `InvalidArgumentException` and carries what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `InvalidDuration`'s: a `SleepingClock` or `VirtualClock` of your own throws `InvalidDuration` for a duration it can't take, and may construct it.
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidDuration` | `InvalidArgumentException` | `sleep()`, `advance()`, `Waiting::wait()`, `assertSlept()` or `assertNotSlept()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years) | `InvalidDuration::$seconds`, the rejected value, and `InvalidDuration::$operation`, the call that rejected it: `Operation::Sleep`, `Operation::Wait`, `Operation::Advance`, or `Operation::Expect` for an assertion's expected duration |
+| `InvalidTime` | `InvalidArgumentException` | `FakeClock` gets a start time or `set()` value it can't read, including an empty string | `InvalidTime::$time` |
+| `InvalidTimezone` | `InvalidArgumentException` | a timezone name PHP doesn't know; the message points you to `DateTimeZone::listIdentifiers()` | `InvalidTimezone::$timezone` |
+| `InvalidExpectation` | `InvalidArgumentException` | `assertSlept()` gets a negative `times`, or a callback passed to `assertSlept()` or `assertNotSlept()` returns something other than a bool | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeClock` assertion fails | the message lists every recorded sleep |
 
-- `InvalidDuration` is thrown when `sleep()`, `advance()`, `Waiting::wait()`, `assertSlept()` or `assertNotSlept()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`, and the call that rejected it on `$exception->operation`, an `Operation`: `Operation::Sleep`, `Operation::Wait`, `Operation::Advance`, or `Operation::Expect` for an assertion's expected duration. A clock of your own passes both: `throw new InvalidDuration($seconds, Operation::Sleep)`, where `Operation::Sleep` is the default.
-- `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
-- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative, and by `assertSlept()` and `assertNotSlept()` when a callback returns something other than a bool. The argument at fault is on `$exception->expectation`: `times` or `match`.
-- `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
+`InvalidDuration`, `InvalidTime` and `InvalidTimezone` live in `PsrComponents\Clock\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Clock\Testing`. Every message says what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `InvalidDuration`'s: a `SleepingClock` or `VirtualClock` of your own throws `InvalidDuration` for a duration it can't take, and may construct it with the duration and an `Operation`: `throw new InvalidDuration($seconds, Operation::Sleep)`, where `Operation::Sleep` is the default.
 
 ```php
 use PsrComponents\Clock\Exceptions\InvalidTimezone;
@@ -194,6 +197,7 @@ try {
 
 ## Next steps
 
+- Read the [PSR-20 specification](https://www.php-fig.org/psr/psr-20/) for the full interface contract.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
 - Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
 - Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.

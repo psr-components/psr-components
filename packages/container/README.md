@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/container
 ```
 
-Requires PHP 8.5 or newer. The package declares `psr/container-implementation`, so libraries that ask for "any PSR-11 container" accept it. It depends on `psr/event-dispatcher` only for the interface; events are off unless you pass a dispatcher.
+Requires PHP 8.5 or newer. The package depends on `psr/container` and `psr/event-dispatcher`, and declares `psr/container-implementation`, so libraries that ask for "any PSR-11 container" accept it. It uses `psr/event-dispatcher` only for the interface; events are off unless you pass a dispatcher.
 
 ## Quickstart
 
@@ -198,20 +198,20 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ## Errors
 
-Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, report a broken test instead. Each carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Container\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, live in `PsrComponents\Container\Testing` and report a broken test instead; the others live in `PsrComponents\Container\Exceptions`. Each carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Container\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `NotFound` | `get()` asks for an ID with no definition that isn't a concrete class; implements `NotFoundExceptionInterface` | `NotFound::$id`, `NotFound::$reason` |
-| `ResolutionFailed` | a service or one of its dependencies can't be built, or its constructor, its factory, or a `ServiceCreated` listener threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
-| `CircularDependency` | services depend on each other in a loop | `CircularDependency::$cycle` |
-| `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
-| `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
-| `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
-| `PlanFileNotReadable` | the plan file is missing, belongs to another user, can be written by other users, or doesn't return plans; [The plan file](#the-plan-file) lists the deploys that pass | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
-| `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
-| `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
-| `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `NotFound` | `RuntimeException`, `Psr\Container\NotFoundExceptionInterface` | `get()` asks for an ID with no definition that isn't a concrete class | `NotFound::$id`, `NotFound::$reason` |
+| `ResolutionFailed` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | a service or one of its dependencies can't be built, or its constructor, its factory, or a `ServiceCreated` listener threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
+| `CircularDependency` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | services depend on each other in a loop | `CircularDependency::$cycle` |
+| `ScopeViolation` | `LogicException`, `Psr\Container\ContainerExceptionInterface` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
+| `InvalidDefinition` | `InvalidArgumentException`, `Psr\Container\ContainerExceptionInterface` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
+| `InvalidContainer` | `LogicException`, `Psr\Container\ContainerExceptionInterface` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
+| `PlanFileNotReadable` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | the plan file is missing, belongs to another user, can be written by other users, or doesn't return plans; [The plan file](#the-plan-file) lists the deploys that pass | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
+| `PlanFileNotWritable` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
+| `AssertionFailed` | `AssertionError` | a `FakeContainer` assertion failed | the message |
 
 Paths in messages join each step with ` → `, as in `App\Checkout → App\PaymentGateway → string $apiKey`.
 

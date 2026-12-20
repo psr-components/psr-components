@@ -140,10 +140,10 @@ Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$contex
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `$level`: the value, or its type when it isn't a string |
-| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets a stream open for reading only | `$stream`: the path or the stream's URI; `StreamNotOpened::$reason`: why |
+| `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `InvalidLogLevel::$level`: the value, or its type when it isn't a string |
+| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets a stream open for reading only | `StreamNotOpened::$stream`: the path or the stream's URI; `StreamNotOpened::$reason`: why |
 | `InvalidStream` | `Psr\Log\InvalidArgumentException` | `Logger` gets something other than a path or an open stream resource, such as a closed one | `InvalidStream::$type`: the type of what it got |
-| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `$expectation`: `times` or `match` |
+| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `InvalidExpectation::$expectation`: `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every record |
 
 `InvalidLogLevel`, `StreamNotOpened` and `InvalidStream` live in `PsrComponents\Log\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Log\Testing`. A failed write is never an exception. The package throws the exceptions in `PsrComponents\Log\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.

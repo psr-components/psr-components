@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/cache
 ```
 
-Requires PHP 8.5 or newer. `ApcuPool` needs ext-apcu, and `FilesystemPool` with `trustGroup: true` needs ext-posix. The package declares `psr/cache-implementation`, so libraries that ask for "any PSR-6 implementation" accept it.
+Requires PHP 8.5 or newer. The package depends on `psr/cache`, `psr/clock`, `psr/event-dispatcher` and `psr-components/clock`, and declares `psr/cache-implementation`, so libraries that ask for "any PSR-6 implementation" accept it. `ApcuPool` needs ext-apcu, and `FilesystemPool` with `trustGroup: true` needs ext-posix.
 
 ## Quickstart
 
@@ -209,20 +209,20 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 
 ## Errors
 
-| Exception | PSR-6 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
-| `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
-| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
-| `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
-| `InvalidOption` | `InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is below 1, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
-| `ApcuUnavailable` | `CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
-| `UnsafeDirectory` | `CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
-| `DirectoryNotWritable` | `CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
-| `UnsupportedPlatform` | `CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
-| `PosixUnavailable` | `CacheException` | `trustGroup: true` without ext-posix | none |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
+| `InvalidKey` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidTag` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidBeta` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
+| `InvalidOption` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is below 1, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `ApcuUnavailable` | `RuntimeException`, `Psr\Cache\CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
+| `UnsafeDirectory` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
+| `DirectoryNotWritable` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
+| `UnsupportedPlatform` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
+| `PosixUnavailable` | `RuntimeException`, `Psr\Cache\CacheException` | `trustGroup: true` without ext-posix | none |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
 
 The first ten live in `PsrComponents\Cache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Cache\Testing`. Every message says what to do next. Constructors throw the `CacheException`s, so a misconfigured pool fails at startup, never on a read. The package throws the exceptions in `PsrComponents\Cache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 

@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-handlers
 ```
 
-Requires PHP 8.5 or newer. It depends on `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
+Requires PHP 8.5 or newer. The package depends on `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-message` and `psr/container`. It uses `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
 
 ## Quickstart
 
@@ -154,17 +154,17 @@ To test a whole pipeline, pass a `FakeHandler` as the fallback.
 
 ## Errors
 
-Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Http\Handlers\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+`InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Handlers\Testing`; the others live in `PsrComponents\Http\Handlers\Exceptions`. Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Http\Handlers\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `RequestNotHandled` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
-| `InvalidMiddleware` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
-| `HeadersAlreadySent` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
-| `InvalidResponse` | a header name isn't a token or is `Status`, a header value holds a line break or NUL byte, the reason phrase holds a control character, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
-| `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
-| `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
-| `AssertionFailed` | a `FakeHandler` assertion failed; extends `AssertionError` | the message |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `RequestNotHandled` | `RuntimeException` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
+| `InvalidMiddleware` | `LogicException` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
+| `HeadersAlreadySent` | `RuntimeException` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
+| `InvalidResponse` | `InvalidArgumentException` | a header name isn't a token or is `Status`, a header value holds a line break or NUL byte, the reason phrase holds a control character, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
+| `InvalidChunkSize` | `InvalidArgumentException` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeHandler` assertion failed | the message |
 
 `InvalidMiddleware::$position` counts from 0; the fallback's position is the number of middleware entries. `HeadersAlreadySent::$outputFile` and `HeadersAlreadySent::$outputLine` are `null` when the cause is buffered output.
 

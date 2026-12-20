@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/link
 ```
 
-Requires PHP 8.5 or newer. It provides `psr/link-implementation`, and depends on `psr/http-message` for the interfaces only, so it works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
+Requires PHP 8.5 or newer. The package depends on `psr/link` and `psr/http-message`, and declares `psr/link-implementation`, so libraries that ask for "any PSR-13 implementation" accept it. It uses `psr/http-message` for the interfaces only, so it works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
 
 ## Quickstart
 
@@ -141,11 +141,11 @@ The parser is fuzzed in the monorepo on every change: each input must parse with
 
 Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Link\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `InvalidLink` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$attribute`, `InvalidLink::$reason` |
-| `InvalidBaseUri` | `Links::from()` gets a base URI without a scheme | `InvalidBaseUri::$base` |
-| `LinkNotWritable` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `LinkNotWritable::$link`, `LinkNotWritable::$reason` |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidLink` | `InvalidArgumentException` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$attribute`, `InvalidLink::$reason` |
+| `InvalidBaseUri` | `InvalidArgumentException` | `Links::from()` gets a base URI without a scheme | `InvalidBaseUri::$base` |
+| `LinkNotWritable` | `LogicException` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `LinkNotWritable::$link`, `LinkNotWritable::$reason` |
 
 `InvalidLink::$attribute` names the attribute at fault, and is `null` when the href or a relation is.
 

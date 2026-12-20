@@ -112,10 +112,10 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `$type` |
-| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than an open stream resource; pass strings to `createStream()` | `$type` |
-| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't `r`, `w`, `a`, `x` or `c`, optionally with `+` and the flags `b`, `t`, `e` or `n`. PHP also opens modes such as `rw`, but reads only their first letter, so the factory rejects them rather than build a stream that claims to be writable | `$mode` |
-| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives the first reason PHP reported | `$filename`, `$mode`, and `FileNotOpened::$reason` |
+| `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `InvalidUriType::$type` |
+| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than an open stream resource; pass strings to `createStream()` | `InvalidResource::$type` |
+| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't `r`, `w`, `a`, `x` or `c`, optionally with `+` and the flags `b`, `t`, `e` or `n`. PHP also opens modes such as `rw`, but reads only their first letter, so the factory rejects them rather than build a stream that claims to be writable | `InvalidFileMode::$mode` |
+| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives the first reason PHP reported | `FileNotOpened::$filename`, `FileNotOpened::$mode`, and `FileNotOpened::$reason` |
 
 ## Next steps
 
