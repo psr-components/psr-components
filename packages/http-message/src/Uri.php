@@ -19,6 +19,8 @@ final class Uri implements UriInterface
 
     private const string PLAIN = "/^[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+(?:#[A-Za-z0-9\-._~:\/?@!$&'()*+,;=]*+)?$/D";
 
+    private const string FAST = "`^([A-Za-z][A-Za-z0-9+.\\-]*+)://(?:((?:[A-Za-z0-9\\-._~!$&'()*+,;=:]++|%[0-9A-Fa-f]{2})*+)@)?([A-Za-z0-9\\-._~!$&'()*+,;=]++)(?::([0-9]{1,5}))?(/(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/]++|%[0-9A-Fa-f]{2})*+)?(?:\\?((?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?]++|%[0-9A-Fa-f]{2})*+))?(?:\\#((?:[A-Za-z0-9\\-._~!$&'()*+,;=:@/?]++|%[0-9A-Fa-f]{2})*+))?$`D";
+
     private const array DEFAULT_PORTS = ['http' => 80, 'https' => 443, 'ws' => 80, 'wss' => 443];
 
     private string $scheme;
@@ -37,29 +39,19 @@ final class Uri implements UriInterface
 
     public function __construct(string $uri = '')
     {
-        $parsed = Rfc3986::parse(preg_match(self::PLAIN, $uri) === 1 ? $uri : self::escape($uri));
-        $host = strtolower($parsed?->getRawHost() ?? '');
+        if (preg_match(self::FAST, $uri, $matches) === 1) {
+            $this->scheme = strtolower($matches[1]);
+            $this->userInfo = $matches[2];
+            $this->host = strtolower($matches[3]);
+            $this->port = ($matches[4] ?? '') === '' ? null : self::port((int) $matches[4]);
+            $this->path = $matches[5] ?? '';
+            $this->query = $matches[6] ?? '';
+            $this->fragment = $matches[7] ?? '';
 
-        if (!$parsed instanceof \Uri\Rfc3986\Uri) {
-            throw new InvalidUri($uri);
+            return;
         }
 
-        if (str_contains($host, '%')) {
-            throw preg_match(self::NON_ASCII, $host) === 1 ? new InvalidUri($host, 'host', self::IDN) : new InvalidUri($uri);
-        }
-
-        $this->scheme = strtolower($parsed->getRawScheme() ?? '');
-
-        if ($host === '' && $parsed->getRawHost() !== null && isset(self::DEFAULT_PORTS[$this->scheme])) {
-            throw new InvalidUri($uri);
-        }
-
-        $this->userInfo = $parsed->getRawUserInfo() ?? '';
-        $this->host = $host;
-        $this->port = self::port($parsed->getPort());
-        $this->path = $parsed->getRawPath();
-        $this->query = $parsed->getRawQuery() ?? '';
-        $this->fragment = $parsed->getRawFragment() ?? '';
+        $this->parse($uri);
     }
 
     /**
@@ -274,6 +266,35 @@ final class Uri implements UriInterface
             . $path
             . ($this->query === '' ? '' : '?' . $this->query)
             . ($this->fragment === '' ? '' : '#' . $this->fragment);
+    }
+
+    private function parse(string $uri): void
+    {
+        $parsed = Rfc3986::parse(preg_match(self::PLAIN, $uri) === 1 ? $uri : self::escape($uri));
+
+        if (!$parsed instanceof Rfc3986) {
+            throw new InvalidUri($uri);
+        }
+
+        $rawHost = $parsed->getRawHost();
+        $host = strtolower($rawHost ?? '');
+
+        if (str_contains($host, '%')) {
+            throw preg_match(self::NON_ASCII, $host) === 1 ? new InvalidUri($host, 'host', self::IDN) : new InvalidUri($uri);
+        }
+
+        $this->scheme = strtolower($parsed->getRawScheme() ?? '');
+
+        if ($host === '' && $rawHost !== null && isset(self::DEFAULT_PORTS[$this->scheme])) {
+            throw new InvalidUri($uri);
+        }
+
+        $this->userInfo = $parsed->getRawUserInfo() ?? '';
+        $this->host = $host;
+        $this->port = self::port($parsed->getPort());
+        $this->path = $parsed->getRawPath();
+        $this->query = $parsed->getRawQuery() ?? '';
+        $this->fragment = $parsed->getRawFragment() ?? '';
     }
 
     private static function port(?int $port): ?int
