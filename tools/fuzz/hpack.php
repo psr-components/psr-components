@@ -31,4 +31,5 @@ $config->setTarget(static function (string $input): void {
         $encoder->resize(ord($block[0] ?? "\0") * 32);
     }
 });
+$config->setAllowedExceptions([]);
 $config->setMaxLen(4096);
