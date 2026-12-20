@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Clock\Exceptions\InvalidDuration;
 use PsrComponents\Clock\Exceptions\InvalidTimezone;
 use PsrComponents\Clock\SystemClock;
 
@@ -60,6 +61,19 @@ it('sleeps for the requested duration', function (): void {
     new SystemClock()->sleep(0.01);
 
     expect(hrtime(true) - $start)->toBeGreaterThanOrEqual(10_000_000);
+});
+
+it('returns at once for every way of writing zero seconds', function (float|int $seconds): void {
+    $start = hrtime(true);
+    new SystemClock()->sleep($seconds);
+
+    expect(hrtime(true) - $start)->toBeLessThan(5_000_000);
+})->with(['int' => [0], 'float' => [0.0], 'negative zero' => [-0.0], 'below a nanosecond' => [1e-10]]);
+
+it('still rejects a duration just below zero', function (): void {
+    expect(fn() => new SystemClock()->sleep(-0.000001))->toThrow(InvalidDuration::class, 'Cannot sleep for -1.0E-6 seconds. Pass a finite number of seconds from 0 to 9223372036854.')
+        ->and(fn() => new SystemClock()->sleep(-1))->toThrow(InvalidDuration::class)
+        ->and(fn() => new SystemClock()->sleep(NAN))->toThrow(InvalidDuration::class);
 });
 
 it('sleeps for a duration that rounds up to a whole second', function (): void {
