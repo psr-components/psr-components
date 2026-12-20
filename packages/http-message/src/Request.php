@@ -7,7 +7,6 @@ namespace PsrComponents\Http\Message;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
-use PsrComponents\Http\Message\Internal\Headers;
 use PsrComponents\Http\Message\Internal\Message;
 use PsrComponents\Http\Message\Internal\Requests;
 
@@ -42,7 +41,7 @@ final class Request implements RequestInterface
     ) {
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
-        [$this->headers, $this->headerNames] = Headers::parse($headers, self::hostLine($this->uri));
+        $this->seedHeaders($headers);
         $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
         $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
     }

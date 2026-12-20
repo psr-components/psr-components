@@ -16,6 +16,8 @@ use PsrComponents\Http\Message\Uri;
  */
 trait Requests
 {
+    private const array METHODS = ['GET' => true, 'POST' => true, 'PUT' => true, 'PATCH' => true, 'DELETE' => true, 'HEAD' => true, 'OPTIONS' => true];
+
     #[Override]
     public function getRequestTarget(): string
     {
@@ -85,6 +87,30 @@ trait Requests
     }
 
     /**
+     * @param array<array-key, mixed> $headers
+     */
+    private function seedHeaders(array $headers): void
+    {
+        $host = self::hostLine($this->uri);
+
+        if ($headers !== []) {
+            [$this->headers, $this->headerNames] = Headers::parse($headers, $host);
+
+            return;
+        }
+
+        if ($host === '') {
+            $this->headers = [];
+            $this->headerNames = [];
+
+            return;
+        }
+
+        $this->headers = ['Host' => [$this->uri instanceof Uri ? $host : Headers::host($host)]];
+        $this->headerNames = ['host' => 'Host'];
+    }
+
+    /**
      * @param array<array-key, mixed> $data
      */
     private function restoreRequest(array $data): void
@@ -114,7 +140,7 @@ trait Requests
 
     private static function method(string $method): string
     {
-        if (!Headers::isToken($method)) {
+        if (!isset(self::METHODS[$method]) && !Headers::isToken($method)) {
             throw new InvalidMethod($method);
         }
 
