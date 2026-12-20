@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Fiber;
 use LogicException;
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
@@ -48,7 +49,8 @@ final class Pool
     /** @var array<int, Connection|Failure|true> */
     private array $handed = [];
 
-    public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off) {}
+    /** @param list<string> $credentials */
+    public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off, private readonly array $credentials = []) {}
 
     public function acquire(string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
     {
@@ -89,7 +91,7 @@ final class Pool
             return;
         }
 
-        $connection->session ??= new Session($connection, onLimit: fn() => $this->share($connection));
+        $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
         $this->shared[$origin][spl_object_id($connection)] = $connection;
         $this->streams[spl_object_id($connection)] = 1;
         $connection->session->alive();

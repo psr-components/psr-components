@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Primitives;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -177,6 +178,15 @@ it('drops credential headers on a redirect to another origin', function (): void
         ->and([$first['authorization'] ?? null, $first['x-api-key'] ?? null])->toBe(['Bearer t', 'k'])
         ->and($second)->not->toHaveKey('authorization')->not->toHaveKey('x-api-key')
         ->and($second['x-other'] ?? null)->toBe('stays');
+});
+
+it('never indexes the headers credentialHeaders names', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'ok'))]);
+    h2c(credentialHeaders: ['X-JFrog-Art-Api'])->sendRequest(new Request('GET', $server->uri(), ['X-JFrog-Art-Api' => 'k1']));
+    $headers = array_values(array_filter($server->frames()[0], static fn(Frame $frame): bool => $frame->type === FrameType::Headers));
+
+    expect(Frames::unpad($headers[0]))->toContain("\x10" . Primitives::string('x-jfrog-art-api') . Primitives::string('k1'))
+        ->and(array_column($server->requests()[0][0]['fields'], 1, 0)['x-jfrog-art-api'] ?? null)->toBe('k1');
 });
 
 it('cancels the stream when a body passes maxBodySize', function (): void {

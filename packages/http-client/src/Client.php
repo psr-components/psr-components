@@ -95,8 +95,9 @@ final readonly class Client implements ClientInterface
 
         $this->loop = new Loop();
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio);
-        $this->follow = new Redirects($streamFactory, Options::credentialHeaders($credentialHeaders));
-        $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2);
+        $credentials = Options::credentialHeaders($credentialHeaders);
+        $this->follow = new Redirects($streamFactory, $credentials);
+        $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials);
     }
 
     /** @param list<string> $redact */
