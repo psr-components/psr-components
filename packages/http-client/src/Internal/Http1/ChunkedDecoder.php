@@ -23,6 +23,10 @@ final class ChunkedDecoder
 
     private const int DONE = 4;
 
+    private const string HEX = '0123456789ABCDEFabcdef';
+
+    private const string EXTENSIONS = '/^(?:[ \t]*+;[ \t]*+[!#$%&\'*+\-.^_`|~0-9A-Za-z]++(?:[ \t]*+=[ \t]*+(?:[!#$%&\'*+\-.^_`|~0-9A-Za-z]++|"(?:[\t \x21\x23-\x5B\x5D-\x7E\x80-\xFF]|\\\\[\t \x21-\x7E\x80-\xFF])*+"))?+)*+$/D';
+
     private int $state = self::SIZE;
 
     private string $buffer = '';
@@ -52,13 +56,17 @@ final class ChunkedDecoder
                         return $this->consumed($out);
                     }
 
-                    $size = trim(explode(';', $line, 2)[0], " \t");
+                    $digits = strspn($line, self::HEX);
 
-                    if (preg_match('/^[0-9A-Fa-f]{1,15}$/D', $size) !== 1) {
-                        throw new Malformed(sprintf('the chunk size "%s" is not hexadecimal', $size));
+                    if ($digits === 0 || $digits > 15) {
+                        throw new Malformed(sprintf('the chunk size "%s" is not hexadecimal', addcslashes(explode(';', $line, 2)[0], "\0..\37\177")));
                     }
 
-                    $this->remaining = (int) hexdec($size);
+                    if (preg_match(self::EXTENSIONS, substr($line, $digits)) !== 1) {
+                        throw new Malformed(sprintf('the chunk-size line "%s" has a malformed chunk extension', addcslashes($line, "\0..\37\177")));
+                    }
+
+                    $this->remaining = (int) hexdec(substr($line, 0, $digits));
                     $this->state = $this->remaining === 0 ? self::TRAILER : self::DATA;
 
                     break;
@@ -114,6 +122,8 @@ final class ChunkedDecoder
 
                         return $this->consumed($out);
                     }
+
+                    ResponseParser::field($line, 'trailer');
             }
         }
     }
