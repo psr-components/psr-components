@@ -475,3 +475,58 @@ it('lets go of what a finished task held and returned', function (): void {
 
     expect(array_map(static fn(WeakReference $reference): ?object => $reference->get(), $references))->toBe([null, null, null, null]);
 });
+
+it('lets the other ready fibers run first when a task shares its turn', function (): void {
+    $loop = new Loop();
+    $order = $loop->run(static function () use ($loop): array {
+        $order = [];
+        $shared = $loop->spawn(static function () use ($loop, &$order): void {
+            $loop->share();
+            $order[] = 'shared';
+        });
+        $order[] = 'main';
+
+        while (!$shared->done) {
+            $loop->pass();
+        }
+
+        return $order;
+    });
+
+    expect($order)->toBe(['main', 'shared']);
+});
+
+it('keeps the turn of a lone task that shares it', function (): void {
+    $loop = new Loop();
+    $order = $loop->run(static function () use ($loop): array {
+        $order = [];
+        $own = new Fiber(static function () use ($loop, &$order): void {
+            $loop->pass();
+            $order[] = 'own';
+        });
+        $own->start();
+        $loop->share();
+        $order[] = 'main';
+
+        while (!$own->isTerminated()) {
+            $loop->pass();
+        }
+
+        return $order;
+    });
+
+    expect($order)->toBe(['main', 'own']);
+});
+
+it('does not suspend a fiber it does not run when asked to share', function (): void {
+    $loop = new Loop();
+    $own = $loop->run(static function () use ($loop): Fiber {
+        $loop->spawn(static fn() => $loop->sleep(0.01));
+        $own = new Fiber(static fn() => $loop->share());
+        $own->start();
+
+        return $own;
+    });
+
+    expect($own->isTerminated())->toBeTrue();
+});

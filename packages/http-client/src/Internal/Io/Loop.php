@@ -164,6 +164,16 @@ final class Loop implements Scheduler
         Fiber::suspend();
     }
 
+    public function share(): void
+    {
+        $fiber = Fiber::getCurrent();
+
+        if ($fiber instanceof Fiber && count($this->tasks) > 1 && isset($this->tasks[spl_object_id($fiber)])) {
+            $this->ready[spl_object_id($fiber)] = $fiber;
+            Fiber::suspend();
+        }
+    }
+
     #[Override]
     public function pass(): void
     {
