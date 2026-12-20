@@ -107,6 +107,21 @@ Writes return `false` when the pool couldn't store or delete; the psr-components
 
 PSR-16 has no way to compute a missing value once for many concurrent requests, or to drop related entries together. When you need either, use a psr-components/cache pool directly: `Cache::get()` prevents stampedes, and `Cache::invalidateTags()` invalidates by tag. Both can share a pool with a `SimpleCache`.
 
+### Performance
+
+The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+
+| Operation | psr-components | Symfony |
+|---|---|---|
+| `get()` hit | 0.19 μs | 0.26 μs |
+| `get()` hit, with a TTL | 0.23 μs | 0.29 μs |
+| `get()` miss | 0.17 μs | 0.24 μs |
+| `set()` | 0.48 μs | 0.89 μs |
+| `set()`, with a TTL | 0.50 μs | 0.96 μs |
+| `getMultiple()` of ten keys | 2.47 μs | 2.90 μs |
+| `get()` hit in APCu | 0.42 μs | 0.50 μs |
+| `get()` hit on the filesystem | 3.44 μs | 3.80 μs |
+
 ## Testing
 
 `Testing\FakeSimpleCache` is a `SimpleCache` over the fake pool from psr-components/cache, so it validates keys and expires entries exactly as the real one does. It also records what the code under test asked for:
