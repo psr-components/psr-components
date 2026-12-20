@@ -190,7 +190,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ## Errors
 
-Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, report a broken test instead. Each carries its context in `readonly` properties and says what to do next.
+Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, report a broken test instead. Each carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Container\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 | Exception | Thrown when | Context |
 | --- | --- | --- |
@@ -200,7 +200,7 @@ Every exception the container throws implements `Psr\Container\ContainerExceptio
 | `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
 | `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
 | `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
-| `PlanFileUnreadable` | the plan file is missing or doesn't return plans | `PlanFileUnreadable::$path`, `PlanFileUnreadable::$reason` |
+| `PlanFileNotReadable` | the plan file is missing or doesn't return plans | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
 | `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
 | `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
 | `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |

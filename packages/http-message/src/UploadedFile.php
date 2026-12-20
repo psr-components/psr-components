@@ -100,11 +100,11 @@ final class UploadedFile implements UploadedFileInterface
     private function available(): void
     {
         if ($this->moved) {
-            throw new UploadedFileMoveFailed('it has already been moved');
+            throw new UploadedFileMoveFailed(null, 'it has already been moved');
         }
 
         if ($this->error !== UPLOAD_ERR_OK) {
-            throw new UploadedFileMoveFailed("the upload failed with error {$this->error}");
+            throw new UploadedFileMoveFailed(null, "the upload failed with error {$this->error}");
         }
     }
 
@@ -122,7 +122,7 @@ final class UploadedFile implements UploadedFileInterface
                 $chunk = $stream->read(8192);
 
                 if (self::attempt($targetPath, static fn(): int|false => fwrite($target, $chunk)) !== strlen($chunk)) {
-                    throw new UploadedFileMoveFailed('the target accepted only part of the file', $targetPath);
+                    throw new UploadedFileMoveFailed($targetPath, 'the target accepted only part of the file');
                 }
             }
 
@@ -168,7 +168,7 @@ final class UploadedFile implements UploadedFileInterface
         }
 
         if ($result === false) {
-            throw new UploadedFileMoveFailed($error, $target);
+            throw new UploadedFileMoveFailed($target, $error);
         }
 
         return $result;

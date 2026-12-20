@@ -28,7 +28,7 @@ final class FakeContainer implements ContainerInterface
         $this->resolved[] = $id;
 
         if (!\array_key_exists($id, $this->entries)) {
-            throw new NotFound($id, "is not one of the fake's entries", \sprintf('Pass it to new FakeContainer([%s => ...]).', self::literal($id)));
+            throw new NotFound($id, \sprintf("is not one of the fake's entries. Pass it to new FakeContainer([%s => ...])", self::literal($id)));
         }
 
         return $this->entries[$id];

@@ -7,6 +7,7 @@ use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
+use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
@@ -103,9 +104,32 @@ it('keeps credentials and fragments out of a rejected absolute-form target', fun
 
 it('reports a failed batch as a client exception', function (): void {
     $failure = new NetworkError(new Request('GET', 'https://api.example.com/'), NetworkFailure::Connect, false, 'connection refused');
-    $failed = new BatchFailed(['only' => $failure], 1);
+    $failed = new BatchFailed(['only' => $failure], total: 3);
 
     expect($failed)->toBeInstanceOf(ClientExceptionInterface::class)
         ->and($failed->failures)->toBe(['only' => $failure])
-        ->and($failed->getMessage())->toStartWith('1 of 1 requests failed: only: ');
+        ->and($failed->total)->toBe(3)
+        ->and($failed->getMessage())->toStartWith('1 of 3 requests failed: only: ');
 });
+
+it('escapes control characters in a batch key', function (): void {
+    $failure = new ResponseError(new Request('GET', 'https://api.example.com/'), 'bad');
+
+    expect(new BatchFailed(["a\nb" => $failure], 1)->getMessage())->toStartWith('1 of 1 requests failed: a\\nb: ')->not->toMatch('/[\x00-\x1f\x7f]/');
+});
+
+it('carries the reason it was given', function (): void {
+    $request = new Request('GET', 'https://api.example.com/');
+
+    expect(new NetworkError($request, NetworkFailure::Connect, false, reason: 'refused')->reason)->toBe('refused')
+        ->and(new RequestError($request, reason: 'no host')->reason)->toBe('no host')
+        ->and(new ResponseError($request, reason: 'bad framing')->reason)->toBe('bad framing')
+        ->and(new InvalidOption('timeout', reason: 'must be greater than 0')->reason)->toBe('must be greater than 0')
+        ->and(new InvalidOption('timeout', "is \"a\nb\"")->getMessage())->toBe('The timeout option is "a\\nb".');
+});
+
+it('marks every exception constructor internal except NetworkError, which other clients throw', function (string $class): void {
+    $internal = str_contains((string) new ReflectionMethod($class, '__construct')->getDocComment(), '@internal');
+
+    expect($internal)->toBe($class !== NetworkError::class);
+})->with(array_map(static fn(string $file): string => 'PsrComponents\\Http\\Client\\Exceptions\\' . basename($file, '.php'), glob(__DIR__ . '/../src/Exceptions/*.php') ?: []));

@@ -238,8 +238,8 @@ it('lets other exceptions from a foreign pool through', function (): void {
 });
 
 it('escapes control characters in messages', function (): void {
-    expect(new InvalidKey("a\nb", 'is bad')->getMessage())
-        ->toBe('Cache key "a\\nb" is bad. Use a non-empty key without any of {}()/\\@:, such as "user.42".')
+    expect(new InvalidKey("a\nb", "is \n bad")->getMessage())
+        ->toBe('Cache key "a\\nb" is \\n bad. Use a non-empty string key without any of {}()/\\@:, such as "user.42".')
         ->and(new ValueNotSerializable("a\0b", 'Closure')->getMessage())
         ->toBe('Cannot cache "a\\000b": it holds Closure, which cannot be serialized. Cache plain data instead, such as an array or a value object without closures or resources.');
 });

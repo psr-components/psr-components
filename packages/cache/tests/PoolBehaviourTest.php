@@ -62,7 +62,7 @@ it('expires items on the clock', function (Closure $make): void {
 
     $clock->advance(59);
     expect($pool->getItem('k')->isHit())->toBeTrue()
-        ->and($pool->getItem('k')->expiration?->format('H:i:s'))->toBe('00:01:00');
+        ->and($pool->getItem('k')->expiresAt?->format('H:i:s'))->toBe('00:01:00');
 
     $clock->advance(2);
     expect($pool->getItem('k')->isHit())->toBeFalse();
@@ -88,7 +88,7 @@ it('counts the default lifetime from the save, not from getItem()', function (Cl
     $pool->save($item->set('v'));
 
     expect($pool->getItem('k')->isHit())->toBeTrue()
-        ->and($pool->getItem('k')->expiration?->format('H:i:s'))->toBe('00:01:01');
+        ->and($pool->getItem('k')->expiresAt?->format('H:i:s'))->toBe('00:01:01');
 })->with('pools');
 
 it('caches a value from get() that takes longer than the default lifetime to compute', function (Closure $make): void {

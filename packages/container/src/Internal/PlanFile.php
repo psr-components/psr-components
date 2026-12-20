@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Container\Internal;
 
 use ParseError;
+use PsrComponents\Container\Exceptions\PlanFileNotReadable;
 use PsrComponents\Container\Exceptions\PlanFileNotWritable;
-use PsrComponents\Container\Exceptions\PlanFileUnreadable;
 
 final class PlanFile
 {
@@ -20,17 +20,17 @@ final class PlanFile
         try {
             $plans = include $path;
         } catch (ParseError $failure) {
-            throw new PlanFileUnreadable($path, 'it is not valid PHP: ' . $failure->getMessage());
+            throw new PlanFileNotReadable($path, 'it is not valid PHP: ' . $failure->getMessage());
         } finally {
             restore_error_handler();
         }
 
         if ($plans === false) {
-            throw new PlanFileUnreadable($path, 'it does not exist or cannot be read');
+            throw new PlanFileNotReadable($path, 'it does not exist or cannot be read');
         }
 
         if (!\is_array($plans)) {
-            throw new PlanFileUnreadable($path, \sprintf('it returns %s, not an array of plans', get_debug_type($plans)));
+            throw new PlanFileNotReadable($path, \sprintf('it returns %s, not an array of plans', get_debug_type($plans)));
         }
 
         /** @var array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans */

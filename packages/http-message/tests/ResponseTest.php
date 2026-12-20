@@ -34,7 +34,7 @@ it('rejects a reason phrase that would split the response', function (): void {
     try {
         new Response(200, [], '', '1.1', "OK\n");
     } catch (InvalidReasonPhrase $exception) {
-        expect($exception->reason)->toBe("OK\n");
+        expect($exception->phrase)->toBe("OK\n");
     }
 });
 

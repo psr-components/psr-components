@@ -8,6 +8,7 @@ use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use PsrComponents\Clock\SystemClock;
+use PsrComponents\Log\Exceptions\InvalidStream;
 use PsrComponents\Log\Exceptions\StreamNotOpened;
 use PsrComponents\Log\Internal\Escaper;
 use PsrComponents\Log\Internal\Interpolator;
@@ -45,7 +46,7 @@ final class Logger implements LoggerInterface
         }
 
         if (!is_resource($stream) || get_resource_type($stream) !== 'stream') {
-            throw new StreamNotOpened(get_debug_type($stream), 'it is not an open stream resource; pass an open stream or a path');
+            throw new InvalidStream(get_debug_type($stream));
         }
 
         $meta = stream_get_meta_data($stream);

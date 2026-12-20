@@ -104,7 +104,7 @@ Parsing takes time proportional to the header's length, whatever it contains: 10
 
 `Links::addTo()` adds one `Link` header line to a message and returns the same kind of message; an empty set returns the message unchanged.
 
-A templated link and a link without a relation can't be written, and throw `UnserializableLink`. Links from other PSR-13 libraries are checked by the same rules as `Link`, and break the same way. What `Links::from()` returns can always be written back, so forwarding a header from another server never throws, and the result parses back to the same links.
+A templated link and a link without a relation can't be written, and throw `LinkNotWritable`. Links from other PSR-13 libraries are checked by the same rules as `Link`, and break the same way. What `Links::from()` returns can always be written back, so forwarding a header from another server never throws, and the result parses back to the same links.
 
 ### Performance
 
@@ -139,13 +139,13 @@ The parser is fuzzed in the monorepo on every change: each input must parse with
 
 ## Errors
 
-Each exception carries its context in `readonly` properties and says what to do next.
+Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Link\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 | Exception | Thrown when | Context |
 | --- | --- | --- |
-| `InvalidLink` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$reason`, `InvalidLink::$attribute` |
+| `InvalidLink` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$attribute`, `InvalidLink::$reason` |
 | `InvalidBaseUri` | `Links::from()` gets a base URI without a scheme | `InvalidBaseUri::$base` |
-| `UnserializableLink` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `UnserializableLink::$link`, `UnserializableLink::$reason` |
+| `LinkNotWritable` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `LinkNotWritable::$link`, `LinkNotWritable::$reason` |
 
 `InvalidLink::$attribute` names the attribute at fault, and is `null` when the href or a relation is.
 

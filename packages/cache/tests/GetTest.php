@@ -64,7 +64,7 @@ it('lets compute set expiry and tags', function (): void {
     $pool->get('k', $compute);
 
     expect($pool->getItem('k')->tags)->toBe(['users'])
-        ->and($pool->getItem('k')->expiration?->format('H:i:s'))->toBe('00:01:00');
+        ->and($pool->getItem('k')->expiresAt?->format('H:i:s'))->toBe('00:01:00');
 
     $pool->invalidateTags('users');
 
@@ -266,6 +266,6 @@ it('dispatches ValueComputed', function (): void {
     $core->get('k', counting());
     $core->get('k', counting(), INF);
 
-    $events->assertDispatched(ValueComputed::class, static fn(ValueComputed $event): bool => $event->namespace === 'app' && $event->key === 'k' && !$event->early && $event->duration >= 0.0, 1);
+    $events->assertDispatched(ValueComputed::class, static fn(ValueComputed $event): bool => $event->namespace === 'app' && $event->key === 'k' && !$event->early && $event->seconds >= 0.0, 1);
     $events->assertDispatched(ValueComputed::class, static fn(ValueComputed $event): bool => $event->early, 1);
 });

@@ -36,7 +36,7 @@ final class Waiting
      */
     public static function wait(ClockInterface $clock, float|int $seconds): bool
     {
-        $seconds = Duration::seconds($seconds, 'wait');
+        $seconds = Duration::seconds($seconds);
         $fiber = Fiber::getCurrent();
 
         if (!$fiber instanceof Fiber) {

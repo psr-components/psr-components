@@ -12,6 +12,6 @@ final readonly class CacheWriteFailed
     public function __construct(
         public string $namespace,
         public array $keys,
-        public string $operation,
+        public Operation $operation,
     ) {}
 }

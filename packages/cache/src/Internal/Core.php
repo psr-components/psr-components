@@ -16,6 +16,7 @@ use PsrComponents\Cache\Events\CacheHit;
 use PsrComponents\Cache\Events\CacheMiss;
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\CacheWritten;
+use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\Events\TagsInvalidated;
 use PsrComponents\Cache\Events\ValueComputed;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
@@ -155,7 +156,7 @@ final class Core
             return true;
         }
 
-        $this->failed([], 'clear');
+        $this->failed([], Operation::Clear);
 
         return false;
     }
@@ -180,7 +181,7 @@ final class Core
             return true;
         }
 
-        $this->failed($keys, 'delete');
+        $this->failed($keys, Operation::Delete);
 
         return false;
     }
@@ -197,12 +198,12 @@ final class Core
         unset($this->deferred[$key]);
 
         if (!$entry instanceof Entry) {
-            $this->failed([$key], 'save');
+            $this->failed([$key], Operation::Save);
 
             return false;
         }
 
-        return $this->persist([$key => $entry], 'save');
+        return $this->persist([$key => $entry], Operation::Save);
     }
 
     public function saveDeferred(CacheItemInterface $item): bool
@@ -212,7 +213,7 @@ final class Core
 
         if (!$entry instanceof Entry) {
             unset($this->deferred[$key]);
-            $this->failed([$key], 'save');
+            $this->failed([$key], Operation::Save);
 
             return false;
         }
@@ -231,7 +232,7 @@ final class Core
         $entries = $this->deferred;
         $this->deferred = [];
 
-        return $this->persist($entries, 'commit');
+        return $this->persist($entries, Operation::Commit);
     }
 
     /**
@@ -308,7 +309,7 @@ final class Core
         }
 
         if ($failed) {
-            $this->failed([], 'invalidateTags');
+            $this->failed([], Operation::InvalidateTags);
 
             return false;
         }
@@ -455,9 +456,9 @@ final class Core
             $item = Items::miss($key, $this->clock, $this->defaultLifetime);
             $started = hrtime(true);
             $value = $compute($item);
-            $duration = (float) (hrtime(true) - $started) / 1e9;
-            $this->write($item->set($value), $duration);
-            $this->dispatcher?->dispatch(new ValueComputed($this->namespace, $key, $duration, $early));
+            $seconds = (float) (hrtime(true) - $started) / 1e9;
+            $this->write($item->set($value), $seconds);
+            $this->dispatcher?->dispatch(new ValueComputed($this->namespace, $key, $seconds, $early));
 
             return $value;
         } finally {
@@ -488,14 +489,14 @@ final class Core
     {
         $key = Keys::key($item->getKey());
         [$payload, $serialized] = Codec::pack($key, $item->get());
-        $expiration = $item instanceof CacheItem ? $item->expiration : Items::miss($key, $this->clock, $this->defaultLifetime)->expiration;
+        $expiresAt = $item instanceof CacheItem ? $item->expiresAt : Items::miss($key, $this->clock, $this->defaultLifetime)->expiresAt;
         $tags = $item instanceof CacheItem ? $item->tags : [];
 
-        $this->onSave?->__invoke($key, $item->get(), $expiration, $tags);
+        $this->onSave?->__invoke($key, $item->get(), $expiresAt, $tags);
 
         $versions = $this->versions($tags);
 
-        return $versions === null ? null : new Entry($payload, $serialized, $expiration instanceof DateTimeImmutable ? (float) $expiration->format('U.u') : null, $delta, $versions);
+        return $versions === null ? null : new Entry($payload, $serialized, $expiresAt instanceof DateTimeImmutable ? (float) $expiresAt->format('U.u') : null, $delta, $versions);
     }
 
     /**
@@ -558,7 +559,7 @@ final class Core
     /**
      * @param array<array-key, Entry> $entries
      */
-    private function persist(array $entries, string $operation): bool
+    private function persist(array $entries, Operation $operation): bool
     {
         $now = (float) $this->clock->now()->format('U.u');
         $live = [];
@@ -591,7 +592,7 @@ final class Core
     /**
      * @param list<string> $keys
      */
-    private function failed(array $keys, string $operation): void
+    private function failed(array $keys, Operation $operation): void
     {
         $this->dispatcher?->dispatch(new CacheWriteFailed($this->namespace, $keys, $operation));
     }

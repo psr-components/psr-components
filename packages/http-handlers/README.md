@@ -154,7 +154,7 @@ To test a whole pipeline, pass a `FakeHandler` as the fallback.
 
 ## Errors
 
-Each exception carries its context in `readonly` properties and says what to do next.
+Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Http\Handlers\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 | Exception | Thrown when | Context |
 | --- | --- | --- |

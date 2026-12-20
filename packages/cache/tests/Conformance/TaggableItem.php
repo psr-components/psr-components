@@ -27,7 +27,7 @@ final class TaggableItem implements TaggableCacheItemInterface
     public function __construct(public readonly CacheItem $inner)
     {
         $this->value = $inner->get();
-        $this->expiration = $inner->expiration;
+        $this->expiration = $inner->expiresAt;
     }
 
     #[Override]

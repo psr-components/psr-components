@@ -9,7 +9,7 @@ final readonly class ValueComputed
     public function __construct(
         public string $namespace,
         public string $key,
-        public float $duration,
+        public float $seconds,
         public bool $early,
     ) {}
 }

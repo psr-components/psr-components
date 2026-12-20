@@ -3,21 +3,21 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Message\Response;
-use PsrComponents\Link\Exceptions\UnserializableLink;
+use PsrComponents\Link\Exceptions\LinkNotWritable;
 use PsrComponents\Link\Internal\Normal;
 use PsrComponents\Link\Link;
 use PsrComponents\Link\Links;
 use PsrComponents\Link\Tests\Fixtures\ForeignLink;
 
-function unserializable(Links $links): UnserializableLink
+function notWritable(Links $links): LinkNotWritable
 {
     try {
         $links->__toString();
-    } catch (UnserializableLink $caught) {
+    } catch (LinkNotWritable $caught) {
         return $caught;
     }
 
-    throw new LogicException('Expected UnserializableLink.');
+    throw new LogicException('Expected LinkNotWritable.');
 }
 
 it('writes links, relations and attributes in order', function (): void {
@@ -38,7 +38,7 @@ it('encodes a list holding a non-ASCII value entirely', function (): void {
 });
 
 it('refuses a foreign link with a value that is not finite', function (): void {
-    expect(unserializable(new Links(new ForeignLink('/a', ['next'], ['weight' => NAN])))->reason)->toContain('finite');
+    expect(notWritable(new Links(new ForeignLink('/a', ['next'], ['weight' => NAN])))->reason)->toContain('finite');
 });
 
 it('writes numeric attribute names and relations', function (): void {
@@ -61,7 +61,7 @@ it('percent-encodes an href that needs it', function (): void {
 });
 
 it('refuses templated links and links without relations', function (Link $link, string $reason): void {
-    $exception = unserializable(new Links(new Link('/ok', 'next'), $link));
+    $exception = notWritable(new Links(new Link('/ok', 'next'), $link));
 
     expect($exception->link)->toBe($link)
         ->and($exception->getMessage())->toContain($reason);
@@ -71,7 +71,7 @@ it('refuses templated links and links without relations', function (Link $link, 
 ]);
 
 it('checks links from other implementations', function (ForeignLink $link, string $reason): void {
-    $exception = unserializable(new Links($link));
+    $exception = notWritable(new Links($link));
 
     expect($exception->link)->toBe($link)
         ->and($exception->getMessage())->toContain($reason);

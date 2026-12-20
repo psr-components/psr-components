@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Cache\Events\CacheWriteFailed;
+use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\Events\TagsInvalidated;
 use PsrComponents\Cache\Internal\Core;
 use PsrComponents\Cache\Internal\Items;
@@ -123,8 +124,8 @@ it('reports a counter that cannot be written', function (): void {
         ->and($core->saveDeferred(Items::miss('d', new FakeClock())->set(1)->tag('fresh')))->toBeFalse()
         ->and($core->hasItem('d'))->toBeFalse();
 
-    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === 'invalidateTags' && $event->keys === [], 1);
-    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === 'save' && in_array($event->keys, [['k'], ['d']], true), 2);
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === Operation::InvalidateTags && $event->keys === [], 1);
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === Operation::Save && in_array($event->keys, [['k'], ['d']], true), 2);
     $events->assertDispatched(TagsInvalidated::class, static fn(TagsInvalidated $event): bool => $event->tags === ['never-used'], 1);
 });
 

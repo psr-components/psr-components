@@ -9,8 +9,11 @@ use RuntimeException;
 
 final class BatchFailed extends RuntimeException implements ClientExceptionInterface
 {
-    /** @param non-empty-array<array-key, ClientExceptionInterface> $failures */
-    public function __construct(public readonly array $failures, int $total)
+    /**
+     * @internal
+     * @param non-empty-array<array-key, ClientExceptionInterface> $failures
+     */
+    public function __construct(public readonly array $failures, public readonly int $total)
     {
         $key = array_key_first($failures);
         $first = $failures[$key];
@@ -20,7 +23,7 @@ final class BatchFailed extends RuntimeException implements ClientExceptionInter
             '%d of %d requests failed: %s: %s%s. Read BatchFailed::$failures for each one.',
             count($failures),
             $total,
-            $key,
+            addcslashes((string) $key, "\0..\37\177"),
             rtrim($first->getMessage(), '.'),
             $more > 0 ? sprintf(', and %d more', $more) : '',
         ), previous: $first);

@@ -16,6 +16,11 @@ final class Reasons
         return \sprintf('%s %s with no definition. Add a definition for it, such as %s::class => SomeImplementation::class.', $class, $why, $class);
     }
 
+    public static function missing(string $id, string $why): string
+    {
+        return \sprintf('%s. Add a definition for it, such as %s::class => SomeImplementation::class, or ask for a concrete class', $why, $id);
+    }
+
     public static function concrete(string $class, string $why): string
     {
         return \sprintf("%s %s, so it can't be autowired. Point the definition at a concrete class.", $class, $why);

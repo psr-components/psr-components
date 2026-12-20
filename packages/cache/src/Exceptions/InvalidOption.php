@@ -9,10 +9,11 @@ use Psr\Cache\InvalidArgumentException;
 
 final class InvalidOption extends BaseInvalidArgument implements InvalidArgumentException
 {
+    /** @internal */
     public function __construct(
         public readonly string $option,
         public readonly string $reason,
     ) {
-        parent::__construct(sprintf('The %s option %s.', $option, $reason));
+        parent::__construct(sprintf('The %s option %s.', $option, addcslashes($reason, "\0..\37\177")));
     }
 }

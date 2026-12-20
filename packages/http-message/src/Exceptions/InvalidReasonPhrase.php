@@ -8,8 +8,9 @@ use InvalidArgumentException;
 
 final class InvalidReasonPhrase extends InvalidArgumentException
 {
-    public function __construct(public readonly string $reason)
+    /** @internal */
+    public function __construct(public readonly string $phrase)
     {
-        parent::__construct('A reason phrase cannot contain control characters such as line breaks; got "' . addcslashes($reason, "\0..\37\177") . '".');
+        parent::__construct('A reason phrase cannot contain control characters such as line breaks; got "' . addcslashes($phrase, "\0..\37\177") . '".');
     }
 }

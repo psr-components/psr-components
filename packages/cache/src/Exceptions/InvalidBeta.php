@@ -9,6 +9,7 @@ use Psr\Cache\InvalidArgumentException;
 
 final class InvalidBeta extends BaseInvalidArgument implements InvalidArgumentException
 {
+    /** @internal */
     public function __construct(
         public readonly float $beta,
     ) {

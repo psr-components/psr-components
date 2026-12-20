@@ -10,12 +10,17 @@ use Throwable;
 
 final class InvalidKey extends BaseInvalidArgument implements InvalidArgumentException
 {
+    /** @internal */
     public function __construct(
         public readonly string $key,
         public readonly string $reason,
         ?Throwable $previous = null,
-        string $advice = 'Use a non-empty key without any of {}()/\\@:, such as "user.42".',
     ) {
-        parent::__construct(sprintf('Cache key "%s" %s. %s', addcslashes($key, "\0..\37\177"), $reason, $advice), 0, $previous);
+        parent::__construct(sprintf(
+            'Cache key "%s" %s. %s',
+            addcslashes($key, "\0..\37\177"),
+            addcslashes($reason, "\0..\37\177"),
+            $previous instanceof Throwable ? 'Use a key this pool accepts.' : 'Use a non-empty string key without any of {}()/\\@:, such as "user.42".',
+        ), 0, $previous);
     }
 }

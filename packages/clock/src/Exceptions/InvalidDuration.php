@@ -10,16 +10,12 @@ final class InvalidDuration extends InvalidArgumentException
 {
     public const int MAXIMUM_SECONDS = 9_223_372_036_854;
 
-    public function __construct(
-        public readonly float $seconds,
-        string $action = 'sleep',
-    ) {
-        $shown = is_nan($seconds) ? 'NAN' : (string) $seconds;
-
+    /** @internal */
+    public function __construct(public readonly float $seconds)
+    {
         parent::__construct(sprintf(
-            'Cannot %s for %s seconds: the duration must be a finite number of seconds from 0 to %d.',
-            $action,
-            $shown,
+            '%s seconds is not a valid duration. Pass a finite number of seconds from 0 to %d.',
+            is_nan($seconds) ? 'NAN' : (string) $seconds,
             self::MAXIMUM_SECONDS,
         ));
     }

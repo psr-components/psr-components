@@ -17,12 +17,12 @@ final class NetworkError extends RuntimeException implements NetworkExceptionInt
         public readonly RequestInterface $request,
         public readonly NetworkFailure $failure,
         public readonly bool $sent,
-        string $detail,
+        public readonly string $reason,
     ) {
         parent::__construct(sprintf(
             '%s failed: %s. %s.',
             RequestValidator::describe($request),
-            addcslashes($detail, "\0..\37\177"),
+            addcslashes($reason, "\0..\37\177"),
             match ($failure) {
                 NetworkFailure::Resolve => 'Check the host name, and that DNS works from this machine',
                 NetworkFailure::Connect => 'Check that the server is running and reachable on that port',

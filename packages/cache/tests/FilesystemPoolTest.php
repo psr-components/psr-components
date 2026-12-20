@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Cache\Events\CacheWriteFailed;
+use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\FilesystemPool;
 use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\FileFormat;
@@ -289,7 +290,7 @@ it('reports writes it cannot make', function (): void {
         chmod($directory, 0o700);
     }
 
-    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === 'clear', 1);
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === Operation::Clear, 1);
 })->skip(Filesystems::root(), 'root writes everywhere');
 
 it('clears a namespace it never wrote', function (): void {

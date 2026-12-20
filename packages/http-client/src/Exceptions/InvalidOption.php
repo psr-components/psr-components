@@ -8,8 +8,9 @@ use InvalidArgumentException;
 
 final class InvalidOption extends InvalidArgumentException
 {
-    public function __construct(public readonly string $option, string $problem)
+    /** @internal */
+    public function __construct(public readonly string $option, public readonly string $reason)
     {
-        parent::__construct(sprintf('The %s option %s.', $option, addcslashes($problem, "\0..\37\177")));
+        parent::__construct(sprintf('The %s option %s.', $option, addcslashes($reason, "\0..\37\177")));
     }
 }

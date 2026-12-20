@@ -158,16 +158,16 @@ it('reads the tenant from the host', function (): void {
 
 ## Errors
 
-Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead.
+Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead. The package throws the exceptions in `PsrComponents\Http\Message\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-- `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name` and the rejected value, when there is one, on `$exception->value`.
-- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string. Credentials in a rejected URI are replaced with `***` and control characters are escaped in the message, so logging it is safe.
-- `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->reason`) are thrown for the matching part of a message.
+- `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name`, the rejected value, when there is one, on `$exception->value`, and the type of a value that isn't a string or a number on `$exception->type`.
+- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string; for a part, `$exception->reason` says what is wrong with it. Credentials in a rejected URI are replaced with `***` and control characters are escaped in the message, so logging it is safe.
+- `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->phrase`) are thrown for the matching part of a message.
 - `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
-- `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation.
+- `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation and `$exception->reason` says why it failed.
 - `InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object.
-- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected.
-- `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one.
+- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected and `$exception->reason` why.
+- `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one, and `$exception->reason` says why.
 
 `ServerRequest::fromGlobals()` validates what the client sent like any other input, so a malformed request throws: `InvalidHeader` for a header value with a control character, and `InvalidMethod` for a method that isn't a token. Both mean the client sent a bad request, not that your server failed, so catch them where you call `fromGlobals()` and answer 400. guzzlehttp/psr7 and nyholm/psr7-server throw in the same cases. Headers are never dropped silently, because a request missing a header the client sent, such as `Authorization`, could mean something different.
 

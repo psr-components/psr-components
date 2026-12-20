@@ -129,7 +129,7 @@ final class Planner
         $node = $this->node($class);
 
         if ($node['missing'] !== null) {
-            return new NotFound($class, $node['missing'])->getMessage();
+            return new NotFound($class, Reasons::missing($class, $node['missing']))->getMessage();
         }
 
         if ($node['builtin']) {
@@ -147,7 +147,7 @@ final class Planner
         $node = $this->node($id);
 
         if ($node['missing'] !== null) {
-            return [[new NotFound($id, $node['missing'])], []];
+            return [[new NotFound($id, Reasons::missing($id, $node['missing']))], []];
         }
 
         $this->problems = [];

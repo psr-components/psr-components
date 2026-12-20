@@ -8,8 +8,9 @@ use InvalidArgumentException;
 
 final class InvalidUploadedFile extends InvalidArgumentException
 {
-    public function __construct(public readonly string $given, string $message)
+    /** @internal */
+    public function __construct(public readonly string $given, public readonly string $reason)
     {
-        parent::__construct($message);
+        parent::__construct(addcslashes($reason, "\0..\37\177"));
     }
 }

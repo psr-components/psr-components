@@ -9,6 +9,7 @@ use RuntimeException;
 
 final class ApcuUnavailable extends RuntimeException implements CacheException
 {
+    /** @internal */
     public function __construct(public readonly bool $extensionLoaded)
     {
         parent::__construct($extensionLoaded

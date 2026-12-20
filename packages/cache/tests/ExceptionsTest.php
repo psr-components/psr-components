@@ -52,6 +52,19 @@ it('explains directory and platform errors', function (Closure $make, string $hi
     'posix' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\PosixUnavailable(), 'ext-posix'],
 ]);
 
+it('escapes control characters in what it was given', function (Closure $make, string $shown): void {
+    expect($make()->getMessage())->toContain($shown)->not->toMatch('/[\x00-\x1f\x7f]/');
+})->with([
+    'option' => [static fn(): Throwable => new InvalidOption('namespace', "is \"a\nb\""), '"a\\nb"'],
+    'key' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\InvalidKey("a\nb", "contains \"\n\""), '"a\\nb" contains "\\n"'],
+    'tag' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\InvalidTag("a\nb", "contains \"\n\""), '"a\\nb" contains "\\n"'],
+    'unsafe directory' => [static fn(): Throwable => new PsrComponents\Cache\Exceptions\UnsafeDirectory('/tmp/x', "is\na link"), 'it is\\na link'],
+]);
+
+it('marks every exception constructor internal', function (string $class): void {
+    expect((string) new ReflectionMethod($class, '__construct')->getDocComment())->toContain('@internal');
+})->with(array_map(static fn(string $file): string => 'PsrComponents\\Cache\\Exceptions\\' . basename($file, '.php'), glob(__DIR__ . '/../src/Exceptions/*.php') ?: []));
+
 it('carries the directory and the reason', function (): void {
     $error = new PsrComponents\Cache\Exceptions\UnsafeDirectory('/tmp/x', 'is a symbolic link');
 

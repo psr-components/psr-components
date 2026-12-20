@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Cache\Events\CacheWriteFailed;
+use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\Exceptions\InvalidOption;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\Internal\Core;
@@ -118,7 +119,7 @@ it('returns false and reports a store that fails', function (): void {
         ->and($core->deleteItem('a'))->toBeFalse()
         ->and($core->clear())->toBeFalse();
 
-    foreach (['save' => ['a'], 'commit' => ['b'], 'delete' => ['a'], 'clear' => []] as $operation => $keys) {
+    foreach ([[Operation::Save, ['a']], [Operation::Commit, ['b']], [Operation::Delete, ['a']], [Operation::Clear, []]] as [$operation, $keys]) {
         $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === $operation && $event->keys === $keys && $event->namespace === 'app', 1);
     }
 });
@@ -130,7 +131,7 @@ it('reports a failed delete of an already-expired save', function (): void {
     $store->writable = false;
 
     expect($core->save(Items::miss('a', new FakeClock())->set(1)->expiresAfter(-1)))->toBeFalse();
-    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === 'save', 1);
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === Operation::Save, 1);
 });
 
 it('treats a corrupt serialized payload as a miss', function (): void {

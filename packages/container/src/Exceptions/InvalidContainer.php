@@ -10,6 +10,7 @@ use Psr\Container\ContainerExceptionInterface;
 final class InvalidContainer extends LogicException implements ContainerExceptionInterface
 {
     /**
+     * @internal
      * @param non-empty-list<ContainerExceptionInterface> $problems
      */
     public function __construct(public readonly array $problems)

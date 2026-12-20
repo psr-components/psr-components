@@ -149,7 +149,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 | `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
 | `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |
 
-Each message names the key or value at fault and what to change.
+Each message names the key or value at fault and what to change. The package throws the exceptions in `PsrComponents\SimpleCache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 ## Next steps
 
