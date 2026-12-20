@@ -226,16 +226,16 @@ Events carry the real request and response, but logs don't. URIs lose their cred
 
 ### Performance
 
-The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI reports these numbers on every change but doesn't gate on them. Modal iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
-| GET with a 1 KiB response | 23 μs | 23 μs | 48 μs | 63 μs |
-| POST a 64 KiB body | 50 μs | 49 μs | 91 μs | 90 μs |
-| GET with a 1 MiB response | 200 μs | 203 μs | 268 μs | 605 μs |
-| 20 GETs at once, 1 KiB each | 540 μs | 523 μs | 931 μs | 713 μs |
-| GET with a 1 KiB response, HTTP/2 | 82 μs | 83 μs | 109 μs | 134 μs |
-| 20 GETs at once, 1 KiB each, HTTP/2 | 596 μs | 617 μs | 1057 μs | 790 μs |
+| GET with a 1 KiB response | 22 μs | 22 μs | 47 μs | 56 μs |
+| POST a 64 KiB body | 45 μs | 46 μs | 89 μs | 87 μs |
+| GET with a 1 MiB response | 193 μs | 192 μs | 251 μs | 573 μs |
+| 20 GETs at once, 1 KiB each | 507 μs | 513 μs | 910 μs | 696 μs |
+| GET with a 1 KiB response, HTTP/2 | 76 μs | 79 μs | 103 μs | 109 μs |
+| 20 GETs at once, 1 KiB each, HTTP/2 | 552 μs | 558 μs | 1019 μs | 769 μs |
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
