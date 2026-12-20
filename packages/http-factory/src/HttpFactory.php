@@ -32,6 +32,13 @@ use ValueError;
 
 final readonly class HttpFactory implements RequestFactoryInterface, ResponseFactoryInterface, ServerRequestFactoryInterface, StreamFactoryInterface, UploadedFileFactoryInterface, UriFactoryInterface
 {
+    private Response $response;
+
+    public function __construct()
+    {
+        $this->response = new Response();
+    }
+
     #[Override]
     public function createRequest(string $method, mixed $uri): RequestInterface
     {
@@ -41,7 +48,7 @@ final readonly class HttpFactory implements RequestFactoryInterface, ResponseFac
     #[Override]
     public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
     {
-        return new Response($code, reason: $reasonPhrase);
+        return $this->response->withStatus($code, $reasonPhrase);
     }
 
     /** @param array<array-key, mixed> $serverParams */
