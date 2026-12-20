@@ -107,23 +107,24 @@ it('rejects listeners it cannot type', function (Closure $listener, string $prob
     'unknown class' => [fn(Missing\Event $event): null => null, 'listens to Missing\Event, which is not a class or interface; check the name and that it autoloads.'],
 ]);
 
-it('registers any callable for an explicit event class', function (): void {
+it('registers any closure for an explicit event class', function (): void {
     $provider = new ListenerProvider();
-    $invokable = new OrderListener();
+    $invokable = new OrderListener()(...);
+    $function = is_object(...);
     $provider->listenTo(OrderEvent::class, $invokable);
-    $provider->listenTo(OrderPlaced::class, 'is_object');
+    $provider->listenTo(OrderPlaced::class, $function);
 
-    expect(listenersFor($provider, new OrderPlaced()))->toBe([$invokable, 'is_object'])
+    expect(listenersFor($provider, new OrderPlaced()))->toBe([$invokable, $function])
         ->and(listenersFor($provider, new stdClass()))->toBe([])
         ->and(fn() => $provider->listenTo('Missing\Event', fn(): null => null))
         ->toThrow(InvalidListener::class, 'listens to Missing\Event, which is not a class or interface; check the name and that it autoloads.')
-        ->and(fn() => $provider->listenTo(OrderPlaced::class, 'str_replace'))
+        ->and(fn() => $provider->listenTo(OrderPlaced::class, str_replace(...)))
         ->toThrow(InvalidListener::class, 'The listener str_replace requires 3 parameters, but a dispatcher passes only the event; make the others optional.')
-        ->and(fn() => $provider->listenTo(OrderPlaced::class, [new OrderListener(), 'record']))
+        ->and(fn() => $provider->listenTo(OrderPlaced::class, new OrderListener()->record(...)))
         ->toThrow(InvalidListener::class, 'The listener ' . OrderListener::class . '::record requires 2 parameters');
 });
 
-it('accepts an explicit listener whose parameter receives every event of the class', function (callable $listener): void {
+it('accepts an explicit listener whose parameter receives every event of the class', function (Closure $listener): void {
     $provider = new ListenerProvider();
     $provider->listenTo(OrderPlaced::class, $listener);
 
@@ -139,13 +140,17 @@ it('accepts an explicit listener whose parameter receives every event of the cla
     'intersection it satisfies' => [fn(Order&OrderEvent $event): null => null],
 ]);
 
-it('rejects an explicit listener that cannot receive every event of the class', function (string $event, callable $listener, string $problem): void {
+it('rejects an explicit listener that cannot receive every event of the class', function (string $event, Closure $listener, string $problem): void {
     expect(fn() => new ListenerProvider()->listenTo($event, $listener))
         ->toThrow(InvalidListener::class, $problem);
 })->with([
     'narrower class' => [OrderEvent::class, fn(OrderPlaced $event): null => null, 'has a first parameter of type ' . OrderPlaced::class . ', which cannot receive every ' . OrderEvent::class . '; widen the parameter type or register it for a narrower class.'],
     'unrelated class' => [OrderPlaced::class, fn(stdClass $event): null => null, 'has a first parameter of type stdClass, which cannot receive every ' . OrderPlaced::class . '; widen the parameter type or register it for a narrower class.'],
     'intersection it does not satisfy' => [Order::class, fn(Order&Countable $event): null => null, 'has a first parameter of type ' . Order::class . '&Countable, which cannot receive every ' . Order::class . '; widen the parameter type or register it for a narrower class.'],
-    'scalar' => [OrderPlaced::class, 'strlen', 'The listener strlen has a first parameter of type string, which is not a class; type it with the event class it handles.'],
-    'no parameter' => [OrderPlaced::class, 'time', 'The listener time takes no parameter; give it one parameter typed with the event class it handles.'],
+    'scalar' => [OrderPlaced::class, strlen(...), 'The listener strlen has a first parameter of type string, which is not a class; type it with the event class it handles.'],
+    'no parameter' => [OrderPlaced::class, time(...), 'The listener time takes no parameter; give it one parameter typed with the event class it handles.'],
 ]);
+
+it('takes an explicit listener as a Closure', function (): void {
+    expect((string) new ReflectionMethod(ListenerProvider::class, 'listenTo')->getParameters()[1]->getType())->toBe('Closure');
+});

@@ -462,10 +462,12 @@ final readonly class Backoff
 A blocking wait inside a fiber stops every other fiber its scheduler runs. `Waiting::wait(ClockInterface $clock, float|int $seconds)` waits the right way wherever it is called, and returns whether it waited:
 
 - Outside any fiber it blocks, through the clock's `sleep()` when the clock is a `SleepingClock`, and returns `true`.
-- Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `FakeClock` it moves the clock forward and lets the scheduler's other fibers run once.
+- Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `VirtualClock` such as `FakeClock`, it moves the clock forward and lets the scheduler's other fibers run once.
 - Inside a fiber that no registered scheduler runs, it returns `false` without waiting, because blocking would freeze that fiber's event loop. The caller decides what to do instead.
 
-A scheduler implements `Scheduler` (`owns()`, `sleep()` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
+`VirtualClock` extends `SleepingClock` and adds no methods. It marks a clock whose `sleep()` moves its own time forward instead of blocking, and `FakeClock` implements it. `Waiting` treats every other clock as real time and hands the wait to the scheduler, so a clock you write around `SystemClock`, to trace sleeps say, still holds back only its own fiber. Implement `VirtualClock` only on a clock that never blocks.
+
+A scheduler implements `Scheduler` (`owns()`, `sleep(float|int $seconds)` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
 
 ```php
 use PsrComponents\Clock\SystemClock;
@@ -651,12 +653,12 @@ The constructor takes an array from ID to definition. Definitions are fixed once
 | `Connection::class => fn (ContainerInterface $c): Connection => new Connection(getenv('DATABASE_URL'))` | A factory, called once with the container. |
 | `Clock::class => new SystemClock()` | An instance, returned as given. |
 | `StripeGateway::class => new Autowire(apiKey: 'sk_live_…')` | The key's class, autowired with these named arguments. |
-| `PaymentGateway::class => new Autowire(StripeGateway::class, apiKey: 'sk_live_…')` | Another class, autowired with these named arguments. |
+| `PaymentGateway::class => Autowire::of(StripeGateway::class, apiKey: 'sk_live_…')` | Another class, autowired with these named arguments. |
 | `new Scoped(...)`, `new Lazy(...)` | A scoped or lazy version of one of the preceding definitions. |
 
 A key is matched exactly, so write class keys with `::class`. `verify()` reports a key that differs from its class name in case, since a dependency typed with the class never reaches it.
 
-`Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
+`new Autowire(...)` takes only constructor arguments, so a parameter named `$class` takes a value like any other: `Repository::class => new Autowire(class: User::class)`. `Autowire::of()` takes the class to build first, then the arguments. `Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
 
 #### Shared and scoped services
 
@@ -734,6 +736,8 @@ $container = app()->with([PaymentGateway::class => new FakePaymentGateway()]);
 
 $container->get(Checkout::class)->pay($order);
 ```
+
+`with()` and `scope()` carry PHP 8.5's `#[\NoDiscard]` attribute, so PHP warns when a call throws the new container away.
 
 An SDK that takes a PSR-11 container uses `Testing\FakeContainer`, which returns only the entries it was given and records every `get()`:
 
@@ -859,10 +863,10 @@ $api->place('A-1001');
 | Method | Event type comes from |
 | --- | --- |
 | `ListenerProvider::listen($closure, $priority)` | the closure's first parameter type |
-| `ListenerProvider::listenTo($eventClass, $callable, $priority)` | the class or interface you name |
+| `ListenerProvider::listenTo($eventClass, $closure, $priority)` | the class or interface you name |
 | `ListenerProvider::subscribe($object)` | each method marked `#[Listener]`, from its parameter type |
 
-A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any callable, including invokable objects and function names, as long as its first parameter can receive every instance of the class you name: a listener typed `OrderPlaced` can't be registered for an interface that other events implement too.
+A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any closure, including first-class callables such as `$invokable(...)` and `handle_order(...)`, as long as its first parameter can receive every instance of the class you name: a listener typed `OrderPlaced` can't be registered for an interface that other events implement too.
 
 `subscribe()` registers every public method of an object that carries the `Listener` attribute. Static methods work too:
 
@@ -1455,7 +1459,7 @@ The fallback answers when every middleware passes the request on. It can be a `R
 
 #### Composing pipelines
 
-`Pipeline::pipe()` returns a new pipeline with more entries at the end and leaves the original as it was. A pipeline is also middleware: `Pipeline::process()` runs its entries and then hands the request to the handler it was given, ignoring its own fallback. That makes a group of middleware reusable:
+`Pipeline::pipe()` returns a new pipeline with more entries at the end and leaves the original as it was. It carries PHP 8.5's `#[\NoDiscard]` attribute, so `$pipeline->pipe(new Auth());` on its own line, which adds nothing, makes PHP warn. A pipeline is also middleware: `Pipeline::process()` runs its entries and then hands the request to the handler it was given, ignoring its own fallback. That makes a group of middleware reusable:
 
 ```php
 $admin = new Pipeline([RequireLogin::class, RequireAdmin::class], container: $container);
@@ -1823,7 +1827,7 @@ The response gets `Link: </app.css>; rel="preload"; as="style", </app.js>; rel="
 
 #### Links
 
-A `Link` has a target, its relations, and its attributes: `new Link($href, $rel, $attributes)`, where `$rel` is one relation or a list. `Link::getHref()`, `Link::getRels()` and `Link::getAttributes()` read them back. `Link::withHref()`, `Link::withRel()`, `Link::withoutRel()`, `Link::withAttribute()` and `Link::withoutAttribute()` return a changed copy and leave the original as it was. The href and attribute values can be `Stringable`, such as a PSR-7 `UriInterface`; they're cast to strings once, when the link is built.
+A `Link` has a target, its relations, and its attributes: `new Link($href, $rel, $attributes)`, where `$rel` is one relation or a list. `Link::getHref()`, `Link::getRels()` and `Link::getAttributes()` read them back. `Link::withHref()`, `Link::withRel()`, `Link::withoutRel()`, `Link::withAttribute()` and `Link::withoutAttribute()` return a changed copy and leave the original as it was, and PHP warns when a call throws the copy away: like `Links::withLink()`, `Links::withoutLink()` and `Links::addTo()`, they carry PHP 8.5's `#[\NoDiscard]` attribute. The href and attribute values can be `Stringable`, such as a PSR-7 `UriInterface`; they're cast to strings once, when the link is built.
 
 `Link::isTemplated()` is `true` when the href holds a URI template expression such as `/users/{id}`.
 
@@ -1841,7 +1845,7 @@ An attribute value is a string, an int, a finite float, a bool, or a list of tho
 
 #### Link sets
 
-`Links` holds links in the order you add them. `Links::getLinks()` returns them all and `Links::getLinksByRel()` those with a relation. `Links::first()` returns the first link with a relation and `Links::href()` its target, both `null` when there is none. `Links` is countable with `Links::count()` and iterable through `Links::getIterator()`.
+`Links` holds links in the order you add them. `Links::getLinks()` returns them all and `Links::getLinksByRel()` those with a relation. `Links::first()` returns the first link with a relation and `Links::href()` its target, both `null` when there is none. `Links` is countable with `Links::count()` and iterable through `Links::getIterator()`, which returns an `Iterator`.
 
 `Links::withLink()` ignores a link object that's already in the set. `Links::withoutLink()` removes that object and every link equal to it. Two links are equal when they would write the same header: the same encoded href, the same relations in any order, and the same attributes in any order, with names compared case-insensitively.
 
@@ -1993,7 +1997,7 @@ Every logger in this package checks the level of every call, including `NullLogg
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `stream` | `'php://stderr'` | a path, opened for appending, or an open stream resource |
-| `level` | `LogLevel::Debug` | the least severe level to write; less severe records are dropped |
+| `level` | `LogLevel::Debug` | the least severe level to write, as a `LogLevel` or its PSR-3 string such as `'warning'` or `Psr\Log\LogLevel::WARNING`; less severe records are dropped |
 | `format` | `Format::Line` | `Format::Line` or `Format::Json` |
 | `clock` | `new SystemClock()` | the PSR-20 clock that timestamps each record |
 
@@ -2177,7 +2181,7 @@ Over the pools from psr-components/cache, `SimpleCache` reads through `Cache::fe
 
 A cached `null` or `false` is a hit: `get()` returns it, not your default. To tell a cached `null` from a miss, call `has()` or pass a default that can't be a cached value.
 
-`getMultiple()` returns a generator with the keys in the order you asked for them, each once, with your default for misses. It validates the keys and reads the pool when you call it; iterating only hands back the results. Numeric keys such as `'123'` stay strings, which an array can't do. `setMultiple()` accepts integer keys and stores them as strings.
+`getMultiple()` returns an iterable with the keys in the order you asked for them, each once, with your default for misses. It validates the keys and reads the pool when you call it; iterating only hands back the results. Its declared type is PSR-16's `iterable`, so read it with `foreach` or `iterator_to_array()` rather than generator methods. Numeric keys such as `'123'` stay strings, which an array can't do. `setMultiple()` accepts integer keys and stores them as strings.
 
 #### Values
 

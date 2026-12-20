@@ -82,11 +82,11 @@ final class FakeSimpleCache implements CacheInterface
 
     /**
      * @param iterable<mixed> $keys
-     * @return Generator<string, mixed>
+     * @return iterable<string, mixed>
      * @throws InvalidKey
      */
     #[Override]
-    public function getMultiple(iterable $keys, mixed $default = null): Generator
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
         return $this->cache->getMultiple($keys, $default);
     }

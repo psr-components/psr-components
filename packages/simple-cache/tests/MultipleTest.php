@@ -264,3 +264,7 @@ it('names the key a pool refused to serialize', function (): void {
             ->and($exception->getPrevious())->toBe($refusal);
     }
 });
+
+it('declares the iterable PSR-16 promises, not the Generator behind it', function (string $class): void {
+    expect((string) new ReflectionMethod($class, 'getMultiple')->getReturnType())->toBe('iterable');
+})->with([SimpleCache::class, PsrComponents\SimpleCache\Testing\FakeSimpleCache::class]);

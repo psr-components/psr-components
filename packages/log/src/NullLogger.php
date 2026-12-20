@@ -9,7 +9,7 @@ use Psr\Log\LoggerInterface;
 use PsrComponents\Log\Internal\LevelMethods;
 use Stringable;
 
-final class NullLogger implements LoggerInterface
+final readonly class NullLogger implements LoggerInterface
 {
     use LevelMethods;
 

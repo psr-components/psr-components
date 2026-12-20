@@ -217,3 +217,7 @@ it('reports the first warning PHP gives', function (): void {
         expect($exception->getMessage())->toEndWith('PHP?');
     }
 });
+
+it('is readonly', function (): void {
+    expect(new ReflectionClass(HttpFactory::class)->isReadOnly())->toBeTrue();
+});

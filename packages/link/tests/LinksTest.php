@@ -99,3 +99,32 @@ it('compares links with values that are not finite without warnings', function (
         ->and($links->withoutLink(new ForeignLink('/a', ['next'], ['weight' => INF])))->toBe($links)
         ->and(Normal::of(new ForeignLink('/a', ['next'], ['weight' => NAN])))->not->toBe(Normal::of(new ForeignLink('/a', ['next'], ['weight' => INF])));
 });
+
+it('warns when an evolved provider or message is discarded', function (): void {
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    $link = new Link('/1', 'next');
+    $links = new Links($link);
+
+    try {
+        $links->withLink(new Link('/2', 'last'));
+        $links->withoutLink($link);
+        $links->addTo(new PsrComponents\Http\Message\Response());
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($warnings)->toBe(array_map(
+        static fn(string $method): string => "The return value of method PsrComponents\\Link\\Links::{$method}() should either be used or intentionally ignored by casting it as (void)",
+        ['withLink', 'withoutLink', 'addTo'],
+    ));
+});
+
+it('declares an Iterator, not the ArrayIterator behind it', function (): void {
+    expect((string) new ReflectionMethod(Links::class, 'getIterator')->getReturnType())->toBe('Iterator');
+});

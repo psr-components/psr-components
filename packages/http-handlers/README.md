@@ -70,7 +70,7 @@ The fallback answers when every middleware passes the request on. It can be a `R
 
 ### Composing pipelines
 
-`Pipeline::pipe()` returns a new pipeline with more entries at the end and leaves the original as it was. A pipeline is also middleware: `Pipeline::process()` runs its entries and then hands the request to the handler it was given, ignoring its own fallback. That makes a group of middleware reusable:
+`Pipeline::pipe()` returns a new pipeline with more entries at the end and leaves the original as it was. It carries PHP 8.5's `#[\NoDiscard]` attribute, so `$pipeline->pipe(new Auth());` on its own line, which adds nothing, makes PHP warn. A pipeline is also middleware: `Pipeline::process()` runs its entries and then hands the request to the handler it was given, ignoring its own fallback. That makes a group of middleware reusable:
 
 ```php
 $admin = new Pipeline([RequireLogin::class, RequireAdmin::class], container: $container);

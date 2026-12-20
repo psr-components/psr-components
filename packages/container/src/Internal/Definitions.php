@@ -82,7 +82,7 @@ final class Definitions
 
         throw new InvalidDefinition($id, $inner === null
             ? \sprintf('uses a wrapper without a definition. A wrapper in a definition array needs a definition, such as new Autowire(...); to mark a class, use %s on the class itself.', $attributes)
-            : \sprintf('wraps the class name %s. Mark %s with %s instead, or wrap new Autowire(%s::class).', $inner, $inner, $attributes, $inner));
+            : \sprintf('wraps the class name %s. Mark %s with %s instead, or wrap Autowire::of(%s::class).', $inner, $inner, $attributes, $inner));
     }
 
     private static function autowire(string $id, Autowire $autowire): Autowired
@@ -91,7 +91,7 @@ final class Definitions
 
         foreach ($autowire->arguments as $name => $argument) {
             if (\is_int($name)) {
-                throw new InvalidDefinition($id, "passes a positional argument to Autowire. Name each argument after its constructor parameter, such as new Autowire(dsn: 'sqlite::memory:').");
+                throw new InvalidDefinition($id, "passes a positional argument to Autowire. Name each argument after its constructor parameter, such as new Autowire(dsn: 'sqlite::memory:'), and build another class with Autowire::of(Other::class, ...).");
             }
 
             $arguments[$name] = $argument;

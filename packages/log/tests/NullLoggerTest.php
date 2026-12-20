@@ -25,3 +25,7 @@ it('ignores everything but the level', function (): void {
 
     expect(fn() => $logger->log('nope', 'x'))->toThrow(InvalidLogLevel::class);
 });
+
+it('is readonly', function (): void {
+    expect(new ReflectionClass(NullLogger::class)->isReadOnly())->toBeTrue();
+});

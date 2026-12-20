@@ -5,8 +5,10 @@ declare(strict_types=1);
 use Psr\Clock\ClockInterface;
 use PsrComponents\Clock\Exceptions\InvalidDuration;
 use PsrComponents\Clock\Scheduler;
+use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\Clock\VirtualClock;
 use PsrComponents\Clock\Waiting;
 
 final class RecordingScheduler implements Scheduler
@@ -37,7 +39,7 @@ final class RecordingScheduler implements Scheduler
     }
 
     #[Override]
-    public function sleep(float $seconds): void
+    public function sleep(float|int $seconds): void
     {
         $this->calls[] = 'sleep ' . $seconds;
     }
@@ -46,6 +48,27 @@ final class RecordingScheduler implements Scheduler
     public function pass(): void
     {
         $this->calls[] = 'pass';
+    }
+}
+
+final class TracingClock implements SleepingClock
+{
+    /** @var list<float|int> */
+    public array $slept = [];
+
+    public function __construct(private readonly SleepingClock $inner = new SystemClock()) {}
+
+    #[Override]
+    public function now(): DateTimeImmutable
+    {
+        return $this->inner->now();
+    }
+
+    #[Override]
+    public function sleep(float|int $seconds): void
+    {
+        $this->slept[] = $seconds;
+        $this->inner->sleep($seconds);
     }
 }
 
@@ -96,6 +119,40 @@ it('advances a fake clock and yields under a scheduler', function (): void {
 
     expect($clock->now()->format('H:i:s'))->toBe('00:00:02')
         ->and($scheduler->calls)->toBe(['pass']);
+});
+
+it('hands a wrapped real clock\'s wait to the scheduler instead of blocking', function (): void {
+    $scheduler = new RecordingScheduler();
+    $clock = new TracingClock();
+    $started = hrtime(true);
+
+    Waiting::within($scheduler, function () use ($scheduler, $clock): void {
+        $scheduler->adopt(new Fiber(static fn(): bool => Waiting::wait($clock, 0.3)))->start();
+    });
+
+    expect($scheduler->calls)->toBe(['sleep 0.3'])
+        ->and($clock->slept)->toBe([])
+        ->and(hrtime(true) - $started)->toBeLessThan(250_000_000);
+});
+
+it('treats only a VirtualClock as virtual time', function (): void {
+    expect(new FakeClock())->toBeInstanceOf(VirtualClock::class)
+        ->and(new SystemClock())->not->toBeInstanceOf(VirtualClock::class)
+        ->and(new ReflectionClass(VirtualClock::class)->isInterface())->toBeTrue()
+        ->and(new ReflectionClass(VirtualClock::class)->getInterfaceNames())->toContain(SleepingClock::class)
+        ->and(array_filter(new ReflectionClass(VirtualClock::class)->getMethods(), static fn(ReflectionMethod $method): bool => $method->class === VirtualClock::class))->toBe([]);
+});
+
+it('lets a scheduler take whole seconds', function (): void {
+    expect((string) new ReflectionMethod(Scheduler::class, 'sleep')->getParameters()[0]->getType())->toBe('int|float');
+});
+
+it('cannot be instantiated', function (): void {
+    $constructor = new ReflectionClass(Waiting::class)->getConstructor();
+
+    expect($constructor?->isPrivate())->toBeTrue();
+
+    $constructor?->invoke(new ReflectionClass(Waiting::class)->newInstanceWithoutConstructor());
 });
 
 it('refuses to wait in a fiber no scheduler owns', function (): void {

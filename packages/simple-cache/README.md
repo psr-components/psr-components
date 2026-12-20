@@ -91,7 +91,7 @@ Over the pools from psr-components/cache, `SimpleCache` reads through `Cache::fe
 
 A cached `null` or `false` is a hit: `get()` returns it, not your default. To tell a cached `null` from a miss, call `has()` or pass a default that can't be a cached value.
 
-`getMultiple()` returns a generator with the keys in the order you asked for them, each once, with your default for misses. It validates the keys and reads the pool when you call it; iterating only hands back the results. Numeric keys such as `'123'` stay strings, which an array can't do. `setMultiple()` accepts integer keys and stores them as strings.
+`getMultiple()` returns an iterable with the keys in the order you asked for them, each once, with your default for misses. It validates the keys and reads the pool when you call it; iterating only hands back the results. Its declared type is PSR-16's `iterable`, so read it with `foreach` or `iterator_to_array()` rather than generator methods. Numeric keys such as `'123'` stay strings, which an array can't do. `setMultiple()` accepts integer keys and stores them as strings.
 
 ### Values
 

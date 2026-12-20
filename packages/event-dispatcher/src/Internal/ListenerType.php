@@ -115,9 +115,9 @@ final class ListenerType
         return $class;
     }
 
-    public static function describe(callable $listener): string
+    public static function describe(Closure $listener): string
     {
-        $function = new ReflectionFunction(Closure::fromCallable($listener));
+        $function = new ReflectionFunction($listener);
 
         if (str_starts_with($function->getName(), '{closure')) {
             return "closure at {$function->getFileName()}:{$function->getStartLine()}";

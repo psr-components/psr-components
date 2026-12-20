@@ -59,7 +59,7 @@ final class FiberScheduler implements Scheduler
     }
 
     #[Override]
-    public function sleep(float $seconds): void
+    public function sleep(float|int $seconds): void
     {
         Fiber::suspend();
     }

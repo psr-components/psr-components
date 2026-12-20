@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\SimpleCache\Tests\Fixtures;
 
+use Closure;
 use DateInterval;
 use Override;
 use Psr\Cache\CacheItemInterface;
@@ -100,7 +101,7 @@ final class RecordingCache implements Cache
     }
 
     #[Override]
-    public function get(string $key, callable $compute, float $beta = 1.0): mixed
+    public function get(string $key, Closure $compute, float $beta = 1.0): mixed
     {
         $this->calls[] = __FUNCTION__;
 

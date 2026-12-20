@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Handlers;
 
 use Closure;
+use NoDiscard;
 use Override;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -42,6 +43,7 @@ final readonly class Pipeline implements RequestHandlerInterface, MiddlewareInte
         $this->chain = self::chain($this->entries, $terminal);
     }
 
+    #[NoDiscard]
     public function pipe(MiddlewareInterface|Closure|string ...$middleware): self
     {
         return new self([...$this->entries, ...array_values($middleware)], $this->fallback, $this->container);

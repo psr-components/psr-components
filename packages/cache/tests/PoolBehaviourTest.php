@@ -440,3 +440,7 @@ it('dispatches hit, miss and write events', function (Closure $make): void {
     $events->assertDispatched(CacheWritten::class, static fn(CacheWritten $event): bool => in_array($event->key, ['k', 'd'], true), 2);
     $events->assertDispatched(CacheHit::class, static fn(CacheHit $event): bool => $event->key === 'k', 1);
 })->with('pools');
+
+it('takes the compute callback as a Closure', function (string $class): void {
+    expect((string) new ReflectionMethod($class, 'get')->getParameters()[1]->getType())->toBe('Closure');
+})->with([Cache::class, MemoryPool::class, FakeCache::class, PsrComponents\Cache\FilesystemPool::class, PsrComponents\Cache\ApcuPool::class]);

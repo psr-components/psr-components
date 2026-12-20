@@ -16,6 +16,7 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 - `CacheItem::$expiration` → `CacheItem::$expiresAt`
 - `ValueComputed::$duration` → `ValueComputed::$seconds`
 - `CacheWriteFailed::$operation` is the enum `Events\Operation` instead of a string: `$event->operation === 'invalidateTags'` → `$event->operation === Operation::InvalidateTags`
+- `Cache::get(string $key, callable $compute)` → `Cache::get(string $key, Closure $compute)`: pass a closure or a first-class callable, `$cache->get('k', [$repository, 'load'])` → `$cache->get('k', $repository->load(...))`; a class implementing `Cache` declares `Closure $compute`
 
 ### psr-components/clock
 
@@ -25,6 +26,10 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 - A match closure that returns something other than a bool throws `InvalidExpectation`; it used to count as no match, so `assertNotSlept(fn ($s) => 1)` passed
 - New: `FakeClock::reset()` forgets the recorded sleeps and keeps the current time
 - `new InvalidDuration($seconds, $action)` → `new InvalidDuration($seconds)`; the message no longer names the method that was called
+- New: `VirtualClock`, an interface that extends `SleepingClock` with no methods of its own; `FakeClock` implements it
+- `Waiting::wait()` inside a scheduled fiber treats only a `VirtualClock` as virtual time. A `SleepingClock` of your own that wraps `SystemClock` used to block the whole batch and now hands the wait to the scheduler. A fake clock of your own that should move its time forward instead: `final class StepClock implements SleepingClock` → `final class StepClock implements VirtualClock`
+- `Scheduler::sleep(float $seconds)` → `Scheduler::sleep(float|int $seconds)`: a scheduler of your own widens its parameter
+- `new Waiting()` → call `Waiting::wait()` and `Waiting::within()` statically; the constructor is private
 
 ### psr-components/container
 
@@ -32,11 +37,14 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 - `Exceptions\PlanFileUnreadable` → `Exceptions\PlanFileNotReadable`, with the same properties
 - `InvalidDefinition` extends `InvalidArgumentException` instead of `LogicException`; it is still a `LogicException`, so `catch (LogicException)` still catches it
 - `new NotFound($id, $reason, $advice)` → `new NotFound($id, $reason)`; `NotFound::$reason` now ends with what to do next, such as "is an interface. Add a definition for it, …"
+- `new Autowire(Other::class, …)` → `Autowire::of(Other::class, …)`: `new Autowire(StripeGateway::class, apiKey: $key)` → `Autowire::of(StripeGateway::class, apiKey: $key)`. `new Autowire(…)` takes only named constructor arguments, so a class name passed first throws `InvalidDefinition`, and `class:` reaches the constructor: `new Autowire(class: User::class)`
+- `Container::with()` and `Container::scope()` carry `#[\NoDiscard]`: a call that throws the new container away now warns
 
 ### psr-components/event-dispatcher
 
 - A match closure that returns something other than a bool throws `InvalidExpectation` (`$expectation` is `match`) instead of failing with `AssertionFailed`
 - `new InvalidListener($listener, problem: …)` → `new InvalidListener($listener, reason: …)`, and the explanation is readable as `InvalidListener::$reason`
+- `ListenerProvider::listenTo(string $event, callable $listener)` → `ListenerProvider::listenTo(string $event, Closure $listener)`: `listenTo(OrderPlaced::class, [$mailer, 'send'])` → `listenTo(OrderPlaced::class, $mailer->send(...))`, and `'handle_order'` → `handle_order(...)`
 
 ### psr-components/http-client
 
@@ -59,6 +67,7 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 ### psr-components/http-handlers
 
 - A match closure that returns something other than a bool throws `InvalidExpectation` (`$expectation` is `match`) instead of failing with `AssertionFailed`
+- `Pipeline::pipe()` carries `#[\NoDiscard]`: `$pipeline->pipe($auth);` never added the middleware and now warns; write `$pipeline = $pipeline->pipe($auth);`
 
 ### psr-components/http-message
 
@@ -72,6 +81,8 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 
 - `Exceptions\UnserializableLink` → `Exceptions\LinkNotWritable`, with the same properties: `catch (UnserializableLink $e)` → `catch (LinkNotWritable $e)`
 - `new InvalidLink($reason, $attribute)` → `new InvalidLink($attribute, $reason)`
+- `Links::getIterator(): ArrayIterator` → `Links::getIterator(): Iterator`: code that calls `ArrayIterator` methods such as `offsetGet()` on it reads `Links::getLinks()` instead
+- `Link::withHref()`, `withRel()`, `withoutRel()`, `withAttribute()`, `withoutAttribute()`, `Links::withLink()`, `withoutLink()` and `addTo()` carry `#[\NoDiscard]`: `$links->addTo($response);` never added the header and now warns; write `$response = $links->addTo($response);`
 
 ### psr-components/log
 
@@ -81,6 +92,7 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 - A match closure that returns something other than a bool throws `InvalidExpectation` instead of failing with `AssertionFailed`
 - `new Logger($stream)` with something that is neither a path nor an open stream, such as a closed resource, throws `Exceptions\InvalidStream`, a `Psr\Log\InvalidArgumentException`, instead of `StreamNotOpened`: `catch (StreamNotOpened $e)` → `catch (InvalidStream $e)` around such a call. `StreamNotOpened` still reports a path that can't be opened and a read-only stream
 - New: `StreamNotOpened::$reason`
+- New: `Logger(level:)` accepts a PSR-3 string as well as a `LogLevel`: `new Logger(level: 'warning')` or `new Logger(level: Psr\Log\LogLevel::WARNING)`
 
 ### psr-components/simple-cache
 
@@ -88,3 +100,4 @@ Every exception constructor is marked `@internal`, except `NetworkError`'s: the 
 - `InvalidExpectation::$times` and `InvalidExpectation::$returned` → `InvalidExpectation::$expectation`, which names the argument (`times` or `match`); the constructor is `(string $expectation, string $message)`
 - New: `FakeSimpleCache::assertNotWritten()` takes the same optional match as `assertWritten()`, `FakeSimpleCache::deleted()` returns the deleted keys and `FakeSimpleCache::cleared()` the number of clears
 - `new InvalidKey($key, $reason, $previous, $advice)` → `new InvalidKey($key, $reason, $previous)`; the message picks its advice
+- `SimpleCache::getMultiple()` and `FakeSimpleCache::getMultiple()` return `iterable` instead of `Generator`, as PSR-16 declares: code that calls `current()`, `send()` or `getReturn()` on the result reads it with `foreach` or `iterator_to_array()`

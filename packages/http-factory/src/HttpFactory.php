@@ -30,7 +30,7 @@ use PsrComponents\Http\Message\UploadedFile;
 use PsrComponents\Http\Message\Uri;
 use ValueError;
 
-final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInterface, ServerRequestFactoryInterface, StreamFactoryInterface, UploadedFileFactoryInterface, UriFactoryInterface
+final readonly class HttpFactory implements RequestFactoryInterface, ResponseFactoryInterface, ServerRequestFactoryInterface, StreamFactoryInterface, UploadedFileFactoryInterface, UriFactoryInterface
 {
     #[Override]
     public function createRequest(string $method, mixed $uri): RequestInterface

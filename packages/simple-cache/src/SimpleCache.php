@@ -97,11 +97,11 @@ final readonly class SimpleCache implements CacheInterface
 
     /**
      * @param iterable<mixed> $keys
-     * @return Generator<string, mixed>
+     * @return iterable<string, mixed>
      * @throws InvalidKey
      */
     #[Override]
-    public function getMultiple(iterable $keys, mixed $default = null): Generator
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
         $keys = array_values(array_unique(Keys::list($keys)));
         $found = [];

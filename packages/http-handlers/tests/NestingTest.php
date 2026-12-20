@@ -90,3 +90,20 @@ it('keeps closure positions inside a nested pipeline', function (): void {
     expect($failure)->toBeInstanceOf(PsrComponents\Http\Handlers\Exceptions\InvalidMiddleware::class)
         ->and($failure->position)->toBe(1);
 });
+
+it('warns when a piped pipeline is discarded', function (): void {
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    try {
+        new Pipeline()->pipe(new AddHeader('a'));
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($warnings)->toBe(['The return value of method PsrComponents\Http\Handlers\Pipeline::pipe() should either be used or intentionally ignored by casting it as (void)']);
+});
