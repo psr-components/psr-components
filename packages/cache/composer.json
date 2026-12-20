@@ -1,20 +1,22 @@
 {
   "name": "psr-components/cache",
-  "description": "PSR-6 cache pools for PHP 8.5 (memory, filesystem, APCu) with tags, stampede protection, and a fake.",
+  "description": "PSR-6 cache for PHP 8.5: memory, APCu and filesystem pools with tags, stampede protection and a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-6",
     "cache",
+    "caching",
+    "cache-pool",
     "apcu",
     "filesystem",
     "tags",
-    "stampede",
-    "fake",
-    "testing"
+    "stampede-protection",
+    "fake"
   ],
   "authors": [
     {

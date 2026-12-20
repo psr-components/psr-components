@@ -1,19 +1,19 @@
 {
   "name": "psr-components/link",
-  "description": "PSR-13 links with an RFC 8288 Link header parser and writer for PHP 8.5.",
+  "description": "PSR-13 links for PHP 8.5: an RFC 8288 Link header parser and writer with immutable links.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-13",
     "link",
-    "links",
-    "rfc8288",
-    "link-header",
     "hypermedia",
-    "pagination"
+    "link-header",
+    "rfc8288",
+    "web-linking"
   ],
   "authors": [
     {

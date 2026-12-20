@@ -1,19 +1,21 @@
 {
   "name": "psr-components/http-message",
-  "description": "A fast, strictly validated PSR-7 implementation for PHP 8.5, with immutable messages and a native URI parser.",
+  "description": "PSR-7 HTTP messages for PHP 8.5: strictly validated, immutable requests, responses, streams and URIs on PHP's native RFC 3986 parser.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-7",
     "http",
     "http-message",
     "request",
     "response",
+    "stream",
     "uri",
-    "stream"
+    "immutable"
   ],
   "authors": [
     {

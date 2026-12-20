@@ -1,16 +1,17 @@
 {
   "name": "psr-components/clock",
-  "description": "A PSR-20 clock with a fake that makes time-dependent code instant and deterministic to test.",
+  "description": "PSR-20 clock for PHP 8.5: a UTC system clock that can sleep, and a fake whose sleep() moves time forward instantly in tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-20",
     "clock",
     "time",
-    "testing",
+    "sleep",
     "fake"
   ],
   "authors": [

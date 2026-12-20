@@ -1,17 +1,18 @@
 {
   "name": "psr-components/simple-cache",
-  "description": "A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool, with a fake.",
+  "description": "PSR-16 simple cache for PHP 8.5: a key-value cache over any PSR-6 pool, with a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-16",
     "simple-cache",
     "cache",
-    "fake",
-    "testing"
+    "caching",
+    "fake"
   ],
   "authors": [
     {

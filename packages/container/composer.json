@@ -1,19 +1,20 @@
 {
   "name": "psr-components/container",
-  "description": "A PSR-11 autowiring container for PHP 8.5 with scopes, native lazy objects, an optional plan file, and a fake.",
+  "description": "PSR-11 dependency injection container for PHP 8.5: autowiring, scopes, native lazy objects, deploy-time plans and a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-11",
     "container",
     "dependency-injection",
     "autowiring",
-    "lazy",
-    "fake",
-    "testing"
+    "scopes",
+    "lazy-objects",
+    "fake"
   ],
   "authors": [
     {

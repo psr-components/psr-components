@@ -1,6 +1,6 @@
 {
   "name": "psr-components/psr-components",
-  "description": "The psr-components monorepo: lightning-fast PSR implementations for modern PHP applications.",
+  "description": "The psr-components monorepo: PSR-3, PSR-6, PSR-7, PSR-11, PSR-13, PSR-14, PSR-15, PSR-16, PSR-17, PSR-18 and PSR-20 implementations for PHP 8.5, one Composer package each.",
   "license": [
     "MIT",
     "Apache-2.0"
