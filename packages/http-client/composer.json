@@ -20,7 +20,8 @@
   "homepage": "https://github.com/psr-components/http-client",
   "support": {
     "issues": "https://github.com/psr-components/psr-components/issues",
-    "source": "https://github.com/psr-components/psr-components"
+    "source": "https://github.com/psr-components/psr-components",
+    "security": "https://github.com/psr-components/psr-components/security/policy"
   },
   "require": {
     "php": "^8.5",

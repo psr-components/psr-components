@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to psr-components are recorded here. Every package shares one version number. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to psr-components are recorded here. Every package shares one version number. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and from 1.0.0 the suite follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as [VERSIONING.md](VERSIONING.md) describes.
 
 ## Unreleased
 

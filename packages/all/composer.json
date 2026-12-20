@@ -23,21 +23,22 @@
   "homepage": "https://github.com/psr-components/all",
   "support": {
     "issues": "https://github.com/psr-components/psr-components/issues",
-    "source": "https://github.com/psr-components/psr-components"
+    "source": "https://github.com/psr-components/psr-components",
+    "security": "https://github.com/psr-components/psr-components/security/policy"
   },
   "require": {
     "php": "^8.5",
-    "psr-components/cache": "^0.11",
-    "psr-components/clock": "^0.11",
-    "psr-components/container": "^0.11",
-    "psr-components/event-dispatcher": "^0.11",
-    "psr-components/http-client": "^0.11",
-    "psr-components/http-factory": "^0.11",
-    "psr-components/http-handlers": "^0.11",
-    "psr-components/http-message": "^0.11",
-    "psr-components/link": "^0.11",
-    "psr-components/log": "^0.11",
-    "psr-components/simple-cache": "^0.11"
+    "psr-components/cache": "~0.11.0",
+    "psr-components/clock": "~0.11.0",
+    "psr-components/container": "~0.11.0",
+    "psr-components/event-dispatcher": "~0.11.0",
+    "psr-components/http-client": "~0.11.0",
+    "psr-components/http-factory": "~0.11.0",
+    "psr-components/http-handlers": "~0.11.0",
+    "psr-components/http-message": "~0.11.0",
+    "psr-components/link": "~0.11.0",
+    "psr-components/log": "~0.11.0",
+    "psr-components/simple-cache": "~0.11.0"
   },
   "extra": {
     "branch-alias": {

@@ -34,4 +34,10 @@ It also checks each package README. The level-2 sections must include, in order,
 
 ## Releases
 
-All packages release together with one version number. A release is a commit that moves the `Unreleased` section of `CHANGELOG.md` under the new version, and a tag with no `v` prefix (`0.2.0`). CI runs every check on the tag and, once they pass, pushes it to every published package repository.
+All packages release together with one version number; [VERSIONING.md](VERSIONING.md) says what each kind of release may change. A release goes through a `release/X.Y.Z` pull request that:
+
+- moves the `Unreleased` section of `CHANGELOG.md` under the new version, listing packages without changes;
+- for a new minor or major version, sets `extra.branch-alias.dev-main` to `X.Y.x-dev` in the root and every package manifest, sibling constraints to `^X.Y`, and the constraints in `packages/all/composer.json` to `~X.Y.0` (`composer monorepo:validate` checks all three);
+- for a major version, adds the upgrade notes to `UPGRADE.md`.
+
+After it merges, tag the merged commit on `origin/main` with an annotated tag with no `v` prefix (`1.2.0`). CI runs every check on the tag and, once they pass, pushes it to every published package repository. Tag only once every package in the release is on Packagist, or `psr-components/all` can't be installed at that version.

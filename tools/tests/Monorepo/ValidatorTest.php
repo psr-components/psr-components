@@ -74,7 +74,7 @@ function addBundle(string $root, string $name = 'bundle', ?Closure $change = nul
         'name' => 'psr-components/' . $name,
         'license' => ['MIT', 'Apache-2.0'],
         'type' => 'metapackage',
-        'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.1'],
+        'require' => ['php' => '^8.5', 'psr-components/widget' => '~0.1.0'],
         'extra' => ['branch-alias' => ['dev-main' => '0.1.x-dev']],
     ]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     mutateJson($root . '/composer.json', fn(array $c): array => [
@@ -509,7 +509,7 @@ it('does not require a metapackage to list an unpublished package', function ():
 it('rejects a metapackage that requires an unpublished package', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addGadget($root);
-        addBundle($root, change: fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/gadget' => '^0.1']]);
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/gadget' => '~0.1.0']]);
     });
 
     expect(violations($root))->toBe(['bundle: [metapackage] A metapackage may require only published packages; "psr-components/gadget" has no entry in the split matrix of .github/workflows/ci.yml.']);
@@ -548,12 +548,18 @@ it('rejects a metapackage with code', function (): void {
 
 it('applies the shared rules to a metapackage', function (): void {
     $root = monorepoFixture(function (string $root): void {
-        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.2']]);
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5', 'psr-components/widget' => '~0.2.0']]);
         mutateJson($root . '/composer.json', fn(array $c): array => [...$c, 'require-dev' => ['psr-components/widget' => '@dev']]);
     });
 
     expect(violations($root))->toBe([
-        'bundle: [sibling] "psr-components/widget" must be required as "^0.1"; found "^0.2".',
+        'bundle: [sibling] "psr-components/widget" must be required as "~0.1.0"; found "~0.2.0".',
         'bundle: [root] Root composer.json require-dev must contain "psr-components/bundle": "@dev".',
     ]);
+});
+
+it('requires a metapackage to pin its packages to the current minor version', function (): void {
+    $root = monorepoFixture(fn(string $root) => addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.1']]));
+
+    expect(violations($root))->toBe(['bundle: [sibling] "psr-components/widget" must be required as "~0.1.0"; found "^0.1".']);
 });

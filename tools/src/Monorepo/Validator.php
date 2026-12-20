@@ -127,7 +127,7 @@ final readonly class Validator
                 continue;
             }
 
-            $expected = self::siblingConstraint($alias);
+            $expected = self::siblingConstraint($alias, $metapackage);
 
             if ($expected !== $constraint) {
                 $add('sibling', "\"{$dependency}\" must be required as " . self::show($expected) . '; found ' . self::show($constraint) . '.');
@@ -372,13 +372,13 @@ final readonly class Validator
         return array_map(self::string(...), self::map(self::map($manifest['autoload'] ?? null)['psr-4'] ?? null));
     }
 
-    private static function siblingConstraint(?string $alias): ?string
+    private static function siblingConstraint(?string $alias, bool $metapackage): ?string
     {
         if (null === $alias || 1 !== preg_match('/^(\d+\.\d+)\.x-dev$/', $alias, $matches)) {
             return null;
         }
 
-        return '^' . $matches[1];
+        return $metapackage ? "~{$matches[1]}.0" : '^' . $matches[1];
     }
 
     private static function identical(string $path, string $reference): bool
