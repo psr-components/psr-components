@@ -43,4 +43,5 @@ $config->setTarget(static function (string $input): void {
         Links::from(str_repeat($input . ', ', intdiv(65_536, \strlen($input) + 2) + 1));
     }
 });
+$config->setAllowedExceptions([]);
 $config->setMaxLen(4096);
