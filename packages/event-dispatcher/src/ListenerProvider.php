@@ -9,6 +9,7 @@ use Override;
 use Psr\EventDispatcher\ListenerProviderInterface;
 use PsrComponents\EventDispatcher\Exceptions\InvalidListener;
 use PsrComponents\EventDispatcher\Internal\ListenerType;
+use PsrComponents\EventDispatcher\Internal\Lookup;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionMethod;
@@ -19,8 +20,17 @@ final class ListenerProvider implements ListenerProviderInterface
     /** @var list<array{types: list<string>, priority: int, listener: Closure}> */
     private array $entries = [];
 
-    /** @var array<string, list<Closure>> */
-    private array $cache = [];
+    private readonly Lookup $lookup;
+
+    public function __construct()
+    {
+        $this->lookup = Lookup::register($this);
+    }
+
+    public function __clone()
+    {
+        $this->lookup = Lookup::register($this);
+    }
 
     public function listen(Closure $listener, int $priority = 0): void
     {
@@ -85,14 +95,14 @@ final class ListenerProvider implements ListenerProviderInterface
     #[Override]
     public function getListenersForEvent(object $event): array
     {
-        return $this->cache[$event::class] ??= $this->match($event);
+        return $this->lookup->byClass[$event::class] ??= $this->match($event);
     }
 
     /** @param list<string> $types */
     private function add(array $types, Closure $listener, int $priority): void
     {
         $this->entries[] = ['types' => $types, 'priority' => $priority, 'listener' => $listener];
-        $this->cache = [];
+        $this->lookup->byClass = [];
     }
 
     /** @return list<Closure> */
