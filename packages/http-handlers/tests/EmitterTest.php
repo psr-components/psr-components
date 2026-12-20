@@ -85,6 +85,20 @@ it('names the header whose name is not a token', function (): void {
         ->and(Sapi::$calls)->toBe([]);
 });
 
+it('refuses a Status header, which CGI and FPM read as the status, before sending anything', function (string $name): void {
+    $response = new Response(200, ['X-Fine' => 'yes', $name => '302 Found', 'Location' => 'https://elsewhere.example/']);
+
+    try {
+        emitted($response);
+        $this->fail('Expected InvalidResponse.');
+    } catch (InvalidResponse $exception) {
+        expect($exception->response)->toBe($response)
+            ->and($exception->reason)->toContain(sprintf('the %s header', $name))
+            ->and($exception->getMessage())->toContain('Nothing was sent')
+            ->and(Sapi::$calls)->toBe([]);
+    }
+})->with(['Status', 'status', 'STATUS']);
+
 it('refuses a reason phrase PHP would not send, before sending anything', function (string $reason): void {
     $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
     $response->method('getHeaders')->willReturn(['X-Fine' => ['yes']]);
