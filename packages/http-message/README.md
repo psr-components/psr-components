@@ -64,7 +64,7 @@ All three messages read headers with `getHeaders()`, `hasHeader()`, `getHeader()
 
 A `Request` takes a method, a URI, and optional headers, body, and protocol version. A `Response` takes a status code and fills in the standard reason phrase; `getStatusCode()`, `getReasonPhrase()` and `withStatus()` read and change both.
 
-Requests, server requests, responses and URIs can be serialized, for example into a cache, and unserializing checks every value again, as the constructors and `with` methods do. A tampered payload throws the exception they would, such as `InvalidHeader` for a header value with a line break, and a payload of the wrong shape throws `Error`. A body survives serialization only while it's a string: once written to, or when it wraps a resource, it doesn't.
+Requests, server requests, responses and URIs can be serialized, for example into a cache, and unserializing checks every value again, as the constructors and `with` methods do. A tampered payload throws the exception they would, such as `InvalidHeader` for a header value with a line break, and a payload of the wrong shape throws `Error`. A body survives serialization only while it's a string: once written to, or when it wraps a resource, it doesn't. An `UploadedFile` built from a stream serializes and is checked the same way. One that stands for a file on disk, as every upload `ServerRequest::fromGlobals()` reads does, throws `Exception` when serialized, because PHP deletes the file when the request ends and a path in a payload can't be trusted, and a payload that names a path throws `Error` when unserialized.
 
 ### Strict headers
 

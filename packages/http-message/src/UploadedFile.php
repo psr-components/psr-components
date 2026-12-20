@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Message;
 
 use Closure;
+use Error;
+use Exception;
 use Override;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -37,6 +39,49 @@ final class UploadedFile implements UploadedFileInterface
         } else {
             $this->stream = $file;
         }
+    }
+
+    /** @return array{stream: ?StreamInterface, size: ?int, error: int, clientFilename: ?string, clientMediaType: ?string, moved: bool} */
+    public function __serialize(): array
+    {
+        if ($this->path !== null) {
+            throw new Exception(\sprintf("Serialization of '%s' is not allowed for a file on disk, which PHP deletes when the request ends; build the upload from a stream to serialize it", self::class));
+        }
+
+        return [
+            'stream' => $this->stream,
+            'size' => $this->size,
+            'error' => $this->error,
+            'clientFilename' => $this->clientFilename,
+            'clientMediaType' => $this->clientMediaType,
+            'moved' => $this->moved,
+        ];
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        $stream = $data['stream'] ?? null;
+        $size = $data['size'] ?? null;
+        $error = $data['error'] ?? null;
+        $clientFilename = $data['clientFilename'] ?? null;
+        $clientMediaType = $data['clientMediaType'] ?? null;
+        $moved = $data['moved'] ?? null;
+
+        if (!$stream instanceof StreamInterface || !\is_int($error) || !\is_bool($moved) || ($size !== null && !\is_int($size)) || ($clientFilename !== null && !\is_string($clientFilename)) || ($clientMediaType !== null && !\is_string($clientMediaType))) {
+            throw new Error(\sprintf('Invalid serialization data for %s object', self::class));
+        }
+
+        if (!in_array($error, self::ERRORS, true)) {
+            throw new InvalidUploadedFile((string) $error, "{$error} is not an upload error code; use one of the UPLOAD_ERR_* constants.");
+        }
+
+        $this->stream = $stream;
+        $this->size = $size;
+        $this->error = $error;
+        $this->clientFilename = $clientFilename;
+        $this->clientMediaType = $clientMediaType;
+        $this->moved = $moved;
     }
 
     #[Override]
