@@ -168,14 +168,30 @@ final class Core
             throw Keys::invalid($key);
         }
 
+        $entry = $this->deferred[$key] ?? $this->store->one($key);
         $value = null;
-        $entry = $this->lookup($key, $value);
+
+        if (is_array($entry)) {
+            $expiresAt = $entry[2] ?? null;
+
+            if (($expiresAt !== null && $expiresAt <= ($this->system ? microtime(true) : $this->now())) || (($entry[4] ?? []) !== [] && !$this->tagged($entry))) {
+                $entry = null;
+            } elseif (!($entry[1] ?? false)) {
+                $value = $entry[0];
+            } else {
+                $ok = false;
+                $value = Codec::thaw($entry[0], $ok);
+                $entry = $ok ? $entry : null;
+            }
+        } else {
+            $entry = null;
+        }
 
         if ($this->dispatcher instanceof EventDispatcherInterface) {
             $this->observe($key, $entry !== null);
         }
 
-        return $entry === null ? ($this->miss)($key) : $this->item($key, $entry, $value);
+        return $entry === null ? ($this->miss)($key) : ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
     }
 
     /**

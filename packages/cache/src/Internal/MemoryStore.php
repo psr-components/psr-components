@@ -20,6 +20,8 @@ final class MemoryStore implements Store
 
     private int $sweepAt = 64;
 
+    private string|int|null $last = null;
+
     public function __construct(private readonly ?int $maxItems = null) {}
 
     #[Override]
@@ -37,9 +39,10 @@ final class MemoryStore implements Store
             return $this->counters[$key] ?? null;
         }
 
-        if ($this->maxItems !== null) {
+        if ($this->maxItems !== null && $this->last !== $key) {
             unset($this->items[$key]);
             $this->items[$key] = $entry;
+            $this->last = $key;
         }
 
         return $entry;
@@ -66,6 +69,7 @@ final class MemoryStore implements Store
             if ($this->maxItems !== null) {
                 unset($this->items[$key]);
                 $this->items[$key] = $entry;
+                $this->last = $key;
             }
         }
 
@@ -78,6 +82,7 @@ final class MemoryStore implements Store
         foreach ($entries as $key => $entry) {
             unset($this->items[$key]);
             $this->items[$key] = $entry;
+            $this->last = $key;
         }
 
         while ($this->maxItems !== null && count($this->items) > $this->maxItems) {

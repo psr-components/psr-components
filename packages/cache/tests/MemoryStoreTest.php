@@ -50,6 +50,18 @@ it('locks without waiting', function (): void {
         ->and($store->lock('k'))->toBeTrue();
 });
 
+it('moves a read key to the back however it was read', function (): void {
+    $store = new MemoryStore(maxItems: 2);
+    $store->store(['a' => ['1']], 0.0);
+    $store->store(['b' => ['2']], 0.0);
+    $store->one('a');
+    $store->fetch(['b']);
+    $store->one('a');
+    $store->store(['c' => ['3']], 0.0);
+
+    expect(array_keys($store->fetch(['a', 'b', 'c'])))->toBe(['a', 'c']);
+});
+
 it('keeps counters when full of entries', function (): void {
     $store = new MemoryStore(maxItems: 1);
     $store->add('a', 1);
