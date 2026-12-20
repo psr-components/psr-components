@@ -118,6 +118,11 @@ it('passes a gate whose namespaces have no subjects in the report, and says whet
         ->and(packagedReport()->covers(['Log', 'SimpleCache']))->toBeTrue();
 });
 
+it('names a subject by its path under Benchmarks, or nothing when the report lacks it', function (): void {
+    expect(packagedReport()->name('PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuHitTtl'))->toBe('Cache\\ApcuBench::benchApcuHitTtl')
+        ->and(packagedReport()->name('PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuMiss'))->toBeNull();
+});
+
 function namedSubject(string $class, string $name, string ...$times): string
 {
     $variants = '';

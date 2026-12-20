@@ -54,7 +54,11 @@ try {
 }
 
 foreach (REPORTED_ONLY as $subject => $reason) {
-    echo "{$subject} is reported, not gated: {$reason}.", PHP_EOL;
+    $name = $comparison->name($subject);
+
+    if ($name !== null) {
+        echo "{$name} is reported, not gated: {$reason}.", PHP_EOL;
+    }
 }
 
 if (!$symfony) {

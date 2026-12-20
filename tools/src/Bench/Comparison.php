@@ -115,13 +115,13 @@ final readonly class Comparison
             if ($missing === []) {
                 $ratios[$subject] = $implementations[$candidate] / $implementations[$baseline];
             } else {
-                $failures[] = sprintf('%s has no %s results; a gated subject needs "%s" and "%s" results.', $this->name($subject), self::either($missing), $candidate, $baseline);
+                $failures[] = sprintf('%s has no %s results; a gated subject needs "%s" and "%s" results.', $this->names[$subject], self::either($missing), $candidate, $baseline);
             }
         }
 
         foreach ($ratios as $subject => $ratio) {
             if ($ratio > $limit && !in_array($subject, $reported, true)) {
-                $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->name($subject), $candidate, $ratio, $baseline, $limit);
+                $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->names[$subject], $candidate, $ratio, $baseline, $limit);
             }
         }
 
@@ -150,10 +150,10 @@ final readonly class Comparison
             }
 
             if ($base === null) {
-                throw new RuntimeException(sprintf('%s has no %s results.', $this->name($subject), self::either(array_values($baselines))));
+                throw new RuntimeException(sprintf('%s has no %s results.', $this->names[$subject], self::either(array_values($baselines))));
             }
 
-            $table .= $this->name($subject) . PHP_EOL;
+            $table .= $this->names[$subject] . PHP_EOL;
 
             foreach ($implementations as $implementation => $time) {
                 $table .= sprintf('  %-16s%8.3fμs  %.2fx', $implementation, $time, $time / $base) . PHP_EOL;
@@ -165,12 +165,12 @@ final readonly class Comparison
 
     private function time(string $subject, string $implementation): float
     {
-        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$this->name($subject)} has no \"{$implementation}\" results.");
+        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$this->names[$subject]} has no \"{$implementation}\" results.");
     }
 
-    private function name(string $subject): string
+    public function name(string $subject): ?string
     {
-        return $this->names[$subject] ?? $subject;
+        return $this->names[$subject] ?? null;
     }
 
     /** @param list<string> $namespaces */
