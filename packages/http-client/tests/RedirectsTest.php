@@ -108,6 +108,17 @@ it('keeps credentials on the same origin and drops them elsewhere', function (st
     'other port' => ['https://api.example.com:8443/b', false],
 ]);
 
+it('drops the headers it is told carry credentials, only on the way to another origin', function (string $location, bool $kept): void {
+    $request = new Request('GET', 'https://api.example.com/a', ['X-JFrog-Art-Api' => 'AKCp8', 'X-Other' => 'stays']);
+    $next = new Redirects(new HttpFactory(), ['x-jfrog-art-api'])->next($request, $request, new Response(302, ['Location' => $location]));
+
+    expect($next?->hasHeader('X-JFrog-Art-Api'))->toBe($kept)
+        ->and($next?->getHeaderLine('X-Other'))->toBe('stays');
+})->with([
+    'same origin' => ['/b', true],
+    'other host' => ['https://evil.example.com/b', false],
+]);
+
 it('treats another scheme as another origin', function (): void {
     $next = follow(new Request('GET', 'http://api.example.com/a', ['Authorization' => 'Bearer t', 'X-Api-Key' => 'k']), 302, 'https://api.example.com/b');
 

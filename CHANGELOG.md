@@ -6,6 +6,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 ### Added
 
+- `psr-components/http-client`: `Client` takes `credentialHeaders`, a list of header names, empty by default, that a redirect to another origin drops along with the headers the client already treats as credentials, so a custom credential such as `X-JFrog-Art-Api` doesn't reach the redirect's target. A name that isn't an HTTP token throws `InvalidOption`.
 - `psr-components/http-client`: `Client` takes `maxCompressionRatio`, 100 by default: once more than 16 MiB of a response body has been decompressed, a body that has grown past that many times the bytes received throws `ResponseError`, as `maxBodySize` does, so a small compressed response can't fill memory or disk. Pass `null` for no limit.
 
 ### Changed
