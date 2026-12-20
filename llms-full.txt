@@ -642,13 +642,13 @@ use PsrComponents\Container\Container;
 $container = new Container([
     LoggerInterface::class => FileLogger::class,
     PaymentGateway::class => StripeGateway::class,
-    StripeGateway::class => new Autowire(apiKey: getenv('STRIPE_KEY')),
+    StripeGateway::class => new Autowire(apiKey: getenv('STRIPE_KEY') ?: throw new RuntimeException('Set STRIPE_KEY')),
 ]);
 
 $checkout = $container->get(Checkout::class);
 ```
 
-`Checkout` asks for a `PaymentGateway` and a `LoggerInterface` in its constructor; the container builds a `StripeGateway` with the key and a `FileLogger`, and hands back the same `Checkout` on every later call. `$container->has(Checkout::class)` says whether an ID can be resolved, without building it.
+`Checkout` asks for a `PaymentGateway` and a `LoggerInterface` in its constructor; the container builds a `StripeGateway` with the key and a `FileLogger`, and hands back the same `Checkout` on every later call. `$container->has(Checkout::class)` says whether an ID can be resolved, without building it. `getenv()` returns `false` for a variable that isn't set, so the `?: throw` stops the app at startup with a message that names the variable, rather than letting a `TypeError` surface later from inside the container.
 
 A worker that handles many requests or jobs opens a scope for each one. Services marked `#[Scoped]` live as long as that scope:
 
@@ -687,7 +687,7 @@ The constructor takes an array from ID to definition. Definitions are fixed once
 | Definition | Meaning |
 | --- | --- |
 | `LoggerInterface::class => FileLogger::class` | An alias: asking for the key returns the target service. |
-| `Connection::class => fn (ContainerInterface $c): Connection => new Connection(getenv('DATABASE_URL'))` | A factory, called once with the container. |
+| `Connection::class => fn (ContainerInterface $c): Connection => new Connection(getenv('DATABASE_URL') ?: throw new RuntimeException('Set DATABASE_URL'))` | A factory, called once with the container. |
 | `Clock::class => new SystemClock()` | An instance, returned as given. |
 | `StripeGateway::class => new Autowire(apiKey: 'sk_live_…')` | The key's class, autowired with these named arguments. |
 | `PaymentGateway::class => Autowire::of(StripeGateway::class, apiKey: 'sk_live_…')` | Another class, autowired with these named arguments. |
