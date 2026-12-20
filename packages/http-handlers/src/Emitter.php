@@ -45,7 +45,7 @@ final readonly class Emitter
             }
 
             foreach ($values as $value) {
-                if (strpbrk($value, "\r\n\0") !== false) {
+                if (strpbrk($name . ': ' . $value, "\r\n\0") !== false) {
                     throw new InvalidResponse($response, \sprintf('the %s header holds a line break or NUL byte, which PHP refuses to send', $name));
                 }
             }
