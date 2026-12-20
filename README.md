@@ -23,7 +23,7 @@ The suite is built for library and SDK authors first: packages small enough to r
 | [`psr-components/link`](packages/link) | PSR-13 Links (a forgiving `Link` header parser and a writer that always round-trips) | 0.11 |
 | [`psr-components/all`](packages/all) | Every package in this table, in one install | 0.11 |
 
-Every package uses the same version number. Until 1.0, each one is published once it's ready, at the suite's current `0.x` version.
+Every package uses the same version number. [VERSIONING.md](VERSIONING.md) explains what each release promises, and [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 
 Coding assistants and other tools can read [`llms.txt`](llms.txt) for an index of the suite, or [`llms-full.txt`](llms-full.txt) for every package README in one file.
 

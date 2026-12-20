@@ -11,7 +11,7 @@ function linkFixture(): Links
 }
 
 it('lists the Markdown files it checks', function (): void {
-    expect(linkFixture()->files())->toBe(['CONTRIBUTING.md', 'README.md', 'packages/widget/README.md']);
+    expect(linkFixture()->files())->toBe(['CONTRIBUTING.md', 'README.md', 'SECURITY.md', 'VERSIONING.md', 'packages/widget/README.md']);
 });
 
 it('extracts inline, image and reference links outside code', function (): void {
