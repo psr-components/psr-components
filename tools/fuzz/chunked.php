@@ -38,4 +38,5 @@ $config->setTarget(static function (string $input): void {
         throw new LogicException('Feeding the bytes in pieces decoded them differently from feeding them at once.');
     }
 });
+$config->setAllowedExceptions([]);
 $config->setMaxLen(4096);
