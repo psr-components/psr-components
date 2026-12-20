@@ -308,19 +308,6 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 | `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
 | `ValueComputed` | `get()` called its closure | `$key`, `ValueComputed::$seconds` it took, and `$early` for an early recomputation |
 
-#### Performance
-
-The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
-
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `getItem()` hit in memory | 0.64 μs | 0.23 μs |
-| `getItem()` miss and `save()` in memory | 1.59 μs | 1.02 μs |
-| `Cache::get()` hit in memory | 0.47 μs | 0.32 μs |
-| `getItem()` hit on a tagged item in memory | 1.12 μs | 0.88 μs |
-| `getItem()` hit in APCu | 1.07 μs | 0.46 μs |
-| `getItem()` hit on the filesystem | 3.94 μs | 3.71 μs |
-
 ### Testing
 
 `Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Cached` record: `Cached::$key`, `Cached::$value` (a copy taken when it was saved), `Cached::$expiresAt` (`null` when the item never expires) and `Cached::$tags`:
@@ -2280,19 +2267,6 @@ Writes return `false` when the pool couldn't store or delete; the psr-components
 #### When to use `Cache` instead
 
 PSR-16 has no way to compute a missing value once for many concurrent requests, or to drop related entries together. When you need either, use a psr-components/cache pool directly: `Cache::get()` prevents stampedes, and `Cache::invalidateTags()` invalidates by tag. Both can share a pool with a `SimpleCache`.
-
-#### Performance
-
-The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
-
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `get()` hit | 0.43 μs | 0.26 μs |
-| `get()` miss | 0.20 μs | 0.24 μs |
-| `set()` | 1.44 μs | 0.90 μs |
-| `getMultiple()` of ten keys | 5.31 μs | 3.06 μs |
-| `get()` hit in APCu | 0.88 μs | 0.51 μs |
-| `get()` hit on the filesystem | 3.72 μs | 3.68 μs |
 
 ### Testing
 
