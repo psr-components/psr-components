@@ -114,6 +114,26 @@ it('inherits scope through an alias', function (Closure $make): void {
         ->and(Containers::failure(fn() => $container->get(LoggerContract::class))->shared)->toBeNull();
 })->with(Containers::modes());
 
+it('shares a service the root builds after a scope opened', function (Closure $make): void {
+    $container = $make();
+    $scope = $container->scope();
+    $timer = $container->get(Timer::class);
+
+    expect($scope->get(Timer::class))->toBe($timer)
+        ->and($scope->scope()->get(Timer::class))->toBe($timer);
+})->with(Containers::modes());
+
+it('keeps a scoped service out of the root after a scope builds it', function (Closure $make): void {
+    $container = $make([LoggerContract::class => ScopedLogger::class]);
+    $scope = $container->scope();
+    $scope->get(CurrentUser::class);
+    $scope->get(LoggerContract::class);
+
+    expect(Containers::failure(fn() => $container->get(CurrentUser::class)))->toBeInstanceOf(ScopeViolation::class)
+        ->and(Containers::failure(fn() => $container->get(LoggerContract::class)))->toBeInstanceOf(ScopeViolation::class)
+        ->and($container->scope()->get(CurrentUser::class))->not->toBe($scope->get(CurrentUser::class));
+})->with(Containers::modes());
+
 it('rejects a wrapped class name or an empty wrapper', function (Scoped $definition, string $reason): void {
     $failure = Containers::failure(fn() => new Container([LoggerContract::class => $definition]));
 
