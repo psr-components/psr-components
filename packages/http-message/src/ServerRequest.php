@@ -68,9 +68,9 @@ final class ServerRequest implements ServerRequestInterface
     ) {
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
-        [$this->headers, $this->headerNames] = Headers::parse($headers, self::hostLine($this->uri));
+        $this->seedHeaders($headers);
         $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
-        $this->protocol = self::protocol($protocolVersion);
+        $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
     }
 
     /**

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Psr\Http\Message\MessageInterface;
+use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 use PsrComponents\Http\Message\Exceptions\InvalidMethod;
 use PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion;
 use PsrComponents\Http\Message\Exceptions\InvalidRequestTarget;
@@ -10,6 +11,7 @@ use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Http\Message\ServerRequest;
 use PsrComponents\Http\Message\Stream;
+use PsrComponents\Http\Message\Tests\Fixtures\ForeignUri;
 use PsrComponents\Http\Message\Uri;
 
 it('puts Host first, with a non-default port', function (): void {
@@ -18,6 +20,38 @@ it('puts Host first, with a non-default port', function (): void {
     expect(array_keys($request->getHeaders()))->toBe(['Host', 'Accept'])
         ->and($request->getHeaderLine('Host'))->toBe('example.com:8080');
 });
+
+it('takes Host from the URI only when the URI has a host', function (string $class): void {
+    expect(new $class('GET', 'https://Example.COM:8443/a')->getHeaders())->toBe(['Host' => ['example.com:8443']])
+        ->and(new $class('GET', 'https://example.com:443/a')->getHeaders())->toBe(['Host' => ['example.com']])
+        ->and(new $class('GET', '/a')->getHeaders())->toBe([])
+        ->and(new $class('GET', '/a')->hasHeader('Host'))->toBeFalse()
+        ->and(new $class('GET', 'http://h/')->getHeaderLine('host'))->toBe('h');
+})->with([Request::class, ServerRequest::class]);
+
+it('validates the Host a URI from another library gives', function (string $class): void {
+    expect(new $class('GET', new ForeignUri(' h.test ', 8080))->getHeaders())->toBe(['Host' => ['h.test :8080']])
+        ->and(new $class('GET', new ForeignUri(' h.test '))->getHeaders())->toBe(['Host' => ['h.test']])
+        ->and(new $class('GET', new ForeignUri(''))->getHeaders())->toBe([])
+        ->and(fn() => new $class('GET', new ForeignUri("evil\r\nX-Injected: y")))->toThrow(InvalidHeader::class)
+        ->and(fn() => new $class('GET', new ForeignUri("evil\0")))->toThrow(InvalidHeader::class)
+        ->and(fn() => new $class('GET', new ForeignUri("evil\r\nX-Injected: y"), ['Accept' => 'text/html']))->toThrow(InvalidHeader::class);
+})->with([Request::class, ServerRequest::class]);
+
+it('accepts any token as a method, case-sensitively', function (string $class): void {
+    expect(new $class('PROPFIND', '/')->getMethod())->toBe('PROPFIND')
+        ->and(new $class('get', '/')->getMethod())->toBe('get')
+        ->and(new $class('PATCH', '/')->getMethod())->toBe('PATCH')
+        ->and(fn() => new $class('GE T', '/'))->toThrow(InvalidMethod::class, '"GE T" is not a valid HTTP method; use a token such as GET or POST.')
+        ->and(fn() => new $class('', '/'))->toThrow(InvalidMethod::class);
+})->with([Request::class, ServerRequest::class]);
+
+it('validates the protocol version of every kind of request', function (string $class): void {
+    expect(new $class('GET', '/', [], '', '2')->getProtocolVersion())->toBe('2')
+        ->and(new $class('GET', '/', [], '', '1.0')->getProtocolVersion())->toBe('1.0')
+        ->and(new $class('GET', '/')->getProtocolVersion())->toBe('1.1')
+        ->and(fn() => new $class('GET', '/', [], '', 'x'))->toThrow(InvalidProtocolVersion::class, '"x" is not a valid HTTP protocol version; use a version such as "1.1" or "2".');
+})->with([Request::class, ServerRequest::class]);
 
 it('keeps a Host header it was given', function (): void {
     expect(new Request('GET', 'http://example.com/', ['host' => 'other.test'])->getHeaders())->toBe(['host' => ['other.test']]);

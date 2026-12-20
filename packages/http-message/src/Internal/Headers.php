@@ -78,6 +78,11 @@ final class Headers
         return [['Host' => [self::value('Host', $host)]] + $values, ['host' => 'Host'] + $names];
     }
 
+    public static function host(string $host): string
+    {
+        return self::value('Host', $host);
+    }
+
     public static function isToken(string $value): bool
     {
         return preg_match(self::TOKEN, $value) === 1;
