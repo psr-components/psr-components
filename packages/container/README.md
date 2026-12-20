@@ -169,14 +169,14 @@ The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each re
 
 | Container | Build | Request scope | `get()` of a built service |
 | --- | --- | --- | --- |
-| psr-components, plan file | 21 μs | 0.45 μs | 0.03 μs |
+| psr-components, plan file | 21 μs | 0.44 μs | 0.03 μs |
 | psr-components, plans class | 13 μs | 0.44 μs | 0.03 μs |
-| psr-components, runtime | 70 μs | 0.44 μs | 0.03 μs |
+| psr-components, runtime | 69 μs | 0.44 μs | 0.03 μs |
 | Symfony, compiled | 7 μs | 0.16 μs | 0.04 μs |
 | PHP-DI, compiled | 15 μs | 0.80 μs | 0.04 μs |
-| PHP-DI | 108 μs | 1.21 μs | 0.04 μs |
-| Illuminate | 113 μs | 1.33 μs | 0.11 μs |
-| League | 203 μs | 2.99 μs | 0.83 μs |
+| PHP-DI | 107 μs | 1.15 μs | 0.04 μs |
+| Illuminate | 112 μs | 1.32 μs | 0.11 μs |
+| League | 202 μs | 2.87 μs | 0.81 μs |
 
 Symfony and PHP-DI compile one container class for the whole app. `writePlans()` generates code as well, but only for the services it plans, from the same definitions that run by reflection in development, and the package's tests run every behaviour both ways. Most of the gap between the plan file and the plans class is the plan file's ownership checks. From its second scope on, the container builds a scoped service whose constructor takes only services straight from the dependencies it found the first time, with or without plans, and with the same cycle checks, errors and events, so the three psr-components rows take about the same time in the Request scope column. CI fails a change that makes the runtime container's `get()` of a built service take more than 1.10 times the fastest competitor's time. It reports Build and the plan rows without gating until the plans close the gap with compiled containers, and Request scope because the containers do different work in it.
 
