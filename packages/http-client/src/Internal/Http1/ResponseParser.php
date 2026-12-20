@@ -68,25 +68,32 @@ final class ResponseParser
         $names = [];
 
         foreach ($lines as $line) {
-            if ($line !== '' && ($line[0] === ' ' || $line[0] === "\t")) {
-                throw new Malformed('the response folds a header over two lines, which HTTP/1.1 forbids');
-            }
-
-            if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):(.*)$/sD', $line, $field) !== 1) {
-                throw new Malformed(sprintf('the header line "%s" is not a valid field', self::clip($line)));
-            }
-
-            $value = trim($field[2], " \t");
-
-            if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
-                throw new Malformed(sprintf('the header %s contains a control character', $field[1]));
-            }
-
-            $name = $names[strtolower($field[1])] ??= $field[1];
+            [$field, $value] = self::field($line, 'header');
+            $name = $names[strtolower($field)] ??= $field;
             $headers[$name][] = $value;
         }
 
         return new ResponseHead($code, $match[3] ?? '', '1.' . $match[1], $headers, $names);
+    }
+
+    /** @return array{string, string} */
+    public static function field(string $line, string $kind): array
+    {
+        if ($line !== '' && ($line[0] === ' ' || $line[0] === "\t")) {
+            throw new Malformed(sprintf('the response folds a %s over two lines, which HTTP/1.1 forbids', $kind));
+        }
+
+        if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):(.*)$/sD', $line, $field) !== 1) {
+            throw new Malformed(sprintf('the %s line "%s" is not a valid field', $kind, self::clip($line)));
+        }
+
+        $value = trim($field[2], " \t");
+
+        if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
+            throw new Malformed(sprintf('the %s %s contains a control character', $kind, $field[1]));
+        }
+
+        return [$field[1], $value];
     }
 
     private static function clip(string $line): string
