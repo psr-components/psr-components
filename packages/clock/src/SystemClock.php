@@ -28,6 +28,10 @@ final readonly class SystemClock implements SleepingClock
     #[Override]
     public function sleep(float|int $seconds): void
     {
+        if (0 === $seconds || 0.0 === $seconds) {
+            return;
+        }
+
         $seconds = Duration::seconds($seconds, Operation::Sleep);
         $whole = (int) floor($seconds);
         $nanoseconds = (int) round(($seconds - (float) $whole) * 1_000_000_000.0);
