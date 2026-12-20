@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Container\Container;
+use PsrComponents\Container\Exceptions\PlanFileNotReadable;
 use PsrComponents\Container\Exceptions\PlanFileNotWritable;
-use PsrComponents\Container\Exceptions\PlanFileUnreadable;
 use PsrComponents\Container\Exceptions\ResolutionFailed;
 use PsrComponents\Container\Internal\PlanFile;
 use PsrComponents\Container\Tests\Fixtures\Checkout;
@@ -100,7 +100,7 @@ it('rejects a plan file that is not valid PHP', function (): void {
         unlink($path);
     }
 
-    expect($failure)->toBeInstanceOf(PlanFileUnreadable::class)
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
         ->and($failure->reason)->toContain('not valid PHP');
 });
 
@@ -130,9 +130,9 @@ it('rejects a missing or malformed plan file', function (): void {
     $missing = Containers::failure(fn() => new Container(plans: '/nowhere/plans.php'));
     $wrong = Containers::failure(fn() => new Container(plans: $malformed));
 
-    expect($missing)->toBeInstanceOf(PlanFileUnreadable::class)
+    expect($missing)->toBeInstanceOf(PlanFileNotReadable::class)
         ->and($missing->path)->toBe('/nowhere/plans.php')
-        ->and($wrong)->toBeInstanceOf(PlanFileUnreadable::class)
+        ->and($wrong)->toBeInstanceOf(PlanFileNotReadable::class)
         ->and($wrong->reason)->toContain('array');
 });
 

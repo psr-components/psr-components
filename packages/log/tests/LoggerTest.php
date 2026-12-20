@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Log\Exceptions\InvalidLogLevel;
+use PsrComponents\Log\Exceptions\InvalidStream;
 use PsrComponents\Log\Exceptions\StreamNotOpened;
 use PsrComponents\Log\Format;
 use PsrComponents\Log\Logger;
@@ -167,13 +168,28 @@ it('throws when the stream cannot be opened', function (Closure $stream, string 
     'empty path' => [fn(): string => '', '', 'the path is empty; pass a file path or an open stream.'],
     'read-only stream' => [fn(): mixed => fopen('php://memory', 'r'), 'php://memory', 'it is open for reading only; open it with mode "a" or "w", or pass a path.'],
     'null byte' => [fn(): string => "a\0b", "a\0b", 'must not contain any null bytes'],
+]);
+
+it('rejects something that is not a stream', function (Closure $stream, string $type): void {
+    $value = $stream();
+
+    try {
+        new Logger($value);
+        $this->fail('No exception was thrown.');
+    } catch (InvalidStream $exception) {
+        expect($exception)->toBeInstanceOf(InvalidArgumentException::class)
+            ->and($exception)->toBeInstanceOf(Psr\Log\InvalidArgumentException::class)
+            ->and($exception->type)->toBe($type)
+            ->and($exception->getMessage())->toBe("The log stream must be a path or an open stream resource; got {$type}. Pass a file path, or an open stream such as STDERR.");
+    }
+})->with([
     'closed resource' => [function (): mixed {
         $resource = fopen('php://memory', 'r');
         fclose($resource);
 
         return $resource;
-    }, 'resource (closed)', 'pass an open stream or a path'],
-    'int' => [fn(): int => 42, 'int', 'pass an open stream or a path'],
+    }, 'resource (closed)'],
+    'int' => [fn(): int => 42, 'int'],
 ]);
 
 it('drops writes to a stream that stopped working', function (): void {

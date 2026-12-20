@@ -15,8 +15,6 @@ use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
  */
 final class Failures
 {
-    private const string ADVICE = 'Use a key this pool accepts.';
-
     /**
      * @param non-empty-list<string> $keys
      */
@@ -30,10 +28,10 @@ final class Failures
         $key = $failure instanceof PoolInvalidKey ? $failure->key : self::named($keys, $message);
 
         if ($key === null && count($keys) > 1) {
-            return new InvalidKey(implode(', ', $keys), 'includes a key the pool rejected: ' . $message, $failure, self::ADVICE);
+            return new InvalidKey(implode(', ', $keys), 'includes a key the pool rejected: ' . $message, $failure);
         }
 
-        return new InvalidKey($key ?? $keys[0], 'was rejected by the pool: ' . $message, $failure, self::ADVICE);
+        return new InvalidKey($key ?? $keys[0], 'was rejected by the pool: ' . $message, $failure);
     }
 
     /**

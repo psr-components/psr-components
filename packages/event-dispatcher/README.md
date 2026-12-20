@@ -152,11 +152,11 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class |
+| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class; `InvalidListener::$reason`: what is wrong with it |
 | `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist, gets a negative count, or its closure returns something other than a bool | `$exception->expectation`: `event`, `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every dispatched event |
 
-`InvalidListener` lives in `PsrComponents\EventDispatcher\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\EventDispatcher\Testing`. Every `InvalidListener` message says how to fix the listener. Listener exceptions are never wrapped.
+`InvalidListener` lives in `PsrComponents\EventDispatcher\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\EventDispatcher\Testing`. Every `InvalidListener` message says how to fix the listener. Listener exceptions are never wrapped. The package throws the exceptions in `PsrComponents\EventDispatcher\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 ## Next steps
 

@@ -134,7 +134,7 @@ it('rejects keys that are not strings', function (string $method, mixed $key, st
     } catch (InvalidKey $exception) {
         expect($exception->key)->toBe($shown)
             ->and($exception->reason)->toBe($reason)
-            ->and($exception->getMessage())->toEndWith('Pass each key as a string, such as "user.42".');
+            ->and($exception->getMessage())->toEndWith('Use a non-empty string key without any of {}()/\\@:, such as "user.42".');
     }
 })->with([
     'int in getMultiple' => ['getMultiple', 2, '2', 'has type int, not string'],

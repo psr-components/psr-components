@@ -8,8 +8,9 @@ use InvalidArgumentException;
 
 final class InvalidLink extends InvalidArgumentException
 {
-    public function __construct(public readonly string $reason, public readonly ?string $attribute = null)
+    /** @internal */
+    public function __construct(public readonly ?string $attribute, public readonly string $reason)
     {
-        parent::__construct($reason);
+        parent::__construct(addcslashes($reason, "\0..\37\177"));
     }
 }

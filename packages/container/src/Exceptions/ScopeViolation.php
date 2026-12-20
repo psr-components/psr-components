@@ -10,6 +10,7 @@ use Psr\Container\ContainerExceptionInterface;
 final class ScopeViolation extends LogicException implements ContainerExceptionInterface
 {
     /**
+     * @internal
      * @param list<string> $path
      */
     public function __construct(public readonly ?string $shared, public readonly string $scoped, public readonly array $path)

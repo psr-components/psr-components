@@ -8,10 +8,11 @@ use InvalidArgumentException;
 
 final class InvalidHeader extends InvalidArgumentException
 {
+    /** @internal */
     public function __construct(
         public readonly string $name,
         public readonly ?string $value = null,
-        ?string $type = null,
+        public readonly ?string $type = null,
     ) {
         $label = addcslashes($name, "\0..\37\177");
 

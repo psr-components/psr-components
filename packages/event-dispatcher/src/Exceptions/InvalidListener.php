@@ -8,8 +8,9 @@ use InvalidArgumentException;
 
 final class InvalidListener extends InvalidArgumentException
 {
-    public function __construct(public readonly string $listener, string $problem)
+    /** @internal */
+    public function __construct(public readonly string $listener, public readonly string $reason)
     {
-        parent::__construct(sprintf('The listener %s %s.', addcslashes($listener, "\0..\37\177"), $problem));
+        parent::__construct(sprintf('The listener %s %s.', addcslashes($listener, "\0..\37\177"), addcslashes($reason, "\0..\37\177")));
     }
 }

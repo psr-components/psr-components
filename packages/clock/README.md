@@ -171,7 +171,7 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ## Errors
 
-Every exception extends `InvalidArgumentException` and carries what was rejected.
+Every exception extends `InvalidArgumentException` and carries what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 - `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
 - `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.

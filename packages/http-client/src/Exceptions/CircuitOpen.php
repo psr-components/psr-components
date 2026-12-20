@@ -14,6 +14,7 @@ use RuntimeException;
 
 final class CircuitOpen extends RuntimeException implements NetworkExceptionInterface
 {
+    /** @internal */
     public function __construct(
         public readonly RequestInterface $request,
         public readonly string $origin,

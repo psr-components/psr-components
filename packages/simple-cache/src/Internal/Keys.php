@@ -58,6 +58,6 @@ final class Keys
 
     private static function type(mixed $key): InvalidKey
     {
-        return new InvalidKey(is_scalar($key) || $key === null ? var_export($key, true) : get_debug_type($key), sprintf('has type %s, not string', get_debug_type($key)), null, 'Pass each key as a string, such as "user.42".');
+        return new InvalidKey(is_scalar($key) || $key === null ? var_export($key, true) : get_debug_type($key), sprintf('has type %s, not string', get_debug_type($key)));
     }
 }

@@ -9,6 +9,7 @@ use RuntimeException;
 
 final class RequestNotHandled extends RuntimeException
 {
+    /** @internal */
     public function __construct(public readonly ServerRequestInterface $request)
     {
         parent::__construct(\sprintf(

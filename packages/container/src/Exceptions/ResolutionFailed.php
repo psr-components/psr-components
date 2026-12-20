@@ -11,6 +11,7 @@ use Throwable;
 final class ResolutionFailed extends RuntimeException implements ContainerExceptionInterface
 {
     /**
+     * @internal
      * @param list<string> $path
      */
     public function __construct(

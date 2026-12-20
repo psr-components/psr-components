@@ -8,8 +8,9 @@ use RuntimeException;
 
 final class StreamNotOpened extends RuntimeException
 {
-    public function __construct(public readonly string $stream, string $reason)
+    /** @internal */
+    public function __construct(public readonly string $stream, public readonly string $reason)
     {
-        parent::__construct(sprintf('Cannot open the log stream "%s": %s.', addcslashes($stream, "\0..\37\177"), rtrim($reason, '.')));
+        parent::__construct(sprintf('Cannot open the log stream "%s": %s.', addcslashes($stream, "\0..\37\177"), addcslashes(rtrim($reason, '.'), "\0..\37\177")));
     }
 }

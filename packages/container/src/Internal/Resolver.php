@@ -80,7 +80,7 @@ final class Resolver
                 }
 
                 throw $frames->items === []
-                    ? new NotFound($id, $plan)
+                    ? new NotFound($id, Reasons::missing($id, $plan))
                     : $this->failure($frames, $id, Reasons::unbound($id, $plan));
             }
 

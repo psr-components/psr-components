@@ -6,7 +6,7 @@ namespace PsrComponents\Link\Internal;
 
 use Psr\Link\LinkInterface;
 use PsrComponents\Link\Exceptions\InvalidLink;
-use PsrComponents\Link\Exceptions\UnserializableLink;
+use PsrComponents\Link\Exceptions\LinkNotWritable;
 use PsrComponents\Link\Link;
 use Stringable;
 
@@ -34,13 +34,13 @@ final class Writer
         $checked = self::checked($link);
 
         if ($checked->isTemplated() || ($checked !== $link && $link->isTemplated())) {
-            throw new UnserializableLink($link, 'It is a URI template. Expand the template first.');
+            throw new LinkNotWritable($link, 'It is a URI template. Expand the template first.');
         }
 
         $rels = $checked->getRels();
 
         if ($rels === []) {
-            throw new UnserializableLink($link, 'It has no relation. Add one with withRel().');
+            throw new LinkNotWritable($link, 'It has no relation. Add one with withRel().');
         }
 
         $value = '<' . Uri::encode($checked->getHref()) . '>; rel="' . addcslashes(implode(' ', $rels), '\\') . '"';
@@ -113,7 +113,7 @@ final class Writer
         try {
             return new Link($link->getHref(), array_values($link->getRels()), $attributes);
         } catch (InvalidLink $invalid) {
-            throw new UnserializableLink($link, $invalid->reason);
+            throw new LinkNotWritable($link, $invalid->reason);
         }
     }
 }

@@ -10,6 +10,7 @@ use Throwable;
 
 final class ValueNotSerializable extends BaseInvalidArgument implements InvalidArgumentException
 {
+    /** @internal */
     public function __construct(
         public readonly string $key,
         public readonly string $type,

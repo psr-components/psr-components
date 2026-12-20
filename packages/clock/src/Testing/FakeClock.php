@@ -43,7 +43,7 @@ final class FakeClock implements SleepingClock
     #[Override]
     public function sleep(float|int $seconds): void
     {
-        $microseconds = self::microseconds($seconds, 'sleep');
+        $microseconds = self::microseconds($seconds);
         $this->move($microseconds);
         $this->slept[] = (float) $microseconds / 1_000_000.0;
     }
@@ -51,7 +51,7 @@ final class FakeClock implements SleepingClock
     public function advance(float|int|DateInterval $by): void
     {
         if (!$by instanceof DateInterval) {
-            $this->move(self::microseconds($by, 'advance'));
+            $this->move(self::microseconds($by));
 
             return;
         }
@@ -60,7 +60,7 @@ final class FakeClock implements SleepingClock
         $seconds = (float) $target->format('U.u') - (float) $this->now->format('U.u');
 
         if ($seconds < 0) {
-            throw new InvalidDuration(round($seconds, 6), 'advance');
+            throw new InvalidDuration(round($seconds, 6));
         }
 
         $this->now = $target;
@@ -177,7 +177,7 @@ final class FakeClock implements SleepingClock
         foreach ($this->slept as $seconds) {
             $matches = $match instanceof Closure
                 ? self::matches($match, $seconds)
-                : self::microseconds($match, 'expect a sleep') === self::microseconds($seconds, 'sleep');
+                : self::microseconds($match) === self::microseconds($seconds);
 
             if ($matches) {
                 ++$found;
@@ -219,9 +219,9 @@ final class FakeClock implements SleepingClock
         return rtrim(rtrim(sprintf('%.6F', $seconds), '0'), '.');
     }
 
-    private static function microseconds(float|int $seconds, string $action): int
+    private static function microseconds(float|int $seconds): int
     {
-        $valid = Duration::seconds($seconds, $action);
+        $valid = Duration::seconds($seconds);
 
         return is_int($seconds) ? $seconds * 1_000_000 : (int) round($valid * 1_000_000.0);
     }

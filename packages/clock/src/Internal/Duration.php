@@ -11,12 +11,12 @@ use PsrComponents\Clock\Exceptions\InvalidDuration;
  */
 final class Duration
 {
-    public static function seconds(float|int $seconds, string $action = 'sleep'): float
+    public static function seconds(float|int $seconds): float
     {
         $seconds = (float) $seconds;
 
         if (!is_finite($seconds) || $seconds < 0.0 || $seconds > (float) InvalidDuration::MAXIMUM_SECONDS) {
-            throw new InvalidDuration($seconds, $action);
+            throw new InvalidDuration($seconds);
         }
 
         return $seconds;

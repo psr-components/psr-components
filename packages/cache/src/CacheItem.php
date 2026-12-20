@@ -15,7 +15,7 @@ use PsrComponents\Cache\Internal\Keys;
 
 final class CacheItem implements CacheItemInterface
 {
-    public ?DateTimeImmutable $expiration {
+    public ?DateTimeImmutable $expiresAt {
         get => $this->explicit ? $this->until : $this->defaultExpiration();
     }
 

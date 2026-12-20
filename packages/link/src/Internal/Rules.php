@@ -44,7 +44,7 @@ final class Rules
         }
 
         if (!self::isRel($rel)) {
-            throw new InvalidLink(\sprintf('The relation "%s" can\'t be written in a Link header: a relation must be non-empty and hold no spaces, control characters, quotes, commas or semicolons, in valid UTF-8. Pass each relation separately.', self::shown($rel)));
+            throw new InvalidLink(null, \sprintf('The relation "%s" can\'t be written in a Link header: a relation must be non-empty and hold no spaces, control characters, quotes, commas or semicolons, in valid UTF-8. Pass each relation separately.', self::shown($rel)));
         }
 
         $canonical = self::canonical($rel);
@@ -97,15 +97,15 @@ final class Rules
     private static function name(string $name): void
     {
         if ($name === '' || strspn($name, self::TOKEN) !== \strlen($name)) {
-            throw new InvalidLink(\sprintf('The attribute name "%s" isn\'t an HTTP token, so a Link header can\'t carry it. Use letters, digits and !#$%%&\'*+-.^_`|~ only.', self::shown($name)), $name);
+            throw new InvalidLink($name, \sprintf('The attribute name "%s" isn\'t an HTTP token, so a Link header can\'t carry it. Use letters, digits and !#$%%&\'*+-.^_`|~ only.', self::shown($name)));
         }
 
         if (strcasecmp($name, 'rel') === 0) {
-            throw new InvalidLink("Relations aren't attributes. Use withRel() to add a relation.", $name);
+            throw new InvalidLink($name, "Relations aren't attributes. Use withRel() to add a relation.");
         }
 
         if (str_ends_with($name, '*')) {
-            throw new InvalidLink(\sprintf('The attribute name "%s" ends in *, which the Link header reserves for encoded values. Set "%s" instead; non-ASCII values are encoded for you.', $name, substr($name, 0, -1)), $name);
+            throw new InvalidLink($name, \sprintf('The attribute name "%s" ends in *, which the Link header reserves for encoded values. Set "%s" instead; non-ASCII values are encoded for you.', $name, substr($name, 0, -1)));
         }
 
         if (\count(self::$names) >= self::REMEMBERED) {
@@ -131,14 +131,14 @@ final class Rules
         }
 
         if (\is_float($value) && !is_finite($value)) {
-            throw new InvalidLink(\sprintf('The value of "%s" is %s, which a Link header can\'t carry. Pass a finite number.', $name, Normal::float($value)), $name);
+            throw new InvalidLink($name, \sprintf('The value of "%s" is %s, which a Link header can\'t carry. Pass a finite number.', $name, Normal::float($value)));
         }
 
         if (\is_int($value) || \is_float($value) || \is_bool($value)) {
             return $value;
         }
 
-        throw new InvalidLink(\sprintf('The value of "%s" is %s; a link attribute takes a string, Stringable, int, float, bool, or a list of those.', $name, get_debug_type($value)), $name);
+        throw new InvalidLink($name, \sprintf('The value of "%s" is %s; a link attribute takes a string, Stringable, int, float, bool, or a list of those.', $name, get_debug_type($value)));
     }
 
     private static function text(string $text, ?string $attribute): void
@@ -150,10 +150,10 @@ final class Rules
         $subject = $attribute === null ? 'The href' : \sprintf('The value of "%s"', $attribute);
 
         if (strpbrk($text, "\r\n\0") !== false) {
-            throw new InvalidLink(\sprintf('%s holds a line break or NUL byte, which could inject another header. Remove it.', $subject), $attribute);
+            throw new InvalidLink($attribute, \sprintf('%s holds a line break or NUL byte, which could inject another header. Remove it.', $subject));
         }
 
-        throw new InvalidLink(\sprintf("%s isn't valid UTF-8. Convert it to UTF-8 first.", $subject), $attribute);
+        throw new InvalidLink($attribute, \sprintf("%s isn't valid UTF-8. Convert it to UTF-8 first.", $subject));
     }
 
     private static function shown(string $text): string

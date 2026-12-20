@@ -81,7 +81,7 @@ Every logger in this package checks the level of every call, including `NullLogg
 
 The line format leaves the context out when it's empty. It escapes line breaks, tabs and other control characters as `\n`, `\r`, `\t` and `\x1b`, and it writes C1 controls, Unicode line and paragraph separators, and bidirectional overrides as `\u` escapes, so a value can't start a fake log line, send escape codes to a terminal or reorder the text on screen. JSON output escapes the same Unicode characters. Both formats write context that JSON can't hold as readable placeholders instead of failing: `[resource (stream)]`, `[object Foo]`, `"NAN"`, and `[...]` past eight levels of nesting. An exception, under `exception` or any other key, becomes its class, message, code, file and line, without the trace. An object whose `__toString()` or `jsonSerialize()` throws is written as `[object Foo]`, and its placeholder stays unfilled.
 
-The context is always written as a JSON object, even when you pass a list. A stream you pass in must be open for writing; a read-only one throws `StreamNotOpened`. `Logger` closes a stream it opened itself and never closes one you passed in, and a clone of a `Logger` that opened a path opens that path again, so it keeps writing after the original is gone. If the stream stops working after construction, because it was closed or its disk is full, later records are dropped without a warning: a log call never crashes the code that makes it.
+The context is always written as a JSON object, even when you pass a list. A stream you pass in must be open for writing; a read-only one throws `StreamNotOpened`, and anything that is neither a path nor an open stream throws `InvalidStream`. `Logger` closes a stream it opened itself and never closes one you passed in, and a clone of a `Logger` that opened a path opens that path again, so it keeps writing after the original is gone. If the stream stops working after construction, because it was closed or its disk is full, later records are dropped without a warning: a log call never crashes the code that makes it.
 
 ### Placeholders
 
@@ -141,11 +141,12 @@ Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$contex
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
 | `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `$level`: the value, or its type when it isn't a string |
-| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets something other than a writable open stream | `$stream`: the path, or the type of what it got |
+| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets a stream open for reading only | `$stream`: the path or the stream's URI; `StreamNotOpened::$reason`: why |
+| `InvalidStream` | `Psr\Log\InvalidArgumentException` | `Logger` gets something other than a path or an open stream resource, such as a closed one | `InvalidStream::$type`: the type of what it got |
 | `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `$expectation`: `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every record |
 
-`InvalidLogLevel` and `StreamNotOpened` live in `PsrComponents\Log\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Log\Testing`. A failed write is never an exception.
+`InvalidLogLevel`, `StreamNotOpened` and `InvalidStream` live in `PsrComponents\Log\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Log\Testing`. A failed write is never an exception. The package throws the exceptions in `PsrComponents\Log\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 ## Next steps
 
