@@ -48,6 +48,7 @@ it('fails a cache benchmark that has no symfony result', function (): void {
 
     expect($status)->toBe(1)
         ->and($stderr)->toBe('')
+        ->and($stdout)->not->toContain('reported, not gated')
         ->and($stdout)->toEndWith('Cache\\CacheBench::benchMemoryHit has no "symfony" results; a gated subject needs "psr-components" and "symfony" results.' . PHP_EOL);
 });
 
@@ -59,6 +60,7 @@ it('skips the symfony/cache gate and says so when the report has no cache benchm
     expect($status)->toBe(0)
         ->and($stderr)->toBe('')
         ->and($stdout)->toContain('The report has no Cache or SimpleCache benchmarks, so nothing is gated against symfony/cache.' . PHP_EOL)
+        ->and($stdout)->not->toContain('reported, not gated')
         ->and($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
 });
 
@@ -73,7 +75,7 @@ it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and r
 
     expect($status)->toBe($expected)
         ->and($stderr)->toBe('')
-        ->and($stdout)->toContain('ApcuBench::benchApcuHitTtl is reported, not gated: ')
+        ->and($stdout)->toContain(PHP_EOL . 'Cache\\ApcuBench::benchApcuHitTtl is reported, not gated: ')
         ->and($stdout)->not->toContain('ApcuBench::benchApcuHitTtl: psr-components takes')
         ->and($stdout)->toContain('Container\\ContainerBench::benchGet' . PHP_EOL)
         ->and($stdout)->not->toContain('ContainerBench::benchGet: psr-components takes');
