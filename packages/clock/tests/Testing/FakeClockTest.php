@@ -131,6 +131,50 @@ it('advances an interval across daylight saving as elapsed time', function (): v
     expect($clock->now()->format('c'))->toBe('2026-03-08T03:30:00-04:00');
 });
 
+it('moves by elapsed time in any timezone and across any boundary', function (string $start, string $timezone, Closure $move, string $expected): void {
+    $clock = new FakeClock($start, $timezone);
+    $move($clock);
+
+    expect($clock->now()->format('Y-m-d H:i:s.u P'))->toBe($expected)
+        ->and($clock->now()->getTimezone()->getName())->toBe($clock->timezone->getName());
+})->with([
+    'microseconds carrying into the next second' => ['2026-01-01 00:00:59.750000', 'UTC', function (FakeClock $clock): void {
+        $clock->sleep(0.5);
+        $clock->sleep(0.5);
+    }, '2026-01-01 00:01:00.750000 +00:00'],
+    'into daylight saving time' => ['2026-03-08 01:59:59.500000', 'America/New_York', fn(FakeClock $clock) => $clock->sleep(1), '2026-03-08 03:00:00.500000 -04:00'],
+    'through the repeated hour' => ['2026-11-01 01:59:59', 'America/New_York', fn(FakeClock $clock) => $clock->sleep(3600), '2026-11-01 01:59:59.000000 -05:00'],
+    'into a half-hour daylight saving shift' => ['2026-10-04 01:59:59', 'Australia/Lord_Howe', fn(FakeClock $clock) => $clock->sleep(2), '2026-10-04 02:30:01.000000 +11:00'],
+    'out of a half-hour daylight saving shift' => ['2026-04-05 01:59:59', 'Australia/Lord_Howe', fn(FakeClock $clock) => $clock->advance(2), '2026-04-05 02:00:01.000000 +10:30'],
+    'a microsecond past midnight at +05:45' => ['2026-06-01 23:59:59.999999', 'Asia/Kathmandu', fn(FakeClock $clock) => $clock->advance(0.000001), '2026-06-02 00:00:00.000000 +05:45'],
+    'a day and a half-second at a fixed offset' => ['2026-06-01 12:00:00', '+05:30', fn(FakeClock $clock) => $clock->sleep(86400.5), '2026-06-02 12:00:00.500000 +05:30'],
+    'out of 1969 with microseconds' => ['1969-12-31 23:59:59.250000', 'UTC', fn(FakeClock $clock) => $clock->sleep(0.875), '1970-01-01 00:00:00.125000 +00:00'],
+    'out of 1969 in a named zone' => ['1969-12-31 23:59:58.750000', 'Europe/London', fn(FakeClock $clock) => $clock->sleep(1.5), '1970-01-01 00:00:00.250000 +01:00'],
+    'before the 32-bit epoch' => ['1901-12-13 20:45:52.000001', 'UTC', fn(FakeClock $clock) => $clock->advance(0.999999), '1901-12-13 20:45:53.000000 +00:00'],
+    'past the 32-bit limit' => ['2038-01-19 03:14:07.999999', 'UTC', fn(FakeClock $clock) => $clock->sleep(0.000002), '2038-01-19 03:14:08.000001 +00:00'],
+    'by an empty interval' => ['2026-01-01 00:00:00', 'UTC', fn(FakeClock $clock) => $clock->advance(new DateInterval('PT0S')), '2026-01-01 00:00:00.000000 +00:00'],
+    'by negative zero' => ['2026-01-01 00:00:00.5', 'UTC', fn(FakeClock $clock) => $clock->advance(-0.0), '2026-01-01 00:00:00.500000 +00:00'],
+]);
+
+it('rejects a duration just outside the range without moving or recording', function (Closure $move, string $message): void {
+    $clock = new FakeClock('2026-01-01 00:00:00.5');
+
+    expect(fn() => $move($clock))->toThrow(InvalidDuration::class, $message)
+        ->and($clock->now()->format('Y-m-d H:i:s.u'))->toBe('2026-01-01 00:00:00.500000')
+        ->and($clock->slept())->toBe([]);
+})->with([
+    'an interval a microsecond backwards' => [function (FakeClock $clock): void {
+        $interval = new DateInterval('PT0S');
+        $interval->f = 0.000001;
+        $interval->invert = 1;
+        $clock->advance($interval);
+    }, 'Cannot advance the clock by -1.0E-6 seconds. Pass a finite number of seconds from 0 to 9223372036854.'],
+    'a sleep just below zero' => [fn(FakeClock $clock) => $clock->sleep(-0.0000001), 'Cannot sleep for -1.0E-7 seconds. Pass a finite number of seconds from 0 to 9223372036854.'],
+    'a sleep just above the maximum' => [fn(FakeClock $clock) => $clock->sleep(9223372036854.5), 'Cannot sleep for 9223372036854.5 seconds. Pass a finite number of seconds from 0 to 9223372036854.'],
+    'an advance one second above the maximum' => [fn(FakeClock $clock) => $clock->advance(9223372036855), 'Cannot advance the clock by 9223372036855 seconds. Pass a finite number of seconds from 0 to 9223372036854.'],
+    'negative infinity' => [fn(FakeClock $clock) => $clock->sleep(-INF), 'Cannot sleep for -INF seconds. Pass a finite number of seconds from 0 to 9223372036854.'],
+]);
+
 it('does not record an advance as a sleep', function (): void {
     $clock = new FakeClock();
     $clock->advance(10);
