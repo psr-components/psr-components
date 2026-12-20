@@ -16,6 +16,6 @@ final class ServerRequestTest extends ServerRequestIntegrationTest
     #[Override]
     public function createSubject(): ServerRequestInterface
     {
-        return new ServerRequest('GET', '/', $_SERVER);
+        return new ServerRequest('GET', '/', serverParams: $_SERVER);
     }
 }

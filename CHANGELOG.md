@@ -7,6 +7,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 ### Changed
 
 - `psr-components/http-client`: collaborators take the names the rest of the suite uses: `events` is now `dispatcher` and `random` is now `randomizer` in `RetryingClient`, `CircuitBreakingClient`, `ObservedClient` and `Client::resilient()`, and `clock` and `randomizer` default to `new SystemClock()` and `new Randomizer()` instead of accepting null. `CircuitBreakingClient`'s `failures` option is now `threshold`, `RetryScheduled::$reason` is now `RetryScheduled::$cause`, and `NetworkFailure::sent()` is gone; read `NetworkError::$sent` instead. [UPGRADE.md](UPGRADE.md) lists each change.
+- `psr-components/http-message`: `ServerRequest`'s constructor takes `Request`'s arguments in `Request`'s order, then the server params: `($method, $uri, $headers, $body, $protocolVersion, $serverParams)`, as in nyholm/psr7 and guzzlehttp/psr7. It took the server params third, so `new ServerRequest('GET', $uri, ['Accept' => 'text/html'])` stored the headers as server params. [UPGRADE.md](UPGRADE.md) lists each change.
 
 ## 0.11.0 - 2026-12-19
 

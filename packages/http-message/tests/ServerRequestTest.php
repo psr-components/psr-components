@@ -7,9 +7,10 @@ use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\ServerRequest;
 use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\UploadedFile;
+use PsrComponents\Http\Message\Uri;
 
 it('keeps what it was built with', function (): void {
-    $request = new ServerRequest('POST', 'http://h/p', ['SERVER_NAME' => 'h'], ['Accept' => 'x'], 'body', '2');
+    $request = new ServerRequest('POST', 'http://h/p', ['Accept' => 'x'], 'body', '2', ['SERVER_NAME' => 'h']);
 
     expect($request->getServerParams())->toBe(['SERVER_NAME' => 'h'])
         ->and($request->getHeaders())->toBe(['Host' => ['h'], 'Accept' => ['x']])
@@ -22,6 +23,13 @@ it('keeps what it was built with', function (): void {
         ->and($request->getUploadedFiles())->toBe([])
         ->and($request->getParsedBody())->toBeNull()
         ->and($request->getAttributes())->toBe([]);
+});
+
+it('takes headers third, as Request does', function (): void {
+    $request = new ServerRequest('GET', new Uri('https://x.test/'), ['Accept' => 'text/html']);
+
+    expect($request->getHeaderLine('Accept'))->toBe('text/html')
+        ->and($request->getServerParams())->toBe([]);
 });
 
 it('changes parameters without touching the original', function (): void {
