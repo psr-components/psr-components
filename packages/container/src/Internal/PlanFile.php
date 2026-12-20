@@ -15,20 +15,24 @@ final class PlanFile
 {
     private const string ABSOLUTE = '~^(?:[A-Za-z][A-Za-z0-9+.-]*:)?[/\\\\]~';
 
+    private const int HOPS = 40;
+
     /**
      * @return array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>
      */
     public static function read(string $path, ?int $uid = null, string $os = PHP_OS_FAMILY): array
     {
         $path = self::absolute($path);
-        $real = realpath($path);
+        $uid ??= self::uid();
+        $real = realpath($os === 'Windows' ? $path : self::resolve($path, $uid));
 
         if ($real === false) {
             throw new PlanFileNotReadable($path, 'it does not exist or cannot be read');
         }
 
         if ($os !== 'Windows') {
-            self::trust($path, $real, $uid ?? self::uid());
+            self::trust($path, \dirname($real), \sprintf('its directory "%s"', \dirname($real)), $uid);
+            self::trust($path, $real, 'it', $uid);
         }
 
         set_error_handler(static fn(): bool => true);
@@ -109,27 +113,65 @@ final class PlanFile
         return preg_match(self::ABSOLUTE, $path) === 1 || $directory === false ? $path : $directory . '/' . $path;
     }
 
-    private static function trust(string $path, string $real, int $uid): void
+    private static function resolve(string $path, int $uid): string
     {
-        $directory = \dirname($real);
-        $checks = [[$directory, \sprintf('its directory "%s"', $directory)], [$real, 'it']];
-        $linked = (string) realpath(\dirname($path));
+        $pending = self::parts($path);
+        $resolved = '';
+        $hops = 0;
 
-        if ($linked !== $directory) {
-            $checks[] = [$linked, \sprintf('the directory "%s" that links to it', $linked)];
+        while ($pending !== []) {
+            $part = array_shift($pending);
+
+            if ($part === '..') {
+                $resolved = rtrim(\dirname($resolved), '/');
+
+                continue;
+            }
+
+            $candidate = $resolved . '/' . $part;
+
+            if (!is_link($candidate)) {
+                $resolved = $candidate;
+
+                continue;
+            }
+
+            if (++$hops > self::HOPS) {
+                throw new PlanFileNotReadable($path, \sprintf('it is reached through too many symbolic links, more than %d, or a loop of them', self::HOPS));
+            }
+
+            $directory = $resolved === '' ? '/' : $resolved;
+            self::trust($path, $directory, \sprintf('the directory "%s" holding the symbolic link "%s"', $directory, $part), $uid);
+            $target = (string) readlink($candidate);
+            $pending = [...self::parts($target), ...$pending];
+
+            if (str_starts_with($target, '/')) {
+                $resolved = '';
+            }
         }
 
-        foreach ($checks as [$checked, $subject]) {
-            $owner = fileowner($checked);
-            $mode = fileperms($checked);
+        return $resolved === '' ? '/' : $resolved;
+    }
 
-            if ($owner !== $uid && $owner !== 0) {
-                throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so another user could have written its code; write the plans as user %d, or give the file and its directory to that user or root', $subject, $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
-            }
+    /**
+     * @return list<string>
+     */
+    private static function parts(string $path): array
+    {
+        return array_values(array_filter(explode('/', $path), static fn(string $part): bool => $part !== '' && $part !== '.'));
+    }
 
-            if ($mode === false || ($mode & 0o022) !== 0) {
-                throw new PlanFileNotReadable($path, \sprintf('%s can be written by other users, so one of them could change its code; remove the write permission for its group and others with chmod go-w', $subject));
-            }
+    private static function trust(string $path, string $checked, string $subject, int $uid): void
+    {
+        $owner = fileowner($checked);
+        $mode = fileperms($checked);
+
+        if ($owner !== $uid && $owner !== 0) {
+            throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so another user could have written its code; write the plans as user %d, or give the file and its directory to that user or root', $subject, $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
+        }
+
+        if ($mode === false || ($mode & 0o022) !== 0) {
+            throw new PlanFileNotReadable($path, \sprintf('%s can be written by other users, so one of them could change its code; remove the write permission for its group and others with chmod go-w', $subject));
         }
     }
 }
