@@ -20,7 +20,7 @@ final class PlanFile
     private const string NO_DIRECTORY = 'it is a relative path and PHP cannot tell the current directory, which may have been removed; pass an absolute path';
 
     /**
-     * @return array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>
+     * @return array{array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>, ?class-string<CompiledPlans>}
      */
     public static function read(string $path, ?int $uid = null, string $os = PHP_OS_FAMILY): array
     {
@@ -56,18 +56,23 @@ final class PlanFile
             throw new PlanFileNotReadable($path, 'it does not exist or cannot be read');
         }
 
-        if (!\is_array($plans)) {
+        if (\is_array($plans)) {
+            /** @var array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans */
+            return [$plans, null];
+        }
+
+        if (!\is_string($plans) || !class_exists($plans, false) || !is_subclass_of($plans, CompiledPlans::class)) {
             throw new PlanFileNotReadable($path, \sprintf('it returns %s, not an array of plans', get_debug_type($plans)));
         }
 
-        /** @var array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans */
-        return $plans;
+        return [$plans::recipes(), $plans];
     }
 
     /**
      * @param array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans
+     * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      */
-    public static function write(string $path, array $plans): void
+    public static function write(string $path, array $plans, array $definitions = []): void
     {
         $path = self::absolute($path) ?? throw new PlanFileNotWritable($path, self::NO_DIRECTORY);
         $directory = \dirname($path);
@@ -77,7 +82,7 @@ final class PlanFile
         }
 
         $temporary = $directory . '/.plans-' . bin2hex(random_bytes(8)) . '.php';
-        $code = "<?php\n\nreturn " . var_export($plans, true) . ";\n";
+        $code = Compiler::compile($plans, $definitions);
         set_error_handler(static fn(): bool => true);
 
         try {

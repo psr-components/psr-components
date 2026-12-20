@@ -32,6 +32,9 @@ final class Resolver
     /** @var array<string, Recipe|string> */
     private array $plans;
 
+    /** @var array<string, array{int, bool, ?array<string, true>, class-string, bool}> */
+    private readonly array $builders;
+
     private readonly Frames $main;
 
     /** @var ?WeakMap<object, Frames> */
@@ -40,13 +43,16 @@ final class Resolver
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      * @param array<class-string, array{bool, bool, Parameters}> $planned
+     * @param ?class-string<CompiledPlans> $compiled
      */
     public function __construct(
-        private readonly array $definitions = [],
-        private readonly ?EventDispatcherInterface $dispatcher = null,
+        public readonly array $definitions = [],
+        public readonly ?EventDispatcherInterface $dispatcher = null,
         array $planned = [],
+        private readonly ?string $compiled = null,
     ) {
         $this->plans = $planned;
+        $this->builders = $compiled === null ? [] : $compiled::builders();
         $this->main = new Frames();
     }
 
@@ -55,13 +61,26 @@ final class Resolver
         return $this->make($id, $container, $root, $scope, $this->frames());
     }
 
-    private function make(string $id, Container $container, Container $root, ?Instances $scope, Frames $frames): object
+    public function make(string $id, Container $container, Container $root, ?Instances $scope, Frames $frames): object
     {
         if ($id === ContainerInterface::class || $id === Container::class) {
             return $container;
         }
 
         $definition = $this->definitions[$id] ?? null;
+        $builder = $this->builders[$id] ?? null;
+
+        if ($builder !== null && $this->compiled !== null && ($definition === null ? $builder[2] === null : $this->fits($builder, $definition))) {
+            if (!$builder[1]) {
+                return $this->compiled::build($builder[0], $this, $root, $root, null, $frames, []);
+            }
+
+            if (!$scope instanceof Instances) {
+                throw $this->violation($frames, $id);
+            }
+
+            return $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, []);
+        }
         $given = [];
         $factory = null;
 
@@ -136,6 +155,17 @@ final class Resolver
         return $this->shared[$id] ??= $service;
     }
 
+    public function need(string $type, string $step, Container $container, Container $root, ?Instances $scope, Frames $frames): object
+    {
+        $known = $this->known($type);
+
+        if (\is_string($known)) {
+            throw $this->failure($frames, $step, Reasons::unbound($type, $known));
+        }
+
+        return $this->make($type, $container, $root, $scope, $frames);
+    }
+
     public function has(string $id): bool
     {
         if (isset($this->shared[$id]) || isset($this->definitions[$id]) || $id === ContainerInterface::class || $id === Container::class || \is_array($this->plans[$id] ?? $this->plan($id))) {
@@ -200,9 +230,7 @@ final class Resolver
                     $value = $this->shared[$type] ?? $scope->items[$type] ?? null;
 
                     if ($value === null) {
-                        $known = isset($this->definitions[$type]) || $type === ContainerInterface::class || $type === Container::class
-                            ? true
-                            : $this->plans[$type] ?? $this->plan($type);
+                        $known = $this->known($type);
 
                         if (\is_string($known)) {
                             if (!$optional) {
@@ -307,13 +335,36 @@ final class Resolver
         }
     }
 
-    private function created(string $id, string $class, Frames $frames): void
+    public function created(string $id, string $class, Frames $frames): void
     {
         try {
             $this->dispatcher?->dispatch(new ServiceCreated($id, $class));
         } catch (Throwable $failure) {
             throw $this->failure($frames, null, \sprintf('a ServiceCreated listener threw %s: %s', $failure::class, $failure->getMessage()), $failure);
         }
+    }
+
+    /**
+     * @param array{int, bool, ?array<string, true>, class-string, bool} $builder
+     */
+    private function fits(array $builder, Alias|Factory|Instance|Autowired $definition): bool
+    {
+        return $definition instanceof Autowired
+            && $builder[2] === []
+            && $definition->arguments === []
+            && $definition->class === $builder[3]
+            && !$definition->lazy
+            && $builder[1] === ($definition->scoped || $builder[4]);
+    }
+
+    /**
+     * @return true|Recipe|string
+     */
+    private function known(string $type): true|array|string
+    {
+        return isset($this->definitions[$type]) || $type === ContainerInterface::class || $type === Container::class
+            ? true
+            : $this->plans[$type] ?? $this->plan($type);
     }
 
     /**
@@ -339,7 +390,7 @@ final class Resolver
         return $this->fibers[$current] ??= new Frames();
     }
 
-    private function cycle(Frames $frames, string $id): CircularDependency
+    public function cycle(Frames $frames, string $id): CircularDependency
     {
         $path = array_keys($frames->items);
 
@@ -360,7 +411,7 @@ final class Resolver
         return new ScopeViolation($owner, $scoped, [...array_keys($frames), $scoped]);
     }
 
-    private function failure(Frames $frames, ?string $step, string $reason, ?Throwable $previous = null): ResolutionFailed
+    public function failure(Frames $frames, ?string $step, string $reason, ?Throwable $previous = null): ResolutionFailed
     {
         $path = array_keys($frames->items);
 

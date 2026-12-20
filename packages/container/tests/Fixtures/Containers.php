@@ -9,6 +9,8 @@ use LogicException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Container\Container;
 use PsrComponents\Container\Internal\Classes;
+use PsrComponents\Container\Internal\CompiledPlans;
+use PsrComponents\Container\Internal\Definitions;
 use PsrComponents\Container\Internal\Plan;
 use PsrComponents\Container\Internal\PlanFile;
 use PsrComponents\Container\Internal\Reflector;
@@ -24,6 +26,7 @@ final class Containers
         return [
             'runtime' => [self::runtime(...)],
             'planned' => [self::planned(...)],
+            'compiled' => [self::compiled(...)],
         ];
     }
 
@@ -35,26 +38,64 @@ final class Containers
         return new Container($definitions, self::plans(), $dispatcher);
     }
 
+    /**
+     * @param array<string, mixed> $definitions
+     */
+    public static function compiled(array $definitions = [], ?EventDispatcherInterface $dispatcher = null): Container
+    {
+        $path = self::temporary();
+        PlanFile::write($path, self::recipes(), Definitions::normalise($definitions));
+
+        return new Container($definitions, $path, $dispatcher);
+    }
+
     public static function plans(): string
     {
         static $path = null;
 
         if ($path === null) {
-            $plans = [];
-
-            foreach (Classes::under('PsrComponents\\Container\\Tests\\Fixtures\\') as $class) {
-                $plan = Reflector::plan($class);
-
-                if ($plan instanceof Plan) {
-                    $plans[$plan->class] = $plan->export();
-                }
-            }
-
             $path = self::temporary();
-            PlanFile::write($path, $plans);
+            PlanFile::write($path, self::recipes());
         }
 
         return $path;
+    }
+
+    /**
+     * @return array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>
+     */
+    public static function recipes(string ...$classes): array
+    {
+        static $all = null;
+
+        if ($classes === []) {
+            $all ??= self::recipes(...Classes::under('PsrComponents\\Container\\Tests\\Fixtures\\'));
+
+            return $all;
+        }
+
+        $recipes = [];
+
+        foreach ($classes as $class) {
+            $plan = Reflector::plan($class);
+
+            if ($plan instanceof Plan) {
+                $recipes[$plan->class] = $plan->export();
+            }
+        }
+
+        return $recipes;
+    }
+
+    public static function generated(Throwable $failure): bool
+    {
+        foreach (($failure->getPrevious() ?? $failure)->getTrace() as $frame) {
+            if (isset($frame['class']) && is_subclass_of($frame['class'], CompiledPlans::class)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function temporary(): string
