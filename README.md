@@ -33,7 +33,7 @@ Or install one package, such as `composer require psr-components/http-client`. R
 - **Zero configuration.** `new Client()`, `new Logger()` and `new SystemClock()` work as they are, and options are named arguments.
 - **Built for tests.** Packages that do I/O or keep state ship fakes under `Testing`, and everything that reads time uses PSR-20, so one `FakeClock` makes retries and expiry instant to test.
 
-See also [benchmarks](docs/benchmarks.md), the [changelog](CHANGELOG.md), the [versioning policy](VERSIONING.md), the [security policy](SECURITY.md), and [`llms.txt`](llms.txt) and [`llms-full.txt`](llms-full.txt) for coding agents.
+See also [benchmarks](docs/benchmarks.md), the [changelog](CHANGELOG.md), the [versioning policy](VERSIONING.md), the [security policy](SECURITY.md), and [`llms.txt`](llms.txt) and [`llms-full.txt`](llms-full.txt) for coding agents. Laravel Boost picks up guidelines from each package that a Laravel app requires directly.
 
 ## Contributing
 

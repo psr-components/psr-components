@@ -1,0 +1,36 @@
+@verbatim
+## psr-components/link
+
+PSR-13 links for PHP 8.5, with an RFC 8288 `Link` header parser that never throws on what a server sends and a writer whose output always parses back. A link that can't be written, such as one with a line break in its title, is refused when you build it.
+
+### Quickstart
+
+<code-snippet name="Quickstart" lang="php">
+use PsrComponents\Link\Link;
+use PsrComponents\Link\Links;
+
+$next = Links::from($apiResponse, 'https://api.example.com/issues')->href('next');
+
+$response = new Links(
+    new Link('/app.css', 'preload', ['as' => 'style']),
+    new Link('/app.js', 'modulepreload'),
+)->addTo($response);
+</code-snippet>
+
+`Links::from()` reads every `Link` header of a PSR-7 message, a header string or a list of lines, and resolves relative hrefs against the base URI. `href()` returns `null` when no link has that relation. `addTo()` adds `Link: </app.css>; rel="preload"; as="style", </app.js>; rel="modulepreload"`.
+
+### Usage
+
+- `Link` throws `InvalidLink` for anything a header can't carry, including a line break, NUL byte or invalid UTF-8 in the href or a value, so a link you build can't inject a header.
+- Unserializing a `Link` checks every value again, so a tampered cache payload throws instead of producing a bad link.
+- `Links::from()` skips a link it can't read and keeps the rest. Its only exception is `InvalidBaseUri`, for a base without a scheme.
+- Registered relations are lower-cased (`Next` becomes `next`). A relation containing `:` is a URI and is kept and compared exactly.
+- An attribute value is a string, `Stringable`, int, finite float, bool, or a list of those. `true` writes a bare attribute such as `crossorigin`, `false` leaves it out and a list repeats it. Non-ASCII values are written as `title*=UTF-8''...`, and the parser decodes them back into `title`.
+- `Link` and `Links` are immutable: every `with` method returns a copy and carries `#[\NoDiscard]`, as does `addTo()`.
+
+### Best practices
+
+- Type your code against `Psr\Link\LinkInterface` and `Psr\Link\LinkProviderInterface` rather than psr-components classes, so any PSR-13 implementation can replace this one.
+- Methods marked `#[\NoDiscard]` return a new instance and leave the original unchanged, so always use their return value.
+- Catch the specific exceptions in `PsrComponents\Link\Exceptions`; each message says what went wrong and what to do next.
+@endverbatim

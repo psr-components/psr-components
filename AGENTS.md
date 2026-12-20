@@ -13,8 +13,8 @@ The design specification and implementation plans live in `docs/superpowers/`, w
 Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins both; run `mise trust && mise install` once per checkout).
 
 - `composer check` - manifest checks, validator, documentation checks, linters and tests; CI runs the same
-- `composer docs` - documentation checks: the Vale prose linter (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt` is current
-- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`); commit them after any change to a README, a docs file, or a public signature
+- `composer docs` - documentation checks: the Vale prose linter (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt`, `llms-full.txt` and the Laravel Boost guidelines are current
+- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`) and each package's Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`, from its README); commit them after any change to a README, a docs file, or a public signature
 - `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
 - `composer test` - Pest, failing on risky tests, warnings, and deprecations
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
@@ -30,7 +30,7 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 
 ## Layout
 
-- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md` for topics too long for the README, licences and the workflow that closes pull requests on the split repository
+- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md` for topics too long for the README, the generated `resources/boost/guidelines/core.blade.php` in a package with code, licences and the workflow that closes pull requests on the split repository
 - `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README and the standard files; no code or tests
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
 - `docs/benchmarks.md` - benchmark results the READMEs link to

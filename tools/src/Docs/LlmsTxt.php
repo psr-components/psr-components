@@ -136,7 +136,7 @@ final readonly class LlmsTxt
         return isset($manifest['description']) && is_string($manifest['description']) ? $manifest['description'] : '';
     }
 
-    private static function demote(string $base, string $markdown, int $levels): string
+    public static function demote(string $base, string $markdown, int $levels): string
     {
         $lines = explode("\n", $markdown);
 

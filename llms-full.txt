@@ -1625,7 +1625,7 @@ final class InvalidExpectation extends \InvalidArgumentException
 
 ## psr-components/http-factory
 
-PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds [psr-components/http-message](https://github.com/psr-components/http-message) objects, faster than nyholm/psr7 and guzzlehttp/psr7 on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md)).
+PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds [psr-components/http-message](https://github.com/psr-components/http-message) objects. It is faster than nyholm/psr7 and guzzlehttp/psr7 on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md)).
 
 ### Installation
 
@@ -2581,7 +2581,7 @@ final readonly class Logged
 
 ## psr-components/simple-cache
 
-A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items, and it's faster than symfony/cache's `Psr16Cache` on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
+A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items. It's faster than symfony/cache's `Psr16Cache` on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
 
 ### Installation
 

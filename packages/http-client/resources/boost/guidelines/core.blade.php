@@ -1,0 +1,85 @@
+@verbatim
+## psr-components/http-client
+
+A PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, without ext-curl. It follows redirects without leaking credentials, keeps connections alive, sends requests concurrently, retries only what is safe to retry, and ships a `FakeClient` that asserts on what your code sent.
+
+### Quickstart
+
+<code-snippet name="Quickstart" lang="php">
+use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Factory\HttpFactory;
+
+$client = new Client();
+$factory = new HttpFactory();
+
+$request = $factory->createRequest('GET', 'https://api.example.com/users/42')
+    ->withHeader('Accept', 'application/json');
+
+$user = json_decode((string) $client->sendRequest($request)->getBody(), true, flags: JSON_THROW_ON_ERROR);
+</code-snippet>
+
+`sendRequest()` returns every response, 4xx and 5xx included, and throws only when no usable response arrives.
+
+### Usage
+
+- `timeout` (30 seconds) covers the whole call, redirects included, and `connectTimeout` (10 seconds) each new connection. DNS lookups block, and no timeout bounds them.
+- Up to 5 redirects are followed; pass `redirects: 0` to get every 3xx back. A redirect from https to http is never followed.
+- `Authorization`, `Cookie`, credentials in the URI and any header whose name contains a word such as `key`, `token`, `secret` or `auth` never follow a redirect to another origin. Name other credential headers in `credentialHeaders`.
+- A 307 or 308 to another origin resends the body. When a body holds secrets, or you fetch URLs your users supply, check each hop with `redirectPolicy`.
+- Response bodies have no size limit. Set `maxBodySize` when someone else chooses the URL.
+- HTTP/2 is negotiated over TLS. Pass `http2: Http2::Off` for HTTP/1.1 only, or `Http2::PriorKnowledge` for HTTP/2 without TLS.
+- With ext-zlib loaded, the client asks for gzip and deflate and returns the decoded body, unless you set `Accept-Encoding` or `Range` yourself.
+- `Tls::insecure()` is the only way to turn off certificate verification.
+- There is no proxy support and no cookie jar.
+
+#### Retries
+
+`Client` never retries on its own. `Client::resilient()` wraps it in a `RetryingClient`, and optionally a `CircuitBreakingClient` and an `ObservedClient` that reports to a PSR-14 dispatcher or a PSR-3 logger:
+
+<code-snippet name="Retries" lang="php">
+$client = Client::resilient(new Client(timeout: 10), retries: 3, circuitBreaker: true, logger: $logger);
+</code-snippet>
+
+[Retries and circuit breaking](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/resilience.md) explains which requests are retried, when the circuit opens and how to test both.
+
+#### Concurrent requests
+
+`Client::concurrently()` sends many requests through any PSR-18 client, overlapping their network waits when `Client` is at the bottom of the stack:
+
+<code-snippet name="Concurrent requests" lang="php">
+$responses = Client::concurrently($client, [
+    'user' => $factory->createRequest('GET', 'https://api.example.com/user'),
+    'orgs' => $factory->createRequest('GET', 'https://api.example.com/user/orgs'),
+], limit: 10);
+
+$responses->throwIfAnyFailed();
+$user = $responses->responses['user'];
+</code-snippet>
+
+One failure never stops the others: it lands in `$responses->failures` under the request's key.
+
+### Testing
+
+<code-snippet name="Testing with FakeClient" lang="php">
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Testing\FakeClient;
+use PsrComponents\Http\Message\Response;
+
+$client = new FakeClient();
+$client->respond('GET https://api.example.com/users/*', new Response(200, [], '{"id":42}'));
+$client->respond('POST https://api.example.com/users', [new Response(503), new Response(201)]);
+$client->fail('https://api.example.com/health', NetworkFailure::Timeout);
+
+(new UsersApi($client))->create('Ada');
+
+$client->assertSent('POST https://api.example.com/users', times: 1);
+</code-snippet>
+
+`assertSent()`, `assertNotSent()` and `assertNothingSent()` throw `AssertionFailed`, and so does a request that no definition matches.
+
+### Best practices
+
+- Type your code against `Psr\Http\Client\ClientInterface` rather than psr-components classes, so any PSR-18 implementation can replace this one.
+- In tests, use `PsrComponents\Http\Client\Testing\FakeClient` instead of a mock, and check what your code did with its `assert*()` methods.
+- Catch the specific exceptions in `PsrComponents\Http\Client\Exceptions`; each message says what went wrong and what to do next.
+@endverbatim
