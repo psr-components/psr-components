@@ -53,11 +53,16 @@ function sentOfType(TestServer $server, FrameType $type, int $count = 0): array
 {
     $deadline = microtime(true) + 10;
 
-    do {
+    while (true) {
         $frames = array_values(array_filter($server->frames()[0] ?? [], static fn(Frame $frame): bool => $frame->type === $type));
-    } while (count($frames) < $count && microtime(true) < $deadline);
 
-    return $frames;
+        if (count($frames) >= $count || microtime(true) >= $deadline) {
+            return $frames;
+        }
+
+        usleep(5_000);
+    }
+
 }
 
 it('sends a GET over HTTP/2 negotiated through ALPN', function (): void {
@@ -215,8 +220,11 @@ it('resets only the stream of a PRIORITY frame of the wrong size', function (): 
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2("\x00\x00\x04\x02\x00\x00\x00\x00\x01abcd")]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class)
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::FrameSizeError])
-        ->and(sentOfType($server, FrameType::Goaway))->toBe([]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::FrameSizeError]);
+
+    gc_collect_cycles();
+
+    expect(sentOfType($server->awaitEnd(), FrameType::Goaway))->toBe([]);
 });
 
 it('ignores PRIORITY frames and frames of unknown types', function (): void {
@@ -429,8 +437,11 @@ it('reports a body it cannot rewind once stored', function (): void {
         }
     };
 
-    expect(fn() => h2c(streamFactory: $factory)->sendRequest(new Request('HEAD', $server->uri())))->toThrow(ResponseError::class, 'could not be stored')
-        ->and(sentOfType($server, FrameType::RstStream))->toBe([]);
+    expect(fn() => h2c(streamFactory: $factory)->sendRequest(new Request('HEAD', $server->uri())))->toThrow(ResponseError::class, 'could not be stored');
+
+    gc_collect_cycles();
+
+    expect(sentOfType($server->awaitEnd(), FrameType::RstStream))->toBe([]);
 });
 
 it('stops sending the body once the response is complete', function (): void {
@@ -540,9 +551,14 @@ it('stops sending the body of a stream the server resets', function (): void {
     $server = h2Clear([Reply::h2(H2::settings([4 => 10])), Reply::h2(H2::response(1, 200)), Reply::h2(H2::rst(3, ErrorCode::InternalError))->afterData(10)]);
     $client = h2c();
     $client->sendRequest(new Request('GET', $server->uri()));
+    $post = fn() => $client->sendRequest(new Request('POST', $server->uri(), [], str_repeat('p', 25)));
 
-    expect(fn() => $client->sendRequest(new Request('POST', $server->uri(), [], str_repeat('p', 25))))->toThrow(NetworkError::class, 'INTERNAL_ERROR')
-        ->and(array_map(static fn(Frame $frame): int => strlen($frame->payload), sentOfType($server, FrameType::Data)))->toBe([10])
+    expect($post)->toThrow(NetworkError::class, 'INTERNAL_ERROR');
+
+    unset($client, $post);
+    gc_collect_cycles();
+
+    expect(array_map(static fn(Frame $frame): int => strlen($frame->payload), sentOfType($server->awaitEnd(), FrameType::Data)))->toBe([10])
         ->and(sentOfType($server, FrameType::RstStream))->toBe([]);
 });
 

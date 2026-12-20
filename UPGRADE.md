@@ -83,7 +83,8 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - New: `StreamFailed::$reason`, `UploadedFileMoveFailed::$reason`, `InvalidUri::$reason` and `InvalidHeader::$type`
 - `ServerRequest::fromGlobals()` leaves out a header field it can't hold instead of throwing `InvalidHeader`; a `catch (InvalidHeader $e)` around it that answered 400 no longer runs, and the raw value is still in `getServerParams()`
 - `new Uri('https:///v1')` and any other `http`, `https`, `ws` or `wss` URI with `//` but no host throws `InvalidUri` instead of dropping the empty authority
-- `Stream::getSize()` returns `null` for a pipe, a socket or any stream other than a file, `php://temp` or `php://memory`, where it returned what `fstat()` reported
+- `Stream::getSize()` returns `null` for a pipe, a socket or any stream other than a file, `php://temp`, `php://memory` or a userland stream wrapper's regular file, where it returned what `fstat()` reported
+- A `Request`, `ServerRequest`, `Response` or `Uri` serialized by 0.11 no longer unserializes: `unserialize()` throws an `Error` that reports invalid serialization data. When you upgrade, clear every cache or store that holds serialized messages or URIs, such as an HTTP response cache, sessions, or queued jobs
 
 ### psr-components/link
 

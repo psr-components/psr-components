@@ -106,6 +106,20 @@ it('refuses a reason phrase PHP would not send, before sending anything', functi
     'escape' => ["\e[31mForbidden"],
 ]);
 
+it('sends a header value another library returns as an int', function (): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaders')->willReturn(['X-Count' => [3]]);
+    $response->method('getStatusCode')->willReturn(204);
+    $response->method('getProtocolVersion')->willReturn('1.1');
+    $response->method('getReasonPhrase')->willReturn('No Content');
+    emitted($response);
+
+    expect(Sapi::of('header'))->toBe([
+        ['header', 'X-Count: 3', true, 0],
+        ['header', 'HTTP/1.1 204 No Content', true, 204],
+    ]);
+});
+
 it('sends a reason phrase with tabs and non-ASCII bytes', function (): void {
     $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
     $response->method('getHeaders')->willReturn([]);

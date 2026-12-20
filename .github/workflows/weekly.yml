@@ -30,7 +30,7 @@ jobs:
   fuzz:
     name: Fuzzing for 30 minutes per target
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,3 +44,4 @@ jobs:
       - run: composer fuzz -- hpack 1800
       - run: composer fuzz -- frames 1800
       - run: composer fuzz -- link 1800
+      - run: composer fuzz -- chunked 1800

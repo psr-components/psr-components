@@ -129,6 +129,8 @@ final class PlanFile
             }
 
             $candidate = $resolved . '/' . $part;
+            $directory = $resolved === '' ? '/' : $resolved;
+            self::traverse($path, $directory, $candidate, $uid);
 
             if (!is_link($candidate)) {
                 $resolved = $candidate;
@@ -140,7 +142,6 @@ final class PlanFile
                 throw new PlanFileNotReadable($path, \sprintf('it is reached through too many symbolic links, more than %d, or a loop of them', self::HOPS));
             }
 
-            $directory = $resolved === '' ? '/' : $resolved;
             self::trust($path, $directory, \sprintf('the directory "%s" holding the symbolic link "%s"', $directory, $part), $uid);
             $target = (string) readlink($candidate);
             $pending = [...self::parts($target), ...$pending];
@@ -159,6 +160,31 @@ final class PlanFile
     private static function parts(string $path): array
     {
         return array_values(array_filter(explode('/', $path), static fn(string $part): bool => $part !== '' && $part !== '.'));
+    }
+
+    private static function traverse(string $path, string $directory, string $candidate, int $uid): void
+    {
+        $mode = is_dir($directory) ? fileperms($directory) : false;
+
+        if ($mode === false || ($mode & 0o022) === 0) {
+            return;
+        }
+
+        $owner = fileowner($directory);
+
+        if (($mode & 0o1000) === 0 || ($owner !== $uid && $owner !== 0)) {
+            throw new PlanFileNotReadable($path, \sprintf('the directory "%s" on its path can be written by other users, so one of them could swap what lies below it before PHP includes the file; remove the write permission for its group and others with chmod go-w, or keep only sticky directories, such as /tmp, that belong to root or to the user PHP runs as (%d) on the path', $directory, $uid));
+        }
+
+        if (is_link($candidate) || !file_exists($candidate)) {
+            return;
+        }
+
+        $entry = fileowner($candidate);
+
+        if ($entry !== $uid && $entry !== 0) {
+            throw new PlanFileNotReadable($path, \sprintf('"%s", in the shared directory "%s", belongs to %s, not to the user PHP runs as (%d) or root, so its owner could swap it; keep the plans below a directory that belongs to user %d or root', $candidate, $directory, $entry === false ? 'an unknown user' : 'user ' . $entry, $uid, $uid));
+        }
     }
 
     private static function trust(string $path, string $checked, string $subject, int $uid): void

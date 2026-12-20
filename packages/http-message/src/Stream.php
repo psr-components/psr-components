@@ -241,7 +241,7 @@ final class Stream implements StreamInterface
         $this->readable = str_contains($mode, 'r') || str_contains($mode, '+');
         $this->writable = strpbrk($mode, 'waxc+') !== false;
         $this->seekable = $metadata['seekable'];
-        $this->sized = in_array($metadata['stream_type'], ['MEMORY', 'TEMP'], true) || ($metadata['stream_type'] === 'STDIO' && self::regular($resource));
+        $this->sized = in_array($metadata['stream_type'], ['MEMORY', 'TEMP'], true) || (in_array($metadata['stream_type'], ['STDIO', 'user-space'], true) && self::regular($resource));
     }
 
     /** @param resource $resource */

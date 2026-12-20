@@ -178,7 +178,7 @@ it('refuses a plan file other users can write, without running it', function (in
         ->and($ran)->toBeFalse();
 })->with(['group' => [0o664], 'world' => [0o646]]);
 
-it('refuses a plan file in a directory other users can write', function (int $mode): void {
+it('refuses a plan file in a directory other users can write', function (int $mode, string $reason): void {
     $directory = dirname(Containers::temporary()) . '/shared';
     mkdir($directory);
     chmod($directory, $mode);
@@ -193,9 +193,115 @@ it('refuses a plan file in a directory other users can write', function (int $mo
     }
 
     expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
-        ->and($failure->reason)->toStartWith(sprintf('its directory "%s" can be written by other users', realpath(dirname($directory)) . '/shared'))
+        ->and($failure->reason)->toStartWith(sprintf($reason, realpath(dirname($directory)) . '/shared'))
         ->and($ran)->toBeFalse();
-})->with(['group' => [0o770], 'world' => [0o1777]]);
+})->with([
+    'group' => [0o770, 'the directory "%s" on its path can be written by other users'],
+    'world' => [0o1777, 'its directory "%s" can be written by other users'],
+]);
+
+it('refuses a plan file below a directory other users can write', function (int $mode): void {
+    $base = dirname(Containers::temporary());
+    mkdir($base . '/open');
+    chmod($base . '/open', $mode);
+    mkdir($base . '/open/inner', 0o755);
+    $path = untrustedPlans($base . '/open/inner');
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $path));
+        $ran = is_file($base . '/open/inner/ran');
+    } finally {
+        unlink($path);
+        rmdir($base . '/open/inner');
+        rmdir($base . '/open');
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->path)->toBe($path)
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" on its path can be written by other users', realpath($base) . '/open'))
+        ->and($failure->reason)->toContain('chmod go-w')
+        ->and($ran)->toBeFalse();
+})->with(['group' => [0o775], 'world' => [0o777]]);
+
+it('reads a plan file below a sticky directory that belongs to the user PHP runs as', function (): void {
+    $base = dirname(Containers::temporary());
+    mkdir($base . '/sticky');
+    chmod($base . '/sticky', 0o1777);
+    mkdir($base . '/sticky/inner', 0o755);
+    new Container()->writePlans($base . '/sticky/inner/plans.php', [Timer::class]);
+
+    try {
+        $plans = PlanFile::read($base . '/sticky/inner/plans.php');
+    } finally {
+        unlink($base . '/sticky/inner/plans.php');
+        rmdir($base . '/sticky/inner');
+        rmdir($base . '/sticky');
+    }
+
+    expect($plans)->toHaveKey(Timer::class);
+});
+
+it('refuses a plan file below a sticky directory that belongs to another user', function (): void {
+    $base = dirname(Containers::temporary());
+    mkdir($base . '/foreign-sticky');
+    chmod($base . '/foreign-sticky', 0o1777);
+    mkdir($base . '/foreign-sticky/inner', 0o755);
+    $path = untrustedPlans($base . '/foreign-sticky/inner');
+
+    try {
+        $failure = Containers::failure(fn() => PlanFile::read($path, otherUserId()));
+    } finally {
+        unlink($path);
+        rmdir($base . '/foreign-sticky/inner');
+        rmdir($base . '/foreign-sticky');
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" on its path can be written by other users', realpath($base) . '/foreign-sticky'));
+})->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root owns the directory, and root is trusted');
+
+function rootStickyTemp(): bool
+{
+    clearstatcache();
+
+    return is_dir('/tmp') && fileowner('/tmp') === 0 && (fileperms('/tmp') & 0o1002) === 0o1002;
+}
+
+it('reads a plan file below a sticky directory that belongs to root, such as /tmp', function (): void {
+    $directory = '/tmp/container-plans-' . bin2hex(random_bytes(4));
+    mkdir($directory, 0o755);
+    new Container()->writePlans($directory . '/plans.php', [Timer::class]);
+
+    try {
+        $plans = PlanFile::read($directory . '/plans.php');
+        $missing = Containers::failure(fn() => PlanFile::read($directory . '-missing/plans.php'));
+    } finally {
+        unlink($directory . '/plans.php');
+        rmdir($directory);
+    }
+
+    expect($plans)->toHaveKey(Timer::class)
+        ->and($missing)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($missing->reason)->toBe('it does not exist or cannot be read');
+})->skip(fn(): bool => !rootStickyTemp(), '/tmp is not a sticky directory that belongs to root');
+
+it('refuses a plan file in a directory another user owns inside a shared sticky directory', function (): void {
+    $directory = '/tmp/container-plans-' . bin2hex(random_bytes(4));
+    mkdir($directory, 0o755);
+    $path = untrustedPlans($directory);
+    $uid = otherUserId();
+    $real = (string) realpath($directory);
+
+    try {
+        $failure = Containers::failure(fn() => PlanFile::read($path, $uid));
+    } finally {
+        unlink($path);
+        rmdir($directory);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toStartWith(sprintf('"%s", in the shared directory "%s", belongs to user %d', $real, dirname($real), posix_geteuid()));
+})->skip(fn(): bool => !rootStickyTemp() || (function_exists('posix_geteuid') && posix_geteuid() === 0), '/tmp is not a sticky directory that belongs to root, or the tests run as root');
 
 it('refuses a plan file that belongs to another user', function (): void {
     $directory = dirname(Containers::temporary());

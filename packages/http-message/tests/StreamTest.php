@@ -6,6 +6,7 @@ use PsrComponents\Http\Message\Exceptions\InvalidStream;
 use PsrComponents\Http\Message\Exceptions\StreamFailed;
 use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\Tests\Fixtures\FailingWrapper;
+use PsrComponents\Http\Message\Tests\Fixtures\SizedWrapper;
 
 function detachedStream(): Stream
 {
@@ -227,6 +228,8 @@ it('knows the size only of files and temporary or memory streams', function (Clo
 
         return fopen('compress.zlib://' . $path, 'rb');
     }, null],
+    'user-space file' => [fn(): mixed => SizedWrapper::open('file'), 5],
+    'user-space pipe' => [fn(): mixed => SizedWrapper::open('fifo'), null],
 ]);
 
 it('reports a resource closed behind its back as neither readable, writable nor seekable', function (): void {

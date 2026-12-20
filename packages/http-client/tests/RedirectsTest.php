@@ -83,7 +83,7 @@ it('returns a 307 whose body cannot be sent again', function (): void {
 });
 
 it('keeps credentials on the same origin and drops them elsewhere', function (string $location, bool $kept): void {
-    $credentials = ['Authorization' => 'Bearer t', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic p', 'X-Api-Key' => 'sk_live_123', 'X-Auth-Token' => 'abc', 'Private-Token' => 'p', 'X-Session-Id' => 's', 'X-Client-Secret' => 'c', 'X-Signature' => 'sig', 'X-Password' => 'pw'];
+    $credentials = ['Authorization' => 'Bearer t', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic p', 'X-Api-Key' => 'sk_live_123', 'X-Auth-Token' => 'abc', 'Private-Token' => 'p', 'X-Session-Id' => 's', 'X-Client-Secret' => 'c', 'X-Signature' => 'sig', 'X-Password' => 'pw', 'X-Jwt-Assertion' => 'j', 'X-Credentials' => 'c', 'X-Passphrase' => 'pp', 'X-Csrf-Token' => 'x', 'X-Bearer' => 'b', 'Cookie2' => '$Version=1'];
     $request = new Request('GET', 'https://user:pass@api.example.com/a', [...$credentials, 'X-Other' => 'stays', 'Accept' => 'application/json']);
     $next = follow($request, 302, $location);
 
