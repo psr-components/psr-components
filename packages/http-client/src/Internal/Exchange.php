@@ -21,6 +21,7 @@ use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
 use PsrComponents\Http\Client\Internal\Http1\ResponseHead;
 use PsrComponents\Http\Client\Internal\Http1\ResponseParser;
+use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http2\RequestFields;
 use PsrComponents\Http\Client\Internal\Http2\Session;
@@ -38,12 +39,16 @@ final readonly class Exchange
 {
     private const int CHUNK = 65_536;
 
+    /**
+     * @param list<string> $credentials
+     */
     public function __construct(
         private ResponseFactoryInterface $responseFactory,
         private StreamFactoryInterface $streamFactory,
         private bool $decompress,
         private ?int $maxBodySize = null,
         private ?int $maxCompressionRatio = null,
+        private array $credentials = [],
     ) {}
 
     public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
@@ -67,7 +72,7 @@ final readonly class Exchange
 
     private function stream(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
     {
-        $session = $connection->session ??= new Session($connection);
+        $session = $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials));
         $decompress = $this->decompress && !$request->hasHeader('Range');
         $head = strtoupper($request->getMethod()) === 'HEAD';
         $decode = $decompress && !$request->hasHeader('Accept-Encoding') && !$head;
