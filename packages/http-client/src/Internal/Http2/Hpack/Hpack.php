@@ -16,6 +16,8 @@ final class Hpack implements HpackCodec
 {
     private const int ENCODER_TABLE_SIZE = 4096;
 
+    private const int REMEMBERED_NAMES = 256;
+
     private readonly DynamicTable $decoderTable;
 
     private readonly DynamicTable $encoderTable;
@@ -25,6 +27,9 @@ final class Hpack implements HpackCodec
     private ?int $pendingUpdate = null;
 
     private ?int $smallestUpdate = null;
+
+    /** @var array<string, bool> */
+    private array $sensitive = [];
 
     /** @param list<string> $credentials */
     public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536, private readonly array $credentials = [])
@@ -117,7 +122,7 @@ final class Hpack implements HpackCodec
     private function field(string $name, string $value): string
     {
         [$static, $staticExact] = StaticTable::find($name, $value);
-        $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
+        $sensitive = $this->sensitive[$name] ?? $this->sensitivity($name);
 
         if ($staticExact && !$sensitive) {
             return Primitives::integer($static, 7, 0x80);
@@ -144,6 +149,17 @@ final class Hpack implements HpackCodec
         $this->encoderTable->add($name, $value);
 
         return $encoded;
+    }
+
+    private function sensitivity(string $name): bool
+    {
+        $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
+
+        if (count($this->sensitive) < self::REMEMBERED_NAMES) {
+            $this->sensitive[$name] = $sensitive;
+        }
+
+        return $sensitive;
     }
 
     private function literalField(int $nameIndex, string $name, string $value, int $prefix, int $flags): string
