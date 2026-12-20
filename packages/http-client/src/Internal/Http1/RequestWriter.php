@@ -83,7 +83,7 @@ final class RequestWriter
     {
         $size = $body->getSize();
 
-        return $size === 0 && !$body->isSeekable() ? null : $size;
+        return $size === null || $size < 0 || ($size === 0 && !$body->isSeekable()) ? null : $size;
     }
 
     public static function target(RequestInterface $request): string

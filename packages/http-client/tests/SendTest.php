@@ -143,6 +143,7 @@ it('sends bodies whole and leaves the request untouched', function (Closure $mak
     'not seekable' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new UnsizedStream('payload')), 'Transfer-Encoding: chunked'],
     'a pipe' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new Stream(popen('printf payload', 'r'))), 'Transfer-Encoding: chunked'],
     'a foreign pipe reporting no bytes' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new UnsizedStream('payload', 0)), 'Transfer-Encoding: chunked'],
+    'a foreign body reporting a negative size' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', [], new UnsizedStream('payload', -1)), 'Transfer-Encoding: chunked'],
     'a foreign pipe reporting no bytes, with a length' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', ['Content-Length' => '7'], new UnsizedStream('payload', 0)), 'Content-Length: 7'],
 ]);
 

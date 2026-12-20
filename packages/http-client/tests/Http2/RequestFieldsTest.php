@@ -16,4 +16,5 @@ it('leaves out content-length for a body of unknown size', function (Request $re
 })->with([
     'pipe' => [new Request('POST', 'https://a.example/', [], new Stream(popen('printf hello', 'r')))],
     'foreign pipe reporting no bytes' => [new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 0))],
+    'foreign body reporting a negative size' => [new Request('POST', 'https://a.example/', [], new UnsizedStream('', -1))],
 ]);
