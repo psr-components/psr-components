@@ -49,9 +49,15 @@ function frameTypes(array $frames): array
     return array_map(static fn(Frame $frame): ?FrameType => $frame->type, $frames);
 }
 
-function sentOfType(TestServer $server, FrameType $type): array
+function sentOfType(TestServer $server, FrameType $type, int $count = 0): array
 {
-    return array_values(array_filter($server->frames()[0] ?? [], static fn(Frame $frame): bool => $frame->type === $type));
+    $deadline = microtime(true) + 10;
+
+    do {
+        $frames = array_values(array_filter($server->frames()[0] ?? [], static fn(Frame $frame): bool => $frame->type === $type));
+    } while (count($frames) < $count && microtime(true) < $deadline);
+
+    return $frames;
 }
 
 it('sends a GET over HTTP/2 negotiated through ALPN', function (): void {
@@ -154,14 +160,14 @@ it('cancels the stream when a body passes maxBodySize', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'hello'))]);
 
     expect(fn() => h2c(maxBodySize: 3)->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'maxBodySize')
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::Cancel]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);
 });
 
 it('cancels the stream when a body decompresses past maxCompressionRatio', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, ['content-encoding' => 'gzip'], (string) gzencode(str_repeat("\0", 2 * 1_048_576))))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'maxCompressionRatio option of 100')
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::Cancel]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);
 });
 
 it('resets only the stream of a malformed response', function (string $reply, string $message): void {
@@ -171,7 +177,7 @@ it('resets only the stream of a malformed response', function (string $reply, st
     expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/bad'))))->toThrow(ResponseError::class, $message)
         ->and((string) $client->sendRequest(new Request('GET', $server->uri('/next')))->getBody())->toBe('next')
         ->and($server->frames())->toHaveCount(1)
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::ProtocolError]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::ProtocolError]);
 })->with([
     'no :status' => [fn(): string => H2::headers(1, ['content-type' => 'text/plain'], true), ':status'],
     'an upper-case name' => [fn(): string => H2::headers(1, [[':status', '200'], ['X-Upper', 'v']], true), 'X-Upper'],
@@ -202,14 +208,14 @@ it('resets a stream whose window the server raises past 2^31 - 1', function (): 
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::windowUpdate(1, 0x7fffffff))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '2^31 - 1')
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::FlowControlError]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::FlowControlError]);
 });
 
 it('resets only the stream of a PRIORITY frame of the wrong size', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2("\x00\x00\x04\x02\x00\x00\x00\x00\x01abcd")]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class)
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::FrameSizeError])
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::FrameSizeError])
         ->and(sentOfType($server, FrameType::Goaway))->toBe([]);
 });
 
@@ -371,7 +377,7 @@ it('reports a request body it cannot read over HTTP/2', function (int $failAt, a
     };
 
     expect(fn() => $client->sendRequest(new Request('POST', $server->uri(), [], $body)))->toThrow(RequestError::class, 'disk gone')
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe($resets);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, count($resets))))->toBe($resets);
 })->with([
     'before any byte' => [1, []],
     'after the first chunk' => [3, [ErrorCode::Cancel]],
@@ -401,7 +407,7 @@ it('cancels the stream when the response body cannot be stored', function (bool 
     };
 
     expect(fn() => h2c(streamFactory: $factory)->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'could not be stored')
-        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::Cancel]);
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);
 })->with(['at open' => [true], 'at write' => [false]]);
 
 it('reports a body it cannot rewind once stored', function (): void {
@@ -435,7 +441,7 @@ it('stops sending the body once the response is complete', function (): void {
 
     expect($response->getStatusCode())->toBe(413)
         ->and((string) $response->getBody())->toBe('too big')
-        ->and(array_map(static fn(Frame $frame): array => [$frame->stream, Frames::parseRst($frame)], sentOfType($server, FrameType::RstStream)))->toBe([[3, ErrorCode::Cancel]]);
+        ->and(array_map(static fn(Frame $frame): array => [$frame->stream, Frames::parseRst($frame)], sentOfType($server, FrameType::RstStream, 1)))->toBe([[3, ErrorCode::Cancel]]);
 });
 
 it('reports a connection closed before the response is complete', function (): void {
@@ -467,7 +473,7 @@ it('closes the connection on a header block past 64 KiB', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::headers(1, [':status' => '200', 'x-big' => str_repeat('~', 70_000)], true))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '65536')
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
 });
 
 it('keeps the header table in step after refusing a response with too many fields', function (): void {
@@ -487,7 +493,7 @@ it('keeps the header table in step after refusing a response with too many field
 it('answers PING', function (): void {
     $server = h2Clear([Reply::h2(H2::settings() . H2::settingsAck() . H2::ping('abcdefgh')), Reply::h2(H2::response(1, 200, [], 'ok'))]);
     h2c()->sendRequest(new Request('GET', $server->uri()));
-    $pings = sentOfType($server, FrameType::Ping);
+    $pings = sentOfType($server, FrameType::Ping, 1);
 
     expect($pings)->toHaveCount(1)->and($pings[0]->payload)->toBe('abcdefgh')->and($pings[0]->has(Frame::ACK))->toBeTrue();
 });
@@ -496,14 +502,14 @@ it('acknowledges the server settings', function (): void {
     $server = h2Clear([Reply::h2(H2::settings([3 => 50])), Reply::h2(H2::response(1, 200, [], 'ok'))]);
     h2c()->sendRequest(new Request('GET', $server->uri()));
 
-    expect(array_map(static fn(Frame $frame): bool => $frame->has(Frame::ACK), sentOfType($server, FrameType::Settings)))->toBe([false, true]);
+    expect(array_map(static fn(Frame $frame): bool => $frame->has(Frame::ACK), sentOfType($server, FrameType::Settings, 2)))->toBe([false, true]);
 });
 
 it('closes the connection when the server breaks the protocol', function (string $frames, ErrorCode $code): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2($frames)]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class)
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([$code]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([$code]);
 })->with([
     'ENABLE_PUSH of 2' => [fn(): string => H2::settings([2 => 2]), ErrorCode::ProtocolError],
     'MAX_FRAME_SIZE below 16384' => [fn(): string => H2::settings([5 => 100]), ErrorCode::ProtocolError],
@@ -561,21 +567,21 @@ it('closes the connection on a 33rd CONTINUATION frame', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(continued(33))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '32 CONTINUATION')
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
 });
 
 it('closes the connection when the server sends more than 100 malformed frames in a second', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(str_repeat(H2::encode(new Frame(FrameType::Priority, 0, 1, 'xx')), 101) . H2::response(1, 200))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class)
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([ErrorCode::EnhanceYourCalm]);
 });
 
 it('closes the connection when a settings change raises a stream window above 2^31 - 1', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::windowUpdate(1, 0x7fffffff - 65_535) . H2::settings([4 => 65_536]))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, '2^31 - 1')
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
 });
 
 it('closes the connection when the server keeps sending DATA on a cancelled stream past its window', function (): void {
@@ -584,5 +590,5 @@ it('closes the connection when the server keeps sending DATA on a cancelled stre
 
     expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/big'))))->toThrow(ResponseError::class, 'maxBodySize')
         ->and(fn() => $client->sendRequest(new Request('GET', $server->uri('/next'))))->toThrow(ResponseError::class, 'window')
-        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server, FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
+        ->and(array_map(static fn(Frame $frame): ErrorCode|int => Frames::parseGoaway($frame)[1], sentOfType($server->awaitEnd(), FrameType::Goaway)))->toBe([ErrorCode::FlowControlError]);
 });

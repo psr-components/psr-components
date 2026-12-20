@@ -120,6 +120,19 @@ final class TestServer
         return array_values($connections);
     }
 
+    public function awaitEnd(int $connection = 0): self
+    {
+        $deadline = microtime(true) + 10;
+
+        while (!in_array($connection, $this->marked('ended'), true)) {
+            if (microtime(true) > $deadline) {
+                throw new RuntimeException(sprintf('The client never closed connection %d to the test server.', $connection));
+            }
+        }
+
+        return $this;
+    }
+
     /** @return list<int> */
     public function ended(): array
     {
