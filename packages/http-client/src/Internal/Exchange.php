@@ -131,6 +131,8 @@ final readonly class Exchange
     {
         $framing = RequestWriter::framing($request);
         $decompress = $this->decompress && !$request->hasHeader('Range');
+        $chunks = self::chunks($request, $framing);
+        $chunks->current();
         $connection->write(RequestWriter::head($request, $decompress), $deadline);
         $buffer = '';
         $head = null;
@@ -142,10 +144,10 @@ final readonly class Exchange
                 $connection->reusable = false;
             } else {
                 $head = null;
-                $this->writeBody($request, $framing, $connection, $deadline);
+                $this->writeBody($chunks, $framing, $connection, $deadline);
             }
         } else {
-            $this->writeBody($request, $framing, $connection, $deadline);
+            $this->writeBody($chunks, $framing, $connection, $deadline);
         }
 
         $head ??= $this->finalHead($request, $connection, $buffer, $deadline);
@@ -217,14 +219,17 @@ final readonly class Exchange
         }
     }
 
-    private function writeBody(RequestInterface $request, Framing $framing, Connection $connection, Deadline $deadline): void
+    /** @param Generator<int, string> $chunks */
+    private function writeBody(Generator $chunks, Framing $framing, Connection $connection, Deadline $deadline): void
     {
         try {
-            foreach (self::chunks($request, $framing) as $bytes) {
-                $connection->write($framing->kind === FramingKind::Chunked ? RequestWriter::chunk($bytes) : $bytes, $deadline);
+            if ($chunks->valid()) {
+                foreach ($chunks as $bytes) {
+                    $connection->write($framing->kind === FramingKind::Chunked ? RequestWriter::chunk($bytes) : $bytes, $deadline);
+                }
             }
         } catch (RequestError $error) {
-            $connection->reusable = false;
+            $connection->close();
 
             throw $error;
         }
@@ -260,24 +265,27 @@ final readonly class Exchange
             $remaining = $framing->length;
             $declared = $request->hasHeader('Content-Length');
 
-            while ($remaining > 0) {
-                $bytes = self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining)));
+            do {
+                $bytes = $remaining > 0 ? self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining))) : '';
 
-                if ($bytes === '') {
+                if ($bytes === '' && $remaining > 0) {
                     throw new RequestError($request, $declared
                         ? sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length)
                         : sprintf('the body ended after %d of the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length - $remaining, $framing->length));
                 }
 
-                yield $bytes;
                 $remaining -= strlen($bytes);
-            }
 
-            if (self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
-                throw new RequestError($request, $declared
-                    ? sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length)
-                    : sprintf('the body is longer than the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length));
-            }
+                if ($remaining === 0 && self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
+                    throw new RequestError($request, $declared
+                        ? sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length)
+                        : sprintf('the body is longer than the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length));
+                }
+
+                if ($bytes !== '') {
+                    yield $bytes;
+                }
+            } while ($remaining > 0);
         } finally {
             if ($position !== null) {
                 try {

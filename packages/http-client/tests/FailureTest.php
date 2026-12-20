@@ -114,8 +114,21 @@ it('stops a body that does not match its declared length', function (string $con
 
     expect($raw === null ? null : substr($raw, strpos($raw, "\r\n\r\n") + 4))->toBe($arrived);
 })->with([
-    'longer' => ['hello', '3', 'the body is longer than its Content-Length of 3 bytes', 'hel'],
+    'longer' => ['hello', '3', 'the body is longer than its Content-Length of 3 bytes', null],
+    'longer than an empty Content-Length' => ['hello', '0', 'the body is longer than its Content-Length of 0 bytes', null],
     'shorter' => ['hello', '10', 'the body ended after 5 of its 10 declared bytes', null],
+]);
+
+it('never completes a request whose body outruns its size, and closes the connection', function (Closure $request, string $problem): void {
+    $server = TestServer::start([[Reply::silent()]]);
+
+    expect(fn() => new Client(timeout: 5)->sendRequest($request($server->uri())))->toThrow(RequestError::class, $problem)
+        ->and($server->awaitEnd()->received())->toBe([]);
+})->with([
+    'Content-Length within the first read' => [fn(string $uri): Request => new Request('POST', $uri, ['Content-Length' => '3'], new UnsizedStream('hello')), 'longer than its Content-Length of 3 bytes'],
+    'Content-Length 0' => [fn(string $uri): Request => new Request('POST', $uri, ['Content-Length' => '0'], new UnsizedStream('hello')), 'longer than its Content-Length of 0 bytes'],
+    'getSize() within the first read' => [fn(string $uri): Request => new Request('POST', $uri, [], new UnsizedStream('hello', 3)), 'longer than the 3 bytes its getSize() reported'],
+    'getSize() after several reads' => [fn(string $uri): Request => new Request('POST', $uri, [], new UnsizedStream(str_repeat('x', 150_000), 100_000)), 'longer than the 100000 bytes its getSize() reported'],
 ]);
 
 it('blames the stream, not Content-Length, when a body does not match the size its stream reported', function (int $size, string $problem): void {

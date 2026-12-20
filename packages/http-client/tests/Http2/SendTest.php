@@ -337,6 +337,19 @@ it('refuses a response whose fields decode past 64 KiB', function (): void {
         ->and((string) $client->sendRequest(new Request('GET', $server->uri()))->getBody())->toBe('next');
 });
 
+it('never ends a stream whose body outruns its size', function (Closure $request, string $problem, array $resets): void {
+    $server = h2Clear([Reply::h2(H2::settings([4 => 1_048_576]) . H2::windowUpdate(0, 1_048_576))]);
+
+    expect(fn() => h2c(timeout: 5)->sendRequest($request($server->uri())))->toThrow(RequestError::class, $problem)
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, count($resets))))->toBe($resets)
+        ->and(array_filter($server->frames()[0] ?? [], static fn(Frame $frame): bool => $frame->stream === 1 && $frame->type !== FrameType::RstStream && $frame->has(Frame::END_STREAM)))->toBe([]);
+})->with([
+    'Content-Length within the first read' => [fn(string $uri): Request => new Request('POST', $uri, ['Content-Length' => '3'], new UnsizedStream('hello')), 'longer than its Content-Length of 3 bytes', []],
+    'Content-Length 0' => [fn(string $uri): Request => new Request('POST', $uri, ['Content-Length' => '0'], new UnsizedStream('hello')), 'longer than its Content-Length of 0 bytes', []],
+    'getSize() within the first reads' => [fn(string $uri): Request => new Request('POST', $uri, [], new UnsizedStream(str_repeat('x', 150_000), 100_000)), 'longer than the 100000 bytes its getSize() reported', []],
+    'getSize() after data went out' => [fn(string $uri): Request => new Request('POST', $uri, [], new UnsizedStream(str_repeat('x', 300_000), 200_000)), 'longer than the 200000 bytes its getSize() reported', [ErrorCode::Cancel]],
+]);
+
 it('reports a request body it cannot read over HTTP/2', function (int $failAt, array $resets): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(3, 200, [], 'next'))]);
     $client = h2c();
