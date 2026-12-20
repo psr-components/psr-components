@@ -109,3 +109,22 @@ it('forwards whatever a server sent', function (string $header): void {
     'odd parameters' => ['</a>;; rel=next; ; type=text/html; Crossorigin; a=1; A=2; b*=nonsense'],
     'line breaks' => [str_repeat("</a>; rel=\"x\r\n\"; title=\"y\nz\", ", 100)],
 ]);
+
+it('writes a link without attributes and one mixing plain strings with other types', function (): void {
+    expect((string) new Links(new Link('/a', 'next')))->toBe('</a>; rel="next"')
+        ->and((string) new Links(new Link('/a', 'next', ['title' => 'A "q"', 'crossorigin' => true, 'nopush' => false, 'priority' => 3, 'weight' => 0.5, 'hreflang' => ['en', 7, true]])))
+        ->toBe('</a>; rel="next"; title="A \\"q\\""; crossorigin; priority=3; weight=0.5; hreflang="en"; hreflang=7; hreflang')
+        ->and((string) new Links(new Link('/a', 'next', ['priority' => 3, 'title' => 'é', 'type' => 'text/html'])))
+        ->toBe("</a>; rel=\"next\"; priority=3; title*=UTF-8''%C3%A9; type=\"text/html\"")
+        ->and((string) new Links(new Link('/a', 'next', ['hreflang' => [1, 'é'], 'type' => 'text/html'])))
+        ->toBe("</a>; rel=\"next\"; hreflang*=UTF-8''1; hreflang*=UTF-8''%C3%A9; type=\"text/html\"");
+});
+
+it('refuses header injection from a link of another implementation', function (ForeignLink $link, string $reason): void {
+    expect(notWritable(new Links(new Link('/ok', 'next'), $link))->getMessage())->toContain($reason);
+})->with([
+    'a CR LF in a value' => [new ForeignLink('/a', ['next'], ['title' => "x\r\nSet-Cookie: y"]), 'line break'],
+    'a CR LF in a list value' => [new ForeignLink('/a', ['next'], ['hreflang' => ['en', "x\r\nSet-Cookie: y"]]), 'line break'],
+    'a CR LF in a relation' => [new ForeignLink('/a', ["next\r\nSet-Cookie: y"]), 'relation'],
+    'a NUL byte in the href' => [new ForeignLink("/a\0", ['next']), 'line break'],
+]);
