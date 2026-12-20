@@ -42,7 +42,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `new NotFound($id, $reason, $advice)` → `new NotFound($id, $reason)`; `NotFound::$reason` now ends with what to do next, such as "is an interface. Add a definition for it, …"
 - `new Autowire(Other::class, …)` → `Autowire::of(Other::class, …)`: `new Autowire(StripeGateway::class, apiKey: $key)` → `Autowire::of(StripeGateway::class, apiKey: $key)`. `new Autowire(…)` takes only named constructor arguments, so a class name passed first throws `InvalidDefinition`, and `class:` reaches the constructor: `new Autowire(class: User::class)`
 - `Container::with()` and `Container::scope()` carry `#[\NoDiscard]`: a call that throws the new container away now warns
-- `new Container(plans: ...)` throws `PlanFileNotReadable` for a plan file, or a directory holding it, that belongs to a user other than the one PHP runs as or root, or that its group or other users can write. A deploy that writes the plans as one user for PHP-FPM running as another writes them as the FPM user instead, or `chown`s the file and its directory to that user or root
+- `new Container(plans: ...)` throws `PlanFileNotReadable` for a plan file, or a directory holding it, that belongs to a user other than the one PHP runs as or root, or that its group or other users can write, and for a symbolic link to the plan file in such a directory. A deploy that writes the plans as one user for PHP-FPM running as another writes them as the FPM user or as root instead, or `chown`s the file and its directory to the FPM user or root
 
 ### psr-components/event-dispatcher
 
