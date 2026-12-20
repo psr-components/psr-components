@@ -195,15 +195,15 @@ final class Batch
                 $self = Fiber::getCurrent();
 
                 if ($self instanceof Fiber) {
-                    unset($this->inFlight[spl_object_id($self)]);
+                    unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
                 }
 
                 $this->loop->wake($controller);
             }
         });
 
-        if (!$spawned->isTerminated()) {
-            $this->inFlight[spl_object_id($spawned)] = $spawned;
+        if (!$spawned->done) {
+            $this->inFlight[spl_object_id($spawned->fiber)] = $spawned->fiber;
         }
     }
 

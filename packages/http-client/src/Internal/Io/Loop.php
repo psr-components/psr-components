@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Closure;
 use Fiber;
+use FiberError;
 use LogicException;
 use Override;
 use PsrComponents\Clock\Scheduler;
@@ -20,7 +21,18 @@ use WeakMap;
  */
 final class Loop implements Scheduler
 {
+    private const int SPARE = 32;
+
     private static ?self $active = null;
+
+    /**
+     * @psalm-var list<Fiber>
+     * @phpstan-var list<Fiber<mixed, mixed, mixed, mixed>>
+     */
+    private static array $spare = [];
+
+    /** @var array<int, Task> */
+    private array $tasks = [];
 
     /**
      * @psalm-var array<int, array{Fiber, resource, bool, Deadline}>
@@ -91,16 +103,14 @@ final class Loop implements Scheduler
         self::$active = $this;
 
         try {
-            $fiber = new Fiber($task);
-            $this->fibers[$fiber] = true;
-            $this->step($fiber, static fn(): mixed => $fiber->start());
+            $main = $this->spawn($task);
 
-            while (!$fiber->isTerminated()) {
+            while (!$main->done) {
                 $this->tick();
             }
 
             /** @var T $result */
-            $result = $fiber->getReturn();
+            $result = $main->result;
 
             return $result;
         } catch (Throwable $error) {
@@ -112,17 +122,16 @@ final class Loop implements Scheduler
         }
     }
 
-    /**
-     * @psalm-return Fiber
-     * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
-     */
-    public function spawn(Closure $task): Fiber
+    public function spawn(Closure $task): Task
     {
-        $fiber = new Fiber($task);
+        $fiber = array_pop(self::$spare);
+        $fiber = $fiber instanceof Fiber && $fiber->isSuspended() ? $fiber : self::worker();
+        $spawned = new Task($fiber, $task);
         $this->fibers[$fiber] = true;
-        $this->step($fiber, static fn(): mixed => $fiber->start());
+        $this->tasks[spl_object_id($fiber)] = $spawned;
+        $this->step($fiber, $fiber->isStarted() ? static fn(): mixed => $fiber->resume($spawned) : static fn(): mixed => $fiber->start($spawned));
 
-        return $fiber;
+        return $spawned;
     }
 
     /**
@@ -178,7 +187,7 @@ final class Loop implements Scheduler
     public function cancel(Fiber $fiber): void
     {
         $id = spl_object_id($fiber);
-        unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id]);
+        unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id], $this->tasks[$id]);
         $this->cancelled[$id] = true;
     }
 
@@ -304,7 +313,11 @@ final class Loop implements Scheduler
      */
     private function step(Fiber $fiber, Closure $go): void
     {
-        $go();
+        if ($go() === Signal::Finished) {
+            $this->retire($fiber);
+
+            return;
+        }
 
         if (!$fiber->isSuspended()) {
             return;
@@ -319,8 +332,48 @@ final class Loop implements Scheduler
         throw new ForeignSuspension($fiber);
     }
 
+    /**
+     * @psalm-return Fiber
+     * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
+     */
+    private static function worker(): Fiber
+    {
+        return new Fiber(static function (Task $task): void {
+            for (;;) {
+                $task->run();
+                unset($task);
+
+                try {
+                    $task = self::next(Fiber::suspend(Signal::Finished));
+                } catch (FiberError) {
+                    return;
+                }
+            }
+        });
+    }
+
+    private static function next(mixed $resumed): Task
+    {
+        return $resumed instanceof Task ? $resumed : throw new LogicException('A Fiber the loop keeps for reuse was resumed from outside the loop. Do not resume a Fiber taken from Fiber::getCurrent() inside a request.');
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    private function retire(Fiber $fiber): void
+    {
+        unset($this->tasks[spl_object_id($fiber)], $this->fibers[$fiber]);
+
+        if (count(self::$spare) < self::SPARE) {
+            self::$spare[] = $fiber;
+        }
+    }
+
     private function abandonAll(): void
     {
+        $this->tasks = [];
+
         for ($round = 0; $round < 8; ++$round) {
             $fibers = [];
 
@@ -351,6 +404,7 @@ final class Loop implements Scheduler
         $this->timers = [];
         $this->parked = [];
         $this->ready = [];
+        $this->tasks = [];
     }
 
     private static function sooner(?float $timeout, float $seconds): float

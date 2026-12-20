@@ -193,7 +193,7 @@ it('gives a vacated slot to the request waiting for it', function (): void {
         try {
             $pool->acquire('http://a:80', Deadline::in(0.02));
         } catch (Failure) {
-            return [$waiter->isTerminated(), $waiter->getReturn(), 'full'];
+            return [$waiter->done, $waiter->result, 'full'];
         }
 
         return [];
@@ -221,7 +221,7 @@ it('returns a connection handed to a request whose deadline passed', function ()
         $pool->release($connection);
         $loop->sleep(0.01);
 
-        return $waiter->getReturn();
+        return $waiter->result;
     });
 
     expect($outcome)->toBe('timed out')
@@ -246,7 +246,7 @@ it('frees a slot handed to a request whose deadline passed', function (): void {
         $pool->vacate('http://a:80');
         $loop->sleep(0.01);
 
-        return [$waiter->getReturn(), $pool->acquire('http://a:80', Deadline::in(0.02))];
+        return [$waiter->result, $pool->acquire('http://a:80', Deadline::in(0.02))];
     });
 
     expect($outcome)->toBe(['timed out', null]);
@@ -262,7 +262,7 @@ it('gives back what was handed to a waiting request that is stopped', function (
         $pool->release($connection);
 
         try {
-            $waiter->throw(new RuntimeException('stopped'));
+            $waiter->fiber->throw(new RuntimeException('stopped'));
         } catch (RuntimeException) {
         }
 
@@ -303,7 +303,7 @@ it('gives a request that needs a new connection a slot, not a used connection', 
         $pool->release($connection);
         $loop->sleep(0.01);
 
-        return [$waiter->getReturn(), $connection->reusable];
+        return [$waiter->result, $connection->reusable];
     });
 
     expect($given)->toBe([null, false]);
