@@ -64,10 +64,13 @@ it('expires items on the clock', function (Closure $make): void {
 
     $clock->advance(59);
     expect($pool->getItem('k')->isHit())->toBeTrue()
-        ->and($pool->getItem('k')->expiresAt?->format('H:i:s'))->toBe('00:01:00');
+        ->and($pool->getItem('k')->expiresAt?->format('H:i:s'))->toBe('00:01:00')
+        ->and(iterator_to_array($pool->fetchMany(['k'])))->toBe(['k' => 'v']);
 
     $clock->advance(2);
-    expect($pool->getItem('k')->isHit())->toBeFalse();
+    expect($pool->getItem('k')->isHit())->toBeFalse()
+        ->and(iterator_to_array($pool->getItems(['k']))['k']->isHit())->toBeFalse()
+        ->and(iterator_to_array($pool->fetchMany(['k'], 'gone')))->toBe(['k' => 'gone']);
 })->with('pools');
 
 it('applies the default lifetime when the item sets none', function (Closure $make): void {
@@ -416,7 +419,18 @@ it('validates keys on every method', function (Closure $make): void {
         ->and(static fn() => $pool->getItems(['ok', '']))->toThrow(InvalidKey::class)
         ->and(static fn() => $pool->hasItem('{'))->toThrow(InvalidKey::class)
         ->and(static fn() => $pool->deleteItem('@'))->toThrow(InvalidKey::class)
-        ->and(static fn() => $pool->deleteItems(['ok', '/']))->toThrow(InvalidKey::class);
+        ->and(static fn() => $pool->deleteItems(['ok', '/']))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->get('a:b', static fn(): int => 1))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->fetch(''))->toThrow(InvalidKey::class)
+        ->and(static fn() => $pool->put('(', 1))->toThrow(InvalidKey::class);
+})->with('pools');
+
+it('reports the first bad key in a list', function (Closure $make): void {
+    $pool = $make(poolClock());
+
+    expect(static fn(): iterable => $pool->getItems(['ok', 'a:b', 42, '']))->toThrow(InvalidKey::class, 'Cache key "a:b" contains the reserved character ":"')
+        ->and(static fn(): iterable => $pool->fetchMany(['ok', '', 'a/b']))->toThrow(InvalidKey::class, 'Cache key "" is empty')
+        ->and(static fn(): bool => $pool->deleteItems(['ok', 42, 'a:b']))->toThrow(InvalidKey::class, 'Cache key "42" has type int, not string');
 })->with('pools');
 
 it('refuses keys that are not strings', function (Closure $make, mixed $key, string $shown, string $type): void {

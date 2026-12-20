@@ -13,6 +13,7 @@ use UnexpectedValueException;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class FilesystemStore implements Store
 {
@@ -43,6 +44,18 @@ final class FilesystemStore implements Store
     }
 
     #[Override]
+    public function one(string $key): array|int|null
+    {
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            return $this->read($key);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    #[Override]
     public function fetch(array $keys): array
     {
         $found = [];
@@ -50,9 +63,7 @@ final class FilesystemStore implements Store
 
         try {
             foreach ($keys as $key) {
-                $path = $this->path($key);
-                $bytes = str_contains($key, '@') ? self::readLocked($path) : file_get_contents($path);
-                $value = is_string($bytes) ? FileFormat::decode($bytes, $key) : null;
+                $value = $this->read($key);
 
                 if ($value !== null) {
                     $found[$key] = $value;
@@ -244,6 +255,17 @@ final class FilesystemStore implements Store
         }
 
         return $removed;
+    }
+
+    /**
+     * @return Entry|int|null
+     */
+    private function read(string $key): array|int|null
+    {
+        $path = $this->path($key);
+        $bytes = str_contains($key, '@') ? self::readLocked($path) : file_get_contents($path);
+
+        return is_string($bytes) ? FileFormat::decode($bytes, $key) : null;
     }
 
     private function path(string $key): string

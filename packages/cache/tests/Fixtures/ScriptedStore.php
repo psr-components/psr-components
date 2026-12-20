@@ -37,6 +37,15 @@ final class ScriptedStore implements Store
     }
 
     #[Override]
+    public function one(string $key): array|int|null
+    {
+        $this->calls[] = 'fetch ' . $key;
+        $this->onFetch?->__invoke(++$this->fetches);
+
+        return $this->inner->one($key);
+    }
+
+    #[Override]
     public function fetch(array $keys): array
     {
         $this->calls[] = 'fetch ' . implode(',', $keys);

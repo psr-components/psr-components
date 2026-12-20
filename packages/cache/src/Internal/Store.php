@@ -13,6 +13,11 @@ interface Store
     public function scope(): string;
 
     /**
+     * @return Entry|int|null
+     */
+    public function one(string $key): array|int|null;
+
+    /**
      * @param list<string> $keys
      * @return array<array-key, Entry|int>
      */

@@ -9,9 +9,12 @@ it('round-trips entries', function (Closure $make, mixed $value): void {
     $entry = $make();
     $decoded = FileFormat::decode(FileFormat::encode($entry, 'k'), 'k');
 
+    $ok = null;
+    $thawed = is_array($decoded) ? Codec::thaw($decoded[0], $ok) : null;
+
     expect($decoded)->toBeArray()
         ->and(is_array($decoded) ? [$decoded[1] ?? false, $decoded[2] ?? null, $decoded[3] ?? 0.0, $decoded[4] ?? []] : null)->toBe([true, $entry[2] ?? null, $entry[3] ?? 0.0, $entry[4] ?? []])
-        ->and(is_array($decoded) ? Codec::unpack($decoded) : null)->toEqual([true, $value]);
+        ->and([$ok, $thawed])->toEqual([true, $value]);
 })->with([
     'raw, no expiry, no tags' => [static fn(): array => [['a' => 1]], ['a' => 1]],
     'serialized, expiry, tags' => [static fn(): array => [serialize(new ArrayObject([1])), true, 1797552060.25, 0.125, ['users' => 4_611_686_018_427_387_904, '42' => 7]], new ArrayObject([1])],
@@ -27,8 +30,13 @@ it('reads every truncation of a valid file as a miss, without a warning', functi
 
     foreach (range(0, strlen($bytes) - 1) as $length) {
         $decoded = FileFormat::decode(substr($bytes, 0, $length));
+        $ok = null;
 
-        expect($decoded === null || (is_array($decoded) && !Codec::unpack($decoded)[0]))->toBeTrue("truncated to {$length} bytes");
+        if (is_array($decoded)) {
+            Codec::thaw($decoded[0], $ok);
+        }
+
+        expect($decoded === null || $ok === false)->toBeTrue("truncated to {$length} bytes");
     }
 })->with([
     'entry' => [static fn(): string => FileFormat::encode([['name' => 'Ada'], false, 1797552060.0, 0.5, ['users' => 9, 'admins' => 3]], 'k')],
