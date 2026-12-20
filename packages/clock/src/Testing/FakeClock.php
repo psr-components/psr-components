@@ -22,7 +22,7 @@ final class FakeClock implements SleepingClock
     /**
      * @var list<float>
      */
-    public private(set) array $sleeps = [];
+    private array $slept = [];
 
     public readonly DateTimeZone $timezone;
 
@@ -45,7 +45,7 @@ final class FakeClock implements SleepingClock
     {
         $microseconds = self::microseconds($seconds, 'sleep');
         $this->move($microseconds);
-        $this->sleeps[] = (float) $microseconds / 1_000_000.0;
+        $this->slept[] = (float) $microseconds / 1_000_000.0;
     }
 
     public function advance(float|int|DateInterval $by): void
@@ -71,14 +71,27 @@ final class FakeClock implements SleepingClock
         $this->now = $this->instant($to);
     }
 
+    /**
+     * @return list<float>
+     */
+    public function slept(): array
+    {
+        return $this->slept;
+    }
+
+    public function reset(): void
+    {
+        $this->slept = [];
+    }
+
     public function assertSlept(float|int|Closure|null $match = null, ?int $times = null): void
     {
         if (null !== $times && $times < 0) {
-            throw new InvalidExpectation($times);
+            throw new InvalidExpectation('times', "The expected number of sleeps must be zero or greater; got {$times}.");
         }
 
         if (null === $match && null === $times) {
-            if ([] === $this->sleeps) {
+            if ([] === $this->slept) {
                 Assertions::fail('Expected the clock to sleep, but it never slept.');
             }
 
@@ -118,9 +131,9 @@ final class FakeClock implements SleepingClock
         Assertions::pass();
     }
 
-    public function assertNeverSlept(): void
+    public function assertNothingSlept(): void
     {
-        if ([] !== $this->sleeps) {
+        if ([] !== $this->slept) {
             Assertions::fail('Expected the clock never to sleep. ' . $this->recorded());
         }
 
@@ -156,14 +169,14 @@ final class FakeClock implements SleepingClock
     private function count(float|int|Closure|null $match): int
     {
         if (null === $match) {
-            return count($this->sleeps);
+            return count($this->slept);
         }
 
         $found = 0;
 
-        foreach ($this->sleeps as $seconds) {
+        foreach ($this->slept as $seconds) {
             $matches = $match instanceof Closure
-                ? true === $match($seconds)
+                ? self::matches($match, $seconds)
                 : self::microseconds($match, 'expect a sleep') === self::microseconds($seconds, 'sleep');
 
             if ($matches) {
@@ -174,9 +187,20 @@ final class FakeClock implements SleepingClock
         return $found;
     }
 
+    private static function matches(Closure $match, float $seconds): bool
+    {
+        $result = $match($seconds);
+
+        if (!is_bool($result)) {
+            throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
+        }
+
+        return $result;
+    }
+
     private function recorded(): string
     {
-        $sleeps = [] === $this->sleeps ? 'none' : implode(', ', array_map(self::seconds(...), $this->sleeps));
+        $sleeps = [] === $this->slept ? 'none' : implode(', ', array_map(self::seconds(...), $this->slept));
 
         return "Recorded sleeps: {$sleeps}.";
     }

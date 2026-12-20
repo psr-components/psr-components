@@ -119,7 +119,7 @@ final class FakeHandler implements RequestHandlerInterface
         $result = $match instanceof Closure ? $match($request) : null;
 
         if (!\is_bool($result)) {
-            Assertions::fail('The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
+            throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
         }
 
         return $result;

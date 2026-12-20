@@ -8,10 +8,8 @@ use InvalidArgumentException;
 
 final class InvalidExpectation extends InvalidArgumentException
 {
-    public function __construct(public readonly ?int $times = null, public readonly ?string $returned = null)
+    public function __construct(public readonly string $expectation, string $message)
     {
-        parent::__construct($times !== null
-            ? "The expected number of times must be zero or greater; got {$times}."
-            : "The match callback must return true or false; it returned {$returned}.");
+        parent::__construct($message);
     }
 }

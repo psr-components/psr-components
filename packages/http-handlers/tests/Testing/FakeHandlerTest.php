@@ -94,7 +94,14 @@ it('asserts nothing or not handled', function (): void {
 
     expect(fn() => $fake->assertNothingHandled())->toThrow(AssertionFailed::class, "Expected nothing to be handled. Handled:\n- DELETE /orders/7")
         ->and(fn() => $fake->assertNotHandled('DELETE /orders/*'))->toThrow(AssertionFailed::class, 'Expected no request matching DELETE /orders/* to be handled, but 1 was.')
-        ->and(fn() => $fake->assertHandled(static fn(): int => 1))->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned int.');
+        ->and(fn() => $fake->assertHandled(static fn(): int => 1))->toThrow(InvalidExpectation::class, 'The match callback must return true or false; it returned int.')
+        ->and(fn() => $fake->assertNotHandled(static fn(): int => 1))->toThrow(InvalidExpectation::class, 'The match callback must return true or false; it returned int.');
+
+    try {
+        $fake->assertHandled(static fn(): string => 'yes');
+    } catch (InvalidExpectation $caught) {
+        expect($caught->expectation)->toBe('match');
+    }
 });
 
 it('rejects impossible expectations', function (): void {

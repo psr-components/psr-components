@@ -59,6 +59,16 @@ it('says when nothing was resolved', function (): void {
 
 it('rejects a negative count', function (): void {
     expect(static fn() => new FakeContainer()->assertResolved('a', -1))->toThrow(InvalidExpectation::class, 'The expected number of times must be zero or greater; got -1.');
+
+    try {
+        new FakeContainer()->assertResolved('a', -1);
+    } catch (InvalidExpectation $exception) {
+        expect($exception->expectation)->toBe('times');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidExpectation was not thrown.');
 });
 
 it('counts passing assertions toward PHPUnit', function (): void {

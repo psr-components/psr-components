@@ -8,8 +8,8 @@ use InvalidArgumentException;
 
 final class InvalidExpectation extends InvalidArgumentException
 {
-    public function __construct(public readonly int $times)
+    public function __construct(public readonly string $expectation, string $message)
     {
-        parent::__construct("The expected number of log records must be zero or greater; got {$times}.");
+        parent::__construct($message);
     }
 }

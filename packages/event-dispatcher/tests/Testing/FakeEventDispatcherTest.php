@@ -118,9 +118,16 @@ it('refuses expectations that cannot match', function (): void {
     }
 });
 
-it('fails when a match callback returns something other than a bool', function (): void {
-    expect(fn() => orderTrail()->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): int => 1))
-        ->toThrow(AssertionFailed::class, 'The match callback must return true or false; it returned int.');
+it('rejects a match callback that returns something other than a bool', function (): void {
+    foreach ([fn() => orderTrail()->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): int => 1), fn() => orderTrail()->assertNotDispatched(OrderPlaced::class, fn(OrderPlaced $event): int => 1)] as $call) {
+        try {
+            $call();
+            $this->fail('No exception was thrown.');
+        } catch (InvalidExpectation $exception) {
+            expect($exception->expectation)->toBe('match')
+                ->and($exception->getMessage())->toBe('The match callback must return true or false; it returned int.');
+        }
+    }
 });
 
 it('forgets events on reset', function (): void {

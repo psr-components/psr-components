@@ -114,7 +114,7 @@ it('refuses to wait in a fiber no scheduler owns', function (): void {
     expect($alone->getReturn())->toBeFalse()
         ->and($foreign)->toBeFalse()
         ->and($scheduler->calls)->toBe([])
-        ->and($clock->sleeps)->toBe([]);
+        ->and($clock->slept())->toBe([]);
 });
 
 it('restores the previous scheduler', function (): void {

@@ -157,9 +157,9 @@ it('backs off exponentially between attempts', function (): void {
 | `assertSlept(fn (float $s) => $s > 1)` | at least one sleep matches the callback |
 | `assertSlept(2, times: 3)` | exactly three sleeps lasted 2 seconds |
 | `assertNotSlept(2)` | no sleep lasted 2 seconds |
-| `assertNeverSlept()` | the clock never slept |
+| `assertNothingSlept()` | the clock never slept |
 
-The raw list is on `$clock->sleeps` (seconds, as floats), readable but not writable from outside.
+A callback receives each sleep in seconds and must return `true` or `false`; anything else throws `InvalidExpectation`. `FakeClock::slept()` returns every sleep in order, in seconds as floats, and `FakeClock::reset()` forgets them and keeps the current time.
 
 When an assertion fails, the message shows what actually happened:
 
@@ -171,11 +171,11 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ## Errors
 
-Every exception extends `InvalidArgumentException` and carries the value that was rejected.
+Every exception extends `InvalidArgumentException` and carries what was rejected.
 
 - `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
 - `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
-- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative. The rejected count is on `$exception->times`.
+- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative, and by `assertSlept()` and `assertNotSlept()` when a callback returns something other than a bool. The argument at fault is on `$exception->expectation`: `times` or `match`.
 - `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
 
 ```php

@@ -150,7 +150,7 @@ it('returns the response when Retry-After asks for more than maxDelay', function
     $clock = retryClock();
 
     expect(retrying($fake, $clock, maxDelay: 30.0)->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(429);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('stops retrying when the next wait would pass maxElapsed', function (): void {
@@ -211,7 +211,7 @@ it('lets CircuitOpen through on the first attempt', function (): void {
     $clock = retryClock();
 
     expect(fn() => retrying($fake, $clock)->sendRequest(new Request('GET', 'https://api.example.com/x')))->toThrow(CircuitOpen::class);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('treats a network exception from another client as possibly sent', function (): void {
@@ -288,7 +288,7 @@ it('does not wait for a circuit that stays open past the delay', function (): vo
     $client = new RetryingClient(new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: $clock), clock: $clock, dispatcher: $events);
 
     expect($client->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(503);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
     $events->assertNotDispatched(RetryScheduled::class);
     $fake->assertSent('*', 1);
 });

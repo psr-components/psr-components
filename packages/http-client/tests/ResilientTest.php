@@ -73,7 +73,7 @@ it('passes redact to the logs', function (): void {
     $logger = new FakeLogger();
     Client::resilient($fake, clock: new FakeClock(), logger: $logger, redact: ['X-Tenant'])->sendRequest(resilientGet()->withHeader('X-Tenant', 'acme'));
 
-    expect($logger->records()[0]->context['headers']['X-Tenant'] ?? null)->toBe('[redacted]');
+    expect($logger->logged()[0]->context['headers']['X-Tenant'] ?? null)->toBe('[redacted]');
 });
 
 it('wraps a new Client when given none', function (): void {

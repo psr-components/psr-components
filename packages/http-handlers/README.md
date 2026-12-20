@@ -148,7 +148,7 @@ it('lets members through', function (): void {
 
 A pattern is a path with `*` wildcards, optionally after a method: `"POST /orders/*"`, `"/orders/7?page=2"`, or `"*"` for every request. It matches the path and the query; the scheme and host are ignored. A closure that takes the request and returns `true` or `false` works in place of a pattern.
 
-A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with every handled request in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, such as an empty pattern or a negative `$times`, throws `InvalidExpectation`, and so does a response closure that returns something other than a response.
+A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with every handled request in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, such as an empty pattern, a negative `$times` or a match closure that returns something other than `true` or `false`, throws `InvalidExpectation`, and so does a response closure that returns something other than a response.
 
 To test a whole pipeline, pass a `FakeHandler` as the fallback.
 
@@ -163,7 +163,7 @@ Each exception carries its context in `readonly` properties and says what to do 
 | `HeadersAlreadySent` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
 | `InvalidResponse` | a header holds a line break or NUL byte, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
 | `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
-| `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation` |
+| `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
 | `AssertionFailed` | a `FakeHandler` assertion failed; extends `AssertionError` | the message |
 
 `InvalidMiddleware::$position` counts from 0; the fallback's position is the number of middleware entries. `HeadersAlreadySent::$outputFile` and `HeadersAlreadySent::$outputLine` are `null` when the cause is buffered output.

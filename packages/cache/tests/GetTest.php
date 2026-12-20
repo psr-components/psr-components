@@ -103,7 +103,7 @@ it('returns the current value when another caller holds the lock for an early re
 
     expect(getCore($store, $clock)->get('k', $compute, INF))->toBe('old')
         ->and($compute())->toBe(0);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('rejects a negative or NaN beta', function (float $beta): void {
@@ -163,7 +163,7 @@ it('computes at once in a foreign fiber', function (): void {
 
     expect($fiber->getReturn())->toBe('fresh')
         ->and($compute())->toBe(1);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('releases everything when compute throws', function (): void {
@@ -186,7 +186,7 @@ it('releases everything when compute throws', function (): void {
 
     expect($core->get('k', $compute))->toBe('fresh')
         ->and($compute())->toBe(1);
-    $clock->assertNeverSlept();
+    $clock->assertNothingSlept();
 });
 
 it('waits in-process without taking the store lock', function (): void {

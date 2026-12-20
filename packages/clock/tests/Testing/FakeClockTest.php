@@ -65,12 +65,12 @@ it('moves forward when it sleeps, without blocking', function (): void {
     $clock->sleep(1.5);
 
     expect($clock->now()->format('H:i:s.u'))->toBe('09:00:01.500000')
-        ->and($clock->sleeps)->toBe([1.5])
+        ->and($clock->slept())->toBe([1.5])
         ->and(hrtime(true) - $start)->toBeLessThan(5_000_000);
 });
 
 it('records sleeps to the microsecond', function (): void {
-    expect(sleptClock(0.0000001, 2)->sleeps)->toBe([0.0, 2.0]);
+    expect(sleptClock(0.0000001, 2)->slept())->toBe([0.0, 2.0]);
 });
 
 it('accumulates fractional seconds exactly', function (): void {
@@ -93,7 +93,7 @@ it('sleeps for long durations exactly', function (): void {
     $clock->sleep(10_000_000.5);
 
     expect($clock->now()->format('Y-m-d H:i:s.u'))->toBe('2026-04-27 02:46:40.500000')
-        ->and($clock->sleeps)->toBe([10_000_000.5]);
+        ->and($clock->slept())->toBe([10_000_000.5]);
 });
 
 it('advances to the largest supported duration', function (): void {
@@ -107,7 +107,7 @@ it('records nothing when a sleep is rejected', function (): void {
     $clock = new FakeClock();
 
     expect(fn() => $clock->sleep(1e20))->toThrow(InvalidDuration::class);
-    expect($clock->sleeps)->toBe([]);
+    expect($clock->slept())->toBe([]);
 });
 
 it('advances by an interval', function (): void {
@@ -135,7 +135,7 @@ it('does not record an advance as a sleep', function (): void {
     $clock = new FakeClock();
     $clock->advance(10);
 
-    expect($clock->sleeps)->toBe([]);
+    expect($clock->slept())->toBe([]);
 });
 
 it('rejects advancing backwards', function (): void {
@@ -143,7 +143,7 @@ it('rejects advancing backwards', function (): void {
 
     expect(fn() => $clock->advance(-1))->toThrow(InvalidDuration::class, 'Cannot advance for -1 seconds');
     expect($clock->now()->format('H:i:s'))->toBe('09:00:00')
-        ->and($clock->sleeps)->toBe([]);
+        ->and($clock->slept())->toBe([]);
 });
 
 it('rejects advancing by a non-finite duration', function (): void {
@@ -175,12 +175,13 @@ it('can be set to any time, including the past', function (): void {
         ->and($clock->now()->format('c'))->toBe('2020-06-01T10:00:00+00:00');
 });
 
-it('keeps its sleeps read-only from outside', function (): void {
-    $clock = new FakeClock();
+it('forgets its sleeps on reset and keeps the time', function (): void {
+    $clock = sleptClock(1.5);
+    $clock->reset();
 
-    expect(function () use ($clock): void {
-        $clock->sleeps = [];
-    })->toThrow(Error::class);
+    expect($clock->slept())->toBe([])
+        ->and($clock->now()->format('H:i:s.u'))->toBe('09:00:01.500000');
+    $clock->assertNothingSlept();
 });
 
 it('counts a passing fake assertion as a PHPUnit assertion', function (): void {
@@ -194,7 +195,7 @@ it('passes assertSlept when any sleep happened', function (): void {
     sleptClock(2, 2)->assertSlept(2, times: 2);
     sleptClock(1.5, 2)->assertSlept(times: 2);
     sleptClock(1.5, 2)->assertNotSlept(3);
-    sleptClock()->assertNeverSlept();
+    sleptClock()->assertNothingSlept();
 });
 
 it('reports failed fake assertions with what actually happened', function (Closure $assertion, string $message): void {
@@ -216,7 +217,7 @@ it('reports failed fake assertions with what actually happened', function (Closu
     'sleep count' => [fn() => sleptClock(1.5)->assertSlept(times: 2), 'Expected 2 sleeps, but found 1. Recorded sleeps: 1.5.'],
     'single sleep count' => [fn() => sleptClock(1.5, 2)->assertSlept(times: 1), 'Expected 1 sleep, but found 2. Recorded sleeps: 1.5, 2.'],
     'single second' => [fn() => sleptClock(2)->assertSlept(1), 'Expected a sleep of 1 second. Recorded sleeps: 2.'],
-    'any sleep' => [fn() => sleptClock(1.5, 2)->assertNeverSlept(), 'Expected the clock never to sleep. Recorded sleeps: 1.5, 2.'],
+    'any sleep' => [fn() => sleptClock(1.5, 2)->assertNothingSlept(), 'Expected the clock never to sleep. Recorded sleeps: 1.5, 2.'],
 ]);
 
 it('reports a failed fake assertion as an AssertionError', function (): void {
@@ -266,7 +267,7 @@ it('rejects a negative expected count', function (): void {
         sleptClock(1)->assertSlept(1, times: -1);
     } catch (InvalidExpectation $exception) {
         expect($exception->getMessage())->toBe('The expected number of sleeps must be zero or greater; got -1.')
-            ->and($exception->times)->toBe(-1)
+            ->and($exception->expectation)->toBe('times')
             ->and($exception)->toBeInstanceOf(InvalidArgumentException::class);
 
         return;
@@ -274,6 +275,23 @@ it('rejects a negative expected count', function (): void {
 
     throw new RuntimeException('InvalidExpectation was not thrown.');
 });
+
+it('rejects a match callback that returns something other than a bool', function (Closure $assertion, string $type): void {
+    try {
+        $assertion();
+    } catch (InvalidExpectation $exception) {
+        expect($exception->getMessage())->toBe("The match callback must return true or false; it returned {$type}.")
+            ->and($exception->expectation)->toBe('match');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidExpectation was not thrown.');
+})->with([
+    'assertSlept' => [fn() => sleptClock(2)->assertSlept(fn(float $seconds): int => 1), 'int'],
+    'assertSlept with a count' => [fn() => sleptClock(2)->assertSlept(fn(float $seconds): ?bool => null, times: 1), 'null'],
+    'assertNotSlept' => [fn() => sleptClock(2)->assertNotSlept(fn(float $seconds): int => 1), 'int'],
+]);
 
 it('treats an expected count of zero as no matching sleeps', function (): void {
     sleptClock(1)->assertSlept(2, times: 0);
