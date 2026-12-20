@@ -186,7 +186,7 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
     'stream from a file' => ['HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', 'nyholm', 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read'],
     'building links' => ['Link\\BuildBench', 'benchBuild', 'symfony', 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it'],
     'building the graph' => ['Container\\ContainerBench', 'benchBuildGraph', 'symfony', 'Symfony and PHP-DI compile one container class for the whole app, so building the graph is reported until the plans close the gap'],
-    'a request scope' => ['Container\\ContainerBench', 'benchRequestScope', 'symfony', 'Symfony and PHP-DI compile one container class for the whole app, so a request scope is reported until the plans close the gap'],
+    'a request scope' => ['Container\\ContainerBench', 'benchRequestScope', 'symfony', 'Symfony and PHP-DI build a non-shared service on each call with no scope, where psr-components opens a scope and keeps the service for its lifetime'],
     'fake now' => ['Clock\\ClockBench', 'benchFakeNow', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake sleep' => ['Clock\\ClockBench', 'benchFakeSleep', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake advance' => ['Clock\\ClockBench', 'benchFakeAdvance', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
