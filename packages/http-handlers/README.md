@@ -111,7 +111,7 @@ The pipeline builds its chain of handlers once, so handling a request allocates 
 | relay/relay | 1.16 μs |
 | laminas-stratigility | 1.41 μs |
 
-Run `composer bench` in the monorepo to measure on your own machine.
+CI fails a change that makes the plain pipeline take more than 1.10 times the faster of relay/relay and laminas-stratigility, and reports the nested and container ID rows without gating. Run `composer bench` in the monorepo to measure on your own machine.
 
 ## Testing
 

@@ -118,7 +118,7 @@ Well-formed headers are parsed with two regular expressions, and only a malforme
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 
-Build measures validation as well as building. `Link` checks the href, every relation and every attribute as it's built; symfony/web-link checks none of them, and its writer passes a line break in an href straight into the header. Run `composer bench` in the monorepo to measure on your own machine.
+Build measures validation as well as building. `Link` checks the href, every relation and every attribute as it's built; symfony/web-link checks none of them, and its writer passes a line break in an href straight into the header. CI fails a change that makes psr-components take more than 1.10 times the faster competitor's time on Parse or Write, and reports Build without gating. Run `composer bench` in the monorepo to measure on your own machine.
 
 ## Testing
 
