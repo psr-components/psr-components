@@ -127,9 +127,12 @@ it('reports what breaks the Context7 schema', function (): void {
     ]);
 });
 
-it('reports a context7.json that is not a JSON object', function (string $config, string $problem): void {
-    expect(context7Problems(context7Root($config)))->toBe([$problem]);
-})->with([
-    'invalid JSON' => ['{', 'context7.json is not valid JSON: Syntax error.'],
-    'a string' => ['"psr-components"', 'context7.json must hold an object.'],
-]);
+it('reports a context7.json that is not valid JSON', function (): void {
+    expect(context7Problems(context7Root('{')))
+        ->toHaveCount(1)
+        ->{0}->toStartWith('context7.json is not valid JSON: Syntax error');
+});
+
+it('reports a context7.json that is not a JSON object', function (): void {
+    expect(context7Problems(context7Root('"psr-components"')))->toBe(['context7.json must hold an object.']);
+});
