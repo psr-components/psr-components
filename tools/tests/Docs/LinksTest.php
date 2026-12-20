@@ -11,7 +11,16 @@ function linkFixture(): Links
 }
 
 it('lists the Markdown files it checks', function (): void {
-    expect(linkFixture()->files())->toBe(['CONTRIBUTING.md', 'README.md', 'SECURITY.md', 'UPGRADE.md', 'VERSIONING.md', 'packages/widget/README.md']);
+    expect(linkFixture()->files())->toBe([
+        'CONTRIBUTING.md',
+        'README.md',
+        'SECURITY.md',
+        'UPGRADE.md',
+        'VERSIONING.md',
+        'docs/benchmarks.md',
+        'packages/widget/README.md',
+        'packages/widget/docs/guide.md',
+    ]);
 });
 
 it('extracts inline, image and reference links outside code', function (): void {
@@ -31,8 +40,10 @@ it('reports missing files, missing anchors and links that leave a package', func
     expect(linkFixture()->check())->toBe([
         'README.md:5: "CONTRIBUTING.md#set-up" has no heading with that anchor.',
         'UPGRADE.md:3: "CONTRIBUTING.md#rules" has no heading with that anchor.',
+        'docs/benchmarks.md:3: "missing.md" does not exist.',
         'packages/widget/README.md:3: "docs/missing.md" does not exist.',
         'packages/widget/README.md:5: "../../CONTRIBUTING.md" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/CONTRIBUTING.md instead.',
+        'packages/widget/docs/guide.md:3: "../../../CONTRIBUTING.md" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/CONTRIBUTING.md instead.',
     ]);
 });
 

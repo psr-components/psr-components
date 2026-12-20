@@ -15,14 +15,19 @@ final readonly class Links
      */
     public function files(): array
     {
-        $packages = glob($this->root . '/packages/*/README.md');
         $files = [];
 
-        foreach (['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md', ...(false === $packages ? [] : $packages)] as $path) {
-            $relative = str_starts_with($path, $this->root . '/') ? substr($path, strlen($this->root) + 1) : $path;
+        foreach (['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md'] as $path) {
+            if (is_file($this->root . '/' . $path)) {
+                $files[] = $path;
+            }
+        }
 
-            if (is_file($this->root . '/' . $relative)) {
-                $files[] = $relative;
+        foreach (['docs/*.md', 'packages/*/README.md', 'packages/*/docs/*.md'] as $pattern) {
+            $paths = glob($this->root . '/' . $pattern);
+
+            foreach (false === $paths ? [] : $paths as $path) {
+                $files[] = substr($path, strlen($this->root) + 1);
             }
         }
 

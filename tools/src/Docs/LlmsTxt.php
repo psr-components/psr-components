@@ -18,23 +18,60 @@ final readonly class LlmsTxt
         $packages = [];
 
         foreach ($this->packages() as $package) {
-            $description = $this->description($package);
-            $packages[] = "- [psr-components/{$package}](" . self::RAW . "packages/{$package}/README.md)" . ('' === $description ? '' : ": {$description}");
+            $packages[] = self::entry("psr-components/{$package}", "packages/{$package}/README.md", $this->description($package));
+
+            foreach ($this->docs($package) as $path) {
+                $markdown = (string) file_get_contents("{$this->root}/{$path}");
+                $packages[] = self::entry(
+                    "psr-components/{$package}: " . (Markdown::headings($markdown, 1)[0] ?? basename($path, '.md')),
+                    $path,
+                    (string) preg_replace('/\s*\n\s*/', ' ', self::intro($markdown)[0] ?? ''),
+                );
+            }
         }
 
         return $this->header() . "\n" . ($paragraphs[1] ?? '') . "\n\n## Packages\n\n" . implode("\n", $packages) . "\n\n## Optional\n\n"
+            . '- [Benchmarks](' . self::RAW . "docs/benchmarks.md): How each package's speed compares with the most widely used implementations of its PSR, and which comparisons CI gates.\n"
             . '- [Contributing](' . self::RAW . "CONTRIBUTING.md): How to set up the monorepo, the rules every package follows, and how releases work.\n"
             . '- [Changelog](' . self::RAW . "CHANGELOG.md): Every release of every package, newest first.\n";
     }
 
     public function full(): string
     {
-        $readmes = array_map(
-            fn(string $package): string => self::demote($package, (string) file_get_contents("{$this->root}/packages/{$package}/README.md")),
-            $this->packages(),
-        );
+        $sections = [];
 
-        return $this->header() . "\n" . implode("\n\n", $readmes) . "\n";
+        foreach ($this->packages() as $package) {
+            $sections[] = self::demote("packages/{$package}/", (string) file_get_contents("{$this->root}/packages/{$package}/README.md"), 1);
+
+            foreach ($this->docs($package) as $path) {
+                $sections[] = self::demote(dirname($path) . '/', (string) file_get_contents("{$this->root}/{$path}"), 2);
+            }
+
+            $reference = is_dir("{$this->root}/packages/{$package}/src") ? ApiReference::of("{$this->root}/packages/{$package}/src") : '';
+
+            if ('' !== $reference) {
+                $sections[] = "### API reference\n\nGenerated from `src/`: every public type outside `Internal` namespaces, with its public constants, enum cases, properties and method signatures.\n\n{$reference}";
+            }
+        }
+
+        return $this->header() . "\n" . implode("\n\n", $sections) . "\n";
+    }
+
+    private static function entry(string $title, string $path, string $description): string
+    {
+        return "- [{$title}](" . self::RAW . "{$path})" . ('' === $description ? '' : ": {$description}");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function docs(string $package): array
+    {
+        $paths = glob("{$this->root}/packages/{$package}/docs/*.md");
+        $paths = array_map(fn(string $path): string => substr($path, strlen($this->root) + 1), false === $paths ? [] : $paths);
+        sort($paths);
+
+        return $paths;
     }
 
     private function header(): string
@@ -49,9 +86,17 @@ final readonly class LlmsTxt
      */
     private function paragraphs(): array
     {
+        return self::intro((string) file_get_contents($this->root . '/README.md'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function intro(string $markdown): array
+    {
         $intro = [];
 
-        foreach (Markdown::lines((string) file_get_contents($this->root . '/README.md')) as $line) {
+        foreach (Markdown::lines($markdown) as $line) {
             if (1 === preg_match('/^ {0,3}#{1,6}[ \t]/', $line)) {
                 if ([] !== $intro) {
                     break;
@@ -91,22 +136,26 @@ final readonly class LlmsTxt
         return isset($manifest['description']) && is_string($manifest['description']) ? $manifest['description'] : '';
     }
 
-    private static function demote(string $package, string $markdown): string
+    private static function demote(string $base, string $markdown, int $levels): string
     {
         $lines = explode("\n", $markdown);
 
         foreach (Markdown::lines($markdown) as $number => $line) {
-            $line = (string) preg_replace('/^( {0,3})(#{1,5})(?=[ \t]|$)/', '$1$2#', $line);
+            $line = (string) preg_replace_callback(
+                '/^( {0,3})(#{1,6})(?=[ \t]|$)/',
+                static fn(array $matches): string => $matches[1] . str_repeat('#', min(6, strlen($matches[2]) + $levels)),
+                $line,
+            );
 
             if (1 === preg_match('/^( {0,3}\[(?!\^)[^\]]+\]:\s*)(<[^>]*>|\S+)(.*)$/', $line, $definition)) {
-                $lines[$number - 1] = $definition[1] . self::absolute($package, $definition[2]) . $definition[3];
+                $lines[$number - 1] = $definition[1] . self::absolute($base, $definition[2]) . $definition[3];
 
                 continue;
             }
 
             $lines[$number - 1] = (string) preg_replace_callback(
                 '/(`+).*?\1|(\]\(\s*)(<[^>]*>|(?:[^\s()]|\([^\s()]*\))+)/',
-                static fn(array $matches): string => isset($matches[3]) ? $matches[2] . self::absolute($package, $matches[3]) : $matches[0],
+                static fn(array $matches): string => isset($matches[3]) ? $matches[2] . self::absolute($base, $matches[3]) : $matches[0],
                 $line,
             );
         }
@@ -114,7 +163,7 @@ final readonly class LlmsTxt
         return rtrim(implode("\n", $lines));
     }
 
-    private static function absolute(string $package, string $target): string
+    private static function absolute(string $base, string $target): string
     {
         $bare = trim($target, '<>');
 
@@ -122,6 +171,16 @@ final readonly class LlmsTxt
             return $target;
         }
 
-        return self::BLOB . "packages/{$package}/" . (str_starts_with($bare, './') ? substr($bare, 2) : $bare);
+        $segments = [];
+
+        foreach (explode('/', $base . $bare) as $segment) {
+            if ('..' === $segment) {
+                array_pop($segments);
+            } elseif ('.' !== $segment) {
+                $segments[] = $segment;
+            }
+        }
+
+        return self::BLOB . implode('/', $segments);
     }
 }

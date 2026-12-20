@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Tools\Docs\Links;
 use PsrComponents\Tools\Docs\PhpExamples;
 
 function temporaryFile(string $extension): string
@@ -66,7 +67,7 @@ dataset('readme examples', function (): array {
     $root = dirname(__DIR__, 3);
     $examples = [];
 
-    foreach (['README.md', ...array_map(fn(string $path): string => substr($path, strlen($root) + 1), glob($root . '/packages/*/README.md') ?: [])] as $readme) {
+    foreach (new Links($root)->files() as $readme) {
         foreach (PhpExamples::fromMarkdown($root . '/' . $readme) as $key => $code) {
             $examples[substr($key, strlen($root) + 1)] = [$code];
         }
