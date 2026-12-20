@@ -15,10 +15,18 @@
     "uri",
     "stream"
   ],
+  "authors": [
+    {
+      "name": "Evan Sims",
+      "email": "hello@evansims.com",
+      "role": "Maintainer"
+    }
+  ],
   "homepage": "https://github.com/psr-components/http-message",
   "support": {
     "issues": "https://github.com/psr-components/psr-components/issues",
     "source": "https://github.com/psr-components/psr-components",
+    "docs": "https://github.com/psr-components/psr-components/blob/main/packages/http-message/README.md",
     "security": "https://github.com/psr-components/psr-components/security/policy"
   },
   "require": {
