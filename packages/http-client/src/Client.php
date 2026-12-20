@@ -46,6 +46,7 @@ final readonly class Client implements ClientInterface
 
     private Redirects $follow;
 
+    /** @param list<string> $credentialHeaders */
     public function __construct(
         private float $connectTimeout = 10,
         private float $timeout = 30,
@@ -58,6 +59,7 @@ final readonly class Client implements ClientInterface
         private ?Closure $redirectPolicy = null,
         int $connectionsPerOrigin = 6,
         private Http2 $http2 = Http2::Negotiate,
+        array $credentialHeaders = [],
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -93,7 +95,7 @@ final readonly class Client implements ClientInterface
 
         $this->loop = new Loop();
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio);
-        $this->follow = new Redirects($streamFactory);
+        $this->follow = new Redirects($streamFactory, Options::credentialHeaders($credentialHeaders));
         $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2);
     }
 

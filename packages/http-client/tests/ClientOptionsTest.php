@@ -20,6 +20,9 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
     'zero connectionsPerOrigin' => [fn(): Client => new Client(connectionsPerOrigin: 0), 'connectionsPerOrigin', 'The connectionsPerOrigin option must be 1 or more; got 0. Pass how many connections one origin may have open, such as 6.'],
     'negative maxBodySize' => [fn(): Client => new Client(maxBodySize: -1), 'maxBodySize', 'The maxBodySize option must be 0 or more; got -1. Pass null for no limit.'],
     'zero maxCompressionRatio' => [fn(): Client => new Client(maxCompressionRatio: 0), 'maxCompressionRatio', 'The maxCompressionRatio option must be 1 or more; got 0. Pass null for no limit.'],
+    'credentialHeaders with a value that is not a string' => [fn(): Client => new Client(credentialHeaders: ['X-Ovh-Consumer', 42]), 'credentialHeaders', "The credentialHeaders option must hold only header names; item 1 is int. Pass a list of strings, such as ['X-JFrog-Art-Api']."],
+    'credentialHeaders with a name that is not a token' => [fn(): Client => new Client(credentialHeaders: ['X Api']), 'credentialHeaders', "The credentialHeaders option must hold only header names; item 0, \"X Api\", is not a valid token. Use only letters, digits and !#$%&'*+-.^_`|~."],
+    'credentialHeaders with an empty name' => [fn(): Client => new Client(credentialHeaders: ['']), 'credentialHeaders', "The credentialHeaders option must hold only header names; item 0, \"\", is not a valid token. Use only letters, digits and !#$%&'*+-.^_`|~."],
     'negative redirects' => [fn(): Client => new Client(redirects: -1), 'redirects', 'The redirects option must be 0 or more; got -1. Pass 0 to return redirects instead of following them.'],
 ]);
 

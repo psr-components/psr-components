@@ -17,7 +17,8 @@ use Uri\Rfc3986\Uri;
  */
 final readonly class Redirects
 {
-    public function __construct(private StreamFactoryInterface $streams) {}
+    /** @param list<string> $credentials */
+    public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
 
     public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
     {
@@ -54,7 +55,7 @@ final readonly class Redirects
 
         if (!$sameOrigin) {
             foreach (array_keys($next->getHeaders()) as $name) {
-                if (Redaction::sensitive((string) $name)) {
+                if (Redaction::sensitive((string) $name) || in_array(strtolower((string) $name), $this->credentials, true)) {
                     $next = $next->withoutHeader((string) $name);
                 }
             }

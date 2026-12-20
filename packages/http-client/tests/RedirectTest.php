@@ -66,6 +66,19 @@ it('drops credentials on its way to another origin', function (): void {
         ->not->toContain('X-Api-Key');
 });
 
+it('drops the credential headers you name on its way to another origin', function (): void {
+    $target = TestServer::start([[arrived()]]);
+    $server = TestServer::start([[redirectTo('http://localhost:' . $target->port() . '/b')]]);
+    $client = new Client(credentialHeaders: ['x-jfrog-art-api', 'X-OVH-CONSUMER']);
+    $response = $client->sendRequest(new Request('GET', $server->uri('/a'), ['X-JFrog-Art-Api' => 'AKCp8', 'X-Ovh-Consumer' => 'ck', 'X-Other' => 'stays']));
+
+    expect((string) $response->getBody())->toBe('arrived')
+        ->and($server->received()[0])->toContain('X-JFrog-Art-Api: AKCp8')->toContain('X-Ovh-Consumer: ck')
+        ->and($target->received()[0])->toContain('X-Other: stays')
+        ->not->toContain('X-JFrog-Art-Api')
+        ->not->toContain('X-Ovh-Consumer');
+});
+
 it('reports a failure on a later hop with the request for that hop', function (): void {
     $closed = 'http://127.0.0.1:' . TestServer::closedPort() . '/gone';
     $server = TestServer::start([[redirectTo($closed)]]);
