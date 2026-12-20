@@ -147,19 +147,6 @@ With a PSR-14 `dispatcher`, pools dispatch these events from `PsrComponents\Cach
 | `TagsInvalidated` | `invalidateTags()` succeeded | `$tags` |
 | `ValueComputed` | `get()` called its closure | `$key`, `ValueComputed::$seconds` it took, and `$early` for an early recomputation |
 
-### Performance
-
-The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
-
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `getItem()` hit in memory | 0.64 μs | 0.23 μs |
-| `getItem()` miss and `save()` in memory | 1.59 μs | 1.02 μs |
-| `Cache::get()` hit in memory | 0.47 μs | 0.32 μs |
-| `getItem()` hit on a tagged item in memory | 1.12 μs | 0.88 μs |
-| `getItem()` hit in APCu | 1.07 μs | 0.46 μs |
-| `getItem()` hit on the filesystem | 3.94 μs | 3.71 μs |
-
 ## Testing
 
 `Testing\FakeCache` is a `Cache` on the same core as the real pools, so it validates keys, expires items and invalidates tags exactly as they do. It also records every `save()` and `saveDeferred()`, including those `get()` makes, as a `Cached` record: `Cached::$key`, `Cached::$value` (a copy taken when it was saved), `Cached::$expiresAt` (`null` when the item never expires) and `Cached::$tags`:
