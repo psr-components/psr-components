@@ -73,24 +73,19 @@ final readonly class Comparison
         return new self($results, $names, $namespaces);
     }
 
-    /**
-     * @param list<string> $namespaces
-     * @return array<string, float>
-     */
-    public function ratios(string $baseline, string $candidate, array $namespaces = []): array
+    /** @return array<string, float> */
+    public function ratios(string $baseline, string $candidate): array
     {
         $ratios = [];
 
         foreach ($this->fastest as $subject => $implementations) {
-            if (!array_key_exists($baseline, $implementations) || ($namespaces !== [] && !$this->within($subject, $namespaces))) {
-                continue;
+            if (array_key_exists($baseline, $implementations)) {
+                $ratios[$subject] = $this->time($subject, $candidate) / $implementations[$baseline];
             }
-
-            $ratios[$subject] = $this->time($subject, $candidate) / $implementations[$baseline];
         }
 
         if ($ratios === []) {
-            throw new RuntimeException($namespaces === [] ? "No subject has \"{$baseline}\" results." : sprintf('No subject in %s has "%s" results.', self::either($namespaces), $baseline));
+            throw new RuntimeException("No subject has \"{$baseline}\" results.");
         }
 
         return $ratios;
@@ -104,14 +99,39 @@ final readonly class Comparison
     public function failures(string $baseline, string $candidate, float $limit, array $namespaces = [], array $reported = []): array
     {
         $failures = [];
+        $ratios = [];
 
-        foreach ($this->ratios($baseline, $candidate, $namespaces) as $subject => $ratio) {
+        if ($namespaces === []) {
+            $ratios = $this->ratios($baseline, $candidate);
+        }
+
+        foreach ($namespaces === [] ? [] : $this->fastest as $subject => $implementations) {
+            if (!$this->within($subject, $namespaces) || in_array($subject, $reported, true)) {
+                continue;
+            }
+
+            $missing = array_values(array_diff([$candidate, $baseline], array_keys($implementations)));
+
+            if ($missing === []) {
+                $ratios[$subject] = $implementations[$candidate] / $implementations[$baseline];
+            } else {
+                $failures[] = sprintf('%s has no %s results; a gated subject needs "%s" and "%s" results.', $this->name($subject), self::either($missing), $candidate, $baseline);
+            }
+        }
+
+        foreach ($ratios as $subject => $ratio) {
             if ($ratio > $limit && !in_array($subject, $reported, true)) {
                 $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->name($subject), $candidate, $ratio, $baseline, $limit);
             }
         }
 
         return $failures;
+    }
+
+    /** @param list<string> $namespaces */
+    public function covers(array $namespaces): bool
+    {
+        return array_any(array_keys($this->fastest), fn(string $subject): bool => $this->within($subject, $namespaces));
     }
 
     public function table(string ...$baselines): string

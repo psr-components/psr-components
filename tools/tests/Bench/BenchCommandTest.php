@@ -40,6 +40,28 @@ it('exits 2 when a subject has neither the gated nor the reported baseline', fun
         ->and($stdout)->not->toContain('within');
 });
 
+it('fails a cache benchmark that has no symfony result', function (): void {
+    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
+        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchMemoryHit', ...['psr-components' => '1', 'monolog' => '1'])
+        . '</suite></phpbench>');
+
+    expect($status)->toBe(1)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toEndWith('Cache\\CacheBench::benchMemoryHit has no "symfony" results; a gated subject needs "psr-components" and "symfony" results.' . PHP_EOL);
+});
+
+it('skips the symfony/cache gate and says so when the report has no cache benchmarks', function (): void {
+    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
+        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
+        . '</suite></phpbench>');
+
+    expect($status)->toBe(0)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toContain('The report has no Cache or SimpleCache benchmarks, so nothing is gated against symfony/cache.' . PHP_EOL)
+        ->and($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
+});
+
 it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and reports other symfony comparisons', function (string $cache, int $expected): void {
     [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
         . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1.05'])
