@@ -57,11 +57,23 @@ final class Response implements ResponseInterface
         string $protocolVersion = '1.1',
         string $reason = '',
     ) {
-        $this->status = self::status($status);
-        $this->reason = self::reason($status, $reason);
-        [$this->headers, $this->headerNames] = Headers::parse($headers);
+        if ($reason === '' && isset(self::PHRASES[$status])) {
+            $this->status = $status;
+            $this->reason = self::PHRASES[$status];
+        } else {
+            $this->status = self::status($status);
+            $this->reason = self::reason($status, $reason);
+        }
+
+        if ($headers === []) {
+            $this->headers = [];
+            $this->headerNames = [];
+        } else {
+            [$this->headers, $this->headerNames] = Headers::parse($headers);
+        }
+
         $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
-        $this->protocol = self::protocol($protocolVersion);
+        $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
     }
 
     /**
@@ -106,6 +118,14 @@ final class Response implements ResponseInterface
     public function withStatus(int $code, string $reasonPhrase = ''): static
     {
         $new = clone $this;
+
+        if ($reasonPhrase === '' && isset(self::PHRASES[$code])) {
+            $new->status = $code;
+            $new->reason = self::PHRASES[$code];
+
+            return $new;
+        }
+
         $new->status = self::status($code);
         $new->reason = self::reason($code, $reasonPhrase);
 

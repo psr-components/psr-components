@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion;
 use PsrComponents\Http\Message\Exceptions\InvalidReasonPhrase;
 use PsrComponents\Http\Message\Exceptions\InvalidStatusCode;
 use PsrComponents\Http\Message\Response;
@@ -17,8 +18,32 @@ it('keeps a custom reason phrase', function (): void {
 });
 
 it('rejects a status code outside 100 to 599', function (int $code): void {
-    expect(fn() => new Response($code))->toThrow(InvalidStatusCode::class, "{$code} is not a valid HTTP status code; use a code from 100 to 599.");
+    expect(fn() => new Response($code))->toThrow(InvalidStatusCode::class, "{$code} is not a valid HTTP status code; use a code from 100 to 599.")
+        ->and(fn() => new Response()->withStatus($code))->toThrow(InvalidStatusCode::class, "{$code} is not a valid HTTP status code; use a code from 100 to 599.")
+        ->and(fn() => new Response($code, [], '', '1.1', 'Custom'))->toThrow(InvalidStatusCode::class);
 })->with([99, 600]);
+
+it('replaces a custom reason phrase with the standard one when the status changes without one', function (): void {
+    $custom = new Response(200, [], '', '1.1', 'Fine');
+
+    expect($custom->withStatus(201)->getReasonPhrase())->toBe('Created')
+        ->and($custom->withStatus(299)->getReasonPhrase())->toBe('')
+        ->and($custom->withStatus(404, 'Missing')->getReasonPhrase())->toBe('Missing')
+        ->and($custom->withStatus(201)->getStatusCode())->toBe(201)
+        ->and($custom->getReasonPhrase())->toBe('Fine');
+});
+
+it('starts with no headers, an empty body and HTTP/1.1 unless given others', function (): void {
+    $response = new Response();
+
+    expect($response->getHeaders())->toBe([])
+        ->and($response->hasHeader('Content-Type'))->toBeFalse()
+        ->and($response->getProtocolVersion())->toBe('1.1')
+        ->and((string) $response->getBody())->toBe('')
+        ->and(new Response(200, ['Content-Type' => 'text/plain'])->getHeaders())->toBe(['Content-Type' => ['text/plain']])
+        ->and(new Response(200, [], '', '1.0')->getProtocolVersion())->toBe('1.0')
+        ->and(fn() => new Response(200, [], '', 'x'))->toThrow(InvalidProtocolVersion::class, '"x" is not a valid HTTP protocol version; use a version such as "1.1" or "2".');
+});
 
 it('exposes the rejected status code', function (): void {
     try {
