@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-client
 ```
 
-Requires PHP 8.5 or newer with ext-openssl. With ext-zlib loaded, the client also asks for and decodes gzip and deflate responses. The package declares `psr/http-client-implementation`, so libraries that ask for "any PSR-18 implementation" accept it.
+Requires PHP 8.5 or newer with ext-openssl. The package depends on `psr/http-client`, `psr/http-factory`, `psr/http-message`, `psr/clock`, `psr/event-dispatcher`, `psr/log`, `psr-components/clock` and `psr-components/http-factory`, and declares `psr/http-client-implementation`, so libraries that ask for "any PSR-18 implementation" accept it. With ext-zlib loaded, the client also asks for and decodes gzip and deflate responses.
 
 ## Quickstart
 
@@ -289,16 +289,16 @@ $clock->assertSlept(2);
 
 ## Errors
 
-| Exception | PSR-18 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` or from the size its stream reported | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
-| `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent`, `NetworkError::$reason` |
-| `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()`, and `ResponseError::$reason` |
-| `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |
-| `BatchFailed` | `ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests, and `BatchFailed::$total`, the number of requests in the batch |
-| `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range or, like a `credentialHeaders` name that isn't a token, malformed, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option`, `InvalidOption::$reason` |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
+| `RequestError` | `RuntimeException`, `Psr\Http\Client\RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` or from the size its stream reported | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
+| `NetworkError` | `RuntimeException`, `Psr\Http\Client\NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent`, `NetworkError::$reason` |
+| `ResponseError` | `RuntimeException`, `Psr\Http\Client\ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()`, and `ResponseError::$reason` |
+| `CircuitOpen` | `RuntimeException`, `Psr\Http\Client\NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |
+| `BatchFailed` | `RuntimeException`, `Psr\Http\Client\ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests, and `BatchFailed::$total`, the number of requests in the batch |
+| `InvalidOption` | `InvalidArgumentException` | an option of `Client` or a decorator is out of range or, like a `credentialHeaders` name that isn't a token, malformed, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
 
 The first six live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next. The package throws the exceptions in `PsrComponents\Http\Client\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `NetworkError`'s, which a PSR-18 client of your own can throw as `new NetworkError($request, NetworkFailure::Timeout, sent: true, reason: 'upstream timed out')`.
 

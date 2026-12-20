@@ -1,6 +1,17 @@
 # psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, built to work together and with anything else that speaks the same interfaces.
+**Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, built to work together.**
+
+This metapackage holds no code of its own. It requires the eleven packages below, which meet only at PSR interfaces, so they work together and with anything else that speaks the same interfaces.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
 
 ## Installation
 
@@ -139,3 +150,7 @@ Each package lists its exceptions under Errors in its README: [cache](https://gi
 - Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
 - Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 - Send changes to the [monorepo](https://github.com/psr-components/psr-components); the package repositories are read-only.
+
+---
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

@@ -326,6 +326,51 @@ it('rejects a README without an Errors section when the package has exceptions',
     expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Errors" section.']);
 });
 
+it('rejects an Errors section without the standard table when the package has exceptions', function (): void {
+    $root = monorepoFixture(fn(string $root) => mkdir($root . '/packages/widget/src/Exceptions'));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+});
+
+it('rejects an Errors table with other columns', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Exceptions');
+        widgetReadme(fn(string $readme): string => str_replace(
+            'Widgets never fail.',
+            "| Exception | PSR interface | Thrown when | Context |\n| --- | --- | --- | --- |\n| `Broken` | none | never | none |",
+            $readme,
+        ))($root);
+    });
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+});
+
+it('accepts an Errors table with the standard columns', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Exceptions');
+        widgetReadme(fn(string $readme): string => str_replace(
+            'Widgets never fail.',
+            "Widgets fail rarely.\n\n|Exception|Extends | Thrown when|  Context  |\n|---|---|---|---|\n| `Broken` | `RuntimeException` | never | none |",
+            $readme,
+        ))($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('ignores a table in a code block inside the Errors section', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Exceptions');
+        widgetReadme(fn(string $readme): string => str_replace(
+            'Widgets never fail.',
+            "```text\n| Exception | Extends | Thrown when | Context |\n```",
+            $readme,
+        ))($root);
+    });
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+});
+
 it('does not require Testing or Errors sections when the package has neither', function (): void {
     $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
         ["## Testing\n\nWidgets need no fakes.\n\n", "## Errors\n\nWidgets never fail.\n\n"],

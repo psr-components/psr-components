@@ -4,7 +4,18 @@
 
 ## psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, built to work together and with anything else that speaks the same interfaces.
+**Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, built to work together.**
+
+This metapackage holds no code of its own. It requires the eleven packages below, which meet only at PSR interfaces, so they work together and with anything else that speaks the same interfaces.
+
+It's part of [psr-components](https://github.com/psr-components/psr-components), a suite of lightning-fast PSR implementations for modern PHP applications.
+
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Core concepts](#core-concepts)
+- [Testing](#testing)
+- [Errors](#errors)
+- [Next steps](#next-steps)
 
 ### Installation
 
@@ -144,6 +155,10 @@ Each package lists its exceptions under Errors in its README: [cache](https://gi
 - Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 - Send changes to the [monorepo](https://github.com/psr-components/psr-components); the package repositories are read-only.
 
+---
+
+Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-APACHE), at your option.
+
 ## psr-components/cache
 
 **PSR-6 cache pools for PHP 8.5 (memory, filesystem, and APCu) with tags, stampede protection, and a fake.**
@@ -165,7 +180,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/cache
 ```
 
-Requires PHP 8.5 or newer. `ApcuPool` needs ext-apcu, and `FilesystemPool` with `trustGroup: true` needs ext-posix. The package declares `psr/cache-implementation`, so libraries that ask for "any PSR-6 implementation" accept it.
+Requires PHP 8.5 or newer. The package depends on `psr/cache`, `psr/clock`, `psr/event-dispatcher` and `psr-components/clock`, and declares `psr/cache-implementation`, so libraries that ask for "any PSR-6 implementation" accept it. `ApcuPool` needs ext-apcu, and `FilesystemPool` with `trustGroup: true` needs ext-posix.
 
 ### Quickstart
 
@@ -355,20 +370,20 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 
 ### Errors
 
-| Exception | PSR-6 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
-| `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
-| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
-| `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
-| `InvalidOption` | `InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is below 1, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
-| `ApcuUnavailable` | `CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
-| `UnsafeDirectory` | `CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
-| `DirectoryNotWritable` | `CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
-| `UnsupportedPlatform` | `CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
-| `PosixUnavailable` | `CacheException` | `trustGroup: true` without ext-posix | none |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
+| `InvalidKey` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidTag` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidBeta` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
+| `InvalidOption` | `InvalidArgumentException`, `Psr\Cache\InvalidArgumentException` | a pool's `namespace` is invalid, `defaultLifetime` is below 1, `lockTimeout` isn't a positive finite number, or `maxItems` is below 1 | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `ApcuUnavailable` | `RuntimeException`, `Psr\Cache\CacheException` | `ApcuPool` was built without a working APCu | `ApcuUnavailable::$extensionLoaded` |
+| `UnsafeDirectory` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool`'s directory could let another user plant entries | `UnsafeDirectory::$directory`, `UnsafeDirectory::$reason` |
+| `DirectoryNotWritable` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool` can't create or write its directory | `DirectoryNotWritable::$directory` |
+| `UnsupportedPlatform` | `RuntimeException`, `Psr\Cache\CacheException` | `FilesystemPool` was built on Windows | `UnsupportedPlatform::$os` |
+| `PosixUnavailable` | `RuntimeException`, `Psr\Cache\CacheException` | `trustGroup: true` without ext-posix | none |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeCache` assertion fails | the message lists every save |
 
 The first ten live in `PsrComponents\Cache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Cache\Testing`. Every message says what to do next. Constructors throw the `CacheException`s, so a misconfigured pool fails at startup, never on a read. The package throws the exceptions in `PsrComponents\Cache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
@@ -395,7 +410,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 - [Installation](#installation)
 - [Quickstart](#quickstart)
 - [Core concepts](#core-concepts)
-- [Testing with FakeClock](#testing-with-fakeclock)
+- [Testing](#testing)
 - [Errors](#errors)
 - [Next steps](#next-steps)
 
@@ -493,7 +508,7 @@ use PsrComponents\Clock\Waiting;
 $waited = Waiting::wait(new SystemClock(), 0.05);
 ```
 
-### Testing with `FakeClock`
+### Testing
 
 `FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
 
@@ -547,7 +562,7 @@ it('backs off exponentially between attempts', function (): void {
 | `assertNotSlept(2)` | no sleep lasted 2 seconds |
 | `assertNothingSlept()` | the clock never slept |
 
-A callback receives each sleep in seconds and must return `true` or `false`; anything else throws `InvalidExpectation`. `FakeClock::slept()` returns every sleep in order, in seconds as floats, and `FakeClock::reset()` forgets them and keeps the current time.
+A callback receives each sleep in seconds and must return `true` or `false`; anything else throws `InvalidExpectation`, which lives in `PsrComponents\Clock\Testing`. `FakeClock::slept()` returns every sleep in order, in seconds as floats, and `FakeClock::reset()` forgets them and keeps the current time.
 
 When an assertion fails, the message shows what actually happened:
 
@@ -559,12 +574,15 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ### Errors
 
-Every exception extends `InvalidArgumentException` and carries what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `InvalidDuration`'s: a `SleepingClock` or `VirtualClock` of your own throws `InvalidDuration` for a duration it can't take, and may construct it.
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidDuration` | `InvalidArgumentException` | `sleep()`, `advance()`, `Waiting::wait()`, `assertSlept()` or `assertNotSlept()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years) | `InvalidDuration::$seconds`, the rejected value, and `InvalidDuration::$operation`, the call that rejected it: `Operation::Sleep`, `Operation::Wait`, `Operation::Advance`, or `Operation::Expect` for an assertion's expected duration |
+| `InvalidTime` | `InvalidArgumentException` | `FakeClock` gets a start time or `set()` value it can't read, including an empty string | `InvalidTime::$time` |
+| `InvalidTimezone` | `InvalidArgumentException` | a timezone name PHP doesn't know; the message points you to `DateTimeZone::listIdentifiers()` | `InvalidTimezone::$timezone` |
+| `InvalidExpectation` | `InvalidArgumentException` | `assertSlept()` gets a negative `times`, or a callback passed to `assertSlept()` or `assertNotSlept()` returns something other than a bool | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeClock` assertion fails | the message lists every recorded sleep |
 
-- `InvalidDuration` is thrown when `sleep()`, `advance()`, `Waiting::wait()`, `assertSlept()` or `assertNotSlept()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`, and the call that rejected it on `$exception->operation`, an `Operation`: `Operation::Sleep`, `Operation::Wait`, `Operation::Advance`, or `Operation::Expect` for an assertion's expected duration. A clock of your own passes both: `throw new InvalidDuration($seconds, Operation::Sleep)`, where `Operation::Sleep` is the default.
-- `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
-- `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative, and by `assertSlept()` and `assertNotSlept()` when a callback returns something other than a bool. The argument at fault is on `$exception->expectation`: `times` or `match`.
-- `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.
+`InvalidDuration`, `InvalidTime` and `InvalidTimezone` live in `PsrComponents\Clock\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Clock\Testing`. Every message says what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `InvalidDuration`'s: a `SleepingClock` or `VirtualClock` of your own throws `InvalidDuration` for a duration it can't take, and may construct it with the duration and an `Operation`: `throw new InvalidDuration($seconds, Operation::Sleep)`, where `Operation::Sleep` is the default.
 
 ```php
 use PsrComponents\Clock\Exceptions\InvalidTimezone;
@@ -580,6 +598,7 @@ try {
 
 ### Next steps
 
+- Read the [PSR-20 specification](https://www.php-fig.org/psr/psr-20/) for the full interface contract.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
 - Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
 - Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
@@ -609,7 +628,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/container
 ```
 
-Requires PHP 8.5 or newer. The package declares `psr/container-implementation`, so libraries that ask for "any PSR-11 container" accept it. It depends on `psr/event-dispatcher` only for the interface; events are off unless you pass a dispatcher.
+Requires PHP 8.5 or newer. The package depends on `psr/container` and `psr/event-dispatcher`, and declares `psr/container-implementation`, so libraries that ask for "any PSR-11 container" accept it. It uses `psr/event-dispatcher` only for the interface; events are off unless you pass a dispatcher.
 
 ### Quickstart
 
@@ -788,20 +807,20 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ### Errors
 
-Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, report a broken test instead. Each carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Container\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+Every exception the container throws implements `Psr\Container\ContainerExceptionInterface`. The two from `FakeContainer`'s assertions, `InvalidExpectation` and `AssertionFailed`, live in `PsrComponents\Container\Testing` and report a broken test instead; the others live in `PsrComponents\Container\Exceptions`. Each carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Container\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `NotFound` | `get()` asks for an ID with no definition that isn't a concrete class; implements `NotFoundExceptionInterface` | `NotFound::$id`, `NotFound::$reason` |
-| `ResolutionFailed` | a service or one of its dependencies can't be built, or its constructor, its factory, or a `ServiceCreated` listener threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
-| `CircularDependency` | services depend on each other in a loop | `CircularDependency::$cycle` |
-| `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
-| `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
-| `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
-| `PlanFileNotReadable` | the plan file is missing, belongs to another user, can be written by other users, or doesn't return plans; [The plan file](#the-plan-file) lists the deploys that pass | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
-| `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
-| `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
-| `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `NotFound` | `RuntimeException`, `Psr\Container\NotFoundExceptionInterface` | `get()` asks for an ID with no definition that isn't a concrete class | `NotFound::$id`, `NotFound::$reason` |
+| `ResolutionFailed` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | a service or one of its dependencies can't be built, or its constructor, its factory, or a `ServiceCreated` listener threw | `ResolutionFailed::$id`, `ResolutionFailed::$path`, `ResolutionFailed::$reason` |
+| `CircularDependency` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | services depend on each other in a loop | `CircularDependency::$cycle` |
+| `ScopeViolation` | `LogicException`, `Psr\Container\ContainerExceptionInterface` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
+| `InvalidDefinition` | `InvalidArgumentException`, `Psr\Container\ContainerExceptionInterface` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
+| `InvalidContainer` | `LogicException`, `Psr\Container\ContainerExceptionInterface` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
+| `PlanFileNotReadable` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | the plan file is missing, belongs to another user, can be written by other users, or doesn't return plans; [The plan file](#the-plan-file) lists the deploys that pass | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
+| `PlanFileNotWritable` | `RuntimeException`, `Psr\Container\ContainerExceptionInterface` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
+| `AssertionFailed` | `AssertionError` | a `FakeContainer` assertion failed | the message |
 
 Paths in messages join each step with ` → `, as in `App\Checkout → App\PaymentGateway → string $apiKey`.
 
@@ -971,8 +990,8 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `$exception->listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class; `InvalidListener::$reason`: what is wrong with it |
-| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist, gets a negative count, or its closure returns something other than a bool | `$exception->expectation`: `event`, `times` or `match` |
+| `InvalidListener` | `InvalidArgumentException` | a listener can't receive an event: it takes no parameter, its first parameter is untyped, scalar or an intersection type, it requires more than one parameter, its parameter can't receive every event of the class passed to `listenTo()`, it names a class that doesn't exist, it's a non-public method marked `#[Listener]` or a method marked more than once, or a subscriber has no such methods | `InvalidListener::$listener`: the closure's file and line, `Class::method`, the function name, or the subscriber's class; `InvalidListener::$reason`: what is wrong with it |
+| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion names a class that doesn't exist, gets a negative count, or its closure returns something other than a bool | `InvalidExpectation::$expectation`: `event`, `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every dispatched event |
 
 `InvalidListener` lives in `PsrComponents\EventDispatcher\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\EventDispatcher\Testing`. Every `InvalidListener` message says how to fix the listener. Listener exceptions are never wrapped. The package throws the exceptions in `PsrComponents\EventDispatcher\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
@@ -1009,7 +1028,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-client
 ```
 
-Requires PHP 8.5 or newer with ext-openssl. With ext-zlib loaded, the client also asks for and decodes gzip and deflate responses. The package declares `psr/http-client-implementation`, so libraries that ask for "any PSR-18 implementation" accept it.
+Requires PHP 8.5 or newer with ext-openssl. The package depends on `psr/http-client`, `psr/http-factory`, `psr/http-message`, `psr/clock`, `psr/event-dispatcher`, `psr/log`, `psr-components/clock` and `psr-components/http-factory`, and declares `psr/http-client-implementation`, so libraries that ask for "any PSR-18 implementation" accept it. With ext-zlib loaded, the client also asks for and decodes gzip and deflate responses.
 
 ### Quickstart
 
@@ -1279,16 +1298,16 @@ $clock->assertSlept(2);
 
 ### Errors
 
-| Exception | PSR-18 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `RequestError` | `RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` or from the size its stream reported | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
-| `NetworkError` | `NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent`, `NetworkError::$reason` |
-| `ResponseError` | `ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()`, and `ResponseError::$reason` |
-| `CircuitOpen` | `NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |
-| `BatchFailed` | `ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests, and `BatchFailed::$total`, the number of requests in the batch |
-| `InvalidOption` | none, extends `InvalidArgumentException` | an option of `Client` or a decorator is out of range or, like a `credentialHeaders` name that isn't a token, malformed, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option`, `InvalidOption::$reason` |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
+| `RequestError` | `RuntimeException`, `Psr\Http\Client\RequestExceptionInterface` | the request can't be sent: an invalid method or request target, no scheme or host, a scheme other than http or https, a header with a line break, both `Content-Length` and `Transfer-Encoding`, a `Transfer-Encoding` other than `chunked` over HTTP/2, or a body whose length differs from its `Content-Length` or from the size its stream reported | `RequestError::$request`, also returned by `RequestError::getRequest()`, and `RequestError::$reason` |
+| `NetworkError` | `RuntimeException`, `Psr\Http\Client\NetworkExceptionInterface` | no response arrived, because of a DNS, connect or TLS failure, the overall timeout, or an early close | `NetworkError::$request`, `NetworkError::getRequest()`, `NetworkError::$failure`, `NetworkError::$sent`, `NetworkError::$reason` |
+| `ResponseError` | `RuntimeException`, `Psr\Http\Client\ClientExceptionInterface` | the response is malformed or breaks a limit, is a 101 Switching Protocols, or doesn't decompress | `ResponseError::$request`, also returned by `ResponseError::getRequest()`, and `ResponseError::$reason` |
+| `CircuitOpen` | `RuntimeException`, `Psr\Http\Client\NetworkExceptionInterface` | `CircuitBreakingClient` refused to send a request because the circuit for its origin is open, or a trial request to it is in flight | `CircuitOpen::$request`, `CircuitOpen::getRequest()`, `CircuitOpen::$origin`, `CircuitOpen::$until`, `CircuitOpen::$trial` |
+| `BatchFailed` | `RuntimeException`, `Psr\Http\Client\ClientExceptionInterface` | `Responses::throwIfAnyFailed()` found failed requests | `BatchFailed::$failures`, keyed like the requests, and `BatchFailed::$total`, the number of requests in the batch |
+| `InvalidOption` | `InvalidArgumentException` | an option of `Client` or a decorator is out of range or, like a `credentialHeaders` name that isn't a token, malformed, a `Tls` CA file or directory doesn't exist, or `Client::concurrently()` got an item that isn't a request, a key twice, or a client that suspends Fibers itself | `InvalidOption::$option`, `InvalidOption::$reason` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeClient` definition or assertion can never be met | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeClient` assertion fails, or a request matches no definition | the message lists the sent requests or the definitions |
 
 The first six live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Client\Testing`. `Client` messages name the request by method and URI without credentials, query string or fragment, so they're safe to log, and end with what to try next. The package throws the exceptions in `PsrComponents\Http\Client\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `NetworkError`'s, which a PSR-18 client of your own can throw as `new NetworkError($request, NetworkFailure::Timeout, sent: true, reason: 'upstream timed out')`.
 
@@ -1419,10 +1438,10 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `$type` |
-| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than an open stream resource; pass strings to `createStream()` | `$type` |
-| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't `r`, `w`, `a`, `x` or `c`, optionally with `+` and the flags `b`, `t`, `e` or `n`. PHP also opens modes such as `rw`, but reads only their first letter, so the factory rejects them rather than build a stream that claims to be writable | `$mode` |
-| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives the first reason PHP reported | `$filename`, `$mode`, and `FileNotOpened::$reason` |
+| `InvalidUriType` | `InvalidArgumentException` | `$uri` is neither a string nor a `UriInterface` | `InvalidUriType::$type` |
+| `InvalidResource` | `InvalidArgumentException` | `createStreamFromResource()` gets something other than an open stream resource; pass strings to `createStream()` | `InvalidResource::$type` |
+| `InvalidFileMode` | `InvalidArgumentException` | the mode isn't `r`, `w`, `a`, `x` or `c`, optionally with `+` and the flags `b`, `t`, `e` or `n`. PHP also opens modes such as `rw`, but reads only their first letter, so the factory rejects them rather than build a stream that claims to be writable | `InvalidFileMode::$mode` |
+| `FileNotOpened` | `RuntimeException` | the filename is empty, names a directory, or `fopen()` fails; the message gives the first reason PHP reported | `FileNotOpened::$filename`, `FileNotOpened::$mode`, and `FileNotOpened::$reason` |
 
 ### Next steps
 
@@ -1457,7 +1476,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-handlers
 ```
 
-Requires PHP 8.5 or newer. It depends on `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
+Requires PHP 8.5 or newer. The package depends on `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-message` and `psr/container`. It uses `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
 
 ### Quickstart
 
@@ -1592,17 +1611,17 @@ To test a whole pipeline, pass a `FakeHandler` as the fallback.
 
 ### Errors
 
-Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Http\Handlers\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+`InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Http\Handlers\Testing`; the others live in `PsrComponents\Http\Handlers\Exceptions`. Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Http\Handlers\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `RequestNotHandled` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
-| `InvalidMiddleware` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
-| `HeadersAlreadySent` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
-| `InvalidResponse` | a header name isn't a token or is `Status`, a header value holds a line break or NUL byte, the reason phrase holds a control character, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
-| `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
-| `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
-| `AssertionFailed` | a `FakeHandler` assertion failed; extends `AssertionError` | the message |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `RequestNotHandled` | `RuntimeException` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
+| `InvalidMiddleware` | `LogicException` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
+| `HeadersAlreadySent` | `RuntimeException` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
+| `InvalidResponse` | `InvalidArgumentException` | a header name isn't a token or is `Status`, a header value holds a line break or NUL byte, the reason phrase holds a control character, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
+| `InvalidChunkSize` | `InvalidArgumentException` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeHandler` assertion failed | the message |
 
 `InvalidMiddleware::$position` counts from 0; the fallback's position is the number of middleware entries. `HeadersAlreadySent::$outputFile` and `HeadersAlreadySent::$outputLine` are `null` when the cause is buffered output.
 
@@ -1695,7 +1714,7 @@ Names are case-insensitive for lookups and keep the spelling you gave them in `g
 
 #### Streams
 
-`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
+`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MiB in memory and moves to a temporary file beyond that, keeping your position.
 
 It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself. `getSize()` knows the size of a string body, a file, a `php://temp` or `php://memory` stream, and a stream from a userland stream wrapper, such as vfsStream or an S3 wrapper, that reports a regular file; for a pipe, a `compress.zlib://` stream, a socket, or any other stream whose length isn't known in advance it returns `null`, so an HTTP client sends the body chunked. A stream whose resource other code has closed reports itself as neither readable, writable nor seekable.
 
@@ -1785,14 +1804,22 @@ it('reads the tenant from the host', function (): void {
 
 Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead. The package throws the exceptions in `PsrComponents\Http\Message\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-- `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name`, the rejected value, when there is one, on `$exception->value`, and the type of a value that isn't a string or a number on `$exception->type`.
-- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string; for a part, `$exception->reason` says what is wrong with it. Credentials in a rejected URI are replaced with `***` and control characters are escaped in the message, so logging it is safe.
-- `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->phrase`) are thrown for the matching part of a message.
-- `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
-- `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation and `$exception->reason` says why it failed.
-- `InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object.
-- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected and `$exception->reason` why.
-- `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one, and `$exception->reason` says why.
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidHeader` | `InvalidArgumentException` | a header name or value HTTP doesn't allow, such as one containing a line break | `InvalidHeader::$name`; `InvalidHeader::$value`, the rejected value, when there is one; `InvalidHeader::$type`, the type of a value that isn't a string or a number |
+| `InvalidUri` | `InvalidArgumentException` | a URI or URI part isn't valid | `InvalidUri::$value`, the rejected text; `InvalidUri::$component`, the part that was wrong, such as `port`, or `URI` for the whole string; `InvalidUri::$reason`, what is wrong with a part |
+| `InvalidMethod` | `InvalidArgumentException` | a method isn't a valid token | `InvalidMethod::$method` |
+| `InvalidRequestTarget` | `InvalidArgumentException` | a request target isn't valid | `InvalidRequestTarget::$target` |
+| `InvalidProtocolVersion` | `InvalidArgumentException` | a protocol version isn't valid | `InvalidProtocolVersion::$version` |
+| `InvalidStatusCode` | `InvalidArgumentException` | a status code isn't valid | `InvalidStatusCode::$status` |
+| `InvalidReasonPhrase` | `InvalidArgumentException` | a reason phrase isn't valid | `InvalidReasonPhrase::$phrase` |
+| `InvalidStream` | `InvalidArgumentException` | a `Stream` gets something other than a string or a stream resource | `InvalidStream::$type`, what it got |
+| `StreamFailed` | `RuntimeException` | a stream operation can't run, for example after `detach()` | `StreamFailed::$operation`, the operation; `StreamFailed::$reason`, why it failed |
+| `InvalidParsedBody` | `InvalidArgumentException` | a parsed body isn't null, an array, or an object | `InvalidParsedBody::$type` |
+| `InvalidUploadedFile` | `InvalidArgumentException` | an upload error code is unknown, a `moveTo()` target is empty, uploaded files aren't `UploadedFileInterface`, or a `$files` entry has no `error` field | `InvalidUploadedFile::$given`, what was rejected; `InvalidUploadedFile::$reason`, why |
+| `UploadedFileMoveFailed` | `RuntimeException` | an upload was already moved, failed before it reached PHP, or can't be moved | `UploadedFileMoveFailed::$target`, the target path when there is one; `UploadedFileMoveFailed::$reason`, why |
+
+Every exception lives in `PsrComponents\Http\Message\Exceptions`. Credentials in a rejected URI are replaced with `***` and control characters are escaped in `InvalidUri`'s message, so logging it is safe.
 
 `ServerRequest::fromGlobals()` validates what the client sent like any other input. A header field HTTP doesn't allow, such as one whose value has a control character, is left out of the request, so one bad header can't fail the request before your error handling runs; its raw value stays in `getServerParams()`. A method that isn't a token throws `InvalidMethod`: the client sent a bad request, not your server failing, so catch it where you call `fromGlobals()` and answer 400.
 
@@ -1840,7 +1867,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/link
 ```
 
-Requires PHP 8.5 or newer. It provides `psr/link-implementation`, and depends on `psr/http-message` for the interfaces only, so it works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
+Requires PHP 8.5 or newer. The package depends on `psr/link` and `psr/http-message`, and declares `psr/link-implementation`, so libraries that ask for "any PSR-13 implementation" accept it. It uses `psr/http-message` for the interfaces only, so it works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
 
 ### Quickstart
 
@@ -1962,11 +1989,11 @@ The parser is fuzzed in the monorepo on every change: each input must parse with
 
 Each exception carries its context in `readonly` properties and says what to do next. The package throws the exceptions in `PsrComponents\Link\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-| Exception | Thrown when | Context |
-| --- | --- | --- |
-| `InvalidLink` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$attribute`, `InvalidLink::$reason` |
-| `InvalidBaseUri` | `Links::from()` gets a base URI without a scheme | `InvalidBaseUri::$base` |
-| `LinkNotWritable` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `LinkNotWritable::$link`, `LinkNotWritable::$reason` |
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidLink` | `InvalidArgumentException` | a `Link` gets a relation, attribute name, or value a `Link` header can't carry | `InvalidLink::$attribute`, `InvalidLink::$reason` |
+| `InvalidBaseUri` | `InvalidArgumentException` | `Links::from()` gets a base URI without a scheme | `InvalidBaseUri::$base` |
+| `LinkNotWritable` | `LogicException` | writing meets a templated link, a link without a relation, or a link from another library that breaks the rules | `LinkNotWritable::$link`, `LinkNotWritable::$reason` |
 
 `InvalidLink::$attribute` names the attribute at fault, and is `null` when the href or a relation is.
 
@@ -2125,10 +2152,10 @@ Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$contex
 
 | Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `$level`: the value, or its type when it isn't a string |
-| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets a stream open for reading only | `$stream`: the path or the stream's URI; `StreamNotOpened::$reason`: why |
+| `InvalidLogLevel` | `Psr\Log\InvalidArgumentException` | a level isn't one of PSR-3's eight | `InvalidLogLevel::$level`: the value, or its type when it isn't a string |
+| `StreamNotOpened` | `RuntimeException` | `Logger` can't open its path, or gets a stream open for reading only | `StreamNotOpened::$stream`: the path or the stream's URI; `StreamNotOpened::$reason`: why |
 | `InvalidStream` | `Psr\Log\InvalidArgumentException` | `Logger` gets something other than a path or an open stream resource, such as a closed one | `InvalidStream::$type`: the type of what it got |
-| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `$expectation`: `times` or `match` |
+| `InvalidExpectation` | `InvalidArgumentException` | a fake assertion gets a negative count, or its closure returns something other than a bool | `InvalidExpectation::$expectation`: `times` or `match` |
 | `AssertionFailed` | `AssertionError` | a fake assertion fails | the message lists every record |
 
 `InvalidLogLevel`, `StreamNotOpened` and `InvalidStream` live in `PsrComponents\Log\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\Log\Testing`. A failed write is never an exception. The package throws the exceptions in `PsrComponents\Log\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
@@ -2166,7 +2193,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/simple-cache
 ```
 
-Requires PHP 8.5 or newer. The package declares `psr/simple-cache-implementation`, so libraries that ask for "any PSR-16 implementation" accept it.
+Requires PHP 8.5 or newer. The package depends on `psr/simple-cache`, `psr/cache`, `psr/clock`, `psr-components/cache` and `psr-components/clock`, and declares `psr/simple-cache-implementation`, so libraries that ask for "any PSR-16 implementation" accept it.
 
 ### Quickstart
 
@@ -2304,14 +2331,14 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ### Errors
 
-| Exception | PSR-16 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
-| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |
+| `InvalidKey` | `InvalidArgumentException`, `Psr\SimpleCache\InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException`, `Psr\SimpleCache\InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeSimpleCache` assertion failed | the message lists every write |
 
-Each message names the key or value at fault and what to change. The package throws the exceptions in `PsrComponents\SimpleCache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+`InvalidKey` and `ValueNotSerializable` live in `PsrComponents\SimpleCache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\SimpleCache\Testing`. Each message names the key or value at fault and what to change. The package throws the exceptions in `PsrComponents\SimpleCache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 ### Next steps
 

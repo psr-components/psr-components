@@ -74,7 +74,7 @@ Names are case-insensitive for lookups and keep the spelling you gave them in `g
 
 ### Streams
 
-`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
+`Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MiB in memory and moves to a temporary file beyond that, keeping your position.
 
 It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself. `getSize()` knows the size of a string body, a file, a `php://temp` or `php://memory` stream, and a stream from a userland stream wrapper, such as vfsStream or an S3 wrapper, that reports a regular file; for a pipe, a `compress.zlib://` stream, a socket, or any other stream whose length isn't known in advance it returns `null`, so an HTTP client sends the body chunked. A stream whose resource other code has closed reports itself as neither readable, writable nor seekable.
 
@@ -164,14 +164,22 @@ it('reads the tenant from the host', function (): void {
 
 Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a stream or upload that can't do what you asked throws a `RuntimeException` subclass, exactly where PSR-7 says each is thrown. Every exception carries what it rejected and says what to do instead. The package throws the exceptions in `PsrComponents\Http\Message\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
-- `InvalidHeader` is thrown for a header name or value HTTP does not allow, such as one containing a line break. The name is on `$exception->name`, the rejected value, when there is one, on `$exception->value`, and the type of a value that isn't a string or a number on `$exception->type`.
-- `InvalidUri` is thrown for a URI or URI part that is not valid. The rejected text is on `$exception->value`, and `$exception->component` names the part that was wrong, such as `port`, or `URI` for the whole string; for a part, `$exception->reason` says what is wrong with it. Credentials in a rejected URI are replaced with `***` and control characters are escaped in the message, so logging it is safe.
-- `InvalidMethod` (`$exception->method`), `InvalidRequestTarget` (`$exception->target`), `InvalidProtocolVersion` (`$exception->version`), `InvalidStatusCode` (`$exception->status`) and `InvalidReasonPhrase` (`$exception->phrase`) are thrown for the matching part of a message.
-- `InvalidStream` is thrown when a `Stream` gets something other than a string or a stream resource; `$exception->type` names what it got.
-- `StreamFailed` is thrown when a stream operation can't run, for example after `detach()`; `$exception->operation` names the operation and `$exception->reason` says why it failed.
-- `InvalidParsedBody` is thrown when a parsed body is not null, an array, or an object.
-- `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected and `$exception->reason` why.
-- `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one, and `$exception->reason` says why.
+| Exception | Extends | Thrown when | Context |
+| --- | --- | --- | --- |
+| `InvalidHeader` | `InvalidArgumentException` | a header name or value HTTP doesn't allow, such as one containing a line break | `InvalidHeader::$name`; `InvalidHeader::$value`, the rejected value, when there is one; `InvalidHeader::$type`, the type of a value that isn't a string or a number |
+| `InvalidUri` | `InvalidArgumentException` | a URI or URI part isn't valid | `InvalidUri::$value`, the rejected text; `InvalidUri::$component`, the part that was wrong, such as `port`, or `URI` for the whole string; `InvalidUri::$reason`, what is wrong with a part |
+| `InvalidMethod` | `InvalidArgumentException` | a method isn't a valid token | `InvalidMethod::$method` |
+| `InvalidRequestTarget` | `InvalidArgumentException` | a request target isn't valid | `InvalidRequestTarget::$target` |
+| `InvalidProtocolVersion` | `InvalidArgumentException` | a protocol version isn't valid | `InvalidProtocolVersion::$version` |
+| `InvalidStatusCode` | `InvalidArgumentException` | a status code isn't valid | `InvalidStatusCode::$status` |
+| `InvalidReasonPhrase` | `InvalidArgumentException` | a reason phrase isn't valid | `InvalidReasonPhrase::$phrase` |
+| `InvalidStream` | `InvalidArgumentException` | a `Stream` gets something other than a string or a stream resource | `InvalidStream::$type`, what it got |
+| `StreamFailed` | `RuntimeException` | a stream operation can't run, for example after `detach()` | `StreamFailed::$operation`, the operation; `StreamFailed::$reason`, why it failed |
+| `InvalidParsedBody` | `InvalidArgumentException` | a parsed body isn't null, an array, or an object | `InvalidParsedBody::$type` |
+| `InvalidUploadedFile` | `InvalidArgumentException` | an upload error code is unknown, a `moveTo()` target is empty, uploaded files aren't `UploadedFileInterface`, or a `$files` entry has no `error` field | `InvalidUploadedFile::$given`, what was rejected; `InvalidUploadedFile::$reason`, why |
+| `UploadedFileMoveFailed` | `RuntimeException` | an upload was already moved, failed before it reached PHP, or can't be moved | `UploadedFileMoveFailed::$target`, the target path when there is one; `UploadedFileMoveFailed::$reason`, why |
+
+Every exception lives in `PsrComponents\Http\Message\Exceptions`. Credentials in a rejected URI are replaced with `***` and control characters are escaped in `InvalidUri`'s message, so logging it is safe.
 
 `ServerRequest::fromGlobals()` validates what the client sent like any other input. A header field HTTP doesn't allow, such as one whose value has a control character, is left out of the request, so one bad header can't fail the request before your error handling runs; its raw value stays in `getServerParams()`. A method that isn't a token throws `InvalidMethod`: the client sent a bad request, not your server failing, so catch it where you call `fromGlobals()` and answer 400.
 

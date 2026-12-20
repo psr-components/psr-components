@@ -19,7 +19,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/simple-cache
 ```
 
-Requires PHP 8.5 or newer. The package declares `psr/simple-cache-implementation`, so libraries that ask for "any PSR-16 implementation" accept it.
+Requires PHP 8.5 or newer. The package depends on `psr/simple-cache`, `psr/cache`, `psr/clock`, `psr-components/cache` and `psr-components/clock`, and declares `psr/simple-cache-implementation`, so libraries that ask for "any PSR-16 implementation" accept it.
 
 ## Quickstart
 
@@ -157,14 +157,14 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure,
 
 ## Errors
 
-| Exception | PSR-16 interface | Thrown when | Context |
+| Exception | Extends | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
-| `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
-| `InvalidExpectation` | none, extends `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
-| `AssertionFailed` | none, extends `AssertionError` | a `FakeSimpleCache` assertion failed | the message |
+| `InvalidKey` | `InvalidArgumentException`, `Psr\SimpleCache\InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, isn't a string, or the pool rejected it | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `ValueNotSerializable` | `InvalidArgumentException`, `Psr\SimpleCache\InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
+| `InvalidExpectation` | `InvalidArgumentException` | a `FakeSimpleCache` assertion can never be met | `InvalidExpectation::$expectation`: `times` or `match` |
+| `AssertionFailed` | `AssertionError` | a `FakeSimpleCache` assertion failed | the message lists every write |
 
-Each message names the key or value at fault and what to change. The package throws the exceptions in `PsrComponents\SimpleCache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+`InvalidKey` and `ValueNotSerializable` live in `PsrComponents\SimpleCache\Exceptions`; `InvalidExpectation` and `AssertionFailed` live in `PsrComponents\SimpleCache\Testing`. Each message names the key or value at fault and what to change. The package throws the exceptions in `PsrComponents\SimpleCache\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
 
 ## Next steps
 

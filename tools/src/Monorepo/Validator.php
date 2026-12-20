@@ -35,6 +35,8 @@ final readonly class Validator
 
     private const array OPTIONAL_SECTIONS = ['Testing' => 'src/Testing', 'Errors' => 'src/Exceptions'];
 
+    private const array ERRORS_COLUMNS = ['Exception', 'Extends', 'Thrown when', 'Context'];
+
     public function __construct(public string $root) {}
 
     /**
@@ -229,6 +231,10 @@ final readonly class Validator
                 $add('readme', $message);
             }
 
+            if (is_dir("{$directory}/src/Exceptions") && self::errorsColumns($readme) !== self::ERRORS_COLUMNS && in_array('Errors', Markdown::headings($readme, 2), true)) {
+                $add('readme', 'README.md\'s "## Errors" section must start its table with the columns ' . implode(' | ', self::ERRORS_COLUMNS) . '.');
+            }
+
             try {
                 $symbols = is_dir("{$directory}/src") ? PublicApi::of("{$directory}/src") : [];
             } catch (RuntimeException $exception) {
@@ -322,6 +328,28 @@ final readonly class Validator
         }
 
         return $problems;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private static function errorsColumns(string $readme): ?array
+    {
+        $inErrors = false;
+
+        foreach (Markdown::lines($readme) as $line) {
+            if (1 === preg_match('/^ {0,3}##[ \t]+(.+?)[ \t]*$/', $line, $matches)) {
+                $inErrors = 'Errors' === $matches[1];
+
+                continue;
+            }
+
+            if ($inErrors && str_starts_with(ltrim($line), '|')) {
+                return array_map(trim(...), explode('|', trim(trim($line), '|')));
+            }
+        }
+
+        return null;
     }
 
     private static function mentions(string $readme, string $symbol): bool
