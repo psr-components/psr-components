@@ -6,24 +6,40 @@ psr-components is a suite of implementations of eleven PHP-FIG standards, design
 
 The suite is built for library and SDK authors first: packages small enough to require directly, with no runtime dependencies beyond the `psr/*` interfaces.
 
+## Installation
+
+Install every package at once:
+
+```bash
+composer require psr-components/all
+```
+
+Or install only the packages you use, such as the HTTP client:
+
+```bash
+composer require psr-components/http-client
+```
+
+A library or SDK should require only the packages it uses, or only the `psr/*` interfaces, so its users can pick any implementation.
+
 ## Packages
 
-| Package | PSR | Status |
-|---|---|---|
-| [`psr-components/clock`](packages/clock) | PSR-20 Clock | 0.11 |
-| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages | 0.11 |
-| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories | 0.11 |
-| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets, with retries, a circuit breaker and concurrent sending) | 0.11 |
-| [`psr-components/http-handlers`](packages/http-handlers) | PSR-15 HTTP handlers and middleware (a lazy pipeline, a response emitter, and a fake handler) | 0.11 |
-| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher | 0.11 |
-| [`psr-components/log`](packages/log) | PSR-3 Logger | 0.11 |
-| [`psr-components/container`](packages/container) | PSR-11 Container (autowiring, scopes, lazy services, and a deploy-time plan file) | 0.11 |
-| [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) | 0.11 |
-| [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) | 0.11 |
-| [`psr-components/link`](packages/link) | PSR-13 Links (a forgiving `Link` header parser and a writer that always round-trips) | 0.11 |
-| [`psr-components/all`](packages/all) | Every package in this table, in one install | 0.11 |
+| Package | PSR |
+|---|---|
+| [`psr-components/all`](packages/all) | Every package in this table, in one install |
+| [`psr-components/cache`](packages/cache) | PSR-6 Cache (memory, filesystem, and APCu pools with tags and stampede protection) |
+| [`psr-components/clock`](packages/clock) | PSR-20 Clock |
+| [`psr-components/container`](packages/container) | PSR-11 Container (autowiring, scopes, lazy services, and a deploy-time plan file) |
+| [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 Event dispatcher |
+| [`psr-components/http-client`](packages/http-client) | PSR-18 HTTP client (HTTP/1.1 and HTTP/2 over native sockets, with retries, a circuit breaker and concurrent sending) |
+| [`psr-components/http-factory`](packages/http-factory) | PSR-17 HTTP factories |
+| [`psr-components/http-handlers`](packages/http-handlers) | PSR-15 HTTP handlers and middleware (a lazy pipeline, a response emitter, and a fake handler) |
+| [`psr-components/http-message`](packages/http-message) | PSR-7 HTTP messages |
+| [`psr-components/link`](packages/link) | PSR-13 Links (a forgiving `Link` header parser and a writer that always round-trips) |
+| [`psr-components/log`](packages/log) | PSR-3 Logger |
+| [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 Simple cache (over any PSR-6 pool, with a fake) |
 
-Every package uses the same version number. [VERSIONING.md](VERSIONING.md) explains what each release promises, and [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
+Every package releases together at one version number, and the [changelog](CHANGELOG.md) lists what each release changed. [VERSIONING.md](VERSIONING.md) explains what each release promises, and [SECURITY.md](SECURITY.md) explains how to report a vulnerability.
 
 Coding assistants and other tools can read [`llms.txt`](llms.txt) for an index of the suite, or [`llms-full.txt`](llms-full.txt) for every package README in one file.
 
