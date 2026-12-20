@@ -58,10 +58,9 @@ final class FakeClock implements VirtualClock
         }
 
         $target = $this->now->add($by);
-        $seconds = (float) $target->format('U.u') - (float) $this->now->format('U.u');
 
-        if ($seconds < 0) {
-            throw new InvalidDuration(round($seconds, 6), Operation::Advance);
+        if ($target < $this->now) {
+            throw new InvalidDuration(round((float) $target->format('U.u') - (float) $this->now->format('U.u'), 6), Operation::Advance);
         }
 
         $this->now = $target;
@@ -160,10 +159,9 @@ final class FakeClock implements VirtualClock
 
     private function move(int $microseconds): void
     {
-        $this->now = $this->now
-            ->setTimezone(new DateTimeZone('UTC'))
-            ->modify('+' . intdiv($microseconds, 1_000_000) . ' seconds')
-            ->modify('+' . ($microseconds % 1_000_000) . ' microseconds')
+        $micro = $this->now->getMicrosecond() + $microseconds % 1_000_000;
+        $this->now = DateTimeImmutable::createFromTimestamp($this->now->getTimestamp() + intdiv($microseconds, 1_000_000) + intdiv($micro, 1_000_000))
+            ->setMicrosecond($micro % 1_000_000)
             ->setTimezone($this->timezone);
     }
 
@@ -222,8 +220,10 @@ final class FakeClock implements VirtualClock
 
     private static function microseconds(float|int $seconds, Operation $operation): int
     {
-        $valid = Duration::seconds($seconds, $operation);
+        if ($seconds >= 0 && $seconds <= InvalidDuration::MAXIMUM_SECONDS) {
+            return is_int($seconds) ? $seconds * 1_000_000 : (int) round($seconds * 1_000_000.0);
+        }
 
-        return is_int($seconds) ? $seconds * 1_000_000 : (int) round($valid * 1_000_000.0);
+        return (int) Duration::seconds($seconds, $operation);
     }
 }
