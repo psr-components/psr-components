@@ -52,6 +52,7 @@ final class CacheBench
         };
 
         $this->memory->save($this->memory->getItem('hit')->set(self::VALUE));
+        $this->memory->save($this->memory->getItem('ttl')->set(self::VALUE)->expiresAfter(3600));
         $this->filesystem->save($this->filesystem->getItem('hit')->set(self::VALUE));
         $item = $this->tagged->getItem('hit')->set(self::VALUE);
         $this->tagged->save($this->name === 'psr-components' && $item instanceof \PsrComponents\Cache\CacheItem ? $item->tag('users') : ($item instanceof ItemInterface ? $item->tag('users') : $item));
@@ -68,6 +69,17 @@ final class CacheBench
         $this->memory->save($item->set(self::VALUE));
     }
 
+    public function benchMemoryHitTtl(): void
+    {
+        $this->memory->getItem('ttl')->get();
+    }
+
+    public function benchMemoryMissAndSaveTtl(): void
+    {
+        $item = $this->memory->getItem('miss.ttl.' . ++$this->misses);
+        $this->memory->save($item->set(self::VALUE)->expiresAfter(3600));
+    }
+
     public function benchFilesystemHit(): void
     {
         $this->filesystem->getItem('hit')->get();
@@ -80,12 +92,22 @@ final class CacheBench
 
     public function benchGetHit(): void
     {
+        $this->get('hit');
+    }
+
+    public function benchGetHitTtl(): void
+    {
+        $this->get('ttl');
+    }
+
+    private function get(string $key): void
+    {
         $compute = static fn(): array => self::VALUE;
 
         if ($this->memory instanceof MemoryPool) {
-            $this->memory->get('hit', $compute);
+            $this->memory->get($key, $compute);
         } elseif ($this->memory instanceof ArrayAdapter) {
-            $this->memory->get('hit', $compute);
+            $this->memory->get($key, $compute);
         }
     }
 }

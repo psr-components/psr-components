@@ -47,6 +47,7 @@ final class SimpleCacheBench
         };
 
         $this->memory->set('hit', self::VALUE);
+        $this->memory->set('ttl', self::VALUE, 3600);
         $this->filesystem->set('hit', self::VALUE);
 
         foreach (self::KEYS as $key) {
@@ -59,6 +60,11 @@ final class SimpleCacheBench
         $this->memory->get('hit');
     }
 
+    public function benchGetHitTtl(): void
+    {
+        $this->memory->get('ttl');
+    }
+
     public function benchGetMiss(): void
     {
         $this->memory->get('miss');
@@ -67,6 +73,11 @@ final class SimpleCacheBench
     public function benchSet(): void
     {
         $this->memory->set('set', self::VALUE);
+    }
+
+    public function benchSetTtl(): void
+    {
+        $this->memory->set('set', self::VALUE, 3600);
     }
 
     public function benchGetMultiple(): void
