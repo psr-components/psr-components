@@ -9,14 +9,53 @@ function benchReport(): Comparison
     return Comparison::fromXml((string) file_get_contents(__DIR__ . '/../Fixtures/bench.xml'));
 }
 
-it('takes the fastest iteration of each implementation and divides by the baseline', function (): void {
-    expect(benchReport()->ratios('nyholm', 'psr-components'))->toEqualWithDelta(['PsrComponents\\Benchmarks\\HttpMessage\\MessageBench::benchA' => 0.7 / 0.9, 'PsrComponents\\Benchmarks\\HttpMessage\\MessageBench::benchB' => 1.2], 0.0001)
-        ->and(benchReport()->ratios('nyholm', 'guzzle'))->toEqualWithDelta(['PsrComponents\\Benchmarks\\HttpMessage\\MessageBench::benchA' => 4.0 / 0.9, 'PsrComponents\\Benchmarks\\HttpMessage\\MessageBench::benchB' => 1.45], 0.0001);
+function namedSubject(string $class, string $name, string ...$times): string
+{
+    $variants = '';
+
+    foreach ($times as $set => $time) {
+        $variants .= "<variant><parameter-set name=\"{$set}\"/><iteration time-avg=\"{$time}\"/></variant>";
+    }
+
+    return "<benchmark class=\"{$class}\"><subject name=\"{$name}\">{$variants}</subject></benchmark>";
+}
+
+function subjects(string ...$subjects): Comparison
+{
+    return Comparison::fromXml('<phpbench><suite>' . implode('', $subjects) . '</suite></phpbench>');
+}
+
+it('takes the fastest iteration of each implementation and gates it against the fastest competitor', function (): void {
+    expect(benchReport()->failures(['HttpMessage' => ['nyholm', 'guzzle']], 'psr-components', 1.10))->toBe(["HttpMessage\\MessageBench::benchB: psr-components takes 1.20x nyholm's time (limit 1.10x)."])
+        ->and(benchReport()->failures(['HttpMessage' => ['nyholm', 'guzzle']], 'psr-components', 1.30))->toBe([])
+        ->and(benchReport()->failures(['HttpMessage' => ['guzzle']], 'psr-components', 1.10))->toBe([]);
 });
 
-it('fails each subject over the limit', function (): void {
-    expect(benchReport()->failures('nyholm', 'psr-components', 1.10))->toBe(["HttpMessage\\MessageBench::benchB: psr-components takes 1.20x nyholm's time (limit 1.10x)."])
-        ->and(benchReport()->failures('nyholm', 'psr-components', 1.30))->toBe([]);
+it('names the competitor a subject is gated against, the fastest of those listed, and the first listed on a tie', function (): void {
+    $report = subjects(
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpClient\\ClientBench', 'benchGuzzleFaster', ...['psr-components' => '1.2', 'symfony' => '2', 'guzzle' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpClient\\ClientBench', 'benchSymfonyFaster', ...['psr-components' => '1.5', 'guzzle' => '2', 'symfony' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpClient\\ClientBench', 'benchTie', ...['psr-components' => '3', 'guzzle' => '1', 'symfony' => '1']),
+    );
+
+    expect($report->failures(['HttpClient' => ['symfony', 'guzzle']], 'psr-components', 1.10))->toBe([
+        "HttpClient\\ClientBench::benchGuzzleFaster: psr-components takes 1.20x guzzle's time (limit 1.10x).",
+        "HttpClient\\ClientBench::benchSymfonyFaster: psr-components takes 1.50x symfony's time (limit 1.10x).",
+        "HttpClient\\ClientBench::benchTie: psr-components takes 3.00x symfony's time (limit 1.10x).",
+    ]);
+});
+
+it('gates against the competitors a subject has when it lacks some of those listed', function (): void {
+    $report = subjects(namedSubject('\\PsrComponents\\Benchmarks\\Container\\ContainerBench', 'benchGetShared', ...['psr-components' => '1.05', 'league' => '1']));
+
+    expect($report->failures(['Container' => ['symfony', 'php-di', 'league']], 'psr-components', 1.10))->toBe([])
+        ->and($report->failures(['Container' => ['symfony', 'php-di', 'league']], 'psr-components', 1.04))->toBe(["Container\\ContainerBench::benchGetShared: psr-components takes 1.05x league's time (limit 1.04x)."]);
+});
+
+it('gates only the candidate, so other variants of ours are reported', function (): void {
+    $report = subjects(namedSubject('\\PsrComponents\\Benchmarks\\HttpHandlers\\PipelineBench', 'benchHandle', ...['psr-components' => '1', 'psr-components-lazy' => '5', 'relay' => '1', 'stratigility' => '2']));
+
+    expect($report->failures(['HttpHandlers' => ['relay', 'stratigility']], 'psr-components', 1.10))->toBe([]);
 });
 
 it('prints every subject and implementation with its ratio to the baseline', function (): void {
@@ -32,24 +71,20 @@ it('prints every subject and implementation with its ratio to the baseline', fun
     ]) . PHP_EOL);
 });
 
-it('refuses a subject without the candidate, or a report where no subject has the baseline', function (): void {
+it('refuses to print a subject that has none of the baselines', function (): void {
     $xml = '<phpbench><suite><benchmark class="\X\OnlyBench"><subject name="benchC"><variant><parameter-set name="psr-components"/><iteration time-avg="1"/></variant></subject></benchmark></suite></phpbench>';
 
-    expect(fn() => Comparison::fromXml($xml)->ratios('nyholm', 'psr-components'))->toThrow(RuntimeException::class, 'No subject has "nyholm" results.')
-        ->and(fn() => Comparison::fromXml($xml)->ratios('psr-components', 'guzzle'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "guzzle" results.')
-        ->and(fn() => Comparison::fromXml($xml)->table('nyholm'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" results.')
+    expect(fn() => Comparison::fromXml($xml)->table('nyholm'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" results.')
         ->and(fn() => Comparison::fromXml($xml)->table('nyholm', 'monolog'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm" or "monolog" results.')
         ->and(fn() => Comparison::fromXml($xml)->table('nyholm', 'monolog', 'symfony'))->toThrow(RuntimeException::class, 'OnlyBench::benchC has no "nyholm", "monolog", or "symfony" results.');
 });
 
 function mixedReport(): Comparison
 {
-    $variant = static fn(string $set, string $time): string => "<variant><parameter-set name=\"{$set}\"/><iteration time-avg=\"{$time}\"/></variant>";
-
-    return Comparison::fromXml('<phpbench><suite>'
-        . '<benchmark class="\X\MessageBench"><subject name="benchA">' . $variant('psr-components', '1') . $variant('nyholm', '2') . '</subject></benchmark>'
-        . '<benchmark class="\X\LoggerBench"><subject name="benchLine">' . $variant('psr-components', '3') . $variant('monolog', '1.5') . '</subject></benchmark>'
-        . '</suite></phpbench>');
+    return subjects(
+        namedSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '2']),
+        namedSubject('\\X\\LoggerBench', 'benchLine', ...['psr-components' => '3', 'monolog' => '1.5']),
+    );
 }
 
 it('reports a subject against the first baseline it has', function (): void {
@@ -63,57 +98,60 @@ it('reports a subject against the first baseline it has', function (): void {
     ]) . PHP_EOL);
 });
 
-it('gates only subjects that have the gated baseline', function (): void {
-    expect(mixedReport()->ratios('nyholm', 'psr-components'))->toBe(['X\\MessageBench::benchA' => 0.5])
-        ->and(mixedReport()->failures('nyholm', 'psr-components', 1.10))->toBe([]);
+it('gates no subject outside the benchmark namespaces it names', function (): void {
+    expect(mixedReport()->failures(['HttpMessage' => ['nyholm'], 'Log' => ['monolog']], 'psr-components', 1.10))->toBe([]);
 });
 
 function packagedReport(): Comparison
 {
-    $subject = static fn(string $package, string $class, string $name, string $ours, string $theirs): string => "<benchmark class=\"\\PsrComponents\\Benchmarks\\{$package}\\{$class}\"><subject name=\"{$name}\">"
-        . "<variant><parameter-set name=\"psr-components\"/><iteration time-avg=\"{$ours}\"/></variant>"
-        . "<variant><parameter-set name=\"symfony\"/><iteration time-avg=\"{$theirs}\"/></variant></subject></benchmark>";
+    $subject = static fn(string $package, string $class, string $name, string $ours, string $theirs): string => namedSubject("\\PsrComponents\\Benchmarks\\{$package}\\{$class}", $name, ...['psr-components' => $ours, 'symfony' => $theirs]);
 
-    return Comparison::fromXml('<phpbench><suite>'
-        . $subject('Cache', 'CacheBench', 'benchHit', '1.2', '1')
-        . $subject('Cache', 'ApcuBench', 'benchApcuHitTtl', '2', '1')
-        . $subject('Container', 'ContainerBench', 'benchGet', '3', '1')
-        . $subject('SimpleCache', 'SimpleCacheBench', 'benchGet', '0.9', '1')
-        . '</suite></phpbench>');
+    return subjects(
+        $subject('Cache', 'CacheBench', 'benchHit', '1.2', '1'),
+        $subject('Cache', 'ApcuBench', 'benchApcuHitTtl', '2', '1'),
+        $subject('Container', 'ContainerBench', 'benchGet', '3', '1'),
+        $subject('SimpleCache', 'SimpleCacheBench', 'benchGet', '0.9', '1'),
+    );
 }
 
-it('gates a baseline only in the benchmark namespaces it names', function (): void {
-    expect(packagedReport()->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache']))->toBe([
+it('gates each benchmark namespace against its own competitors', function (): void {
+    expect(packagedReport()->failures(['Cache' => ['symfony'], 'SimpleCache' => ['symfony']], 'psr-components', 1.10))->toBe([
         "Cache\\CacheBench::benchHit: psr-components takes 1.20x symfony's time (limit 1.10x).",
         "Cache\\ApcuBench::benchApcuHitTtl: psr-components takes 2.00x symfony's time (limit 1.10x).",
     ])
-        ->and(packagedReport()->failures('symfony', 'psr-components', 1.10))->toHaveCount(3);
+        ->and(packagedReport()->failures(['Cache' => ['symfony'], 'Container' => ['symfony'], 'SimpleCache' => ['symfony']], 'psr-components', 1.10))->toHaveCount(3);
 });
 
 it('reports the subjects it is told not to gate', function (): void {
-    expect(packagedReport()->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache'], ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuHitTtl']))->toBe(["Cache\\CacheBench::benchHit: psr-components takes 1.20x symfony's time (limit 1.10x)."])
-        ->and(packagedReport()->failures('symfony', 'psr-components', 1.30, ['Cache'], ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuHitTtl']))->toBe([]);
+    expect(packagedReport()->failures(['Cache' => ['symfony'], 'SimpleCache' => ['symfony']], 'psr-components', 1.10, ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuHitTtl']))->toBe(["Cache\\CacheBench::benchHit: psr-components takes 1.20x symfony's time (limit 1.10x)."])
+        ->and(packagedReport()->failures(['Cache' => ['symfony']], 'psr-components', 1.30, ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuHitTtl']))->toBe([]);
 });
 
-it('fails a gated subject that lacks the baseline or the candidate, unless it is reported only', function (): void {
-    $report = Comparison::fromXml('<phpbench><suite>'
-        . namedSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchOurs', ...['psr-components' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchBoth', ...['psr-components' => '1.2', 'symfony' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\SimpleCache\\SimpleCacheBench', 'benchTheirs', ...['symfony' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\Cache\\ApcuBench', 'benchReported', ...['psr-components' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1', 'monolog' => '1'])
-        . '</suite></phpbench>');
+it('fails a gated subject that lacks the candidate or every competitor, unless it is reported only', function (): void {
+    $report = subjects(
+        namedSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchOurs', ...['psr-components' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchBoth', ...['psr-components' => '1.2', 'symfony' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\SimpleCache\\SimpleCacheBench', 'benchTheirs', ...['symfony' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\Cache\\ApcuBench', 'benchReported', ...['psr-components' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpHandlers\\PipelineBench', 'benchOurs', ...['psr-components' => '1', 'psr-components-lazy' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpHandlers\\PipelineBench', 'benchNobody', ...['psr-components-lazy' => '1', 'monolog' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\HttpHandlers\\PipelineBench', 'benchTheirs', ...['stratigility' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1', 'monolog' => '1']),
+    );
 
-    expect($report->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache'], ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchReported']))->toBe([
+    expect($report->failures(['Cache' => ['symfony'], 'SimpleCache' => ['symfony'], 'HttpHandlers' => ['relay', 'stratigility']], 'psr-components', 1.10, ['PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchReported']))->toBe([
         'Cache\\CacheBench::benchOurs has no "symfony" results; a gated subject needs "psr-components" and "symfony" results.',
         'SimpleCache\\SimpleCacheBench::benchTheirs has no "psr-components" results; a gated subject needs "psr-components" and "symfony" results.',
+        'HttpHandlers\\PipelineBench::benchOurs has no "relay" or "stratigility" results; a gated subject needs "psr-components" and "relay" or "stratigility" results.',
+        'HttpHandlers\\PipelineBench::benchNobody has no "psr-components", "relay", or "stratigility" results; a gated subject needs "psr-components" and "relay" or "stratigility" results.',
+        'HttpHandlers\\PipelineBench::benchTheirs has no "psr-components" results; a gated subject needs "psr-components" and "relay" or "stratigility" results.',
         "Cache\\CacheBench::benchBoth: psr-components takes 1.20x symfony's time (limit 1.10x).",
     ])
-        ->and(packagedReport()->failures('nyholm', 'psr-components', 1.10, ['SimpleCache']))->toBe(['SimpleCache\\SimpleCacheBench::benchGet has no "nyholm" results; a gated subject needs "psr-components" and "nyholm" results.']);
+        ->and(packagedReport()->failures(['SimpleCache' => ['nyholm']], 'psr-components', 1.10))->toBe(['SimpleCache\\SimpleCacheBench::benchGet has no "nyholm" results; a gated subject needs "psr-components" and "nyholm" results.']);
 });
 
 it('passes a gate whose namespaces have no subjects in the report, and says whether a report covers them', function (): void {
-    expect(mixedReport()->failures('symfony', 'psr-components', 1.10, ['Cache', 'SimpleCache']))->toBe([])
+    expect(mixedReport()->failures(['Cache' => ['symfony'], 'SimpleCache' => ['symfony']], 'psr-components', 1.10))->toBe([])
         ->and(mixedReport()->covers(['Cache', 'SimpleCache']))->toBeFalse()
         ->and(packagedReport()->covers(['Log', 'SimpleCache']))->toBeTrue();
 });
@@ -123,22 +161,11 @@ it('names a subject by its path under Benchmarks, or nothing when the report lac
         ->and(packagedReport()->name('PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuMiss'))->toBeNull();
 });
 
-function namedSubject(string $class, string $name, string ...$times): string
-{
-    $variants = '';
-
-    foreach ($times as $set => $time) {
-        $variants .= "<variant><parameter-set name=\"{$set}\"/><iteration time-avg=\"{$time}\"/></variant>";
-    }
-
-    return "<benchmark class=\"{$class}\"><subject name=\"{$name}\">{$variants}</subject></benchmark>";
-}
-
 it('keys subjects by class and prints them by their path under Benchmarks', function (): void {
-    $report = Comparison::fromXml('<phpbench><suite>'
-        . namedSubject('\\PsrComponents\\Benchmarks\\Cache\\SameBench', 'benchA', ...['psr-components' => '3', 'symfony' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\Log\\SameBench', 'benchA', ...['psr-components' => '1', 'monolog' => '1'])
-        . '</suite></phpbench>');
+    $report = subjects(
+        namedSubject('\\PsrComponents\\Benchmarks\\Cache\\SameBench', 'benchA', ...['psr-components' => '3', 'symfony' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\Log\\SameBench', 'benchA', ...['psr-components' => '1', 'monolog' => '1']),
+    );
 
     expect($report->table('symfony', 'monolog'))->toBe(implode(PHP_EOL, [
         'Cache\\SameBench::benchA',
@@ -148,18 +175,17 @@ it('keys subjects by class and prints them by their path under Benchmarks', func
         '  psr-components     1.000μs  1.00x',
         '  monolog            1.000μs  1.00x',
     ]) . PHP_EOL)
-        ->and($report->ratios('monolog', 'psr-components'))->toBe(['PsrComponents\\Benchmarks\\Log\\SameBench::benchA' => 1.0])
-        ->and($report->failures('symfony', 'psr-components', 1.10, ['Cache']))->toBe(["Cache\\SameBench::benchA: psr-components takes 3.00x symfony's time (limit 1.10x)."])
-        ->and($report->failures('symfony', 'psr-components', 1.10, ['Cache'], ['PsrComponents\\Benchmarks\\Cache\\SameBench::benchA']))->toBe([]);
+        ->and($report->failures(['Cache' => ['symfony'], 'Log' => ['monolog']], 'psr-components', 1.10))->toBe(["Cache\\SameBench::benchA: psr-components takes 3.00x symfony's time (limit 1.10x)."])
+        ->and($report->failures(['Cache' => ['symfony'], 'Log' => ['monolog']], 'psr-components', 1.10, ['PsrComponents\\Benchmarks\\Cache\\SameBench::benchA']))->toBe([]);
 });
 
 it('gates a nested benchmark namespace on its first segment', function (): void {
-    $report = Comparison::fromXml('<phpbench><suite>'
-        . namedSubject('\\PsrComponents\\Benchmarks\\Cache\\Apcu\\DeepBench', 'benchB', ...['psr-components' => '3', 'symfony' => '1'])
-        . namedSubject('\\PsrComponents\\Benchmarks\\Container\\Cache\\OtherBench', 'benchC', ...['psr-components' => '3', 'symfony' => '1'])
-        . '</suite></phpbench>');
+    $report = subjects(
+        namedSubject('\\PsrComponents\\Benchmarks\\Cache\\Apcu\\DeepBench', 'benchB', ...['psr-components' => '3', 'symfony' => '1']),
+        namedSubject('\\PsrComponents\\Benchmarks\\Container\\Cache\\OtherBench', 'benchC', ...['psr-components' => '3', 'symfony' => '1']),
+    );
 
-    expect($report->failures('symfony', 'psr-components', 1.10, ['Cache']))->toBe(["Cache\\Apcu\\DeepBench::benchB: psr-components takes 3.00x symfony's time (limit 1.10x)."]);
+    expect($report->failures(['Cache' => ['symfony']], 'psr-components', 1.10))->toBe(["Cache\\Apcu\\DeepBench::benchB: psr-components takes 3.00x symfony's time (limit 1.10x)."]);
 });
 
 it('refuses a report that is not XML or has no iterations', function (string $xml, string $message): void {
