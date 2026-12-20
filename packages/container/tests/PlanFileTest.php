@@ -507,6 +507,30 @@ it('reads and writes a relative path against the current directory, never the in
         ->and($missing->path)->toBe($directory . '/missing-plans.php');
 });
 
+it('refuses a relative plan path in both directions when PHP cannot tell the current directory', function (): void {
+    $directory = dirname(Containers::temporary()) . '/removed-' . bin2hex(random_bytes(4));
+    mkdir($directory, 0o700);
+    $cwd = (string) getcwd();
+    chdir($directory);
+    rmdir($directory);
+
+    try {
+        $read = Containers::failure(fn() => new Container(plans: 'relative-plans.php'));
+        $write = Containers::failure(fn() => new Container()->writePlans('relative-plans.php', [Timer::class]));
+    } finally {
+        chdir($cwd);
+    }
+
+    $reason = 'it is a relative path and PHP cannot tell the current directory, which may have been removed; pass an absolute path';
+
+    expect($read)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($read->path)->toBe('relative-plans.php')
+        ->and($read->reason)->toBe($reason)
+        ->and($write)->toBeInstanceOf(PlanFileNotWritable::class)
+        ->and($write->path)->toBe('relative-plans.php')
+        ->and($write->reason)->toBe($reason);
+});
+
 it('writes the plan file with no more permissions than the umask allows', function (int $umask, int $mode): void {
     $path = Containers::temporary();
     $previous = umask($umask);

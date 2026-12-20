@@ -17,12 +17,14 @@ final class PlanFile
 
     private const int HOPS = 40;
 
+    private const string NO_DIRECTORY = 'it is a relative path and PHP cannot tell the current directory, which may have been removed; pass an absolute path';
+
     /**
      * @return array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>
      */
     public static function read(string $path, ?int $uid = null, string $os = PHP_OS_FAMILY): array
     {
-        $path = self::absolute($path);
+        $path = self::absolute($path) ?? throw new PlanFileNotReadable($path, self::NO_DIRECTORY);
 
         if (str_contains($path, "\0")) {
             throw new PlanFileNotReadable($path, 'its path holds a NUL byte, which no file name can contain');
@@ -67,7 +69,7 @@ final class PlanFile
      */
     public static function write(string $path, array $plans): void
     {
-        $path = self::absolute($path);
+        $path = self::absolute($path) ?? throw new PlanFileNotWritable($path, self::NO_DIRECTORY);
         $directory = \dirname($path);
 
         if (!is_dir($directory) || !is_writable($directory)) {
@@ -111,11 +113,15 @@ final class PlanFile
         return \is_int($owner) ? $owner : -1;
     }
 
-    private static function absolute(string $path): string
+    private static function absolute(string $path): ?string
     {
+        if (preg_match(self::ABSOLUTE, $path) === 1) {
+            return $path;
+        }
+
         $directory = getcwd();
 
-        return preg_match(self::ABSOLUTE, $path) === 1 || $directory === false ? $path : $directory . '/' . $path;
+        return $directory === false ? null : $directory . '/' . $path;
     }
 
     private static function resolve(string $path, int $uid): string
