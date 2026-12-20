@@ -1,19 +1,20 @@
 {
   "name": "psr-components/http-handlers",
-  "description": "A PSR-15 middleware pipeline with lazy container-resolved middleware, a response emitter, and a fake handler.",
+  "description": "PSR-15 middleware pipeline for PHP 8.5: lazy container-resolved middleware, a response emitter and a fake handler for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-15",
+    "http",
     "middleware",
-    "pipeline",
     "request-handler",
+    "pipeline",
     "emitter",
-    "fake",
-    "testing"
+    "fake"
   ],
   "authors": [
     {

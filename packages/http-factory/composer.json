@@ -1,16 +1,16 @@
 {
   "name": "psr-components/http-factory",
-  "description": "PSR-17 HTTP factories for PHP 8.5, building psr-components/http-message objects.",
+  "description": "PSR-17 HTTP factory for PHP 8.5: one class implementing all six factory interfaces, building psr-components/http-message objects.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-17",
     "http",
     "http-factory",
-    "factory",
     "request",
     "response",
     "stream",

@@ -1,6 +1,6 @@
 {
   "name": "psr-components/all",
-  "description": "Every psr-components package in one install: PSR implementations for PHP 8.5.",
+  "description": "All psr-components packages in one install: PSR-3, PSR-6, PSR-7, PSR-11, PSR-13, PSR-14, PSR-15, PSR-16, PSR-17, PSR-18 and PSR-20 implementations for PHP 8.5.",
   "license": [
     "MIT",
     "Apache-2.0"

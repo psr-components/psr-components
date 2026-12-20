@@ -1,18 +1,19 @@
 {
   "name": "psr-components/event-dispatcher",
-  "description": "A strict PSR-14 event dispatcher for PHP 8.5, with typed and attribute listener registration, priorities and a fake that asserts on dispatched events.",
+  "description": "PSR-14 event dispatcher for PHP 8.5: listeners matched by parameter type or #[Listener] attribute, with priorities, a null dispatcher and a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
   ],
   "type": "library",
   "keywords": [
+    "psr",
     "psr-14",
-    "events",
     "event-dispatcher",
-    "listener",
-    "fake",
-    "testing"
+    "events",
+    "listeners",
+    "attributes",
+    "fake"
   ],
   "authors": [
     {
