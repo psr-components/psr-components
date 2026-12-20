@@ -20,7 +20,7 @@ final class Items
     }
 
     /**
-     * @return array{Closure(string): CacheItem, Closure(string, mixed, ?float, array<array-key, int>): CacheItem, Closure(CacheItem): (float|false|null)}
+     * @return array{Closure(string): CacheItem, Closure(string, mixed, ?float, array<array-key, int>): CacheItem, Closure(CacheItem): (float|false|null), Closure(string, mixed): CacheItem}
      */
     public static function factory(ClockInterface $clock, ?int $defaultLifetime): array
     {
@@ -50,6 +50,13 @@ final class Items
                     return $item;
                 },
                 static fn(CacheItem $item): float|false|null => $item->explicit ? $item->stamp ?? ($item->until instanceof DateTimeImmutable ? (float) $item->until->format('U.u') : null) : false,
+                static function (string $key, mixed $value) use ($hit): CacheItem {
+                    $item = clone $hit;
+                    $item->key = $key;
+                    $item->value = $value;
+
+                    return $item;
+                },
             ];
         }, null, CacheItem::class)();
     }

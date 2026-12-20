@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Cache\CacheItem;
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\Operation;
+use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\InvalidOption;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\Internal\Core;
@@ -169,4 +171,42 @@ it('stores scalars and arrays of scalars without serializing', function (): void
 
     expect($store->inner->fetch(['a'])['a'])->toBe([['x' => [1, 'y', null, true, 1.5]]])
         ->and($store->inner->fetch(['o'])['o'])->toBe([serialize(new stdClass()), true, null, 0.0]);
+});
+
+it('rejects a key that names a tag counter or is empty, even once tags exist', function (): void {
+    $pool = new MemoryPool();
+    $pool->save($pool->getItem('k')->set(1)->tag('users'));
+
+    expect(static fn(): CacheItem => $pool->getItem('tag@users'))->toThrow(InvalidKey::class)
+        ->and(static fn(): CacheItem => $pool->getItem(''))->toThrow(InvalidKey::class)
+        ->and($pool->getItem('k')->get())->toBe(1);
+});
+
+it('reads plain and expiring items on a clock that is not the system clock', function (): void {
+    $clock = new FakeClock('2026-12-18T00:00:00+00:00');
+    $pool = new MemoryPool(clock: $clock);
+    $pool->save($pool->getItem('plain')->set(1));
+    $pool->save($pool->getItem('ttl')->set(2)->expiresAfter(60));
+    $fresh = $pool->getItem('ttl');
+    $clock->advance(59);
+    $late = $pool->getItem('ttl');
+    $clock->advance(1);
+
+    expect($pool->getItem('plain')->get())->toBe(1)
+        ->and($fresh->isHit())->toBeTrue()
+        ->and($fresh->get())->toBe(2)
+        ->and($fresh->expiresAt?->format(DATE_ATOM))->toBe('2026-12-18T00:01:00+00:00')
+        ->and($late->isHit())->toBeTrue()
+        ->and($pool->getItem('ttl')->isHit())->toBeFalse()
+        ->and($pool->getItem('ttl')->get())->toBeNull();
+});
+
+it('reads a deferred item through the same paths as a saved one', function (): void {
+    $pool = new MemoryPool();
+    $pool->saveDeferred($pool->getItem('plain')->set(1));
+    $pool->saveDeferred($pool->getItem('ttl')->set(2)->expiresAfter(60));
+
+    expect($pool->getItem('plain')->get())->toBe(1)
+        ->and($pool->getItem('ttl')->get())->toBe(2)
+        ->and($pool->getItem('ttl')->expiresAt)->not->toBeNull();
 });

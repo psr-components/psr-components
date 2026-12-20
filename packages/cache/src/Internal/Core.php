@@ -48,6 +48,11 @@ final class Core
     /** @var Closure(CacheItem): (float|false|null) */
     private readonly Closure $expiry;
 
+    /** @var Closure(string, mixed): CacheItem */
+    private readonly Closure $plain;
+
+    private readonly bool $exact;
+
     /**
      * @param (Closure(string, mixed, ?DateTimeImmutable, list<string>): void)|null $onSave
      * @param (Closure(list<string>): void)|null $onInvalidate
@@ -78,7 +83,8 @@ final class Core
         }
 
         $this->system = $clock instanceof SystemClock;
-        [$this->miss, $this->hit, $this->expiry] = Items::factory($clock, $defaultLifetime);
+        [$this->miss, $this->hit, $this->expiry, $this->plain] = Items::factory($clock, $defaultLifetime);
+        $this->exact = $store instanceof MemoryStore;
     }
 
     public function __destruct()
@@ -164,11 +170,31 @@ final class Core
 
     public function getItem(string $key): CacheItem
     {
-        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
-            throw Keys::invalid($key);
-        }
+        if ($this->exact) {
+            $entry = $this->deferred[$key] ?? $this->store->one($key);
 
-        $entry = $this->deferred[$key] ?? $this->store->one($key);
+            if (is_array($entry) && !$this->dispatcher instanceof EventDispatcherInterface && !isset($entry[4]) && !($entry[1] ?? false)) {
+                $expiresAt = $entry[2] ?? null;
+
+                if ($expiresAt === null) {
+                    return ($this->plain)($key, $entry[0]);
+                }
+
+                if ($expiresAt > ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) {
+                    return ($this->hit)($key, $entry[0], $expiresAt, []);
+                }
+            }
+
+            if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+                throw Keys::invalid($key);
+            }
+        } else {
+            if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+                throw Keys::invalid($key);
+            }
+
+            $entry = $this->deferred[$key] ?? $this->store->one($key);
+        }
         $value = null;
 
         if (is_array($entry)) {
