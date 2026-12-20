@@ -45,6 +45,8 @@ function addGadget(string $root, ?Closure $change = null): void
         copy($root . '/packages/widget/' . $file, $package . '/' . $file);
     }
 
+    file_put_contents($package . '/README.md', str_replace([WIDGET_TESTING, WIDGET_ERRORS], '', (string) file_get_contents($package . '/README.md')));
+
     mutateJson($package . '/composer.json', fn(array $c): array => ($change ?? fn(array $c): array => $c)([
         ...$c,
         'name' => 'psr-components/gadget',
@@ -61,13 +63,17 @@ function addGadget(string $root, ?Closure $change = null): void
     ));
 }
 
-function addBundle(string $root, string $name = 'bundle', ?Closure $change = null): void
+function addBundle(string $root, string $name = 'bundle', ?Closure $change = null, bool $lean = true): void
 {
     $package = $root . '/packages/' . $name;
     mkdir($package . '/.github/workflows', recursive: true);
 
     foreach (['README.md', 'LICENSE-MIT', 'LICENSE-APACHE', '.github/workflows/close-pull-request.yml'] as $file) {
         copy($root . '/packages/widget/' . $file, $package . '/' . $file);
+    }
+
+    if ($lean) {
+        file_put_contents($package . '/README.md', str_replace([WIDGET_TESTING, WIDGET_ERRORS], '', (string) file_get_contents($package . '/README.md')));
     }
 
     file_put_contents($package . '/composer.json', json_encode(($change ?? fn(array $c): array => $c)([
@@ -317,162 +323,179 @@ function widgetReadme(Closure $change): Closure
     };
 }
 
+const WIDGET_ERRORS = "## Errors\n\n| Exception | Thrown when |\n| --- | --- |\n| `WidgetBroken` | the widget breaks |\n\n";
+
+const WIDGET_TESTING = "## Testing\n\nUse `FakeWidget` in tests.\n\n";
+
+it('does not require a Usage section', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => preg_replace('/## Usage\n\n.*\n\n/', '', $readme)));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a README without Installation or Quickstart', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(['## Installation', '## Quickstart'], ['### Installation', '### Quickstart'], $readme)));
+
+    expect(violations($root))->toBe([
+        'widget: [readme] README.md is missing a "## Installation" section.',
+        'widget: [readme] README.md is missing a "## Quickstart" section.',
+    ]);
+});
+
 it('rejects a README without an Errors section when the package has exceptions', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Exceptions');
-        widgetReadme(fn(string $readme): string => str_replace("## Errors\n\nWidgets never fail.\n\n", '', $readme))($root);
-    });
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(WIDGET_ERRORS, '', $readme)));
 
     expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Errors" section.']);
 });
 
-it('rejects an Errors section without the standard table when the package has exceptions', function (): void {
-    $root = monorepoFixture(fn(string $root) => mkdir($root . '/packages/widget/src/Exceptions'));
+it('rejects a README without a Testing section when the package has fakes', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(WIDGET_TESTING, '', $readme)));
 
-    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+    expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Testing" section.']);
+});
+
+it('rejects an Errors section when the package has no exceptions', function (): void {
+    $root = monorepoFixture(fn(string $root) => removeTree($root . '/packages/widget/src/Exceptions'));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md has a "## Errors" section, but the package has no src/Exceptions/.']);
+});
+
+it('allows a Testing section when the package has no fakes', function (): void {
+    $root = monorepoFixture(fn(string $root) => removeTree($root . '/packages/widget/src/Testing'));
+
+    expect(violations($root))->toBe([]);
+});
+
+it('accepts a README without Testing or Errors when the package has neither', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        removeTree($root . '/packages/widget/src/Testing');
+        removeTree($root . '/packages/widget/src/Exceptions');
+        widgetReadme(fn(string $readme): string => str_replace([WIDGET_TESTING, WIDGET_ERRORS], '', $readme))($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a section outside the standard set', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('###### Deepest', '## Next steps', $readme)));
+
+    expect(violations($root))->toBe([
+        'widget: [readme] README.md has a "## Next steps" section; the only sections allowed are Installation, Quickstart, Usage, Testing, Errors.',
+    ]);
+});
+
+it('rejects a heading that only starts with a section name', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('## Testing', '## Testing with widgets', $readme)));
+
+    expect(violations($root))->toBe([
+        'widget: [readme] README.md has a "## Testing with widgets" section; the only sections allowed are Installation, Quickstart, Usage, Testing, Errors.',
+        'widget: [readme] README.md is missing a "## Testing" section.',
+    ]);
+});
+
+it('rejects a section that appears twice', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => $readme . "\n## Errors\n\nAgain.\n"));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md has more than one "## Errors" section.']);
+});
+
+it('rejects README sections out of order', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => strtr($readme, ['## Installation' => '## Quickstart', '## Quickstart' => '## Installation'])));
+
+    expect(violations($root))->toBe([
+        'widget: [readme] README.md has "## Installation" after "## Quickstart"; sections must follow the order Installation, Quickstart, Usage, Testing, Errors.',
+    ]);
+});
+
+it('does not count a heading inside a code fence as a section', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace("## Testing\n", "```\n## Testing\n```\n", $readme)));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Testing" section.']);
+});
+
+it('rejects an Errors section without a table', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(WIDGET_ERRORS, "## Errors\n\nWidgets never fail.\n\n", $readme)));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Thrown when.']);
 });
 
 it('rejects an Errors table with other columns', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Exceptions');
-        widgetReadme(fn(string $readme): string => str_replace(
-            'Widgets never fail.',
-            "| Exception | PSR interface | Thrown when | Context |\n| --- | --- | --- | --- |\n| `Broken` | none | never | none |",
-            $readme,
-        ))($root);
-    });
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        "| Exception | Thrown when |\n| --- | --- |\n| `WidgetBroken` | the widget breaks |",
+        "| Exception | Extends | Thrown when | Context |\n| --- | --- | --- | --- |\n| `WidgetBroken` | `RuntimeException` | the widget breaks | `WidgetBroken::\$size` |",
+        $readme,
+    )));
 
-    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Thrown when.']);
 });
 
-it('accepts an Errors table with the standard columns', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Exceptions');
-        widgetReadme(fn(string $readme): string => str_replace(
-            'Widgets never fail.',
-            "Widgets fail rarely.\n\n|Exception|Extends | Thrown when|  Context  |\n|---|---|---|---|\n| `Broken` | `RuntimeException` | never | none |",
-            $readme,
-        ))($root);
-    });
+it('accepts an Errors table with the standard columns and loose spacing', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        "| Exception | Thrown when |\n| --- | --- |\n| `WidgetBroken` | the widget breaks |",
+        "Widgets fail rarely.\n\n|Exception|  Thrown when  |\n|:---|---|\n|WidgetBroken|the widget breaks|",
+        $readme,
+    )));
 
     expect(violations($root))->toBe([]);
 });
 
 it('ignores a table in a code block inside the Errors section', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
+        "| Exception | Thrown when |\n| --- | --- |\n| `WidgetBroken` | the widget breaks |",
+        "```text\n| Exception | Thrown when |\n```",
+        $readme,
+    )));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Thrown when.']);
+});
+
+it('rejects an Errors table that leaves out an exception', function (): void {
     $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Exceptions');
-        widgetReadme(fn(string $readme): string => str_replace(
-            'Widgets never fail.',
-            "```text\n| Exception | Extends | Thrown when | Context |\n```",
-            $readme,
-        ))($root);
+        mkdir($root . '/packages/widget/src/Exceptions/Deep');
+        file_put_contents($root . '/packages/widget/src/Exceptions/Deep/WidgetLost.php', '<?php namespace PsrComponents\Widget\Exceptions\Deep; final class WidgetLost extends \RuntimeException {}');
+        file_put_contents($root . '/packages/widget/src/Exceptions/notes.txt', 'Not a class.');
+        widgetReadme(fn(string $readme): string => str_replace('the widget breaks |', 'the widget breaks, not WidgetLost or WidgetBrokenAgain |', $readme))($root);
     });
 
-    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" section must start its table with the columns Exception | Extends | Thrown when | Context.']);
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" table does not name WidgetLost.']);
 });
 
-it('does not require Testing or Errors sections when the package has neither', function (): void {
+it('matches an exception by its short name in the Exception column', function (): void {
+    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('`WidgetBroken`', '`WidgetBrokenAgain`', $readme)));
+
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" table does not name WidgetBroken.']);
+});
+
+it('reads the Errors table only from the Errors section', function (): void {
     $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
-        ["## Testing\n\nWidgets need no fakes.\n\n", "## Errors\n\nWidgets never fail.\n\n"],
-        '',
-        $readme,
+        "## Usage\n",
+        "## Usage\n\n| Exception | Thrown when |\n| --- | --- |\n| `Other` | never |\n",
+        str_replace('`WidgetBroken`', '`Other`', $readme),
     )));
 
-    expect(violations($root))->toBe([]);
-});
-
-it('rejects README sections out of order', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
-        ['## Installation', '## Quickstart', '## Swap'],
-        ['## Swap', '## Installation', '## Quickstart'],
-        $readme,
-    )));
-
-    expect(violations($root))->toBe([
-        'widget: [readme] README.md has "## Quickstart" before "## Installation"; sections must follow the order Installation, Quickstart, Core concepts, Testing, Errors, Next steps.',
-    ]);
-});
-
-it('does not count a heading inside a code fence as a section', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Testing');
-        widgetReadme(fn(string $readme): string => str_replace("## Testing\n", "```\n## Testing\n```\n", $readme))($root);
-    });
-
-    expect(violations($root))->toBe(['widget: [readme] README.md is missing a "## Testing" section.']);
-});
-
-it('accepts headings that start with the section name', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('## Testing', '## Testing with widgets', $readme)));
-
-    expect(violations($root))->toBe([]);
-});
-
-it('rejects a README that does not mention a public method', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('->resize(3)', '', $readme)));
-
-    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Widget::resize().']);
-});
-
-it('does not accept a longer name as a mention', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(
-        ['->resize(3)', 'Widget::LIMIT', '$widget->size'],
-        ['->resized(3)->unresize(1)', 'Widget::LIMITS', '$widget->sizes'],
-        $readme,
-    )));
-
-    expect(violations($root))->toBe([
-        'widget: [docs] README.md does not mention Widget::$size.',
-        'widget: [docs] README.md does not mention Widget::LIMIT.',
-        'widget: [docs] README.md does not mention Widget::resize().',
-    ]);
-});
-
-it('accepts a property named with a dollar sign', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace('$widget->size', '$widget->other', $readme) . "\nRead \$size for the size.\n"));
-
-    expect(violations($root))->toBe([]);
-});
-
-it('rejects a README that does not mention a public type', function (): void {
-    $root = monorepoFixture(widgetReadme(fn(string $readme): string => str_replace(['new Widget(size: 2)', 'Widget::LIMIT'], ['make(size: 2)', 'LIMIT'], $readme)));
-
-    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Widget.']);
+    expect(violations($root))->toBe(['widget: [readme] README.md\'s "## Errors" table does not name WidgetBroken.']);
 });
 
 it('checks nothing in a README that is missing', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Exceptions');
-        unlink($root . '/packages/widget/README.md');
-    });
+    $root = monorepoFixture(fn(string $root) => unlink($root . '/packages/widget/README.md'));
 
     expect(violations($root))->toBe(['widget: [files] README.md is missing.']);
 });
 
-it('requires the qualified name of types that share a short name', function (): void {
+it('does not require a Quickstart in a metapackage README', function (): void {
     $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Testing');
-        file_put_contents($root . '/packages/widget/src/Testing/Widget.php', '<?php namespace PsrComponents\Widget\Testing; final class Widget {}');
+        addBundle($root);
+        file_put_contents($root . '/packages/bundle/README.md', preg_replace('/## Quickstart\n\n```php\n.*?```\n\n/s', '', (string) file_get_contents($root . '/packages/bundle/README.md')));
     });
 
-    expect(violations($root))->toBe(['widget: [docs] README.md does not mention Testing\Widget.']);
+    expect((string) file_get_contents($root . '/packages/bundle/README.md'))->not->toContain('## Quickstart')
+        ->and(violations($root))->toBe([]);
 });
 
-it('accepts a qualified mention of a type that shares a short name', function (): void {
-    $root = monorepoFixture(function (string $root): void {
-        mkdir($root . '/packages/widget/src/Testing');
-        file_put_contents($root . '/packages/widget/src/Testing/Widget.php', '<?php namespace PsrComponents\Widget\Testing; final class Widget {}');
-        widgetReadme(fn(string $readme): string => $readme . "\nUse PsrComponents\\Widget\\Testing\\Widget in tests.\n")($root);
-    });
+it('holds a metapackage README to the same sections, without Errors', function (): void {
+    $root = monorepoFixture(fn(string $root) => addBundle($root, lean: false));
 
-    expect(violations($root))->toBe([]);
-});
-
-it('reports a source file it cannot parse as a violation', function (): void {
-    $root = monorepoFixture(fn(string $root) => file_put_contents($root . '/packages/widget/src/Broken.php', '<?php final class {'));
-
-    expect(violations($root))->toHaveCount(1)
-        ->and(violations($root)[0])->toStartWith('widget: [docs] Cannot parse src/Broken.php: Syntax error');
+    expect(violations($root))->toBe(['bundle: [readme] README.md has a "## Errors" section, but the package has no src/Exceptions/.']);
 });
 
 it('rejects a class in an Internal namespace without @internal', function (): void {
@@ -513,7 +536,6 @@ it('does not require @internal outside an Internal namespace segment', function 
         mkdir($root . '/packages/widget/src/Internals');
         file_put_contents($root . '/packages/widget/src/Internals/Tool.php', '<?php namespace PsrComponents\Widget\Internals; final class Tool {}');
         file_put_contents($root . '/packages/widget/src/Global.php', '<?php final class GlobalTool {}');
-        widgetReadme(fn(string $readme): string => $readme . "\nTool and GlobalTool exist.\n")($root);
     });
 
     expect(violations($root))->toBe([]);

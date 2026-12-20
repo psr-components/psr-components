@@ -17,21 +17,19 @@ $widget = new Widget(size: 2)->resize(3);
 echo $widget->size, Widget::LIMIT;
 ```
 
-## Core concepts
+## Usage
 
-A widget has a size, and `$sizes[0](LICENSE-MIT)` is code.
+A widget has a size, and `$sizes[0](LICENSE-MIT)` is code. Read the source, the [licence](LICENSE-MIT), the [quickstart](#quickstart) and [the web](https://example.com).
 
 ## Testing
 
-Widgets need no fakes.
+Use `FakeWidget` in tests.
 
 ## Errors
 
-Widgets never fail.
-
-## Next steps
-
-Read the source, the [licence](LICENSE-MIT), the [quickstart](#quickstart) and [the web](https://example.com).
+| Exception | Thrown when |
+| --- | --- |
+| `WidgetBroken` | the widget breaks |
 
 ###### Deepest
 

@@ -11,10 +11,8 @@ use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\ParserFactory;
 use PsrComponents\Tools\Docs\Markdown;
-use PsrComponents\Tools\Docs\PublicApi;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use RuntimeException;
 use SplFileInfo;
 
 final readonly class Validator
@@ -31,11 +29,13 @@ final readonly class Validator
 
     private const string CI = '.github/workflows/ci.yml';
 
-    private const array SECTIONS = ['Installation', 'Quickstart', 'Core concepts', 'Testing', 'Errors', 'Next steps'];
+    private const array SECTIONS = ['Installation', 'Quickstart', 'Usage', 'Testing', 'Errors'];
 
-    private const array OPTIONAL_SECTIONS = ['Testing' => 'src/Testing', 'Errors' => 'src/Exceptions'];
+    private const array REQUIRED_SECTIONS = ['Installation' => null, 'Quickstart' => 'src', 'Testing' => 'src/Testing', 'Errors' => 'src/Exceptions'];
 
-    private const array ERRORS_COLUMNS = ['Exception', 'Extends', 'Thrown when', 'Context'];
+    private const array OPTIONAL_SECTIONS = ['Quickstart', 'Usage', 'Testing'];
+
+    private const array ERRORS_COLUMNS = ['Exception', 'Thrown when'];
 
     public function __construct(public string $root) {}
 
@@ -227,25 +227,8 @@ final readonly class Validator
         if (is_file("{$directory}/README.md")) {
             $readme = (string) file_get_contents("{$directory}/README.md");
 
-            foreach (self::sectionProblems($readme, $directory) as $message) {
+            foreach ([...self::sectionProblems($readme, $directory), ...self::errorsProblems($readme, $directory)] as $message) {
                 $add('readme', $message);
-            }
-
-            if (is_dir("{$directory}/src/Exceptions") && self::errorsColumns($readme) !== self::ERRORS_COLUMNS && in_array('Errors', Markdown::headings($readme, 2), true)) {
-                $add('readme', 'README.md\'s "## Errors" section must start its table with the columns ' . implode(' | ', self::ERRORS_COLUMNS) . '.');
-            }
-
-            try {
-                $symbols = is_dir("{$directory}/src") ? PublicApi::of("{$directory}/src") : [];
-            } catch (RuntimeException $exception) {
-                $add('docs', str_replace("{$directory}/", '', $exception->getMessage()));
-                $symbols = [];
-            }
-
-            foreach ($symbols as $symbol) {
-                if (!self::mentions($readme, $symbol)) {
-                    $add('docs', "README.md does not mention {$symbol}.");
-                }
             }
         }
 
@@ -300,71 +283,118 @@ final readonly class Validator
      */
     private static function sectionProblems(string $readme, string $directory): array
     {
-        $headings = Markdown::headings($readme, 2);
         $problems = [];
-        $previous = null;
-        $previousIndex = -1;
+        $seen = [];
+        $furthest = null;
 
-        foreach (self::SECTIONS as $section) {
-            $index = array_find_key($headings, fn($heading): bool => str_starts_with($heading, $section));
-            if (null === $index) {
-                $optional = self::OPTIONAL_SECTIONS[$section] ?? null;
+        foreach (Markdown::headings($readme, 2) as $heading) {
+            $rank = array_search($heading, self::SECTIONS, true);
 
-                if (null === $optional || is_dir("{$directory}/{$optional}")) {
-                    $problems[] = "README.md is missing a \"## {$section}\" section.";
-                }
-
-                continue;
+            if (false === $rank) {
+                $problems[] = "README.md has a \"## {$heading}\" section; the only sections allowed are " . implode(', ', self::SECTIONS) . '.';
+            } elseif (in_array($heading, $seen, true)) {
+                $problems[] = "README.md has more than one \"## {$heading}\" section.";
+            } elseif (null !== $furthest && $rank < array_search($furthest, self::SECTIONS, true)) {
+                $problems[] = "README.md has \"## {$heading}\" after \"## {$furthest}\"; sections must follow the order " . implode(', ', self::SECTIONS) . '.';
+                $seen[] = $heading;
+            } else {
+                $seen[] = $heading;
+                $furthest = $heading;
             }
+        }
 
-            if ($index < $previousIndex) {
-                $problems[] = "README.md has \"## {$section}\" before \"## {$previous}\"; sections must follow the order " . implode(', ', self::SECTIONS) . '.';
+        foreach (self::REQUIRED_SECTIONS as $section => $source) {
+            $required = null === $source || is_dir("{$directory}/{$source}");
 
-                continue;
+            if ($required && !in_array($section, $seen, true)) {
+                $problems[] = "README.md is missing a \"## {$section}\" section.";
+            } elseif (!$required && !in_array($section, self::OPTIONAL_SECTIONS, true) && in_array($section, $seen, true)) {
+                $problems[] = "README.md has a \"## {$section}\" section, but the package has no {$source}/.";
             }
-
-            $previous = $section;
-            $previousIndex = $index;
         }
 
         return $problems;
     }
 
     /**
-     * @return list<string>|null
+     * @return list<string>
      */
-    private static function errorsColumns(string $readme): ?array
+    private static function errorsProblems(string $readme, string $directory): array
+    {
+        if (!is_dir("{$directory}/src/Exceptions") || !in_array('Errors', Markdown::headings($readme, 2), true)) {
+            return [];
+        }
+
+        $rows = self::errorsTable($readme);
+
+        if (self::ERRORS_COLUMNS !== ($rows[0] ?? null)) {
+            return ['README.md\'s "## Errors" section must start its table with the columns ' . implode(' | ', self::ERRORS_COLUMNS) . '.'];
+        }
+
+        $named = implode("\n", array_map(static fn(array $row): string => $row[0], array_slice($rows, 1)));
+        $problems = [];
+
+        foreach (self::exceptions("{$directory}/src/Exceptions") as $exception) {
+            if (1 !== preg_match('/(?<![\w\\\\])' . preg_quote($exception, '/') . '(?!\w)/', $named)) {
+                $problems[] = "README.md's \"## Errors\" table does not name {$exception}.";
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    private static function errorsTable(string $readme): array
     {
         $inErrors = false;
+        $rows = [];
 
         foreach (Markdown::lines($readme) as $line) {
             if (1 === preg_match('/^ {0,3}##[ \t]+(.+?)[ \t]*$/', $line, $matches)) {
-                $inErrors = 'Errors' === $matches[1];
+                $inErrors = 'Errors' === $matches[1] && [] === $rows;
 
                 continue;
             }
 
             if ($inErrors && str_starts_with(ltrim($line), '|')) {
-                return array_map(trim(...), explode('|', trim(trim($line), '|')));
+                $cells = array_map(trim(...), explode('|', trim(trim($line), '|')));
+
+                if (1 !== preg_match('/^[\s|:-]+$/', $line)) {
+                    $rows[] = $cells;
+                }
+
+                continue;
+            }
+
+            if ([] !== $rows) {
+                break;
             }
         }
 
-        return null;
+        return $rows;
     }
 
-    private static function mentions(string $readme, string $symbol): bool
+    /**
+     * @return list<string>
+     */
+    private static function exceptions(string $directory): array
     {
-        $parts = explode('::', $symbol, 2);
-        $member = $parts[1] ?? null;
+        $names = [];
 
-        $pattern = match (true) {
-            null === $member => '/\b' . preg_quote($parts[0], '/') . '\b/',
-            str_ends_with($member, '()') => '/(?<!\w)' . preg_quote(substr($member, 0, -2), '/') . '\(/',
-            str_starts_with($member, '$') => '/(\$|->)' . preg_quote(substr($member, 1), '/') . '\b/',
-            default => '/\b' . preg_quote($member, '/') . '\b/',
-        };
+        /** @var iterable<SplFileInfo> $files */
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS));
 
-        return 1 === preg_match($pattern, $readme);
+        foreach ($files as $file) {
+            if ('php' === $file->getExtension()) {
+                $names[] = $file->getBasename('.php');
+            }
+        }
+
+        sort($names);
+
+        return $names;
     }
 
     /**
