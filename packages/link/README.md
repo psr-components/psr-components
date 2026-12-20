@@ -155,7 +155,8 @@ Each exception carries its context in `readonly` properties and says what to do 
 - Send requests and read responses with [psr-components/http-client](https://github.com/psr-components/http-client).
 - Build messages with [psr-components/http-message](https://github.com/psr-components/http-message).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 

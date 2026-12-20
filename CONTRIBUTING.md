@@ -36,7 +36,7 @@ It also checks each package README. The level-2 sections must include, in order,
 
 All packages release together with one version number; [VERSIONING.md](VERSIONING.md) says what each kind of release may change. A release goes through a `release/X.Y.Z` pull request that:
 
-- moves the `Unreleased` section of `CHANGELOG.md` under the new version, listing packages without changes;
+- moves the `Unreleased` section of `CHANGELOG.md` under the new version, listing packages without changes, and adds the version's compare link at the end of the file, pointing `Unreleased` at the comparison from the new tag to `main`;
 - for a new minor or major version, sets `extra.branch-alias.dev-main` to `X.Y.x-dev` in the root and every package manifest, sibling constraints to `^X.Y`, and the constraints in `packages/all/composer.json` to `~X.Y.0` (`composer monorepo:validate` checks all three);
 - for a major version, adds the upgrade notes to `UPGRADE.md`.
 

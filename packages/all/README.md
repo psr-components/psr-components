@@ -136,5 +136,6 @@ Each package lists its exceptions under Errors in its README: [cache](https://gi
 ## Next steps
 
 - Read the README of each package you use, linked from the table under [Installation](#installation).
-- Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 - Send changes to the [monorepo](https://github.com/psr-components/psr-components); the package repositories are read-only.

@@ -220,7 +220,8 @@ Paths in messages join each step with ` → `, as in `App\Checkout → App\Payme
 - Read the [PSR-11 specification](https://www.php-fig.org/psr/psr-11/) for the full interface contract.
 - Dispatch `ServiceCreated` with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 

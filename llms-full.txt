@@ -140,7 +140,8 @@ Each package lists its exceptions under Errors in its README: [cache](https://gi
 ### Next steps
 
 - Read the README of each package you use, linked from the table under [Installation](#installation).
-- Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report a bug or ask a question in the [issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 - Send changes to the [monorepo](https://github.com/psr-components/psr-components); the package repositories are read-only.
 
 ## psr-components/cache
@@ -363,7 +364,8 @@ The first ten live in `PsrComponents\Cache\Exceptions`; `InvalidExpectation` and
 - Read the [PSR-6 specification](https://www.php-fig.org/psr/psr-6/) for the full interface contract.
 - Expire items in tests with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock), and check cache events with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -566,7 +568,8 @@ try {
 ### Next steps
 
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -794,7 +797,8 @@ Paths in messages join each step with ` → `, as in `App\Checkout → App\Payme
 - Read the [PSR-11 specification](https://www.php-fig.org/psr/psr-11/) for the full interface contract.
 - Dispatch `ServiceCreated` with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -964,7 +968,8 @@ By default the fake calls no listeners. Pass it a provider, and it also runs tha
 
 - Read the [PSR-14 specification](https://www.php-fig.org/psr/psr-14/) for the full interface contract.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -1280,7 +1285,8 @@ The first six live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectatio
 - Build requests with [psr-components/http-factory](https://github.com/psr-components/http-factory).
 - Test retries and circuit breakers with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock), and check events and logs with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher) and [psr-components/log](https://github.com/psr-components/log).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -1410,7 +1416,8 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 - Read the [PSR-17 specification](https://www.php-fig.org/psr/psr-17/) for the full interface contract.
 - Read the [http-message README](https://github.com/psr-components/http-message) for the objects this package builds.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -1592,7 +1599,8 @@ Each exception carries its context in `readonly` properties and says what to do 
 - Build server requests with [psr-components/http-message](https://github.com/psr-components/http-message).
 - Resolve middleware lazily with [psr-components/container](https://github.com/psr-components/container).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -1791,7 +1799,8 @@ try {
 
 - Read the [PSR-7 specification](https://www.php-fig.org/psr/psr-7/) for the full interface contract.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -1954,7 +1963,8 @@ Each exception carries its context in `readonly` properties and says what to do 
 - Send requests and read responses with [psr-components/http-client](https://github.com/psr-components/http-client).
 - Build messages with [psr-components/http-message](https://github.com/psr-components/http-message).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -2115,7 +2125,8 @@ Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$contex
 - Read the [PSR-3 specification](https://www.php-fig.org/psr/psr-3/) for the full interface contract.
 - Read the [clock README](https://github.com/psr-components/clock) for `FakeClock`, which makes log timestamps deterministic.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
@@ -2280,7 +2291,8 @@ Each message names the key or value at fault and what to change. The package thr
 - Pick a pool, or reach for stampede protection and tags, in [psr-components/cache](https://github.com/psr-components/cache).
 - Expire entries in tests with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
