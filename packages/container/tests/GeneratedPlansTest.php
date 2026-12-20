@@ -60,15 +60,14 @@ it('names the class after its contents', function (): void {
         ->and(require $other)->not->toBe(require $first);
 });
 
-it('reads a plan file in the old data format', function (): void {
+it('rejects a plan file in the data format 0.11 wrote', function (): void {
     $path = Containers::temporary();
     file_put_contents($path, '<?php return ' . var_export(Containers::recipes(Checkout::class, PaymentGateway::class, Timer::class), true) . ';');
     chmod($path, 0o644);
-    $container = new Container(plans: $path);
+    $failure = Containers::failure(fn() => new Container(plans: $path));
 
-    expect(PlanFile::read($path))->toBe([Containers::recipes(Checkout::class, PaymentGateway::class, Timer::class), null])
-        ->and($container->get(Checkout::class))->toBeInstanceOf(Checkout::class)
-        ->and(Containers::generated(Containers::failure(fn() => $container->get(Detonator::class))))->toBeFalse();
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toBe('it returns array, not the plans class writePlans() writes; write the file again with writePlans()');
 });
 
 it('builds through the generated code', function (): void {
@@ -257,5 +256,5 @@ it('rejects a plan file that returns a string naming no plans class', function (
     $failure = Containers::failure(fn() => new Container(plans: $path));
 
     expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
-        ->and($failure->reason)->toBe('it returns string, not an array of plans');
+        ->and($failure->reason)->toBe('it returns string, not the plans class writePlans() writes; write the file again with writePlans()');
 })->with(['a class that is not plans' => ['stdClass'], 'no class' => ['PsrComponents\\Container\\Plans\\Missing']]);
