@@ -45,13 +45,15 @@ it('returns the last redirect once the limit is reached', function (int $limit, 
 it('drops credentials on its way to another origin', function (): void {
     $target = TestServer::start([[arrived()]]);
     $server = TestServer::start([[redirectTo('http://localhost:' . $target->port() . '/b')]]);
-    $response = new Client()->sendRequest(new Request('GET', $server->uri('/a'), ['Authorization' => 'Bearer secret', 'Cookie' => 'id=1']));
+    $response = new Client()->sendRequest(new Request('GET', $server->uri('/a'), ['Authorization' => 'Bearer secret', 'Cookie' => 'id=1', 'X-Api-Key' => 'sk_live_123', 'X-Other' => 'stays']));
 
     expect((string) $response->getBody())->toBe('arrived')
-        ->and($server->received()[0])->toContain('Authorization: Bearer secret')
+        ->and($server->received()[0])->toContain('Authorization: Bearer secret')->toContain('X-Api-Key: sk_live_123')
         ->and($target->received()[0])->toStartWith("GET /b HTTP/1.1\r\nHost: localhost:{$target->port()}\r\n")
+        ->toContain('X-Other: stays')
         ->not->toContain('Authorization')
-        ->not->toContain('Cookie');
+        ->not->toContain('Cookie')
+        ->not->toContain('X-Api-Key');
 });
 
 it('reports a failure on a later hop with the request for that hop', function (): void {

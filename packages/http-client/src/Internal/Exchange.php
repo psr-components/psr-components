@@ -43,6 +43,7 @@ final readonly class Exchange
         private StreamFactoryInterface $streamFactory,
         private bool $decompress,
         private ?int $maxBodySize = null,
+        private ?int $maxCompressionRatio = null,
     ) {}
 
     public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
@@ -91,7 +92,7 @@ final readonly class Exchange
                 }
             }
 
-            return BodySink::open($this->streamFactory, $this->maxBodySize, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
+            return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
         };
 
         try {
@@ -153,7 +154,7 @@ final readonly class Exchange
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
 
-        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $decoder);
+        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder);
         $this->readBody($bodyFraming, $connection, $buffer, $sink->push(...), $deadline);
         $body = $sink->finish();
 

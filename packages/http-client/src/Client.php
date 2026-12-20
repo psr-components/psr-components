@@ -53,6 +53,7 @@ final readonly class Client implements ClientInterface
         ResponseFactoryInterface $responseFactory = new HttpFactory(),
         StreamFactoryInterface $streamFactory = new HttpFactory(),
         ?int $maxBodySize = null,
+        ?int $maxCompressionRatio = 100,
         private ?Closure $redirectPolicy = null,
         int $connectionsPerOrigin = 6,
         private Http2 $http2 = Http2::Negotiate,
@@ -81,12 +82,16 @@ final readonly class Client implements ClientInterface
             throw new InvalidOption('maxBodySize', sprintf('must be 0 or more; got %d. Pass null for no limit', $maxBodySize));
         }
 
+        if ($maxCompressionRatio !== null && $maxCompressionRatio < 1) {
+            throw new InvalidOption('maxCompressionRatio', sprintf('must be 1 or more; got %d. Pass null for no limit', $maxCompressionRatio));
+        }
+
         if ($connectionsPerOrigin < 1) {
             throw new InvalidOption('connectionsPerOrigin', sprintf('must be 1 or more; got %d. Pass how many connections one origin may have open, such as 6', $connectionsPerOrigin));
         }
 
         $this->loop = new Loop();
-        $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize);
+        $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio);
         $this->follow = new Redirects($streamFactory);
         $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2);
     }

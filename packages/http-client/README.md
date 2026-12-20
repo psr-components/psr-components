@@ -72,13 +72,14 @@ new Client(
     responseFactory: new HttpFactory(),
     streamFactory: new HttpFactory(),
     maxBodySize: null,
+    maxCompressionRatio: 100,
     redirectPolicy: null,
     connectionsPerOrigin: 6,
     http2: Http2::Negotiate,
 );
 ```
 
-`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. `connectionsPerOrigin` is the most connections `Client` keeps open to one origin at a time, idle ones included, of either protocol, and must be at least 1. `http2` picks the protocol: `Http2::Negotiate` offers HTTP/2 to `https://` servers during the TLS handshake and uses it when the server picks it, falling back to HTTP/1.1; `Http2::Off` speaks HTTP/1.1 only; `Http2::PriorKnowledge` also speaks HTTP/2 without TLS (h2c) to `http://` servers you know accept it. Over `http://`, `Negotiate` uses HTTP/1.1. Responses read over HTTP/2 report `getProtocolVersion()` `'2'`. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
+`connectTimeout` limits each new connection, TLS handshake included. `timeout` covers the whole call, every redirect included, and is measured on the monotonic clock, so a wall-clock change can't stretch or cut it. Both are seconds and must be greater than 0; `redirects` is the most redirects followed, and 0 returns the first 3xx as it is. `maxBodySize` is the most bytes of response body `Client` stores, counted after decompression; past it, the call throws `ResponseError`, and `null` means no limit. `maxCompressionRatio` limits how much a body the client decompresses may grow: once more than 1 MiB has been decoded, a body larger than that many times the bytes received throws `ResponseError`; it must be at least 1, and `null` means no limit. `connectionsPerOrigin` is the most connections `Client` keeps open to one origin at a time, idle ones included, of either protocol, and must be at least 1. `http2` picks the protocol: `Http2::Negotiate` offers HTTP/2 to `https://` servers during the TLS handshake and uses it when the server picks it, falling back to HTTP/1.1; `Http2::Off` speaks HTTP/1.1 only; `Http2::PriorKnowledge` also speaks HTTP/2 without TLS (h2c) to `http://` servers you know accept it. Over `http://`, `Negotiate` uses HTTP/1.1. Responses read over HTTP/2 report `getProtocolVersion()` `'2'`. A value out of range throws `InvalidOption`, whose `InvalidOption::$option` names the option.
 
 ### Redirects
 
@@ -87,7 +88,7 @@ new Client(
 Redirects follow three safety rules:
 
 - A redirect from https to http isn't followed: you get the 3xx.
-- `Authorization`, `Cookie`, `Proxy-Authorization` and credentials from the URI go only to the origin, meaning scheme, host and port, of your original request. A `Host` you set is kept on the same origin and recomputed for another one.
+- `Authorization`, `Cookie`, `Proxy-Authorization`, every header whose name contains `key`, `token`, `secret`, `auth`, `session`, `password` or `signature`, and credentials from the URI go only to the origin, meaning scheme, host and port, of your original request. A `Host` you set is kept on the same origin and recomputed for another one.
 - Credentials in a `Location` are ignored.
 
 Redirects are followed by default, as Guzzle, Symfony, and Go do. A redirect can point at a host on the caller's own network, so an SDK that sends requests to URLs its users supply should check each hop with `redirectPolicy`. `Client` calls it for every redirect that passes those rules, with the next request and the 3xx; returning false hands you the 3xx:
@@ -104,7 +105,7 @@ A policy that returns something other than a bool throws `InvalidOption`.
 
 ### Decompression
 
-When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`.
+When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`, and so does one that decodes to more than `maxCompressionRatio` times its compressed size once past 1 MiB.
 
 ### Keep-alive
 
@@ -197,7 +198,7 @@ Events carry the real request and response. Logs don't: a request is logged at `
 
 - DNS lookups block the process, other requests in a batch included, and neither timeout bounds them. Connecting doesn't block, except when the first address of a host fails: `Client` then tries the others with a blocking connect.
 - No proxies and no cookie jar.
-- Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that.
+- Response bodies have no size limit unless you set `maxBodySize`. A body stays in memory up to 2 MiB and moves to a temporary file beyond that. A compressed body can decode to a thousand times its size, so a small response can fill memory or disk; `maxCompressionRatio` stops one that grows past 100 times its compressed size, but a body that compresses less is bounded only by `maxBodySize`. Set `maxBodySize` when you fetch URLs other people choose.
 - A response is limited to 64 KiB of status line and headers, 200 header fields and 64 KiB of chunked trailers; a server that goes past them gets a `ResponseError`. Over HTTP/2 the same limits apply to the decoded header fields, and a compressed header block larger than 64 KiB, or split over more than 32 CONTINUATION frames, closes the connection.
 - An HTTP/2 server that sends more than 100 PING, SETTINGS or invalid stream frames in one second, or more DATA than the window `Client` granted, has its connection closed; the requests on it get a `ResponseError`.
 

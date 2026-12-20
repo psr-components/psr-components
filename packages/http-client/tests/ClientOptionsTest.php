@@ -19,6 +19,7 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
     'infinite connect timeout' => [fn(): Client => new Client(connectTimeout: INF), 'connectTimeout', 'The connectTimeout option must be a finite number of seconds; got INF. Pass a number of seconds, such as 10.'],
     'zero connectionsPerOrigin' => [fn(): Client => new Client(connectionsPerOrigin: 0), 'connectionsPerOrigin', 'The connectionsPerOrigin option must be 1 or more; got 0. Pass how many connections one origin may have open, such as 6.'],
     'negative maxBodySize' => [fn(): Client => new Client(maxBodySize: -1), 'maxBodySize', 'The maxBodySize option must be 0 or more; got -1. Pass null for no limit.'],
+    'zero maxCompressionRatio' => [fn(): Client => new Client(maxCompressionRatio: 0), 'maxCompressionRatio', 'The maxCompressionRatio option must be 1 or more; got 0. Pass null for no limit.'],
     'negative redirects' => [fn(): Client => new Client(redirects: -1), 'redirects', 'The redirects option must be 0 or more; got -1. Pass 0 to return redirects instead of following them.'],
 ]);
 

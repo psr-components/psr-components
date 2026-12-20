@@ -137,10 +137,30 @@ it('decompresses an HTTP/2 body', function (): void {
         ->and(array_column($server->requests()[0][0]['fields'], 1, 0)['accept-encoding'] ?? null)->toBe('gzip, deflate');
 });
 
+it('drops credential headers on a redirect to another origin', function (): void {
+    $target = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'arrived'))]);
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 302, ['location' => 'http://localhost:' . $target->port() . '/b']))]);
+    $response = h2c()->sendRequest(new Request('GET', $server->uri('/a'), ['Authorization' => 'Bearer t', 'X-Api-Key' => 'k', 'X-Other' => 'stays']));
+    $first = array_column($server->requests()[0][0]['fields'], 1, 0);
+    $second = array_column($target->requests()[0][0]['fields'], 1, 0);
+
+    expect((string) $response->getBody())->toBe('arrived')
+        ->and([$first['authorization'] ?? null, $first['x-api-key'] ?? null])->toBe(['Bearer t', 'k'])
+        ->and($second)->not->toHaveKey('authorization')->not->toHaveKey('x-api-key')
+        ->and($second['x-other'] ?? null)->toBe('stays');
+});
+
 it('cancels the stream when a body passes maxBodySize', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'hello'))]);
 
     expect(fn() => h2c(maxBodySize: 3)->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'maxBodySize')
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::Cancel]);
+});
+
+it('cancels the stream when a body decompresses past maxCompressionRatio', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, ['content-encoding' => 'gzip'], (string) gzencode(str_repeat("\0", 2 * 1_048_576))))]);
+
+    expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'maxCompressionRatio option of 100')
         ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream)))->toBe([ErrorCode::Cancel]);
 });
 

@@ -27,6 +27,38 @@ it('decodes the same bytes fed one at a time', function (): void {
         ->and($decoder->rest())->toBe('');
 });
 
+it('decodes the same bytes split in two at every offset', function (): void {
+    $bytes = "5;name=v\r\nhello\r\n6\r\n world\r\n0\r\nX-Trailer: 1\r\n\r\nnext";
+
+    foreach (range(0, strlen($bytes)) as $at) {
+        $decoder = new ChunkedDecoder();
+        $out = $decoder->feed(substr($bytes, 0, $at));
+        $out .= $decoder->feed(substr($bytes, $at));
+
+        expect([$out, $decoder->done(), $decoder->rest()])->toBe(['hello world', true, 'next']);
+    }
+});
+
+it('decodes a feed of tiny chunks in linear time', function (): void {
+    $time = static function (int $chunks): int {
+        $bytes = str_repeat("1\r\na\r\n", $chunks) . "0\r\n\r\n";
+        $fastest = PHP_INT_MAX;
+
+        for ($run = 0; $run < 3; ++$run) {
+            $decoder = new ChunkedDecoder();
+            $started = hrtime(true);
+            $out = $decoder->feed($bytes);
+            $fastest = min($fastest, hrtime(true) - $started);
+
+            expect($out)->toBe(str_repeat('a', $chunks))->and($decoder->done())->toBeTrue();
+        }
+
+        return max(1, $fastest);
+    };
+
+    expect($time(87_381) / $time(10_922))->toBeLessThan(24);
+});
+
 it('rejects as soon as it can tell', function (string $bytes, string $problem): void {
     expect(fn(): string => new ChunkedDecoder()->feed($bytes))->toThrow(\PsrComponents\Http\Client\Internal\Http1\Malformed::class, $problem);
 })->with([

@@ -31,7 +31,7 @@ function socketSession(): array
 function sessionSend(Session $session, float $timeout, ?Closure $body = null, string $method = 'GET'): Throwable|array
 {
     try {
-        return $session->send([[':method', $method], [':scheme', 'http'], [':authority', 'example.test'], [':path', '/']], $body ?? static fn(): ?string => null, false, Deadline::in($timeout), static fn(): BodySink => BodySink::open(new HttpFactory(), null, null));
+        return $session->send([[':method', $method], [':scheme', 'http'], [':authority', 'example.test'], [':path', '/']], $body ?? static fn(): ?string => null, false, Deadline::in($timeout), static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null));
     } catch (Throwable $error) {
         return $error;
     }
