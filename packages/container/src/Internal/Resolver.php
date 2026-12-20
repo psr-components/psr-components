@@ -70,7 +70,14 @@ final class Resolver
         $definition = $this->definitions[$id] ?? null;
         $builder = $this->builders[$id] ?? null;
 
-        if ($builder !== null && $this->compiled !== null && ($definition === null ? $builder[2] === null : $this->fits($builder, $definition))) {
+        if ($builder !== null && $this->compiled !== null && ($definition === null
+            ? $builder[2] === null
+            : $definition instanceof Autowired
+                && $builder[2] !== null
+                && $definition->class === $builder[3]
+                && !$definition->lazy
+                && $builder[1] === ($definition->scoped || $builder[4])
+                && ($definition->arguments === [] ? $builder[2] === [] : \count($definition->arguments) === \count($builder[2]) && array_diff_key($definition->arguments, $builder[2]) === []))) {
             $arguments = $definition instanceof Autowired ? $definition->arguments : [];
 
             if (!$builder[1]) {
@@ -344,20 +351,6 @@ final class Resolver
         } catch (Throwable $failure) {
             throw $this->failure($frames, null, \sprintf('a ServiceCreated listener threw %s: %s', $failure::class, $failure->getMessage()), $failure);
         }
-    }
-
-    /**
-     * @param array{int, bool, ?array<string, true>, class-string, bool} $builder
-     */
-    private function fits(array $builder, Alias|Factory|Instance|Autowired $definition): bool
-    {
-        return $definition instanceof Autowired
-            && $builder[2] !== null
-            && \count($definition->arguments) === \count($builder[2])
-            && array_diff_key($definition->arguments, $builder[2]) === []
-            && $definition->class === $builder[3]
-            && !$definition->lazy
-            && $builder[1] === ($definition->scoped || $builder[4]);
     }
 
     /**
