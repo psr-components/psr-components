@@ -14,10 +14,10 @@ use PsrComponents\Clock\Exceptions\InvalidDuration;
 use PsrComponents\Clock\Exceptions\InvalidTime;
 use PsrComponents\Clock\Internal\Duration;
 use PsrComponents\Clock\Internal\Timezone;
-use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\Testing\Internal\Assertions;
+use PsrComponents\Clock\VirtualClock;
 
-final class FakeClock implements SleepingClock
+final class FakeClock implements VirtualClock
 {
     /**
      * @var list<float>

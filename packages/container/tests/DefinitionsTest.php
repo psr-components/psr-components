@@ -17,6 +17,7 @@ use PsrComponents\Container\Tests\Fixtures\CycleB;
 use PsrComponents\Container\Tests\Fixtures\FileLogger;
 use PsrComponents\Container\Tests\Fixtures\LoggerContract;
 use PsrComponents\Container\Tests\Fixtures\Reporter;
+use PsrComponents\Container\Tests\Fixtures\Repository;
 use PsrComponents\Container\Tests\Fixtures\RetryPolicy;
 use PsrComponents\Container\Tests\Fixtures\Shape;
 use PsrComponents\Container\Tests\Fixtures\Timer;
@@ -70,7 +71,7 @@ it('has every definition', function (Closure $make): void {
 it('autowires with named arguments', function (Closure $make): void {
     $container = $make([
         Connection::class => new Autowire(dsn: 'sqlite::memory:'),
-        RetryPolicy::class => new Autowire(Backoff::class, retries: 5),
+        RetryPolicy::class => Autowire::of(Backoff::class, retries: 5),
     ]);
     $policy = $container->get(RetryPolicy::class);
 
@@ -81,6 +82,26 @@ it('autowires with named arguments', function (Closure $make): void {
         ->and($container->get(Backoff::class))->not->toBe($policy)
         ->and($container->get(Backoff::class)->retries)->toBe(3);
 })->with(Containers::modes());
+
+it('passes an argument named class to the constructor', function (Closure $make): void {
+    $container = $make([
+        Repository::class => new Autowire(class: 'User'),
+        'orders' => Autowire::of(Repository::class, class: 'Order', table: 'orders'),
+    ]);
+
+    expect($container->get(Repository::class)->class)->toBe('User')
+        ->and($container->get('orders'))->toBeInstanceOf(Repository::class)
+        ->and($container->get('orders')->class)->toBe('Order')
+        ->and($container->get('orders')->table)->toBe('orders');
+})->with(Containers::modes());
+
+it('names the class it builds', function (): void {
+    expect(new Autowire(dsn: 'x')->class)->toBeNull()
+        ->and(new Autowire(dsn: 'x')->arguments)->toBe(['dsn' => 'x'])
+        ->and(Autowire::of(Backoff::class, retries: 5)->class)->toBe(Backoff::class)
+        ->and(Autowire::of(Backoff::class, retries: 5)->arguments)->toBe(['retries' => 5])
+        ->and(Autowire::of(Repository::class, class: 'User')->arguments)->toBe(['class' => 'User']);
+});
 
 it('rejects an unknown Autowire argument', function (Closure $make): void {
     $failure = Containers::failure(fn() => $make([Connection::class => new Autowire(dsn: 'x', port: 5432)])->get(Connection::class));
@@ -98,7 +119,7 @@ it('rejects malformed definitions at construction', function (array $definitions
         ->and($failure->reason)->toContain($reason);
 })->with([
     'integer key' => [[new Timer()], '0', 'integer key'],
-    'positional argument' => [[Connection::class => new Autowire(Connection::class, 'x')], Connection::class, 'positional'],
+    'positional argument' => [[Connection::class => new Autowire(Connection::class)], Connection::class, 'Autowire::of('],
     'scalar' => [[Timer::class => 42], Timer::class, 'int'],
     'null' => [[Timer::class => null], Timer::class, 'null'],
 ]);

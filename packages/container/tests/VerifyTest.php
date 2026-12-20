@@ -128,7 +128,7 @@ it('reports wiring bugs under a namespace root', function (): void {
 });
 
 it('checks instance and autowired definitions', function (): void {
-    $problems = problems(new Container(['clock' => new Timer(), 'logger' => new Autowire(LoggerContract::class)]), []);
+    $problems = problems(new Container(['clock' => new Timer(), 'logger' => Autowire::of(LoggerContract::class)]), []);
 
     expect($problems)->toHaveCount(1)
         ->and($problems[0]->getMessage())->toContain("can't be autowired");

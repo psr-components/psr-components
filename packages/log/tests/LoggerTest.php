@@ -44,6 +44,17 @@ it('writes a line per record', function (): void {
     expect(written($stream))->toBe(LOG_TIME . " WARNING Retrying in 2s {\"delay\":2}\n" . LOG_TIME . " INFO Done\n");
 });
 
+it('takes the minimum level as a PSR-3 string', function (string $level): void {
+    $stream = fopen('php://memory', 'w+');
+    $logger = new Logger($stream, $level, clock: new FakeClock(LOG_TIME));
+
+    $logger->info('quiet');
+    $logger->error('loud');
+
+    expect(written($stream))->toBe(LOG_TIME . " ERROR loud\n")
+        ->and(fn() => new Logger($stream, 'loud'))->toThrow(InvalidLogLevel::class);
+})->with([Psr\Log\LogLevel::WARNING, 'warning']);
+
 it('writes a JSON object per record', function (): void {
     [$logger, $stream] = memoryLogger(Format::Json);
 

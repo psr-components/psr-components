@@ -61,7 +61,7 @@ The response gets `Link: </app.css>; rel="preload"; as="style", </app.js>; rel="
 
 ### Links
 
-A `Link` has a target, its relations, and its attributes: `new Link($href, $rel, $attributes)`, where `$rel` is one relation or a list. `Link::getHref()`, `Link::getRels()` and `Link::getAttributes()` read them back. `Link::withHref()`, `Link::withRel()`, `Link::withoutRel()`, `Link::withAttribute()` and `Link::withoutAttribute()` return a changed copy and leave the original as it was. The href and attribute values can be `Stringable`, such as a PSR-7 `UriInterface`; they're cast to strings once, when the link is built.
+A `Link` has a target, its relations, and its attributes: `new Link($href, $rel, $attributes)`, where `$rel` is one relation or a list. `Link::getHref()`, `Link::getRels()` and `Link::getAttributes()` read them back. `Link::withHref()`, `Link::withRel()`, `Link::withoutRel()`, `Link::withAttribute()` and `Link::withoutAttribute()` return a changed copy and leave the original as it was, and PHP warns when a call throws the copy away: like `Links::withLink()`, `Links::withoutLink()` and `Links::addTo()`, they carry PHP 8.5's `#[\NoDiscard]` attribute. The href and attribute values can be `Stringable`, such as a PSR-7 `UriInterface`; they're cast to strings once, when the link is built.
 
 `Link::isTemplated()` is `true` when the href holds a URI template expression such as `/users/{id}`.
 
@@ -79,7 +79,7 @@ An attribute value is a string, an int, a finite float, a bool, or a list of tho
 
 ### Link sets
 
-`Links` holds links in the order you add them. `Links::getLinks()` returns them all and `Links::getLinksByRel()` those with a relation. `Links::first()` returns the first link with a relation and `Links::href()` its target, both `null` when there is none. `Links` is countable with `Links::count()` and iterable through `Links::getIterator()`.
+`Links` holds links in the order you add them. `Links::getLinks()` returns them all and `Links::getLinksByRel()` those with a relation. `Links::first()` returns the first link with a relation and `Links::href()` its target, both `null` when there is none. `Links` is countable with `Links::count()` and iterable through `Links::getIterator()`, which returns an `Iterator`.
 
 `Links::withLink()` ignores a link object that's already in the set. `Links::withoutLink()` removes that object and every link equal to it. Two links are equal when they would write the same header: the same encoded href, the same relations in any order, and the same attributes in any order, with names compared case-insensitively.
 

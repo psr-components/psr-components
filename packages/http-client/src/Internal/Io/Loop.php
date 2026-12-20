@@ -145,10 +145,10 @@ final class Loop implements Scheduler
     }
 
     #[Override]
-    public function sleep(float $seconds): void
+    public function sleep(float|int $seconds): void
     {
         $fiber = self::current();
-        $this->timers[spl_object_id($fiber)] = [$fiber, hrtime(true) + (int) round(max(0.0, $seconds) * 1e9)];
+        $this->timers[spl_object_id($fiber)] = [$fiber, hrtime(true) + (int) round(max(0.0, (float) $seconds) * 1e9)];
         Fiber::suspend();
     }
 

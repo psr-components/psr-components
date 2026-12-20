@@ -16,10 +16,10 @@ use ReflectionObject;
 
 final class ListenerProvider implements ListenerProviderInterface
 {
-    /** @var list<array{types: list<string>, priority: int, listener: callable}> */
+    /** @var list<array{types: list<string>, priority: int, listener: Closure}> */
     private array $entries = [];
 
-    /** @var array<string, list<callable>> */
+    /** @var array<string, list<Closure>> */
     private array $cache = [];
 
     public function listen(Closure $listener, int $priority = 0): void
@@ -27,11 +27,11 @@ final class ListenerProvider implements ListenerProviderInterface
         $this->add(ListenerType::of(new ReflectionFunction($listener), ListenerType::describe($listener)), $listener, $priority);
     }
 
-    public function listenTo(string $event, callable $listener, int $priority = 0): void
+    public function listenTo(string $event, Closure $listener, int $priority = 0): void
     {
         $description = ListenerType::describe($listener);
         ListenerType::known($event, $description);
-        ListenerType::accepts(new ReflectionFunction(Closure::fromCallable($listener)), $event, $description);
+        ListenerType::accepts(new ReflectionFunction($listener), $event, $description);
         $this->add([$event], $listener, $priority);
     }
 
@@ -89,13 +89,13 @@ final class ListenerProvider implements ListenerProviderInterface
     }
 
     /** @param list<string> $types */
-    private function add(array $types, callable $listener, int $priority): void
+    private function add(array $types, Closure $listener, int $priority): void
     {
         $this->entries[] = ['types' => $types, 'priority' => $priority, 'listener' => $listener];
         $this->cache = [];
     }
 
-    /** @return list<callable> */
+    /** @return list<Closure> */
     private function match(object $event): array
     {
         $matched = array_filter($this->entries, static function (array $entry) use ($event): bool {
@@ -110,6 +110,6 @@ final class ListenerProvider implements ListenerProviderInterface
 
         usort($matched, static fn(array $a, array $b): int => $b['priority'] <=> $a['priority']);
 
-        return array_map(static fn(array $entry): callable => $entry['listener'], $matched);
+        return array_map(static fn(array $entry): Closure => $entry['listener'], $matched);
     }
 }

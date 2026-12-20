@@ -236,10 +236,10 @@ final class Core
     }
 
     /**
-     * @param callable(CacheItem): mixed $compute
+     * @param Closure(CacheItem): mixed $compute
      * @throws InvalidBeta
      */
-    public function get(string $key, callable $compute, float $beta = 1.0): mixed
+    public function get(string $key, Closure $compute, float $beta = 1.0): mixed
     {
         if (is_nan($beta) || $beta < 0.0) {
             throw new InvalidBeta($beta);
@@ -445,9 +445,9 @@ final class Core
     }
 
     /**
-     * @param callable(CacheItem): mixed $compute
+     * @param Closure(CacheItem): mixed $compute
      */
-    private function compute(string $key, callable $compute, bool $locked, bool $early): mixed
+    private function compute(string $key, Closure $compute, bool $locked, bool $early): mixed
     {
         $flight = $this->flight($key);
         InFlight::begin($flight);

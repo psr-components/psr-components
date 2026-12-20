@@ -14,6 +14,8 @@ final class Waiting
 {
     private static ?Scheduler $current = null;
 
+    private function __construct() {}
+
     /**
      * @template T
      * @param Closure(): T $task
@@ -51,7 +53,7 @@ final class Waiting
             return false;
         }
 
-        if ($clock instanceof SleepingClock && !$clock instanceof SystemClock) {
+        if ($clock instanceof VirtualClock) {
             $clock->sleep($seconds);
             $scheduler->pass();
 

@@ -14,7 +14,7 @@ interface Scheduler
      */
     public function owns(Fiber $fiber): bool;
 
-    public function sleep(float $seconds): void;
+    public function sleep(float|int $seconds): void;
 
     public function pass(): void;
 }

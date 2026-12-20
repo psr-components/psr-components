@@ -34,8 +34,8 @@ it('returns the getters PSR-13 describes', function (): void {
 it('never changes a provider when evolving it', function (): void {
     $link = new Link('/a', 'next');
     $links = new Links($link);
-    $links->withLink(new Link('/b', 'prev'));
-    $links->withoutLink($link);
+    (void) $links->withLink(new Link('/b', 'prev'));
+    (void) $links->withoutLink($link);
 
     expect($links)->toBeInstanceOf(EvolvableLinkProviderInterface::class)
         ->and($links->getLinks())->toBe([$link])

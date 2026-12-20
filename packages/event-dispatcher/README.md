@@ -69,10 +69,10 @@ $api->place('A-1001');
 | Method | Event type comes from |
 | --- | --- |
 | `ListenerProvider::listen($closure, $priority)` | the closure's first parameter type |
-| `ListenerProvider::listenTo($eventClass, $callable, $priority)` | the class or interface you name |
+| `ListenerProvider::listenTo($eventClass, $closure, $priority)` | the class or interface you name |
 | `ListenerProvider::subscribe($object)` | each method marked `#[Listener]`, from its parameter type |
 
-A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any callable, including invokable objects and function names, as long as its first parameter can receive every instance of the class you name: a listener typed `OrderPlaced` can't be registered for an interface that other events implement too.
+A parameter type can be a class, an interface, a union of them, a nullable type, or `object` to hear every event. `listenTo()` accepts any closure, including first-class callables such as `$invokable(...)` and `handle_order(...)`, as long as its first parameter can receive every instance of the class you name: a listener typed `OrderPlaced` can't be registered for an interface that other events implement too.
 
 `subscribe()` registers every public method of an object that carries the `Listener` attribute. Static methods work too:
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Container;
 
+use NoDiscard;
 use Override;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -43,6 +44,7 @@ final readonly class Container implements ContainerInterface
     /**
      * @param array<array-key, mixed> $overrides
      */
+    #[NoDiscard]
     public function with(array $overrides): self
     {
         return new self([...$this->definitions, ...$overrides], $this->plans, $this->dispatcher);
@@ -67,6 +69,7 @@ final readonly class Container implements ContainerInterface
         return $report;
     }
 
+    #[NoDiscard]
     public function scope(): self
     {
         return clone($this, ['instances' => new Instances(true)]);

@@ -149,3 +149,29 @@ it('survives serialization and checks what it unserializes', function (): void {
         ->and(static fn(): mixed => unserialize('O:23:"PsrComponents\\Link\\Link":1:{s:4:"href";i:1;}'))->toThrow(Error::class, 'Invalid serialization data')
         ->and(static fn(): mixed => unserialize('O:23:"PsrComponents\\Link\\Link":3:{s:4:"href";s:1:"/";s:4:"rels";a:1:{i:0;i:1;}s:10:"attributes";a:0:{}}'))->toThrow(Error::class, 'Invalid serialization data');
 });
+
+it('warns when an evolved link is discarded', function (): void {
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    $link = new Link('/1', 'next', ['title' => 'One']);
+
+    try {
+        $link->withHref('/2');
+        $link->withRel('last');
+        $link->withoutRel('next');
+        $link->withAttribute('type', 'text/html');
+        $link->withoutAttribute('title');
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($warnings)->toBe(array_map(
+        static fn(string $method): string => "The return value of method PsrComponents\\Link\\Link::{$method}() should either be used or intentionally ignored by casting it as (void)",
+        ['withHref', 'withRel', 'withoutRel', 'withAttribute', 'withoutAttribute'],
+    ));
+});

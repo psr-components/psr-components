@@ -32,11 +32,11 @@ final class Logger implements LoggerInterface
 
     public function __construct(
         mixed $stream = 'php://stderr',
-        LogLevel $level = LogLevel::Debug,
+        LogLevel|string $level = LogLevel::Debug,
         private readonly Format $format = Format::Line,
         private readonly ClockInterface $clock = new SystemClock(),
     ) {
-        $this->threshold = $level->severity();
+        $this->threshold = LogLevel::parse($level)->severity();
 
         if (is_string($stream)) {
             $this->stream = self::open($stream);

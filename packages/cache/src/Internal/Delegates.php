@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Cache\Internal;
 
+use Closure;
 use DateInterval;
 use Override;
 use Psr\Cache\CacheItemInterface;
@@ -78,7 +79,7 @@ trait Delegates
     }
 
     #[Override]
-    public function get(string $key, callable $compute, float $beta = 1.0): mixed
+    public function get(string $key, Closure $compute, float $beta = 1.0): mixed
     {
         return $this->core->get($key, $compute, $beta);
     }

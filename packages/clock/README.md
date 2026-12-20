@@ -93,10 +93,12 @@ final readonly class Backoff
 A blocking wait inside a fiber stops every other fiber its scheduler runs. `Waiting::wait(ClockInterface $clock, float|int $seconds)` waits the right way wherever it is called, and returns whether it waited:
 
 - Outside any fiber it blocks, through the clock's `sleep()` when the clock is a `SleepingClock`, and returns `true`.
-- Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `FakeClock` it moves the clock forward and lets the scheduler's other fibers run once.
+- Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `VirtualClock` such as `FakeClock`, it moves the clock forward and lets the scheduler's other fibers run once.
 - Inside a fiber that no registered scheduler runs, it returns `false` without waiting, because blocking would freeze that fiber's event loop. The caller decides what to do instead.
 
-A scheduler implements `Scheduler` (`owns()`, `sleep()` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
+`VirtualClock` extends `SleepingClock` and adds no methods. It marks a clock whose `sleep()` moves its own time forward instead of blocking, and `FakeClock` implements it. `Waiting` treats every other clock as real time and hands the wait to the scheduler, so a clock you write around `SystemClock`, to trace sleeps say, still holds back only its own fiber. Implement `VirtualClock` only on a clock that never blocks.
+
+A scheduler implements `Scheduler` (`owns()`, `sleep(float|int $seconds)` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
 
 ```php
 use PsrComponents\Clock\SystemClock;

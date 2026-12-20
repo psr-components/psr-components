@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Link;
 
 use Error;
+use NoDiscard;
 use Override;
 use Psr\Link\EvolvableLinkInterface;
 use PsrComponents\Link\Internal\Rules;
@@ -127,6 +128,7 @@ final class Link implements EvolvableLinkInterface
     }
 
     #[Override]
+    #[NoDiscard]
     public function withHref(string|Stringable $href): static
     {
         $href = (string) $href;
@@ -137,6 +139,7 @@ final class Link implements EvolvableLinkInterface
     }
 
     #[Override]
+    #[NoDiscard]
     public function withRel(string $rel): static
     {
         $rel = Rules::rel($rel);
@@ -152,6 +155,7 @@ final class Link implements EvolvableLinkInterface
     }
 
     #[Override]
+    #[NoDiscard]
     public function withoutRel(string $rel): static
     {
         $canonical = Rules::canonical($rel);
@@ -166,6 +170,7 @@ final class Link implements EvolvableLinkInterface
      * @param string|Stringable|int|float|bool|array<mixed> $value
      */
     #[Override]
+    #[NoDiscard]
     public function withAttribute(string $attribute, string|Stringable|int|float|bool|array $value): static
     {
         $new = clone $this;
@@ -175,6 +180,7 @@ final class Link implements EvolvableLinkInterface
     }
 
     #[Override]
+    #[NoDiscard]
     public function withoutAttribute(string $attribute): static
     {
         $new = clone $this;

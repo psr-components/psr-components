@@ -68,7 +68,7 @@ Every logger in this package checks the level of every call, including `NullLogg
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `stream` | `'php://stderr'` | a path, opened for appending, or an open stream resource |
-| `level` | `LogLevel::Debug` | the least severe level to write; less severe records are dropped |
+| `level` | `LogLevel::Debug` | the least severe level to write, as a `LogLevel` or its PSR-3 string such as `'warning'` or `Psr\Log\LogLevel::WARNING`; less severe records are dropped |
 | `format` | `Format::Line` | `Format::Line` or `Format::Json` |
 | `clock` | `new SystemClock()` | the PSR-20 clock that timestamps each record |
 

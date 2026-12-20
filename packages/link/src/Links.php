@@ -7,7 +7,9 @@ namespace PsrComponents\Link;
 use ArrayIterator;
 use Countable;
 use Error;
+use Iterator;
 use IteratorAggregate;
+use NoDiscard;
 use Override;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\UriInterface;
@@ -109,6 +111,7 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
     }
 
     #[Override]
+    #[NoDiscard]
     public function withLink(LinkInterface $link): static
     {
         if (\in_array($link, $this->links, true)) {
@@ -122,6 +125,7 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
     }
 
     #[Override]
+    #[NoDiscard]
     public function withoutLink(LinkInterface $link): static
     {
         $key = Normal::of($link);
@@ -162,6 +166,7 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
      *
      * @return T
      */
+    #[NoDiscard]
     public function addTo(MessageInterface $message): MessageInterface
     {
         return $this->links === [] ? $message : $message->withAddedHeader('Link', Writer::write($this->links));
@@ -173,9 +178,9 @@ final class Links implements EvolvableLinkProviderInterface, IteratorAggregate, 
         return Writer::write($this->links);
     }
 
-    /** @return ArrayIterator<int, LinkInterface> */
+    /** @return Iterator<int, LinkInterface> */
     #[Override]
-    public function getIterator(): ArrayIterator
+    public function getIterator(): Iterator
     {
         return new ArrayIterator($this->links);
     }
