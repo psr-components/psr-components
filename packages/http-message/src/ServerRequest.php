@@ -54,16 +54,16 @@ final class ServerRequest implements ServerRequestInterface
     private array $attributes = [];
 
     /**
-     * @param array<array-key, mixed> $serverParams
      * @param array<array-key, mixed> $headers
+     * @param array<array-key, mixed> $serverParams
      */
     public function __construct(
         string $method,
         UriInterface|string $uri,
-        private array $serverParams = [],
         array $headers = [],
         StreamInterface|string $body = '',
         string $protocolVersion = '1.1',
+        private array $serverParams = [],
     ) {
         $this->method = self::method($method);
         $this->uri = self::uri($uri);
@@ -96,7 +96,7 @@ final class ServerRequest implements ServerRequestInterface
         $type = strtolower(trim(explode(';', self::server($server, 'CONTENT_TYPE') ?? '', 2)[0]));
         $form = $method === 'POST' && in_array($type, ['application/x-www-form-urlencoded', 'multipart/form-data'], true);
 
-        $request = new self($method, self::requestUri($server), $server, $headers, new Stream(fopen('php://input', 'rb')), $protocol);
+        $request = new self($method, self::requestUri($server), $headers, new Stream(fopen('php://input', 'rb')), $protocol, $server);
 
         $request->query = $query ?? $_GET;
         $request->cookies = $cookies ?? $_COOKIE;

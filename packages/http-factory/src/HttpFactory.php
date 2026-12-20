@@ -48,7 +48,7 @@ final class HttpFactory implements RequestFactoryInterface, ResponseFactoryInter
     #[Override]
     public function createServerRequest(string $method, mixed $uri, array $serverParams = []): ServerRequestInterface
     {
-        return new ServerRequest($method, self::uri($uri), $serverParams);
+        return new ServerRequest($method, self::uri($uri), serverParams: $serverParams);
     }
 
     #[Override]
