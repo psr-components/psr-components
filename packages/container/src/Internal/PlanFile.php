@@ -72,9 +72,14 @@ final class PlanFile
      * @param array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      */
-    public static function write(string $path, array $plans, array $definitions = []): void
+    public static function write(string $path, array $plans, array $definitions = [], ?string $class = null): void
     {
         $path = self::absolute($path) ?? throw new PlanFileNotWritable($path, self::NO_DIRECTORY);
+
+        if ($class !== null && !Compiler::named(ltrim($class, '\\'))) {
+            throw new PlanFileNotWritable($path, \sprintf('"%s" is not a class name; pass one such as App\\ContainerPlans', $class));
+        }
+
         $directory = \dirname($path);
 
         if (!is_dir($directory) || !is_writable($directory)) {
@@ -82,7 +87,7 @@ final class PlanFile
         }
 
         $temporary = $directory . '/.plans-' . bin2hex(random_bytes(8)) . '.php';
-        $code = Compiler::compile($plans, $definitions);
+        $code = Compiler::compile($plans, $definitions, $class === null ? null : ltrim($class, '\\'));
         set_error_handler(static fn(): bool => true);
 
         try {
@@ -100,6 +105,24 @@ final class PlanFile
         }
 
         opcache_invalidate($path, true);
+    }
+
+    /**
+     * @return array{array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>, class-string<CompiledPlans>}
+     */
+    public static function load(string $class): array
+    {
+        $name = ltrim($class, '\\');
+
+        if (!class_exists($name)) {
+            throw new PlanFileNotReadable($class, 'no class by that name can be loaded; write it with writePlans() and its class argument into a file the autoloader finds');
+        }
+
+        if (!is_subclass_of($name, CompiledPlans::class)) {
+            throw new PlanFileNotReadable($class, 'it is not a class that writePlans() wrote; write it again with writePlans() and its class argument');
+        }
+
+        return [$name::recipes(), $name];
     }
 
     public static function uid(bool $posix = true): int

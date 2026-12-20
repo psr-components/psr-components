@@ -37,12 +37,24 @@ final class Compiler
      * @param array<string, array{bool, bool, Parameters}> $recipes
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      */
-    public static function compile(array $recipes, array $definitions): string
+    public static function compile(array $recipes, array $definitions, ?string $class = null): string
     {
+        if ($class !== null) {
+            $parts = explode('\\', $class);
+            $short = array_pop($parts);
+
+            return "<?php\n\ndeclare(strict_types=1);\n\n" . ($parts === [] ? '' : 'namespace ' . implode('\\', $parts) . ";\n\n") . "final class {$short} implements " . self::INTERNAL . "CompiledPlans\n{\n" . new self($recipes, $definitions)->body('    ') . "}\n";
+        }
+
         $body = new self($recipes, $definitions)->body('        ');
         $name = 'Plans' . hash('xxh128', $body);
 
         return "<?php\n\ndeclare(strict_types=1);\n\nnamespace PsrComponents\\Container\\Plans;\n\nif (!\\class_exists({$name}::class, false)) {\n    final class {$name} implements " . self::INTERNAL . "CompiledPlans\n    {\n" . $body . "    }\n}\n\nreturn {$name}::class;\n";
+    }
+
+    public static function named(string $class): bool
+    {
+        return preg_match(self::NAME, $class) === 1;
     }
 
     private function body(string $pad): string
