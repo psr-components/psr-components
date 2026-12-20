@@ -15,7 +15,7 @@ final class Redaction
 
     private const array NAMES = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'cookie2', 'set-cookie2'];
 
-    private const array WORDS = ['key', 'token', 'secret', 'auth', 'session', 'pass', 'signature', 'credential', 'jwt', 'bearer', 'csrf'];
+    private const array WORDS = ['key', 'token', 'secret', 'auth', 'session', 'pass', 'pwd', 'signature', 'credential', 'jwt', 'bearer', 'csrf'];
 
     public static function uri(UriInterface $uri): string
     {
