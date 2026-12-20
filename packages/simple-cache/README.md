@@ -114,13 +114,13 @@ The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, read
 | Operation | psr-components | Symfony |
 |---|---|---|
 | `get()` hit | 0.19 μs | 0.26 μs |
-| `get()` hit, with a TTL | 0.23 μs | 0.29 μs |
+| `get()` hit, with a TTL | 0.22 μs | 0.29 μs |
 | `get()` miss | 0.17 μs | 0.24 μs |
-| `set()` | 0.48 μs | 0.89 μs |
+| `set()` | 0.48 μs | 0.90 μs |
 | `set()`, with a TTL | 0.50 μs | 0.96 μs |
-| `getMultiple()` of ten keys | 2.47 μs | 2.90 μs |
-| `get()` hit in APCu | 0.42 μs | 0.50 μs |
-| `get()` hit on the filesystem | 3.44 μs | 3.80 μs |
+| `getMultiple()` of ten keys | 2.53 μs | 2.97 μs |
+| `get()` hit in APCu | 0.41 μs | 0.50 μs |
+| `get()` hit on the filesystem | 3.43 μs | 3.67 μs |
 
 ## Testing
 

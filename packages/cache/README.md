@@ -153,16 +153,16 @@ The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading
 
 | Operation | psr-components | Symfony |
 |---|---|---|
-| `getItem()` hit in memory | 0.22 μs | 0.23 μs |
-| `getItem()` hit in memory, with an expiry | 0.25 μs | 0.25 μs |
-| `getItem()` miss and `save()` in memory | 0.78 μs | 0.99 μs |
-| `getItem()` miss and `save()` in memory, with an expiry | 0.87 μs | 1.09 μs |
+| `getItem()` hit in memory | 0.19 μs | 0.23 μs |
+| `getItem()` hit in memory, with an expiry | 0.22 μs | 0.25 μs |
+| `getItem()` miss and `save()` in memory | 0.79 μs | 1.00 μs |
+| `getItem()` miss and `save()` in memory, with an expiry | 0.88 μs | 1.10 μs |
 | `Cache::get()` hit in memory | 0.22 μs | 0.33 μs |
 | `Cache::get()` hit in memory, with an expiry | 0.32 μs | 0.36 μs |
-| `getItem()` hit on a tagged item in memory | 0.42 μs | 0.88 μs |
+| `getItem()` hit on a tagged item in memory | 0.43 μs | 0.89 μs |
 | `getItem()` hit in APCu | 0.44 μs | 0.47 μs |
-| `getItem()` hit in APCu, with an expiry | 0.64 μs | 0.46 μs |
-| `getItem()` hit on the filesystem | 3.46 μs | 3.77 μs |
+| `getItem()` hit in APCu, with an expiry | 0.69 μs | 0.47 μs |
+| `getItem()` hit on the filesystem | 3.49 μs | 3.67 μs |
 
 ## Testing
 
