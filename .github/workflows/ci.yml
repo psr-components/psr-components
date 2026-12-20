@@ -131,6 +131,7 @@ jobs:
       - run: composer fuzz -- frames 60
       - run: composer fuzz -- link 60
       - run: composer fuzz -- chunked 60
+      - run: composer fuzz -- uri 60
 
   interop:
     name: HTTP/2 interop
