@@ -105,7 +105,7 @@ if ('links' === $command) {
 
 if ('llms' === $command) {
     $llms = new LlmsTxt($root);
-    $outputs = ['llms.txt' => $llms->index(), 'llms-full.txt' => $llms->full()];
+    $outputs = ['llms.txt' => $llms->index(), 'llms-full.txt' => $llms->full(), ...new BoostGuidelines($root)->files()];
 
     if (in_array('--check', $options, true)) {
         $stale = false;
@@ -121,10 +121,14 @@ if ('llms' === $command) {
     }
 
     foreach ($outputs as $file => $content) {
+        if (!is_dir(dirname("{$root}/{$file}"))) {
+            mkdir(dirname("{$root}/{$file}"), recursive: true);
+        }
+
         file_put_contents("{$root}/{$file}", $content);
     }
 
-    echo 'Wrote llms.txt and llms-full.txt.', PHP_EOL;
+    echo 'Wrote llms.txt, llms-full.txt and the Laravel Boost guidelines.', PHP_EOL;
     exit(0);
 }
 

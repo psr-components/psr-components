@@ -1,6 +1,6 @@
 # psr-components/simple-cache
 
-A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items, and it's faster than symfony/cache's `Psr16Cache` on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
+A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items. It's faster than symfony/cache's `Psr16Cache` on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
 
 ## Installation
 

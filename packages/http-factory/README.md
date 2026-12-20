@@ -1,6 +1,6 @@
 # psr-components/http-factory
 
-PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds [psr-components/http-message](https://github.com/psr-components/http-message) objects, faster than nyholm/psr7 and guzzlehttp/psr7 on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md)).
+PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds [psr-components/http-message](https://github.com/psr-components/http-message) objects. It is faster than nyholm/psr7 and guzzlehttp/psr7 on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md)).
 
 ## Installation
 
