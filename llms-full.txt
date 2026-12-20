@@ -1476,7 +1476,7 @@ It's part of [psr-components](https://github.com/psr-components/psr-components),
 composer require psr-components/http-handlers
 ```
 
-Requires PHP 8.5 or newer. The package depends on `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-message` and `psr/container`. It uses `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
+Requires PHP 8.5 or newer. The package depends on `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-message` and `psr/container`, and declares `psr/http-server-handler-implementation` and `psr/http-server-middleware-implementation`, so libraries that ask for "any PSR-15 implementation" accept it. It uses `psr/container` for the interface only; you don't need a container unless you list middleware by ID. It works with any PSR-7 implementation; the examples use [psr-components/http-message](https://github.com/psr-components/http-message).
 
 ### Quickstart
 

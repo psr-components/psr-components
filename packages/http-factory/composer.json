@@ -29,7 +29,7 @@
     "psr/http-message": "^2.0"
   },
   "provide": {
-    "psr/http-factory-implementation": "1.0"
+    "psr/http-factory-implementation": "1.1"
   },
   "autoload": {
     "psr-4": {
