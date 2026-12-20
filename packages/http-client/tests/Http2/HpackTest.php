@@ -121,6 +121,23 @@ it('never indexes the credential headers it is given', function (): void {
         ->and(strlen($plain->encode($fields)))->toBe(1);
 });
 
+it('keeps credentials never indexed after it has seen many other header names', function (): void {
+    $encoder = new Hpack(credentials: ['x-jfrog-art-api']);
+
+    for ($name = 0; $name < 300; ++$name) {
+        $encoder->encode([['x-name-' . $name, 'v']]);
+    }
+
+    $fields = [['authorization', 'Bearer abc'], ['x-jfrog-art-api', 'k1']];
+    $block = $encoder->encode($fields);
+    $again = $encoder->encode($fields);
+
+    expect(ord($block[0]) & 0xf0)->toBe(0x10)
+        ->and(new Hpack()->decode($block))->toBe($fields)
+        ->and($block)->toContain("\x10" . Primitives::string('x-jfrog-art-api') . Primitives::string('k1'))
+        ->and($again)->toBe($block);
+});
+
 it('tells the decoder when the peer shrinks its table', function () use ($requests): void {
     $unchanged = new Hpack();
     $unchanged->resize(65_536);
