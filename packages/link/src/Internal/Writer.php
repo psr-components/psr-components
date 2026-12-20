@@ -31,7 +31,7 @@ final class Writer
 
     private static function link(LinkInterface $link): string
     {
-        $checked = self::checked($link);
+        $checked = $link instanceof Link ? $link : self::checked($link);
 
         if ($checked->isTemplated() || ($checked !== $link && $link->isTemplated())) {
             throw new LinkNotWritable($link, 'It is a URI template. Expand the template first.');
@@ -43,32 +43,40 @@ final class Writer
             throw new LinkNotWritable($link, 'It has no relation. Add one with withRel().');
         }
 
-        $value = '<' . Uri::encode($checked->getHref()) . '>; rel="' . addcslashes(implode(' ', $rels), '\\') . '"';
-
+        $href = $checked->getHref();
+        $value = '<' . (preg_match(Uri::UNSAFE, $href) !== 1 ? $href : Uri::encode($href)) . '>; rel="' . addcslashes(implode(' ', $rels), '\\') . '"';
         $attributes = $checked->getAttributes();
-        $extended = [];
 
-        foreach ($attributes as $name => $attribute) {
-            if (!\is_array($attribute)) {
-                if (\is_string($attribute) && preg_match('/[^\t\x20-\x7e]/', $attribute) === 1) {
-                    $extended[strtolower((string) $name)] = true;
-                }
+        if ($attributes === []) {
+            return $value;
+        }
 
-                continue;
-            }
+        $strings = '';
 
-            foreach ($attribute as $item) {
-                if (\is_string($item) && preg_match('/[^\t\x20-\x7e]/', $item) === 1) {
-                    $extended[strtolower((string) $name)] = true;
-
-                    break;
+        foreach ($attributes as $attribute) {
+            if (\is_string($attribute)) {
+                $strings .= $attribute;
+            } elseif (\is_array($attribute)) {
+                foreach ($attribute as $item) {
+                    if (\is_string($item)) {
+                        $strings .= $item;
+                    }
                 }
             }
         }
 
+        $extended = preg_match('/[^\t\x20-\x7e]/', $strings) === 1 ? self::extended($attributes) : [];
+
         foreach ($attributes as $name => $attribute) {
             $name = (string) $name;
-            $encoded = $extended !== [] && isset($extended[strtolower($name)]);
+
+            if ($extended === [] && \is_string($attribute)) {
+                $value .= '; ' . $name . '="' . addcslashes($attribute, '"\\') . '"';
+
+                continue;
+            }
+
+            $encoded = isset($extended[strtolower($name)]);
 
             if (!\is_array($attribute)) {
                 $value .= self::parameter($name, $attribute, $encoded);
@@ -82,6 +90,28 @@ final class Writer
         }
 
         return $value;
+    }
+
+    /**
+     * @param array<array-key, string|int|float|bool|list<string|int|float|bool>> $attributes
+     *
+     * @return array<string, true>
+     */
+    private static function extended(array $attributes): array
+    {
+        $extended = [];
+
+        foreach ($attributes as $name => $attribute) {
+            foreach (\is_array($attribute) ? $attribute : [$attribute] as $item) {
+                if (\is_string($item) && preg_match('/[^\t\x20-\x7e]/', $item) === 1) {
+                    $extended[strtolower((string) $name)] = true;
+
+                    break;
+                }
+            }
+        }
+
+        return $extended;
     }
 
     private static function parameter(string $name, string|int|float|bool $item, bool $extended): string
@@ -103,10 +133,6 @@ final class Writer
 
     private static function checked(LinkInterface $link): Link
     {
-        if ($link instanceof Link) {
-            return $link;
-        }
-
         /** @var array<array-key, string|Stringable|int|float|bool|list<string|Stringable|int|float|bool>> $attributes */
         $attributes = $link->getAttributes();
 
