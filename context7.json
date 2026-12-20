@@ -1,0 +1,38 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "psr-components",
+  "description": "Implementations of eleven PHP-FIG standards for PHP 8.5, one Composer package each: PSR-3 logger (log), PSR-6 cache pools (cache), PSR-7 HTTP messages (http-message), PSR-11 container (container), PSR-13 links (link), PSR-14 event dispatcher (event-dispatcher), PSR-15 middleware pipeline (http-handlers), PSR-16 simple cache (simple-cache), PSR-17 HTTP factory (http-factory), PSR-18 HTTP client (http-client) and PSR-20 clock (clock). Packages with I/O or state include fakes for tests.",
+  "folders": [
+    "packages",
+    "docs"
+  ],
+  "excludeFolders": [
+    "packages/cache/tests",
+    "packages/clock/tests",
+    "packages/container/tests",
+    "packages/event-dispatcher/tests",
+    "packages/http-client/tests",
+    "packages/http-factory/tests",
+    "packages/http-handlers/tests",
+    "packages/http-message/tests",
+    "packages/link/tests",
+    "packages/log/tests",
+    "packages/simple-cache/tests",
+    "docs/superpowers"
+  ],
+  "excludeFiles": [
+    "benchmarks.md"
+  ],
+  "rules": [
+    "Type parameters and properties against PSR interfaces such as LoggerInterface, ClientInterface, CacheItemPoolInterface and ClockInterface, not psr-components classes, so any implementation can be passed in.",
+    "In library code, default optional collaborators to the do-nothing implementations: LoggerInterface $logger = new NullLogger() and EventDispatcherInterface $dispatcher = new NullEventDispatcher().",
+    "In tests, use the package's fake instead of a mock (FakeClient, FakeLogger, FakeEventDispatcher, FakeCache, FakeSimpleCache, FakeContainer, FakeHandler, FakeClock) and verify calls with its assert*() methods.",
+    "Inject a PSR-20 ClockInterface, or SleepingClock when the code waits, instead of calling time(), new DateTimeImmutable() or sleep(); in tests pass a FakeClock, whose sleep() advances time without waiting.",
+    "Messages, URIs, links, pipelines and containers are immutable: with*() methods, Pipeline::pipe() and Links::addTo() return a new instance marked #[\\NoDiscard], so always use the returned value.",
+    "Use one HttpFactory instance wherever a PSR-17 factory is needed: it implements all six factory interfaces (request, response, server request, stream, uploaded file and URI).",
+    "Client::sendRequest() returns 4xx and 5xx responses instead of throwing, so check getStatusCode(); for retries and a circuit breaker, wrap it with Client::resilient().",
+    "Exception messages say what went wrong and what to do next; read them before changing code, and catch the package's specific exception class or the PSR exception interface rather than Exception.",
+    "Every package requires PHP 8.5 or later, so code may use features up to PHP 8.5, such as calling a method on new Client() without wrapping parentheses.",
+    "Applications can require psr-components/all; a library should require only the psr-components packages it uses, or only the psr/* interfaces."
+  ]
+}
