@@ -19,7 +19,7 @@ use PsrComponents\Container\Tests\Fixtures\Timer;
 it('writes a plan file and reports what it planned', function (): void {
     $path = Containers::temporary();
     $report = new Container()->writePlans($path, [Checkout::class]);
-    $plans = require $path;
+    [$plans] = PlanFile::read($path);
 
     expect($report->planned)->toBe(array_keys($plans))
         ->and($plans)->toHaveKey(Checkout::class);
@@ -28,7 +28,7 @@ it('writes a plan file and reports what it planned', function (): void {
 it('resolves from the plan file', function (): void {
     $path = Containers::temporary();
     new Container()->writePlans($path, [Checkout::class]);
-    $plans = require $path;
+    [$plans] = PlanFile::read($path);
     $plans[Checkout::class][2][0][1] = null;
     file_put_contents($path, '<?php return ' . var_export($plans, true) . ';');
     opcache_invalidate($path, true);
@@ -63,7 +63,7 @@ it('writes atomically over an existing file', function (): void {
     $container->writePlans($path, [Timer::class]);
     $container->writePlans($path, [Checkout::class]);
 
-    expect(require $path)->toHaveKey(Checkout::class)
+    expect(PlanFile::read($path)[0])->toHaveKey(Checkout::class)
         ->and(array_filter(scandir(dirname($path)) ?: [], static fn(string $file): bool => str_starts_with($file, '.plans')))->toBe([]);
 });
 
@@ -139,7 +139,7 @@ it('rejects a missing or malformed plan file', function (): void {
 });
 
 it('plans every fixture class for the planned test containers', function (): void {
-    $plans = PlanFile::read(Containers::plans());
+    [$plans] = PlanFile::read(Containers::plans());
 
     expect($plans)->toHaveKey(CycleA::class)
         ->and($plans)->toHaveKey(Suspending::class)
@@ -231,7 +231,7 @@ it('reads a plan file below a sticky directory that belongs to the user PHP runs
     new Container()->writePlans($base . '/sticky/inner/plans.php', [Timer::class]);
 
     try {
-        $plans = PlanFile::read($base . '/sticky/inner/plans.php');
+        [$plans] = PlanFile::read($base . '/sticky/inner/plans.php');
     } finally {
         unlink($base . '/sticky/inner/plans.php');
         rmdir($base . '/sticky/inner');
@@ -302,7 +302,7 @@ it('reads a plan file below a sticky directory that belongs to root, such as /tm
     new Container()->writePlans($directory . '/plans.php', [Timer::class]);
 
     try {
-        $plans = PlanFile::read($directory . '/plans.php');
+        [$plans] = PlanFile::read($directory . '/plans.php');
         $missing = Containers::failure(fn() => PlanFile::read($directory . '-missing/plans.php'));
     } finally {
         unlink($directory . '/plans.php');
@@ -377,7 +377,7 @@ it('reads a plan file through a link in a trusted directory', function (): void 
     symlink($trusted, $directory . '/plans.php');
 
     try {
-        $plans = PlanFile::read($directory . '/plans.php');
+        [$plans] = PlanFile::read($directory . '/plans.php');
     } finally {
         unlink($directory . '/plans.php');
         rmdir($directory);
@@ -415,7 +415,7 @@ it('reads a plan file through a release link, as deploy tools lay it out', funct
     symlink('releases/1', $app . '/current');
 
     try {
-        $plans = PlanFile::read($app . '/releases/../current/plans.php');
+        [$plans] = PlanFile::read($app . '/releases/../current/plans.php');
     } finally {
         unlink($app . '/current');
         unlink($app . '/releases/1/plans.php');
@@ -449,7 +449,7 @@ it('skips the ownership and mode checks on Windows', function (): void {
     $path = untrustedPlans($directory, 0o666);
 
     try {
-        $plans = PlanFile::read($path, otherUserId(), 'Windows');
+        [$plans] = PlanFile::read($path, otherUserId(), 'Windows');
         $ran = is_file($directory . '/ran');
     } finally {
         unlink($path);
@@ -492,7 +492,7 @@ it('reads and writes a relative path against the current directory, never the in
 
     try {
         new Container()->writePlans('relative-plans.php', [Timer::class]);
-        $plans = PlanFile::read('relative-plans.php');
+        [$plans] = PlanFile::read('relative-plans.php');
         $missing = Containers::failure(fn() => new Container(plans: 'missing-plans.php'));
     } finally {
         chdir($cwd);

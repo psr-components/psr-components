@@ -30,7 +30,8 @@ final class Container implements ContainerInterface
      */
     public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null)
     {
-        $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
+        [$recipes, $compiled] = $plans === null ? [[], null] : PlanFile::read($plans);
+        $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $recipes, $compiled);
         $this->shared = &$this->resolver->shared;
     }
 
@@ -68,8 +69,9 @@ final class Container implements ContainerInterface
      */
     public function writePlans(string $path, array $roots): PlanReport
     {
-        [$report, $plans] = new Planner(Definitions::normalise($this->definitions))->check($roots);
-        PlanFile::write($path, $plans);
+        $definitions = Definitions::normalise($this->definitions);
+        [$report, $plans] = new Planner($definitions)->check($roots);
+        PlanFile::write($path, $plans, $definitions);
 
         return $report;
     }

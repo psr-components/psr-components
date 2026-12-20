@@ -49,6 +49,7 @@
         </MixedMethodCall>
         <MixedAssignment>
             <errorLevel type="suppress">
+                <file name="packages/container/src/Internal/Compiler.php" />
                 <file name="packages/container/src/Internal/Definitions.php" />
                 <file name="packages/container/src/Internal/Resolver.php" />
                 <file name="packages/http-message/src/Internal/Headers.php" />
