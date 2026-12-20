@@ -14,6 +14,7 @@ use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
@@ -116,6 +117,23 @@ it('sends a request body as DATA after the headers', function (): void {
         ->and(array_values(array_filter(sentOfType($server, FrameType::Data), static fn(Frame $frame): bool => $frame->has(Frame::END_STREAM))))->toHaveCount(1);
 });
 
+it('sends a foreign pipe reporting no bytes as an empty body over HTTP/2 only on a method without one', function (string $method, string $data): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200))]);
+    h2c()->sendRequest(new Request($method, $server->uri(), [], new UnsizedStream('payload', 0)));
+    $request = $server->requests()[0][0];
+
+    expect($request['data'])->toBe($data)
+        ->and(array_column($request['fields'], 0))->not->toContain('content-length')
+        ->and(sentOfType($server, FrameType::Headers)[0]->has(Frame::END_STREAM))->toBe($data === '');
+})->with([
+    'GET' => ['GET', ''],
+    'HEAD' => ['HEAD', ''],
+    'OPTIONS' => ['OPTIONS', ''],
+    'TRACE' => ['TRACE', ''],
+    'POST' => ['POST', 'payload'],
+    'DELETE' => ['DELETE', 'payload'],
+]);
+
 it('reads responses without a body', function (string $method, int $status): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::headers(1, [':status' => (string) $status, 'content-length' => '100'], true))]);
     $response = h2c()->sendRequest(new Request($method, $server->uri()));
@@ -169,7 +187,7 @@ it('cancels the stream when a body passes maxBodySize', function (): void {
 });
 
 it('cancels the stream when a body decompresses past maxCompressionRatio', function (): void {
-    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, ['content-encoding' => 'gzip'], (string) gzencode(str_repeat("\0", 2 * 1_048_576))))]);
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, ['content-encoding' => 'gzip'], (string) gzencode(str_repeat("\0", 16 * 1_048_576 + 1))))]);
 
     expect(fn() => h2c()->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'maxCompressionRatio option of 100')
         ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
@@ -79,6 +80,27 @@ it('sends a safe request again when a reused connection turns out to be closed',
         ->and(array_map(count(...), $server->connections()))->toBe([2, 1])
         ->and($server->connections()[1][0])->toStartWith("{$method} /second HTTP/1.1");
 })->with(['GET', 'HEAD', 'PUT', 'DELETE']);
+
+it('sends a foreign pipe reporting no bytes again only on a method without a body', function (string $method, bool $resent): void {
+    $server = TestServer::start([[okay(), Reply::closeAfterReading()], [okay()]]);
+    $client = new Client();
+    $client->sendRequest(new Request('GET', $server->uri('/first')));
+
+    try {
+        $status = $client->sendRequest(new Request($method, $server->uri('/second'), [], new UnsizedStream('', 0)))->getStatusCode();
+    } catch (NetworkError $error) {
+        $status = $error->failure;
+    }
+
+    expect($status)->toBe($resent ? 200 : NetworkFailure::Closed)
+        ->and(array_map(count(...), $server->connections()))->toBe($resent ? [2, 1] : [2]);
+})->with([
+    'GET' => ['GET', true],
+    'HEAD' => ['HEAD', true],
+    'OPTIONS' => ['OPTIONS', true],
+    'TRACE' => ['TRACE', true],
+    'DELETE' => ['DELETE', false],
+]);
 
 it('does not send an unsafe request twice', function (): void {
     $server = TestServer::start([[okay(), Reply::closeAfterReading()], [okay()]]);

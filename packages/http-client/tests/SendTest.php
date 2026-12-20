@@ -146,6 +146,16 @@ it('sends bodies whole and leaves the request untouched', function (Closure $mak
     'a foreign pipe reporting no bytes, with a length' => [fn(): RequestInterface => new Request('POST', 'http://placeholder/', ['Content-Length' => '7'], new UnsizedStream('payload', 0)), 'Content-Length: 7'],
 ]);
 
+it('sends a foreign pipe reporting no bytes as an empty body on a method without one', function (string $method): void {
+    $server = TestServer::start([[okReply()]]);
+    new Client()->sendRequest(new Request($method, $server->uri('/x'), [], new UnsizedStream('payload', 0)));
+    $raw = $server->received()[0];
+
+    expect(strtok($raw, "\r"))->toBe("{$method} /x HTTP/1.1")
+        ->and($raw)->not->toContain('Transfer-Encoding')->not->toContain('Content-Length')
+        ->and(bodyOf($raw))->toBe('');
+})->with(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+
 it('sends a path that starts with an empty segment as written', function (): void {
     $server = TestServer::start([[okReply()]]);
     new Client()->sendRequest(new Request('GET', $server->uri('//report.csv?x=1')));

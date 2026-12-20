@@ -78,9 +78,19 @@ it('keeps the method and body where the status says so', function (int $status, 
     '308 after POST' => [308, 'POST'],
 ]);
 
-it('returns a 307 whose body cannot be sent again', function (): void {
-    expect(follow(new Request('POST', 'https://api.example.com/upload', [], new UnsizedStream('once')), 307, '/again'))->toBeNull();
-});
+it('returns a 307 whose body cannot be sent again', function (RequestInterface $request): void {
+    expect(follow($request, 307, '/again'))->toBeNull();
+})->with([
+    'a POST' => [new Request('POST', 'https://api.example.com/upload', [], new UnsizedStream('once'))],
+    'a foreign pipe reporting no bytes on a PUT' => [new Request('PUT', 'https://api.example.com/upload', [], new UnsizedStream('', 0))],
+    'a foreign pipe reporting no bytes on a DELETE' => [new Request('DELETE', 'https://api.example.com/upload', [], new UnsizedStream('', 0))],
+    'a foreign pipe of unknown size on a GET' => [new Request('GET', 'https://api.example.com/upload', [], new UnsizedStream('once'))],
+    'a foreign pipe reporting no bytes on a GET with a length' => [new Request('GET', 'https://api.example.com/upload', ['Content-Length' => '4'], new UnsizedStream('once', 0))],
+]);
+
+it('follows a 307 whose foreign pipe reports no bytes on a method without a body', function (string $method): void {
+    expect(follow(new Request($method, 'https://api.example.com/a', [], new UnsizedStream('', 0)), 307, '/b')?->getMethod())->toBe($method);
+})->with(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
 it('keeps credentials on the same origin and drops them elsewhere', function (string $location, bool $kept): void {
     $credentials = ['Authorization' => 'Bearer t', 'Cookie' => 'c=1', 'Proxy-Authorization' => 'Basic p', 'X-Api-Key' => 'sk_live_123', 'X-Auth-Token' => 'abc', 'Private-Token' => 'p', 'X-Session-Id' => 's', 'X-Client-Secret' => 'c', 'X-Signature' => 'sig', 'X-Password' => 'pw', 'X-Jwt-Assertion' => 'j', 'X-Credentials' => 'c', 'X-Passphrase' => 'pp', 'X-Csrf-Token' => 'x', 'X-Bearer' => 'b', 'Cookie2' => '$Version=1'];
