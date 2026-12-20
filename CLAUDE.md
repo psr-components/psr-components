@@ -14,7 +14,7 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 
 - `composer check` - manifest checks, validator, documentation checks, linters and tests; CI runs the same
 - `composer docs` - documentation checks: Vale (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt` is current
-- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt`; commit them after any README change
+- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`); commit them after any change to a README, a docs file or a public signature
 - `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
 - `composer test` - Pest, failing on risky tests, warnings and deprecations
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
@@ -30,9 +30,10 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 
 ## Layout
 
-- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, licences and the workflow that closes pull requests on the split repository
+- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md` for topics too long for the README, licences and the workflow that closes pull requests on the split repository
 - `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README and the standard files; no code or tests
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
+- `docs/benchmarks.md` - benchmark results the READMEs link to
 - `docs/superpowers/` - design specs and plans, git-ignored and local to the maintainer's working copy
 
 The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both. A metapackage (`"type": "metapackage"`) has no code, autoload or testsuite.
@@ -48,7 +49,7 @@ A package is published when its directory is listed in the `split` job matrix of
 - One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
 - Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.11.x-dev"}}`; sibling constraints are `^0.11`, and `packages/all` requires its packages at `~0.11.0`. A release bumps all three in every manifest. `VERSIONING.md` defines what a release may change; `SECURITY.md` is the vulnerability policy.
 - Only the latest major of each `psr/*` package.
-- README sections in order: Installation, Quickstart, Core concepts, Testing, Errors, Next steps. The Errors table has the columns Exception | Extends | Thrown when | Context, with PSR exception interfaces under Extends and context as `Class::$property`. The README names every public symbol outside `Internal`; the validator enforces all three.
+- README `##` sections in order: Installation, Quickstart (required with `src/`), Usage (optional), Testing (required with `src/Testing`, optional otherwise), Errors (required with `src/Exceptions`, absent otherwise); no others. The Errors table has exactly the columns Exception | Thrown when and names every class in `src/Exceptions`; the validator enforces both. Keep READMEs lean and put in-depth topics in `packages/<name>/docs/*.md`.
 - `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, native types on everything public. No code comments; PHPDoc only for types native syntax cannot express.
 - Exceptions are precise per package, carry typed `readonly` context, and say what to do next. No Result types.
 - Fakes live in the package under `Testing` and run the same conformance tests as the real classes. Fake assertions throw `AssertionError` subclasses, which PHPUnit reports as failures, and count as assertions when PHPUnit is loaded.

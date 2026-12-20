@@ -16,7 +16,7 @@ composer check
 
 `mise.toml` pins PHP 8.5, the oldest version the suite supports, and Vale, the prose linter. `composer check` runs everything CI runs: `composer validate` and `composer normalize` on every manifest, the monorepo validator, the documentation checks, PHPStan, Psalm, Rector, php-cs-fixer and the tests. `composer test:coverage` needs pcov or Xdebug and requires 100% line coverage.
 
-After changing a README, run `composer docs:llms` and commit the regenerated `llms.txt` and `llms-full.txt`; `composer check` fails until you do. The weekly Links workflow checks external URLs, which `composer check` skips so it never depends on the network; run it locally with `php tools/bin/docs links --external`.
+`llms-full.txt` holds every package README, the package's `docs/*.md` files and an API reference generated from its `src/`. After changing a README, a docs file or a public signature, run `composer docs:llms` and commit the regenerated `llms.txt` and `llms-full.txt`; `composer check` fails until you do. The documentation checks (Vale, links and PHP examples) cover the root Markdown files, `docs/*.md`, every package README and `packages/*/docs/*.md`. The weekly Links workflow checks external URLs, which `composer check` skips so it never depends on the network; run it locally with `php tools/bin/docs links --external`.
 
 ## Benchmarks
 
@@ -30,7 +30,7 @@ CI gates on `composer bench:linux`, which runs the suite in a pinned `php:8.5-cl
 
 A package with `"type": "metapackage"`, such as `psr-components/all`, holds no code: it has no `autoload`, `src/` or testsuite, and must require exactly the packages published through the `split` matrix in `.github/workflows/ci.yml`. When you publish a new package, add it to `packages/all/composer.json` in the same change.
 
-It also checks each package README. The level-2 sections must include, in order, Installation, Quickstart, Core concepts, Testing (when the package has `src/Testing/`), Errors (when it has `src/Exceptions/`) and Next steps, and the Errors section's table has the columns Exception, Extends, Thrown when and Context, with each PSR exception interface under Extends and each property written as `Class::$property`. The README must name every public class, interface, method, constant and property outside `Internal` namespaces, so nothing reaches users undocumented. When two classes in a package share a short name, the README names each by its namespace within the package, such as `Testing\InvalidTime`.
+It also checks each package README. Its level-2 sections are Installation, Quickstart, Usage, Testing and Errors, in that order, and no others. Quickstart is required in every package with code, Usage is optional, Testing is required when the package has `src/Testing/` and optional otherwise, and Errors is required when it has `src/Exceptions/` and not allowed otherwise. The Errors section's table has exactly the columns Exception and Thrown when, and names every class in `src/Exceptions/` by its short name. A topic too long for the README goes in `packages/<name>/docs/`, which the split repository publishes with the package and `llms-full.txt` includes.
 
 ## Releases
 
