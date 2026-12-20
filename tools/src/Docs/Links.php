@@ -17,7 +17,7 @@ final readonly class Links
     {
         $files = [];
 
-        foreach (['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md'] as $path) {
+        foreach (['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md'] as $path) {
             if (is_file($this->root . '/' . $path)) {
                 $files[] = $path;
             }

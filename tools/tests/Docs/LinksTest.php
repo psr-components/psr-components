@@ -12,6 +12,7 @@ function linkFixture(): Links
 
 it('lists the Markdown files it checks', function (): void {
     expect(linkFixture()->files())->toBe([
+        'AGENTS.md',
         'CONTRIBUTING.md',
         'README.md',
         'SECURITY.md',
