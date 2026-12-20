@@ -15,9 +15,9 @@ final class RequestWriter
 {
     private const array BODILESS = ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'DELETE'];
 
-    public static function head(RequestInterface $request, bool $decompress): string
+    public static function head(RequestInterface $request, bool $decompress, ?string $target = null): string
     {
-        $head = sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n", $request->getMethod(), self::target($request), self::host($request));
+        $head = sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n", $request->getMethod(), $target ?? self::target($request), self::host($request));
 
         foreach ($request->getHeaders() as $name => $values) {
             if (strcasecmp((string) $name, 'Host') === 0) {

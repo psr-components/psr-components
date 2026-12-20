@@ -12,6 +12,10 @@ use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Stream;
 use PsrComponents\Http\Message\Uri;
 
+it('writes the request target it is given instead of working it out again', function (): void {
+    expect(RequestWriter::head(new Request('GET', 'https://api.example.com/users'), false, '/given?x=1'))->toStartWith("GET /given?x=1 HTTP/1.1\r\nHost: api.example.com\r\n");
+});
+
 it('writes the request line and the headers it adds', function (): void {
     $request = new Request('GET', 'https://api.example.com/users?page=2');
 

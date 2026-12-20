@@ -17,7 +17,7 @@ final class RequestValidator
 
     private const string TOKEN = '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/D';
 
-    public static function check(RequestInterface $request): void
+    public static function check(RequestInterface $request): string
     {
         $method = $request->getMethod();
 
@@ -67,6 +67,8 @@ final class RequestValidator
         }
 
         self::framing($request);
+
+        return $target;
     }
 
     private static function framing(RequestInterface $request): void

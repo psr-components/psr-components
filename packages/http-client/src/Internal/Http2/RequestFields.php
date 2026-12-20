@@ -17,7 +17,7 @@ final class RequestFields
     private const array DROPPED = ['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade'];
 
     /** @return list<array{string, string}> */
-    public static function build(RequestInterface $request, bool $decompress): array
+    public static function build(RequestInterface $request, bool $decompress, ?string $target = null): array
     {
         $codings = array_filter(array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding'))), static fn(string $coding): bool => $coding !== '' && $coding !== 'chunked');
 
@@ -29,7 +29,7 @@ final class RequestFields
             [':method', $request->getMethod()],
             [':scheme', strtolower($request->getUri()->getScheme())],
             [':authority', RequestWriter::host($request)],
-            [':path', RequestWriter::target($request)],
+            [':path', $target ?? RequestWriter::target($request)],
         ];
 
         foreach ($request->getHeaders() as $name => $values) {
