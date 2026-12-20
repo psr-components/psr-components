@@ -101,15 +101,15 @@ Responses with a 1xx, 204, or 304 status get no body. Otherwise a seekable body 
 
 ### Performance
 
-The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Ten pass-through middleware and a fallback, on Linux with OPcache and no JIT:
+The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Implementation | Time per request |
 | --- | --- |
-| psr-components | 0.49 µs |
-| psr-components, nested in another pipeline | 0.51 µs |
-| psr-components, every entry a container ID | 1.20 µs |
-| relay/relay | 1.16 µs |
-| laminas-stratigility | 1.41 µs |
+| psr-components | 0.49 μs |
+| psr-components, nested in another pipeline | 0.51 μs |
+| psr-components, every entry a container ID | 1.20 μs |
+| relay/relay | 1.16 μs |
+| laminas-stratigility | 1.41 μs |
 
 Run `composer bench` in the monorepo to measure on your own machine.
 

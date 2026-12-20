@@ -108,13 +108,13 @@ A templated link and a link without a relation can't be written, and throw `Link
 
 ### Performance
 
-Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, so building a link costs one check per string. On Linux with OPcache and no JIT:
+Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, so building a link costs one check per string. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
 
 | Implementation | Parse | Write | Build |
 | --- | --- | --- | --- |
-| psr-components | 2.03 µs | 1.98 µs | 2.16 µs |
-| symfony/web-link | 2.54 µs | 2.07 µs | 1.97 µs |
-| fig/link-util | none | none | 2.48 µs |
+| psr-components | 2.03 μs | 1.98 μs | 2.16 μs |
+| symfony/web-link | 2.54 μs | 2.07 μs | 1.97 μs |
+| fig/link-util | none | none | 2.48 μs |
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 

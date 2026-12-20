@@ -107,6 +107,19 @@ Writes return `false` when the pool couldn't store or delete; the psr-components
 
 PSR-16 has no way to compute a missing value once for many concurrent requests, or to drop related entries together. When you need either, use a psr-components/cache pool directly: `Cache::get()` prevents stampedes, and `Cache::invalidateTags()` invalidates by tag. Both can share a pool with a `SimpleCache`.
 
+### Performance
+
+The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. CI reports these numbers on every change but doesn't gate on them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+
+| Operation | psr-components | Symfony |
+|---|---|---|
+| `get()` hit | 0.43 μs | 0.26 μs |
+| `get()` miss | 0.20 μs | 0.24 μs |
+| `set()` | 1.44 μs | 0.90 μs |
+| `getMultiple()` of ten keys | 5.31 μs | 3.06 μs |
+| `get()` hit in APCu | 0.88 μs | 0.51 μs |
+| `get()` hit on the filesystem | 3.72 μs | 3.68 μs |
+
 ## Testing
 
 `Testing\FakeSimpleCache` is a `SimpleCache` over the fake pool from psr-components/cache, so it validates keys and expires entries exactly as the real one does. It also records what the code under test asked for:
@@ -137,6 +150,8 @@ it('caches a forecast for ten minutes', function (): void {
 - `FakeSimpleCache::assertNotWritten()` takes the same key and match and passes when no write matches, and `FakeSimpleCache::assertNothingWritten()` when nothing was written.
 - `FakeSimpleCache::assertDeleted()` passes when `delete()`, `deleteMultiple()` or a write with a past TTL removed the key, `$times` times if you pass it.
 - `FakeSimpleCache::assertCleared()` passes when `clear()` was called, `$times` times if you pass it.
+
+`SimpleCache` passes the PSR-16 tests of [cache/integration-tests](https://github.com/php-cache/integration-tests), the PHP Cache project's suite for PSR-6 and PSR-16 implementations, over each pool from psr-components/cache and over a PSR-6 pool from outside the suite, and so does `FakeSimpleCache`.
 
 A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure, with everything that was written in the message. A passing one counts as an assertion when PHPUnit is loaded. An expectation that can never pass, a negative `$times` or a `$match` that returns something other than a boolean, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
