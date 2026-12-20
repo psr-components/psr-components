@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use Psr\Http\Message\RequestInterface;
 use PsrComponents\Http\Client\Internal\Http1\Framing;
 use PsrComponents\Http\Client\Internal\Http1\FramingKind;
 use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
 use PsrComponents\Http\Client\Tests\Fixtures\ForgedRequest;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Stream;
+use PsrComponents\Http\Message\Uri;
 
 it('writes the request line and the headers it adds', function (): void {
     $request = new Request('GET', 'https://api.example.com/users?page=2');
@@ -73,6 +76,10 @@ it('frames the body', function (Closure $make, FramingKind $kind, int $length, ?
     'empty DELETE' => [fn(): Request => new Request('DELETE', 'https://a.example/'), FramingKind::None, 0, null],
     'empty POST' => [fn(): Request => new Request('POST', 'https://a.example/'), FramingKind::Length, 0, "\r\nContent-Length: 0\r\n"],
     'caller length' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Content-Length' => '5'], new UnsizedStream('hello')), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
+    'pipe' => [fn(): Request => new Request('POST', 'https://a.example/', [], new Stream(popen('printf hello', 'r'))), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'foreign pipe reporting no bytes' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'foreign pipe reporting no bytes on a GET' => [fn(): Request => new Request('GET', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'seekable foreign body reporting its size' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 5)), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
     'caller chunked' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Transfer-Encoding' => 'chunked'], 'hello'), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
 ]);
 
@@ -89,3 +96,15 @@ it('names framings', function (): void {
         ->and(Framing::untilClose()->kind)->toBe(FramingKind::UntilClose)
         ->and(Framing::length(7)->length)->toBe(7);
 });
+
+it('sends a path that starts with an empty segment as written', function (RequestInterface $request, string $line): void {
+    expect(RequestWriter::head($request, false))->toStartWith($line);
+})->with([
+    'empty first segment' => [new Request('GET', 'https://bucket.example//report.csv'), "GET //report.csv HTTP/1.1\r\n"],
+    'with a query' => [new Request('GET', 'https://bucket.example//a//b?x=1#f'), "GET //a//b?x=1 HTTP/1.1\r\n"],
+    'with a port and credentials' => [new Request('GET', 'http://u:p@bucket.example:8080///x'), "GET ///x HTTP/1.1\r\n"],
+    'an ordinary path' => [new Request('GET', 'https://bucket.example/a//b'), "GET /a//b HTTP/1.1\r\n"],
+    'a target the caller set' => [new Request('GET', 'https://bucket.example//report.csv')->withRequestTarget('/other'), "GET /other HTTP/1.1\r\n"],
+    'an asterisk' => [new Request('OPTIONS', 'https://bucket.example//x')->withRequestTarget('*'), "OPTIONS * HTTP/1.1\r\n"],
+    'a URI without authority' => [new Request('GET', new Uri()->withPath('//x')), "GET /x HTTP/1.1\r\n"],
+]);

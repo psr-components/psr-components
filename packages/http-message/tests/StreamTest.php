@@ -197,3 +197,44 @@ it('closes quietly when its resource was closed behind its back', function (): v
 
     expect($stream->detach())->toBeNull();
 });
+
+it('knows the size only of files and temporary or memory streams', function (Closure $open, ?int $size): void {
+    expect(new Stream($open())->getSize())->toBe($size);
+})->with([
+    'file' => [function (): mixed {
+        $path = (string) tempnam(sys_get_temp_dir(), 'psr');
+        file_put_contents($path, 'abc');
+
+        return fopen($path, 'rb');
+    }, 3],
+    'memory' => [function (): mixed {
+        $resource = fopen('php://memory', 'w+b');
+        fwrite($resource, 'abcdef');
+
+        return $resource;
+    }, 6],
+    'temp' => [function (): mixed {
+        $resource = fopen('php://temp', 'w+b');
+        fwrite($resource, 'abcd');
+
+        return $resource;
+    }, 4],
+    'pipe' => [fn(): mixed => popen('printf hello', 'r'), null],
+    'socket' => [fn(): mixed => stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP)[0], null],
+    'compressed file' => [function (): mixed {
+        $path = (string) tempnam(sys_get_temp_dir(), 'psr');
+        file_put_contents($path, gzencode(str_repeat('a', 1000)));
+
+        return fopen('compress.zlib://' . $path, 'rb');
+    }, null],
+]);
+
+it('reports a resource closed behind its back as neither readable, writable nor seekable', function (): void {
+    $resource = fopen('php://memory', 'r+b');
+    $stream = new Stream($resource);
+    fclose($resource);
+
+    expect($stream->isReadable())->toBeFalse()
+        ->and($stream->isWritable())->toBeFalse()
+        ->and($stream->isSeekable())->toBeFalse();
+});

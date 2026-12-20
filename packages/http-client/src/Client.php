@@ -255,8 +255,6 @@ final readonly class Client implements ClientInterface
 
     private static function rewindable(RequestInterface $request): bool
     {
-        $body = $request->getBody();
-
-        return $body->isSeekable() || $body->getSize() === 0;
+        return $request->getBody()->isSeekable();
     }
 }

@@ -258,12 +258,15 @@ final readonly class Exchange
             }
 
             $remaining = $framing->length;
+            $declared = $request->hasHeader('Content-Length');
 
             while ($remaining > 0) {
                 $bytes = self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining)));
 
                 if ($bytes === '') {
-                    throw new RequestError($request, sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length));
+                    throw new RequestError($request, $declared
+                        ? sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length)
+                        : sprintf('the body ended after %d of the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length - $remaining, $framing->length));
                 }
 
                 yield $bytes;
@@ -271,7 +274,9 @@ final readonly class Exchange
             }
 
             if (self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
-                throw new RequestError($request, sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length));
+                throw new RequestError($request, $declared
+                    ? sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length)
+                    : sprintf('the body is longer than the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length));
             }
         } finally {
             if ($position !== null) {

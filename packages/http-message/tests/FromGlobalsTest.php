@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\ServerRequest;
 use PsrComponents\Http\Message\Stream;
@@ -81,10 +80,6 @@ it('turns HTTP_ variables into headers', function (): void {
     expect($request->getHeaders())->toBe(['Host' => ['h'], 'Accept-Language' => ['en'], 'Content-Type' => ['text/plain'], 'Content-Length' => ['3']]);
 });
 
-it('rejects a header that would smuggle a line break', function (): void {
-    expect(fn() => ServerRequest::fromGlobals(server: ['HTTP_X_EVIL' => "a\r\nEvil: 1"]))->toThrow(InvalidHeader::class);
-});
-
 it('parses the body only for form posts', function (string $method, string $type, ?array $expected): void {
     $request = ServerRequest::fromGlobals(server: ['REQUEST_METHOD' => $method, 'CONTENT_TYPE' => $type], body: ['a' => '1']);
 
@@ -160,4 +155,15 @@ it('accepts UploadedFileInterface instances in $files', function (): void {
     $file = new UploadedFile(new Stream('x'), 1);
 
     expect(ServerRequest::fromGlobals(server: [], files: ['f' => $file, 'g' => ['h' => $file]])->getUploadedFiles())->toBe(['f' => $file, 'g' => ['h' => $file]]);
+});
+
+it('skips a header field it cannot hold instead of failing the request', function (): void {
+    $request = ServerRequest::fromGlobals(server: ['HTTP_HOST' => 'example.com', 'HTTP_X_BAD' => "a\x01", 'HTTP_X_DEL' => "a\x7f", 'HTTP_X_EVIL' => "a\r\nEvil: 1", 'HTTP_X_GOOD' => 'fine']);
+
+    expect($request->hasHeader('X-Bad'))->toBeFalse()
+        ->and($request->hasHeader('X-Del'))->toBeFalse()
+        ->and($request->hasHeader('X-Evil'))->toBeFalse()
+        ->and($request->hasHeader('Evil'))->toBeFalse()
+        ->and($request->getHeaderLine('X-Good'))->toBe('fine')
+        ->and($request->getServerParams()['HTTP_X_BAD'])->toBe("a\x01");
 });

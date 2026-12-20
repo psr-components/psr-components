@@ -64,9 +64,11 @@ All three messages read headers with `getHeaders()`, `hasHeader()`, `getHeader()
 
 A `Request` takes a method, a URI, and optional headers, body, and protocol version. A `Response` takes a status code and fills in the standard reason phrase; `getStatusCode()`, `getReasonPhrase()` and `withStatus()` read and change both.
 
+Requests, server requests, responses and URIs can be serialized, for example into a cache, and unserializing checks every value again, as the constructors and `with` methods do. A tampered payload throws the exception they would, such as `InvalidHeader` for a header value with a line break, and a payload of the wrong shape throws `Error`. A body survives serialization only while it's a string: once written to, or when it wraps a resource, it doesn't.
+
 ### Strict headers
 
-Header names must be RFC 9110 tokens, and values may not contain control characters. Carriage returns, line feeds, and NUL bytes are rejected everywhere a header can come from: the constructor, `withHeader()`, `withAddedHeader()`, the `Host` taken from a URI, and `ServerRequest::fromGlobals()`. A value that could smuggle a second header into a request never gets stored. Values are trimmed of surrounding spaces and tabs, and integers and floats are accepted and turned into strings.
+Header names must be RFC 9110 tokens, and values may not contain control characters. Carriage returns, line feeds, and NUL bytes are rejected everywhere a header can come from: the constructor, `withHeader()`, `withAddedHeader()` and the `Host` taken from a URI, and `ServerRequest::fromGlobals()` leaves such a field out. A value that could smuggle a second header into a request never gets stored. Values are trimmed of surrounding spaces and tabs, and integers and floats are accepted and turned into strings.
 
 Names are case-insensitive for lookups and keep the spelling you gave them in `getHeaders()`. A `Request` built with a URI that has a host puts `Host` first, as HTTP/1.1 asks, unless you pass your own.
 
@@ -74,7 +76,7 @@ Names are case-insensitive for lookups and keep the spelling you gave them in `g
 
 `Stream` holds a string body as a plain string until something writes to it, so building and reading a response costs no file handles. A message with no body creates its empty stream when `getBody()` is first called, so copies made before that each get their own. The first write moves the body into `php://temp`, which keeps up to 2 MB in memory and moves to a temporary file beyond that, keeping your position.
 
-It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself.
+It reads with `read()`, `getContents()` and `eof()`, writes with `write()`, moves with `seek()`, `rewind()` and `tell()`, reports `getSize()`, `getMetadata()`, `isReadable()`, `isWritable()` and `isSeekable()`, and lets go of its resource with `detach()` or `close()`. Pass a stream resource to the constructor to wrap one you opened yourself. `getSize()` knows the size of a string body, a file, and a `php://temp` or `php://memory` stream; for a pipe, a socket, or any other stream whose length isn't known in advance it returns `null`, so an HTTP client sends the body chunked. A stream whose resource other code has closed reports itself as neither readable, writable nor seekable.
 
 ```php
 use PsrComponents\Http\Message\Response;
@@ -93,7 +95,9 @@ A failed read, write or seek throws `StreamFailed` instead of raising a PHP warn
 
 `Uri` parses with PHP 8.5's native RFC 3986 parser, the same one `Uri\Rfc3986\Uri` uses, so a URI means the same thing here as it does to PHP. Characters a URI can never contain, such as spaces, are escaped first, so a space becomes `%20`. The getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return each part as written, still escaped and never normalised, except that the scheme and host are in lowercase and a scheme's default port reads as `null`. `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` validate what they're given and escape only what needs it, never escaping an existing `%20` twice.
 
-Hosts must be ASCII. Convert an international domain name with `idn_to_ascii()` from the intl extension before you build the URI, so `café.example` becomes `xn--caf-dma.example`; a non-ASCII host, raw or escaped, throws `InvalidUri` saying so. IPv6 zone IDs such as `[fe80::1%25eth0]` aren't supported, because PHP's parser rejects them.
+Hosts must be ASCII. Convert an international domain name with `idn_to_ascii()` from the intl extension before you build the URI, so `café.example` becomes `xn--caf-dma.example`; a non-ASCII host, raw or escaped, throws `InvalidUri` saying so. IPv6 zone IDs such as `[fe80::1%25eth0]` aren't supported, because PHP's parser rejects them. An `http`, `https`, `ws` or `wss` URI with `//` but no host, such as `https:///v1`, throws `InvalidUri`, because those schemes need a host.
+
+`getPath()` turns a leading `//` into `/` when the URI has a host, and so does `getRequestTarget()`, as PSR-7's integration tests require, while `(string) $uri` keeps the path as written. psr-components/http-client sends such a path as written.
 
 ```php
 use PsrComponents\Http\Message\Uri;
@@ -169,7 +173,7 @@ Input that PSR-7 forbids throws an `InvalidArgumentException` subclass, and a st
 - `InvalidUploadedFile` is thrown for an unknown upload error code, an empty `moveTo()` target, uploaded files that are not `UploadedFileInterface`, or a `$files` entry without an `error` field; `$exception->given` holds what was rejected and `$exception->reason` why.
 - `UploadedFileMoveFailed` is thrown when an upload was already moved, failed before it reached PHP, or can't be moved; `$exception->target` holds the target path when there is one, and `$exception->reason` says why.
 
-`ServerRequest::fromGlobals()` validates what the client sent like any other input, so a malformed request throws: `InvalidHeader` for a header value with a control character, and `InvalidMethod` for a method that isn't a token. Both mean the client sent a bad request, not that your server failed, so catch them where you call `fromGlobals()` and answer 400. guzzlehttp/psr7 and nyholm/psr7-server throw in the same cases. Headers are never dropped silently, because a request missing a header the client sent, such as `Authorization`, could mean something different.
+`ServerRequest::fromGlobals()` validates what the client sent like any other input. A header field HTTP doesn't allow, such as one whose value has a control character, is left out of the request, so one bad header can't fail the request before your error handling runs; its raw value stays in `getServerParams()`. A method that isn't a token throws `InvalidMethod`: the client sent a bad request, not your server failing, so catch it where you call `fromGlobals()` and answer 400.
 
 ```php
 use PsrComponents\Http\Message\Exceptions\InvalidHeader;

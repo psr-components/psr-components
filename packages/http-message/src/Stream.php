@@ -28,6 +28,8 @@ final class Stream implements StreamInterface
 
     private bool $seekable = true;
 
+    private bool $sized = false;
+
     public function __construct(mixed $body = '')
     {
         if (is_string($body)) {
@@ -87,7 +89,7 @@ final class Stream implements StreamInterface
             return strlen($this->string);
         }
 
-        if (!is_resource($this->resource)) {
+        if (!$this->sized || !is_resource($this->resource)) {
             return null;
         }
 
@@ -121,7 +123,7 @@ final class Stream implements StreamInterface
     #[Override]
     public function isSeekable(): bool
     {
-        return $this->seekable;
+        return $this->seekable && $this->open();
     }
 
     #[Override]
@@ -164,7 +166,7 @@ final class Stream implements StreamInterface
     #[Override]
     public function isWritable(): bool
     {
-        return $this->writable;
+        return $this->writable && $this->open();
     }
 
     #[Override]
@@ -183,7 +185,7 @@ final class Stream implements StreamInterface
     #[Override]
     public function isReadable(): bool
     {
-        return $this->readable;
+        return $this->readable && $this->open();
     }
 
     #[Override]
@@ -239,6 +241,20 @@ final class Stream implements StreamInterface
         $this->readable = str_contains($mode, 'r') || str_contains($mode, '+');
         $this->writable = strpbrk($mode, 'waxc+') !== false;
         $this->seekable = $metadata['seekable'];
+        $this->sized = in_array($metadata['stream_type'], ['MEMORY', 'TEMP'], true) || ($metadata['stream_type'] === 'STDIO' && self::regular($resource));
+    }
+
+    /** @param resource $resource */
+    private static function regular(mixed $resource): bool
+    {
+        $stat = fstat($resource);
+
+        return $stat !== false && ($stat['mode'] & 0o170000) === 0o100000;
+    }
+
+    private function open(): bool
+    {
+        return $this->string !== null || is_resource($this->resource);
     }
 
     private function materialize(): void

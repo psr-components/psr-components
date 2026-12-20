@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal;
 
 use Psr\Http\Message\RequestInterface;
 use PsrComponents\Http\Client\Exceptions\RequestError;
+use PsrComponents\Http\Client\Internal\Http1\RequestWriter;
 
 /**
  * @internal
@@ -24,9 +25,9 @@ final class RequestValidator
             throw new RequestError($request, sprintf('the method "%s" is not a valid token. Use a method such as GET or POST', $method));
         }
 
-        $target = $request->getRequestTarget();
+        $target = RequestWriter::target($request);
 
-        if ($target !== '' && preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
+        if (preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
             throw new RequestError($request, sprintf('the request target has a space or control character at byte %d. Percent-encode it', strspn($target, implode('', array_map(chr(...), range(0x21, 0x7E))))));
         }
 
@@ -81,7 +82,7 @@ final class RequestValidator
             throw new RequestError($request, sprintf('the Content-Length "%s" is not a number of bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length')));
         }
 
-        $size = $request->getBody()->getSize();
+        $size = RequestWriter::size($request->getBody());
 
         if ($length && $size !== null && (int) $request->getHeaderLine('Content-Length') !== $size) {
             throw new RequestError($request, sprintf('the Content-Length "%s" does not match the body, which has %d bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length'), $size));

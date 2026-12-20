@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Http\Message\UriInterface;
+use PsrComponents\Http\Message\Exceptions\InvalidHeader;
 use PsrComponents\Http\Message\Exceptions\InvalidParsedBody;
 use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\Exceptions\InvalidUri;
@@ -84,10 +85,10 @@ final class ServerRequest implements ServerRequestInterface
         $server ??= $_SERVER;
         $keys = array_values(array_filter(
             array_map(strval(...), array_keys($server)),
-            static fn(string $key): bool => str_starts_with($key, 'HTTP_') || $key === 'CONTENT_TYPE' || $key === 'CONTENT_LENGTH',
+            static fn(string $key): bool => (str_starts_with($key, 'HTTP_') || $key === 'CONTENT_TYPE' || $key === 'CONTENT_LENGTH') && self::holds(self::headerName($key), $server[$key]),
         ));
         $headers = array_combine(
-            array_map(static fn(string $key): string => ucwords(strtolower(str_replace('_', '-', str_starts_with($key, 'HTTP_') ? substr($key, 5) : $key)), '-'), $keys),
+            array_map(self::headerName(...), $keys),
             array_map(static fn(string $key): mixed => $server[$key], $keys),
         );
 
@@ -105,6 +106,52 @@ final class ServerRequest implements ServerRequestInterface
         self::validateFiles($request->files, '');
 
         return $request;
+    }
+
+    /**
+     * @return array{method: string, uri: UriInterface, headers: array<string, list<string>>, body: ?StreamInterface, protocol: string, target: ?string, serverParams: array<array-key, mixed>, cookies: array<array-key, mixed>, query: array<array-key, mixed>, files: array<array-key, mixed>, parsedBody: array<array-key, mixed>|object|null, attributes: array<string, mixed>}
+     */
+    public function __serialize(): array
+    {
+        return [
+            'method' => $this->method,
+            'uri' => $this->uri,
+            'headers' => $this->headers,
+            'body' => $this->body,
+            'protocol' => $this->protocol,
+            'target' => $this->target,
+            'serverParams' => $this->serverParams,
+            'cookies' => $this->cookies,
+            'query' => $this->query,
+            'files' => $this->files,
+            'parsedBody' => $this->parsedBody,
+            'attributes' => $this->attributes,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $serverParams = $data['serverParams'] ?? null;
+        $cookies = $data['cookies'] ?? null;
+        $query = $data['query'] ?? null;
+        $files = $data['files'] ?? null;
+        $attributes = $data['attributes'] ?? null;
+
+        if (!is_array($serverParams) || !is_array($cookies) || !is_array($query) || !is_array($files) || !is_array($attributes)) {
+            throw self::invalidSerialization();
+        }
+
+        $this->restoreRequest($data);
+        self::validateFiles($files, '');
+        $this->serverParams = $serverParams;
+        $this->cookies = $cookies;
+        $this->query = $query;
+        $this->files = $files;
+        $this->parsedBody = self::parsedBody($data['parsedBody'] ?? null);
+        $this->attributes = array_combine(array_map(strval(...), array_keys($attributes)), array_values($attributes));
     }
 
     /** @return array<array-key, mixed> */
@@ -219,6 +266,22 @@ final class ServerRequest implements ServerRequestInterface
         $new->attributes = array_diff_key($this->attributes, [$name => true]);
 
         return $new;
+    }
+
+    private static function headerName(string $key): string
+    {
+        return ucwords(strtolower(str_replace('_', '-', str_starts_with($key, 'HTTP_') ? substr($key, 5) : $key)), '-');
+    }
+
+    private static function holds(string $name, mixed $value): bool
+    {
+        try {
+            Headers::values($name, $value);
+        } catch (InvalidHeader) {
+            return false;
+        }
+
+        return true;
     }
 
     /** @param array<array-key, mixed> $server */

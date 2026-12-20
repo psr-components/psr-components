@@ -64,6 +64,37 @@ final class Response implements ResponseInterface
         $this->protocol = self::protocol($protocolVersion);
     }
 
+    /**
+     * @return array{status: int, reason: string, headers: array<string, list<string>>, body: ?StreamInterface, protocol: string}
+     */
+    public function __serialize(): array
+    {
+        return [
+            'status' => $this->status,
+            'reason' => $this->reason,
+            'headers' => $this->headers,
+            'body' => $this->body,
+            'protocol' => $this->protocol,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $status = $data['status'] ?? null;
+        $reason = $data['reason'] ?? null;
+
+        if (!is_int($status) || !is_string($reason)) {
+            throw self::invalidSerialization();
+        }
+
+        $this->status = self::status($status);
+        $this->reason = self::reason($status, $reason);
+        $this->restoreMessage($data);
+    }
+
     #[Override]
     public function getStatusCode(): int
     {

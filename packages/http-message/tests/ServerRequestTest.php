@@ -71,3 +71,27 @@ it('keeps numeric attribute names', function (): void {
         ->and($request->getAttribute('1'))->toBe('b')
         ->and($request->getAttributes())->toBe([5 => 'x', 'y' => 'z', 1 => 'b']);
 });
+
+it('survives serialization and checks what it unserializes', function (): void {
+    $request = new ServerRequest('POST', 'https://example.com/a', ['X-A' => 'a'], 'body', '1.1', ['SERVER_NAME' => 'example.com'])
+        ->withCookieParams(['c' => '1'])
+        ->withQueryParams(['q' => '2'])
+        ->withUploadedFiles(['f' => new UploadedFile(new Stream('file'), 4, UPLOAD_ERR_OK, 'f.txt', 'text/plain')])
+        ->withParsedBody(['p' => '3'])
+        ->withAttribute('route', 'home');
+    $copy = unserialize(serialize($request));
+    $tampered = static fn(string $from, string $to): string => str_replace(sprintf('s:%d:"%s"', strlen($from), $from), sprintf('s:%d:"%s"', strlen($to), $to), serialize($request));
+
+    expect($copy)->toEqual($request)
+        ->and($copy->getServerParams())->toBe(['SERVER_NAME' => 'example.com'])
+        ->and($copy->getCookieParams())->toBe(['c' => '1'])
+        ->and($copy->getQueryParams())->toBe(['q' => '2'])
+        ->and($copy->getParsedBody())->toBe(['p' => '3'])
+        ->and($copy->getAttribute('route'))->toBe('home')
+        ->and($copy->getUploadedFiles()['f']->getClientFilename())->toBe('f.txt')
+        ->and(fn(): mixed => unserialize($tampered('a', "a\x01")))->toThrow(PsrComponents\Http\Message\Exceptions\InvalidHeader::class)
+        ->and(fn(): mixed => unserialize(str_replace('s:10:"parsedBody";a:1:{s:1:"p";s:1:"3";}', 's:10:"parsedBody";i:1;', serialize($request))))->toThrow(InvalidParsedBody::class)
+        ->and(fn(): mixed => unserialize(str_replace('s:5:"files";a:0:{}', 's:5:"files";a:1:{s:1:"f";s:1:"x";}', serialize(new ServerRequest('GET', '/')))))->toThrow(InvalidUploadedFile::class)
+        ->and(fn(): mixed => unserialize(str_replace('s:7:"cookies";a:1:{s:1:"c";s:1:"1";}', 's:7:"cookies";s:1:"c";', serialize($request))))->toThrow(Error::class, 'Invalid serialization data for PsrComponents\Http\Message\ServerRequest object')
+        ->and(fn(): mixed => unserialize('O:' . strlen(ServerRequest::class) . ':"' . ServerRequest::class . '":0:{}'))->toThrow(Error::class, 'Invalid serialization data');
+});

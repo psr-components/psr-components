@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Http2\RequestFields;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
+use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Stream;
+
+it('sends a path that starts with an empty segment as written', function (): void {
+    expect(RequestFields::build(new Request('GET', 'https://bucket.example//report.csv?x=1'), false)[3])->toBe([':path', '//report.csv?x=1']);
+});
+
+it('leaves out content-length for a body of unknown size', function (Request $request): void {
+    expect(array_column(RequestFields::build($request, false), 0))->not->toContain('content-length');
+})->with([
+    'pipe' => [new Request('POST', 'https://a.example/', [], new Stream(popen('printf hello', 'r')))],
+    'foreign pipe reporting no bytes' => [new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 0))],
+]);

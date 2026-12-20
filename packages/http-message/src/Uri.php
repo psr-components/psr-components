@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Message;
 
+use Error;
 use NoDiscard;
 use Override;
 use Psr\Http\Message\UriInterface;
@@ -48,12 +49,60 @@ final class Uri implements UriInterface
         }
 
         $this->scheme = strtolower($parsed->getRawScheme() ?? '');
+
+        if ($host === '' && $parsed->getRawHost() !== null && isset(self::DEFAULT_PORTS[$this->scheme])) {
+            throw new InvalidUri($uri);
+        }
+
         $this->userInfo = $parsed->getRawUserInfo() ?? '';
         $this->host = $host;
         $this->port = self::port($parsed->getPort());
         $this->path = $parsed->getRawPath();
         $this->query = $parsed->getRawQuery() ?? '';
         $this->fragment = $parsed->getRawFragment() ?? '';
+    }
+
+    /**
+     * @return array{scheme: string, userInfo: string, host: string, port: ?int, path: string, query: string, fragment: string}
+     */
+    public function __serialize(): array
+    {
+        return [
+            'scheme' => $this->scheme,
+            'userInfo' => $this->userInfo,
+            'host' => $this->host,
+            'port' => $this->port,
+            'path' => $this->path,
+            'query' => $this->query,
+            'fragment' => $this->fragment,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $scheme = $data['scheme'] ?? null;
+        $userInfo = $data['userInfo'] ?? null;
+        $host = $data['host'] ?? null;
+        $port = $data['port'] ?? null;
+        $path = $data['path'] ?? null;
+        $query = $data['query'] ?? null;
+        $fragment = $data['fragment'] ?? null;
+
+        if (!is_string($scheme) || !is_string($userInfo) || !is_string($host) || !array_key_exists('port', $data) || ($port !== null && !is_int($port)) || !is_string($path) || !is_string($query) || !is_string($fragment)) {
+            throw new Error(sprintf('Invalid serialization data for %s object', self::class));
+        }
+
+        $uri = new self()->withScheme($scheme)->withHost($host)->withPort($port)->withPath($path)->withQuery($query)->withFragment($fragment);
+        $this->scheme = $uri->scheme;
+        $this->userInfo = self::encode($userInfo, ':');
+        $this->host = $uri->host;
+        $this->port = $uri->port;
+        $this->path = $uri->path;
+        $this->query = $uri->query;
+        $this->fragment = $uri->fragment;
     }
 
     #[Override]

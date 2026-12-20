@@ -25,12 +25,11 @@ final class RequestFields
             throw new RequestError($request, sprintf('the Transfer-Encoding "%s" cannot be sent over HTTP/2, which has no transfer codings. Encode the body before sending it, or pass http2: Http2::Off', $request->getHeaderLine('Transfer-Encoding')));
         }
 
-        $target = $request->getRequestTarget();
         $fields = [
             [':method', $request->getMethod()],
             [':scheme', strtolower($request->getUri()->getScheme())],
             [':authority', RequestWriter::host($request)],
-            [':path', $target === '' ? '/' : $target],
+            [':path', RequestWriter::target($request)],
         ];
 
         foreach ($request->getHeaders() as $name => $values) {

@@ -20,8 +20,6 @@ final class Safety
 
     public static function resendable(RequestInterface $request): bool
     {
-        $body = $request->getBody();
-
-        return $body->isSeekable() || $body->getSize() === 0;
+        return $request->getBody()->isSeekable();
     }
 }
