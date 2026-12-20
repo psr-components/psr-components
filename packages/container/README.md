@@ -178,7 +178,7 @@ The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each re
 | Illuminate | 112 μs | 1.39 μs | 0.11 μs |
 | League | 202 μs | 3.07 μs | 0.83 μs |
 
-Symfony and PHP-DI compile one container class for the whole app. `writePlans()` generates code as well, but only for the services it plans, from the same definitions that run by reflection in development, and the package's tests run every behaviour both ways. Most of the gap between the plan file and the plans class is the plan file's ownership checks. Symfony needs no scope for a request: its `Request` is a service built anew on each call.
+Symfony and PHP-DI compile one container class for the whole app. `writePlans()` generates code as well, but only for the services it plans, from the same definitions that run by reflection in development, and the package's tests run every behaviour both ways. Most of the gap between the plan file and the plans class is the plan file's ownership checks. Symfony needs no scope for a request: its `Request` is a service built anew on each call. CI fails a change that makes the runtime container's `get()` of a built service take more than 1.10 times the fastest competitor's time, and reports Build, Request scope and the plan rows without gating until the plans close the gap with compiled containers.
 
 ## Testing
 
