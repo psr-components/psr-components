@@ -94,17 +94,28 @@ function zeros(int $bytes): string
     return (string) gzencode(str_repeat("\0", $bytes));
 }
 
-it('rejects a body that decompresses past maxCompressionRatio', function (bool $chunked): void {
-    $server = TestServer::start([[encoded('gzip', zeros(2 * 1_048_576), $chunked)]]);
+it('rejects a body that decompresses past maxCompressionRatio once past 16 MiB', function (bool $chunked): void {
+    $server = TestServer::start([[encoded('gzip', zeros(16 * 1_048_576 + 1), $chunked)]]);
 
     expect(fn() => new Client()->sendRequest(new Request('GET', $server->uri())))
         ->toThrow(ResponseError::class, 'the response body decompresses to more than the maxCompressionRatio option of 100 times its compressed size');
 })->with(['Content-Length' => false, 'chunked' => true]);
 
-it('accepts a highly compressed body up to 1 MiB decoded', function (): void {
-    $server = TestServer::start([[encoded('gzip', zeros(1_048_576))]]);
+it('accepts a highly compressed body up to 16 MiB decoded', function (): void {
+    $server = TestServer::start([[encoded('gzip', zeros(16 * 1_048_576))]]);
 
-    expect(new Client()->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(1_048_576);
+    expect(new Client()->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(16 * 1_048_576);
+});
+
+it('accepts a 20 MiB repetitive body at about 344:1 once maxCompressionRatio allows it', function (): void {
+    $text = str_repeat('{"id":1,"name":"example","tags":["a","b"]},', intdiv(20 * 1_048_576, 43));
+    $gzip = (string) gzencode($text);
+    $server = TestServer::start([[encoded('gzip', $gzip)], [encoded('gzip', $gzip)]]);
+
+    expect(intdiv(strlen($text), strlen($gzip)))->toBe(343)
+        ->and(new Client(maxCompressionRatio: 400)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(strlen($text))
+        ->and(fn() => new Client()->sendRequest(new Request('GET', $server->uri())))
+        ->toThrow(ResponseError::class, 'the maxCompressionRatio option of 100 times its compressed size');
 });
 
 it('accepts a larger body that compresses less than maxCompressionRatio', function (): void {
@@ -115,11 +126,11 @@ it('accepts a larger body that compresses less than maxCompressionRatio', functi
 });
 
 it('follows the maxCompressionRatio it is given', function (): void {
-    $bomb = zeros(2 * 1_048_576);
+    $bomb = zeros(16 * 1_048_576 + 1);
     $server = TestServer::start([[encoded('gzip', $bomb)], [encoded('gzip', $bomb)], [encoded('gzip', $bomb)]]);
 
-    expect(new Client(maxCompressionRatio: 5_000)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(2 * 1_048_576)
-        ->and(new Client(maxCompressionRatio: null)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(2 * 1_048_576)
+    expect(new Client(maxCompressionRatio: 5_000)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(16 * 1_048_576 + 1)
+        ->and(new Client(maxCompressionRatio: null)->sendRequest(new Request('GET', $server->uri()))->getBody()->getSize())->toBe(16 * 1_048_576 + 1)
         ->and(fn() => new Client(maxCompressionRatio: 500)->sendRequest(new Request('GET', $server->uri())))
         ->toThrow(ResponseError::class, 'the maxCompressionRatio option of 500 times its compressed size');
 });

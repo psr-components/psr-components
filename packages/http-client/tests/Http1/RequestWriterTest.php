@@ -78,7 +78,12 @@ it('frames the body', function (Closure $make, FramingKind $kind, int $length, ?
     'caller length' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Content-Length' => '5'], new UnsizedStream('hello')), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
     'pipe' => [fn(): Request => new Request('POST', 'https://a.example/', [], new Stream(popen('printf hello', 'r'))), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
     'foreign pipe reporting no bytes' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
-    'foreign pipe reporting no bytes on a GET' => [fn(): Request => new Request('GET', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'foreign pipe reporting no bytes on a GET' => [fn(): Request => new Request('GET', 'https://a.example/', [], new UnsizedStream('payload', 0)), FramingKind::None, 0, null],
+    'foreign pipe reporting no bytes on a HEAD' => [fn(): Request => new Request('HEAD', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::None, 0, null],
+    'foreign pipe reporting no bytes on an OPTIONS' => [fn(): Request => new Request('options', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::None, 0, null],
+    'foreign pipe reporting no bytes on a TRACE' => [fn(): Request => new Request('TRACE', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::None, 0, null],
+    'foreign pipe reporting no bytes on a DELETE' => [fn(): Request => new Request('DELETE', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'foreign pipe reporting no bytes on a GET with a length' => [fn(): Request => new Request('GET', 'https://a.example/', ['Content-Length' => '5'], new UnsizedStream('hello', 0)), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
     'seekable foreign body reporting its size' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 5)), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
     'caller chunked' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Transfer-Encoding' => 'chunked'], 'hello'), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
 ]);

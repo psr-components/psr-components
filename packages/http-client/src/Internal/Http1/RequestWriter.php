@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Http1;
 
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
+use PsrComponents\Http\Client\Internal\Safety;
 
 /**
  * @internal
@@ -68,7 +69,7 @@ final class RequestWriter
         $size = self::size($request->getBody());
 
         if ($size === null) {
-            return Framing::chunked();
+            return Safety::presumedEmpty($request) ? Framing::none() : Framing::chunked();
         }
 
         if ($size === 0 && in_array(strtoupper($request->getMethod()), self::BODILESS, true)) {

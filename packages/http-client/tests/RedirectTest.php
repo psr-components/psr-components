@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
@@ -27,6 +28,15 @@ it('follows redirects over the same connection', function (): void {
 
     expect((string) $response->getBody())->toBe('arrived')
         ->and(array_map(static fn(string $raw): string => strtok($raw, "\r"), $server->received()))->toBe(['GET /a HTTP/1.1', 'GET /b HTTP/1.1']);
+});
+
+it('follows a redirect for a GET whose foreign pipe reports no bytes', function (): void {
+    $server = TestServer::start([[redirectTo('/b', 307), arrived()]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri('/a'), [], new UnsizedStream('', 0)));
+
+    expect((string) $response->getBody())->toBe('arrived')
+        ->and(array_map(static fn(string $raw): string => strtok($raw, "\r"), $server->received()))->toBe(['GET /a HTTP/1.1', 'GET /b HTTP/1.1'])
+        ->and(implode('', $server->received()))->not->toContain('Transfer-Encoding');
 });
 
 it('returns the last redirect once the limit is reached', function (int $limit, string $location): void {

@@ -36,9 +36,8 @@ final readonly class Redirects
 
         $method = strtoupper($current->getMethod());
         $toGet = ($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST');
-        $body = $current->getBody();
 
-        if (!$toGet && $method !== 'HEAD' && !$body->isSeekable()) {
+        if (!$toGet && $method !== 'HEAD' && !Safety::resendable($current)) {
             return null;
         }
 

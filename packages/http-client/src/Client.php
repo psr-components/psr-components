@@ -31,6 +31,7 @@ use PsrComponents\Http\Client\Internal\Options;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Client\Internal\Retryable;
+use PsrComponents\Http\Client\Internal\Safety;
 use PsrComponents\Http\Factory\HttpFactory;
 use Random\Randomizer;
 use Throwable;
@@ -191,7 +192,7 @@ final readonly class Client implements ClientInterface
 
             return $this->over($connection, $request, $deadline);
         } catch (Retryable $retry) {
-            if (!($retry->unprocessed ? self::rewindable($request) : $reused instanceof Connection && self::repeatable($request))) {
+            if (!($retry->unprocessed ? Safety::resendable($request) : $reused instanceof Connection && self::repeatable($request))) {
                 throw $retry->error;
             }
 
@@ -250,11 +251,6 @@ final readonly class Client implements ClientInterface
 
     private static function repeatable(RequestInterface $request): bool
     {
-        return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true) && self::rewindable($request);
-    }
-
-    private static function rewindable(RequestInterface $request): bool
-    {
-        return $request->getBody()->isSeekable();
+        return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true) && Safety::resendable($request);
     }
 }

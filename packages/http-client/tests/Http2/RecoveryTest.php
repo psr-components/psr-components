@@ -91,6 +91,29 @@ it('gives up on a request refused twice, or whose body cannot be sent again', fu
     'a body that cannot be read again' => ['pipe', 1],
 ]);
 
+it('sends a refused foreign pipe reporting no bytes again only on a method without a body', function (string $method, bool $resent): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2(H2::rst(1, ErrorCode::RefusedStream))],
+        [Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200))],
+    ]);
+
+    try {
+        $outcome = recovering()->sendRequest(new Request($method, $server->uri(), [], new UnsizedStream('', 0)))->getStatusCode();
+    } catch (NetworkError $error) {
+        $outcome = $error->failure;
+    }
+
+    expect($outcome)->toBe($resent ? 200 : NetworkFailure::Closed)
+        ->and($server->frames())->toHaveCount($resent ? 2 : 1);
+})->with([
+    'GET' => ['GET', true],
+    'HEAD' => ['HEAD', true],
+    'OPTIONS' => ['OPTIONS', true],
+    'TRACE' => ['TRACE', true],
+    'DELETE' => ['DELETE', false],
+    'POST' => ['POST', false],
+]);
+
 it('names the GOAWAY code when it cannot retry the request', function (): void {
     $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::encode(new Frame(FrameType::Goaway, 0, 0, pack('NN', 0, 0x77))))]]);
 

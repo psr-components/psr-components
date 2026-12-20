@@ -76,6 +76,13 @@ it('retries what is safe to retry', function (array $answers, RequestInterface $
     'a 404' => [[new Response(404), new Response(200)], new Request('GET', 'https://api.example.com/x'), 404, 1],
     'a body that cannot be sent again' => [[new Response(429), new Response(200)], new Request('PUT', 'https://api.example.com/x', [], new UnsizedStream('payload')), 429, 1],
     'a body that cannot be sent again and reports no bytes' => [[new Response(429), new Response(200)], new Request('PUT', 'https://api.example.com/x', [], new UnsizedStream('payload', 0)), 429, 1],
+    'a foreign pipe reporting no bytes on a GET' => [[new Response(429), new Response(200)], new Request('GET', 'https://api.example.com/x', [], new UnsizedStream('', 0)), 200, 2],
+    'a foreign pipe reporting no bytes on a HEAD' => [[new Response(503), new Response(200)], new Request('HEAD', 'https://api.example.com/x', [], new UnsizedStream('', 0)), 200, 2],
+    'a foreign pipe reporting no bytes on an OPTIONS' => [[NetworkFailure::Timeout, new Response(200)], new Request('OPTIONS', 'https://api.example.com/x', [], new UnsizedStream('', 0)), 200, 2],
+    'a foreign pipe reporting no bytes on a TRACE' => [[new Response(429), new Response(200)], new Request('TRACE', 'https://api.example.com/x', [], new UnsizedStream('', 0)), 200, 2],
+    'a foreign pipe reporting no bytes on a DELETE' => [[new Response(429), new Response(200)], new Request('DELETE', 'https://api.example.com/x', [], new UnsizedStream('', 0)), 429, 1],
+    'a foreign pipe reporting no bytes on a GET with a length' => [[new Response(429), new Response(200)], new Request('GET', 'https://api.example.com/x', ['Content-Length' => '5'], new UnsizedStream('hello', 0)), 429, 1],
+    'a foreign pipe of unknown size on a GET' => [[new Response(429), new Response(200)], new Request('GET', 'https://api.example.com/x', [], new UnsizedStream('hello')), 429, 1],
 ]);
 
 it('never retries request or response errors', function (Closure $throw): void {

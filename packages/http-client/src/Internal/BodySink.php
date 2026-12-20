@@ -14,7 +14,7 @@ use Throwable;
  */
 final class BodySink
 {
-    private const int UNCHECKED = 1_048_576;
+    private const int UNCHECKED = 16_777_216;
 
     private int $received = 0;
 
