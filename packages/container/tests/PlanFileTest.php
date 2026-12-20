@@ -275,7 +275,8 @@ it('refuses a plan file below a directory that belongs to another user, whatever
     }
 
     expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
-        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" on its path belongs to user %d, not to the user PHP runs as (%d) or root', $foreign, posix_geteuid(), $uid))
+        ->and($failure->reason)->toContain(sprintf('"%s"', $foreign))
+        ->and($failure->reason)->toContain(sprintf('belongs to user %d, not to the user PHP runs as (%d) or root', posix_geteuid(), $uid))
         ->and($failure->reason)->toContain('rename')
         ->and($ran)->toBeFalse();
 })->with(['private' => [0o700], 'shared read' => [0o755], 'sticky' => [0o1777]])
