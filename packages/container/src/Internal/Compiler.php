@@ -24,7 +24,7 @@ final class Compiler
 
     private const string EXCEPTIONS = '\\PsrComponents\\Container\\Exceptions\\';
 
-    /** @var array<string, array{int, bool, ?array<string, true>, string, bool}> */
+    /** @var array<string, array{int, bool, ?array<string, true>, string, bool, ?list<string>}> */
     private array $builders = [];
 
     /**
@@ -61,7 +61,7 @@ final class Compiler
     {
         foreach ($this->recipes as $class => [$lazy, $scoped, $parameters]) {
             if (!$lazy && !isset($this->definitions[$class]) && $this->eligible($class, $parameters, [])) {
-                $this->builders[$class] = [\count($this->builders), $scoped, null, $class, $scoped];
+                $this->builders[$class] = [\count($this->builders), $scoped, null, $class, $scoped, $scoped ? Resolver::dependencies($parameters) : null];
             }
         }
 
@@ -75,7 +75,7 @@ final class Compiler
             $names = array_fill_keys(array_keys($definition->arguments), true);
 
             if (!$lazy && array_diff_key($names, array_flip(array_column($parameters, 0))) === [] && $this->eligible($class, $parameters, $names)) {
-                $this->builders[$id] = [\count($this->builders), $definition->scoped || $scoped, $names, $class, $scoped];
+                $this->builders[$id] = [\count($this->builders), $definition->scoped || $scoped, $names, $class, $scoped, ($definition->scoped || $scoped) && $names === [] ? Resolver::dependencies($parameters) : null];
             }
         }
 
