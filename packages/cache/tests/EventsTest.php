@@ -12,6 +12,12 @@ it('names each write that can fail', function (): void {
         ->and(new CacheWriteFailed('app', ['k'], Operation::Commit)->operation)->toBe(Operation::Commit);
 });
 
+it('names each operation with the string it had before it was an enum', function (): void {
+    expect(array_map(static fn(Operation $operation): string => $operation->value, Operation::cases()))
+        ->toBe(['save', 'commit', 'delete', 'clear', 'invalidateTags'])
+        ->and(json_encode(new CacheWriteFailed('app', [], Operation::InvalidateTags)->operation))->toBe('"invalidateTags"');
+});
+
 it('reports compute time in seconds', function (): void {
     expect(new ValueComputed('app', 'k', 0.25, false)->seconds)->toBe(0.25);
 });

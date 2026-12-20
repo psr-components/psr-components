@@ -86,7 +86,7 @@ The constructor takes an array from ID to definition. Definitions are fixed once
 
 A key is matched exactly, so write class keys with `::class`. `verify()` reports a key that differs from its class name in case, since a dependency typed with the class never reaches it.
 
-`new Autowire(...)` takes only constructor arguments, so a parameter named `$class` takes a value like any other: `Repository::class => new Autowire(class: User::class)`. `Autowire::of()` takes the class to build first, then the arguments. `Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
+`new Autowire(...)` takes only constructor arguments, so a parameter named `$class` takes a value like any other: `Repository::class => new Autowire(class: User::class)`. `Autowire::of()` takes the class to build first, as `$concrete`, then the arguments, so it can't pass a constructor argument named `concrete`; define that class with a factory closure instead. `Autowire::$class` names the class to build, `null` for the key itself, and `Autowire::$arguments` holds the arguments by parameter name. Arguments are literal values. When a dependency needs configuration of its own, define that dependency with a factory or its own `Autowire`, and let autowiring pass it along.
 
 ### Shared and scoped services
 

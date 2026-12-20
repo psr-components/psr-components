@@ -96,7 +96,7 @@ A blocking wait inside a fiber stops every other fiber its scheduler runs. `Wait
 - Inside a fiber run by a registered `Scheduler`, it suspends only that fiber and returns `true`. With a `VirtualClock` such as `FakeClock`, it moves the clock forward and lets the scheduler's other fibers run once.
 - Inside a fiber that no registered scheduler runs, it returns `false` without waiting, because blocking would freeze that fiber's event loop. The caller decides what to do instead.
 
-`VirtualClock` extends `SleepingClock` and adds no methods. It marks a clock whose `sleep()` moves its own time forward instead of blocking, and `FakeClock` implements it. `Waiting` treats every other clock as real time and hands the wait to the scheduler, so a clock you write around `SystemClock`, to trace sleeps say, still holds back only its own fiber. Implement `VirtualClock` only on a clock that never blocks.
+`VirtualClock` extends `SleepingClock` and adds no methods. It marks a clock whose `sleep()` moves its own time forward instead of blocking, and `FakeClock` implements it. Inside a fiber run by a registered `Scheduler`, waits go to the scheduler for any clock that isn't a `VirtualClock`, so that clock's own `sleep()` isn't called there; outside fibers, `Waiting` calls it as usual. Implement `VirtualClock` only on a clock that never blocks.
 
 A scheduler implements `Scheduler` (`owns()`, `sleep(float|int $seconds)` and `pass()`) and runs its fibers inside `Waiting::within($scheduler, $task)`. `Client::concurrently()` in psr-components/http-client registers itself this way, so retries and cache waits inside a batch hold back only their own request.
 
@@ -173,9 +173,9 @@ The assertions work in PHPUnit and Pest with no extra setup, and without this pa
 
 ## Errors
 
-Every exception extends `InvalidArgumentException` and carries what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API.
+Every exception extends `InvalidArgumentException` and carries what was rejected. The package throws the exceptions in `PsrComponents\Clock\Exceptions` itself, so their constructors are marked `@internal` and aren't part of the public API, except `InvalidDuration`'s: a `SleepingClock` or `VirtualClock` of your own throws `InvalidDuration` for a duration it can't take, and may construct it.
 
-- `InvalidDuration` is thrown when `sleep()` or `advance()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`.
+- `InvalidDuration` is thrown when `sleep()`, `advance()`, `Waiting::wait()`, `assertSlept()` or `assertNotSlept()` gets a negative, infinite or `NAN` duration, or one longer than `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). The rejected value is on `$exception->seconds`, and the call that rejected it on `$exception->operation`, an `Operation`: `Operation::Sleep`, `Operation::Wait`, `Operation::Advance`, or `Operation::Expect` for an assertion's expected duration. A clock of your own passes both: `throw new InvalidDuration($seconds, Operation::Sleep)`, where `Operation::Sleep` is the default.
 - `InvalidTime` is thrown when `FakeClock` gets a start time or `set()` value it can't read, including an empty string. The text is on `$exception->time`.
 - `InvalidExpectation` is thrown by `assertSlept()` when `times` is negative, and by `assertSlept()` and `assertNotSlept()` when a callback returns something other than a bool. The argument at fault is on `$exception->expectation`: `times` or `match`.
 - `InvalidTimezone` is thrown for a timezone name PHP doesn't know. The name is on `$exception->timezone`, and the message points you to `DateTimeZone::listIdentifiers()`.

@@ -106,7 +106,7 @@ it('advances to the largest supported duration', function (): void {
 it('records nothing when a sleep is rejected', function (): void {
     $clock = new FakeClock();
 
-    expect(fn() => $clock->sleep(1e20))->toThrow(InvalidDuration::class);
+    expect(fn() => $clock->sleep(1e20))->toThrow(InvalidDuration::class, 'Cannot sleep for 1.0E+20 seconds.');
     expect($clock->slept())->toBe([]);
 });
 
@@ -141,20 +141,20 @@ it('does not record an advance as a sleep', function (): void {
 it('rejects advancing backwards', function (): void {
     $clock = new FakeClock('2026-01-01 09:00:00');
 
-    expect(fn() => $clock->advance(-1))->toThrow(InvalidDuration::class, '-1 seconds is not a valid duration');
+    expect(fn() => $clock->advance(-1))->toThrow(InvalidDuration::class, 'Cannot advance the clock by -1 seconds.');
     expect($clock->now()->format('H:i:s'))->toBe('09:00:00')
         ->and($clock->slept())->toBe([]);
 });
 
 it('rejects advancing by a non-finite duration', function (): void {
-    expect(fn() => new FakeClock()->advance(INF))->toThrow(InvalidDuration::class, 'INF seconds is not a valid duration');
+    expect(fn() => new FakeClock()->advance(INF))->toThrow(InvalidDuration::class, 'Cannot advance the clock by INF seconds.');
 });
 
 it('rejects an inverted interval', function (): void {
     $interval = new DateInterval('PT90S');
     $interval->invert = 1;
 
-    expect(fn() => new FakeClock()->advance($interval))->toThrow(InvalidDuration::class, '-90 seconds is not a valid duration');
+    expect(fn() => new FakeClock()->advance($interval))->toThrow(InvalidDuration::class, 'Cannot advance the clock by -90 seconds.');
 });
 
 it('leaves earlier instants untouched', function (): void {
@@ -258,8 +258,8 @@ it('adds a calendar day in its own timezone across daylight saving', function ()
 it('rejects invalid durations in assertions with an assertion message', function (): void {
     $clock = sleptClock(1);
 
-    expect(fn() => $clock->assertSlept(-1))->toThrow(InvalidDuration::class, '-1 seconds is not a valid duration');
-    expect(fn() => $clock->assertNotSlept(NAN))->toThrow(InvalidDuration::class, 'NAN seconds is not a valid duration');
+    expect(fn() => $clock->assertSlept(-1))->toThrow(InvalidDuration::class, 'Cannot expect a sleep of -1 seconds.');
+    expect(fn() => $clock->assertNotSlept(NAN))->toThrow(InvalidDuration::class, 'Cannot expect a sleep of NAN seconds.');
 });
 
 it('rejects a negative expected count', function (): void {

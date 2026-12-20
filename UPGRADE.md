@@ -4,7 +4,7 @@ This file lists every rename and signature change that needs a change in your co
 
 ## 0.11 to 1.0
 
-Every exception constructor is marked `@internal`, except `NetworkError`'s: the packages throw their exceptions, and code that catches them reads their properties, which stay public API. An exception's explanation is `$reason`, the last argument before `$previous`, and messages escape control characters in what they quote.
+Every constructor in an `Exceptions` namespace is marked `@internal`, except `NetworkError`'s and `InvalidDuration`'s, which PSR-18 clients and clocks of your own throw: the packages throw their exceptions, and code that catches them reads their properties, which stay public API. An exception's explanation is `$reason`, the last argument before `$previous`, and messages escape control characters in what they quote.
 
 Every class, interface, trait and enum in an `Internal` namespace is marked `@internal` as well. None of them was ever public API, and PHPStan and Psalm now report code outside psr-components that uses one.
 
@@ -17,7 +17,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - New: `FakeCache::assertNotCached()` takes the same optional match as `assertCached()`, and `FakeCache::invalidated()` returns the invalidated tags
 - `CacheItem::$expiration` → `CacheItem::$expiresAt`
 - `ValueComputed::$duration` → `ValueComputed::$seconds`
-- `CacheWriteFailed::$operation` is the enum `Events\Operation` instead of a string: `$event->operation === 'invalidateTags'` → `$event->operation === Operation::InvalidateTags`
+- `CacheWriteFailed::$operation` is the string-backed enum `Events\Operation` instead of a string: `$event->operation === 'invalidateTags'` → `$event->operation === Operation::InvalidateTags`; `$event->operation->value` is the old string, and `json_encode()` writes it
 - `Cache::get(string $key, callable $compute)` → `Cache::get(string $key, Closure $compute)`: pass a closure or a first-class callable, `$cache->get('k', [$repository, 'load'])` → `$cache->get('k', $repository->load(...))`; a class implementing `Cache` declares `Closure $compute`
 
 ### psr-components/clock
@@ -27,7 +27,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `InvalidExpectation::$times` → `InvalidExpectation::$expectation`, which names the argument (`times` or `match`); the constructor is `(string $expectation, string $message)`
 - A match closure that returns something other than a bool throws `InvalidExpectation`; it used to count as no match, so `assertNotSlept(fn ($s) => 1)` passed
 - New: `FakeClock::reset()` forgets the recorded sleeps and keeps the current time
-- `new InvalidDuration($seconds, $action)` → `new InvalidDuration($seconds)`; the message no longer names the method that was called
+- `new InvalidDuration($seconds, $action)` → `new InvalidDuration($seconds, $operation)`, where `$operation` is the new string-backed enum `Operation` instead of a string: `'advance'` → `Operation::Advance`, `'wait'` → `Operation::Wait`, `'expect a sleep'` → `Operation::Expect`, and `Operation::Sleep` is the default; `InvalidDuration::$operation` holds it
 - New: `VirtualClock`, an interface that extends `SleepingClock` with no methods of its own; `FakeClock` implements it
 - `Waiting::wait()` inside a scheduled fiber treats only a `VirtualClock` as virtual time. A `SleepingClock` of your own that wraps `SystemClock` used to block the whole batch and now hands the wait to the scheduler. A fake clock of your own that should move its time forward instead: `final class StepClock implements SleepingClock` → `final class StepClock implements VirtualClock`
 - `Scheduler::sleep(float $seconds)` → `Scheduler::sleep(float|int $seconds)`: a scheduler of your own widens its parameter

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Psr\Clock\ClockInterface;
 use PsrComponents\Clock\Exceptions\InvalidDuration;
+use PsrComponents\Clock\Operation;
 use PsrComponents\Clock\SleepingClock;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
@@ -27,7 +28,7 @@ it('never moves backwards between calls', function (Closure $make): void {
 it('rejects durations that are not finite and non-negative', function (Closure $make, float $seconds, string $shown): void {
     expect(fn() => $make()->sleep($seconds))->toThrow(
         InvalidDuration::class,
-        "{$shown} seconds is not a valid duration. Pass a finite number of seconds from 0 to 9223372036854.",
+        "Cannot sleep for {$shown} seconds. Pass a finite number of seconds from 0 to 9223372036854.",
     );
 })->with('clocks')->with([
     'negative' => [-1.0, '-1'],
@@ -42,7 +43,7 @@ it('exposes the rejected duration on the exception', function (Closure $make): v
     try {
         $make()->sleep(-2.5);
     } catch (InvalidDuration $exception) {
-        expect($exception->seconds)->toBe(-2.5)->and($exception)->toBeInstanceOf(InvalidArgumentException::class);
+        expect($exception->seconds)->toBe(-2.5)->and($exception->operation)->toBe(Operation::Sleep)->and($exception)->toBeInstanceOf(InvalidArgumentException::class);
 
         return;
     }
