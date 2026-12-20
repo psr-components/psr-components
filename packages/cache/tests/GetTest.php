@@ -6,7 +6,6 @@ use PsrComponents\Cache\CacheItem;
 use PsrComponents\Cache\Events\ValueComputed;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
 use PsrComponents\Cache\Internal\Core;
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\InFlight;
 use PsrComponents\Cache\MemoryPool;
 use PsrComponents\Cache\Tests\Fixtures\FiberScheduler;
@@ -74,7 +73,7 @@ it('lets compute set expiry and tags', function (): void {
 it('recomputes early per XFetch', function (float $left, float $beta, bool $early): void {
     $clock = getClock();
     $store = new ScriptedStore();
-    $store->put('k', new Entry('old', false, (float) $clock->now()->format('U') + $left, 1.0, []));
+    $store->put('k', ['old', false, (float) $clock->now()->format('U') + $left, 1.0, []]);
     $compute = counting();
 
     expect(getCore($store, $clock)->get('k', $compute, $beta))->toBe($early ? 'fresh' : 'old')
@@ -89,7 +88,7 @@ it('recomputes early per XFetch', function (float $left, float $beta, bool $earl
 it('forces a recompute with an infinite beta even without an expiry', function (): void {
     $clock = getClock();
     $store = new ScriptedStore();
-    $store->put('k', new Entry('old', false, null, 0.0, []));
+    $store->put('k', ['old', false, null, 0.0, []]);
 
     expect(getCore($store, $clock)->get('k', counting(), INF))->toBe('fresh');
 });
@@ -98,7 +97,7 @@ it('returns the current value when another caller holds the lock for an early re
     $clock = getClock();
     $store = new ScriptedStore();
     $store->lockable = false;
-    $store->put('k', new Entry('old', false, (float) $clock->now()->format('U') + 1.0, 1.0, []));
+    $store->put('k', ['old', false, (float) $clock->now()->format('U') + 1.0, 1.0, []]);
     $compute = counting();
 
     expect(getCore($store, $clock)->get('k', $compute, INF))->toBe('old')
@@ -116,7 +115,7 @@ it('waits for another process holding the lock, then reads its value', function 
     $store->lockable = false;
     $store->onFetch = static function (int $fetch) use ($store): void {
         if ($fetch === 4) {
-            $store->put('k', new Entry('theirs', false, null, 0.0, []));
+            $store->put('k', ['theirs', false, null, 0.0, []]);
         }
     };
     $compute = counting();
@@ -131,7 +130,7 @@ it('re-checks the store after taking the lock', function (): void {
     $store = new ScriptedStore();
     $store->onFetch = static function (int $fetch) use ($store): void {
         if ($fetch === 2) {
-            $store->put('k', new Entry('theirs', false, null, 0.0, []));
+            $store->put('k', ['theirs', false, null, 0.0, []]);
         }
     };
     $compute = counting();

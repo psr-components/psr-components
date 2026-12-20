@@ -6,7 +6,6 @@ namespace PsrComponents\Cache\Tests\Fixtures;
 
 use Closure;
 use Override;
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\MemoryStore;
 use PsrComponents\Cache\Internal\Store;
 
@@ -106,7 +105,10 @@ final class ScriptedStore implements Store
         return $this->writable && $this->inner->clear();
     }
 
-    public function put(string $key, Entry $entry): void
+    /**
+     * @param list{0: mixed, 1?: bool, 2?: float|null, 3?: float, 4?: array<array-key, int>} $entry
+     */
+    public function put(string $key, array $entry): void
     {
         $this->inner->store([$key => $entry], 0.0);
     }

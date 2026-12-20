@@ -5,7 +5,6 @@ declare(strict_types=1);
 use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\FilesystemPool;
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\FileFormat;
 use PsrComponents\Cache\Internal\FilesystemStore;
 use PsrComponents\Cache\Tests\Fixtures\Filesystems;
@@ -99,7 +98,7 @@ it('never changes or deletes what a planted symlink points to', function (): voi
     file_put_contents($outside . '/victim', 'keep');
     chmod($outside . '/victim', 0o644);
     $store = new FilesystemStore($directory, '');
-    $store->store(['k' => new Entry('v', false, null, 0.0, [])], 0.0);
+    $store->store(['k' => ['v', false, null, 0.0, []]], 0.0);
     symlink($outside . '/victim', Filesystems::path($directory, '', 'k') . '.lock');
     symlink($outside, $directory . '/.trash-planted');
 
@@ -300,7 +299,7 @@ it('clears a namespace it never wrote', function (): void {
 it('reads entries written by FileFormat directly', function (): void {
     $directory = Filesystems::fresh();
     $store = new FilesystemStore($directory, '');
-    $store->store(['k' => new Entry('v', false, null, 0.0, [])], 0.0);
+    $store->store(['k' => ['v', false, null, 0.0, []]], 0.0);
 
-    expect(file_get_contents(Filesystems::path($directory, '', 'k')))->toBe(FileFormat::encode(new Entry('v', false, null, 0.0, []), 'k'));
+    expect(file_get_contents(Filesystems::path($directory, '', 'k')))->toBe(FileFormat::encode(['v', false, null, 0.0, []], 'k'));
 });

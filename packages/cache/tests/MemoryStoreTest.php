@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Internal\MemoryStore;
 
 it('names its scope per instance', function (): void {
@@ -18,11 +17,11 @@ it('drops expired entries as it grows', function (): void {
     $store->add('tag@t', 3);
 
     foreach (range(1, 100) as $index) {
-        $store->store(['old' . $index => new Entry('v', false, 1.0, 0.0, [])], 0.0);
+        $store->store(['old' . $index => ['v', false, 1.0, 0.0, []]], 0.0);
     }
 
     foreach (range(1, 100) as $index) {
-        $store->store(['new' . $index => new Entry('v', false, null, 0.0, [])], 2.0);
+        $store->store(['new' . $index => ['v', false, null, 0.0, []]], 2.0);
     }
 
     expect($store->fetch(['old1', 'old100']))->toBe([])
@@ -38,7 +37,7 @@ it('adds only when absent and increments counters', function (): void {
         ->and($store->fetch(['n']))->toBe(['n' => 6])
         ->and($store->increment('missing'))->toBeNull();
 
-    $store->store(['e' => new Entry('v', false, null, 0.0, [])], 0.0);
+    $store->store(['e' => ['v', false, null, 0.0, []]], 0.0);
 
     expect($store->increment('e'))->toBeNull();
 });
@@ -55,7 +54,7 @@ it('keeps counters when full of entries', function (): void {
     $store = new MemoryStore(maxItems: 1);
     $store->add('a', 1);
     $store->add('b', 1);
-    $store->store(['x' => new Entry('v', false, null, 0.0, []), 'y' => new Entry('w', false, null, 0.0, [])], 0.0);
+    $store->store(['x' => ['v', false, null, 0.0, []], 'y' => ['w', false, null, 0.0, []]], 0.0);
 
     expect(array_keys($store->fetch(['a', 'b', 'x', 'y'])))->toBe(['a', 'b', 'y']);
 });

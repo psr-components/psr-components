@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use PsrComponents\Cache\Exceptions\ApcuUnavailable;
 use PsrComponents\Cache\Internal\ApcuStore;
-use PsrComponents\Cache\Internal\Entry;
 use PsrComponents\Cache\Tests\Fixtures\ApcuPools;
 use PsrComponents\Clock\Testing\FakeClock;
 
@@ -106,9 +105,9 @@ it('stores with a TTL from the entry\'s expiry', function (): void {
     $store = new ApcuStore('ttl', 10.0);
     $store->clear();
     $store->store([
-        'later' => new Entry('v', false, 1030.0, 0.0, []),
-        'soon' => new Entry('v', false, 1000.2, 0.0, []),
-        'never' => new Entry('v', false, null, 0.0, []),
+        'later' => ['v', false, 1030.0, 0.0],
+        'soon' => ['v', false, 1000.2, 0.0],
+        'never' => ['v'],
     ], 1000.0);
 
     expect(apcu_key_info('psrc:ttl:later')['ttl'] ?? null)->toBe(30)
@@ -116,6 +115,52 @@ it('stores with a TTL from the entry\'s expiry', function (): void {
         ->and(apcu_key_info('psrc:ttl:never')['ttl'] ?? null)->toBe(0);
 
     $store->clear();
+});
+
+it('writes the shortest record each entry needs', function (): void {
+    $clock = new FakeClock('2026-12-18T00:00:00+00:00');
+    $pool = ApcuPools::make('short', $clock);
+    $pool->clear();
+    $pool->save($pool->getItem('plain')->set(['a' => 1]));
+    $pool->save($pool->getItem('object')->set(new ArrayObject([1])));
+    $pool->save($pool->getItem('expiring')->set('v')->expiresAfter(60));
+    $pool->save($pool->getItem('tagged')->set('v')->tag('t'));
+    $reader = ApcuPools::make('short', $clock);
+
+    expect(apcu_fetch('psrc:short:plain'))->toBe([['a' => 1]])
+        ->and(apcu_fetch('psrc:short:object'))->toBe([serialize(new ArrayObject([1])), true, null, 0.0])
+        ->and(apcu_fetch('psrc:short:expiring'))->toBe(['v', false, (float) $clock->now()->format('U') + 60.0, 0.0])
+        ->and(apcu_fetch('psrc:short:tagged'))->toBe(['v', false, null, 0.0, ['t' => apcu_fetch('psrc:short:tag@t')]])
+        ->and($reader->getItem('plain')->get())->toBe(['a' => 1])
+        ->and($reader->getItem('object')->get())->toEqual(new ArrayObject([1]))
+        ->and($reader->getItem('expiring')->expiresAt?->format('H:i:s'))->toBe('00:01:00')
+        ->and($reader->getItem('tagged')->tags)->toBe(['t']);
+
+    $pool->clear();
+});
+
+it('reads the five-element records earlier versions wrote', function (): void {
+    $clock = new FakeClock('2026-12-18T00:00:00+00:00');
+    $now = (float) $clock->now()->format('U');
+    $pool = ApcuPools::make('legacy', $clock);
+    $pool->clear();
+    apcu_add('psrc:legacy:tag@t', 7);
+    apcu_store('psrc:legacy:plain', [['a' => 1], false, null, 0.0, []]);
+    apcu_store('psrc:legacy:object', [serialize(new ArrayObject([1])), true, $now + 60.5, 0.25, []]);
+    apcu_store('psrc:legacy:tagged', ['v', false, null, 0.0, ['t' => 7]]);
+    apcu_store('psrc:legacy:stale', ['v', false, null, 0.0, ['t' => 6]]);
+    apcu_store('psrc:legacy:expired', ['v', false, $now - 1.0, 0.0, []]);
+
+    expect($pool->getItem('plain')->get())->toBe(['a' => 1])
+        ->and($pool->getItem('object')->get())->toEqual(new ArrayObject([1]))
+        ->and($pool->getItem('object')->expiresAt?->format('H:i:s.u'))->toBe('00:01:00.500000')
+        ->and($pool->getItem('tagged')->get())->toBe('v')
+        ->and($pool->getItem('tagged')->tags)->toBe(['t'])
+        ->and($pool->hasItem('stale'))->toBeFalse()
+        ->and($pool->hasItem('expired'))->toBeFalse()
+        ->and(iterator_to_array($pool->fetchMany(['plain', 'tagged', 'stale'], 'none')))->toBe(['plain' => ['a' => 1], 'tagged' => 'v', 'stale' => 'none']);
+
+    $pool->clear();
 });
 
 it('reads values it did not write as misses', function (mixed $value): void {
@@ -128,8 +173,15 @@ it('reads values it did not write as misses', function (mixed $value): void {
     $store->clear();
 })->with([
     'a string' => ['junk'],
-    'a short array' => [['v']],
+    'an empty array' => [[]],
+    'an array without a payload' => [[1 => 'v']],
+    'two elements' => [['v', false]],
+    'six elements' => [['v', false, null, 0.0, [], 'x']],
+    'not a list' => [[0 => 'v', 1 => false, 3 => 0.0, 4 => []]],
+    'a bad flag' => [['v', 'no', null, 0.0]],
+    'a bad delta' => [['v', false, null, 'slow']],
     'a bad expiry' => [['v', false, 'soon', 0.0, []]],
+    'tags that are not an array' => [['v', false, null, 0.0, 'none']],
     'a bad tag version' => [['v', false, null, 0.0, ['t' => 'x']]],
 ]);
 

@@ -28,6 +28,7 @@ use Random\Randomizer;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class Core
 {
@@ -197,7 +198,7 @@ final class Core
         $entry = $this->entry($item, $delta);
         unset($this->deferred[$key]);
 
-        if (!$entry instanceof Entry) {
+        if ($entry === null) {
             $this->failed([$key], Operation::Save);
 
             return false;
@@ -211,7 +212,7 @@ final class Core
         $key = $item->getKey();
         $entry = $this->entry($item, 0.0);
 
-        if (!$entry instanceof Entry) {
+        if ($entry === null) {
             unset($this->deferred[$key]);
             $this->failed([$key], Operation::Save);
 
@@ -380,7 +381,7 @@ final class Core
 
         if ($fetch !== []) {
             foreach ($this->store->fetch($fetch) as $key => $value) {
-                if ($value instanceof Entry) {
+                if (is_array($value)) {
                     $entries[$key] = $value;
                 }
             }
@@ -407,16 +408,19 @@ final class Core
     {
         $entry = $this->deferred[$key] ?? $this->store->fetch([$key])[$key] ?? null;
 
-        return $entry instanceof Entry ? $this->valid($entry, $entry->tags === [] ? [] : $this->counters([$entry])) : null;
+        return is_array($entry) ? $this->valid($entry, ($entry[4] ?? []) === [] ? [] : $this->counters([$entry])) : null;
     }
 
     /**
+     * @param Entry $entry
      * @param array<array-key, Entry|int> $counters
      * @return array{Entry, mixed}|null
      */
-    private function valid(Entry $entry, array $counters): ?array
+    private function valid(array $entry, array $counters): ?array
     {
-        if ($entry->expiresAt !== null && $entry->expiresAt <= (float) $this->clock->now()->format('U.u')) {
+        $expiresAt = $entry[2] ?? null;
+
+        if ($expiresAt !== null && $expiresAt <= (float) $this->clock->now()->format('U.u')) {
             return null;
         }
 
@@ -429,9 +433,15 @@ final class Core
         return $unpacked ? [$entry, $value] : null;
     }
 
-    private function item(string $key, Entry $entry, mixed $value): CacheItem
+    /**
+     * @param Entry $entry
+     */
+    private function item(string $key, array $entry, mixed $value): CacheItem
     {
-        return Items::hit($key, $value, $entry->expiresAt === null ? null : self::time($entry->expiresAt, $this->clock->now()->getTimezone()), $entry->tags === [] ? [] : array_map(strval(...), array_keys($entry->tags)), $this->clock, $this->defaultLifetime);
+        $expiresAt = $entry[2] ?? null;
+        $tags = $entry[4] ?? [];
+
+        return Items::hit($key, $value, $expiresAt === null ? null : self::time($expiresAt, $this->clock->now()->getTimezone()), $tags === [] ? [] : array_map(strval(...), array_keys($tags)), $this->clock, $this->defaultLifetime);
     }
 
     private function observe(string $key, bool $hit): void
@@ -470,22 +480,30 @@ final class Core
         }
     }
 
-    private function early(Entry $entry, float $beta): bool
+    /**
+     * @param Entry $entry
+     */
+    private function early(array $entry, float $beta): bool
     {
         if ($beta === INF) {
             return true;
         }
 
-        if ($entry->expiresAt === null || $beta === 0.0) {
+        $expiresAt = $entry[2] ?? null;
+
+        if ($expiresAt === null || $beta === 0.0) {
             return false;
         }
 
         $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
 
-        return (float) $this->clock->now()->format('U.u') - $entry->delta * $beta * log($random) >= $entry->expiresAt;
+        return (float) $this->clock->now()->format('U.u') - ($entry[3] ?? 0.0) * $beta * log($random) >= $expiresAt;
     }
 
-    private function entry(CacheItemInterface $item, float $delta): ?Entry
+    /**
+     * @return Entry|null
+     */
+    private function entry(CacheItemInterface $item, float $delta): ?array
     {
         $key = Keys::key($item->getKey());
 
@@ -501,7 +519,24 @@ final class Core
 
         $versions = $this->versions($tags);
 
-        return $versions === null ? null : new Entry($payload, $serialized, $expiresAt instanceof DateTimeImmutable ? (float) $expiresAt->format('U.u') : null, $delta, $versions);
+        return $versions === null ? null : self::record($payload, $serialized, $expiresAt instanceof DateTimeImmutable ? (float) $expiresAt->format('U.u') : null, $delta, $versions);
+    }
+
+    /**
+     * @param array<array-key, int> $tags
+     * @return Entry
+     */
+    private static function record(mixed $payload, bool $serialized, ?float $expiresAt, float $delta, array $tags): array
+    {
+        if ($tags !== []) {
+            return [$payload, $serialized, $expiresAt, $delta, $tags];
+        }
+
+        if ($serialized || $expiresAt !== null || $delta !== 0.0) {
+            return [$payload, $serialized, $expiresAt, $delta];
+        }
+
+        return [$payload];
     }
 
     /**
@@ -545,7 +580,7 @@ final class Core
         $keys = [];
 
         foreach ($entries as $entry) {
-            foreach (array_keys($entry->tags) as $tag) {
+            foreach (array_keys($entry[4] ?? []) as $tag) {
                 $keys[self::TAG . $tag] = true;
             }
         }
@@ -554,11 +589,12 @@ final class Core
     }
 
     /**
+     * @param Entry $entry
      * @param array<array-key, Entry|int> $counters
      */
-    private static function current(Entry $entry, array $counters): bool
+    private static function current(array $entry, array $counters): bool
     {
-        return array_all($entry->tags, fn(int $version, $tag): bool => !(($counters[self::TAG . $tag] ?? null) !== $version));
+        return array_all($entry[4] ?? [], fn(int $version, $tag): bool => !(($counters[self::TAG . $tag] ?? null) !== $version));
     }
 
     /**
@@ -571,7 +607,9 @@ final class Core
         $dead = [];
 
         foreach ($entries as $key => $entry) {
-            if ($entry->expiresAt !== null && $entry->expiresAt <= $now) {
+            $expiresAt = $entry[2] ?? null;
+
+            if ($expiresAt !== null && $expiresAt <= $now) {
                 $dead[] = (string) $key;
             } else {
                 $live[$key] = $entry;

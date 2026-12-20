@@ -10,6 +10,7 @@ use Throwable;
 
 /**
  * @internal
+ * @psalm-import-type Entry from Store
  */
 final class Codec
 {
@@ -31,19 +32,20 @@ final class Codec
     }
 
     /**
+     * @param Entry $entry
      * @return array{bool, mixed}
      */
-    public static function unpack(Entry $entry): array
+    public static function unpack(array $entry): array
     {
-        if (!$entry->serialized) {
-            return [true, $entry->payload];
+        $payload = $entry[0];
+
+        if (!($entry[1] ?? false)) {
+            return [true, $payload];
         }
 
-        if (!is_string($entry->payload)) {
+        if (!is_string($payload)) {
             return [false, null];
         }
-
-        $payload = $entry->payload;
 
         if ($payload === 'b:0;') {
             return [true, false];
