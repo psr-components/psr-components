@@ -51,14 +51,16 @@ final readonly class Exchange
         private array $credentials = [],
     ) {}
 
-    public function send(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
+    public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null): ResponseInterface
     {
+        $target ??= RequestWriter::target($request);
+
         if ($connection->protocol === '2') {
-            return $this->stream($request, $connection, $deadline);
+            return $this->stream($request, $target, $connection, $deadline);
         }
 
         try {
-            return $this->exchange($request, $connection, $deadline);
+            return $this->exchange($request, $target, $connection, $deadline);
         } catch (Failure $failure) {
             $connection->reusable = false;
 
@@ -70,7 +72,7 @@ final readonly class Exchange
         }
     }
 
-    private function stream(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
+    private function stream(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
     {
         $session = $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials));
         $decompress = $this->decompress && !$request->hasHeader('Range');
@@ -101,7 +103,7 @@ final readonly class Exchange
         };
 
         try {
-            [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress), $body, $head, $deadline, $sinkFor);
+            [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
 
             return $this->response($request, new ResponseHead($status, '', '2', ...self::headers($fields)), $sink->finish(), $sink->decodes());
         } catch (Unprocessed $unprocessed) {
@@ -132,13 +134,13 @@ final readonly class Exchange
         return [$headers, $names];
     }
 
-    private function exchange(RequestInterface $request, Connection $connection, Deadline $deadline): ResponseInterface
+    private function exchange(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
     {
         $framing = RequestWriter::framing($request);
         $decompress = $this->decompress && !$request->hasHeader('Range');
         $chunks = self::chunks($request, $framing);
         $chunks->current();
-        $connection->write(RequestWriter::head($request, $decompress), $deadline);
+        $connection->write(RequestWriter::head($request, $decompress, $target), $deadline);
         $buffer = '';
         $head = null;
 

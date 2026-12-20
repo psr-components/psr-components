@@ -135,14 +135,14 @@ final readonly class Client implements ClientInterface
     #[Override]
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
-        RequestValidator::check($request);
+        $target = RequestValidator::check($request);
         $deadline = Deadline::in($this->timeout);
 
-        $send = function () use ($request, $deadline): ResponseInterface {
+        $send = function () use ($request, $target, $deadline): ResponseInterface {
             $current = $request;
 
             for ($hop = 0; ; ++$hop) {
-                $response = $this->exchange($current, $deadline);
+                $response = $this->exchange($current, $deadline, $hop === 0 ? $target : null);
                 $next = $hop < $this->redirects ? $this->follow->next($request, $current, $response) : null;
 
                 if ($next instanceof RequestInterface && !$this->allows($next, $response)) {
@@ -183,7 +183,7 @@ final readonly class Client implements ClientInterface
         return $verdict;
     }
 
-    private function exchange(RequestInterface $request, Deadline $deadline): ResponseInterface
+    private function exchange(RequestInterface $request, Deadline $deadline, ?string $target): ResponseInterface
     {
         $origin = Connector::origin($request->getUri());
         $reused = $this->acquire($request, $origin, $deadline);
@@ -193,7 +193,7 @@ final readonly class Client implements ClientInterface
         try {
             $connection = $reused ?? $this->open($request, $origin, $deadline);
 
-            return $this->over($connection, $request, $deadline);
+            return $this->over($connection, $request, $deadline, $target);
         } catch (Retryable $retry) {
             if (!($retry->unprocessed ? Safety::resendable($request) : $reused instanceof Connection && self::repeatable($request))) {
                 throw $retry->error;
@@ -207,7 +207,7 @@ final readonly class Client implements ClientInterface
         }
 
         try {
-            return $this->over($this->acquire($request, $origin, $deadline, !$avoid instanceof Connection, $avoid) ?? $this->open($request, $origin, $deadline), $request, $deadline);
+            return $this->over($this->acquire($request, $origin, $deadline, !$avoid instanceof Connection, $avoid) ?? $this->open($request, $origin, $deadline), $request, $deadline, $target);
         } catch (Retryable $retry) {
             throw $retry->error;
         }
@@ -237,10 +237,10 @@ final readonly class Client implements ClientInterface
         }
     }
 
-    private function over(Connection $connection, RequestInterface $request, Deadline $deadline): ResponseInterface
+    private function over(Connection $connection, RequestInterface $request, Deadline $deadline, ?string $target): ResponseInterface
     {
         try {
-            $response = $this->exchange->send($request, $connection, $deadline);
+            $response = $this->exchange->send($request, $connection, $deadline, $target);
         } catch (Throwable $error) {
             $connection->protocol === '2' ? $this->pool->finished($connection) : $this->pool->discard($connection);
 
