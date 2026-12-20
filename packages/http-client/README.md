@@ -112,7 +112,7 @@ A policy that returns something other than a bool throws `InvalidOption`.
 
 ### Decompression
 
-When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A body that doesn't decode throws `ResponseError`, and so does one that decodes to more than `maxCompressionRatio` times its compressed size once past 16 MiB.
+When ext-zlib is loaded and the request has neither `Accept-Encoding` nor `Range`, the client sends `Accept-Encoding: gzip, deflate` and decodes the response: the body you read is the decoded one, `Content-Encoding` is removed and `Content-Length` is the decoded length. When you set `Accept-Encoding` yourself, the response comes back exactly as the server sent it. A gzip body made of several members, as concatenated gzip files are, decodes in full, and bytes after the end of the last member, or after the end of a deflate stream, throw `ResponseError`, however the body arrives. A body that doesn't decode throws `ResponseError`, and so does one that decodes to more than `maxCompressionRatio` times its compressed size once past 16 MiB.
 
 ### Keep-alive
 
