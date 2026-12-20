@@ -70,3 +70,14 @@ it('keeps counters when full of entries', function (): void {
 
     expect(array_keys($store->fetch(['a', 'b', 'x', 'y'])))->toBe(['a', 'b', 'y']);
 });
+
+it('skips the move for a numeric key that was the last one written', function (): void {
+    $store = new MemoryStore(maxItems: 2);
+    $store->store(['b' => ['2']], 0.0);
+    $store->store(['123' => ['1']], 0.0);
+    $items = new ReflectionProperty(MemoryStore::class, 'items');
+    $items->setValue($store, [123 => ['1'], 'b' => ['2']]);
+    $store->one('123');
+
+    expect(array_keys($items->getValue($store)))->toBe([123, 'b']);
+});
