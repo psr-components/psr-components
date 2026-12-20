@@ -38,8 +38,8 @@ final class PlanFile
         }
 
         if ($os !== 'Windows') {
-            self::trust($path, \dirname($real), \sprintf('its directory "%s"', \dirname($real)), $uid);
-            self::trust($path, $real, 'it', $uid);
+            self::trust($path, $real, 'it', [], $uid);
+            self::trust($path, \dirname($real), 'its directory "%s"', [\dirname($real)], $uid);
         }
 
         set_error_handler(static fn(): bool => true);
@@ -126,12 +126,12 @@ final class PlanFile
 
     private static function resolve(string $path, int $uid): string
     {
-        $pending = self::parts($path);
+        $pending = array_reverse(self::parts($path));
         $resolved = '';
         $hops = 0;
 
         while ($pending !== []) {
-            $part = array_shift($pending);
+            $part = array_pop($pending);
 
             if ($part === '..') {
                 $resolved = rtrim(\dirname($resolved), '/');
@@ -153,9 +153,12 @@ final class PlanFile
                 throw new PlanFileNotReadable($path, \sprintf('it is reached through too many symbolic links, more than %d, or a loop of them', self::HOPS));
             }
 
-            self::trust($path, $directory, \sprintf('the directory "%s" holding the symbolic link "%s"', $directory, $part), $uid);
+            self::trust($path, $directory, 'the directory "%s" holding the symbolic link "%s"', [$directory, $part], $uid);
             $target = (string) readlink($candidate);
-            $pending = [...self::parts($target), ...$pending];
+
+            foreach (array_reverse(self::parts($target)) as $next) {
+                $pending[] = $next;
+            }
 
             if (str_starts_with($target, '/')) {
                 $resolved = '';
@@ -170,7 +173,15 @@ final class PlanFile
      */
     private static function parts(string $path): array
     {
-        return array_values(array_filter(explode('/', $path), static fn(string $part): bool => $part !== '' && $part !== '.'));
+        $parts = [];
+
+        foreach (explode('/', $path) as $part) {
+            if ($part !== '' && $part !== '.') {
+                $parts[] = $part;
+            }
+        }
+
+        return $parts;
     }
 
     private static function traverse(string $path, string $directory, string $candidate, int $uid): void
@@ -181,7 +192,7 @@ final class PlanFile
             return;
         }
 
-        self::own($path, $directory, \sprintf('the directory "%s" on its path', $directory), $uid);
+        self::own($path, $directory, 'the directory "%s" on its path', [$directory], $uid);
 
         if (($mode & 0o022) === 0) {
             return;
@@ -191,29 +202,35 @@ final class PlanFile
             throw new PlanFileNotReadable($path, \sprintf('the directory "%s" on its path can be written by other users, so one of them could swap what lies below it before PHP includes the file; remove the write permission for its group and others with chmod go-w, or keep only sticky directories, such as /tmp, that belong to root or to the user PHP runs as (%d) on the path', $directory, $uid));
         }
 
-        if (is_link($candidate) || !file_exists($candidate)) {
+        if (is_link($candidate) || (!is_dir($candidate) && !is_file($candidate) && !file_exists($candidate))) {
             return;
         }
 
-        self::own($path, $candidate, \sprintf('"%s", in the shared directory "%s",', $candidate, $directory), $uid);
+        self::own($path, $candidate, '"%s", in the shared directory "%s",', [$candidate, $directory], $uid);
     }
 
-    private static function trust(string $path, string $checked, string $subject, int $uid): void
+    /**
+     * @param list<string> $values
+     */
+    private static function trust(string $path, string $checked, string $subject, array $values, int $uid): void
     {
-        self::own($path, $checked, $subject, $uid);
+        self::own($path, $checked, $subject, $values, $uid);
         $mode = fileperms($checked);
 
         if ($mode === false || ($mode & 0o022) !== 0) {
-            throw new PlanFileNotReadable($path, \sprintf('%s can be written by other users, so one of them could change its code; remove the write permission for its group and others with chmod go-w', $subject));
+            throw new PlanFileNotReadable($path, \sprintf('%s can be written by other users, so one of them could change its code; remove the write permission for its group and others with chmod go-w', \sprintf($subject, ...$values)));
         }
     }
 
-    private static function own(string $path, string $checked, string $subject, int $uid): void
+    /**
+     * @param list<string> $values
+     */
+    private static function own(string $path, string $checked, string $subject, array $values, int $uid): void
     {
         $owner = fileowner($checked);
 
         if ($owner !== $uid && $owner !== 0) {
-            throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so that user could change its code or rename what lies below it before PHP includes the file; write the plans as user %d, or give the file and every directory on its path to that user or root', $subject, $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
+            throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so that user could change its code or rename what lies below it before PHP includes the file; write the plans as user %d, or give the file and every directory on its path to that user or root', \sprintf($subject, ...$values), $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
         }
     }
 }
