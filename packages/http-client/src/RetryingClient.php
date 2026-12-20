@@ -35,11 +35,7 @@ final readonly class RetryingClient implements ClientInterface
 
     private float $maxElapsed;
 
-    private ClockInterface $clock;
-
     private Observer $observer;
-
-    private Randomizer $random;
 
     public function __construct(
         private ClientInterface $client,
@@ -47,10 +43,10 @@ final readonly class RetryingClient implements ClientInterface
         float $baseDelay = 0.5,
         float $maxDelay = 30,
         float $maxElapsed = 60,
-        ?ClockInterface $clock = null,
-        ?EventDispatcherInterface $events = null,
+        private ClockInterface $clock = new SystemClock(),
+        ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
-        ?Randomizer $random = null,
+        private Randomizer $randomizer = new Randomizer(),
     ) {
         if ($retries < 0) {
             throw new InvalidOption('retries', sprintf('must be 0 or more; got %d. Pass 0 to send each request once', $retries));
@@ -64,9 +60,7 @@ final readonly class RetryingClient implements ClientInterface
         }
 
         $this->maxElapsed = Seconds::positive('maxElapsed', $maxElapsed, '60');
-        $this->clock = $clock ?? new SystemClock();
-        $this->observer = new Observer($events, $logger);
-        $this->random = $random ?? new Randomizer();
+        $this->observer = new Observer($dispatcher, $logger);
     }
 
     #[Override]
@@ -123,7 +117,7 @@ final readonly class RetryingClient implements ClientInterface
             return $asked <= $this->maxDelay ? $asked : null;
         }
 
-        return $this->random->getFloat(0.0, min($this->maxDelay, $this->baseDelay * 2.0 ** ($attempt - 1)), IntervalBoundary::ClosedClosed);
+        return $this->randomizer->getFloat(0.0, min($this->maxDelay, $this->baseDelay * 2.0 ** ($attempt - 1)), IntervalBoundary::ClosedClosed);
     }
 
     private function retryable(RequestInterface $request, ResponseInterface|ClientExceptionInterface $outcome): bool

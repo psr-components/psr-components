@@ -177,7 +177,7 @@ it('counts a request retried after GOAWAY as one attempt', function (): void {
         }
     };
 
-    expect((string) new RetryingClient(recovering(), 3, events: $events)->sendRequest(new Request('GET', $server->uri()))->getBody())->toBe('ok')
+    expect((string) new RetryingClient(recovering(), 3, dispatcher: $events)->sendRequest(new Request('GET', $server->uri()))->getBody())->toBe('ok')
         ->and($events->seen)->not->toContain(RetryScheduled::class);
 });
 
@@ -197,7 +197,7 @@ it('keeps the circuit closed when a GOAWAY retries many streams successfully', f
             return $event;
         }
     };
-    $responses = Client::concurrently(new CircuitBreakingClient(recovering(), events: $events), array_map(static fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(1, 10)));
+    $responses = Client::concurrently(new CircuitBreakingClient(recovering(), dispatcher: $events), array_map(static fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(1, 10)));
 
     expect(count($responses->responses))->toBe(10)
         ->and($events->seen)->not->toContain(CircuitOpened::class);

@@ -132,14 +132,14 @@ Pass the stack you already use. With `Client` at the bottom, every request in th
 
 ### Retrying
 
-`NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkError::$sent` is also false when an HTTP/2 server confirmed it never processed the request and the client couldn't send it again, because its body can't be read again or the second attempt was refused too. `NetworkFailure::sent()` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
+`NetworkError::$failure` says what failed and `NetworkError::$sent` whether any byte of the request was written. `NetworkError::$sent` is also false when an HTTP/2 server confirmed it never processed the request and the client couldn't send it again, because its body can't be read again or the second attempt was refused too. `NetworkError::$sent` is always false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls`: the request never left, so any request is safe to retry. After `NetworkFailure::Timeout` or `NetworkFailure::Closed` with `$sent` true, the server may have acted on the request, so retry only requests that are safe to repeat. `NetworkError::$request` is the request that failed, which after a redirect is the hop's request, not yours.
 
 `RetryingClient` applies those rules for you around any PSR-18 client. `Client` never retries on its own.
 
-`Client::resilient()` builds the usual stack in one call: a `RetryingClient` around an optional `CircuitBreakingClient` around an `ObservedClient` around your client, a new `Client` by default. It leaves out the breaker unless `circuitBreaker` is true, and the `ObservedClient` when you pass neither `events` nor `logger`. Every attempt is observed, retries included, and every layer shares the clock, dispatcher, and logger:
+`Client::resilient()` builds the usual stack in one call: a `RetryingClient` around an optional `CircuitBreakingClient` around an `ObservedClient` around your client, a new `Client` by default. It leaves out the breaker unless `circuitBreaker` is true, and the `ObservedClient` when you pass neither `dispatcher` nor `logger`. Every attempt is observed, retries included, and every layer shares the clock, dispatcher, and logger:
 
 ```php
-$client = Client::resilient(retries: 3, maxElapsed: 60, circuitBreaker: true, clock: $clock, events: $dispatcher, logger: $logger, redact: ['X-Tenant'], random: $random);
+$client = Client::resilient(retries: 3, maxElapsed: 60, circuitBreaker: true, clock: $clock, dispatcher: $dispatcher, logger: $logger, redact: ['X-Tenant'], randomizer: $randomizer);
 ```
 
 For other settings, such as `baseDelay` or `cooldown`, build the stack yourself.
@@ -156,17 +156,17 @@ It retries:
 
 A network exception from another PSR-18 client counts as possibly sent. Request errors, response errors, and a body that can't be rewound are never retried, and a seekable body is rewound before each retry. Each wait is a random number of seconds between 0 and `baseDelay` doubled per retry, capped at `maxDelay`. A `Retry-After` replaces it, and a `Retry-After` longer than `maxDelay` returns the response at once. Nothing is retried once the attempts, counted to the millisecond, plus the next wait would pass `maxElapsed` seconds. When the client it wraps is a `CircuitBreakingClient` whose circuit will still be open after the wait, it returns at once instead of waiting for a refusal. If you build the stack yourself, put `RetryingClient` directly around `CircuitBreakingClient` and your own decorators inside or outside the pair, as `Client::resilient()` does. With another decorator between them, a retry waits before it's refused. When the retries run out, you get the last response or the last exception, unchanged.
 
-Waits read the PSR-20 clock you pass as `clock` and sleep through it when it's a `SleepingClock`, so `FakeClock` makes them instant in tests. Pass a seeded `Random\Randomizer` as `random` to fix the jitter. Inside `Client::concurrently()`, a wait holds back only its own request: on `SystemClock`, or on a clock that can't sleep, the other requests run while it waits, and a `FakeClock` still records each request's own wait. A custom `SleepingClock` that blocks for real blocks the whole batch.
+Waits read the PSR-20 clock you pass as `clock` and sleep through it when it's a `SleepingClock`, so `FakeClock` makes them instant in tests. Pass a seeded `Random\Randomizer` as `randomizer` to fix the jitter. Inside `Client::concurrently()`, a wait holds back only its own request: on `SystemClock`, or on a clock that can't sleep, the other requests run while it waits, and a `FakeClock` still records each request's own wait. A custom `SleepingClock` that blocks for real blocks the whole batch.
 
 ### Circuit breaker
 
 `CircuitBreakingClient` stops sending to an origin that keeps failing, so a dead dependency fails fast instead of holding every caller for a full timeout:
 
 ```php
-$client = new CircuitBreakingClient(new Client(), failures: 5, cooldown: 30);
+$client = new CircuitBreakingClient(new Client(), threshold: 5, cooldown: 30);
 ```
 
-A failure is a network exception or a 502, 503 or 504 response; any other response resets the count, and other client exceptions leave it as it is. After `failures` in a row, the circuit for that origin opens for `cooldown` seconds, read from the PSR-20 clock you pass as `clock`, and every request to it throws `CircuitOpen` without being sent. After the cooldown, the next request is a trial: a success closes the circuit, a failure opens it again. Each origin, meaning scheme, host and port, has its own circuit. `CircuitBreakingClient::openUntil()` returns when the circuit for a request's origin lets requests through again, or null when it's closed or ready for a trial.
+A failure is a network exception or a 502, 503 or 504 response; any other response resets the count, and other client exceptions leave it as it is. After `threshold` failures in a row, the circuit for that origin opens for `cooldown` seconds, read from the PSR-20 clock you pass as `clock`, and every request to it throws `CircuitOpen` without being sent. After the cooldown, the next request is a trial: a success closes the circuit, a failure opens it again. Each origin, meaning scheme, host and port, has its own circuit. `CircuitBreakingClient::openUntil()` returns when the circuit for a request's origin lets requests through again, or null when it's closed or ready for a trial.
 
 Inside `Client::concurrently()`, only one trial goes out at a time: while it's in flight, other requests to that origin throw `CircuitOpen` with `CircuitOpen::$trial` true and `CircuitOpen::$until` set to when the trial started. `CircuitBreakingClient::openUntil()` returns that same moment, already past, because no one can know when the trial will end; a non-null value means the circuit refuses requests now, and a time in the past means it will decide as soon as the trial answers. `RetryingClient` therefore waits out its usual backoff rather than giving up at once. Outcomes of requests that started before the circuit last opened or closed don't change it, so a slow response from before an outage can't close the circuit again.
 
@@ -177,7 +177,7 @@ Circuits live in memory for the life of the object, so the breaker suits workers
 `ObservedClient` wraps any PSR-18 client and reports each request to a PSR-14 dispatcher, a PSR-3 logger, or both:
 
 ```php
-$client = new ObservedClient(new Client(), events: $dispatcher, logger: $logger, redact: ['X-Tenant']);
+$client = new ObservedClient(new Client(), dispatcher: $dispatcher, logger: $logger, redact: ['X-Tenant']);
 ```
 
 | Event | Properties | When |
@@ -185,11 +185,11 @@ $client = new ObservedClient(new Client(), events: $dispatcher, logger: $logger,
 | `RequestSending` | `$request` | before each request |
 | `ResponseReceived` | `$request`, `$response`, `$seconds` | after a response, any status |
 | `RequestFailed` | `$request`, `$error`, `$seconds` | after a client exception, which is rethrown |
-| `RetryScheduled` | `$request`, `$attempt`, `$delay`, `$reason` | before a retry |
+| `RetryScheduled` | `$request`, `$attempt`, `$delay`, `$cause` | before a retry |
 | `CircuitOpened` | `$origin`, `$until` | when a circuit opens |
 | `CircuitClosed` | `$origin` | when a circuit closes again |
 
-`ResponseReceived::$seconds` and `RequestFailed::$seconds` are measured on the monotonic clock. `RequestFailed::$error` is the exception. `RetryScheduled::$attempt` is the attempt about to be made, 2 for the first retry, `RetryScheduled::$delay` the seconds it waits, and `RetryScheduled::$reason` the response or exception that caused it. `CircuitOpened::$origin` and `CircuitClosed::$origin` name the scheme, host and port, and `CircuitOpened::$until` is when the circuit lets a trial request through.
+`ResponseReceived::$seconds` and `RequestFailed::$seconds` are measured on the monotonic clock. `RequestFailed::$error` is the exception. `RetryScheduled::$attempt` is the attempt about to be made, 2 for the first retry, `RetryScheduled::$delay` the seconds it waits, and `RetryScheduled::$cause` the response or exception that caused it. `CircuitOpened::$origin` and `CircuitClosed::$origin` name the scheme, host and port, and `CircuitOpened::$until` is when the circuit lets a trial request through.
 
 Events carry the real request and response. Logs don't: a request is logged at `debug` with its headers, a response at `info`, or `warning` for a 5xx, and a failure at `warning`. URIs lose their credentials and fragment, and every query value, or a query piece that has no value, becomes `[redacted]`. A header's value becomes `[redacted]` when it's `Authorization`, `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `auth`, `session`, `password` or `signature`, or when `redact` names it. Bodies are never logged. A failure's `error` is the exception's message when the exception comes from this package, whose messages leave out credentials, query strings, and fragments. For an exception from another PSR-18 client, it's only the class name: such a message can quote any URL the client touched, a redirect hop's signed URL included, so it isn't logged. `RequestFailed::$error` still carries the exception itself.
 
@@ -241,7 +241,7 @@ $client->assertSent(fn (RequestInterface $request): bool => $request->hasHeader(
 $client->assertNotSent('DELETE *');
 ```
 
-A pattern is a URI in which `*` matches anything, slashes and query included, optionally after a method; `*` alone matches every request. `FakeClient::respond()` takes a response, a list answered in order with the last repeated, or a closure that receives the request. A list can hold `NetworkFailure` cases too, each thrown as a `NetworkError` in its turn. `FakeClient::fail()` throws `NetworkError` with the failure you name. The first definition that matches answers; a request no definition matches fails the test and lists the definitions.
+A pattern is a URI in which `*` matches anything, slashes and query included, optionally after a method; `*` alone matches every request. `FakeClient::respond()` takes a response, a list answered in order with the last repeated, or a closure that receives the request. A list can hold `NetworkFailure` cases too, each thrown as a `NetworkError` in its turn. `FakeClient::fail()` throws `NetworkError` with the failure you name; its `NetworkError::$sent` is false for `NetworkFailure::Resolve`, `NetworkFailure::Connect` and `NetworkFailure::Tls` and true for the others. The first definition that matches answers; a request no definition matches fails the test and lists the definitions.
 
 `FakeClient::sent()` returns every request in order, including ones that failed. `FakeClient::assertSent()`, `FakeClient::assertNotSent()` and `FakeClient::assertNothingSent()` throw `AssertionFailed`, which PHPUnit reports as a failure and counts as an assertion. `FakeClient::reset()` forgets the sent requests and keeps the definitions. An expectation that can never be met, such as an empty pattern or a negative `times`, throws `InvalidExpectation`; `InvalidExpectation::$expectation` names the argument.
 
@@ -259,7 +259,7 @@ $fake = new FakeClient();
 $fake->respond('GET https://api.example.com/*', [NetworkFailure::Timeout, new Response(429, ['Retry-After' => '2']), new Response(200)]);
 $clock = new FakeClock();
 
-$sdk = new Sdk(Client::resilient($fake, clock: $clock, random: new Randomizer(new Mt19937(1))));
+$sdk = new Sdk(Client::resilient($fake, clock: $clock, randomizer: new Randomizer(new Mt19937(1))));
 $sdk->find(42);
 
 $fake->assertSent('GET https://api.example.com/*', times: 3);

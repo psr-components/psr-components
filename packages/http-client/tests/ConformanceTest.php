@@ -22,7 +22,7 @@ afterEach(fn() => TestServer::stopAll());
 function conformant(string $kind, ClientInterface $client): ClientInterface
 {
     return str_starts_with($kind, 'resilient')
-        ? Client::resilient($client, retries: 0, circuitBreaker: true, clock: new FakeClock(), events: new FakeEventDispatcher(), logger: new FakeLogger())
+        ? Client::resilient($client, retries: 0, circuitBreaker: true, clock: new FakeClock(), dispatcher: new FakeEventDispatcher(), logger: new FakeLogger())
         : $client;
 }
 

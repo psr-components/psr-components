@@ -34,7 +34,6 @@ it('says what failed, whether the request went out, and what to try', function (
 
     expect($error->failure)->toBe($failure)
         ->and($error->sent)->toBe($sent)
-        ->and($failure->sent())->toBe($sent)
         ->and($error->getMessage())->toBe('POST https://api.example.com/x failed: it broke. ' . $advice . '.');
 })->with([
     'resolve' => [NetworkFailure::Resolve, false, 'Check the host name, and that DNS works from this machine'],
@@ -43,6 +42,10 @@ it('says what failed, whether the request went out, and what to try', function (
     'timeout' => [NetworkFailure::Timeout, true, 'Raise the timeout option, or find out why the server is slow'],
     'closed' => [NetworkFailure::Closed, true, 'Send it again only if it is safe to repeat'],
 ]);
+
+it('keeps NetworkFailure to its cases', function (): void {
+    expect(get_class_methods(NetworkFailure::class))->toBe(['cases']);
+});
 
 it('keeps query strings and fragments out of its messages', function (): void {
     $error = new NetworkError(new Request('GET', 'https://api.example.com/x?api_key=secret#frag'), NetworkFailure::Connect, false, 'refused');

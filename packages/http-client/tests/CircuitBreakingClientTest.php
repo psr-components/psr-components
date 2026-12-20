@@ -49,7 +49,7 @@ it('opens after consecutive failures and stops sending', function (): void {
 it('says which circuit is open and until when', function (): void {
     $fake = new FakeClient();
     $fake->fail('*', NetworkFailure::Connect);
-    $client = new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: breakerClock());
+    $client = new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: breakerClock());
     $request = new Request('GET', 'https://api.example.com/x?key=s3cret');
     attempt($client);
 
@@ -68,7 +68,7 @@ it('says which circuit is open and until when', function (): void {
 it('counts network errors and gateway responses, and resets on any other response', function (): void {
     $fake = new FakeClient();
     $fake->respond('*', [new Response(502), new Response(504), new Response(404), new Response(503), NetworkFailure::Timeout, new Response(500), new Response(502)]);
-    $client = new CircuitBreakingClient($fake, failures: 3, clock: breakerClock());
+    $client = new CircuitBreakingClient($fake, threshold: 3, clock: breakerClock());
 
     expect(array_map(static fn(): int|string => attempt($client), range(1, 8)))->toBe([502, 504, 404, 503, 'network', 500, 502, 502]);
 });
@@ -82,7 +82,7 @@ it('neither counts nor resets on other client exceptions', function (): void {
 
         return $next instanceof Response ? $next : throw new ResponseError(new Request('GET', 'https://api.example.com/x'), 'bad framing');
     });
-    $client = new CircuitBreakingClient($fake, failures: 2, clock: breakerClock());
+    $client = new CircuitBreakingClient($fake, threshold: 2, clock: breakerClock());
 
     expect(array_map(static fn(): int|string => attempt($client), range(1, 4)))->toBe([503, 'response', 503, 'open']);
 });
@@ -92,7 +92,7 @@ it('lets one trial request through after the cooldown and closes on success', fu
     $fake = new FakeClient();
     $fake->respond('*', [new Response(503), new Response(200)]);
     $events = new FakeEventDispatcher();
-    $client = new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock, events: $events);
+    $client = new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: $clock, dispatcher: $events);
 
     expect(attempt($client))->toBe(503)
         ->and(attempt($client))->toBe('open');
@@ -111,7 +111,7 @@ it('reopens when the trial fails', function (): void {
     $fake = new FakeClient();
     $fake->respond('*', new Response(503));
     $events = new FakeEventDispatcher();
-    $client = new CircuitBreakingClient($fake, failures: 2, cooldown: 30, clock: $clock, events: $events);
+    $client = new CircuitBreakingClient($fake, threshold: 2, cooldown: 30, clock: $clock, dispatcher: $events);
     attempt($client);
     attempt($client);
     $clock->advance(30);
@@ -133,7 +133,7 @@ it('keeps the next request as the trial when the trial ends in another client ex
             default => new Response(200),
         };
     });
-    $client = new CircuitBreakingClient($fake, failures: 1, clock: $clock);
+    $client = new CircuitBreakingClient($fake, threshold: 1, clock: $clock);
     attempt($client);
     $clock->advance(30);
 
@@ -145,7 +145,7 @@ it('keeps the next request as the trial when the trial ends in another client ex
 it('keeps one circuit per origin', function (string $failing, string $other, bool $shared): void {
     $fake = new FakeClient();
     $fake->respond('*', new Response(503));
-    $client = new CircuitBreakingClient($fake, failures: 1, clock: breakerClock());
+    $client = new CircuitBreakingClient($fake, threshold: 1, clock: breakerClock());
     attempt($client, $failing);
 
     expect(attempt($client, $other))->toBe($shared ? 'open' : 503);
@@ -161,7 +161,7 @@ it('logs a circuit opening as a warning', function (): void {
     $fake = new FakeClient();
     $fake->respond('*', new Response(503));
     $logger = new FakeLogger();
-    $client = new CircuitBreakingClient($fake, failures: 1, clock: breakerClock(), logger: $logger);
+    $client = new CircuitBreakingClient($fake, threshold: 1, clock: breakerClock(), logger: $logger);
     attempt($client);
 
     $logger->assertLogged('warning', static fn($record): bool => $record->context['origin'] === 'https://api.example.com:443');
@@ -176,7 +176,7 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
             ->and($error->getMessage())->toBe($message);
     }
 })->with([
-    'no failures' => [fn() => new CircuitBreakingClient(new FakeClient(), failures: 0), 'failures', 'The failures option must be 1 or more; got 0. Pass how many failures in a row open the circuit, such as 5.'],
+    'no threshold' => [fn() => new CircuitBreakingClient(new FakeClient(), threshold: 0), 'threshold', 'The threshold option must be 1 or more; got 0. Pass how many failures in a row open the circuit, such as 5.'],
     'zero cooldown' => [fn() => new CircuitBreakingClient(new FakeClient(), cooldown: 0), 'cooldown', 'The cooldown option must be greater than 0; got 0. Pass a number of seconds, such as 30.'],
     'infinite cooldown' => [fn() => new CircuitBreakingClient(new FakeClient(), cooldown: INF), 'cooldown', 'The cooldown option must be a finite number of seconds; got INF. Pass a number of seconds, such as 30.'],
 ]);
@@ -202,7 +202,7 @@ it('says until when a request would be refused', function (): void {
     $clock = breakerClock();
     $fake = new FakeClient();
     $fake->respond('*', new Response(503));
-    $client = new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock);
+    $client = new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: $clock);
     $request = new Request('GET', 'https://api.example.com/x');
 
     expect($client->openUntil($request))->toBeNull();

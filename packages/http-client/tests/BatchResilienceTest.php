@@ -51,7 +51,7 @@ it('sleeps a fake clock for each retry without blocking the batch', function ():
     $fake->respond('GET https://api.example.com/b', [new Response(503), new Response(200)]);
     $clock = batchClock();
     $events = new FakeEventDispatcher();
-    $client = new RetryingClient($fake, retries: 1, baseDelay: 5, clock: $clock, events: $events, random: new Randomizer(new Mt19937(1)));
+    $client = new RetryingClient($fake, retries: 1, baseDelay: 5, clock: $clock, dispatcher: $events, randomizer: new Randomizer(new Mt19937(1)));
     $start = hrtime(true);
     $responses = Client::concurrently($client, ['a' => onApi('/a'), 'b' => onApi('/b')]);
     $slept = [];
@@ -79,7 +79,7 @@ it('overlaps real waits on a clock that cannot sleep', function (): void {
         }
     };
     $events = new FakeEventDispatcher();
-    $first = new RetryingClient($fake, retries: 1, baseDelay: 1, clock: $clock, events: $events, random: new Randomizer(new Mt19937(1)));
+    $first = new RetryingClient($fake, retries: 1, baseDelay: 1, clock: $clock, dispatcher: $events, randomizer: new Randomizer(new Mt19937(1)));
     $start = hrtime(true);
     Client::concurrently($first, [onApi('/a'), onApi('/b')]);
     $elapsed = (float) (hrtime(true) - $start) / 1e9;
@@ -95,7 +95,7 @@ it('ignores outcomes of requests that started before the circuit opened', functi
     $slow = Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")->delayed(150_000);
     $server = TestServer::start([...array_fill(0, 5, [$fast]), ...array_fill(0, 15, [$slow])]);
     $events = new FakeEventDispatcher();
-    $breaker = new CircuitBreakingClient(new Client(connectionsPerOrigin: 20), clock: batchClock(), events: $events);
+    $breaker = new CircuitBreakingClient(new Client(connectionsPerOrigin: 20), clock: batchClock(), dispatcher: $events);
     $responses = Client::concurrently($breaker, array_map(fn(int $i): Request => new Request('GET', $server->uri('/' . $i)), range(0, 19)), limit: 20);
 
     $events->assertDispatched(CircuitOpened::class, times: 1);
@@ -118,7 +118,7 @@ it('refuses other requests while a trial request is in flight', function (): voi
     });
     $fake->respond('*', new Response(200));
     $events = new FakeEventDispatcher();
-    $breaker = new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock, events: $events);
+    $breaker = new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: $clock, dispatcher: $events);
 
     try {
         $breaker->sendRequest(onApi('/down'));
@@ -149,7 +149,7 @@ it('lets the next request be the trial when a trial ends without an answer', fun
         throw new LogicException('a bug elsewhere in the batch');
     });
     $fake->respond('*', new Response(200));
-    $breaker = new CircuitBreakingClient($fake, failures: 1, clock: $clock);
+    $breaker = new CircuitBreakingClient($fake, threshold: 1, clock: $clock);
 
     try {
         $breaker->sendRequest(onApi('/down'));
@@ -182,7 +182,7 @@ it('ignores failures of requests that started before the circuit opened', functi
     });
     $fake->respond('*', new Response(503));
     $events = new FakeEventDispatcher();
-    $breaker = new CircuitBreakingClient($fake, failures: 1, clock: batchClock(), events: $events);
+    $breaker = new CircuitBreakingClient($fake, threshold: 1, clock: batchClock(), dispatcher: $events);
     Client::concurrently($breaker, [onApi('/slow'), onApi('/fast')]);
 
     $events->assertDispatched(CircuitOpened::class, times: 1);

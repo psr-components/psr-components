@@ -30,7 +30,7 @@ function retryClock(): FakeClock
 
 function retrying(FakeClient $fake, ?FakeClock $clock = null, mixed ...$options): RetryingClient
 {
-    return new RetryingClient($fake, ...[...$options, 'clock' => $clock ?? retryClock(), 'random' => new Randomizer(new Mt19937(1))]);
+    return new RetryingClient($fake, ...[...$options, 'clock' => $clock ?? retryClock(), 'randomizer' => new Randomizer(new Mt19937(1))]);
 }
 
 /** @return list<float> */
@@ -244,12 +244,12 @@ it('dispatches RetryScheduled before each retry', function (): void {
     $first = new Response(503);
     $fake->respond('*', [$first, NetworkFailure::Timeout, new Response(200)]);
     $events = new FakeEventDispatcher();
-    retrying($fake, null, events: $events)->sendRequest(new Request('GET', 'https://api.example.com/x'));
+    retrying($fake, null, dispatcher: $events)->sendRequest(new Request('GET', 'https://api.example.com/x'));
     $scheduled = array_values(array_filter($events->dispatched(), static fn(object $event): bool => $event instanceof RetryScheduled));
 
     expect(array_map(static fn(RetryScheduled $event): int => $event->attempt, $scheduled))->toBe([2, 3])
-        ->and($scheduled[0]->reason)->toBe($first)
-        ->and($scheduled[1]->reason)->toBeInstanceOf(NetworkError::class)
+        ->and($scheduled[0]->cause)->toBe($first)
+        ->and($scheduled[1]->cause)->toBeInstanceOf(NetworkError::class)
         ->and($scheduled[0]->delay)->toBeGreaterThanOrEqual(0.0);
 });
 
@@ -285,7 +285,7 @@ it('does not wait for a circuit that stays open past the delay', function (): vo
     $fake->respond('*', [new Response(503), new Response(200)]);
     $clock = retryClock();
     $events = new FakeEventDispatcher();
-    $client = new RetryingClient(new CircuitBreakingClient($fake, failures: 1, cooldown: 30, clock: $clock), clock: $clock, events: $events);
+    $client = new RetryingClient(new CircuitBreakingClient($fake, threshold: 1, cooldown: 30, clock: $clock), clock: $clock, dispatcher: $events);
 
     expect($client->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(503);
     $clock->assertNeverSlept();
@@ -297,7 +297,7 @@ it('waits for a circuit whose cooldown ends before the delay does', function ():
     $fake = new FakeClient();
     $fake->respond('*', [new Response(503, ['Retry-After' => '1']), new Response(200)]);
     $clock = retryClock();
-    $client = new RetryingClient(new CircuitBreakingClient($fake, failures: 1, cooldown: 0.5, clock: $clock), clock: $clock);
+    $client = new RetryingClient(new CircuitBreakingClient($fake, threshold: 1, cooldown: 0.5, clock: $clock), clock: $clock);
 
     expect($client->sendRequest(new Request('GET', 'https://api.example.com/x'))->getStatusCode())->toBe(200);
     $clock->assertSlept(1, 1);

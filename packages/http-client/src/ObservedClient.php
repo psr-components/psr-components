@@ -21,11 +21,11 @@ final readonly class ObservedClient implements ClientInterface
     /** @param list<string> $redact */
     public function __construct(
         private ClientInterface $client,
-        ?EventDispatcherInterface $events = null,
+        ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
         array $redact = [],
     ) {
-        $this->observer = new Observer($events, $logger, Options::redact($redact));
+        $this->observer = new Observer($dispatcher, $logger, Options::redact($redact));
     }
 
     #[Override]

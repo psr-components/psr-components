@@ -11,12 +11,4 @@ enum NetworkFailure
     case Tls;
     case Timeout;
     case Closed;
-
-    public function sent(): bool
-    {
-        return match ($this) {
-            self::Resolve, self::Connect, self::Tls => false,
-            self::Timeout, self::Closed => true,
-        };
-    }
 }
