@@ -40,6 +40,9 @@ final class Resolver
     /** @var ?WeakMap<object, Frames> */
     private ?WeakMap $fibers = null;
 
+    /** @var array<string, array{class-string, list<string>}|false> */
+    private array $repeats = [];
+
     /**
      * @param array<string, Alias|Factory|Instance|Autowired> $definitions
      * @param array<class-string, array{bool, bool, Parameters}> $planned
@@ -58,7 +61,13 @@ final class Resolver
 
     public function resolve(string $id, Container $container, Container $root, ?Instances $scope): object
     {
-        return $this->make($id, $container, $root, $scope, $this->frames());
+        $frames = $this->frames();
+
+        if ($scope instanceof Instances && isset($this->repeats[$id])) {
+            return $this->repeat($id, $scope, $frames) ?? $this->make($id, $container, $root, $scope, $frames);
+        }
+
+        return $this->make($id, $container, $root, $scope, $frames);
     }
 
     public function make(string $id, Container $container, Container $root, ?Instances $scope, Frames $frames): object
@@ -90,6 +99,15 @@ final class Resolver
 
             return $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, $arguments);
         }
+
+        if ($scope instanceof Instances && isset($this->repeats[$id])) {
+            $service = $this->repeat($id, $scope, $frames);
+
+            if ($service !== null) {
+                return $service;
+            }
+        }
+
         $given = [];
         $factory = null;
 
@@ -158,10 +176,80 @@ final class Resolver
         };
 
         if ($scope instanceof Instances) {
+            if (!$factory instanceof Factory && !$lazy && $given === [] && !isset($this->repeats[$id])) {
+                $this->repeats[$id] = self::repeatable($class, $plan[2]);
+            }
+
             return $scope->items[$id] ??= $service;
         }
 
         return $this->shared[$id] ??= $service;
+    }
+
+    private function repeat(string $id, Instances $scope, Frames $frames): ?object
+    {
+        $repeat = $this->repeats[$id];
+
+        if ($repeat === false) {
+            return null;
+        }
+
+        [$class, $dependencies] = $repeat;
+        $arguments = [];
+
+        foreach ($dependencies as $dependency) {
+            $argument = $this->shared[$dependency] ?? $scope->items[$dependency] ?? null;
+
+            if ($argument === null) {
+                return null;
+            }
+
+            $arguments[] = $argument;
+        }
+
+        if (isset($frames->items[$id])) {
+            throw $this->cycle($frames, $id);
+        }
+
+        $frames->items[$id] = false;
+
+        try {
+            try {
+                $service = new $class(...$arguments);
+            } catch (ResolutionFailed|CircularDependency|ScopeViolation $failure) {
+                throw $failure;
+            } catch (Throwable $failure) {
+                throw $this->failure($frames, null, \sprintf('the constructor threw %s: %s', $failure::class, $failure->getMessage()), $failure);
+            }
+
+            if ($this->dispatcher instanceof EventDispatcherInterface) {
+                $this->created($id, $class, $frames);
+            }
+        } finally {
+            unset($frames->items[$id]);
+        }
+
+        return $scope->items[$id] ??= $service;
+    }
+
+    /**
+     * @param class-string $class
+     * @param Parameters $parameters
+     * @return array{class-string, list<string>}|false
+     */
+    private static function repeatable(string $class, array $parameters): array|false
+    {
+        $dependencies = [];
+
+        foreach ($parameters as [, $type, , $optional]) {
+            if ($type === null || $optional || $type === ContainerInterface::class || $type === Container::class) {
+                return false;
+            }
+
+            $dependencies[] = $type;
+        }
+
+        return [$class, $dependencies];
     }
 
     public function need(string $type, string $step, Container $container, Container $root, ?Instances $scope, Frames $frames): object
