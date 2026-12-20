@@ -326,7 +326,7 @@ final class Core
     }
 
     /**
-     * @param array<array-key, string> $keys
+     * @param array<array-key, mixed> $keys
      * @return list<string>
      */
     private static function keys(array $keys): array
@@ -334,7 +334,7 @@ final class Core
         $valid = [];
 
         foreach ($keys as $key) {
-            $valid[] = Keys::key($key);
+            $valid[] = Keys::key(is_string($key) ? $key : throw Keys::type($key));
         }
 
         return $valid;
@@ -488,9 +488,14 @@ final class Core
     private function entry(CacheItemInterface $item, float $delta): ?Entry
     {
         $key = Keys::key($item->getKey());
+
+        if (!$item instanceof CacheItem) {
+            return null;
+        }
+
         [$payload, $serialized] = Codec::pack($key, $item->get());
-        $expiresAt = $item instanceof CacheItem ? $item->expiresAt : Items::miss($key, $this->clock, $this->defaultLifetime)->expiresAt;
-        $tags = $item instanceof CacheItem ? $item->tags : [];
+        $expiresAt = $item->expiresAt;
+        $tags = $item->tags;
 
         $this->onSave?->__invoke($key, $item->get(), $expiresAt, $tags);
 

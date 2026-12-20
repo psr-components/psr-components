@@ -11,6 +11,10 @@ use PsrComponents\Http\Handlers\Exceptions\InvalidResponse;
 
 final readonly class Emitter
 {
+    private const string TOKEN = "/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/D";
+
+    private const string REASON = '/^[\x09\x20-\x7E\x80-\xFF]*$/D';
+
     public function __construct(private int $chunkSize = 8192)
     {
         if ($chunkSize < 1) {
@@ -36,11 +40,21 @@ final readonly class Emitter
         $headers = $response->getHeaders();
 
         foreach ($headers as $name => $values) {
-            foreach ([$name, ...$values] as $text) {
-                if (strpbrk((string) $text, "\r\n\0") !== false) {
-                    throw new InvalidResponse($response, \sprintf('the %s header holds a line break or NUL byte, which PHP refuses to send', addcslashes((string) $name, "\0..\37\177")));
+            if (preg_match(self::TOKEN, (string) $name) !== 1) {
+                throw new InvalidResponse($response, \sprintf('the header name "%s" is not a token; use only letters, digits and !#$%%&\'*+-.^_`|~', addcslashes((string) $name, "\0..\37\177")));
+            }
+
+            foreach ($values as $value) {
+                if (strpbrk($value, "\r\n\0") !== false) {
+                    throw new InvalidResponse($response, \sprintf('the %s header holds a line break or NUL byte, which PHP refuses to send', $name));
                 }
             }
+        }
+
+        $reason = $response->getReasonPhrase();
+
+        if (preg_match(self::REASON, $reason) !== 1) {
+            throw new InvalidResponse($response, \sprintf('the reason phrase "%s" holds a control character, which would make PHP drop the status line', addcslashes($reason, "\0..\37\177")));
         }
 
         $status = $response->getStatusCode();
@@ -61,7 +75,6 @@ final readonly class Emitter
         }
 
         $version = $response->getProtocolVersion();
-        $reason = $response->getReasonPhrase();
         header(\sprintf('HTTP/%s %d%s', $version === '1.0' ? '1.0' : '1.1', $status, $reason === '' ? '' : ' ' . $reason), true, $status);
 
         if (!$hasBody) {

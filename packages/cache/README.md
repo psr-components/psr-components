@@ -132,7 +132,7 @@ Windows isn't supported: `FilesystemPool` relies on POSIX permissions, `flock()`
 
 ### When the storage fails
 
-A cache failure never throws. `save()`, `saveDeferred()`, `commit()`, `deleteItem()`, `deleteItems()`, `clear()` and `invalidateTags()` return `false` when the storage refuses the write, and a full disk or an evicted APCu entry costs only a miss. An unreadable or corrupt entry is a miss too. `Cache::get()` returns the value it computed even when saving it failed.
+A cache failure never throws. `save()`, `saveDeferred()`, `commit()`, `deleteItem()`, `deleteItems()`, `clear()` and `invalidateTags()` return `false` when the storage refuses the write, and a full disk or an evicted APCu entry costs only a miss. `save()` and `saveDeferred()` also return `false` for an item from another PSR-6 pool, since PSR-6 gives no way to read that item's expiry; get the item from this pool instead. An unreadable or corrupt entry is a miss too. `Cache::get()` returns the value it computed even when saving it failed.
 
 ### Events
 
@@ -198,7 +198,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 
 | Exception | PSR-6 interface | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty or holds one of `{}()/\@:` | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
 | `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
 | `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
 | `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |

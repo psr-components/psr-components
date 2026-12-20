@@ -63,7 +63,7 @@ final class Containers
 
         if ($directory === null) {
             $directory = sys_get_temp_dir() . '/container-plans-' . getmypid() . '-' . bin2hex(random_bytes(4));
-            mkdir($directory);
+            mkdir($directory, 0o700);
             register_shutdown_function(static function () use ($directory): void {
                 foreach (glob($directory . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
                     if (is_file($file)) {

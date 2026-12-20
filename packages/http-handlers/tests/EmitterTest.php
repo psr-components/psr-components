@@ -63,6 +63,7 @@ it('refuses a header PHP would not send, before sending anything', function (str
     } catch (InvalidResponse $exception) {
         expect($exception->response)->toBe($response)
             ->and($exception->getMessage())->toContain('Nothing was sent')
+            ->and($exception->reason)->toContain('header')
             ->and(Sapi::$calls)->toBe([]);
     }
 })->with([
@@ -70,7 +71,51 @@ it('refuses a header PHP would not send, before sending anything', function (str
     'carriage return in a value' => ['X-Evil', "a\rb"],
     'NUL in a value' => ['X-Evil', "a\0b"],
     'line feed in a name' => ["X-Evil\nX-More", 'a'],
+    'colon in a name' => ['Set-Cookie: a=b; X', 'value'],
+    'space in a name' => ['X Evil', 'a'],
+    'empty name' => ['', 'a'],
 ]);
+
+it('names the header whose name is not a token', function (): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaders')->willReturn(['Set-Cookie: a=b; X' => ['value']]);
+    $response->method('getStatusCode')->willReturn(200);
+
+    expect(fn() => emitted($response))->toThrow(InvalidResponse::class, 'the header name "Set-Cookie: a=b; X" is not a token')
+        ->and(Sapi::$calls)->toBe([]);
+});
+
+it('refuses a reason phrase PHP would not send, before sending anything', function (string $reason): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaders')->willReturn(['X-Fine' => ['yes']]);
+    $response->method('getStatusCode')->willReturn(403);
+    $response->method('getReasonPhrase')->willReturn($reason);
+
+    try {
+        emitted($response);
+        $this->fail('Expected InvalidResponse.');
+    } catch (InvalidResponse $exception) {
+        expect($exception->response)->toBe($response)
+            ->and($exception->getMessage())->toContain('the reason phrase "' . addcslashes($reason, "\0..\37\177") . '" holds a control character')
+            ->and(Sapi::$calls)->toBe([]);
+    }
+})->with([
+    'line feed' => ["Forbidden\r\nX-Evil: 1"],
+    'NUL' => ["Forbidden\0"],
+    'DEL' => ["Forbidden\x7F"],
+    'escape' => ["\e[31mForbidden"],
+]);
+
+it('sends a reason phrase with tabs and non-ASCII bytes', function (): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaders')->willReturn([]);
+    $response->method('getStatusCode')->willReturn(204);
+    $response->method('getProtocolVersion')->willReturn('1.1');
+    $response->method('getReasonPhrase')->willReturn("Kein\tInhalt \xC3\xBC");
+    emitted($response);
+
+    expect(Sapi::of('header'))->toBe([['header', "HTTP/1.1 204 Kein\tInhalt \xC3\xBC", true, 204]]);
+});
 
 it('refuses a body it cannot read, before sending anything', function (): void {
     $stream = new OneWayStream('x');
