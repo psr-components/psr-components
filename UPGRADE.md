@@ -38,6 +38,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 
 - `InvalidExpectation::$times` → `InvalidExpectation::$expectation` (`times`); the constructor is `(string $expectation, string $message)`
 - `Exceptions\PlanFileUnreadable` → `Exceptions\PlanFileNotReadable`, with the same properties
+- A plan file written by 0.11 throws `PlanFileNotReadable`; run `writePlans()` again when you deploy 1.0
 - `InvalidDefinition` extends `InvalidArgumentException` instead of `LogicException`; it is still a `LogicException`, so `catch (LogicException)` still catches it
 - `new NotFound($id, $reason, $advice)` → `new NotFound($id, $reason)`; `NotFound::$reason` now ends with what to do next, such as "is an interface. Add a definition for it, …"
 - `new Autowire(Other::class, …)` → `Autowire::of(Other::class, …)`: `new Autowire(StripeGateway::class, apiKey: $key)` → `Autowire::of(StripeGateway::class, apiKey: $key)`. `new Autowire(…)` takes only named constructor arguments, so a class name passed first throws `InvalidDefinition`, and `class:` reaches the constructor: `new Autowire(class: User::class)`
