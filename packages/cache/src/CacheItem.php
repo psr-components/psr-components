@@ -12,30 +12,32 @@ use Psr\Cache\CacheItemInterface;
 use Psr\Clock\ClockInterface;
 use PsrComponents\Cache\Exceptions\InvalidTag;
 use PsrComponents\Cache\Internal\Keys;
+use PsrComponents\Clock\SystemClock;
 
 final class CacheItem implements CacheItemInterface
 {
     public ?DateTimeImmutable $expiresAt {
-        get => $this->explicit ? $this->until : $this->defaultExpiration();
+        get => $this->explicit ? $this->until ?? $this->materialize() : $this->defaultExpiration();
     }
 
-    private ?DateTimeImmutable $until;
+    /** @var list<string> */
+    public private(set) array $tags = [];
+
+    private string $key = '';
+
+    private mixed $value = null;
+
+    private ?DateTimeImmutable $until = null;
+
+    private ?float $stamp = null;
 
     private bool $explicit;
 
-    /**
-     * @param list<string> $tags
-     */
     private function __construct(
-        private readonly string $key,
         private readonly ClockInterface $clock,
         private readonly ?int $defaultLifetime,
-        private mixed $value = null,
-        private readonly bool $hit = false,
-        ?DateTimeImmutable $expiration = null,
-        public private(set) array $tags = [],
+        private readonly bool $hit,
     ) {
-        $this->until = $expiration;
         $this->explicit = $hit;
     }
 
@@ -69,6 +71,7 @@ final class CacheItem implements CacheItemInterface
     public function expiresAt(?DateTimeInterface $expiration): static
     {
         $this->until = $expiration instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($expiration) : null;
+        $this->stamp = null;
         $this->explicit = $this->until instanceof DateTimeImmutable;
 
         return $this;
@@ -79,6 +82,14 @@ final class CacheItem implements CacheItemInterface
     {
         if ($time === null) {
             return $this->expiresAt(null);
+        }
+
+        if (is_int($time) && $this->clock instanceof SystemClock) {
+            $this->until = null;
+            $this->stamp = microtime(true) + (float) $time;
+            $this->explicit = true;
+
+            return $this;
         }
 
         $now = $this->clock->now();
@@ -98,6 +109,17 @@ final class CacheItem implements CacheItemInterface
         $this->tags = array_values(array_unique([...$this->tags, ...$tags]));
 
         return $this;
+    }
+
+    private function materialize(): ?DateTimeImmutable
+    {
+        if ($this->stamp === null) {
+            return null;
+        }
+
+        $time = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $this->stamp));
+
+        return $this->until = $time === false ? null : $time->setTimezone($this->clock->now()->getTimezone());
     }
 
     private function defaultExpiration(): ?DateTimeImmutable

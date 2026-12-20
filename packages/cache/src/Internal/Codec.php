@@ -10,45 +10,70 @@ use Throwable;
 
 /**
  * @internal
- * @psalm-import-type Entry from Store
  */
 final class Codec
 {
     /**
-     * @return array{mixed, bool}
      * @throws ValueNotSerializable
      */
-    public static function pack(string $key, mixed $value): array
+    public static function plain(string $key, mixed $value): bool
     {
-        if (self::plain($key, $value)) {
-            return [$value, false];
+        if (is_array($value)) {
+            $plain = true;
+
+            foreach ($value as $index => $item) {
+                if (ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference) {
+                    $plain = false;
+
+                    continue;
+                }
+
+                if (!is_scalar($item) && $item !== null && !self::plain($key, $item)) {
+                    $plain = false;
+                }
+            }
+
+            return $plain;
         }
 
+        if (is_scalar($value) || $value === null) {
+            return true;
+        }
+
+        if (is_object($value)) {
+            return false;
+        }
+
+        throw new ValueNotSerializable($key, get_debug_type($value));
+    }
+
+    /**
+     * @throws ValueNotSerializable
+     */
+    public static function freeze(string $key, mixed $value): string
+    {
         try {
-            return [serialize($value), true];
+            return serialize($value);
         } catch (Throwable $error) {
             throw new ValueNotSerializable($key, self::culprit($error) ?? get_debug_type($value), $error);
         }
     }
 
     /**
-     * @param Entry $entry
-     * @return array{bool, mixed}
+     * @param-out bool $ok
      */
-    public static function unpack(array $entry): array
+    public static function thaw(mixed $payload, ?bool &$ok): mixed
     {
-        $payload = $entry[0];
-
-        if (!($entry[1] ?? false)) {
-            return [true, $payload];
-        }
+        $ok = false;
 
         if (!is_string($payload)) {
-            return [false, null];
+            return null;
         }
 
         if ($payload === 'b:0;') {
-            return [true, false];
+            $ok = true;
+
+            return false;
         }
 
         set_error_handler(static fn(): bool => true);
@@ -56,35 +81,14 @@ final class Codec
         try {
             $value = unserialize($payload);
         } catch (Throwable) {
-            return [false, null];
+            return null;
         } finally {
             restore_error_handler();
         }
 
-        return $value === false ? [false, null] : [true, $value];
-    }
+        $ok = $value !== false;
 
-    private static function plain(string $key, mixed $value): bool
-    {
-        if ($value === null || is_scalar($value)) {
-            return true;
-        }
-
-        if (is_resource($value) || get_debug_type($value) === 'resource (closed)') {
-            throw new ValueNotSerializable($key, get_debug_type($value));
-        }
-
-        if (!is_array($value)) {
-            return false;
-        }
-
-        $plain = true;
-
-        foreach ($value as $index => $item) {
-            $plain = !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && self::plain($key, $item) && $plain;
-        }
-
-        return $plain;
+        return $value;
     }
 
     private static function culprit(Throwable $error): ?string

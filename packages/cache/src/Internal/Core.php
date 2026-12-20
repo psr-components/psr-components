@@ -7,7 +7,6 @@ namespace PsrComponents\Cache\Internal;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
-use DateTimeZone;
 use Psr\Cache\CacheItemInterface;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -22,6 +21,7 @@ use PsrComponents\Cache\Events\ValueComputed;
 use PsrComponents\Cache\Exceptions\InvalidBeta;
 use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\InvalidOption;
+use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Waiting;
 use Random\IntervalBoundary;
 use Random\Randomizer;
@@ -36,6 +36,17 @@ final class Core
 
     /** @var array<array-key, Entry> */
     private array $deferred = [];
+
+    private readonly bool $system;
+
+    /** @var Closure(string): CacheItem */
+    private readonly Closure $miss;
+
+    /** @var Closure(string, mixed, ?float, array<array-key, int>): CacheItem */
+    private readonly Closure $hit;
+
+    /** @var Closure(CacheItem): (float|false|null) */
+    private readonly Closure $expiry;
 
     /**
      * @param (Closure(string, mixed, ?DateTimeImmutable, list<string>): void)|null $onSave
@@ -65,6 +76,9 @@ final class Core
         if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {
             throw new InvalidOption('lockTimeout', sprintf('must be a finite number of seconds greater than 0; got %s. Pass a number of seconds, such as 10', is_nan($lockTimeout) ? 'NAN' : (string) $lockTimeout));
         }
+
+        $this->system = $clock instanceof SystemClock;
+        [$this->miss, $this->hit, $this->expiry] = Items::factory($clock, $defaultLifetime);
     }
 
     public function __destruct()
@@ -74,11 +88,18 @@ final class Core
 
     public function fetch(string $key, mixed $default = null): mixed
     {
-        $key = Keys::key($key);
-        $hit = $this->one($key);
-        $this->observe($key, $hit !== null);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            throw Keys::invalid($key);
+        }
 
-        return $hit === null ? $default : $hit[1];
+        $value = null;
+        $entry = $this->lookup($key, $value);
+
+        if ($this->dispatcher instanceof EventDispatcherInterface) {
+            $this->observe($key, $entry !== null);
+        }
+
+        return $entry === null ? $default : $value;
     }
 
     /**
@@ -88,25 +109,47 @@ final class Core
     public function fetchMany(array $keys, mixed $default = null): iterable
     {
         $keys = self::keys($keys);
-        $hits = $keys === [] ? [] : $this->load($keys);
+        $values = [];
 
-        foreach ($keys as $key) {
-            $this->observe($key, isset($hits[$key]));
+        if ($keys !== []) {
+            $this->load($keys, $values);
         }
 
-        return (static function () use ($keys, $hits, $default): iterable {
+        if ($this->dispatcher instanceof EventDispatcherInterface) {
             foreach ($keys as $key) {
-                yield $key => isset($hits[$key]) ? $hits[$key][1] : $default;
+                $this->observe($key, array_key_exists($key, $values));
+            }
+        }
+
+        return (static function () use ($keys, $values, $default): iterable {
+            foreach ($keys as $key) {
+                yield $key => array_key_exists($key, $values) ? $values[$key] : $default;
             }
         })();
     }
 
     public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     {
-        $key = Keys::key($key);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            throw Keys::invalid($key);
+        }
+
+        if (!$this->onSave instanceof Closure && !$ttl instanceof DateInterval) {
+            if ($ttl !== null && $ttl <= 0) {
+                return $this->deleteItems([$key]);
+            }
+
+            $serialized = !Codec::plain($key, $value);
+            $payload = $serialized ? Codec::freeze($key, $value) : $value;
+            $now = $this->now();
+            $lifetime = $ttl ?? $this->defaultLifetime;
+            unset($this->deferred[$key]);
+
+            return $this->persistOne($key, self::record($payload, $serialized, $lifetime === null ? null : $now + (float) $lifetime, 0.0, []), $now, Operation::Save);
+        }
 
         if ($ttl === null) {
-            return $this->write(Items::miss($key, $this->clock, $this->defaultLifetime)->set($value), 0.0);
+            return $this->write(($this->miss)($key)->set($value), 0.0);
         }
 
         $now = DateTimeImmutable::createFromInterface($this->clock->now());
@@ -116,16 +159,23 @@ final class Core
             return $this->deleteItems([$key]);
         }
 
-        return $this->write(Items::miss($key, $this->clock, $this->defaultLifetime)->set($value)->expiresAt($until), 0.0);
+        return $this->write(($this->miss)($key)->set($value)->expiresAt($until), 0.0);
     }
 
     public function getItem(string $key): CacheItem
     {
-        $key = Keys::key($key);
-        $hit = $this->one($key);
-        $this->observe($key, $hit !== null);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            throw Keys::invalid($key);
+        }
 
-        return $hit === null ? Items::miss($key, $this->clock, $this->defaultLifetime) : $this->item($key, $hit[0], $hit[1]);
+        $value = null;
+        $entry = $this->lookup($key, $value);
+
+        if ($this->dispatcher instanceof EventDispatcherInterface) {
+            $this->observe($key, $entry !== null);
+        }
+
+        return $entry === null ? ($this->miss)($key) : $this->item($key, $entry, $value);
     }
 
     /**
@@ -135,7 +185,7 @@ final class Core
     public function getItems(array $keys): iterable
     {
         $keys = self::keys($keys);
-        $items = $keys === [] ? [] : $this->read($keys, true);
+        $items = $keys === [] ? [] : $this->read($keys);
 
         return (static function () use ($keys, $items): iterable {
             foreach ($keys as $key) {
@@ -146,7 +196,9 @@ final class Core
 
     public function hasItem(string $key): bool
     {
-        return $this->one(Keys::key($key)) !== null;
+        $value = null;
+
+        return $this->lookup(Keys::key($key), $value) !== null;
     }
 
     public function clear(): bool
@@ -204,7 +256,7 @@ final class Core
             return false;
         }
 
-        return $this->persist([$key => $entry], Operation::Save);
+        return $this->persistOne($key, $entry, $this->now(), Operation::Save);
     }
 
     public function saveDeferred(CacheItemInterface $item): bool
@@ -246,13 +298,20 @@ final class Core
             throw new InvalidBeta($beta);
         }
 
-        $key = Keys::key($key);
-        $hit = $this->one($key);
-        $this->observe($key, $hit !== null);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            throw Keys::invalid($key);
+        }
 
-        if ($hit !== null) {
-            if (!$this->early($hit[0], $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
-                return $hit[1];
+        $value = null;
+        $entry = $this->lookup($key, $value);
+
+        if ($this->dispatcher instanceof EventDispatcherInterface) {
+            $this->observe($key, $entry !== null);
+        }
+
+        if ($entry !== null) {
+            if (!$this->early($entry, $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
+                return $value;
             }
 
             return $this->compute($key, $compute, true, true);
@@ -269,12 +328,10 @@ final class Core
             }
 
             if (!$busy && $this->store->lock($key)) {
-                $hit = $this->one($key);
-
-                if ($hit !== null) {
+                if ($this->lookup($key, $value) !== null) {
                     $this->store->unlock($key);
 
-                    return $hit[1];
+                    return $value;
                 }
 
                 return $this->compute($key, $compute, true, false);
@@ -286,10 +343,8 @@ final class Core
                 return $this->compute($key, $compute, false, false);
             }
 
-            $hit = $this->one($key);
-
-            if ($hit !== null) {
-                return $hit[1];
+            if ($this->lookup($key, $value) !== null) {
+                return $value;
             }
         }
     }
@@ -335,7 +390,17 @@ final class Core
         $valid = [];
 
         foreach ($keys as $key) {
-            $valid[] = Keys::key(is_string($key) ? $key : throw Keys::type($key));
+            if (!is_string($key)) {
+                Keys::each($valid);
+
+                throw Keys::type($key);
+            }
+
+            $valid[] = $key;
+        }
+
+        if (in_array('', $valid, true) || strpbrk(implode('', $valid), Keys::RESERVED) !== false) {
+            Keys::each($valid);
         }
 
         return $valid;
@@ -345,17 +410,18 @@ final class Core
      * @param list<string> $keys
      * @return array<array-key, CacheItem>
      */
-    private function read(array $keys, bool $observe): array
+    private function read(array $keys): array
     {
-        $hits = $this->load($keys);
+        $values = [];
+        $entries = $this->load($keys, $values);
         $items = [];
 
         foreach ($keys as $key) {
-            $hit = $hits[$key] ?? null;
-            $items[$key] = $hit === null ? Items::miss($key, $this->clock, $this->defaultLifetime) : $this->item($key, $hit[0], $hit[1]);
+            $entry = $entries[$key] ?? null;
+            $items[$key] = $entry === null ? ($this->miss)($key) : $this->item($key, $entry, $values[$key]);
 
-            if ($observe) {
-                $this->observe($key, $hit !== null);
+            if ($this->dispatcher instanceof EventDispatcherInterface) {
+                $this->observe($key, $entry !== null);
             }
         }
 
@@ -364,37 +430,69 @@ final class Core
 
     /**
      * @param list<string> $keys
-     * @return array<array-key, array{Entry, mixed}>
+     * @param array<array-key, mixed> $values
+     * @param-out array<array-key, mixed> $values
+     * @return array<array-key, Entry>
      */
-    private function load(array $keys): array
+    private function load(array $keys, array &$values): array
     {
-        $entries = [];
-        $fetch = [];
+        if ($this->deferred === []) {
+            $found = $this->store->fetch($keys);
+        } else {
+            $found = [];
+            $fetch = [];
 
-        foreach ($keys as $key) {
-            if (isset($this->deferred[$key])) {
-                $entries[$key] = $this->deferred[$key];
-            } else {
-                $fetch[] = $key;
-            }
-        }
-
-        if ($fetch !== []) {
-            foreach ($this->store->fetch($fetch) as $key => $value) {
-                if (is_array($value)) {
-                    $entries[$key] = $value;
+            foreach ($keys as $key) {
+                if (isset($this->deferred[$key])) {
+                    $found[$key] = $this->deferred[$key];
+                } else {
+                    $fetch[] = $key;
                 }
             }
+
+            if ($fetch !== []) {
+                $found += $this->store->fetch($fetch);
+            }
         }
 
-        $counters = $this->counters($entries);
+        $entries = [];
+        $tagged = false;
+
+        foreach ($found as $key => $entry) {
+            if (is_array($entry)) {
+                $entries[$key] = $entry;
+                $tagged = $tagged || ($entry[4] ?? []) !== [];
+            }
+        }
+
+        $counters = $tagged ? $this->counters($entries) : [];
+        $now = null;
         $hits = [];
 
         foreach ($entries as $key => $entry) {
-            $hit = $this->valid($entry, $counters);
+            $expiresAt = $entry[2] ?? null;
 
-            if ($hit !== null) {
-                $hits[$key] = $hit;
+            if ($expiresAt !== null && $expiresAt <= ($now ??= $this->now())) {
+                continue;
+            }
+
+            if (($entry[4] ?? []) !== [] && !self::current($entry, $counters)) {
+                continue;
+            }
+
+            if (!($entry[1] ?? false)) {
+                $values[$key] = $entry[0];
+                $hits[$key] = $entry;
+
+                continue;
+            }
+
+            $ok = false;
+            $value = Codec::thaw($entry[0], $ok);
+
+            if ($ok) {
+                $values[$key] = $value;
+                $hits[$key] = $entry;
             }
         }
 
@@ -402,35 +500,58 @@ final class Core
     }
 
     /**
-     * @return array{Entry, mixed}|null
+     * @param-out mixed $value
+     * @return Entry|null
      */
-    private function one(string $key): ?array
+    private function lookup(string $key, mixed &$value): ?array
     {
-        $entry = $this->deferred[$key] ?? $this->store->fetch([$key])[$key] ?? null;
+        $entry = $this->deferred[$key] ?? $this->store->one($key);
 
-        return is_array($entry) ? $this->valid($entry, ($entry[4] ?? []) === [] ? [] : $this->counters([$entry])) : null;
+        if (!is_array($entry)) {
+            return null;
+        }
+
+        $expiresAt = $entry[2] ?? null;
+
+        if ($expiresAt !== null && $expiresAt <= $this->now()) {
+            return null;
+        }
+
+        if (($entry[4] ?? []) !== [] && !$this->tagged($entry)) {
+            return null;
+        }
+
+        if (!($entry[1] ?? false)) {
+            $value = $entry[0];
+
+            return $entry;
+        }
+
+        $ok = false;
+        $value = Codec::thaw($entry[0], $ok);
+
+        return $ok ? $entry : null;
     }
 
     /**
      * @param Entry $entry
-     * @param array<array-key, Entry|int> $counters
-     * @return array{Entry, mixed}|null
      */
-    private function valid(array $entry, array $counters): ?array
+    private function tagged(array $entry): bool
     {
-        $expiresAt = $entry[2] ?? null;
+        $tags = $entry[4] ?? [];
 
-        if ($expiresAt !== null && $expiresAt <= (float) $this->clock->now()->format('U.u')) {
-            return null;
+        if (count($tags) === 1) {
+            $tag = array_key_first($tags);
+
+            return $this->store->one(self::TAG . $tag) === $tags[$tag];
         }
 
-        if (!self::current($entry, $counters)) {
-            return null;
-        }
+        return self::current($entry, $this->counters([$entry]));
+    }
 
-        [$unpacked, $value] = Codec::unpack($entry);
-
-        return $unpacked ? [$entry, $value] : null;
+    private function now(): float
+    {
+        return $this->system ? microtime(true) : (float) $this->clock->now()->format('U.u');
     }
 
     /**
@@ -438,10 +559,7 @@ final class Core
      */
     private function item(string $key, array $entry, mixed $value): CacheItem
     {
-        $expiresAt = $entry[2] ?? null;
-        $tags = $entry[4] ?? [];
-
-        return Items::hit($key, $value, $expiresAt === null ? null : self::time($expiresAt, $this->clock->now()->getTimezone()), $tags === [] ? [] : array_map(strval(...), array_keys($tags)), $this->clock, $this->defaultLifetime);
+        return ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
     }
 
     private function observe(string $key, bool $hit): void
@@ -463,7 +581,7 @@ final class Core
         InFlight::begin($flight);
 
         try {
-            $item = Items::miss($key, $this->clock, $this->defaultLifetime);
+            $item = ($this->miss)($key);
             $started = hrtime(true);
             $value = $compute($item);
             $seconds = (float) (hrtime(true) - $started) / 1e9;
@@ -497,7 +615,7 @@ final class Core
 
         $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
 
-        return (float) $this->clock->now()->format('U.u') - ($entry[3] ?? 0.0) * $beta * log($random) >= $expiresAt;
+        return $this->now() - ($entry[3] ?? 0.0) * $beta * log($random) >= $expiresAt;
     }
 
     /**
@@ -505,21 +623,29 @@ final class Core
      */
     private function entry(CacheItemInterface $item, float $delta): ?array
     {
-        $key = Keys::key($item->getKey());
-
         if (!$item instanceof CacheItem) {
+            Keys::key($item->getKey());
+
             return null;
         }
 
-        [$payload, $serialized] = Codec::pack($key, $item->get());
-        $expiresAt = $item->expiresAt;
+        $key = $item->getKey();
+        $value = $item->get();
+        $serialized = !Codec::plain($key, $value);
+        $payload = $serialized ? Codec::freeze($key, $value) : $value;
+        $expiresAt = ($this->expiry)($item);
+
+        if ($expiresAt === false) {
+            $expiresAt = $this->defaultLifetime === null ? null : $this->now() + (float) $this->defaultLifetime;
+        }
+
         $tags = $item->tags;
 
-        $this->onSave?->__invoke($key, $item->get(), $expiresAt, $tags);
+        $this->onSave?->__invoke($key, $value, $item->expiresAt, $tags);
 
-        $versions = $this->versions($tags);
+        $versions = $tags === [] ? [] : $this->versions($tags);
 
-        return $versions === null ? null : self::record($payload, $serialized, $expiresAt instanceof DateTimeImmutable ? (float) $expiresAt->format('U.u') : null, $delta, $versions);
+        return $versions === null ? null : self::record($payload, $serialized, $expiresAt, $delta, $versions);
     }
 
     /**
@@ -540,15 +666,11 @@ final class Core
     }
 
     /**
-     * @param list<string> $tags
+     * @param non-empty-list<string> $tags
      * @return array<array-key, int>|null
      */
     private function versions(array $tags): ?array
     {
-        if ($tags === []) {
-            return [];
-        }
-
         $keys = array_map(static fn(string $tag): string => self::TAG . $tag, $tags);
         $found = $this->store->fetch($keys);
         $versions = [];
@@ -585,7 +707,7 @@ final class Core
             }
         }
 
-        return $keys === [] ? [] : $this->store->fetch(array_map(strval(...), array_keys($keys)));
+        return $this->store->fetch(array_map(strval(...), array_keys($keys)));
     }
 
     /**
@@ -594,7 +716,13 @@ final class Core
      */
     private static function current(array $entry, array $counters): bool
     {
-        return array_all($entry[4] ?? [], fn(int $version, $tag): bool => !(($counters[self::TAG . $tag] ?? null) !== $version));
+        foreach ($entry[4] ?? [] as $tag => $version) {
+            if (($counters[self::TAG . $tag] ?? null) !== $version) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -602,7 +730,7 @@ final class Core
      */
     private function persist(array $entries, Operation $operation): bool
     {
-        $now = (float) $this->clock->now()->format('U.u');
+        $now = $this->now();
         $live = [];
         $dead = [];
 
@@ -633,17 +761,31 @@ final class Core
     }
 
     /**
+     * @param Entry $entry
+     */
+    private function persistOne(string $key, array $entry, float $now, Operation $operation): bool
+    {
+        $expiresAt = $entry[2] ?? null;
+        $live = $expiresAt === null || $expiresAt > $now;
+
+        if (!($live ? $this->store->store([$key => $entry], $now) : $this->store->delete([$key]))) {
+            $this->failed([$key], $operation);
+
+            return false;
+        }
+
+        if ($live) {
+            $this->dispatcher?->dispatch(new CacheWritten($this->namespace, $key));
+        }
+
+        return true;
+    }
+
+    /**
      * @param list<string> $keys
      */
     private function failed(array $keys, Operation $operation): void
     {
         $this->dispatcher?->dispatch(new CacheWriteFailed($this->namespace, $keys, $operation));
-    }
-
-    private static function time(float $timestamp, DateTimeZone $timezone): ?DateTimeImmutable
-    {
-        $time = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $timestamp));
-
-        return $time === false ? null : $time->setTimezone($timezone);
     }
 }

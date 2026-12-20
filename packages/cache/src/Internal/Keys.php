@@ -12,7 +12,7 @@ use PsrComponents\Cache\Exceptions\InvalidTag;
  */
 final class Keys
 {
-    private const string RESERVED = '{}()/\\@:';
+    public const string RESERVED = '{}()/\\@:';
 
     public static function key(string $key): string
     {
@@ -20,7 +20,23 @@ final class Keys
             return $key;
         }
 
-        throw new InvalidKey($key, self::problem($key));
+        throw self::invalid($key);
+    }
+
+    /**
+     * @param list<string> $keys
+     * @throws InvalidKey
+     */
+    public static function each(array $keys): void
+    {
+        foreach ($keys as $key) {
+            self::key($key);
+        }
+    }
+
+    public static function invalid(string $key): InvalidKey
+    {
+        return new InvalidKey($key, self::problem($key));
     }
 
     public static function tag(string $tag): string

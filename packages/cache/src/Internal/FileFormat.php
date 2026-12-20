@@ -84,7 +84,7 @@ final class FileFormat
 
         $payload = substr($bytes, $offset + 4 + $length);
 
-        return $payload === '' ? null : [$payload, true, $expiry === 0 ? null : $expiry / 1_000_000.0, $delta[1], $tags];
+        return $payload === '' ? null : [$payload, true, $expiry === 0 ? null : (float) $expiry / 1_000_000.0, $delta[1], $tags];
     }
 
     public static function expiry(string $bytes): ?float

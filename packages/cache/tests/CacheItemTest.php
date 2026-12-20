@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Cache\Exceptions\InvalidTag;
 use PsrComponents\Cache\Internal\Items;
+use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
 
 function itemClock(): FakeClock
@@ -59,10 +60,32 @@ it('rejects an invalid tag', function (): void {
 
 it('reads back a stored hit', function (): void {
     $at = new DateTimeImmutable('2027-01-15T08:00:00.5+00:00');
-    $item = Items::hit('k', ['v'], $at, ['t'], itemClock());
+    [, $hit] = Items::factory(itemClock(), 60);
+    $item = $hit('k', ['v'], (float) $at->format('U.u'), ['t' => 3]);
+    $forever = $hit('forever', 'w', null, []);
 
     expect($item->isHit())->toBeTrue()
+        ->and($item->getKey())->toBe('k')
         ->and($item->get())->toBe(['v'])
-        ->and($item->expiresAt)->toBe($at)
-        ->and($item->tags)->toBe(['t']);
+        ->and($item->expiresAt)->toEqual($at)
+        ->and($item->expiresAt?->getTimezone()->getName())->toBe('UTC')
+        ->and($item->expiresAt)->toBe($item->expiresAt)
+        ->and($item->tags)->toBe(['t'])
+        ->and($forever->expiresAt)->toBeNull()
+        ->and($forever->tags)->toBe([]);
+});
+
+it('expires a whole number of seconds after now on the system clock, in its timezone', function (): void {
+    $clock = new SystemClock('Europe/Paris');
+    $before = microtime(true);
+    $item = Items::miss('k', $clock)->expiresAfter(10);
+    $after = microtime(true);
+    $expiresAt = (float) $item->expiresAt?->format('U.u');
+
+    expect($expiresAt)->toBeGreaterThanOrEqual(floor(($before + 10.0) * 1e6) / 1e6)
+        ->and($expiresAt)->toBeLessThanOrEqual($after + 10.0)
+        ->and($item->expiresAt?->getTimezone()->getName())->toBe('Europe/Paris')
+        ->and(Items::miss('k', $clock)->expiresAfter(10)->expiresAt(new DateTime('2030-01-01T00:00:00+00:00'))->expiresAt?->format('Y'))->toBe('2030')
+        ->and(Items::miss('k', $clock)->expiresAfter(10)->expiresAfter(null)->expiresAt)->toBeNull()
+        ->and(Items::miss('k', $clock)->expiresAfter(-5)->expiresAt?->getTimestamp())->toBeLessThan((int) $before);
 });

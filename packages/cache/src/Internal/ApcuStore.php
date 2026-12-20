@@ -42,10 +42,16 @@ final class ApcuStore implements Store
     }
 
     #[Override]
+    public function one(string $key): array|int|null
+    {
+        return self::decode(apcu_fetch($this->prefix . $key));
+    }
+
+    #[Override]
     public function fetch(array $keys): array
     {
         if (count($keys) === 1) {
-            $value = self::decode(apcu_fetch($this->prefix . $keys[0]));
+            $value = $this->one($keys[0]);
 
             return $value === null ? [] : [$keys[0] => $value];
         }

@@ -29,22 +29,38 @@ final class MemoryStore implements Store
     }
 
     #[Override]
+    public function one(string $key): array|int|null
+    {
+        $entry = $this->items[$key] ?? null;
+
+        if ($entry === null) {
+            return $this->counters[$key] ?? null;
+        }
+
+        if ($this->maxItems !== null) {
+            unset($this->items[$key]);
+            $this->items[$key] = $entry;
+        }
+
+        return $entry;
+    }
+
+    #[Override]
     public function fetch(array $keys): array
     {
         $found = [];
 
         foreach ($keys as $key) {
-            if (isset($this->counters[$key])) {
-                $found[$key] = $this->counters[$key];
+            $entry = $this->items[$key] ?? null;
+
+            if ($entry === null) {
+                if (isset($this->counters[$key])) {
+                    $found[$key] = $this->counters[$key];
+                }
 
                 continue;
             }
 
-            if (!isset($this->items[$key])) {
-                continue;
-            }
-
-            $entry = $this->items[$key];
             $found[$key] = $entry;
 
             if ($this->maxItems !== null) {

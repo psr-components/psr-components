@@ -14,27 +14,41 @@ use PsrComponents\Cache\CacheItem;
  */
 final class Items
 {
-    /** @var (Closure(string, ClockInterface, ?int, mixed, bool, ?DateTimeImmutable, string...): CacheItem)|null */
-    private static ?Closure $make = null;
-
     public static function miss(string $key, ClockInterface $clock, ?int $defaultLifetime = null): CacheItem
     {
-        return self::make()($key, $clock, $defaultLifetime, null, false, null);
+        return self::factory($clock, $defaultLifetime)[0]($key);
     }
 
     /**
-     * @param list<string> $tags
+     * @return array{Closure(string): CacheItem, Closure(string, mixed, ?float, array<array-key, int>): CacheItem, Closure(CacheItem): (float|false|null)}
      */
-    public static function hit(string $key, mixed $value, ?DateTimeImmutable $expiration, array $tags, ClockInterface $clock, ?int $defaultLifetime = null): CacheItem
+    public static function factory(ClockInterface $clock, ?int $defaultLifetime): array
     {
-        return self::make()($key, $clock, $defaultLifetime, $value, true, $expiration, ...$tags);
-    }
+        return Closure::bind(static function () use ($clock, $defaultLifetime): array {
+            $miss = new CacheItem($clock, $defaultLifetime, false);
+            $hit = new CacheItem($clock, $defaultLifetime, true);
 
-    /**
-     * @return Closure(string, ClockInterface, ?int, mixed, bool, ?DateTimeImmutable, string...): CacheItem
-     */
-    private static function make(): Closure
-    {
-        return self::$make ??= Closure::bind(static fn(string $key, ClockInterface $clock, ?int $defaultLifetime, mixed $value, bool $hit, ?DateTimeImmutable $expiration, string ...$tags): CacheItem => new CacheItem($key, $clock, $defaultLifetime, $value, $hit, $expiration, array_values($tags)), null, CacheItem::class);
+            return [
+                static function (string $key) use ($miss): CacheItem {
+                    $item = clone $miss;
+                    $item->key = $key;
+
+                    return $item;
+                },
+                static function (string $key, mixed $value, ?float $stamp, array $versions) use ($hit): CacheItem {
+                    $item = clone $hit;
+                    $item->key = $key;
+                    $item->value = $value;
+                    $item->stamp = $stamp;
+
+                    if ($versions !== []) {
+                        $item->tags = array_map(strval(...), array_keys($versions));
+                    }
+
+                    return $item;
+                },
+                static fn(CacheItem $item): float|false|null => $item->explicit ? $item->stamp ?? ($item->until instanceof DateTimeImmutable ? (float) $item->until->format('U.u') : null) : false,
+            ];
+        }, null, CacheItem::class)();
     }
 }
