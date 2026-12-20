@@ -23,6 +23,11 @@ final class PlanFile
     public static function read(string $path, ?int $uid = null, string $os = PHP_OS_FAMILY): array
     {
         $path = self::absolute($path);
+
+        if (str_contains($path, "\0")) {
+            throw new PlanFileNotReadable($path, 'its path holds a NUL byte, which no file name can contain');
+        }
+
         $uid ??= self::uid();
         $real = realpath($os === 'Windows' ? $path : self::resolve($path, $uid));
 
@@ -166,13 +171,17 @@ final class PlanFile
     {
         $mode = is_dir($directory) ? fileperms($directory) : false;
 
-        if ($mode === false || ($mode & 0o022) === 0) {
+        if ($mode === false) {
             return;
         }
 
-        $owner = fileowner($directory);
+        self::own($path, $directory, \sprintf('the directory "%s" on its path', $directory), $uid);
 
-        if (($mode & 0o1000) === 0 || ($owner !== $uid && $owner !== 0)) {
+        if (($mode & 0o022) === 0) {
+            return;
+        }
+
+        if (($mode & 0o1000) === 0) {
             throw new PlanFileNotReadable($path, \sprintf('the directory "%s" on its path can be written by other users, so one of them could swap what lies below it before PHP includes the file; remove the write permission for its group and others with chmod go-w, or keep only sticky directories, such as /tmp, that belong to root or to the user PHP runs as (%d) on the path', $directory, $uid));
         }
 
@@ -180,24 +189,25 @@ final class PlanFile
             return;
         }
 
-        $entry = fileowner($candidate);
-
-        if ($entry !== $uid && $entry !== 0) {
-            throw new PlanFileNotReadable($path, \sprintf('"%s", in the shared directory "%s", belongs to %s, not to the user PHP runs as (%d) or root, so its owner could swap it; keep the plans below a directory that belongs to user %d or root', $candidate, $directory, $entry === false ? 'an unknown user' : 'user ' . $entry, $uid, $uid));
-        }
+        self::own($path, $candidate, \sprintf('"%s", in the shared directory "%s",', $candidate, $directory), $uid);
     }
 
     private static function trust(string $path, string $checked, string $subject, int $uid): void
     {
-        $owner = fileowner($checked);
+        self::own($path, $checked, $subject, $uid);
         $mode = fileperms($checked);
-
-        if ($owner !== $uid && $owner !== 0) {
-            throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so another user could have written its code; write the plans as user %d, or give the file and its directory to that user or root', $subject, $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
-        }
 
         if ($mode === false || ($mode & 0o022) !== 0) {
             throw new PlanFileNotReadable($path, \sprintf('%s can be written by other users, so one of them could change its code; remove the write permission for its group and others with chmod go-w', $subject));
+        }
+    }
+
+    private static function own(string $path, string $checked, string $subject, int $uid): void
+    {
+        $owner = fileowner($checked);
+
+        if ($owner !== $uid && $owner !== 0) {
+            throw new PlanFileNotReadable($path, \sprintf('%s belongs to %s, not to the user PHP runs as (%d) or root, so that user could change its code or rename what lies below it before PHP includes the file; write the plans as user %d, or give the file and every directory on its path to that user or root', $subject, $owner === false ? 'an unknown user' : 'user ' . $owner, $uid, $uid));
         }
     }
 }

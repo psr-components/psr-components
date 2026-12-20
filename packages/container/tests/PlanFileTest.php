@@ -241,24 +241,52 @@ it('reads a plan file below a sticky directory that belongs to the user PHP runs
     expect($plans)->toHaveKey(Timer::class);
 });
 
-it('refuses a plan file below a sticky directory that belongs to another user', function (): void {
+function firstForeignDirectory(string $path): string
+{
+    $directory = '';
+
+    foreach (array_filter(explode('/', (string) realpath(dirname($path)))) as $part) {
+        $directory .= '/' . $part;
+
+        if (fileowner($directory) !== 0) {
+            return $directory;
+        }
+    }
+
+    return '/';
+}
+
+it('refuses a plan file below a directory that belongs to another user, whatever its mode', function (int $mode): void {
     $base = dirname(Containers::temporary());
-    mkdir($base . '/foreign-sticky');
-    chmod($base . '/foreign-sticky', 0o1777);
-    mkdir($base . '/foreign-sticky/inner', 0o755);
-    $path = untrustedPlans($base . '/foreign-sticky/inner');
+    mkdir($base . '/foreign');
+    chmod($base . '/foreign', $mode);
+    mkdir($base . '/foreign/inner', 0o755);
+    $path = untrustedPlans($base . '/foreign/inner');
+    $uid = otherUserId();
 
     try {
-        $failure = Containers::failure(fn() => PlanFile::read($path, otherUserId()));
+        $failure = Containers::failure(fn() => PlanFile::read($path, $uid));
+        $ran = is_file($base . '/foreign/inner/ran');
+        $foreign = firstForeignDirectory($path);
     } finally {
         unlink($path);
-        rmdir($base . '/foreign-sticky/inner');
-        rmdir($base . '/foreign-sticky');
+        rmdir($base . '/foreign/inner');
+        rmdir($base . '/foreign');
     }
 
     expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
-        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" on its path can be written by other users', realpath($base) . '/foreign-sticky'));
-})->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root owns the directory, and root is trusted');
+        ->and($failure->reason)->toStartWith(sprintf('the directory "%s" on its path belongs to user %d, not to the user PHP runs as (%d) or root', $foreign, posix_geteuid(), $uid))
+        ->and($failure->reason)->toContain('rename')
+        ->and($ran)->toBeFalse();
+})->with(['private' => [0o700], 'shared read' => [0o755], 'sticky' => [0o1777]])
+    ->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root owns the directory, and root is trusted');
+
+it('refuses a plan path that holds a NUL byte', function (): void {
+    $failure = Containers::failure(fn() => new Container(plans: dirname(Containers::temporary()) . "/plans.php\0.txt"));
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toContain('NUL');
+});
 
 function rootStickyTemp(): bool
 {
