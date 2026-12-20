@@ -131,6 +131,71 @@ it('works with any PSR-14 provider', function (array $subject): void {
     expect($make($provider)->dispatch(new OrderPlaced())->seen)->toBe(['generated']);
 })->with('dispatchers');
 
+it('returns an event nobody listens to without asking whether it was stopped', function (array $subject): void {
+    [$make] = $subject;
+    $event = new StoppableOrder();
+    $provider = new ListenerProvider();
+    $provider->listen(function (OrderShipped $event): void {
+        $event->seen[] = 'shipped';
+    });
+
+    expect($make($provider)->dispatch($event))->toBe($event)
+        ->and($event->seen)->toBe([])
+        ->and($event->checks)->toBe(0);
+})->with('dispatchers');
+
+it('runs a listener registered after it dispatched the same event class', function (array $subject): void {
+    [$make] = $subject;
+    $provider = providerWith([recording('a')]);
+    $dispatcher = $make($provider);
+    $dispatcher->dispatch(new OrderPlaced());
+
+    $provider->listen(recording('b')[0]);
+
+    expect($dispatcher->dispatch(new OrderPlaced())->seen)->toBe(['a', 'b']);
+})->with('dispatchers');
+
+it('asks any other PSR-14 provider on every dispatch', function (array $subject): void {
+    [$make] = $subject;
+    $provider = new class implements ListenerProviderInterface {
+        public int $asked = 0;
+
+        #[Override]
+        public function getListenersForEvent(object $event): array
+        {
+            ++$this->asked;
+
+            return [];
+        }
+    };
+    $dispatcher = $make($provider);
+
+    $dispatcher->dispatch(new OrderPlaced());
+    $dispatcher->dispatch(new OrderPlaced());
+
+    expect($provider->asked)->toBe(2);
+})->with('dispatchers');
+
+it('keeps the listeners of a cloned provider apart from the original', function (array $subject): void {
+    [$make] = $subject;
+    $original = providerWith([recording('a')]);
+    $before = $make($original);
+    $before->dispatch(new OrderPlaced());
+    $copy = clone $original;
+    $after = $make($copy);
+    $after->dispatch(new OrderPlaced());
+
+    $copy->listen(recording('copy')[0]);
+    $copied = $after->dispatch(new OrderPlaced());
+    $kept = $before->dispatch(new OrderPlaced());
+    $original->listen(recording('original')[0]);
+
+    expect($copied->seen)->toBe(['a', 'copy'])
+        ->and($kept->seen)->toBe(['a'])
+        ->and($before->dispatch(new OrderPlaced())->seen)->toBe(['a', 'original'])
+        ->and($after->dispatch(new OrderPlaced())->seen)->toBe(['a', 'copy']);
+})->with('dispatchers');
+
 it('defaults to an empty ListenerProvider', function (): void {
     $event = new OrderPlaced();
 
