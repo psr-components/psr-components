@@ -6,6 +6,7 @@ use PsrComponents\Http\Message\Uri;
 use PsrComponents\Link\Exceptions\InvalidLink;
 use PsrComponents\Link\Internal\Rules;
 use PsrComponents\Link\Link;
+use PsrComponents\Link\Links;
 
 function rejection(Closure $call): InvalidLink
 {
@@ -174,4 +175,64 @@ it('warns when an evolved link is discarded', function (): void {
         static fn(string $method): string => "The return value of method PsrComponents\\Link\\Link::{$method}() should either be used or intentionally ignored by casting it as (void)",
         ['withHref', 'withRel', 'withoutRel', 'withAttribute', 'withoutAttribute'],
     ));
+});
+
+it('keeps relations canonical, ordered and unique however the list arrives', function (): void {
+    new Link('/', ['next', 'preload']);
+
+    expect(new Link('/', ['next', 'preload'])->getRels())->toBe(['next', 'preload'])
+        ->and(new Link('/', ['next', 'preload', 'next'])->getRels())->toBe(['next', 'preload'])
+        ->and(new Link('/', ['preload', 'Next', 'next'])->getRels())->toBe(['preload', 'next'])
+        ->and(new Link('/', [1 => 'preload', 0 => 'next'])->getRels())->toBe(['preload', 'next'])
+        ->and(new Link('/', ['a' => 'next', 'b' => 'last'])->getRels())->toBe(['next', 'last'])
+        ->and(new Link('/', ['cold-rel-' . bin2hex(random_bytes(4))])->getRels())->toHaveCount(1)
+        ->and(new Link('/', [])->getRels())->toBe([]);
+});
+
+it('accepts non-ASCII UTF-8 in the href and in attribute values', function (): void {
+    new Link('/', 'next', ['title' => 'warm']);
+
+    expect(new Link('/a', 'next', ['title' => 'Übersicht'])->getAttributes())->toBe(['title' => 'Übersicht'])
+        ->and(new Link('/é', 'next', ['title' => 'plain'])->getHref())->toBe('/é')
+        ->and(new Link('/é', 'next', ['title' => 'ü', 'type' => 'text/html'])->getAttributes())->toBe(['title' => 'ü', 'type' => 'text/html'])
+        ->and(new Link('/a', 'next', ['crossorigin' => true, 'title' => 'ü', 'hreflang' => ['en', 'dé']])->getAttributes())->toBe(['crossorigin' => true, 'title' => 'ü', 'hreflang' => ['en', 'dé']])
+        ->and(new Link('/a', 'next', [])->getAttributes())->toBe([]);
+});
+
+it('rejects header injection in any value whatever the others hold', function (Closure $build, string $reason, ?string $attribute): void {
+    new Link('/', 'next', ['title' => 'warm', 'type' => 'warm']);
+    $exception = rejection($build);
+
+    expect($exception->getMessage())->toContain($reason)
+        ->and($exception->attribute)->toBe($attribute);
+})->with([
+    'a CR LF in the href beside a non-ASCII value' => [fn() => new Link("/a\r\nSet-Cookie: x", 'next', ['title' => 'é']), 'line break', null],
+    'a CR LF in the href beside a plain value' => [fn() => new Link("/a\r\nSet-Cookie: x", 'next', ['title' => 'plain']), 'line break', null],
+    'a CR LF in the href before a bad relation' => [fn() => new Link("/a\r\nSet-Cookie: x", 'a b', ['title' => "a\r\nb"]), 'line break', null],
+    'a CR LF in a value beside a clean href' => [fn() => new Link('/a', 'next', ['title' => "a\r\nSet-Cookie: x"]), 'line break', 'title'],
+    'a CR LF in a value after a plain one' => [fn() => new Link('/a', 'next', ['type' => 'text/html', 'title' => "a\r\nb"]), 'line break', 'title'],
+    'a CR LF in a value after a non-ASCII one' => [fn() => new Link('/a', 'next', ['type' => 'é', 'title' => "a\r\nb"]), 'line break', 'title'],
+    'a CR LF in a value after a bool' => [fn() => new Link('/a', 'next', ['crossorigin' => true, 'title' => "a\r\nb"]), 'line break', 'title'],
+    'a CR LF in a value before an int' => [fn() => new Link('/a', 'next', ['title' => "a\r\nb", 'priority' => 1]), 'line break', 'title'],
+    'a CR LF in a value under a new name' => [fn() => new Link('/a', 'next', ['x-fresh-name' => "a\nb"]), 'line break', 'x-fresh-name'],
+    'a NUL byte in a list value' => [fn() => new Link('/a', 'next', ['title' => ['ok', "a\0b"]]), 'line break', 'title'],
+    'a CR in a Stringable value' => [fn() => new Link('/a', 'next', ['title' => new Uri('/x'), 'type' => "a\rb"]), 'line break', 'type'],
+    'invalid UTF-8 in a value beside a clean href' => [fn() => new Link('/a', 'next', ['title' => "\xff"]), 'UTF-8', 'title'],
+    'invalid UTF-8 in the href beside a clean value' => [fn() => new Link("/\xff", 'next', ['title' => 'plain']), 'UTF-8', null],
+    'a relation error before a bad value' => [fn() => new Link('/a', ['next', 'a b'], ['title' => "a\r\nb"]), 'relation', null],
+]);
+
+it('stays unchanged when the arrays it was built from change through references', function (): void {
+    new Link('/', ['next'], ['title' => 'warm']);
+    $rel = 'next';
+    $title = 'ok';
+    $rels = [&$rel];
+    $attributes = ['title' => &$title];
+    $link = new Link('/a', $rels, $attributes);
+    $rel = "evil\r\nSet-Cookie: x";
+    $title = "evil\r\nSet-Cookie: x";
+
+    expect($link->getRels())->toBe(['next'])
+        ->and($link->getAttributes())->toBe(['title' => 'ok'])
+        ->and((string) new Links($link))->toBe('</a>; rel="next"; title="ok"');
 });
