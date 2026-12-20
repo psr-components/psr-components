@@ -62,6 +62,11 @@ final class MessageBench
         ($this->implementation->uri)('https://user:pass@example.com:8443/path/to/resource?query=1&b=2#frag');
     }
 
+    public function benchParseUriEncoded(): void
+    {
+        ($this->implementation->uri)('https://api.example.com/search?q=hello%20world&tags=a%2Cb#top%2Fresults');
+    }
+
     public function benchCreateResponse(): void
     {
         ($this->implementation->response)(200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store'], $this->kilobyte);

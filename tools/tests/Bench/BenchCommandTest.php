@@ -64,6 +64,30 @@ it('skips the symfony/cache gate and says so when the report has no cache benchm
         ->and($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
 });
 
+it('gates factory benchmarks against nyholm, except opening a file, and reports clock benchmarks against symfony', function (string $request, int $expected): void {
+    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
+        . benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateRequest', ...['psr-components' => $request, 'nyholm' => '1', 'guzzle' => '3'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', ...['psr-components' => '1.3', 'nyholm' => '1', 'guzzle' => '2'])
+        . benchSubject('\\PsrComponents\\Benchmarks\\Clock\\ClockBench', 'benchFakeSleep', ...['psr-components' => '2', 'symfony' => '1'])
+        . '</suite></phpbench>');
+
+    expect($status)->toBe($expected)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toContain('HttpFactory\\FactoryBench::benchCreateStreamFromFile is reported, not gated: HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read.' . PHP_EOL)
+        ->and($stdout)->not->toContain('benchCreateStreamFromFile: psr-components takes')
+        ->and($stdout)->toContain('Clock\\ClockBench::benchFakeSleep' . PHP_EOL . '  psr-components     2.000μs  2.00x' . PHP_EOL)
+        ->and($stdout)->not->toContain('benchFakeSleep: psr-components takes');
+
+    if ($expected === 1) {
+        expect($stdout)->toContain("HttpFactory\\FactoryBench::benchCreateRequest: psr-components takes 1.20x nyholm's time (limit 1.10x).");
+    } else {
+        expect($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
+    }
+})->with([
+    'over the limit' => ['1.2', 1],
+    'within the limit' => ['1.05', 0],
+]);
+
 it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and reports other symfony comparisons', function (string $cache, int $expected): void {
     [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
         . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1.05'])
