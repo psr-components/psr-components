@@ -9,6 +9,8 @@ use Psr\EventDispatcher\StoppableEventInterface;
 
 final class StoppableOrder extends Order implements StoppableEventInterface
 {
+    public int $checks = 0;
+
     private bool $stopped = false;
 
     public function stop(): void
@@ -19,6 +21,8 @@ final class StoppableOrder extends Order implements StoppableEventInterface
     #[Override]
     public function isPropagationStopped(): bool
     {
+        ++$this->checks;
+
         return $this->stopped;
     }
 }
