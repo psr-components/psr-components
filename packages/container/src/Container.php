@@ -14,25 +14,29 @@ use PsrComponents\Container\Internal\PlanFile;
 use PsrComponents\Container\Internal\Planner;
 use PsrComponents\Container\Internal\Resolver;
 
-final readonly class Container implements ContainerInterface
+final class Container implements ContainerInterface
 {
-    private Resolver $resolver;
+    private readonly Resolver $resolver;
 
-    private Instances $instances;
+    /** @var array<string, object> */
+    private array $shared;
+
+    private readonly Instances $instances;
 
     /**
      * @param array<array-key, mixed> $definitions
      */
-    public function __construct(private array $definitions = [], private ?string $plans = null, private ?EventDispatcherInterface $dispatcher = null)
+    public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null)
     {
         $this->resolver = new Resolver($this, Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
+        $this->shared = &$this->resolver->shared;
         $this->instances = new Instances();
     }
 
     #[Override]
     public function get(string $id): mixed
     {
-        return $this->instances->items[$id] ?? $this->resolver->shared[$id] ?? $this->resolver->resolve($id, $this, $this->instances->scope ? $this->instances : null);
+        return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->instances->scope ? $this->instances : null);
     }
 
     #[Override]
