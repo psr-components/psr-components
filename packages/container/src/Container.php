@@ -23,20 +23,23 @@ final class Container implements ContainerInterface
 
     private readonly Instances $instances;
 
+    private readonly ?Container $root;
+
     /**
      * @param array<array-key, mixed> $definitions
      */
     public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null)
     {
-        $this->resolver = new Resolver($this, Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
+        $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
         $this->shared = &$this->resolver->shared;
         $this->instances = new Instances();
+        $this->root = null;
     }
 
     #[Override]
     public function get(string $id): mixed
     {
-        return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->instances->scope ? $this->instances : null);
+        return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->root ?? $this, $this->instances->scope ? $this->instances : null);
     }
 
     #[Override]
@@ -76,6 +79,6 @@ final class Container implements ContainerInterface
     #[NoDiscard]
     public function scope(): self
     {
-        return clone($this, ['instances' => new Instances(true)]);
+        return clone($this, ['instances' => new Instances(true), 'root' => $this->root ?? $this]);
     }
 }
