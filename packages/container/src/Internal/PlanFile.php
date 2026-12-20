@@ -20,7 +20,7 @@ final class PlanFile
     private const string NO_DIRECTORY = 'it is a relative path and PHP cannot tell the current directory, which may have been removed; pass an absolute path';
 
     /**
-     * @return array{array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>, ?class-string<CompiledPlans>}
+     * @return array{array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}>, class-string<CompiledPlans>}
      */
     public static function read(string $path, ?int $uid = null, string $os = PHP_OS_FAMILY): array
     {
@@ -56,13 +56,8 @@ final class PlanFile
             throw new PlanFileNotReadable($path, 'it does not exist or cannot be read');
         }
 
-        if (\is_array($plans)) {
-            /** @var array<class-string, array{bool, bool, list<array{string, ?string, string, bool}>}> $plans */
-            return [$plans, null];
-        }
-
         if (!\is_string($plans) || !class_exists($plans, false) || !is_subclass_of($plans, CompiledPlans::class)) {
-            throw new PlanFileNotReadable($path, \sprintf('it returns %s, not an array of plans', get_debug_type($plans)));
+            throw new PlanFileNotReadable($path, \sprintf('it returns %s, not the plans class writePlans() writes; write the file again with writePlans()', get_debug_type($plans)));
         }
 
         return [$plans::recipes(), $plans];

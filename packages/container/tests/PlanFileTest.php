@@ -30,8 +30,7 @@ it('resolves from the plan file', function (): void {
     new Container()->writePlans($path, [Checkout::class]);
     [$plans] = PlanFile::read($path);
     $plans[Checkout::class][2][0][1] = null;
-    file_put_contents($path, '<?php return ' . var_export($plans, true) . ';');
-    opcache_invalidate($path, true);
+    PlanFile::write($path, $plans);
 
     $failure = Containers::failure(fn() => new Container(plans: $path)->get(Checkout::class));
 
@@ -135,7 +134,7 @@ it('rejects a missing or malformed plan file', function (): void {
     expect($missing)->toBeInstanceOf(PlanFileNotReadable::class)
         ->and($missing->path)->toBe('/nowhere/plans.php')
         ->and($wrong)->toBeInstanceOf(PlanFileNotReadable::class)
-        ->and($wrong->reason)->toContain('array');
+        ->and($wrong->reason)->toBe('it returns int, not the plans class writePlans() writes; write the file again with writePlans()');
 });
 
 it('plans every fixture class for the planned test containers', function (): void {
@@ -154,7 +153,7 @@ function otherUserId(): int
 function untrustedPlans(string $directory, int $mode = 0o644): string
 {
     $path = $directory . '/untrusted-plans.php';
-    file_put_contents($path, '<?php file_put_contents(__DIR__ . "/ran", "yes"); return [];');
+    file_put_contents($path, preg_replace('/^namespace [^;]+;$/m', '$0' . "\nfile_put_contents(__DIR__ . '/ran', 'yes');", PsrComponents\Container\Internal\Compiler::compile([], []), 1));
     chmod($path, $mode);
 
     return $path;

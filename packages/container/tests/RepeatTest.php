@@ -37,12 +37,6 @@ function repeatModes(): array
 {
     return [
         ...Containers::modes(),
-        'array plans' => [static function (array $definitions = [], ?EventDispatcherInterface $dispatcher = null): Container {
-            $path = Containers::temporary();
-            file_put_contents($path, '<?php return ' . var_export(Containers::recipes(), true) . ';');
-
-            return new Container($definitions, $path, $dispatcher);
-        }],
         'plans class' => [static function (array $definitions = [], ?EventDispatcherInterface $dispatcher = null): Container {
             $path = Containers::temporary();
             $class = 'PsrComponents\\Container\\Tests\\Generated\\Repeat' . bin2hex(random_bytes(6));
