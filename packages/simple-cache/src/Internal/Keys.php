@@ -11,7 +11,7 @@ use PsrComponents\SimpleCache\Exceptions\InvalidKey;
  */
 final class Keys
 {
-    private const string RESERVED = '{}()/\\@:';
+    public const string RESERVED = '{}()/\\@:';
 
     public static function key(string $key): string
     {
@@ -38,6 +38,35 @@ final class Keys
     }
 
     /**
+     * @param iterable<mixed> $keys
+     * @return list<string>
+     */
+    public static function unique(iterable $keys): array
+    {
+        $list = [];
+        $seen = [];
+
+        foreach ($keys as $key) {
+            if (!is_string($key)) {
+                self::each($list);
+
+                throw self::type($key);
+            }
+
+            if (!isset($seen[$key])) {
+                $seen[$key] = true;
+                $list[] = $key;
+            }
+        }
+
+        if (isset($seen['']) || strpbrk(implode('', $list), self::RESERVED) !== false) {
+            self::each($list);
+        }
+
+        return $list;
+    }
+
+    /**
      * @param iterable<mixed, mixed> $values
      * @return list<array{string, mixed}>
      */
@@ -54,6 +83,17 @@ final class Keys
         }
 
         return $entries;
+    }
+
+    /**
+     * @param list<string> $keys
+     * @throws InvalidKey
+     */
+    private static function each(array $keys): void
+    {
+        foreach ($keys as $key) {
+            self::key($key);
+        }
     }
 
     private static function type(mixed $key): InvalidKey

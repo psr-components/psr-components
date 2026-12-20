@@ -155,6 +155,16 @@ it('writes ours through put without reading first', function (): void {
     expect($pool->calls)->toBe(['put']);
 });
 
+it('deletes through put over ours on a TTL in seconds in the past', function (): void {
+    [$cache, $pool] = Caches::ours(Caches::clock());
+    $cache->set('k', 'v');
+    $pool->calls = [];
+
+    expect($cache->set('k', static fn(): int => 1, 0))->toBeTrue()
+        ->and($pool->calls)->toBe(['put'])
+        ->and($cache->has('k'))->toBeFalse();
+});
+
 it('dispatches no hit or miss for a write over ours', function (): void {
     $events = new FakeEventDispatcher();
     $cache = new SimpleCache(new MemoryPool(clock: Caches::clock(), dispatcher: $events));

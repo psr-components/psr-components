@@ -122,6 +122,22 @@ it('validates every key before any work', function (Closure $make, string $metho
         ->and($pool->calls)->toBe([]);
 })->with(Caches::all())->with(['getMultiple', 'setMultiple', 'deleteMultiple']);
 
+it('reports the first bad key in a list', function (array $keys, string $shown): void {
+    foreach ([new SimpleCache(), new SimpleCache(new ForeignPool(Caches::clock()))] as $cache) {
+        try {
+            $cache->getMultiple($keys);
+            test()->fail('Expected InvalidKey');
+        } catch (InvalidKey $exception) {
+            expect($exception->key)->toBe($shown);
+        }
+    }
+})->with([
+    'a reserved character before a type' => [['ok', 'a:b', 2], 'a:b'],
+    'a type before a reserved character' => [['ok', 2, 'a:b'], '2'],
+    'an empty key after a duplicate' => [['ok', 'ok', ''], ''],
+    'a reserved character in a duplicate' => [['ok', 'a{', 'a{'], 'a{'],
+]);
+
 it('rejects keys that are not strings', function (string $method, mixed $key, string $shown, string $reason): void {
     $cache = new SimpleCache();
     $argument = $method === 'setMultiple' ? (static function () use ($key): Generator {

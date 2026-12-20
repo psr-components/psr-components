@@ -35,7 +35,9 @@ final readonly class SimpleCache implements CacheInterface
     #[Override]
     public function get(string $key, mixed $default = null): mixed
     {
-        Keys::key($key);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            Keys::key($key);
+        }
 
         try {
             if ($this->ours instanceof Cache) {
@@ -57,9 +59,15 @@ final readonly class SimpleCache implements CacheInterface
     #[Override]
     public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     {
-        Keys::key($key);
+        if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
+            Keys::key($key);
+        }
 
         try {
+            if ($this->ours instanceof Cache && !$ttl instanceof DateInterval) {
+                return $this->ours->put($key, $value, $ttl);
+            }
+
             if (Ttl::past($ttl)) {
                 return $this->pool->deleteItem($key);
             }
@@ -103,19 +111,15 @@ final readonly class SimpleCache implements CacheInterface
     #[Override]
     public function getMultiple(iterable $keys, mixed $default = null): iterable
     {
-        $keys = array_values(array_unique(Keys::list($keys)));
+        $keys = Keys::unique($keys);
         $found = [];
 
         if ($keys !== [] && $this->ours instanceof Cache) {
             try {
-                $values = $this->ours->fetchMany($keys, $default);
+                return $this->ours->fetchMany($keys, $default);
             } catch (PoolInvalidArgument $failure) {
                 throw Failures::from($keys, $failure);
             }
-
-            return (static function () use ($values): Generator {
-                yield from $values;
-            })();
         }
 
         if ($keys !== []) {
