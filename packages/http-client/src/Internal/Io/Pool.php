@@ -294,6 +294,16 @@ final class Pool
 
     private function trim(): void
     {
+        $open = count($this->idle);
+
+        foreach ($this->shared as $connections) {
+            $open += count($connections);
+        }
+
+        if ($open <= self::TOTAL) {
+            return;
+        }
+
         $idle = [...$this->idle, ...array_filter(array_merge(...array_values($this->shared)), fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0)];
         $ages = array_map(static fn(Connection $connection): float => $connection->idleFor(), $idle);
         arsort($ages);

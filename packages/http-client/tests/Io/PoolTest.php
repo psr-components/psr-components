@@ -409,6 +409,24 @@ it('keeps at most 64 idle connections, HTTP/2 ones included', function (): void 
         ->and(count(array_filter($connections, static fn(Connection $connection): bool => $connection->reusable)))->toBe(64);
 });
 
+it('counts only idle connections toward the 64 it keeps', function (): void {
+    $pool = new Pool(http2: Http2::PriorKnowledge);
+    $busy = h2Pair('http://busy:80');
+    $pool->acquire($busy->origin, Deadline::in(1));
+    $pool->opened($busy);
+    $idle = [];
+
+    for ($i = 0; $i < 64; ++$i) {
+        [$connection] = pair("http://host{$i}:80");
+        $pool->release($connection);
+        $idle[] = $connection;
+    }
+
+    expect(count(array_filter($idle, static fn(Connection $connection): bool => $connection->reusable)))->toBe(64)
+        ->and($busy->reusable)->toBeTrue()
+        ->and($pool->take('http://host0:80'))->toBe($idle[0]);
+});
+
 it('reads the settings a server sent before an HTTP/2 connection is handed out', function (): void {
     [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
     stream_set_blocking($client, false);
