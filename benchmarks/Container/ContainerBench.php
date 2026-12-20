@@ -143,6 +143,7 @@ final class ContainerBench
         if (!class_exists($class)) {
             $path = $directory . '/ContainerPlans.php';
             new Container($definitions)->writePlans($path, [C49::class], $class);
+            touch($path, time() - 60);
             require_once $path;
         }
 
