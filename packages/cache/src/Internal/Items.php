@@ -39,7 +39,9 @@ final class Items
                     $item = clone $hit;
                     $item->key = $key;
                     $item->value = $value;
-                    $item->stamp = $stamp;
+                    if ($stamp !== null) {
+                        $item->stamp = $stamp;
+                    }
 
                     if ($versions !== []) {
                         $item->tags = array_map(strval(...), array_keys($versions));
