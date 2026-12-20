@@ -21,9 +21,9 @@ final class Container implements ContainerInterface
     /** @var array<string, object> */
     private array $shared;
 
-    private readonly Instances $instances;
+    private ?Instances $instances = null;
 
-    private readonly ?Container $root;
+    private ?Container $root = null;
 
     /**
      * @param array<array-key, mixed> $definitions
@@ -32,14 +32,12 @@ final class Container implements ContainerInterface
     {
         $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $plans === null ? [] : PlanFile::read($plans));
         $this->shared = &$this->resolver->shared;
-        $this->instances = new Instances();
-        $this->root = null;
     }
 
     #[Override]
     public function get(string $id): mixed
     {
-        return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->root ?? $this, $this->instances->scope ? $this->instances : null);
+        return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->root ?? $this, $this->instances);
     }
 
     #[Override]
@@ -79,6 +77,10 @@ final class Container implements ContainerInterface
     #[NoDiscard]
     public function scope(): self
     {
-        return clone($this, ['instances' => new Instances(true), 'root' => $this->root ?? $this]);
+        $scope = clone $this;
+        $scope->instances = new Instances();
+        $scope->root = $this->root ?? $this;
+
+        return $scope;
     }
 }
