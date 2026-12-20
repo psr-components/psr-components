@@ -71,15 +71,17 @@ final class Resolver
         $builder = $this->builders[$id] ?? null;
 
         if ($builder !== null && $this->compiled !== null && ($definition === null ? $builder[2] === null : $this->fits($builder, $definition))) {
+            $arguments = $definition instanceof Autowired ? $definition->arguments : [];
+
             if (!$builder[1]) {
-                return $this->compiled::build($builder[0], $this, $root, $root, null, $frames, []);
+                return $this->compiled::build($builder[0], $this, $root, $root, null, $frames, $arguments);
             }
 
             if (!$scope instanceof Instances) {
                 throw $this->violation($frames, $id);
             }
 
-            return $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, []);
+            return $this->compiled::build($builder[0], $this, $root, $container, $scope, $frames, $arguments);
         }
         $given = [];
         $factory = null;
@@ -350,8 +352,9 @@ final class Resolver
     private function fits(array $builder, Alias|Factory|Instance|Autowired $definition): bool
     {
         return $definition instanceof Autowired
-            && $builder[2] === []
-            && $definition->arguments === []
+            && $builder[2] !== null
+            && \count($definition->arguments) === \count($builder[2])
+            && array_diff_key($definition->arguments, $builder[2]) === []
             && $definition->class === $builder[3]
             && !$definition->lazy
             && $builder[1] === ($definition->scoped || $builder[4]);
