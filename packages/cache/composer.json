@@ -30,7 +30,7 @@
     "psr/event-dispatcher": "^1.0"
   },
   "provide": {
-    "psr/cache-implementation": "3.0.0"
+    "psr/cache-implementation": "3.0"
   },
   "suggest": {
     "ext-apcu": "Needed by ApcuPool",
