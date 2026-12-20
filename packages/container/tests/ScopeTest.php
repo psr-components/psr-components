@@ -134,6 +134,19 @@ it('keeps a scoped service out of the root after a scope builds it', function (C
         ->and($container->scope()->get(CurrentUser::class))->not->toBe($scope->get(CurrentUser::class));
 })->with(Containers::modes());
 
+it('frees a container and its scopes without the cycle collector', function (Closure $make): void {
+    gc_collect_cycles();
+
+    (static function () use ($make): void {
+        $container = $make();
+        $container->get(Timer::class);
+        $container->scope()->get(CurrentUser::class);
+        $container->with([])->get(Timer::class);
+    })();
+
+    expect(gc_collect_cycles())->toBe(0);
+})->with(Containers::modes());
+
 it('rejects a wrapped class name or an empty wrapper', function (Scoped $definition, string $reason): void {
     $failure = Containers::failure(fn() => new Container([LoggerContract::class => $definition]));
 

@@ -42,7 +42,6 @@ final class Resolver
      * @param array<class-string, array{bool, bool, Parameters}> $planned
      */
     public function __construct(
-        private readonly Container $root,
         private readonly array $definitions = [],
         private readonly ?EventDispatcherInterface $dispatcher = null,
         array $planned = [],
@@ -52,12 +51,12 @@ final class Resolver
         $this->fibers = new WeakMap();
     }
 
-    public function resolve(string $id, Container $container, ?Instances $scope): object
+    public function resolve(string $id, Container $container, Container $root, ?Instances $scope): object
     {
-        return $this->make($id, $container, $scope, $this->frames());
+        return $this->make($id, $container, $root, $scope, $this->frames());
     }
 
-    private function make(string $id, Container $container, ?Instances $scope, Frames $frames): object
+    private function make(string $id, Container $container, Container $root, ?Instances $scope, Frames $frames): object
     {
         if ($id === ContainerInterface::class || $id === Container::class) {
             return $container;
@@ -78,7 +77,7 @@ final class Resolver
                 }
 
                 if ($canonical !== null && $canonical !== $id && isset($this->definitions[$canonical])) {
-                    return $this->alias($id, $canonical, $container, $scope, $frames);
+                    return $this->alias($id, $canonical, $container, $root, $scope, $frames);
                 }
 
                 throw $frames->items === []
@@ -89,7 +88,7 @@ final class Resolver
             $class = $plan[3] ?? $id;
 
             if ($class !== $id) {
-                return $this->alias($id, $class, $container, $scope, $frames);
+                return $this->alias($id, $class, $container, $root, $scope, $frames);
             }
 
             $scoped = $plan[1];
@@ -97,7 +96,7 @@ final class Resolver
         } elseif ($definition instanceof Instance) {
             return $this->shared[$id] = $definition->instance;
         } elseif ($definition instanceof Alias) {
-            return $this->alias($id, $definition->target, $container, $scope, $frames);
+            return $this->alias($id, $definition->target, $container, $root, $scope, $frames);
         } elseif ($definition instanceof Factory) {
             $factory = $definition;
             $plan = [false, $definition->scoped, []];
@@ -118,7 +117,7 @@ final class Resolver
         }
 
         if (!$scoped) {
-            $container = $this->root;
+            $container = $root;
             $scope = null;
         } elseif (!$scope instanceof Instances) {
             throw $this->violation($frames, $id);
@@ -127,8 +126,8 @@ final class Resolver
         /** @var class-string $class */
         $service = match (true) {
             $factory instanceof Factory => $this->call($id, $factory, $container, !$scoped, $frames),
-            $lazy => $this->ghost($id, $class, $plan[2], $given, $container, $scope, !$scoped, $frames),
-            default => $this->build($id, $class, $plan[2], $given, $container, $scope, !$scoped, $frames),
+            $lazy => $this->ghost($id, $class, $plan[2], $given, $container, $root, $scope, !$scoped, $frames),
+            default => $this->build($id, $class, $plan[2], $given, $container, $root, $scope, !$scoped, $frames),
         };
 
         if ($scope instanceof Instances) {
@@ -149,7 +148,7 @@ final class Resolver
         return $canonical !== null && $canonical !== $id && (isset($this->definitions[$canonical]) || $canonical === ContainerInterface::class || $canonical === Container::class);
     }
 
-    private function alias(string $id, string $target, Container $container, ?Instances $scope, Frames $frames): object
+    private function alias(string $id, string $target, Container $container, Container $root, ?Instances $scope, Frames $frames): object
     {
         if (isset($frames->items[$id])) {
             throw $this->cycle($frames, $id);
@@ -158,7 +157,7 @@ final class Resolver
         $frames->items[$id] = false;
 
         try {
-            $service = $scope->items[$target] ?? $this->shared[$target] ?? $this->make($target, $container, $scope, $frames);
+            $service = $scope->items[$target] ?? $this->shared[$target] ?? $this->make($target, $container, $root, $scope, $frames);
         } finally {
             unset($frames->items[$id]);
         }
@@ -175,7 +174,7 @@ final class Resolver
      * @param Parameters $parameters
      * @param array<string, mixed> $given
      */
-    private function build(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner, Frames $frames, ?object $ghost = null): object
+    private function build(string $id, string $class, array $parameters, array $given, Container $container, Container $root, ?Instances $scope, bool $owner, Frames $frames, ?object $ghost = null): object
     {
         if (isset($frames->items[$id])) {
             throw $this->cycle($frames, $id);
@@ -216,7 +215,7 @@ final class Resolver
                             continue;
                         }
 
-                        $value = $this->make($type, $container, $scope, $frames);
+                        $value = $this->make($type, $container, $root, $scope, $frames);
                     }
                 }
 
@@ -263,13 +262,13 @@ final class Resolver
      * @param Parameters $parameters
      * @param array<string, mixed> $given
      */
-    private function ghost(string $id, string $class, array $parameters, array $given, Container $container, ?Instances $scope, bool $owner, Frames $frames): object
+    private function ghost(string $id, string $class, array $parameters, array $given, Container $container, Container $root, ?Instances $scope, bool $owner, Frames $frames): object
     {
         $frames->items[$id] = $owner;
 
         try {
-            return new ReflectionClass($class)->newLazyGhost(function (object $object) use ($id, $class, $parameters, $given, $container, $scope, $owner): void {
-                $this->build($id, $class, $parameters, $given, $container, $scope, $owner, $this->frames(), $object);
+            return new ReflectionClass($class)->newLazyGhost(function (object $object) use ($id, $class, $parameters, $given, $container, $root, $scope, $owner): void {
+                $this->build($id, $class, $parameters, $given, $container, $root, $scope, $owner, $this->frames(), $object);
             });
         } catch (Error $failure) {
             throw $this->failure($frames, null, Reasons::lazy($class, $failure->getMessage()), $failure);
