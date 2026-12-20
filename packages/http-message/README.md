@@ -93,7 +93,7 @@ A failed read, write or seek throws `StreamFailed` instead of raising a PHP warn
 
 ### URIs
 
-`Uri` parses with PHP 8.5's native RFC 3986 parser, the same one `Uri\Rfc3986\Uri` uses, so a URI means the same thing here as it does to PHP. Characters a URI can never contain, such as spaces, are escaped first, so a space becomes `%20`. The getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return each part as written, still escaped and never normalised, except that the scheme and host are in lowercase and a scheme's default port reads as `null`. `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` validate what they're given and escape only what needs it, never escaping an existing `%20` twice.
+`Uri` parses with PHP 8.5's native RFC 3986 parser, the same one `Uri\Rfc3986\Uri` uses, so a URI means the same thing here as it does to PHP. A common absolute URI, such as `https://api.example.com/v1/users?page=2`, is read with one anchored regular expression instead, which accepts only a scheme, an optional user info, a registered name or IPv4 host, an optional port, and a path, query and fragment made of the characters RFC 3986 allows in each, so the native parser would read it the same way; a fuzz target in CI checks that the two always agree. Characters a URI can never contain, such as spaces, are escaped first, so a space becomes `%20`. The getters `getScheme()`, `getAuthority()`, `getUserInfo()`, `getHost()`, `getPort()`, `getPath()`, `getQuery()` and `getFragment()` return each part as written, still escaped and never normalised, except that the scheme and host are in lowercase and a scheme's default port reads as `null`. `withScheme()`, `withUserInfo()`, `withHost()`, `withPort()`, `withPath()`, `withQuery()` and `withFragment()` validate what they're given and escape only what needs it, never escaping an existing `%20` twice.
 
 Hosts must be ASCII. Convert an international domain name with `idn_to_ascii()` from the intl extension before you build the URI, so `café.example` becomes `xn--caf-dma.example`; a non-ASCII host, raw or escaped, throws `InvalidUri` saying so. IPv6 zone IDs such as `[fe80::1%25eth0]` aren't supported, because PHP's parser rejects them. An `http`, `https`, `ws` or `wss` URI with `//` but no host, such as `https:///v1`, throws `InvalidUri`, because those schemes need a host.
 
@@ -118,15 +118,16 @@ Each upload is an `UploadedFile`. `getStream()` reads it, `moveTo()` moves it on
 
 ### Performance
 
-The suite benchmarks five common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than nyholm on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
-| Build a request with three headers | 1.44 μs | 1.40 μs | 3.90 μs |
-| `withHeader()` | 0.25 μs | 0.26 μs | 0.46 μs |
-| Parse a full URI | 0.62 μs | 0.65 μs | 3.56 μs |
-| Build a response with a 1 KB body | 0.64 μs | 1.02 μs | 2.12 μs |
-| Read a 64 KB body as a string | 0.14 μs | 1.35 μs | 2.06 μs |
+| Build a request with three headers | 2.58 μs | 3.14 μs | 9.22 μs |
+| `withHeader()` | 0.58 μs | 0.58 μs | 1.02 μs |
+| Parse a full URI | 0.81 μs | 1.45 μs | 7.99 μs |
+| Parse a URI with `%20` escapes | 0.78 μs | 1.27 μs | 5.74 μs |
+| Build a response with a 1 KB body | 1.27 μs | 2.32 μs | 4.92 μs |
+| Read a 64 KB body as a string | 0.31 μs | 3.17 μs | 4.60 μs |
 
 ## Testing
 

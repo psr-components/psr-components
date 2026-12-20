@@ -107,6 +107,19 @@ use PsrComponents\Clock\Waiting;
 $waited = Waiting::wait(new SystemClock(), 0.05);
 ```
 
+### Performance
+
+The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI reports them without gating. Fastest-iteration times, the median of three runs of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+
+| Operation | psr-components | Symfony |
+|---|---|---|
+| `now()` | 0.33 μs | 0.45 μs |
+| `now()`, formatted as RFC 3339 | 0.77 μs | 0.90 μs |
+| `sleep(0)` | 0.06 μs | 0.07 μs |
+| `now()` on the fake | 0.08 μs | 0.15 μs |
+| `sleep(0.25)` on the fake | 0.72 μs | 0.83 μs |
+| Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.34 μs | 0.65 μs |
+
 ## Testing
 
 `FakeClock` starts at a time you choose (or the current time) and stays there until you move it. Time moves only when you call `advance()`, `set()` or `sleep()`, so every test sees exactly the times it expects.
