@@ -6,16 +6,41 @@ declare(strict_types=1);
 namespace PsrComponents\Tools\Bench;
 
 use PsrComponents\Benchmarks\Cache\ApcuBench;
+use PsrComponents\Benchmarks\Clock\ClockBench;
+use PsrComponents\Benchmarks\Container\ContainerBench;
 use PsrComponents\Benchmarks\HttpFactory\FactoryBench;
+use PsrComponents\Benchmarks\Link\BuildBench;
 use RuntimeException;
 
 require __DIR__ . '/../../vendor/autoload.php';
 
-const SYMFONY_GATED = ['Cache', 'SimpleCache'];
+const GATES = [
+    'HttpMessage' => ['nyholm', 'guzzle'],
+    'HttpFactory' => ['nyholm', 'guzzle'],
+    'Cache' => ['symfony'],
+    'SimpleCache' => ['symfony'],
+    'EventDispatcher' => ['symfony'],
+    'Log' => ['monolog'],
+    'HttpHandlers' => ['relay', 'stratigility'],
+    'HttpClient' => ['symfony', 'guzzle'],
+    'Link' => ['symfony', 'fig'],
+    'Clock' => ['symfony'],
+    'Container' => ['symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'],
+];
+
+const COMPILED_CONTAINERS = 'Symfony and PHP-DI compile one container class for the whole app, so';
+const TEST_DOUBLES = 'FakeClock and MockClock are test doubles, so their speed matters only in tests';
 
 const REPORTED_ONLY = [
     ApcuBench::class . '::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
     FactoryBench::class . '::benchCreateStreamFromFile' => 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read',
+    BuildBench::class . '::benchBuild' => 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it',
+    ContainerBench::class . '::benchBuildGraph' => COMPILED_CONTAINERS . ' building the graph is reported until the plans close the gap',
+    ContainerBench::class . '::benchRequestScope' => COMPILED_CONTAINERS . ' a request scope is reported until the plans close the gap',
+    ClockBench::class . '::benchFakeNow' => TEST_DOUBLES,
+    ClockBench::class . '::benchFakeSleep' => TEST_DOUBLES,
+    ClockBench::class . '::benchFakeAdvance' => TEST_DOUBLES,
+    ClockBench::class . '::benchSleepZero' => 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio',
 ];
 
 $arguments = array_slice($argv ?? [], 1);
@@ -45,11 +70,8 @@ if (false === $report) {
 try {
     $comparison = Comparison::fromXml($report);
     echo $comparison->table('nyholm', 'monolog', 'symfony', 'guzzle', 'relay');
-    $symfony = $comparison->covers(SYMFONY_GATED);
-    $failures = [
-        ...$comparison->failures('nyholm', 'psr-components', $limit, [], array_keys(REPORTED_ONLY)),
-        ...$comparison->failures('symfony', 'psr-components', $limit, SYMFONY_GATED, array_keys(REPORTED_ONLY)),
-    ];
+    $gated = $comparison->covers(array_keys(GATES));
+    $failures = $comparison->failures(GATES, 'psr-components', $limit, array_keys(REPORTED_ONLY));
 } catch (RuntimeException $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
     exit(2);
@@ -63,8 +85,10 @@ foreach (REPORTED_ONLY as $subject => $reason) {
     }
 }
 
-if (!$symfony) {
-    echo 'The report has no Cache or SimpleCache benchmarks, so nothing is gated against symfony/cache.', PHP_EOL;
+if (!$gated) {
+    echo 'The report has no benchmarks in a gated namespace, so nothing is gated.', PHP_EOL;
+
+    exit(0);
 }
 
 foreach ($failures as $failure) {
@@ -75,4 +99,4 @@ if ([] !== $failures) {
     exit(1);
 }
 
-printf('psr-components is within %.2fx of nyholm%s on every gated benchmark.%s', $limit, $symfony ? ' and of symfony/cache' : '', PHP_EOL);
+printf('psr-components is within %.2fx of its fastest competitor on every gated benchmark.%s', $limit, PHP_EOL);

@@ -73,65 +73,52 @@ final readonly class Comparison
         return new self($results, $names, $namespaces);
     }
 
-    /** @return array<string, float> */
-    public function ratios(string $baseline, string $candidate): array
-    {
-        $ratios = [];
-
-        foreach ($this->fastest as $subject => $implementations) {
-            if (array_key_exists($baseline, $implementations)) {
-                $ratios[$subject] = $this->time($subject, $candidate) / $implementations[$baseline];
-            }
-        }
-
-        if ($ratios === []) {
-            throw new RuntimeException("No subject has \"{$baseline}\" results.");
-        }
-
-        return $ratios;
-    }
-
     /**
-     * @param list<string> $namespaces
+     * @param array<string, list<string>> $competitors
      * @param list<string> $reported
      * @return list<string>
      */
-    public function failures(string $baseline, string $candidate, float $limit, array $namespaces = [], array $reported = []): array
+    public function failures(array $competitors, string $candidate, float $limit, array $reported = []): array
     {
-        $failures = [];
-        $ratios = [];
+        $missing = [];
+        $slow = [];
 
-        if ($namespaces === []) {
-            $ratios = $this->ratios($baseline, $candidate);
-        }
+        foreach ($this->fastest as $subject => $implementations) {
+            $rivals = $competitors[$this->segment($subject)] ?? [];
 
-        foreach ($namespaces === [] ? [] : $this->fastest as $subject => $implementations) {
-            if (!$this->within($subject, $namespaces) || in_array($subject, $reported, true)) {
+            if ($rivals === [] || in_array($subject, $reported, true)) {
                 continue;
             }
 
-            $missing = array_values(array_diff([$candidate, $baseline], array_keys($implementations)));
+            $fastest = null;
 
-            if ($missing === []) {
-                $ratios[$subject] = $implementations[$candidate] / $implementations[$baseline];
-            } else {
-                $failures[] = sprintf('%s has no %s results; a gated subject needs "%s" and "%s" results.', $this->names[$subject], self::either($missing), $candidate, $baseline);
+            foreach ($rivals as $rival) {
+                if (array_key_exists($rival, $implementations) && ($fastest === null || $implementations[$rival] < $implementations[$fastest])) {
+                    $fastest = $rival;
+                }
+            }
+
+            if ($fastest === null || !array_key_exists($candidate, $implementations)) {
+                $absent = [...array_key_exists($candidate, $implementations) ? [] : [$candidate], ...$fastest === null ? $rivals : []];
+                $missing[] = sprintf('%s has no %s results; a gated subject needs "%s" and %s results.', $this->names[$subject], self::either($absent), $candidate, self::either($rivals));
+
+                continue;
+            }
+
+            $ratio = $implementations[$candidate] / $implementations[$fastest];
+
+            if ($ratio > $limit) {
+                $slow[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->names[$subject], $candidate, $ratio, $fastest, $limit);
             }
         }
 
-        foreach ($ratios as $subject => $ratio) {
-            if ($ratio > $limit && !in_array($subject, $reported, true)) {
-                $failures[] = sprintf("%s: %s takes %.2fx %s's time (limit %.2fx).", $this->names[$subject], $candidate, $ratio, $baseline, $limit);
-            }
-        }
-
-        return $failures;
+        return [...$missing, ...$slow];
     }
 
     /** @param list<string> $namespaces */
     public function covers(array $namespaces): bool
     {
-        return array_any(array_keys($this->fastest), fn(string $subject): bool => $this->within($subject, $namespaces));
+        return array_any(array_keys($this->fastest), fn(string $subject): bool => in_array($this->segment($subject), $namespaces, true));
     }
 
     public function table(string ...$baselines): string
@@ -163,20 +150,14 @@ final readonly class Comparison
         return $table;
     }
 
-    private function time(string $subject, string $implementation): float
-    {
-        return $this->fastest[$subject][$implementation] ?? throw new RuntimeException("{$this->names[$subject]} has no \"{$implementation}\" results.");
-    }
-
     public function name(string $subject): ?string
     {
         return $this->names[$subject] ?? null;
     }
 
-    /** @param list<string> $namespaces */
-    private function within(string $subject, array $namespaces): bool
+    private function segment(string $subject): string
     {
-        return in_array(explode('\\', $this->namespaces[$subject] ?? '')[0], $namespaces, true);
+        return explode('\\', $this->namespaces[$subject] ?? '')[0];
     }
 
     /** @param list<string> $names */

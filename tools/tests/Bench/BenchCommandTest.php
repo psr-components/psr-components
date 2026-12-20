@@ -5,15 +5,25 @@ declare(strict_types=1);
 /**
  * @return array{int, string, string}
  */
-function runBench(string $xml): array
+function runBench(string $xml, string ...$options): array
 {
     $report = tempnam(sys_get_temp_dir(), 'bench');
     file_put_contents($report, $xml);
-    $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/bench', 'compare', $report], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    [$status, $stdout, $stderr] = runBenchCommand('compare', $report, ...$options);
+    unlink($report);
+
+    return [$status, $stdout, $stderr];
+}
+
+/**
+ * @return array{int, string, string}
+ */
+function runBenchCommand(string ...$arguments): array
+{
+    $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/bench', ...$arguments], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $stdout = (string) stream_get_contents($pipes[1]);
     $stderr = (string) stream_get_contents($pipes[2]);
     $status = proc_close($process);
-    unlink($report);
 
     return [$status, $stdout, $stderr];
 }
@@ -29,86 +39,180 @@ function benchSubject(string $class, string $name, string ...$times): string
     return "<benchmark class=\"{$class}\"><subject name=\"{$name}\">{$variants}</subject></benchmark>";
 }
 
-it('exits 2 when a subject has neither the gated nor the reported baseline', function (): void {
-    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
-        . benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
-        . benchSubject('\\X\\TypoBench', 'benchB', ...['psr-components' => '1', 'nyhom' => '1'])
-        . '</suite></phpbench>');
+function benchXml(string ...$subjects): string
+{
+    return '<phpbench><suite>' . implode('', $subjects) . '</suite></phpbench>';
+}
+
+it('prints its usage and exits 2 without a command and a report', function (array $arguments): void {
+    [$status, $stdout, $stderr] = runBenchCommand(...$arguments);
+
+    expect($status)->toBe(2)
+        ->and($stdout)->toBe('')
+        ->and($stderr)->toBe('Usage: tools/bin/bench compare <phpbench-xml> [--limit=1.10]' . PHP_EOL);
+})->with([
+    'nothing' => [[]],
+    'no report' => [['compare']],
+    'another command' => [['run', 'report.xml']],
+]);
+
+it('exits 2 when the report cannot be read', function (): void {
+    [$status, , $stderr] = runBenchCommand('compare', '/nonexistent/bench.xml');
+
+    expect($status)->toBe(2)
+        ->and($stderr)->toBe('Cannot read /nonexistent/bench.xml. Run composer bench to create it.' . PHP_EOL);
+});
+
+it('exits 2 when a subject has none of the reported baselines', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1']),
+        benchSubject('\\X\\TypoBench', 'benchB', ...['psr-components' => '1', 'nyhom' => '1']),
+    ));
 
     expect($status)->toBe(2)
         ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", "symfony", "guzzle", or "relay" results.' . PHP_EOL)
         ->and($stdout)->not->toContain('within');
 });
 
-it('fails a cache benchmark that has no symfony result', function (): void {
-    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
-        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchMemoryHit', ...['psr-components' => '1', 'monolog' => '1'])
-        . '</suite></phpbench>');
+it('fails a gated benchmark that has none of its competitors', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchMemoryHit', ...['psr-components' => '1', 'monolog' => '1']),
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpHandlers\\PipelineBench', 'benchHandle', ...['psr-components' => '1', 'symfony' => '1']),
+    ));
 
     expect($status)->toBe(1)
         ->and($stderr)->toBe('')
         ->and($stdout)->not->toContain('reported, not gated')
-        ->and($stdout)->toEndWith('Cache\\CacheBench::benchMemoryHit has no "symfony" results; a gated subject needs "psr-components" and "symfony" results.' . PHP_EOL);
+        ->and($stdout)->toEndWith(
+            'Cache\\CacheBench::benchMemoryHit has no "symfony" results; a gated subject needs "psr-components" and "symfony" results.' . PHP_EOL
+            . 'HttpHandlers\\PipelineBench::benchHandle has no "relay" or "stratigility" results; a gated subject needs "psr-components" and "relay" or "stratigility" results.' . PHP_EOL,
+        );
 });
 
-it('skips the symfony/cache gate and says so when the report has no cache benchmarks', function (): void {
-    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
-        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1'])
-        . '</suite></phpbench>');
+it('fails a gated benchmark that has no psr-components result', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['monolog' => '1']),
+    ));
+
+    expect($status)->toBe(1)
+        ->and($stdout)->toEndWith('Log\\LoggerBench::benchLine has no "psr-components" results; a gated subject needs "psr-components" and "monolog" results.' . PHP_EOL);
+});
+
+it('gates nothing and says so when the report has no benchmarks in a gated namespace', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '3', 'nyholm' => '1']),
+    ));
 
     expect($status)->toBe(0)
         ->and($stderr)->toBe('')
-        ->and($stdout)->toContain('The report has no Cache or SimpleCache benchmarks, so nothing is gated against symfony/cache.' . PHP_EOL)
-        ->and($stdout)->not->toContain('reported, not gated')
-        ->and($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
+        ->and($stdout)->toEndWith('  nyholm             1.000μs  1.00x' . PHP_EOL . 'The report has no benchmarks in a gated namespace, so nothing is gated.' . PHP_EOL)
+        ->and($stdout)->not->toContain('within');
 });
 
-it('gates factory benchmarks against nyholm, except opening a file, and reports clock benchmarks against symfony', function (string $request, int $expected): void {
-    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
-        . benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateRequest', ...['psr-components' => $request, 'nyholm' => '1', 'guzzle' => '3'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', ...['psr-components' => '1.3', 'nyholm' => '1', 'guzzle' => '2'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\Clock\\ClockBench', 'benchFakeSleep', ...['psr-components' => '2', 'symfony' => '1'])
-        . '</suite></phpbench>');
+it('gates each benchmark namespace against the fastest of its competitors', function (string $namespace, array $competitors, string $fastest, string $ours, int $expected): void {
+    $times = ['psr-components' => $ours, 'psr-components-lazy' => '9'];
+
+    foreach ($competitors as $competitor) {
+        $times[$competitor] = $competitor === $fastest ? '1' : '3';
+    }
+
+    [$status, $stdout, $stderr] = runBench(benchXml(benchSubject("\\PsrComponents\\Benchmarks\\{$namespace}\\SomeBench", 'benchSomething', ...$times)));
 
     expect($status)->toBe($expected)
         ->and($stderr)->toBe('')
-        ->and($stdout)->toContain('HttpFactory\\FactoryBench::benchCreateStreamFromFile is reported, not gated: HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read.' . PHP_EOL)
-        ->and($stdout)->not->toContain('benchCreateStreamFromFile: psr-components takes')
+        ->and($stdout)->not->toContain('nothing is gated');
+
+    if ($expected === 1) {
+        expect($stdout)->toEndWith("{$namespace}\\SomeBench::benchSomething: psr-components takes {$ours}x {$fastest}'s time (limit 1.10x)." . PHP_EOL)
+            ->and($stdout)->not->toContain('within');
+    } else {
+        expect($stdout)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
+    }
+})->with(function (): iterable {
+    $gates = [
+        'HttpMessage' => ['nyholm', 'guzzle'],
+        'HttpFactory' => ['nyholm', 'guzzle'],
+        'Cache' => ['symfony'],
+        'SimpleCache' => ['symfony'],
+        'EventDispatcher' => ['symfony'],
+        'Log' => ['monolog'],
+        'HttpHandlers' => ['relay', 'stratigility'],
+        'HttpClient' => ['symfony', 'guzzle'],
+        'Link' => ['symfony', 'fig'],
+        'Clock' => ['symfony'],
+        'Container' => ['symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'],
+    ];
+
+    foreach ($gates as $namespace => $competitors) {
+        foreach ($competitors as $fastest) {
+            yield "{$namespace} against {$fastest}, over the limit" => [$namespace, $competitors, $fastest, '1.20', 1];
+            yield "{$namespace} against {$fastest}, within the limit" => [$namespace, $competitors, $fastest, '1.05', 0];
+        }
+    }
+});
+
+it('applies the limit it is given', function (string $limit, int $expected): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1.2', 'monolog' => '1']),
+    ), "--limit={$limit}");
+
+    expect($status)->toBe($expected);
+
+    if ($expected === 1) {
+        expect($stdout)->toEndWith("Log\\LoggerBench::benchLine: psr-components takes 1.20x monolog's time (limit {$limit}x)." . PHP_EOL);
+    } else {
+        expect($stdout)->toEndWith("psr-components is within {$limit}x of its fastest competitor on every gated benchmark." . PHP_EOL);
+    }
+})->with([
+    'tighter' => ['1.15', 1],
+    'looser' => ['1.25', 0],
+]);
+
+it('reports the benchmarks it does not gate, and says why', function (string $class, string $subject, string $competitor, string $reason): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject("\\PsrComponents\\Benchmarks\\{$class}", $subject, ...['psr-components' => '2', $competitor => '1']),
+    ));
+
+    expect($status)->toBe(0)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->not->toContain("{$subject}: psr-components takes")
+        ->and($stdout)->toEndWith(
+            "{$class}::{$subject} is reported, not gated: {$reason}." . PHP_EOL
+            . 'psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL,
+        );
+})->with([
+    'APCu hit with an expiry' => ['Cache\\ApcuBench', 'benchApcuHitTtl', 'symfony', 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu'],
+    'stream from a file' => ['HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', 'nyholm', 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read'],
+    'building links' => ['Link\\BuildBench', 'benchBuild', 'symfony', 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it'],
+    'building the graph' => ['Container\\ContainerBench', 'benchBuildGraph', 'symfony', 'Symfony and PHP-DI compile one container class for the whole app, so building the graph is reported until the plans close the gap'],
+    'a request scope' => ['Container\\ContainerBench', 'benchRequestScope', 'symfony', 'Symfony and PHP-DI compile one container class for the whole app, so a request scope is reported until the plans close the gap'],
+    'fake now' => ['Clock\\ClockBench', 'benchFakeNow', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
+    'fake sleep' => ['Clock\\ClockBench', 'benchFakeSleep', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
+    'fake advance' => ['Clock\\ClockBench', 'benchFakeAdvance', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
+    'sleeping zero seconds' => ['Clock\\ClockBench', 'benchSleepZero', 'symfony', 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio'],
+]);
+
+it('gates the other benchmarks of a class that has a reported one', function (string $ours, int $expected): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateRequest', ...['psr-components' => $ours, 'nyholm' => '1', 'guzzle' => '3']),
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', ...['psr-components' => '1.3', 'nyholm' => '1', 'guzzle' => '2']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Clock\\ClockBench', 'benchFakeSleep', ...['psr-components' => '2', 'symfony' => '1']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Clock\\ClockBench', 'benchNow', ...['psr-components' => '1', 'symfony' => '1']),
+    ));
+
+    expect($status)->toBe($expected)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toContain('HttpFactory\\FactoryBench::benchCreateStreamFromFile is reported, not gated: ')
+        ->and($stdout)->toContain('Clock\\ClockBench::benchFakeSleep is reported, not gated: ')
         ->and($stdout)->toContain('Clock\\ClockBench::benchFakeSleep' . PHP_EOL . '  psr-components     2.000μs  2.00x' . PHP_EOL)
+        ->and($stdout)->not->toContain('benchCreateStreamFromFile: psr-components takes')
         ->and($stdout)->not->toContain('benchFakeSleep: psr-components takes');
 
     if ($expected === 1) {
-        expect($stdout)->toContain("HttpFactory\\FactoryBench::benchCreateRequest: psr-components takes 1.20x nyholm's time (limit 1.10x).");
+        expect($stdout)->toEndWith("HttpFactory\\FactoryBench::benchCreateRequest: psr-components takes 1.20x nyholm's time (limit 1.10x)." . PHP_EOL);
     } else {
-        expect($stdout)->toEndWith('psr-components is within 1.10x of nyholm on every gated benchmark.' . PHP_EOL);
-    }
-})->with([
-    'over the limit' => ['1.2', 1],
-    'within the limit' => ['1.05', 0],
-]);
-
-it('gates cache benchmarks against symfony/cache, except the APCu TTL hit, and reports other symfony comparisons', function (string $cache, int $expected): void {
-    [$status, $stdout, $stderr] = runBench('<phpbench><suite>'
-        . benchSubject('\\PsrComponents\\Benchmarks\\HttpMessage\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1.05'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\CacheBench', 'benchMemoryHit', ...['psr-components' => $cache, 'symfony' => '1'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\Cache\\ApcuBench', 'benchApcuHitTtl', ...['psr-components' => '1.6', 'symfony' => '1'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\SimpleCache\\SimpleCacheBench', 'benchGetHit', ...['psr-components' => '0.7', 'symfony' => '1'])
-        . benchSubject('\\PsrComponents\\Benchmarks\\Container\\ContainerBench', 'benchGet', ...['psr-components' => '3', 'symfony' => '1'])
-        . '</suite></phpbench>');
-
-    expect($status)->toBe($expected)
-        ->and($stderr)->toBe('')
-        ->and($stdout)->toContain(PHP_EOL . 'Cache\\ApcuBench::benchApcuHitTtl is reported, not gated: ')
-        ->and($stdout)->not->toContain('ApcuBench::benchApcuHitTtl: psr-components takes')
-        ->and($stdout)->toContain('Container\\ContainerBench::benchGet' . PHP_EOL)
-        ->and($stdout)->not->toContain('ContainerBench::benchGet: psr-components takes');
-
-    if ($expected === 1) {
-        expect($stdout)->toContain("Cache\\CacheBench::benchMemoryHit: psr-components takes 1.20x symfony's time (limit 1.10x).")
-            ->and($stdout)->not->toContain('within');
-    } else {
-        expect($stdout)->toEndWith('psr-components is within 1.10x of nyholm and of symfony/cache on every gated benchmark.' . PHP_EOL);
+        expect($stdout)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
     }
 })->with([
     'over the limit' => ['1.2', 1],
