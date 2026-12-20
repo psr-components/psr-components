@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
+/**
+ * @internal
+ */
 final readonly class Deadline
 {
     private function __construct(private int $at) {}

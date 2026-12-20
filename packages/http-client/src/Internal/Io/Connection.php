@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\NetworkFailure;
 
+/**
+ * @internal
+ */
 final class Connection
 {
     public bool $reusable = true;

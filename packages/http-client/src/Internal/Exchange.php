@@ -31,6 +31,9 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
+/**
+ * @internal
+ */
 final readonly class Exchange
 {
     private const int CHUNK = 65_536;

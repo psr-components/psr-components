@@ -18,6 +18,9 @@ use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class Session
 {
     public const string PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";

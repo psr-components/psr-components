@@ -12,6 +12,9 @@ use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use Uri\Rfc3986\Uri;
 
+/**
+ * @internal
+ */
 final readonly class Redirects
 {
     private const array CREDENTIALS = ['Authorization', 'Cookie', 'Proxy-Authorization'];

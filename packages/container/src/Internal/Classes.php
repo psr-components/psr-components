@@ -11,6 +11,9 @@ use RecursiveIteratorIterator;
 use RegexIterator;
 use SplFileInfo;
 
+/**
+ * @internal
+ */
 final class Classes
 {
     /**

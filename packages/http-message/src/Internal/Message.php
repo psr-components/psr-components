@@ -10,6 +10,9 @@ use Psr\Http\Message\StreamInterface;
 use PsrComponents\Http\Message\Exceptions\InvalidProtocolVersion;
 use PsrComponents\Http\Message\Stream;
 
+/**
+ * @internal
+ */
 trait Message
 {
     #[Override]

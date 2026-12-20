@@ -9,6 +9,9 @@ use InflateContext;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 
+/**
+ * @internal
+ */
 final class Decoder
 {
     public const int SLICE = 4096;

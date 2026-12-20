@@ -18,6 +18,9 @@ use PsrComponents\Http\Client\Responses;
 use Throwable;
 use WeakMap;
 
+/**
+ * @internal
+ */
 final class Batch
 {
     /** @var array<array-key, ResponseInterface> */

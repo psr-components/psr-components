@@ -10,6 +10,9 @@ use PsrComponents\Container\Exceptions\InvalidDefinition;
 use PsrComponents\Container\Lazy;
 use PsrComponents\Container\Scoped;
 
+/**
+ * @internal
+ */
 final class Definitions
 {
     /**

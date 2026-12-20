@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Http1;
 
+/**
+ * @internal
+ */
 final class ResponseParser
 {
     public const int MAX_HEAD = 65_536;

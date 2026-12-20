@@ -430,6 +430,50 @@ it('reports a source file it cannot parse as a violation', function (): void {
         ->and(violations($root)[0])->toStartWith('widget: [docs] Cannot parse src/Broken.php: Syntax error');
 });
 
+it('rejects a class in an Internal namespace without @internal', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        $path = $root . '/packages/widget/src/Internal/Helper.php';
+        file_put_contents($path, str_replace("/**\n * @internal\n */\n", '', (string) file_get_contents($path)));
+    });
+
+    expect(violations($root))->toBe(['widget: [internal] src/Internal/Helper.php declares Helper without @internal.']);
+});
+
+it('rejects an interface, trait or enum in a nested Internal namespace without @internal', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Testing/Internal', recursive: true);
+        file_put_contents($root . '/packages/widget/src/Testing/Internal/Kinds.php', implode("\n", [
+            '<?php',
+            'namespace PsrComponents\Widget\Testing\Internal;',
+            '/** @template T */',
+            'interface Shape {}',
+            '#[Attribute]',
+            'trait Sized {}',
+            'enum Kind {}',
+            '/** @internal */',
+            'final class Marked {}',
+            '',
+        ]));
+    });
+
+    expect(violations($root))->toBe([
+        'widget: [internal] src/Testing/Internal/Kinds.php declares Shape without @internal.',
+        'widget: [internal] src/Testing/Internal/Kinds.php declares Sized without @internal.',
+        'widget: [internal] src/Testing/Internal/Kinds.php declares Kind without @internal.',
+    ]);
+});
+
+it('does not require @internal outside an Internal namespace segment', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        mkdir($root . '/packages/widget/src/Internals');
+        file_put_contents($root . '/packages/widget/src/Internals/Tool.php', '<?php namespace PsrComponents\Widget\Internals; final class Tool {}');
+        file_put_contents($root . '/packages/widget/src/Global.php', '<?php final class GlobalTool {}');
+        widgetReadme(fn(string $readme): string => $readme . "\nTool and GlobalTool exist.\n")($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
 it('keeps the real repository valid', function (): void {
     expect(violations(dirname(__DIR__, 3)))->toBe([]);
 });

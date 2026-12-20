@@ -18,7 +18,7 @@ final readonly class Links
         $packages = glob($this->root . '/packages/*/README.md');
         $files = [];
 
-        foreach (['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', ...(false === $packages ? [] : $packages)] as $path) {
+        foreach (['README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'VERSIONING.md', 'SECURITY.md', 'UPGRADE.md', ...(false === $packages ? [] : $packages)] as $path) {
             $relative = str_starts_with($path, $this->root . '/') ? substr($path, strlen($this->root) + 1) : $path;
 
             if (is_file($this->root . '/' . $relative)) {

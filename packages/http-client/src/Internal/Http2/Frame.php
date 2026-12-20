@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Http2;
 
+/**
+ * @internal
+ */
 final readonly class Frame
 {
     public const int END_STREAM = 0x1;

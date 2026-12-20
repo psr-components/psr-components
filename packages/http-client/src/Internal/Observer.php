@@ -19,6 +19,9 @@ use PsrComponents\Http\Client\Events\RequestSending;
 use PsrComponents\Http\Client\Events\ResponseReceived;
 use PsrComponents\Http\Client\Events\RetryScheduled;
 
+/**
+ * @internal
+ */
 final readonly class Observer
 {
     /** @param list<string> $redact */

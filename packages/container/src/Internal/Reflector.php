@@ -9,6 +9,9 @@ use PsrComponents\Container\Scoped;
 use ReflectionClass;
 use ReflectionNamedType;
 
+/**
+ * @internal
+ */
 final class Reflector
 {
     public static function name(string $id): ?string

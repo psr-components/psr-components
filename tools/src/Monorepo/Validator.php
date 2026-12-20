@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\Monorepo;
 
+use FilesystemIterator;
 use JsonException;
+use PhpParser\ErrorHandler\Collecting;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\ParserFactory;
 use PsrComponents\Tools\Docs\Markdown;
 use PsrComponents\Tools\Docs\PublicApi;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use RuntimeException;
+use SplFileInfo;
 
 final readonly class Validator
 {
@@ -235,7 +243,50 @@ final readonly class Validator
             }
         }
 
+        if (is_dir("{$directory}/src")) {
+            foreach (self::unmarkedInternals($directory) as $message) {
+                $add('internal', $message);
+            }
+        }
+
         return $found;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function unmarkedInternals(string $directory): array
+    {
+        $parser = new ParserFactory()->createForNewestSupportedVersion();
+        $paths = [];
+
+        /** @var iterable<SplFileInfo> $files */
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$directory}/src", FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            if ('php' === $file->getExtension()) {
+                $paths[] = $file->getPathname();
+            }
+        }
+
+        sort($paths);
+        $problems = [];
+
+        foreach ($paths as $path) {
+            foreach ($parser->parse((string) file_get_contents($path), new Collecting()) ?? [] as $namespace) {
+                if (!$namespace instanceof Namespace_ || !in_array('Internal', $namespace->name?->getParts() ?? [], true)) {
+                    continue;
+                }
+
+                foreach ($namespace->stmts as $type) {
+                    if ($type instanceof ClassLike && !str_contains((string) $type->getDocComment()?->getText(), '@internal')) {
+                        $problems[] = substr($path, strlen($directory) + 1) . " declares {$type->name?->toString()} without @internal.";
+                    }
+                }
+            }
+        }
+
+        return $problems;
     }
 
     /**

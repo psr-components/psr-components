@@ -8,6 +8,9 @@ use Closure;
 use PsrComponents\Http\Client\Internal\BodySink;
 use Throwable;
 
+/**
+ * @internal
+ */
 final class Stream
 {
     public int $id = 0;

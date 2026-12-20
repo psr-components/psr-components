@@ -15,6 +15,9 @@ use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 use WeakMap;
 
+/**
+ * @internal
+ */
 final class Loop implements Scheduler
 {
     private static ?self $active = null;

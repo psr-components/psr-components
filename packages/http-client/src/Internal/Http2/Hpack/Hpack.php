@@ -9,6 +9,9 @@ use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Redaction;
 
+/**
+ * @internal
+ */
 final class Hpack implements HpackCodec
 {
     private const int ENCODER_TABLE_SIZE = 4096;

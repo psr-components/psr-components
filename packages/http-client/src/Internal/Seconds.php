@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal;
 use DateTimeImmutable;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 
+/**
+ * @internal
+ */
 final class Seconds
 {
     public static function positive(string $option, float $value, string $example): float

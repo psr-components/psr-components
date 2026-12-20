@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
 
+/**
+ * @internal
+ */
 final class DynamicTable
 {
     /** @var list<array{string, string}> */

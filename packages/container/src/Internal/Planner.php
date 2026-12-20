@@ -16,6 +16,9 @@ use PsrComponents\Container\Exceptions\ScopeViolation;
 use PsrComponents\Container\PlanReport;
 use ReflectionClass;
 
+/**
+ * @internal
+ */
 final class Planner
 {
     /** @var array<string, Plan|string> */

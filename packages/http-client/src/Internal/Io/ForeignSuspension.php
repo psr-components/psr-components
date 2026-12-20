@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Fiber;
 use LogicException;
 
+/**
+ * @internal
+ */
 final class ForeignSuspension extends LogicException
 {
     /**

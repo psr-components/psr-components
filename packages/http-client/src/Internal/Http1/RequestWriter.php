@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Http1;
 
 use Psr\Http\Message\RequestInterface;
 
+/**
+ * @internal
+ */
 final class RequestWriter
 {
     private const array BODILESS = ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'DELETE'];

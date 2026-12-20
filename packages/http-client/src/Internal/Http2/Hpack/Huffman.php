@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 
+/**
+ * @internal
+ */
 final class Huffman
 {
     private const int EOS_CODE = 0x3fffffff;

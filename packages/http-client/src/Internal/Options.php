@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal;
 
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 
+/**
+ * @internal
+ */
 final class Options
 {
     /**

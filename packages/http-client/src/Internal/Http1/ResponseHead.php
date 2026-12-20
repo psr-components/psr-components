@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Http1;
 
+/**
+ * @internal
+ */
 final readonly class ResponseHead
 {
     /**

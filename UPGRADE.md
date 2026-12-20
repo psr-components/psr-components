@@ -6,6 +6,8 @@ This file lists every rename and signature change that needs a change in your co
 
 Every exception constructor is marked `@internal`, except `NetworkError`'s: the packages throw their exceptions, and code that catches them reads their properties, which stay public API. An exception's explanation is `$reason`, the last argument before `$previous`, and messages escape control characters in what they quote.
 
+Every class, interface, trait and enum in an `Internal` namespace is marked `@internal` as well. None of them was ever public API, and PHPStan and Psalm now report code outside psr-components that uses one.
+
 ### psr-components/cache
 
 - `Testing\Saved` → `Testing\Cached`, with the same properties

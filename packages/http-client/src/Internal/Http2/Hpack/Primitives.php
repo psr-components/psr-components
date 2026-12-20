@@ -7,6 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 
+/**
+ * @internal
+ */
 final class Primitives
 {
     private const int MAX_INTEGER = 0x7fffffff;
