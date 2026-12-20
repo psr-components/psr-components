@@ -14,6 +14,7 @@ use PsrComponents\Http\Factory\Exceptions\InvalidResource;
 use PsrComponents\Http\Factory\Exceptions\InvalidUriType;
 use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Exceptions\InvalidMethod;
+use PsrComponents\Http\Message\Exceptions\InvalidReasonPhrase;
 use PsrComponents\Http\Message\Exceptions\InvalidStatusCode;
 use PsrComponents\Http\Message\Exceptions\InvalidUploadedFile;
 use PsrComponents\Http\Message\Exceptions\InvalidUri;
@@ -45,6 +46,35 @@ it('builds http-message objects', function (): void {
         ->and($factory->createServerRequest('GET', '/'))->toBeInstanceOf(ServerRequest::class)
         ->and($factory->createUri('/x?y'))->toBeInstanceOf(Uri::class)
         ->and((string) $factory->createUri('/x?y'))->toBe('/x?y');
+});
+
+it('builds every response afresh, so no two share a body or headers', function (): void {
+    $factory = new HttpFactory();
+    $first = $factory->createResponse();
+    $first->getBody()->write('first');
+    $changed = $first->withHeader('X-A', 'b')->withProtocolVersion('2');
+    $second = $factory->createResponse(201);
+
+    expect((string) $first->getBody())->toBe('first')
+        ->and((string) $second->getBody())->toBe('')
+        ->and($second->getBody())->not->toBe($first->getBody())
+        ->and($second->getHeaders())->toBe([])
+        ->and($second->getProtocolVersion())->toBe('1.1')
+        ->and($second->getStatusCode())->toBe(201)
+        ->and($second->getReasonPhrase())->toBe('Created')
+        ->and($changed->getHeaderLine('X-A'))->toBe('b')
+        ->and($factory->createResponse()->getStatusCode())->toBe(200)
+        ->and($factory->createResponse()->getReasonPhrase())->toBe('OK');
+});
+
+it('fills in or keeps the reason phrase and rejects an invalid status', function (): void {
+    $factory = new HttpFactory();
+
+    expect($factory->createResponse(299)->getReasonPhrase())->toBe('')
+        ->and($factory->createResponse(404, 'Missing')->getReasonPhrase())->toBe('Missing')
+        ->and(fn() => $factory->createResponse(99))->toThrow(InvalidStatusCode::class, '99 is not a valid HTTP status code; use a code from 100 to 599.')
+        ->and(fn() => $factory->createResponse(600, 'Custom'))->toThrow(InvalidStatusCode::class, '600 is not a valid HTTP status code; use a code from 100 to 599.')
+        ->and(fn() => $factory->createResponse(200, "OK\r\nX: y"))->toThrow(InvalidReasonPhrase::class);
 });
 
 it('accepts a UriInterface for the URI', function (): void {
