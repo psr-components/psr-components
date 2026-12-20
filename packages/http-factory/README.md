@@ -122,7 +122,8 @@ Arguments that PSR-17 rejects throw an `InvalidArgumentException` subclass, and 
 - Read the [PSR-17 specification](https://www.php-fig.org/psr/psr-17/) for the full interface contract.
 - Read the [http-message README](https://github.com/psr-components/http-message) for the objects this package builds.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 

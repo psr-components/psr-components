@@ -153,7 +153,8 @@ Each `Logged` record has `Logged::$level`, `Logged::$template`, `Logged::$contex
 - Read the [PSR-3 specification](https://www.php-fig.org/psr/psr-3/) for the full interface contract.
 - Read the [clock README](https://github.com/psr-components/clock) for `FakeClock`, which makes log timestamps deterministic.
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 

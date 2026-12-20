@@ -2,7 +2,7 @@
 
 All notable changes to psr-components are recorded here. Every package shares one version number. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and from 1.0.0 the suite follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as [VERSIONING.md](VERSIONING.md) describes.
 
-## Unreleased
+## [Unreleased]
 
 ### Added
 
@@ -31,7 +31,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/http-handlers`: `Emitter::emit()` throws `InvalidResponse` before sending anything for a header name that isn't an HTTP token, such as `Set-Cookie: a=b; X`, which went out as a different header, and for a reason phrase with a control character, which made PHP drop the status line and send 200, and for a header named `Status`, which PHP-FPM and other CGI servers read as the status, so a 200 response could go out as a 302. Responses from other PSR-7 libraries that don't validate these reached the client.
 - `psr-components/http-message`: `Stream::getSize()` returns `null` for a pipe, a socket and any other stream whose length isn't known, instead of the 0 or the buffered byte count `fstat()` reports, and keeps the size of a regular file opened through a userland stream wrapper such as vfsStream, and a stream whose resource other code closed reports itself as neither readable, writable nor seekable. An `http`, `https`, `ws` or `wss` URI with `//` but no host, such as `https:///v1`, throws `InvalidUri` instead of losing its authority. `ServerRequest::fromGlobals()` leaves out a header field it can't hold instead of throwing `InvalidHeader` before any error handling runs. `Request`, `ServerRequest`, `Response`, `Uri` and `UploadedFile` check what they unserialize as their constructors do, so a tampered payload throws instead of producing, for example, a header with a line break. An `UploadedFile` that stands for a file on disk refuses to be serialized, and a payload that names a path throws, so a crafted payload can't point an upload at a file such as `/etc/passwd`. A payload serialized by 0.11 throws too, so clear caches that hold serialized messages when upgrading, as [UPGRADE.md](UPGRADE.md) says.
 
-## 0.11.0 - 2026-12-19
+## [0.11.0] - 2026-12-19
 
 ### Added
 
@@ -44,7 +44,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/cache`, `psr-components/clock`, `psr-components/event-dispatcher`, `psr-components/http-client`, `psr-components/http-factory`, `psr-components/http-message`, `psr-components/log` and `psr-components/simple-cache` have no changes; they move to 0.11.0 because every package shares one version.
 
-## 0.10.0 - 2026-12-18
+## [0.10.0] - 2026-12-18
 
 ### Added
 
@@ -57,7 +57,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/http-client`: `Client::concurrently()` registers its event loop with the clock's `Waiting`, so any library that waits through `Waiting::wait()` inside a batch holds back only its own request. Retry waits use the same mechanism.
 - `psr-components/http-message`, `psr-components/http-factory`, `psr-components/log` and `psr-components/event-dispatcher` have no changes; they move to 0.10.0 because every package shares one version.
 
-## 0.9.0 - 2026-12-17
+## [0.9.0] - 2026-12-17
 
 ### Added
 
@@ -76,7 +76,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/http-client`: `Client` turns off Nagle's algorithm (`TCP_NODELAY`), so a small write that follows another, such as a short request body after its headers, no longer waits up to 40 ms for the server's delayed acknowledgement on Linux.
 - `psr-components/http-client`: the timeout holds while a server keeps sending a response body faster than `Client` reads it; before, a steady stream of bytes could keep a request running past its timeout.
 
-## 0.8.0 - 2026-12-17
+## [0.8.0] - 2026-12-17
 
 ### Added
 
@@ -87,7 +87,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 - `psr-components/http-client`: `Client` keeps at most `connectionsPerOrigin` connections per origin, 6 by default, instead of 8 idle ones.
 - `psr-components/clock`, `psr-components/http-message`, `psr-components/http-factory`, `psr-components/log` and `psr-components/event-dispatcher` have no changes; they move to 0.8.0 because every package shares one version.
 
-## 0.7.0 - 2026-12-17
+## [0.7.0] - 2026-12-17
 
 ### Added
 
@@ -102,7 +102,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/http-client`: a `RequestError` for a request target with a space or control character gives the byte offset instead of quoting the target, which could hold credentials or a query string.
 
-## 0.6.0 - 2026-12-17
+## [0.6.0] - 2026-12-17
 
 ### Added
 
@@ -113,7 +113,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock`, `psr-components/http-message`, `psr-components/http-factory`, `psr-components/log` and `psr-components/event-dispatcher` have no changes; they move to 0.6.0 because every package shares one version.
 
-## 0.5.0 - 2026-12-17
+## [0.5.0] - 2026-12-17
 
 ### Added
 
@@ -124,7 +124,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock`, `psr-components/http-message`, `psr-components/http-factory` and `psr-components/log` have no changes; they move to 0.5.0 because every package shares one version.
 
-## 0.4.0 - 2026-12-17
+## [0.4.0] - 2026-12-17
 
 ### Added
 
@@ -135,7 +135,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock`, `psr-components/http-message` and `psr-components/http-factory` have no changes; they move to 0.4.0 because every package shares one version.
 
-## 0.3.0 - 2026-12-17
+## [0.3.0] - 2026-12-17
 
 ### Added
 
@@ -145,7 +145,7 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock` and `psr-components/http-message` have no changes; they move to 0.3.0 because every package shares one version.
 
-## 0.2.0 - 2026-12-17
+## [0.2.0] - 2026-12-17
 
 ### Added
 
@@ -156,8 +156,21 @@ All notable changes to psr-components are recorded here. Every package shares on
 
 - `psr-components/clock` has no changes; it moves to 0.2.0 because every package shares one version.
 
-## 0.1.0 - 2026-12-17
+## [0.1.0] - 2026-12-17
 
 ### Added
 
 - `psr-components/clock`: `SystemClock`, the `SleepingClock` interface, and `FakeClock` with `advance()`, `set()`, recorded sleeps and the `assertSlept()`, `assertNotSlept()` and `assertNeverSlept()` assertions. Exceptions: `InvalidDuration`, `InvalidTime`, `InvalidTimezone` and `InvalidExpectation`.
+
+[Unreleased]: https://github.com/psr-components/psr-components/compare/0.11.0...main
+[0.11.0]: https://github.com/psr-components/psr-components/compare/0.10.0...0.11.0
+[0.10.0]: https://github.com/psr-components/psr-components/compare/0.9.0...0.10.0
+[0.9.0]: https://github.com/psr-components/psr-components/compare/0.8.0...0.9.0
+[0.8.0]: https://github.com/psr-components/psr-components/compare/0.7.0...0.8.0
+[0.7.0]: https://github.com/psr-components/psr-components/compare/0.6.0...0.7.0
+[0.6.0]: https://github.com/psr-components/psr-components/compare/0.5.0...0.6.0
+[0.5.0]: https://github.com/psr-components/psr-components/compare/0.4.0...0.5.0
+[0.4.0]: https://github.com/psr-components/psr-components/compare/0.3.0...0.4.0
+[0.3.0]: https://github.com/psr-components/psr-components/compare/0.2.0...0.3.0
+[0.2.0]: https://github.com/psr-components/psr-components/compare/0.1.0...0.2.0
+[0.1.0]: https://github.com/psr-components/psr-components/tree/0.1.0

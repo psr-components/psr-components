@@ -308,7 +308,8 @@ The first six live in `PsrComponents\Http\Client\Exceptions`; `InvalidExpectatio
 - Build requests with [psr-components/http-factory](https://github.com/psr-components/http-factory).
 - Test retries and circuit breakers with the `FakeClock` from [psr-components/clock](https://github.com/psr-components/clock), and check events and logs with [psr-components/event-dispatcher](https://github.com/psr-components/event-dispatcher) and [psr-components/log](https://github.com/psr-components/log).
 - Read the [psr-components overview](https://github.com/psr-components/psr-components) for the rest of the suite.
-- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues).
+- Read the [changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) for what each release changed.
+- Report problems or ask questions in the [monorepo issue tracker](https://github.com/psr-components/psr-components/issues), and report a security vulnerability privately as the [security policy](https://github.com/psr-components/psr-components/security/policy) describes.
 
 ---
 
