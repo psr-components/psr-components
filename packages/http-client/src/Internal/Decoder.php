@@ -22,6 +22,12 @@ final class Decoder
 
     private bool $received = false;
 
+    private int $fed = 0;
+
+    private bool $ended = false;
+
+    private string $tail = '';
+
     private function __construct(private readonly bool $gzip) {}
 
     public static function for(string $coding): ?self
@@ -66,10 +72,13 @@ final class Decoder
             $this->pending = '';
         }
 
-        if (inflate_get_status($this->context) !== ZLIB_STREAM_END) {
-            throw new Malformed('the response body could not be decompressed: it ended before the compressed stream did');
+        if ($this->tail !== '') {
+            throw self::trailing();
         }
 
+        if (!$this->ended) {
+            throw new Malformed('the response body could not be decompressed: it ended before the compressed stream did');
+        }
     }
 
     private function start(string $head): InflateContext
@@ -83,7 +92,32 @@ final class Decoder
     /** @param Closure(string): void $sink */
     private function inflate(InflateContext $context, string $bytes, Closure $sink): void
     {
-        foreach (str_split($bytes, self::SLICE) as $slice) {
+        $at = 0;
+        $length = strlen($bytes);
+
+        while ($at < $length) {
+            if ($this->ended) {
+                $this->tail .= substr($bytes, $at);
+
+                if (!$this->gzip || (strlen($this->tail) >= 2 && !str_starts_with($this->tail, "\x1f\x8b"))) {
+                    throw self::trailing();
+                }
+
+                if (strlen($this->tail) < 2) {
+                    return;
+                }
+
+                $context = $this->start($this->tail);
+                $this->context = $context;
+                $bytes = $this->tail;
+                $length = strlen($bytes);
+                $at = 0;
+                $this->tail = '';
+                $this->fed = 0;
+                $this->ended = false;
+            }
+
+            $slice = substr($bytes, $at, self::SLICE);
             [$out, $warning] = Quietly::run(static fn(): string|false => inflate_add($context, $slice, ZLIB_SYNC_FLUSH));
 
             if ($out === false) {
@@ -91,6 +125,21 @@ final class Decoder
             }
 
             $sink($out);
+
+            if (inflate_get_status($context) === ZLIB_STREAM_END) {
+                $at += inflate_get_read_len($context) - $this->fed;
+                $this->ended = true;
+
+                continue;
+            }
+
+            $this->fed += strlen($slice);
+            $at += strlen($slice);
         }
+    }
+
+    private static function trailing(): Malformed
+    {
+        return new Malformed('the response body could not be decompressed: it has data after the end of the compressed stream');
     }
 }
