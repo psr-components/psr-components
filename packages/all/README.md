@@ -101,29 +101,31 @@ Each package that does I/O or keeps state ships a fake under its `Testing` names
 | `FakeLogger` | log | a PSR-3 logger |
 | `FakeSimpleCache` | simple-cache | a PSR-16 cache |
 
-The fakes work together. Here, a retry is tested without a network and without waiting, and the log shows the client waited before trying again:
+The fakes work together. Here, a retry is tested without a network and without waiting, and the events show the client scheduled one retry and waited before making it:
 
 ```php
 use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Events\RetryScheduled;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
-use PsrComponents\Log\LogLevel;
-use PsrComponents\Log\Testing\FakeLogger;
 
 $clock = new FakeClock();
-$logger = new FakeLogger($clock);
+$events = new FakeEventDispatcher();
 $server = new FakeClient();
 $server->respond('GET https://api.example.com/*', [new Response(503), new Response(200)]);
 
-$client = Client::resilient($server, clock: $clock, logger: $logger);
+$client = Client::resilient($server, clock: $clock, dispatcher: $events);
 $client->sendRequest(new Request('GET', 'https://api.example.com/users/42'));
 
 $server->assertSent('GET https://api.example.com/*', times: 2);
+$events->assertDispatched(RetryScheduled::class, fn (RetryScheduled $retry): bool => $retry->attempt === 2 && $retry->delay > 0, times: 1);
 $clock->assertSlept();
-$logger->assertLogged(LogLevel::Info, 'Retrying {method} {uri} in {delay}s, attempt {attempt}, after {reason}', times: 1);
 ```
+
+The test asserts on `RetryScheduled::$attempt`, an event property, rather than on the retry's log message, because event properties and log context keys stay stable within a major version and message wording doesn't; see [VERSIONING.md](https://github.com/psr-components/psr-components/blob/main/VERSIONING.md).
 
 ## Errors
 

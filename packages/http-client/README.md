@@ -199,7 +199,20 @@ $client = new ObservedClient(new Client(), dispatcher: $dispatcher, logger: $log
 
 `ResponseReceived::$seconds` and `RequestFailed::$seconds` are measured on the monotonic clock. `RequestFailed::$error` is the exception. `RetryScheduled::$attempt` is the attempt about to be made, 2 for the first retry, `RetryScheduled::$delay` the seconds it waits, and `RetryScheduled::$cause` the response or exception that caused it. `CircuitOpened::$origin` and `CircuitClosed::$origin` name the scheme, host and port, and `CircuitOpened::$until` is when the circuit lets a trial request through.
 
-Events carry the real request and response. Logs don't: a request is logged at `debug` with its headers, a response at `info`, or `warning` for a 5xx, and a failure at `warning`. URIs lose their credentials and fragment, and every query value, or a query piece that has no value, becomes `[redacted]`. A header's value becomes `[redacted]` when it's `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `Cookie2` or `Set-Cookie2`, when its name contains `key`, `token`, `secret`, `auth`, `session`, `pass`, `pwd`, `signature`, `credential`, `jwt`, `bearer` or `csrf`, or when `redact` names it. `redact` affects only logs: to keep a header from following a redirect to another origin, name it in the `Client` option `credentialHeaders`. Bodies are never logged. A failure's `error` is the exception's message when the exception comes from this package, whose messages leave out credentials, query strings, and fragments. For an exception from another PSR-18 client, it's only the class name: such a message can quote any URL the client touched, a redirect hop's signed URL included, so it isn't logged. `RequestFailed::$error` still carries the exception itself.
+With a logger, each layer writes these lines:
+
+| Line | Level | Template | Context |
+|---|---|---|---|
+| `ObservedClient`, before each request | `debug` | `Sending {method} {uri}` | `method`, `uri`, `headers` |
+| `ObservedClient`, after a response | `info`, or `warning` for a 5xx | `{method} {uri} returned {status} in {seconds}s` | `method`, `uri`, `status`, `seconds` |
+| `ObservedClient`, after a client exception | `warning` | `{method} {uri} failed after {seconds}s: {error}` | `method`, `uri`, `seconds`, `error` |
+| `RetryingClient`, before a retry | `info` | `Retrying {method} {uri} in {delay}s, attempt {attempt}, after {reason}` | `method`, `uri`, `attempt`, `delay`, `reason` |
+| `CircuitBreakingClient`, when a circuit opens | `warning` | `The circuit for {origin} opened until {until} after repeated failures` | `origin`, `until` |
+| `CircuitBreakingClient`, when a circuit closes | `info` | `The circuit for {origin} closed` | `origin` |
+
+`seconds` and `delay` are rounded to the millisecond, `attempt` counts as `RetryScheduled::$attempt` does, `reason` is `status 503` for a response or the failure's `error` for an exception, and `until` is an RFC 3339 time. The context keys are covered by the [versioning promise](https://github.com/psr-components/psr-components/blob/main/VERSIONING.md), but the wording of a template can change in any release, so assert on the context or on the events rather than on the message.
+
+Events carry the real request and response, but logs don't. URIs lose their credentials and fragment, and every query value, or a query piece that has no value, becomes `[redacted]`. A header's value becomes `[redacted]` when it's `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `Cookie2` or `Set-Cookie2`, when its name contains `key`, `token`, `secret`, `auth`, `session`, `pass`, `pwd`, `signature`, `credential`, `jwt`, `bearer` or `csrf`, or when `redact` names it. `redact` affects only logs: to keep a header from following a redirect to another origin, name it in the `Client` option `credentialHeaders`. Bodies are never logged. A failure's `error` is the exception's message when the exception comes from this package, whose messages leave out credentials, query strings, and fragments. For an exception from another PSR-18 client, it's only the class name: such a message can quote any URL the client touched, a redirect hop's signed URL included, so it isn't logged. `RequestFailed::$error` still carries the exception itself.
 
 ### Limits
 
