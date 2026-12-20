@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Poller;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Uri;
@@ -67,6 +68,21 @@ it('tries the other addresses of a host when the first refuses', function (): vo
     $connection = $loop->run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1)));
 
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
+});
+
+it('reads all that has arrived at once, not 8 KiB at a time', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 60000\r\n\r\n" . str_repeat('x', 60_000))]]);
+    $read = new Loop()->run(static function () use ($server): string {
+        $connection = Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1));
+        $connection->write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", Deadline::in(1));
+        Loop::running()->sleep(0.2);
+        $read = $connection->read(Deadline::in(1));
+        $connection->close();
+
+        return $read;
+    });
+
+    expect(strlen($read))->toBeGreaterThan(8192);
 });
 
 it('turns off Nagle so small frames go out at once', function (): void {

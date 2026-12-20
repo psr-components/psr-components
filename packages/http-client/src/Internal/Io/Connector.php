@@ -66,6 +66,7 @@ final readonly class Connector
         }
 
         stream_set_blocking($socket, false);
+        stream_set_read_buffer($socket, 0);
 
         return $socket;
     }
