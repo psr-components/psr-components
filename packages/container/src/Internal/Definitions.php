@@ -67,8 +67,6 @@ final class Definitions
             $inner = $inner->definition;
         }
 
-        $attributes = implode(' and ', array_filter([$scoped ? '#[Scoped]' : null, $lazy ? '#[Lazy]' : null]));
-
         if ($inner instanceof Closure) {
             if ($lazy) {
                 throw new InvalidDefinition($id, 'wraps a factory in Lazy. The container can only make autowired classes lazy, so have the factory return a lazy object itself, such as with ReflectionClass::newLazyGhost().');
@@ -82,6 +80,8 @@ final class Definitions
 
             return new Autowired($autowired->class, $autowired->arguments, $scoped, $lazy);
         }
+
+        $attributes = implode(' and ', array_filter([$scoped ? '#[Scoped]' : null, $lazy ? '#[Lazy]' : null]));
 
         throw new InvalidDefinition($id, $inner === null
             ? \sprintf('uses a wrapper without a definition. A wrapper in a definition array needs a definition, such as new Autowire(...); to mark a class, use %s on the class itself.', $attributes)
