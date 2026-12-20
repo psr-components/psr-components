@@ -84,6 +84,9 @@ it('frames the body', function (Closure $make, FramingKind $kind, int $length, ?
     'foreign pipe reporting no bytes on a TRACE' => [fn(): Request => new Request('TRACE', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::None, 0, null],
     'foreign pipe reporting no bytes on a DELETE' => [fn(): Request => new Request('DELETE', 'https://a.example/', [], new UnsizedStream('', 0)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
     'foreign pipe reporting no bytes on a GET with a length' => [fn(): Request => new Request('GET', 'https://a.example/', ['Content-Length' => '5'], new UnsizedStream('hello', 0)), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
+    'foreign body reporting a negative size' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', -1)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'empty foreign body reporting a negative size' => [fn(): Request => new Request('PUT', 'https://a.example/', [], new UnsizedStream('', -1)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
+    'foreign body reporting a negative size on a GET' => [fn(): Request => new Request('GET', 'https://a.example/', [], new UnsizedStream('', -1)), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
     'seekable foreign body reporting its size' => [fn(): Request => new Request('POST', 'https://a.example/', [], new UnsizedStream('hello', 5)), FramingKind::Length, 5, "\r\nContent-Length: 5\r\n"],
     'caller chunked' => [fn(): Request => new Request('PUT', 'https://a.example/', ['Transfer-Encoding' => 'chunked'], 'hello'), FramingKind::Chunked, 0, "\r\nTransfer-Encoding: chunked\r\n"],
 ]);
