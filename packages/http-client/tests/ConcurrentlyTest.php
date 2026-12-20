@@ -9,6 +9,9 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Internal\Batch;
+use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
+use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Testing\FakeClient;
@@ -411,4 +414,19 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
     expect(fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
         ->toThrow(InvalidOption::class, 'which suspends Fibers itself, so Client::concurrently() can\'t drive it')
         ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
+});
+
+it('names no client for a fiber that suspends itself after it sent a batch request', function (): void {
+    Client::concurrently(answering(), [at('/a')]);
+    $loop = new Loop();
+    $refusal = null;
+
+    try {
+        $loop->run(static fn() => $loop->spawn(static fn() => Fiber::suspend()));
+    } catch (ForeignSuspension $suspension) {
+        $refusal = Batch::refusal($suspension)->getMessage();
+    }
+
+    expect($refusal)->toContain('is a client, which suspends Fibers itself')
+        ->and($refusal)->not->toContain(FakeClient::class);
 });

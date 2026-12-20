@@ -251,8 +251,9 @@ it('owns the fibers it runs and spawns', function (): void {
     $owned = [];
     $loop->run(function () use ($loop, &$owned): void {
         $owned[] = $loop->owns(Fiber::getCurrent() ?? throw new LogicException('no fiber'));
-        $spawned = $loop->spawn(static fn(): null => null);
-        $owned[] = $loop->owns($spawned);
+        $loop->spawn(static function () use ($loop, &$owned): void {
+            $owned[] = $loop->owns(Fiber::getCurrent() ?? throw new LogicException('no fiber'));
+        });
     });
 
     expect($owned)->toBe([true, true])
@@ -271,7 +272,7 @@ it('lets Waiting::wait suspend one fiber of a batch', function (): void {
             $events[] = ['other', true, elapsedSince($start)];
         });
 
-        while (!$waiter->isTerminated()) {
+        while (!$waiter->done) {
             $loop->pass();
         }
     });
@@ -279,4 +280,198 @@ it('lets Waiting::wait suspend one fiber of a batch', function (): void {
     expect(array_column($events, 0))->toBe(['other', 'waited'])
         ->and($events[1][1])->toBeTrue()
         ->and($events[1][2])->toBeGreaterThanOrEqual(0.05);
+});
+
+it('resumes a fiber of its caller that waits on the loop until it ends', function (): void {
+    $loop = new Loop();
+    $own = $loop->run(static function () use ($loop): Fiber {
+        $own = new Fiber(static fn() => $loop->sleep(0.01));
+        $own->start();
+
+        while (!$own->isTerminated()) {
+            $loop->pass();
+        }
+
+        return $own;
+    });
+
+    expect($own->isTerminated())->toBeTrue();
+});
+
+it('lets a dropped fiber end when its task swallows the unwinding', function (): void {
+    $loop = new Loop();
+    $swallowed = false;
+    $loop->run(static function () use ($loop, &$swallowed): void {
+        $loop->spawn(static function () use ($loop, &$swallowed): void {
+            try {
+                try {
+                    $loop->sleep(1);
+                } finally {
+                    throw new RuntimeException('replaced');
+                }
+            } catch (RuntimeException) {
+                $swallowed = true;
+            }
+        });
+    });
+
+    expect(static function () use (&$loop): void {
+        $loop = null;
+        gc_collect_cycles();
+    })->not->toThrow(Throwable::class)
+        ->and($swallowed)->toBeTrue();
+});
+
+it('reuses the fiber of a finished task', function (): void {
+    $loop = new Loop();
+    $fibers = $loop->run(static function () use ($loop): array {
+        $fibers = [];
+        $loop->spawn(static function () use (&$fibers): void {
+            $fibers[] = Fiber::getCurrent();
+        });
+        $loop->spawn(static function () use (&$fibers): void {
+            $fibers[] = Fiber::getCurrent();
+        });
+
+        return $fibers;
+    });
+
+    expect($fibers)->toHaveCount(2)
+        ->and($fibers[0])->toBeInstanceOf(Fiber::class)
+        ->and($fibers[1])->toBe($fibers[0]);
+});
+
+it('does not reuse the fiber of a task that threw', function (): void {
+    $loop = new Loop();
+    $fibers = $loop->run(static function () use ($loop): array {
+        $fibers = [];
+
+        try {
+            $loop->spawn(static function () use (&$fibers): void {
+                $fibers[] = Fiber::getCurrent();
+
+                throw new RuntimeException('the task failed');
+            });
+        } catch (RuntimeException) {
+        }
+
+        $loop->spawn(static function () use (&$fibers): void {
+            $fibers[] = Fiber::getCurrent();
+        });
+
+        return $fibers;
+    });
+
+    expect($fibers)->toHaveCount(2)
+        ->and($fibers[0]?->isTerminated())->toBeTrue()
+        ->and($fibers[1])->not->toBe($fibers[0]);
+});
+
+it('keeps at most 32 spare fibers', function (): void {
+    $loop = new Loop();
+    $rounds = $loop->run(static function () use ($loop): array {
+        $rounds = [];
+
+        foreach ([0, 1] as $round) {
+            $done = 0;
+
+            for ($task = 0; $task < 40; ++$task) {
+                $loop->spawn(static function () use ($loop, $round, &$rounds, &$done): void {
+                    $rounds[$round][] = Fiber::getCurrent();
+                    $loop->pass();
+                    ++$done;
+                });
+            }
+
+            while ($done < 40) {
+                $loop->pass();
+            }
+        }
+
+        return $rounds;
+    });
+
+    $reused = array_filter($rounds[1], static fn(?Fiber $fiber): bool => in_array($fiber, $rounds[0], true));
+
+    expect($rounds[0])->toHaveCount(40)
+        ->and(array_unique(array_map(spl_object_id(...), array_filter($rounds[0]))))->toHaveCount(40)
+        ->and($reused)->toHaveCount(32);
+});
+
+it('does not reuse a spare fiber resumed from outside the loop', function (): void {
+    $loop = new Loop();
+    $fiber = $loop->run(static fn(): ?Fiber => Fiber::getCurrent()) ?? throw new LogicException('no fiber');
+
+    expect(static fn(): mixed => $fiber->resume())->toThrow(LogicException::class, 'resumed from outside the loop')
+        ->and($fiber->isTerminated())->toBeTrue()
+        ->and($loop->run(static fn(): ?Fiber => Fiber::getCurrent()))->not->toBe($fiber);
+});
+
+it('no longer owns the fiber of a finished task', function (): void {
+    $loop = new Loop();
+    $fiber = $loop->run(static function () use ($loop): ?Fiber {
+        $task = $loop->spawn(static fn(): null => null);
+
+        return $task->fiber;
+    });
+
+    expect($fiber)->toBeInstanceOf(Fiber::class)
+        ->and($fiber instanceof Fiber && $loop->owns($fiber))->toBeFalse();
+});
+
+it('reports a task done with its result whether it finishes at once or later', function (): void {
+    $loop = new Loop();
+    $seen = $loop->run(static function () use ($loop): array {
+        $now = $loop->spawn(static fn(): int => 1);
+        $later = $loop->spawn(static function () use ($loop): int {
+            $loop->pass();
+
+            return 2;
+        });
+        $seen = [[$now->done, $now->result], [$later->done, $later->result]];
+
+        while (!$later->done) {
+            $loop->pass();
+        }
+
+        $seen[] = [$later->done, $later->result];
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([[true, 1], [false, null], [true, 2]]);
+});
+
+it('forgets the tasks of a run that failed', function (): void {
+    $loop = new Loop();
+
+    try {
+        $loop->run(static function () use ($loop): void {
+            $loop->spawn(static fn() => $loop->sleep(1));
+
+            throw new RuntimeException('the run failed');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect(new ReflectionProperty(Loop::class, 'tasks')->getValue($loop))->toBe([]);
+});
+
+it('lets go of what a finished task held and returned', function (): void {
+    $loop = new Loop();
+    $references = $loop->run(static function () use ($loop): array {
+        $references = [];
+
+        foreach ([1, 2] as $round) {
+            $input = new stdClass();
+            $task = $loop->spawn(static fn(): stdClass => $input->output = new stdClass());
+            $references[] = WeakReference::create($input);
+            $references[] = WeakReference::create($task->result);
+            unset($input, $task);
+        }
+
+        return $references;
+    });
+
+    expect(array_map(static fn(WeakReference $reference): ?object => $reference->get(), $references))->toBe([null, null, null, null]);
 });
