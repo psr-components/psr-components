@@ -93,6 +93,7 @@ it('fails to write into a read-only directory', function (): void {
 it('rejects a plan file that is not valid PHP', function (): void {
     $path = dirname(Containers::temporary()) . '/broken-plans.php';
     file_put_contents($path, '<?php return [');
+    chmod($path, 0o644);
 
     try {
         $failure = Containers::failure(fn() => new Container(plans: $path));
@@ -126,6 +127,7 @@ it('leaves nothing behind when the file cannot be put in place', function (): vo
 it('rejects a missing or malformed plan file', function (): void {
     $malformed = Containers::temporary();
     file_put_contents($malformed, '<?php return 42;');
+    chmod($malformed, 0o644);
 
     $missing = Containers::failure(fn() => new Container(plans: '/nowhere/plans.php'));
     $wrong = Containers::failure(fn() => new Container(plans: $malformed));
@@ -143,3 +145,155 @@ it('plans every fixture class for the planned test containers', function (): voi
         ->and($plans)->toHaveKey(Suspending::class)
         ->and($plans)->not->toHaveKey(LoggerContract::class);
 });
+
+function otherUserId(): int
+{
+    return 3_000_000 + random_int(0, 999_999);
+}
+
+function untrustedPlans(string $directory, int $mode = 0o644): string
+{
+    $path = $directory . '/untrusted-plans.php';
+    file_put_contents($path, '<?php file_put_contents(__DIR__ . "/ran", "yes"); return [];');
+    chmod($path, $mode);
+
+    return $path;
+}
+
+it('refuses a plan file other users can write, without running it', function (int $mode): void {
+    $directory = dirname(Containers::temporary());
+    $path = untrustedPlans($directory, $mode);
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $path));
+        $ran = is_file($directory . '/ran');
+    } finally {
+        unlink($path);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->path)->toBe($path)
+        ->and($failure->reason)->toStartWith('it can be written by other users')
+        ->and($failure->reason)->toContain('chmod go-w')
+        ->and($ran)->toBeFalse();
+})->with(['group' => [0o664], 'world' => [0o646]]);
+
+it('refuses a plan file in a directory other users can write', function (int $mode): void {
+    $directory = dirname(Containers::temporary()) . '/shared';
+    mkdir($directory);
+    chmod($directory, $mode);
+    $path = untrustedPlans($directory);
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $path));
+        $ran = is_file($directory . '/ran');
+    } finally {
+        unlink($path);
+        rmdir($directory);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toStartWith(sprintf('its directory "%s" can be written by other users', realpath(dirname($directory)) . '/shared'))
+        ->and($ran)->toBeFalse();
+})->with(['group' => [0o770], 'world' => [0o1777]]);
+
+it('refuses a plan file that belongs to another user', function (): void {
+    $directory = dirname(Containers::temporary());
+    $path = untrustedPlans($directory);
+    $uid = otherUserId();
+
+    try {
+        $failure = Containers::failure(fn() => PlanFile::read($path, $uid));
+        $ran = is_file($directory . '/ran');
+    } finally {
+        unlink($path);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toContain(sprintf('belongs to user %d, not to the user PHP runs as (%d) or root', posix_geteuid(), $uid))
+        ->and($ran)->toBeFalse();
+})->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root owns the file, and root is trusted');
+
+it('skips the ownership and mode checks on Windows', function (): void {
+    $directory = dirname(Containers::temporary());
+    $path = untrustedPlans($directory, 0o666);
+
+    try {
+        $plans = PlanFile::read($path, otherUserId(), 'Windows');
+        $ran = is_file($directory . '/ran');
+    } finally {
+        unlink($path);
+        if (is_file($directory . '/ran')) {
+            unlink($directory . '/ran');
+        }
+    }
+
+    expect($plans)->toBe([])
+        ->and($ran)->toBeTrue();
+});
+
+it('rejects a plan file it may not read', function (): void {
+    $path = Containers::temporary();
+    new Container()->writePlans($path, [Timer::class]);
+    chmod($path, 0o200);
+
+    try {
+        $failure = Containers::failure(fn() => new Container(plans: $path));
+    } finally {
+        chmod($path, 0o600);
+    }
+
+    expect($failure)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($failure->reason)->toBe('it does not exist or cannot be read');
+})->skip(function_exists('posix_geteuid') && posix_geteuid() === 0, 'root can read any file');
+
+it('finds the user id without ext-posix', function (): void {
+    expect(PlanFile::uid(false))->toBe(posix_geteuid());
+});
+
+it('reads and writes a relative path against the current directory, never the include path', function (): void {
+    $directory = (string) realpath(dirname(Containers::temporary()));
+    $decoy = $directory . '/decoy';
+    mkdir($decoy, 0o700);
+    file_put_contents($decoy . '/relative-plans.php', '<?php return ["Decoy" => [true, false, []]];');
+    $cwd = (string) getcwd();
+    $includePath = (string) set_include_path($decoy);
+    chdir($directory);
+
+    try {
+        new Container()->writePlans('relative-plans.php', [Timer::class]);
+        $plans = PlanFile::read('relative-plans.php');
+        $missing = Containers::failure(fn() => new Container(plans: 'missing-plans.php'));
+    } finally {
+        chdir($cwd);
+        set_include_path($includePath);
+        unlink($decoy . '/relative-plans.php');
+        rmdir($decoy);
+    }
+
+    expect($plans)->toHaveKey(Timer::class)
+        ->and($plans)->not->toHaveKey('Decoy')
+        ->and(is_file($directory . '/relative-plans.php'))->toBeTrue()
+        ->and($missing)->toBeInstanceOf(PlanFileNotReadable::class)
+        ->and($missing->path)->toBe($directory . '/missing-plans.php');
+});
+
+it('writes the plan file with no more permissions than the umask allows', function (int $umask, int $mode): void {
+    $path = Containers::temporary();
+    $previous = umask($umask);
+
+    try {
+        new Container()->writePlans($path, [Timer::class]);
+    } finally {
+        umask($previous);
+    }
+
+    clearstatcache();
+
+    expect(fileperms($path) & 0o777)->toBe($mode)
+        ->and(new Container(plans: $path)->get(Timer::class))->toBeInstanceOf(Timer::class);
+})->with([
+    'shared read' => [0o022, 0o644],
+    'group write' => [0o002, 0o644],
+    'private' => [0o077, 0o600],
+]);

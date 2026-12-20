@@ -7,7 +7,9 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Cache\Cache;
 use PsrComponents\Cache\Events\CacheHit;
 use PsrComponents\Cache\Events\CacheMiss;
+use PsrComponents\Cache\Events\CacheWriteFailed;
 use PsrComponents\Cache\Events\CacheWritten;
+use PsrComponents\Cache\Events\Operation;
 use PsrComponents\Cache\Exceptions\InvalidKey;
 use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\MemoryPool;
@@ -417,12 +419,40 @@ it('validates keys on every method', function (Closure $make): void {
         ->and(static fn() => $pool->deleteItems(['ok', '/']))->toThrow(InvalidKey::class);
 })->with('pools');
 
-it('saves items from other PSR-6 pools', function (Closure $make): void {
+it('refuses keys that are not strings', function (Closure $make, mixed $key, string $shown, string $type): void {
     $pool = $make(poolClock());
-    $foreign = new Symfony\Component\Cache\Adapter\ArrayAdapter()->getItem('k')->set('v');
+    $keys = ['ok', $key];
 
-    expect($pool->save($foreign))->toBeTrue()
-        ->and($pool->getItem('k')->get())->toBe('v');
+    expect(static fn(): iterable => $pool->getItems($keys))->toThrow(InvalidKey::class, "Cache key \"{$shown}\" has type {$type}, not string.")
+        ->and(static fn(): bool => $pool->deleteItems($keys))->toThrow(InvalidKey::class, "has type {$type}, not string")
+        ->and(static fn(): iterable => $pool->fetchMany($keys))->toThrow(InvalidKey::class, "has type {$type}, not string");
+})->with('pools')->with([
+    'int' => [42, '42', 'int'],
+    'null' => [null, 'NULL', 'null'],
+    'float' => [2.5, '2.5', 'float'],
+    'object' => [new stdClass(), 'stdClass', 'stdClass'],
+]);
+
+it('refuses items from other PSR-6 pools, whose expiry it cannot read', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $pool->put('k', 'old');
+    $foreign = new Symfony\Component\Cache\Adapter\ArrayAdapter()->getItem('k')->set('v')->expiresAfter(60);
+
+    expect($pool->save($foreign))->toBeFalse()
+        ->and($pool->saveDeferred($foreign))->toBeFalse()
+        ->and($pool->commit())->toBeTrue()
+        ->and($pool->getItem('k')->get())->toBe('old');
+})->with('pools');
+
+it('reports a refused foreign item as a failed save', function (Closure $make): void {
+    $events = new FakeEventDispatcher();
+    $pool = $make(poolClock(), $events);
+    $foreign = new Symfony\Component\Cache\Adapter\ArrayAdapter()->getItem('k')->set('v');
+    $pool->save($foreign);
+    $pool->saveDeferred($foreign);
+
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->keys === ['k'] && $event->operation === Operation::Save, 2);
+    $events->assertNotDispatched(CacheWritten::class);
 })->with('pools');
 
 it('dispatches hit, miss and write events', function (Closure $make): void {

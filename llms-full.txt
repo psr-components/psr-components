@@ -275,7 +275,7 @@ Windows isn't supported: `FilesystemPool` relies on POSIX permissions, `flock()`
 
 #### When the storage fails
 
-A cache failure never throws. `save()`, `saveDeferred()`, `commit()`, `deleteItem()`, `deleteItems()`, `clear()` and `invalidateTags()` return `false` when the storage refuses the write, and a full disk or an evicted APCu entry costs only a miss. An unreadable or corrupt entry is a miss too. `Cache::get()` returns the value it computed even when saving it failed.
+A cache failure never throws. `save()`, `saveDeferred()`, `commit()`, `deleteItem()`, `deleteItems()`, `clear()` and `invalidateTags()` return `false` when the storage refuses the write, and a full disk or an evicted APCu entry costs only a miss. `save()` and `saveDeferred()` also return `false` for an item from another PSR-6 pool, since PSR-6 gives no way to read that item's expiry; get the item from this pool instead. An unreadable or corrupt entry is a miss too. `Cache::get()` returns the value it computed even when saving it failed.
 
 #### Events
 
@@ -341,7 +341,7 @@ A failed assertion throws `AssertionFailed`, which PHPUnit reports as a failure 
 
 | Exception | PSR-6 interface | Thrown when | Context |
 | --- | --- | --- | --- |
-| `InvalidKey` | `InvalidArgumentException` | a key is empty or holds one of `{}()/\@:` | `InvalidKey::$key`, `InvalidKey::$reason` |
+| `InvalidKey` | `InvalidArgumentException` | a key is empty, holds one of `{}()/\@:`, or isn't a string | `InvalidKey::$key`, `InvalidKey::$reason` |
 | `InvalidTag` | `InvalidArgumentException` | a tag breaks the same rules | `InvalidTag::$tag`, `InvalidTag::$reason` |
 | `ValueNotSerializable` | `InvalidArgumentException` | a value holds a closure or a resource | `ValueNotSerializable::$key`, `ValueNotSerializable::$type` |
 | `InvalidBeta` | `InvalidArgumentException` | `get()` got a negative or NaN `beta` | `InvalidBeta::$beta` |
@@ -701,6 +701,8 @@ $container = new Container($definitions, plans: __DIR__ . '/var/container.php');
 
 Roots are class names, or namespace prefixes ending in a backslash. `writePlans()` walks the graph from each root without calling any factory. Every definition and every class root must resolve, or it throws `InvalidContainer` listing every problem and writes nothing. Under a namespace root, classes that aren't services are skipped: interfaces, enums, abstract classes, classes without a public constructor, and classes whose own constructor needs a `string`, `int` or other built-in value with no default. Every other class under the root must resolve, so an unbound interface, a cycle, or a scope violation is reported, not skipped. Point namespace roots at code that holds services, such as `App\\Http\\`, rather than at value objects. The returned `PlanReport` lists `PlanReport::$planned` and `PlanReport::$skipped`, which maps each skipped class to the reason. The file holds plain arrays, never objects, and is replaced atomically.
 
+The plan file is PHP code that every `new Container(plans: ...)` runs, so the container checks who could have written it before it includes it, as `FilesystemPool` in psr-components/cache does for its directory. The file and its directory must belong to the user PHP runs as, or to root, and neither may be writable by its group or by other users; otherwise the constructor throws `PlanFileNotReadable` and runs nothing. When a deploy user writes the plans and PHP-FPM runs as another user, even one in the same group, write the plans as the FPM user (`sudo -u www-data php bin/deploy.php`), or `chown` the file and its directory to that user or to root afterward. `writePlans()` creates the file with mode `0644` narrowed by the umask, so a umask of `077` gives `0600`. A relative path is resolved against the current directory, both when writing and when reading, never through `include_path`. Windows skips the ownership and mode checks.
+
 Rebuild the plan file on every deploy. A class missing from the file falls back to reflection, but the file doesn't notice a constructor that changed after it was written. `writePlans()` clears the file from OPcache only in the process that runs it, so a deploy script run from the CLI doesn't reach PHP-FPM. FPM picks up the new file by its timestamp, unless `opcache.validate_timestamps` is off; then reload FPM after writing it.
 
 `$container->verify($roots)` runs the same check without writing anything, so a test can catch a broken graph before a deploy does:
@@ -774,7 +776,7 @@ Every exception the container throws implements `Psr\Container\ContainerExceptio
 | `ScopeViolation` | the root is asked for a scoped service, or a shared service depends on one | `ScopeViolation::$shared`, `ScopeViolation::$scoped`, `ScopeViolation::$path` |
 | `InvalidDefinition` | the constructor gets a definition it can't use | `InvalidDefinition::$id`, `InvalidDefinition::$reason` |
 | `InvalidContainer` | `verify()` or `writePlans()` finds problems | `InvalidContainer::$problems` |
-| `PlanFileNotReadable` | the plan file is missing or doesn't return plans | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
+| `PlanFileNotReadable` | the plan file is missing, belongs to another user, can be written by other users, or doesn't return plans | `PlanFileNotReadable::$path`, `PlanFileNotReadable::$reason` |
 | `PlanFileNotWritable` | `writePlans()` can't write to the path | `PlanFileNotWritable::$path`, `PlanFileNotWritable::$reason` |
 | `InvalidExpectation` | a `FakeContainer` assertion can never pass | `InvalidExpectation::$expectation`: `times` |
 | `AssertionFailed` | a `FakeContainer` assertion failed; extends `AssertionError` | the message |
@@ -1485,7 +1487,7 @@ foreach ($requests as $request) {
 
 #### Emitting responses
 
-`Emitter::emit()` checks first and sends nothing when it can't send everything: when PHP has already sent headers, or when an output buffer holds content that would go out ahead of the response, it throws `HeadersAlreadySent`. Empty buffers, such as the one `output_buffering` starts, are fine. A header name or value with a line break or NUL byte, which PHP would refuse to send, and a body that can't be read throw `InvalidResponse`, also before anything is sent.
+`Emitter::emit()` checks first and sends nothing when it can't send everything: when PHP has already sent headers, or when an output buffer holds content that would go out ahead of the response, it throws `HeadersAlreadySent`. Empty buffers, such as the one `output_buffering` starts, are fine. A header name that isn't an HTTP token, a header value with a line break or NUL byte, which PHP would refuse to send, a reason phrase with a control character, which would make PHP drop the status line and send 200, and a body that can't be read throw `InvalidResponse`, also before anything is sent. These checks matter for responses from other PSR-7 libraries, which may not validate what they hold.
 
 Headers in the response win: each one replaces any header of the same name set earlier with `header()`, and repeated values are all sent. Headers the response doesn't mention stay, so headers PHP's session extension sets survive. `Set-Cookie` values are always added, never replaced, so a native session cookie and the response's own cookies all arrive. The status line goes out last, so PHP's automatic 302 for a `Location` header never overrides the response's status. It says `HTTP/1.0` for a 1.0 response and `HTTP/1.1` otherwise; the server speaks HTTP/2 or HTTP/3 to the client on its own. PHP appends its `default_charset` to a `text/*` `Content-Type` without a charset, so `text/plain` arrives as `text/plain;charset=UTF-8`; set `default_charset` to an empty string to turn that off.
 
@@ -1553,7 +1555,7 @@ Each exception carries its context in `readonly` properties and says what to do 
 | `RequestNotHandled` | every middleware passed the request on and the pipeline has no fallback | `RequestNotHandled::$request` |
 | `InvalidMiddleware` | an entry isn't middleware, a string entry has no container or resolves to something else, or a closure returns something other than a response | `InvalidMiddleware::$position`, `InvalidMiddleware::$entry`, `InvalidMiddleware::$reason` |
 | `HeadersAlreadySent` | output was sent or buffered before `emit()` | `HeadersAlreadySent::$outputFile`, `HeadersAlreadySent::$outputLine`, `HeadersAlreadySent::$reason` |
-| `InvalidResponse` | a header holds a line break or NUL byte, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
+| `InvalidResponse` | a header name isn't a token, a header value holds a line break or NUL byte, the reason phrase holds a control character, or the body can't be read | `InvalidResponse::$response`, `InvalidResponse::$reason` |
 | `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 | `InvalidChunkSize::$chunkSize` |
 | `InvalidExpectation` | a `FakeHandler` expectation can never pass | `InvalidExpectation::$expectation`: `pattern`, `times`, `response` or `match` |
 | `AssertionFailed` | a `FakeHandler` assertion failed; extends `AssertionError` | the message |

@@ -37,6 +37,11 @@ final class Keys
         return $namespace === '' ? '' : self::key($namespace);
     }
 
+    public static function type(mixed $key): InvalidKey
+    {
+        return new InvalidKey(is_scalar($key) || $key === null ? var_export($key, true) : get_debug_type($key), sprintf('has type %s, not string', get_debug_type($key)));
+    }
+
     private static function problem(string $value): string
     {
         return $value === '' ? 'is empty' : sprintf('contains the reserved character "%s"', substr((string) strpbrk($value, self::RESERVED), 0, 1));
