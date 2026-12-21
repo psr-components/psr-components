@@ -16,6 +16,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3App;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
@@ -414,6 +415,10 @@ it('closes the connection when the server breaks the rules of its control and QP
         ->and($alive)->toBeFalse();
 })->with([
     'no SETTINGS first' => [fn(): H3Reply => H3Reply::silent(), fn(): string => H3Session::goaway(0), ErrorCode::MissingSettings],
+    'a reserved frame before SETTINGS' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::encode(0x21, 'x') . Frames::settings(H3App::SETTINGS), ErrorCode::MissingSettings],
+    'an unknown frame before SETTINGS' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::encode(0x40, '') . Frames::settings(H3App::SETTINGS), ErrorCode::MissingSettings],
+    'an empty DATA frame before SETTINGS' => [fn(): H3Reply => H3Reply::silent(), fn(): string => H3::data('') . Frames::settings(H3App::SETTINGS), ErrorCode::MissingSettings],
+    'an HTTP/2 frame before SETTINGS' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::encode(0x06, str_repeat('p', 8)) . Frames::settings(H3App::SETTINGS), ErrorCode::MissingSettings],
     'a second SETTINGS' => [fn(): H3Reply => H3Reply::silent()->control(Frames::settings([])), null, ErrorCode::FrameUnexpected],
     'a second control stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x00, Frames::settings([])), null, ErrorCode::StreamCreationError],
     'a push stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x01, "\x00"), null, ErrorCode::IdError],
@@ -430,6 +435,25 @@ it('closes the connection when the server breaks the rules of its control and QP
     'the QPACK decoder stream ending' => [fn(): H3Reply => H3Reply::silent()->uni(0x03, '', true), null, ErrorCode::ClosedCriticalStream],
     'an encoder-stream insert' => [fn(): H3Reply => H3Reply::silent()->uni(0x02, "\xc0\x00"), null, ErrorCode::QpackEncoderStreamError],
     'a decoder-stream acknowledgement' => [fn(): H3Reply => H3Reply::silent()->uni(0x03, "\x80"), null, ErrorCode::QpackDecoderStreamError],
+]);
+
+it('reads the type of the first control frame when it arrives split across reads', function (H3Reply $second, array|ErrorCode $expected): void {
+    $server = H3Server::start([H3Reply::response(200)->control("\x40"), $second], control: '');
+    $get = H3::get($server);
+    [$first, $result, $closes] = new Loop()->run(static function () use ($get, $server): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $first = H3Session::send($session, $get);
+
+        return [$first, H3Session::send($session, $get), $quic->closes];
+    });
+
+    expect($first)->toBe([200, [], ''])
+        ->and($result instanceof ProtocolError ? $result->error : $result)->toBe($expected)
+        ->and(array_column($closes, 0))->toBe($expected instanceof ErrorCode ? [$expected->value] : []);
+})->with([
+    'SETTINGS' => [fn(): H3Reply => H3Reply::response(200)->control(Frames::settings(H3App::SETTINGS)), [200, [], '']],
+    'a reserved frame' => [fn(): H3Reply => H3Reply::silent()->control("\x21\x00" . Frames::settings(H3App::SETTINGS)), ErrorCode::MissingSettings],
 ]);
 
 it('reports a session that saw a GOAWAY as draining', function (): void {
