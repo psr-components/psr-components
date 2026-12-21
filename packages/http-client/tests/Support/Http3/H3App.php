@@ -57,6 +57,9 @@ final class H3App
     /** @var list<array{TestServer, int, int, array<string, mixed>, int}> */
     private array $pending = [];
 
+    /** @var array<int, true> */
+    private array $forgetting = [];
+
     /**
      * @param list<array<string, mixed>> $replies
      */
@@ -112,6 +115,12 @@ final class H3App
 
     private function request(TestServer $server, int $connection, int $id, string $bytes, bool $finished, int $now): void
     {
+        if (isset($this->forgetting[$connection]) && !isset($this->readers[$connection][$id])) {
+            $server->forget();
+
+            return;
+        }
+
         if (!isset($this->readers[$connection][$id])) {
             $this->readers[$connection][$id] = new FrameReader(self::MAX_PAYLOAD);
             $this->bodies[$connection][$id] = '';
@@ -262,8 +271,10 @@ final class H3App
             $server->write($control, Frames::encode(FrameType::GOAWAY, VarInt::encode($reply['goaway'])), false, $now);
         }
 
-        if ($reply['forget']) {
-            $server->forget();
+        if ($reply['forget'] === 'acked') {
+            $server->forgetOnceAcked();
+        } elseif ($reply['forget'] === 'next') {
+            $this->forgetting[$connection] = true;
         }
 
         if ($reply['close'] !== null && $reply['closeAfter'] > 0) {

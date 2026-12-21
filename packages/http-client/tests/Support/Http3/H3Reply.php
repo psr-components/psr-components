@@ -29,7 +29,7 @@ final readonly class H3Reply
         private int $closeAfter = 0,
         private ?int $stopControl = null,
         private array $pieces = [],
-        private bool $forget = false,
+        private ?string $forget = null,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -83,9 +83,14 @@ final readonly class H3Reply
         return $this->with(['close' => $code, 'closeAfter' => $afterMicros]);
     }
 
-    public function thenForgetConnection(): self
+    public function thenForgetOnceAcked(): self
     {
-        return $this->with(['forget' => true]);
+        return $this->with(['forget' => 'acked']);
+    }
+
+    public function thenForgetAtNextRequest(): self
+    {
+        return $this->with(['forget' => 'next']);
     }
 
     public function control(string $bytes): self

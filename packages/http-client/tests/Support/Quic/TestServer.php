@@ -88,6 +88,8 @@ final class TestServer
 
     public bool $forgotten = false;
 
+    private ?int $forgetAfter = null;
+
     public bool $confirm = true;
 
     /** @var array<int, int> */
@@ -267,6 +269,12 @@ final class TestServer
             }
         }
 
+        if ($this->forgetAfter !== null && !array_any(array_keys($this->unacked['Application']), fn(int $number): bool => $number <= $this->forgetAfter)) {
+            $this->forget();
+
+            return;
+        }
+
         $this->app?->service();
         $this->flush($now);
     }
@@ -324,6 +332,12 @@ final class TestServer
     {
         $this->forgotten = true;
         $this->silent = true;
+        $this->queue[] = self::statelessReset();
+    }
+
+    public function forgetOnceAcked(): void
+    {
+        $this->forgetAfter = max([-1, ...array_keys($this->unacked['Application'])]);
     }
 
     public function shutdown(ConnectionClose $frame, int $now): void
