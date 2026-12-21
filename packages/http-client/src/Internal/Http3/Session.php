@@ -341,7 +341,7 @@ final class Session implements Multiplexed
 
     private function fail(ProtocolError $error): void
     {
-        $broke = new ProtocolError($error->error, sprintf('the server broke HTTP/3: %s (%s)', lcfirst(rtrim($error->getMessage(), '.')), ErrorCode::describe($error->error->value)));
+        $broke = new ProtocolError($error->error, sprintf('the server broke HTTP/3: %s, so this client closed the connection with %s', lcfirst(rtrim($error->getMessage(), '.')), ErrorCode::describe($error->error->value)));
         $this->open = false;
 
         foreach ($this->requests as $stream) {
@@ -358,9 +358,21 @@ final class Session implements Multiplexed
         $this->open = false;
 
         foreach ($this->requests as $stream) {
+            $this->salvage($stream);
+
             if ($stream->open()) {
                 $stream->error = new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered);
             }
+        }
+    }
+
+    private function salvage(RequestStream $stream): void
+    {
+        try {
+            if ($stream->open()) {
+                $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+            }
+        } catch (Failure|ProtocolError) {
         }
     }
 }

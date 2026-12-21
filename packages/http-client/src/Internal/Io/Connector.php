@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
+use Throwable;
 
 /**
  * @internal
@@ -55,14 +56,12 @@ final readonly class Connector
 
         try {
             Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
-        } catch (Failure $failure) {
-            if ($failure->failure !== NetworkFailure::Timeout) {
-                throw $failure;
-            }
-
+        } catch (Throwable $error) {
             $quic->close(ErrorCode::NoError->value);
 
-            throw new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $host, $port, $connectTimeout, $port));
+            throw $error instanceof Failure && $error->failure === NetworkFailure::Timeout
+                ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $host, $port, $connectTimeout, $port))
+                : $error;
         }
 
         return new Connection(self::origin($uri), $quic->socket(), '3', $quic);

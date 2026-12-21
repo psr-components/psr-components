@@ -223,7 +223,7 @@ it('closes the connection when the server breaks HTTP/3 on a request stream', fu
 
     expect($error)->toBeInstanceOf(ProtocolError::class)
         ->and($error instanceof ProtocolError ? $error->error : null)->toBe($code)
-        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(' (' . ErrorCode::describe($code->value) . ')')
+        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(', so this client closed the connection with ' . ErrorCode::describe($code->value))->not->toContain('((')
         ->and(array_column($closes, 0))->toBe([$code->value])
         ->and($closed)->toBeTrue()
         ->and($again instanceof Failure ? [$again->failure, $again->sent] : $again)->toBe([NetworkFailure::Closed, false])
@@ -376,7 +376,7 @@ it('closes the connection when the server breaks the rules of its control and QP
     });
 
     expect($error instanceof ProtocolError ? $error->error : $error)->toBe($code)
-        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(' (' . ErrorCode::describe($code->value) . ')')
+        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(', so this client closed the connection with ' . ErrorCode::describe($code->value))->not->toContain('((')
         ->and(array_column($closes, 0))->toBe([$code->value])
         ->and($closed)->toBeTrue()
         ->and($alive)->toBeFalse();

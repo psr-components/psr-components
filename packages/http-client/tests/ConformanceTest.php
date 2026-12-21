@@ -116,7 +116,7 @@ dataset('clients', ['client', 'h2 client', 'h3 client', 'fake', 'resilient clien
 function realClient(string $kind): Client
 {
     return str_contains($kind, 'h3')
-        ? new Client(http3: Http3::Only)
+        ? new Client(connectTimeout: 1, http3: Http3::Only)
         : new Client(http2: str_contains($kind, 'h2') ? Http2::PriorKnowledge : Http2::Negotiate);
 }
 

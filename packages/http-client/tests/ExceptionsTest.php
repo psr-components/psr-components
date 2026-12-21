@@ -118,6 +118,17 @@ it('escapes control characters in a batch key', function (): void {
     expect(new BatchFailed(["a\nb" => $failure], 1)->getMessage())->toStartWith('1 of 1 requests failed: a\\nb: ')->not->toMatch('/[\x00-\x1f\x7f]/');
 });
 
+it('ends a reason that has its own closing period with a single one', function (): void {
+    $request = new Request('GET', 'https://api.example.com/');
+    $quic = 'the server closed the QUIC connection with H3_NO_ERROR (0x100): no reason given. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.';
+
+    expect(new NetworkError($request, NetworkFailure::Closed, true, $quic)->getMessage())->toBe('GET https://api.example.com/ failed: ' . $quic . ' Send it again only if it is safe to repeat.')
+        ->and(new RequestError($request, 'it cannot. Fix it.')->getMessage())->toBe('GET https://api.example.com/ cannot be sent: it cannot. Fix it.')
+        ->and(new ResponseError($request, 'it broke.')->getMessage())->toBe('GET https://api.example.com/ received an invalid response: it broke. Check that the server speaks HTTP correctly, or report it to its owner.')
+        ->and(new InvalidOption('timeout', 'is wrong.')->getMessage())->toBe('The timeout option is wrong.')
+        ->and(new NetworkError($request, NetworkFailure::Closed, true, $quic)->reason)->toBe($quic);
+});
+
 it('carries the reason it was given', function (): void {
     $request = new Request('GET', 'https://api.example.com/');
 

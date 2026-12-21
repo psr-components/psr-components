@@ -81,7 +81,7 @@ it('fails a response that breaks HTTP/3 as a ResponseError naming the error code
 
     expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(function (ResponseError $error): void {
         expect($error->reason)->toStartWith('the server broke HTTP/3: ')
-            ->and($error->reason)->toEndWith('(H3_FRAME_UNEXPECTED (0x105))')
+            ->and($error->reason)->toEndWith(', so this client closed the connection with H3_FRAME_UNEXPECTED (0x105)')
             ->and($error->getMessage())->toEndWith('. Check that the server speaks HTTP correctly, or report it to its owner.');
     });
 });
@@ -105,7 +105,17 @@ it('fails a response HTTP/3 does not allow as a ResponseError', function (H3Repl
     'a connection-specific field' => [H3Reply::response(200, ['connection' => 'close']), 'the response has the connection-specific field connection, which HTTP/2 and HTTP/3 do not allow'],
 ]);
 
-it('opens a new connection when the server closed the pooled one', function (): void {
+it('returns a complete response the server follows at once with CONNECTION_CLOSE, then opens a new connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'body')->thenClose(0x100), H3Reply::response(200, [], 'next')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/')))->getBody();
+    $second = (string) $client->sendRequest(new Request('GET', $server->uri('/')))->getBody();
+
+    expect([$first, $second])->toBe(['body', 'next'])
+        ->and($server->connections())->toBe(2);
+})->repeat(5);
+
+it('opens a new connection when the server closed the pooled one while it was idle', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'first')->thenClose(0x100, 50_000), H3Reply::response(200, [], 'second')]);
     $client = new Client(tls: $server->tls(), http3: Http3::Only);
     $first = (string) $client->sendRequest(new Request('GET', $server->uri('/')))->getBody();
@@ -132,9 +142,10 @@ it('does not resend a POST when the pooled connection closes before any response
     $client = new Client(tls: $server->tls(), http3: Http3::Only);
     $client->sendRequest(new Request('GET', $server->uri('/')));
 
-    expect(fn() => $client->sendRequest(new Request('POST', $server->uri('/'), [], 'payload')))->toThrow(function (NetworkError $error): void {
+    expect(fn() => $client->sendRequest(new Request('POST', $server->uri('/'), [], 'payload')))->toThrow(function (NetworkError $error) use ($server): void {
         expect($error->failure)->toBe(NetworkFailure::Closed)
-            ->and($error->sent)->toBeTrue();
+            ->and($error->sent)->toBeTrue()
+            ->and($error->getMessage())->toBe('POST ' . $server->uri('/') . ' failed: the server closed the QUIC connection with H3_NO_ERROR (0x100): no reason given. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator. Send it again only if it is safe to repeat.');
     })
         ->and(count($server->requests()))->toBe(2);
 });
@@ -147,6 +158,16 @@ it('resends the requests a GOAWAY left unprocessed on a new connection', functio
     expect($responses->failures)->toBe([])
         ->and(array_map(static fn($response): string => (string) $response->getBody(), $responses->responses))->toBe(array_fill(0, 10, 'ok'))
         ->and($server->connections())->toBe(2);
+});
+
+it('fails Tls when the server certificate is not trusted', function (): void {
+    $server = H3Server::start([]);
+
+    expect(fn() => new Client(http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(function (NetworkError $error): void {
+        expect($error->failure)->toBe(NetworkFailure::Tls)
+            ->and($error->reason)->toStartWith('the TLS handshake over QUIC failed with CRYPTO_ERROR')
+            ->and($error->getMessage())->not->toMatch('/(?<!\.)\.\.(?!\.)/');
+    });
 });
 
 it('fails Connect when the QUIC handshake does not finish within connectTimeout', function (): void {

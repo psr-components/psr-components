@@ -173,6 +173,22 @@ it('fails open requests with the QUIC failure when the server closes the connect
         ->and($closed)->toBeTrue();
 });
 
+it('returns a complete response the server follows at once with CONNECTION_CLOSE', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'body')->thenClose(0x100)]);
+    $get = H3::get($server);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
+
+    expect($result)->toBe([200, [], 'body']);
+})->repeat(5);
+
+it('fails a response the server cuts off with CONNECTION_CLOSE as Closed, sent and not stale', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenClose(0x100)]);
+    $get = H3::get($server);
+    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, false, 'the server closed the QUIC connection with H3_NO_ERROR (0x100): no reason given. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.']);
+})->repeat(3);
+
 it('completes ten concurrent requests over two streams of credit, reporting each grant through onLimit', function (): void {
     $server = H3Server::start(array_map(static fn(int $n): H3Reply => H3Reply::response(200, [], 'reply ' . $n), range(0, 9)), 2);
     $get = H3::get($server);
