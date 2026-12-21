@@ -6,6 +6,7 @@ use PhpFuzzer\Config;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
 use PsrComponents\Tools\Fuzz\MutatorWarnings;
 
 require __DIR__ . '/../../vendor/autoload.php';
@@ -18,8 +19,7 @@ $config->setTarget(static function (string $input): void {
     $certificate = openssl_x509_read("-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($input), 64, "\n") . "-----END CERTIFICATE-----\n");
     [$parsed] = Quietly::run(static fn(): array|false => $certificate === false ? false : openssl_x509_parse($certificate));
 
-    while (openssl_error_string() !== false) {
-    }
+    OpenSslErrors::drain();
 
     if (!is_array($parsed)) {
         throw new LogicException('The validator read subjectAltName entries from a certificate that openssl_x509_parse() cannot read.');

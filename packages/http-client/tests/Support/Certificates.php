@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Tests\Support;
 use Closure;
 use OpenSSLAsymmetricKey;
 use OpenSSLCertificate;
+use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
 use PsrComponents\Http\Client\Tls;
 use RuntimeException;
 
@@ -241,8 +242,7 @@ final class Certificates
         [$certificate, $key] = $leaf('overlongNames', $constrained, $constrainedKey);
         $case('subjectAltName longer than its extension', [$certificate, $constrained], $key, 'bank.example');
 
-        while (openssl_error_string() !== false) {
-        }
+        OpenSslErrors::drain();
 
         return self::$validation = $cases;
     }

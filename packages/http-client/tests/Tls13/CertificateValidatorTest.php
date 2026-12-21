@@ -5,17 +5,37 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
 use PsrComponents\Http\Client\Internal\Tls13\TrustStore;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tls;
+
+/**
+ * @param list<string> $command
+ * @param array<string, string> $env
+ */
+function certificateChildOutput(array $command, array $env): string
+{
+    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+
+    if (!is_resource($process)) {
+        return '';
+    }
+
+    $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    proc_close($process);
+
+    return $output;
+}
 
 /** @param list<string> $chain */
 function certificateRejection(Tls $tls, array $chain, string $host): ?HandshakeFailure
 {
     $leftovers = glob(sys_get_temp_dir() . '/psr-tls13-*') ?: [];
 
-    while (openssl_error_string() !== false) {
-    }
+    OpenSslErrors::drain();
 
     try {
         new CertificateValidator($tls)->validate($chain, $host);
@@ -67,11 +87,10 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
         echo openssl_error_string() === false ? ' (queue clean)' : ' (queue dirty)';
         PHP;
     $command = [PHP_BINARY, '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input];
-    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
-    $output = is_resource($process) ? stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]) : '';
+    $output = certificateChildOutput($command, $env);
     unlink($input);
 
-    return (string) $output;
+    return $output;
 }
 
 /** @return array<string, array{?Alert, list<string>}> */
@@ -291,11 +310,7 @@ it('rejects an EC key under 256 bits', function (): void {
 });
 
 it('never trusts its placeholder anchor, even for a leaf its key signed', function (): void {
-    $directory = sys_get_temp_dir() . '/psr-components-http-client/placeholder-' . getmypid();
-
-    if (!is_dir($directory)) {
-        mkdir($directory, 0o700, true);
-    }
+    $directory = Certificates::directory('placeholder');
 
     $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 
@@ -397,11 +412,7 @@ it('fails closed when it cannot write its temporary files', function (): void {
 })->skip(!function_exists('pcntl_signal') || !function_exists('posix_setrlimit'), 'needs pcntl and posix');
 
 it('fails closed when it can write the chain but not its placeholder anchor', function (): void {
-    $directory = sys_get_temp_dir() . '/psr-components-http-client/anchor-' . getmypid();
-
-    if (!is_dir($directory)) {
-        mkdir($directory, 0o700, true);
-    }
+    $directory = Certificates::directory('anchor');
 
     $config = $directory . '/leaf.cnf';
     file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[leaf]\nsubjectAltName = DNS:localhost\n");
@@ -422,8 +433,7 @@ it('fails closed when it can write the chain but not its placeholder anchor', fu
     $self = $directory . '/self-signed.pem';
     file_put_contents($self, Certificates::pem($der));
 
-    while (openssl_error_string() !== false) {
-    }
+    OpenSslErrors::drain();
 
     $limit = strlen(Certificates::pem($der)) + 16;
     $output = certificateValidationInChild([$der], null, __DIR__, ['SSL_CERT_FILE' => $self], $limit);
@@ -513,8 +523,7 @@ it('reads openssl.cafile and openssl.capath when the Tls options leave them out'
         $command = [...$command, '-d', $name . '=' . $value];
     }
 
-    $process = proc_open([...$command, '-r', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['SSL_CERT_FILE' => '/missing', 'SSL_CERT_DIR' => '/missing']);
-    $output = is_resource($process) ? stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]) : '';
+    $output = certificateChildOutput([...$command, '-r', $script], ['SSL_CERT_FILE' => '/missing', 'SSL_CERT_DIR' => '/missing']);
 
     expect($output)->toBe(str_replace(['__FILE__', '__DIR__'], [json_encode(__FILE__), json_encode(__DIR__)], $expected));
 })->with([

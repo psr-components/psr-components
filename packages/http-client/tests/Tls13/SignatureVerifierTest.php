@@ -6,6 +6,7 @@ use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\Internal\Tls13\Certificate;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateVerify;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
 use PsrComponents\Http\Client\Internal\Tls13\SignatureScheme;
 use PsrComponents\Http\Client\Internal\Tls13\SignatureVerifier;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -39,8 +40,7 @@ function selfSignedIdentity(array $options, string $digest = 'sha256'): array
         throw new RuntimeException('OpenSSL could not create a test certificate: ' . openssl_error_string());
     }
 
-    while (openssl_error_string() !== false) {
-    }
+    OpenSslErrors::drain();
 
     return [$key, base64_decode((string) preg_replace('/-----[A-Z ]+-----|\s/', '', $pem), true) ?: ''];
 }
