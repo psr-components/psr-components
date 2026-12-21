@@ -130,7 +130,7 @@ it('rejects what a decoder cannot accept', function (string $hex, string $needle
     'static index 99' => ['0000' . 'ff24', 'index 99'],
     'static name index 99' => ['0000' . '5f5400', 'index 99'],
     'an unterminated integer' => ['0000' . 'ffffffffffffffff', 'integer'],
-    'a string longer than the section' => ['0000' . '2705', 'ends in the middle'],
+    'a string longer than the section' => ['0000' . '2705', 'the QPACK field section cannot be decoded because a string is cut short'],
 ]);
 
 it('rejects invalid Huffman data', function (): void {
@@ -282,5 +282,6 @@ it('rejects a cancellation whose stream ID is out of range', function (): void {
         new DecoderInstructions()->feed("\x7f" . str_repeat("\xff", 5) . "\x01");
     });
 
-    expect($error?->error)->toBe(ErrorCode::QpackDecoderStreamError);
+    expect($error?->error)->toBe(ErrorCode::QpackDecoderStreamError)
+        ->and($error?->getMessage())->toBe('the stream cancellation the server sent cannot be decoded because an integer is larger than 2^31 - 1');
 });

@@ -68,7 +68,7 @@ final class Hpack implements HpackCodec
         try {
             return $this->fields($block);
         } catch (EncodingError $error) {
-            throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block ' . $error->getMessage());
+            throw new ProtocolError(ErrorCode::CompressionError, $error->of('the HPACK block'));
         }
     }
 

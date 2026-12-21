@@ -65,31 +65,31 @@ it('refuses malformed integers, strings and Huffman codes', function (Closure $c
     'an integer past 2^31 - 1' => [function (): void {
         $offset = 0;
         Primitives::readInteger("\x1f\xff\xff\xff\xff\x0f", $offset, 5);
-    }, 'integer'],
+    }, 'an integer is larger than 2^31 - 1'],
     'an endless integer' => [function (): void {
         $offset = 0;
         Primitives::readInteger("\x1f" . str_repeat("\x80", 10) . "\x00", $offset, 5);
-    }, 'integer'],
+    }, 'an integer is encoded in too many bytes'],
     'an integer cut short' => [function (): void {
         $offset = 0;
         Primitives::readInteger("\x1f\x9a", $offset, 5);
-    }, 'ends'],
+    }, 'an integer is cut short'],
     'an empty block' => [function (): void {
         $offset = 0;
         Primitives::readInteger('', $offset, 5);
-    }, 'ends'],
+    }, 'an integer is cut short'],
     'a string longer than the block' => [function (): void {
         $offset = 0;
         Primitives::readString("\x0aabc", $offset, 100);
-    }, 'ends'],
+    }, 'a string is cut short'],
     'a plain string past the limit' => [function (): void {
         $offset = 0;
         Primitives::readString("\x05hello", $offset, 3);
-    }, 'longer than'],
-    'Huffman padding of a whole byte' => [fn() => Huffman::decode("\x1f\xff", 10), 'padding'],
-    'Huffman padding that is not all ones' => [fn() => Huffman::decode("\x18", 10), 'padding'],
-    'the EOS symbol' => [fn() => Huffman::decode("\xff\xff\xff\xff", 10), 'end-of-string'],
-    'Huffman output past the limit' => [fn() => Huffman::decode(Huffman::encode('hello'), 3), 'longer than'],
+    }, 'a string is longer than 3 bytes'],
+    'Huffman padding of a whole byte' => [fn() => Huffman::decode("\x1f\xff", 10), 'a Huffman string has invalid padding'],
+    'Huffman padding that is not all ones' => [fn() => Huffman::decode("\x18", 10), 'a Huffman string has invalid padding'],
+    'the EOS symbol' => [fn() => Huffman::decode("\xff\xff\xff\xff", 10), 'a Huffman string contains the end-of-string symbol'],
+    'Huffman output past the limit' => [fn() => Huffman::decode(Huffman::encode('hello'), 3), 'a Huffman string is longer than 3 bytes'],
 ]);
 
 it('writes and reads a string behind a 3-bit length prefix, as in RFC 9204 section 4.5.6', function (): void {

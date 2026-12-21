@@ -33,7 +33,7 @@ final class Primitives
     public static function readInteger(string $block, int &$offset, int $prefixBits): int
     {
         if ($offset >= strlen($block)) {
-            throw self::truncated();
+            throw self::cut('an integer');
         }
 
         $max = (1 << $prefixBits) - 1;
@@ -45,18 +45,18 @@ final class Primitives
 
         for ($shift = 0; ; $shift += 7) {
             if ($offset >= strlen($block)) {
-                throw self::truncated();
+                throw self::cut('an integer');
             }
 
             if ($shift > 28) {
-                throw new EncodingError('holds an integer encoded in too many bytes');
+                throw new EncodingError('an integer is encoded in too many bytes');
             }
 
             $byte = ord($block[$offset++]);
             $value += ($byte & 0x7f) << $shift;
 
             if ($value > self::MAX_INTEGER) {
-                throw new EncodingError('holds an integer larger than 2^31 - 1');
+                throw new EncodingError('an integer is larger than 2^31 - 1');
             }
 
             if (($byte & 0x80) === 0) {
@@ -82,7 +82,7 @@ final class Primitives
         $length = self::readInteger($block, $offset, $prefixBits);
 
         if ($length > strlen($block) - $offset) {
-            throw self::truncated();
+            throw self::cut('a string');
         }
 
         $raw = substr($block, $offset, $length);
@@ -93,14 +93,14 @@ final class Primitives
         }
 
         if ($length > $maxLength) {
-            throw new EncodingError(sprintf('holds a string longer than %d bytes', $maxLength), true);
+            throw new EncodingError(sprintf('a string is longer than %d bytes', $maxLength), true);
         }
 
         return $raw;
     }
 
-    private static function truncated(): EncodingError
+    private static function cut(string $what): EncodingError
     {
-        return new EncodingError('ends in the middle of a field');
+        return new EncodingError($what . ' is cut short');
     }
 }

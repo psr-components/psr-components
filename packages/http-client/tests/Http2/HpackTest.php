@@ -200,7 +200,7 @@ it('refuses malformed HPACK blocks', function (string $block, int $tableSize, st
     'a literal whose name index is past both tables' => ["\x7f\x00\x01a", 4096, 'index 63'],
     'a size update above the advertised size' => ["\x3f\xe2\x1f", 4096, '4097'],
     'a size update after a field' => ["\x82\x20", 4096, 'size update'],
-    'a truncated literal' => ["\x40\x05ab", 4096, 'ends'],
+    'a truncated literal' => ["\x40\x05ab", 4096, 'cut short'],
 ]);
 
 it('stops collecting a header list past the size limit but keeps its table in step', function (): void {
@@ -245,12 +245,12 @@ it('reports a malformed block as a compression error with the HPACK block named'
         ->and($error?->stream)->toBeNull()
         ->and($error?->getMessage())->toBe($message);
 })->with([
-    'an integer cut short' => ['ff', 'the HPACK block ends in the middle of a field'],
-    'a string cut short' => ['400a6162', 'the HPACK block ends in the middle of a field'],
-    'an endless integer' => ['ff' . str_repeat('80', 10) . '00', 'the HPACK block holds an integer encoded in too many bytes'],
-    'an integer past 2^31 - 1' => ['ffffffffff0f', 'the HPACK block holds an integer larger than 2^31 - 1'],
-    'a Huffman string with the end-of-string symbol' => ['4084ffffffff', 'the HPACK block holds a Huffman string with the end-of-string symbol in it'],
-    'a Huffman string with invalid padding' => ['408118' . '00', 'the HPACK block holds a Huffman string with invalid padding'],
+    'an integer cut short' => ['ff', 'the HPACK block cannot be decoded because an integer is cut short'],
+    'a string cut short' => ['400a6162', 'the HPACK block cannot be decoded because a string is cut short'],
+    'an endless integer' => ['ff' . str_repeat('80', 10) . '00', 'the HPACK block cannot be decoded because an integer is encoded in too many bytes'],
+    'an integer past 2^31 - 1' => ['ffffffffff0f', 'the HPACK block cannot be decoded because an integer is larger than 2^31 - 1'],
+    'a Huffman string with the end-of-string symbol' => ['4084ffffffff', 'the HPACK block cannot be decoded because a Huffman string contains the end-of-string symbol'],
+    'a Huffman string with invalid padding' => ['408118' . '00', 'the HPACK block cannot be decoded because a Huffman string has invalid padding'],
 ]);
 
 it('reports a string past the list size limit with the HPACK block named', function (): void {
@@ -263,5 +263,5 @@ it('reports a string past the list size limit with the HPACK block named', funct
         $error = $caught;
     }
 
-    expect($error?->getMessage())->toBe('the HPACK block holds a string longer than 10 bytes');
+    expect($error?->getMessage())->toBe('the HPACK block cannot be decoded because a string is longer than 10 bytes');
 });

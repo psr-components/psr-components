@@ -15,4 +15,9 @@ final class EncodingError extends RuntimeException
     {
         parent::__construct($message);
     }
+
+    public function of(string $subject): string
+    {
+        return sprintf('%s cannot be decoded because %s', $subject, $this->getMessage());
+    }
 }

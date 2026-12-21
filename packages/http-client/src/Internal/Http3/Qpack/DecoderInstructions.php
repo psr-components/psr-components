@@ -38,7 +38,7 @@ final class DecoderInstructions
             try {
                 Primitives::readInteger($this->pending, $offset, 6);
             } catch (EncodingError $error) {
-                throw self::failure('sent a stream cancellation that ' . $error->getMessage());
+                throw new ProtocolError(ErrorCode::QpackDecoderStreamError, $error->of('the stream cancellation the server sent'));
             }
         }
 
