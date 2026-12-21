@@ -111,12 +111,17 @@ final class ConnectionIds
         }
 
         unset($this->outstanding[$sequence]);
+
+        if ($sequence < $this->retiredBelow) {
+            return;
+        }
+
         $this->acknowledged[$sequence] = true;
 
         if (count($this->acknowledged) > 2 * $this->limit) {
             $lowest = min(array_keys($this->acknowledged));
             unset($this->acknowledged[$lowest]);
-            $this->retiredBelow = $lowest + 1;
+            $this->retiredBelow = max($this->retiredBelow, $lowest + 1);
         }
 
         while (isset($this->acknowledged[$this->retiredBelow])) {
