@@ -262,6 +262,10 @@ final class H3App
             $server->write($control, Frames::encode(FrameType::GOAWAY, VarInt::encode($reply['goaway'])), false, $now);
         }
 
+        if ($reply['forget']) {
+            $server->forget();
+        }
+
         if ($reply['close'] !== null && $reply['closeAfter'] > 0) {
             $this->pending[] = [$server, $connection, $id, ['kind' => 'close', 'close' => $reply['close']], $now + (int) $reply['closeAfter'] * 1_000];
         } elseif ($reply['close'] !== null) {

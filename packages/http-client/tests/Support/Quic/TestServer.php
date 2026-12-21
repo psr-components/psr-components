@@ -86,6 +86,8 @@ final class TestServer
 
     public bool $silent = false;
 
+    public bool $forgotten = false;
+
     public bool $confirm = true;
 
     /** @var array<int, int> */
@@ -247,6 +249,12 @@ final class TestServer
 
     public function receive(string $datagram, int $now): void
     {
+        if ($this->forgotten) {
+            $this->queue[] = self::statelessReset();
+
+            return;
+        }
+
         if ($this->close !== null || $this->silent) {
             return;
         }
@@ -310,6 +318,12 @@ final class TestServer
     public function seal(array $frames): string
     {
         return Packets::seal(PacketType::OneRtt, $this->clientScid, self::SCID, '', $this->next['Application']++, $this->peerAcked['Application'], implode('', array_map(FrameCodec::encode(...), $frames)), $this->keys()->write, $this->keys()->phase);
+    }
+
+    public function forget(): void
+    {
+        $this->forgotten = true;
+        $this->silent = true;
     }
 
     public function shutdown(ConnectionClose $frame, int $now): void
