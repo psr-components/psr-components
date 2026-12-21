@@ -54,3 +54,18 @@ it('seeds DNS names, IP addresses and malformed subjectAltName extensions', func
         ->and(array_filter($seeds, static fn(string $seed): bool => str_contains($seed, "\x87\x04\x7f\x00\x00\x01")))->not->toBeEmpty()
         ->and(array_filter($seeds, static fn(string $seed): bool => str_contains($seed, "\x30\x80\x82")))->not->toBeEmpty();
 });
+
+it('regenerates its seeds with tools/fuzz/seeds.php', function () use ($root): void {
+    $directory = sys_get_temp_dir() . '/psr-components-seeds-x509-' . getmypid();
+    mkdir($directory, 0o700);
+
+    try {
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/fuzz/seeds.php') . ' x509 ' . escapeshellarg($directory) . ' 2>&1', $output, $status);
+
+        expect($status)->toBe(0, implode("\n", $output))
+            ->and(array_map(basename(...), (array) glob($directory . '/*')))->toBe(array_map(basename(...), (array) glob($root . '/tools/fuzz/corpus/x509/*')));
+    } finally {
+        array_map(unlink(...), (array) glob($directory . '/*'));
+        rmdir($directory);
+    }
+});
