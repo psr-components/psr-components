@@ -84,6 +84,10 @@ final class TestServer
 
     public int $dropped = 0;
 
+    public bool $silent = false;
+
+    public bool $confirm = true;
+
     /** @var array<int, int> */
     public array $ackLatency = [];
 
@@ -166,6 +170,7 @@ final class TestServer
 
     private int $backoff = 0;
 
+    private ?KeyPhases $keys = null;
 
     /**
      * @param list<int>|null $versions
@@ -196,12 +201,17 @@ final class TestServer
     }
 
     /** @param list<string> $alpn */
-    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null): Core
+    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null): Core
     {
         $local ??= TransportParameters::client(self::CLIENT_SCID);
         $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
 
-        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID);
+        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter);
+    }
+
+    public static function statelessReset(string $token = self::RESET_TOKEN, int $length = 43): string
+    {
+        return "\x5b" . str_repeat("\xa7", $length - 1 - \strlen($token)) . $token;
     }
 
     /**
@@ -236,7 +246,7 @@ final class TestServer
 
     public function receive(string $datagram, int $now): void
     {
-        if ($this->close !== null) {
+        if ($this->close !== null || $this->silent) {
             return;
         }
 
@@ -285,6 +295,28 @@ final class TestServer
         $this->flush($now);
     }
 
+    public function keys(): KeyPhases
+    {
+        return $this->keys ?? throw new RuntimeException('The test server has no 1-RTT keys before it answers the ClientHello.');
+    }
+
+    public function updateKeys(): void
+    {
+        $this->keys()->update();
+    }
+
+    /** @param list<object> $frames */
+    public function seal(array $frames): string
+    {
+        return Packets::seal(PacketType::OneRtt, $this->clientScid, self::SCID, '', $this->next['Application']++, $this->peerAcked['Application'], implode('', array_map(FrameCodec::encode(...), $frames)), $this->keys()->write, $this->keys()->phase);
+    }
+
+    public function shutdown(ConnectionClose $frame, int $now): void
+    {
+        $this->send('Application', $frame, $now);
+        $this->silent = true;
+    }
+
     public function streams(): ServerStreams
     {
         return $this->app ?? throw new RuntimeException('The test server has no streams before it answers the ClientHello.');
@@ -297,12 +329,12 @@ final class TestServer
 
     public function timer(): ?int
     {
-        return $this->close === null ? $this->retransmitAt : null;
+        return $this->close === null && !$this->silent ? $this->retransmitAt : null;
     }
 
     public function expire(int $now): void
     {
-        if ($this->retransmitAt === null || $this->retransmitAt > $now || $this->close !== null) {
+        if ($this->retransmitAt === null || $this->retransmitAt > $now || $this->close !== null || $this->silent) {
             return;
         }
 
@@ -442,7 +474,11 @@ final class TestServer
     private function open(string $space, string $packet): ?Packet
     {
         $keys = $this->read[$space];
-        $opened = $keys === null ? null : Packets::open($packet, $keys, $this->largest[$space], \strlen(self::SCID));
+        $opened = match (true) {
+            $keys === null => null,
+            $space === 'Application' => $this->keys()->open($packet, $this->largest[$space], \strlen(self::SCID)),
+            default => Packets::open($packet, $keys, $this->largest[$space], \strlen(self::SCID)),
+        };
 
         if ($opened !== null) {
             $this->largest[$space] = max($this->largest[$space], $opened->packetNumber);
@@ -540,7 +576,7 @@ final class TestServer
             $this->respond($message);
         } elseif ($space === 'Handshake' && !$this->complete && $this->tls->verifyClientFinished($message)) {
             $this->complete = true;
-            $this->handshakeDonePending = true;
+            $this->handshakeDonePending = $this->confirm;
             $this->out['Application']->write(Tls13Server::ticket(), false);
         }
     }
@@ -571,6 +607,7 @@ final class TestServer
         $this->write['Handshake'] = Keys::derive($suite, $response['handshake'][1]);
         $this->read['Application'] = Keys::derive($suite, $response['application'][0]);
         $this->write['Application'] = Keys::derive($suite, $response['application'][1]);
+        $this->keys = new KeyPhases($this->read['Application'], $this->write['Application']);
         $this->out['Initial']->write($response['hello'], false);
         $this->out['Handshake']->write($response['flight'], false);
 
@@ -737,7 +774,7 @@ final class TestServer
             default => PacketType::OneRtt,
         };
 
-        return Packets::seal($type, $this->clientScid, self::SCID, $space === 'Initial' ? $this->initialToken : '', $number, $this->peerAcked[$space], $payload, $keys);
+        return Packets::seal($type, $this->clientScid, self::SCID, $space === 'Initial' ? $this->initialToken : '', $number, $this->peerAcked[$space], $payload, $space === 'Application' ? $this->keys()->write : $keys, $space === 'Application' && $this->keys()->phase);
     }
 
     private function retryPacket(string $scid, string $token): string
