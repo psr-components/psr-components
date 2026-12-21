@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use Closure;
 use LogicException;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 
 /**
  * @internal
@@ -22,14 +24,17 @@ final readonly class Assembler
 
     private const int CRYPTO_FRAME_OVERHEAD = 11;
 
+    private const int STREAM_FRAME_OVERHEAD = 19;
+
     private const string PING = "\x01";
 
     public function __construct(private Recovery $recovery, private NewReno $cc, private int $ackDelayExponent, private int $maxAckDelayNs) {}
 
     /**
      * @param list<PacketSpace> $spaces
+     * @param Closure(int): ?Stream $streams
      */
-    public function datagram(array $spaces, string $dcid, string $scid, string $token, int $now): ?string
+    public function datagram(array $spaces, string $dcid, string $scid, string $token, int $now, Closure $streams): ?string
     {
         $open = $this->cc->canSend(self::MAX_DATAGRAM);
         $drafts = [];
@@ -41,7 +46,7 @@ final readonly class Assembler
             }
 
             $overhead = self::header($space->space, $dcid, $scid, $token) + self::MAX_PACKET_NUMBER_LENGTH + self::TAG_LENGTH;
-            $draft = $this->draft($space, $room - $overhead, $open || $space->probes > 0, $now);
+            $draft = $this->draft($space, $room - $overhead, $open || $space->probes > 0, $now, $streams);
 
             if ($draft !== null) {
                 $drafts[] = $draft;
@@ -63,9 +68,11 @@ final readonly class Assembler
     }
 
     /**
+     * @param Closure(int): ?Stream $streams
+     *
      * @return array{PacketSpace, list<object>, string, bool}|null
      */
-    private function draft(PacketSpace $space, int $budget, bool $elicit, int $now): ?array
+    private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
     {
         $due = $this->due($space);
         $ack = $due === null ? null : $space->acks->frame($now, $this->ackDelayExponent);
@@ -81,6 +88,16 @@ final readonly class Assembler
         while ($elicit && ($crypto = $space->nextCrypto($budget - \strlen($payload) - self::CRYPTO_FRAME_OVERHEAD)) instanceof Crypto) {
             $frames[] = $crypto;
             $payload .= FrameCodec::encode($crypto);
+        }
+
+        while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
+            $frames[] = $control;
+            $payload .= FrameCodec::encode($control);
+        }
+
+        while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
+            $frames[] = $stream;
+            $payload .= FrameCodec::encode($stream);
         }
 
         $eliciting = $frames !== [];

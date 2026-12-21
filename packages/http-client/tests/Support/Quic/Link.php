@@ -11,6 +11,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use RuntimeException;
+use SplMinHeap;
 
 final class Link
 {
@@ -24,8 +25,8 @@ final class Link
     /** @var array{up: int, down: int} */
     public array $lost = ['up' => 0, 'down' => 0];
 
-    /** @var list<array{int, int, string, string}> */
-    private array $flying = [];
+    /** @var SplMinHeap<array{int, int, string, string}> */
+    private readonly SplMinHeap $flying;
 
     private int $sequence = 0;
 
@@ -44,6 +45,7 @@ final class Link
         private readonly array $down = [],
     ) {
         $this->random = new Randomizer(new Mt19937($seed));
+        $this->flying = new SplMinHeap();
     }
 
     public static function carriesInitial(string $datagram): bool
@@ -66,6 +68,7 @@ final class Link
                 return true;
             }
 
+            $this->flush();
             $next = $this->next();
 
             if ($next === null || $next > $limit) {
@@ -102,39 +105,37 @@ final class Link
     {
         $this->sent[$direction][] = $datagram;
         $impairments = $direction === 'up' ? $this->up : $this->down;
+        [$loss, $corrupt, $position, $flip, $duplicate] = [$this->random->nextFloat(), $this->random->nextFloat(), $this->random->nextInt(), $this->random->nextInt(), $this->random->nextFloat()];
+        $reorders = [[$this->random->nextFloat(), $this->random->nextInt()], [$this->random->nextFloat(), $this->random->nextInt()]];
 
-        if ($this->random->nextFloat() < ($impairments['loss'] ?? 0.0)) {
+        if ($loss < ($impairments['loss'] ?? 0.0)) {
             ++$this->lost[$direction];
 
             return;
         }
 
-        if ($this->random->nextFloat() < ($impairments['corrupt'] ?? 0.0)) {
-            $at = $this->random->getInt(0, \strlen($datagram) - 1);
-            $datagram[$at] = \chr(\ord($datagram[$at]) ^ $this->random->getInt(1, 255));
+        if ($corrupt < ($impairments['corrupt'] ?? 0.0)) {
+            $at = $position % \strlen($datagram);
+            $datagram[$at] = \chr(\ord($datagram[$at]) ^ (1 + $flip % 255));
         }
 
-        $copies = $this->random->nextFloat() < ($impairments['duplicate'] ?? 0.0) ? 2 : 1;
-
-        for ($copy = 0; $copy < $copies; ++$copy) {
-            $extra = $this->random->nextFloat() < ($impairments['reorder'] ?? 0.0) ? $this->random->getInt(1, 2 * $this->delay) : 0;
-            $this->flying[] = [$this->now + $this->delay + $extra, $this->sequence++, $direction, $datagram];
+        foreach (\array_slice($reorders, 0, $duplicate < ($impairments['duplicate'] ?? 0.0) ? 2 : 1) as [$reorder, $extra]) {
+            $late = $reorder < ($impairments['reorder'] ?? 0.0) ? 1 + $extra % (2 * $this->delay) : 0;
+            $this->flying->insert([$this->now + $this->delay + $late, $this->sequence++, $direction, $datagram]);
         }
     }
 
     private function next(): ?int
     {
-        $times = array_filter([$this->client->timer(), $this->server->timer(), ...array_column($this->flying, 0)], static fn(?int $time): bool => $time !== null);
+        $times = array_filter([$this->client->timer(), $this->server->timer(), $this->flying->isEmpty() ? null : $this->flying->top()[0]], static fn(?int $time): bool => $time !== null);
 
         return $times === [] ? null : min($times);
     }
 
     private function deliver(): void
     {
-        usort($this->flying, static fn(array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
-
-        while ($this->flying !== [] && $this->flying[0][0] <= $this->now) {
-            [, , $direction, $datagram] = array_shift($this->flying);
+        while (!$this->flying->isEmpty() && $this->flying->top()[0] <= $this->now) {
+            [, , $direction, $datagram] = $this->flying->extract();
 
             if ($direction === 'up') {
                 $this->server->receive($datagram, $this->now);

@@ -151,6 +151,15 @@ final class Streams
         return $frames;
     }
 
+    public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
+    {
+        return match (true) {
+            $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
+            $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
+            default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
+        };
+    }
+
     /**
      * @return list<DataBlocked|StreamDataBlocked|StreamsBlocked>
      */

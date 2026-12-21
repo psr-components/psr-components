@@ -1,0 +1,493 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Php\Core;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\DataBlocked;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewConnectionId;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewToken;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
+use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Quic\Link;
+use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
+use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
+
+it('echoes a 1 MiB body on one bidirectional stream byte for byte', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+
+    expect($client->openBidirectional())->toBeNull()
+        ->and($link->run(static fn(): bool => $client->established(), 1_000 * Link::MS))->toBeTrue();
+
+    $pump = new Pump($client, (int) $client->openBidirectional(), Pump::bytes(1, 1 << 20));
+
+    expect($pump->id)->toBe(0)
+        ->and($link->run($pump->step(...), 30_000 * Link::MS))->toBeTrue()
+        ->and(strlen($pump->received))->toBe(1 << 20)
+        ->and($pump->received === $pump->payload)->toBeTrue()
+        ->and($server->streams()->data[0] === $pump->payload)->toBeTrue()
+        ->and($server->streams()->received(StreamsBlocked::class))->toBe([])
+        ->and($client->failure())->toBeNull();
+
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect($client->read(0))->toBe('')
+        ->and($client->finished(0))->toBeTrue()
+        ->and($client->writable(0))->toBe(0)
+        ->and($client->write(0, 'more', false))->toBe(0)
+        ->and($client->resetReceived(0))->toBeNull()
+        ->and($client->stopReceived(0))->toBeNull();
+});
+
+it('echoes 20 concurrent bidirectional streams', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $pumps = [];
+
+    for ($index = 0; $index < 20; ++$index) {
+        $pumps[] = new Pump($client, (int) $client->openBidirectional(), Pump::bytes($index + 10, 30_000 + $index * 1_000), 4_096);
+    }
+
+    expect($link->run(Pump::all($pumps), 30_000 * Link::MS))->toBeTrue()
+        ->and(array_map(static fn(Pump $pump): int => $pump->id, $pumps))->toBe(range(0, 76, 4));
+
+    foreach ($pumps as $pump) {
+        expect($pump->received === $pump->payload)->toBeTrue()
+            ->and($server->streams()->data[$pump->id] === $pump->payload)->toBeTrue();
+    }
+});
+
+it('surfaces a server unidirectional stream through incoming()', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $id = $server->openUnidirectional('a server push', $link->now);
+    $incoming = [];
+    $received = '';
+
+    expect($link->run(static function () use ($client, &$incoming, &$received): bool {
+        array_push($incoming, ...$client->incoming());
+
+        foreach ($incoming as $stream) {
+            $received .= $client->read($stream);
+        }
+
+        return $incoming !== [] && $client->finished($incoming[0]);
+    }, 1_000 * Link::MS))->toBeTrue()
+        ->and($id)->toBe(3)
+        ->and($incoming)->toBe([3])
+        ->and($received)->toBe('a server push')
+        ->and($client->incoming())->toBe([]);
+});
+
+it('transfers 1 MiB intact under loss, reordering and duplication', function (int $seed): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $impairments = ['loss' => 0.1, 'reorder' => 0.05, 'duplicate' => 0.02];
+    $link = new Link($client, $server, $seed, 10 * Link::MS, $impairments, $impairments);
+
+    expect($link->run(static fn(): bool => $client->established(), 10_000 * Link::MS))->toBeTrue();
+
+    $pump = new Pump($client, (int) $client->openBidirectional(), Pump::bytes($seed, 1 << 20));
+
+    expect($link->run($pump->step(...), 300_000 * Link::MS))->toBeTrue()
+        ->and($pump->received === $pump->payload)->toBeTrue()
+        ->and($server->streams()->data[0] === $pump->payload)->toBeTrue()
+        ->and($link->lost['up'])->toBeGreaterThan(0)
+        ->and($link->lost['down'])->toBeGreaterThan(0)
+        ->and($client->losses())->toBeGreaterThan(0)
+        ->and($client->failure())->toBeNull();
+})->with([1, 2, 3]);
+
+it('never lets the server send past the window while the application reads nothing, then resumes', function (TransportParameters $local, int $length): void {
+    $client = TestServer::core(local: $local);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $payload = Pump::bytes(5, $length);
+    $id = $server->openUnidirectional($payload, $link->now);
+    $window = min($local->initialMaxStreamDataUni, $local->initialMaxData);
+    $link->run(static fn(): bool => false, $link->now + 2_000 * Link::MS);
+
+    expect($server->streams()->sentTo[$id])->toBe($window)
+        ->and($server->streams()->received(MaxStreamData::class))->toBe([])
+        ->and($server->streams()->received(MaxData::class))->toBe([]);
+
+    $read = '';
+    $excess = [];
+
+    expect($link->run(static function () use ($client, $server, $id, $local, &$read, &$excess): bool {
+        $read .= $client->read($id);
+
+        foreach ($server->streams()->controls as $frame) {
+            if (($frame instanceof MaxStreamData && $frame->maximum > strlen($read) + $local->initialMaxStreamDataUni) || ($frame instanceof MaxData && $frame->maximum > strlen($read) + $local->initialMaxData)) {
+                $excess[] = $frame;
+            }
+        }
+
+        return $client->finished($id);
+    }, $link->now + 60_000 * Link::MS))->toBeTrue()
+        ->and($read === $payload)->toBeTrue()
+        ->and($excess)->toBe([])
+        ->and($server->streams()->received($local->initialMaxData < $local->initialMaxStreamDataUni ? MaxData::class : MaxStreamData::class))->not->toBe([]);
+})->with([
+    'the stream window' => [TransportParameters::client(TestServer::CLIENT_SCID), 3 << 20],
+    'the connection window' => [TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxData' => 262_144]), 1 << 20],
+]);
+
+it('closes with FLOW_CONTROL_ERROR when the server sends past the window', function (TransportParameters $local, Stream $frame): void {
+    $client = TestServer::core(local: $local);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $server->send('Application', $frame, $link->now);
+
+    expect($link->run(static fn(): bool => $server->close !== null, $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(TransportError::FlowControlError->value)
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and(static fn(): string => $client->read(3))->toThrow(Failure::class);
+})->with([
+    'the stream window' => [TransportParameters::client(TestServer::CLIENT_SCID), new Stream(3, 1_048_576, 'x', false)],
+    'the connection window' => [TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxData' => 1_000]), new Stream(3, 0, str_repeat('x', 1_001), false)],
+]);
+
+it('surfaces a RESET_STREAM from the server through resetReceived()', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $id = $server->openUnidirectional('partial', $link->now, false);
+    $link->run(static fn(): bool => in_array($id, $client->incoming(), true), $link->now + 1_000 * Link::MS);
+    $server->resetStream($id, 0x10c, $link->now);
+
+    expect($link->run(static fn(): bool => $client->resetReceived($id) !== null, $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($client->resetReceived($id))->toBe(0x10c)
+        ->and($client->finished($id))->toBeTrue()
+        ->and($client->read($id))->toBe('');
+});
+
+it('surfaces a STOP_SENDING from the server through stopReceived() and resets the stream with its code', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'hello', false);
+    $link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'hello', $link->now + 1_000 * Link::MS);
+    $server->stopStream($id, 0x10b, $link->now);
+
+    expect($link->run(static fn(): bool => $server->streams()->received(ResetStream::class) !== [], $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($client->stopReceived($id))->toBe(0x10b)
+        ->and($server->streams()->received(ResetStream::class))->toEqual([new ResetStream($id, 0x10b, 5)])
+        ->and($client->writable($id))->toBe(0)
+        ->and($client->write($id, 'more', false))->toBe(0);
+});
+
+it('delivers our RESET_STREAM and STOP_SENDING to the server', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $reset = (int) $client->openBidirectional();
+    $stopped = (int) $client->openBidirectional();
+    $client->write($reset, 'abc', false);
+    $client->write($stopped, 'echo me', false);
+    $link->run(static fn(): bool => ($server->streams()->data[$stopped] ?? '') === 'echo me', $link->now + 1_000 * Link::MS);
+    $client->reset($reset, 0x101);
+    $client->stop($stopped, 0x102);
+
+    expect($link->run(static fn(): bool => $server->streams()->received(ResetStream::class) !== [] && $server->streams()->received(StopSending::class) !== [], $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($server->streams()->received(ResetStream::class))->toEqual([new ResetStream($reset, 0x101, 3)])
+        ->and($server->streams()->received(StopSending::class))->toEqual([new StopSending($stopped, 0x102)]);
+});
+
+it('acknowledges every ack-eliciting packet within 25 ms of receiving it', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $pump = new Pump($client, (int) $client->openBidirectional(), Pump::bytes(9, 1 << 19));
+    $link->run($pump->step(...), 30_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect(array_keys($server->ackLatency))->toEqualCanonicalizing(array_keys($server->sentAt))
+        ->and(max($server->ackLatency))->toBeLessThanOrEqual(20 * Link::MS + 25 * Link::MS);
+});
+
+it('delays the ACK of a lone packet by max_ack_delay and acknowledges two packets at once', function (int $packets, int $latency): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $before = array_keys($server->sentAt);
+
+    for ($packet = 0; $packet < $packets; ++$packet) {
+        $server->send('Application', new Ping(), $link->now);
+    }
+
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $pings = array_values(array_diff(array_keys($server->sentAt), $before));
+
+    expect($pings)->toHaveCount($packets)
+        ->and(array_map(static fn(int $number): int => $server->ackLatency[$number], $pings))->toBe(array_fill(0, $packets, $latency));
+})->with([
+    'one packet' => [1, 45 * Link::MS],
+    'two packets' => [2, 20 * Link::MS],
+]);
+
+it('retransmits a lost frame', function (string $class, Closure $scenario, ?TransportParameters $local = null, ?Closure $parameters = null): void {
+    $client = TestServer::core(local: $local);
+    $server = new TestServer(parameters: $parameters);
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->drop = TestServer::dropFirst($class);
+    $work = $scenario($client, $server, $link);
+
+    expect($link->run(static function () use ($work, $server, $class): bool {
+        $work();
+
+        return $server->streams()->received($class) !== [];
+    }, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($server->dropped)->toBe(1)
+        ->and($client->losses())->toBeGreaterThan(0)
+        ->and($client->failure())->toBeNull();
+})->with([
+    'MAX_DATA' => [MaxData::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $id = $server->openUnidirectional(str_repeat('d', 200_000), $link->now);
+
+        return static fn(): string => $client->read($id);
+    }, TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxData' => 65_536])],
+    'MAX_STREAM_DATA' => [MaxStreamData::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $id = $server->openUnidirectional(str_repeat('d', 200_000), $link->now);
+
+        return static fn(): string => $client->read($id);
+    }, TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxStreamDataUni' => 65_536])],
+    'MAX_STREAMS' => [MaxStreams::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $ids = [$server->openUnidirectional('a', $link->now), $server->openUnidirectional('b', $link->now)];
+
+        return static fn(): array => array_map($client->read(...), $ids);
+    }, TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxStreamsUni' => 2])],
+    'RESET_STREAM' => [ResetStream::class, static function (Core $client): Closure {
+        $id = (int) $client->openBidirectional();
+        $client->write($id, 'abc', false);
+        $client->reset($id, 7);
+
+        return static fn(): null => null;
+    }],
+    'STOP_SENDING' => [StopSending::class, static function (Core $client): Closure {
+        $id = (int) $client->openBidirectional();
+        $client->write($id, 'abc', false);
+        $client->stop($id, 7);
+
+        return static fn(): null => null;
+    }],
+    'STREAM_DATA_BLOCKED' => [StreamDataBlocked::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $server->read(false, $link->now);
+        $client->write((int) $client->openBidirectional(), str_repeat('w', 2_000), false);
+
+        return static fn(): null => null;
+    }, null, static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamDataBidiRemote' => 1_000])],
+    'DATA_BLOCKED' => [DataBlocked::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $server->read(false, $link->now);
+        $client->write((int) $client->openBidirectional(), str_repeat('w', 2_000), false);
+
+        return static fn(): null => null;
+    }, null, static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxData' => 1_000])],
+    'STREAMS_BLOCKED' => [StreamsBlocked::class, static function (Core $client): Closure {
+        $client->openBidirectional();
+        $client->openBidirectional();
+
+        return static fn(): null => null;
+    }, null, static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 1])],
+    'RETIRE_CONNECTION_ID' => [RetireConnectionId::class, static function (Core $client, TestServer $server, Link $link): Closure {
+        $server->send('Application', new NewConnectionId(1, 1, 'server02', 'reset token 4567'), $link->now);
+
+        return static fn(): null => null;
+    }],
+]);
+
+it('resends a lost MAX_DATA or MAX_STREAM_DATA with the current limit, never a stale one', function (string $class, TransportParameters $local, int $window): void {
+    $client = TestServer::core(local: $local);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->drop = TestServer::dropFirst($class);
+    $id = $server->openUnidirectional(str_repeat('a', $window / 2), $link->now, false);
+    $read = '';
+    $link->run(static function () use ($client, $id, &$read): bool {
+        $read .= $client->read($id);
+
+        return $read !== '';
+    }, $link->now + 1_000 * Link::MS);
+    $server->write($id, str_repeat('b', $window / 2), false, $link->now);
+    $link->run(static function () use ($client, $id, &$read): bool {
+        $read .= $client->read($id);
+
+        return false;
+    }, $link->now + 2_000 * Link::MS);
+    $limits = array_map(static fn(MaxData|MaxStreamData $frame): int => $frame->maximum, $server->streams()->received($class));
+    $sorted = $limits;
+    sort($sorted);
+
+    expect(strlen($read))->toBe($window)
+        ->and($server->dropped)->toBe(1)
+        ->and($client->losses())->toBeGreaterThan(0)
+        ->and($limits)->toBe($sorted)
+        ->and($limits)->not->toContain($window / 2 + $window)
+        ->and(max($limits))->toBe(2 * $window);
+})->with([
+    'MAX_DATA' => [MaxData::class, TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxData' => 16_384]), 16_384],
+    'MAX_STREAM_DATA' => [MaxStreamData::class, TestServer::with(TransportParameters::client(TestServer::CLIENT_SCID), ['initialMaxStreamDataUni' => 16_384]), 16_384],
+]);
+
+it('answers PATH_CHALLENGE with PATH_RESPONSE and does not retransmit a lost PATH_RESPONSE', function (bool $lose): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->drop = $lose ? TestServer::dropFirst(PathResponse::class) : null;
+    $server->send('Application', new PathChallenge('8 bytes!'), $link->now);
+    $link->run(static fn(): bool => false, $link->now + 3_000 * Link::MS);
+
+    expect($server->streams()->received(PathResponse::class))->toEqual($lose ? [] : [new PathResponse('8 bytes!')])
+        ->and($server->dropped)->toBe($lose ? 1 : 0)
+        ->and($client->failure())->toBeNull();
+})->with(['answered' => [false], 'lost' => [true]]);
+
+it('moves to a new connection ID the server issues and retires the old one', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->send('Application', new NewConnectionId(1, 1, 'server02', 'reset token 4567'), $link->now);
+    $link->run(static fn(): bool => $server->streams()->received(RetireConnectionId::class) !== [], $link->now + 1_000 * Link::MS);
+    $client->write((int) $client->openBidirectional(), 'after', true);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect($server->streams()->received(RetireConnectionId::class))->toEqual([new RetireConnectionId(0)])
+        ->and(end($server->applicationDcids))->toBe('server02')
+        ->and($server->streams()->data[0] ?? '')->toBe('after');
+});
+
+it('only acknowledges NEW_TOKEN and PING', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $before = array_keys($server->sentAt);
+    $server->send('Application', new NewToken('a token'), $link->now);
+    $server->send('Application', new Ping(), $link->now);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect(array_values(array_intersect_key($server->ackLatency, array_flip(array_diff(array_keys($server->sentAt), $before)))))->toHaveCount(2)
+        ->and($server->streams()->controls)->toBe([])
+        ->and($client->failure())->toBeNull();
+});
+
+it("takes the server's max_ack_delay into its probe timeout", function (): void {
+    $pto = static function (int $maxAckDelay): int {
+        $client = TestServer::core();
+        $server = new TestServer(parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['maxAckDelay' => $maxAckDelay]));
+        $link = new Link($client, $server);
+        $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+        $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+        $client->write((int) $client->openBidirectional(), 'x', false);
+
+        expect($client->transmit($link->now))->not->toBeNull()
+            ->and($client->transmit($link->now))->toBeNull();
+
+        return (int) $client->timer() - $link->now;
+    };
+
+    expect($pto(100) - $pto(20))->toBe(80 * Link::MS);
+});
+
+it('sends no more than the congestion window before an acknowledgement arrives', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $client->write((int) $client->openBidirectional(), str_repeat('c', 100_000), false);
+    $sent = 0;
+
+    while (($datagram = $client->transmit($link->now)) !== null) {
+        $sent += strlen($datagram);
+    }
+
+    expect($sent)->toBeLessThanOrEqual(NewReno::INITIAL_WINDOW)
+        ->and($sent)->toBeGreaterThan(NewReno::INITIAL_WINDOW - NewReno::MAX_DATAGRAM_SIZE);
+});
+
+it('accepts writes up to the flow-control credit and becomes writable again as the server reads', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamDataBidiRemote' => 1_000]));
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $server->read(false, $link->now);
+    $id = (int) $client->openBidirectional();
+
+    expect($client->writable($id))->toBe(1_000)
+        ->and($client->write($id, str_repeat('w', 1_500), false))->toBe(1_000)
+        ->and($client->writable($id))->toBe(0);
+
+    $link->run(static fn(): bool => false, $link->now + 500 * Link::MS);
+    $server->read(true, $link->now);
+
+    expect($link->run(static fn(): bool => $client->writable($id) > 0, $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($client->writable($id))->toBe(1_000);
+});
+
+it('opens another stream once the server raises MAX_STREAMS', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 1]));
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $pump = new Pump($client, (int) $client->openBidirectional(), 'one');
+    $next = null;
+
+    expect($client->openBidirectional())->toBeNull()
+        ->and($link->run(static function () use ($client, $pump, &$next): bool {
+            $pump->step();
+            $next ??= $client->openBidirectional();
+
+            return $next !== null;
+        }, $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($pump->received)->toBe('one')
+        ->and($next)->toBe(4);
+});
+
+it('rejects stream calls for streams the client cannot use', function (Closure $call): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $client->openUnidirectional();
+
+    expect(static fn(): mixed => $call($client))->toThrow(LogicException::class);
+})->with([
+    'a write to a stream not opened' => [static fn(Core $client): int => $client->write(0, 'x', false)],
+    'a write to a server unidirectional stream' => [static fn(Core $client): int => $client->write(3, 'x', false)],
+    'a read from our unidirectional stream' => [static fn(Core $client): string => $client->read(2)],
+]);
