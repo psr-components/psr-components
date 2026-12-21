@@ -14,11 +14,11 @@ require dirname(__DIR__, 5) . '/vendor/autoload.php';
 
 $config = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
 Certificates::useAuthority($config['authority']);
-$maxStreams = $config['maxStreams'];
+$overrides = ['initialMaxStreamsBidi' => $config['maxStreams']] + ($config['idleTimeoutMs'] > 0 ? ['maxIdleTimeout' => $config['idleTimeoutMs']] : []);
 $app = new H3App($config['replies'], $argv[2], (string) base64_decode($config['control'], true));
 $accept = static fn(): TestServer => new TestServer(
     new Tls13Server(ipAddress: true),
-    parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => $maxStreams]),
+    parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, $overrides),
     echo: false,
 );
 

@@ -25,6 +25,7 @@ final readonly class H3Reply
         private int $delay = 0,
         private ?int $stopAfter = null,
         private bool $endControl = false,
+        private int $closeAfter = 0,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -73,9 +74,9 @@ final readonly class H3Reply
         return $this->with(['stopAfter' => $code]);
     }
 
-    public function thenClose(int $code): self
+    public function thenClose(int $code, int $afterMicros = 0): self
     {
-        return $this->with(['close' => $code]);
+        return $this->with(['close' => $code, 'closeAfter' => $afterMicros]);
     }
 
     public function control(string $bytes): self
@@ -116,6 +117,7 @@ final readonly class H3Reply
             'delay' => $this->delay,
             'stopAfter' => $this->stopAfter,
             'endControl' => $this->endControl,
+            'closeAfter' => $this->closeAfter,
         ];
     }
 

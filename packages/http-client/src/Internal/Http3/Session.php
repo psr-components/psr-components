@@ -18,6 +18,7 @@ use PsrComponents\Http\Client\Internal\Io\Multiplexed;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
+use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
@@ -89,6 +90,10 @@ final class Session implements Multiplexed
 
             $this->conclude($stream, ErrorCode::RequestCancelled);
 
+            if ($error instanceof Failure && $error->sent === null) {
+                $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale);
+            }
+
             throw $error;
         } finally {
             unset($this->requests[$stream->id]);
@@ -138,7 +143,11 @@ final class Session implements Multiplexed
 
     private function open(RequestStream $stream, Deadline $deadline): void
     {
-        $this->await(fn(): bool => $this->closed() || $this->quic->availableBidirectional() > 0, $deadline);
+        $this->await(fn(): bool => $this->closed() || $this->draining() || $this->quic->availableBidirectional() > 0, $deadline);
+
+        if ($this->draining()) {
+            throw self::goingAway();
+        }
 
         if ($this->closed()) {
             throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
@@ -249,9 +258,13 @@ final class Session implements Multiplexed
     {
         $this->settle();
         $this->peers->read();
+        $goaway = $this->peers->goaway();
 
         foreach ($this->requests as $stream) {
-            if ($stream->open()) {
+            if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
+                $stream->error = self::goingAway();
+                $this->abandon($stream, ErrorCode::RequestCancelled);
+            } elseif ($stream->open()) {
                 $this->receive($stream);
             }
         }
@@ -284,17 +297,31 @@ final class Session implements Multiplexed
         $reset = $this->quic->resetReceived($stream->id);
 
         if ($reset !== null) {
-            $stream->error = new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($reset)), true);
+            $stream->error = $reset === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($reset)), true);
 
             return;
         }
 
-        $stream->stopped = $this->quic->stopReceived($stream->id) !== null;
+        $stop = $this->quic->stopReceived($stream->id);
+        $stream->stopped = $stop !== null;
         $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
 
         if ($code instanceof ErrorCode) {
             $this->abandon($stream, $code);
+        } elseif ($stop !== null && $stop !== ErrorCode::NoError->value && $stream->open() && !$stream->answered) {
+            $stream->error = $stop === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server stopped the request stream with %s before responding. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($stop)), true);
+            $this->quic->stop($stream->id, ErrorCode::RequestCancelled->value);
         }
+    }
+
+    private static function rejected(): Unprocessed
+    {
+        return new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe(ErrorCode::RequestRejected->value)));
+    }
+
+    private static function goingAway(): Unprocessed
+    {
+        return new Unprocessed('the server is closing the HTTP/3 connection (GOAWAY) before processing the request');
     }
 
     private function abandon(RequestStream $stream, ErrorCode $code): void

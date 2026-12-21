@@ -208,6 +208,12 @@ final class H3App
     /** @param array<string, mixed> $reply */
     private function perform(TestServer $server, int $connection, int $id, array $reply, int $now): void
     {
+        if ($reply['kind'] === 'close') {
+            $server->shutdown(new ConnectionClose(true, $reply['close'], 0, ''), $now);
+
+            return;
+        }
+
         if ($reply['kind'] === 'none') {
             return;
         }
@@ -239,7 +245,9 @@ final class H3App
             $server->write($control, Frames::encode(FrameType::GOAWAY, VarInt::encode($reply['goaway'])), false, $now);
         }
 
-        if ($reply['close'] !== null) {
+        if ($reply['close'] !== null && $reply['closeAfter'] > 0) {
+            $this->pending[] = [$server, $connection, $id, ['kind' => 'close', 'close' => $reply['close']], $now + (int) $reply['closeAfter'] * 1_000];
+        } elseif ($reply['close'] !== null) {
             $server->shutdown(new ConnectionClose(true, $reply['close'], 0, ''), $now);
         }
     }
