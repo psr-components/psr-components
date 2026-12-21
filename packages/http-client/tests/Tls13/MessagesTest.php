@@ -196,6 +196,7 @@ it('rejects each malformed field with its alert', function (string $kind, string
 })->with([
     'a body over 65,536 bytes' => ['split', "\x0b\x01\x00\x01", Alert::DecodeError],
     'an unknown handshake type' => ['split', "\x03\x00\x00\x00", Alert::DecodeError],
+    'a ChangeCipherSpec record' => ['split', "\x14\x03\x03\x00\x01\x01", Alert::UnexpectedMessage],
     'a truncated server hello' => ['server hello', substr(tlsServerHello(), 0, 20), Alert::DecodeError],
     'bytes after the server hello' => ['server hello', tlsServerHello() . "\0", Alert::DecodeError],
     'an extension that overruns its block' => ['server hello', tlsServerHello(pack('n', 0x2b) . "\x00\x05\x03\x04"), Alert::DecodeError],
