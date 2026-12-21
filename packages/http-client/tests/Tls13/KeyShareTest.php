@@ -25,6 +25,21 @@ it('reproduces the RFC 8448 shared secret', function (): void {
         ->and(bin2hex($client->agree(hex2bin(Rfc8448::SERVER_SHARE))))->toBe(Rfc8448::SHARED_SECRET);
 });
 
+it('matches RFC 5903 secp256r1', function (): void {
+    $private = openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'd' => hex2bin('c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433')]]);
+    $initiator = new ReflectionMethod(KeyShare::class, 'wrap')->invoke(null, NamedGroup::Secp256r1, $private);
+    $responder = hex2bin('04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab');
+
+    expect($initiator)->toBeInstanceOf(KeyShare::class)
+        ->and(bin2hex($initiator->public))->toBe('04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3')
+        ->and(bin2hex($initiator->agree($responder)))->toBe('d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de');
+});
+
+it('says OpenSSL could not derive a secret from a low-order X25519 share', function (): void {
+    expect(fn(): string => KeyShare::generate(NamedGroup::X25519)->agree(str_repeat("\0", 32)))
+        ->toThrow(HandshakeFailure::class, 'could not derive a shared secret');
+});
+
 it('generates fresh X25519 shares', function (): void {
     $one = KeyShare::generate(NamedGroup::X25519);
     $two = KeyShare::generate(NamedGroup::X25519);
@@ -77,7 +92,7 @@ it('rejects malformed peer shares', function (NamedGroup $group, string $peer): 
     'x25519 empty' => [NamedGroup::X25519, ''],
     'x25519 zero point' => [NamedGroup::X25519, str_repeat("\0", 32)],
     'x25519 low order point 1' => [NamedGroup::X25519, "\x01" . str_repeat("\0", 31)],
-    'x25519 low order point 325606' => [NamedGroup::X25519, hex2bin('e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800')],
+    'x25519 point of order 8' => [NamedGroup::X25519, hex2bin('e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800')],
     'p256 too short' => [NamedGroup::Secp256r1, "\x04" . str_repeat("\x01", 63)],
     'p256 too long' => [NamedGroup::Secp256r1, "\x04" . str_repeat("\x01", 65)],
     'p256 compressed' => [NamedGroup::Secp256r1, "\x02" . str_repeat("\x01", 32)],
