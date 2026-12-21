@@ -22,7 +22,7 @@ final readonly class Decoder
         try {
             return $this->fields($section);
         } catch (EncodingError $error) {
-            throw self::failure($error->getMessage());
+            return $error->tooLong ? null : throw self::failure($error->getMessage());
         }
     }
 
