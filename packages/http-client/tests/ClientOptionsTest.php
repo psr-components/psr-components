@@ -56,7 +56,7 @@ it('refuses Http3::Only when ext-openssl lacks what QUIC needs', function (): vo
     }
 });
 
-it('never opens UDP with Http3::Off', function (): void {
+it('sends UDP datagrams with Http3::Only and never with Http3::Off', function (Http3 $http3, NetworkFailure $failure, int $readable): void {
     $udp = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
     $name = (string) stream_socket_get_name($udp, false);
     $port = (int) substr($name, strrpos($name, ':') + 1);
@@ -64,11 +64,14 @@ it('never opens UDP with Http3::Off', function (): void {
     $none = null;
 
     try {
-        expect(fn() => new Client(connectTimeout: 1)->sendRequest(new Request('GET', 'https://127.0.0.1:' . $port . '/')))->toThrow(function (NetworkError $error): void {
-            expect($error->failure)->toBe(NetworkFailure::Connect);
+        expect(fn() => new Client(connectTimeout: 0.5, http3: $http3)->sendRequest(new Request('GET', 'https://127.0.0.1:' . $port . '/')))->toThrow(function (NetworkError $error) use ($failure): void {
+            expect($error->failure)->toBe($failure);
         })
-            ->and(stream_select($read, $none, $none, 0, 200_000))->toBe(0);
+            ->and(stream_select($read, $none, $none, 0, 200_000))->toBe($readable);
     } finally {
         fclose($udp);
     }
-});
+})->with([
+    'Http3::Off' => [Http3::Off, NetworkFailure::Connect, 0],
+    'Http3::Only' => [Http3::Only, NetworkFailure::Connect, 1],
+]);

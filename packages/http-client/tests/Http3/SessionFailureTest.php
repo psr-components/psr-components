@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
@@ -98,7 +99,7 @@ it('cancels a response whose sink refuses it mid-body while a concurrent request
         return [$results, H3Session::send($session, $get), $session->closed()];
     });
 
-    expect($results[0])->toBeInstanceOf(PsrComponents\Http\Client\Internal\Http1\Malformed::class)
+    expect($results[0])->toBeInstanceOf(Malformed::class)
         ->and($results[1])->toBe([200, [], 'beside'])
         ->and($later)->toBe([200, [], 'later'])
         ->and($closed)->toBeFalse()
@@ -198,7 +199,8 @@ it('completes ten concurrent requests over two streams of credit, reporting each
         $session = null;
         $session = new Session(H3::connect($server), onLimit: static function () use (&$grants, &$samples, &$session): void {
             ++$grants;
-            $samples[] = [$session?->limit(), $session?->streams()];
+            $current = $session ?? throw new LogicException('onLimit fired before the session existed.');
+            $samples[] = [$current->limit(), $current->streams()];
         });
         $results = H3Session::concurrently(array_fill(0, 10, static function () use ($session, $get, &$samples): array|Throwable {
             $samples[] = [$session->limit(), $session->streams()];

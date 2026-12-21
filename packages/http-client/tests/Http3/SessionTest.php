@@ -86,7 +86,7 @@ it('waits for stream credit and reports each grant through onLimit', function ()
         $grants = [];
         $session = null;
         $session = new Session(H3::connect($server), onLimit: static function () use (&$grants, &$session): void {
-            $grants[] = $session?->limit();
+            $grants[] = ($session ?? throw new LogicException('onLimit fired before the session existed.'))->limit();
         });
         $before = [$session->streams(), $session->limit()];
         $results = H3Session::concurrently(array_fill(0, 5, static fn(): array|Throwable => H3Session::send($session, $get)));
