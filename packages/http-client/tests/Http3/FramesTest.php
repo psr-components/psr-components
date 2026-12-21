@@ -17,7 +17,9 @@ it('gives each frame type its RFC 9114 value', function (): void {
     expect([FrameType::DATA, FrameType::HEADERS, FrameType::CANCEL_PUSH, FrameType::SETTINGS, FrameType::PUSH_PROMISE, FrameType::GOAWAY, FrameType::MAX_PUSH_ID])
         ->toBe([0x00, 0x01, 0x03, 0x04, 0x05, 0x07, 0x0d])
         ->and(array_map(FrameType::http2Only(...), [0x02, 0x06, 0x08, 0x09, 0x00, 0x01, 0x21, 0x0a]))
-        ->toBe([true, true, true, true, false, false, false, false]);
+        ->toBe([true, true, true, true, false, false, false, false])
+        ->and(array_map(FrameType::known(...), [0x00, 0x01, 0x03, 0x04, 0x05, 0x07, 0x0d, 0x02, 0x06, 0x21, 0x0e]))
+        ->toBe([true, true, true, true, true, true, true, false, false, false, false]);
 });
 
 it('round-trips HEADERS, DATA and GOAWAY frames', function (): void {
@@ -36,28 +38,33 @@ it('round-trips HEADERS, DATA and GOAWAY frames', function (): void {
 });
 
 it('streams a large DATA frame in pieces without holding it', function (): void {
-    $payload = substr(str_repeat('0123456789', 104_858) . '01234', 0, 1_048_576);
+    $payload = substr(str_repeat('0123456789', 419_431), 0, 4_194_304);
+    $chunks = str_split(Frames::encode(FrameType::DATA, $payload), 1000);
+    unset($payload);
     $reader = new FrameReader(65_536);
-    $wire = Frames::encode(FrameType::DATA, $payload);
-    $held = 0;
-    $received = '';
+    $hash = hash_init('sha256');
     $pieces = 0;
+    $odd = 0;
+    $base = memory_get_usage();
+    $grown = 0;
 
-    foreach (str_split($wire, 1000) as $chunk) {
+    foreach ($chunks as $index => $chunk) {
         $reader->push($chunk);
+        unset($chunks[$index], $chunk);
 
         while (($frame = $reader->next()) !== null) {
-            expect($frame->type)->toBe(FrameType::DATA)->and($frame->payload)->not->toBe('');
-            $received .= $frame->payload;
+            $odd += $frame->type !== FrameType::DATA || $frame->payload === '' ? 1 : 0;
+            hash_update($hash, $frame->payload);
             ++$pieces;
         }
 
-        $held = max($held, strlen((string) new ReflectionProperty($reader, 'buffer')->getValue($reader)) - (int) new ReflectionProperty($reader, 'position')->getValue($reader));
+        $grown = max($grown, memory_get_usage() - $base);
     }
 
-    expect($received === $payload)->toBeTrue()
-        ->and($pieces)->toBeGreaterThan(1000)
-        ->and($held)->toBe(0)
+    expect(hash_final($hash))->toBe(hash('sha256', substr(str_repeat('0123456789', 419_431), 0, 4_194_304)))
+        ->and($pieces)->toBeGreaterThan(4000)
+        ->and($odd)->toBe(0)
+        ->and($grown)->toBeLessThan(262_144)
         ->and($reader->midFrame())->toBeFalse();
 });
 
@@ -76,11 +83,32 @@ it('skips unknown and reserved frames without buffering them', function (): void
         while (($frame = $reader->next()) !== null) {
             $got[] = [$frame->type, $frame->payload];
         }
-
-        expect(strlen((string) new ReflectionProperty($reader, 'buffer')->getValue($reader)))->toBeLessThan(20);
     }
 
     expect($got)->toBe([[1, 'h1'], [0, 'b'], [0, 'o'], [0, 'd'], [0, 'y'], [0, 'm'], [0, 'o'], [0, 'r'], [0, 'e'], [1, 'trailers']]);
+});
+
+it('holds none of a large unknown frame it skips', function (): void {
+    $chunks = str_split(Frames::encode(0x21, str_repeat('x', 4_194_304)) . Frames::encode(FrameType::HEADERS, 'h'), 1000);
+    $reader = new FrameReader(65_536);
+    $got = [];
+    $base = memory_get_usage();
+    $grown = 0;
+
+    foreach ($chunks as $index => $chunk) {
+        $reader->push($chunk);
+        unset($chunks[$index], $chunk);
+
+        while (($frame = $reader->next()) !== null) {
+            $got[] = [$frame->type, $frame->payload];
+        }
+
+        $grown = max($grown, memory_get_usage() - $base);
+    }
+
+    expect($got)->toBe([[1, 'h']])
+        ->and($grown)->toBeLessThan(262_144)
+        ->and($reader->midFrame())->toBeFalse();
 });
 
 it('yields DATA, HEADERS and nothing for skipped frames when pushed whole', function (): void {
