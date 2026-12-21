@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Message\Request;
@@ -74,6 +75,13 @@ it('fails a response past maxBodySize as a ResponseError and reuses the connecti
         ->and((string) $client->sendRequest(new Request('GET', $server->uri('/small')))->getBody())->toBe('small')
         ->and($server->connections())->toBe(1);
 });
+
+it('fails a malformed response the server follows at once with CONNECTION_CLOSE as a ResponseError, not a network error', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '10']]) . H3::data('short'))->thenClose(0x100)]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(ResponseError::class, 'the response body has 5 bytes, not the 10 its Content-Length declares');
+})->repeat(3);
 
 it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
     $server = H3Server::start([H3Reply::raw("\x02\x00")]);
