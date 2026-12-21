@@ -59,7 +59,7 @@ it('fetches 10 files at once through Client::concurrently() over HTTP/3', functi
         ->and(array_map(static fn(ResponseInterface $response): string => (string) $response->getBody(), $responses->responses) === $files)->toBeTrue();
 })->with('HTTP/3 servers')->group('interop-quic');
 
-it('gets a complete response to a 1 MiB POST to a static file, then serves a GET on the same client', function (string $name): void {
+it('gets the complete 405 a static file server answers a 1 MiB POST with, then serves a GET on the same client', function (string $name): void {
     $small = Pump::bytes(23, 1_000);
     $server = Containers::http3($name, ['small.bin' => $small]);
     $client = $server->client();
@@ -68,8 +68,8 @@ it('gets a complete response to a 1 MiB POST to a static file, then serves a GET
     $response = $client->sendRequest(new Request('GET', $server->uri('/small.bin')));
 
     expect($posted->getProtocolVersion())->toBe('3')
-        ->and($posted->getStatusCode())->toBeGreaterThanOrEqual(200)->toBeLessThan(600)
-        ->and($posted->hasHeader('Content-Length') ? \strlen($postedBody) : null)->toBe($posted->hasHeader('Content-Length') ? (int) $posted->getHeaderLine('Content-Length') : null)
+        ->and($posted->getStatusCode())->toBe(405)
+        ->and($posted->getHeaderLine('Content-Length'))->toBe((string) \strlen($postedBody))
         ->and($response->getStatusCode())->toBe(200)
         ->and((string) $response->getBody() === $small)->toBeTrue();
 })->with('HTTP/3 servers')->group('interop-quic');
