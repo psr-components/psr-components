@@ -160,7 +160,7 @@ final class ClientHandshake
             throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent %s at the %s level, where the client expects %s at the %s level', $type->name, $epoch->name, $expected, $this->epoch->name));
         }
 
-        $message = self::message($type, $body);
+        $message = Encoder::message($type, $body);
 
         return match ($type) {
             HandshakeType::ServerHello => $this->serverHello($body, $message),
@@ -220,7 +220,7 @@ final class ClientHandshake
         }
 
         $this->retrySuite = $retry->suite;
-        $this->transcript = self::message(HandshakeType::MessageHash, hash($retry->suite->hash(), $this->transcript, true)) . $message;
+        $this->transcript = Encoder::message(HandshakeType::MessageHash, hash($retry->suite->hash(), $this->transcript, true)) . $message;
 
         if ($group instanceof NamedGroup) {
             $this->share = ($this->keyShare)($group);
@@ -286,9 +286,9 @@ final class ClientHandshake
 
         $this->transcript .= $message;
         [$client, $server] = $this->schedule->applicationSecrets($this->hash());
-        $flight = $this->requestContext === null ? '' : self::message(HandshakeType::Certificate, self::vector(1, $this->requestContext) . self::vector(3, ''));
+        $flight = $this->requestContext === null ? '' : Encoder::message(HandshakeType::Certificate, Encoder::vector(1, $this->requestContext) . Encoder::vector(3, ''));
         $this->transcript .= $flight;
-        $flight .= self::message(HandshakeType::Finished, $this->schedule->finished($this->clientSecret, $this->hash()));
+        $flight .= Encoder::message(HandshakeType::Finished, $this->schedule->finished($this->clientSecret, $this->hash()));
         $this->epoch = Epoch::Application;
         $this->expected = [HandshakeType::NewSessionTicket];
 
@@ -327,15 +327,5 @@ final class ClientHandshake
     private function hash(): string
     {
         return hash($this->suite->hash(), $this->transcript, true);
-    }
-
-    private static function message(HandshakeType $type, string $body): string
-    {
-        return \chr($type->value) . self::vector(3, $body);
-    }
-
-    private static function vector(int $width, string $bytes): string
-    {
-        return substr(pack('N', \strlen($bytes)), 4 - $width) . $bytes;
     }
 }
