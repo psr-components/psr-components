@@ -8,14 +8,14 @@ use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 
-const STRICTER = [
+const TCP_PARITY_STRICTER = [
     'common name only',
     'wildcard on a two-label name',
     'partial wildcard',
     'IP host against a DNS name',
 ];
 
-const ACCEPTED_BY_BOTH = [
+const TCP_PARITY_ACCEPTED_BY_BOTH = [
     'leaf from the root',
     'leaf from an intermediate',
     'intermediates out of order',
@@ -30,6 +30,12 @@ const ACCEPTED_BY_BOTH = [
     'system trust from SSL_CERT_FILE',
     'system trust from SSL_CERT_DIR',
     'SHA-1 root included',
+];
+
+const TCP_PARITY_LAXER = [
+    'RSA-PSS salt length' => 'SignatureVerifier accepts an RSA-PSS CertificateVerify whatever its salt length, because openssl_verify() cannot require one; the TCP path requires a salt as long as the hash',
+    'trust-store root strength' => 'CertificateValidator checks the key size and signature hash of the certificates the server sends, not of the roots it finds in the trust store',
+    'RSA-PSS with SHA-1' => 'CertificateValidator detects a SHA-1 signature by its algorithm name, which for RSA-PSS is RSASSA-PSS whatever the hash, so a certificate signed with RSA-PSS and SHA-1 passes',
 ];
 
 /**
@@ -100,7 +106,11 @@ function parityTcpOutcome(array $case): array
 }
 
 it('names only cases that exist', function (): void {
-    expect(array_diff([...STRICTER, ...ACCEPTED_BY_BOTH], array_keys(Certificates::validation())))->toBe([]);
+    expect(array_diff([...TCP_PARITY_STRICTER, ...TCP_PARITY_ACCEPTED_BY_BOTH], array_keys(Certificates::validation())))->toBe([]);
+});
+
+it('lists as laxer only divergences that no case exercises', function (): void {
+    expect(array_intersect(array_keys(TCP_PARITY_LAXER), array_keys(Certificates::validation())))->toBe([]);
 });
 
 it('accepts a certificate over QUIC only when the TCP path accepts it', function (string $name): void {
@@ -108,13 +118,13 @@ it('accepts a certificate over QUIC only when the TCP path accepts it', function
     [[$quic, $quicReason], [$tcp, $tcpReason]] = Certificates::withEnvironment($case['env'], static fn(): array => [parityValidatorOutcome($case), parityTcpOutcome($case)]);
     $explanation = sprintf('QUIC: %s; TCP: %s', $quicReason, $tcpReason);
 
-    if (in_array($name, STRICTER, true)) {
+    if (in_array($name, TCP_PARITY_STRICTER, true)) {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => false, 'tcp' => true], $explanation);
     } else {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => $tcp, 'tcp' => $tcp], $explanation);
     }
 
-    if (in_array($name, ACCEPTED_BY_BOTH, true)) {
+    if (in_array($name, TCP_PARITY_ACCEPTED_BY_BOTH, true)) {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => true, 'tcp' => true], $explanation);
     }
 })->with(static fn(): array => array_combine(array_keys(Certificates::validation()), array_keys(Certificates::validation())));
