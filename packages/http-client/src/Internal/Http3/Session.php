@@ -47,6 +47,8 @@ final class Session implements Multiplexed
      */
     private ?Fiber $pumping = null;
 
+    private int $passed = 0;
+
     /**
      * @psalm-var array<int, Fiber>
      * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
@@ -267,6 +269,7 @@ final class Session implements Multiplexed
         $this->parked[$id] = $fiber;
 
         $timer = $this->closed() ? null : $this->quic->nextTimer();
+        $due = $timer === null ? null : hrtime(true) + (int) ($timer * 1e9);
 
         try {
             $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
@@ -280,6 +283,10 @@ final class Session implements Multiplexed
 
         if ($deadline->passed()) {
             throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+        }
+
+        if ($due !== null && $this->passed >= $due) {
+            return;
         }
 
         $this->drive();
@@ -298,6 +305,7 @@ final class Session implements Multiplexed
 
     private function pass(): void
     {
+        $this->passed = hrtime(true);
         $this->settle();
 
         if ($this->control !== null && $this->quic->stopReceived($this->control) !== null) {
