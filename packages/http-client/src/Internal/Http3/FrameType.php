@@ -23,6 +23,13 @@ final class FrameType
 
     public const int MAX_PUSH_ID = 0x0d;
 
+    private const array KNOWN = [self::DATA, self::HEADERS, self::CANCEL_PUSH, self::SETTINGS, self::PUSH_PROMISE, self::GOAWAY, self::MAX_PUSH_ID];
+
+    public static function known(int $type): bool
+    {
+        return in_array($type, self::KNOWN, true);
+    }
+
     public static function http2Only(int $type): bool
     {
         return in_array($type, [0x02, 0x06, 0x08, 0x09], true);

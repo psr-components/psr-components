@@ -36,11 +36,13 @@ final class FrameReader
     public function next(): ?Frame
     {
         while (true) {
-            if ($this->type === null && !$this->readHeader()) {
+            $type = $this->type ?? $this->readHeader();
+
+            if ($type === null) {
                 return null;
             }
 
-            if ($this->type === FrameType::DATA && $this->remaining === 0) {
+            if ($type === FrameType::DATA && $this->remaining === 0) {
                 $this->type = null;
 
                 continue;
@@ -59,7 +61,7 @@ final class FrameReader
                 continue;
             }
 
-            if ($this->type === FrameType::DATA) {
+            if ($type === FrameType::DATA) {
                 return $this->takeData();
             }
 
@@ -67,7 +69,7 @@ final class FrameReader
                 return null;
             }
 
-            $frame = new Frame((int) $this->type, substr($this->buffer, $this->position, $this->remaining));
+            $frame = new Frame($type, substr($this->buffer, $this->position, $this->remaining));
             $this->position += $this->remaining;
             $this->type = null;
             $this->remaining = 0;
@@ -81,21 +83,21 @@ final class FrameReader
         return strlen($this->buffer) > $this->position || $this->type !== null;
     }
 
-    private function readHeader(): bool
+    private function readHeader(): ?int
     {
         $offset = $this->position;
         $type = VarInt::read($this->buffer, $offset);
         $length = $type === null ? null : VarInt::read($this->buffer, $offset);
 
         if ($type === null || $length === null) {
-            return false;
+            return null;
         }
 
         if (FrameType::http2Only($type)) {
             throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('The server sent frame type 0x%x, which exists only in HTTP/2; HTTP/3 forbids it on every stream.', $type));
         }
 
-        $known = in_array($type, [FrameType::DATA, FrameType::HEADERS, FrameType::CANCEL_PUSH, FrameType::SETTINGS, FrameType::PUSH_PROMISE, FrameType::GOAWAY, FrameType::MAX_PUSH_ID], true);
+        $known = FrameType::known($type);
 
         if ($known && $type !== FrameType::DATA && $length > $this->maxPayload) {
             throw new ProtocolError(ErrorCode::ExcessiveLoad, sprintf('The server sent frame type 0x%x declaring %d bytes, above the %d-byte limit this client accepts; send smaller header sections.', $type, $length, $this->maxPayload));
@@ -106,7 +108,7 @@ final class FrameReader
         $this->skipping = !$known;
         $this->remaining = $length;
 
-        return true;
+        return $type;
     }
 
     private function takeData(): ?Frame
