@@ -41,7 +41,7 @@ function certificateCaseRejection(string $name): ?HandshakeFailure
  * @param list<string> $chain
  * @param array<string, string> $env
  */
-function certificateValidationInChild(array $chain, ?string $caFile, ?string $caPath, array $env, string $prefix = ''): string
+function certificateValidationInChild(array $chain, ?string $caFile, ?string $caPath, array $env, ?int $fileSizeLimit = null): string
 {
     $directory = sys_get_temp_dir() . '/psr-components-http-client';
 
@@ -50,11 +50,12 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
     }
 
     $input = (string) tempnam($directory, 'chain');
-    file_put_contents($input, json_encode(['chain' => array_map(base64_encode(...), $chain), 'caFile' => $caFile, 'caPath' => $caPath], JSON_THROW_ON_ERROR));
+    file_put_contents($input, json_encode(['chain' => array_map(base64_encode(...), $chain), 'caFile' => $caFile, 'caPath' => $caPath, 'limit' => $fileSizeLimit], JSON_THROW_ON_ERROR));
     $script = <<<'PHP'
         $input = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-        if (function_exists('pcntl_signal')) {
+        if ($input['limit'] !== null) {
             pcntl_signal(SIGXFSZ, SIG_IGN);
+            posix_setrlimit(POSIX_RLIMIT_FSIZE, $input['limit'], $input['limit']);
         }
         try {
             new PsrComponents\Http\Client\Internal\Tls13\CertificateValidator(new PsrComponents\Http\Client\Tls(caFile: $input['caFile'], caPath: $input['caPath']))
@@ -65,8 +66,8 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
         }
         echo openssl_error_string() === false ? ' (queue clean)' : ' (queue dirty)';
         PHP;
-    $command = implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input]));
-    $process = proc_open($prefix . 'exec ' . $command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $command = [PHP_BINARY, '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input];
+    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     $output = is_resource($process) ? stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]) : '';
     unlink($input);
 
@@ -253,12 +254,52 @@ it('validates a chain on a system without an OpenSSL configuration file', functi
 
 it('fails closed when it cannot write its temporary files', function (): void {
     $case = Certificates::validation()['leaf from the root'];
-    $output = certificateValidationInChild($case['chain'], null, __DIR__, ['SSL_CERT_FILE' => (string) $case['tls']->caFile], 'ulimit -f 0 && ');
+    $output = certificateValidationInChild($case['chain'], null, __DIR__, ['SSL_CERT_FILE' => (string) $case['tls']->caFile], 0);
 
     expect($output)->toStartWith('InternalError: could not write')
         ->toEndWith(' (queue clean)')
         ->not->toContain('Warning');
-})->skip(!function_exists('pcntl_signal') || PHP_OS_FAMILY === 'Windows', 'needs pcntl and a POSIX shell');
+})->skip(!function_exists('pcntl_signal') || !function_exists('posix_setrlimit'), 'needs pcntl and posix');
+
+it('fails closed when it can write the chain but not its placeholder anchor', function (): void {
+    $directory = sys_get_temp_dir() . '/psr-components-http-client/anchor-' . getmypid();
+
+    if (!is_dir($directory)) {
+        mkdir($directory, 0o700, true);
+    }
+
+    $config = $directory . '/leaf.cnf';
+    file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[leaf]\nsubjectAltName = DNS:localhost\n");
+    $options = ['config' => $config, 'digest_alg' => 'null', 'x509_extensions' => 'leaf'];
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_ED25519, 'config' => $config]);
+    $request = $key === false ? false : openssl_csr_new(['commonName' => 'x'], $key, $options);
+    $leaf = is_object($request) ? openssl_csr_sign($request, null, $key, 1, $options, 1) : false;
+    $placeholderKey = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'config' => $config]);
+
+    if ($leaf === false || $placeholderKey === false) {
+        throw new RuntimeException('OpenSSL could not create the test certificates: ' . openssl_error_string());
+    }
+
+    $placeholderOptions = new ReflectionMethod(CertificateValidator::class, 'configuration')->invoke(null, $directory . '/placeholder.cnf');
+    $placeholder = new ReflectionMethod(CertificateValidator::class, 'issue')->invoke(null, $placeholderKey, $placeholderOptions);
+    $anchorPem = $placeholder instanceof OpenSSLCertificate && openssl_x509_export($placeholder, $exported) ? (string) $exported : '';
+    $der = Certificates::der($leaf);
+    $self = $directory . '/self-signed.pem';
+    file_put_contents($self, Certificates::pem($der));
+
+    while (openssl_error_string() !== false) {
+    }
+
+    $limit = strlen(Certificates::pem($der)) + 16;
+    $output = certificateValidationInChild([$der], null, __DIR__, ['SSL_CERT_FILE' => $self], $limit);
+
+    expect($limit)->toBeLessThan(strlen($anchorPem))
+        ->and(certificateValidationInChild([$der], null, null, ['SSL_CERT_FILE' => $self, 'SSL_CERT_DIR' => '/missing']))->toBe('accepted (queue clean)')
+        ->and($output)->toStartWith('InternalError: could not write')
+        ->toContain('placeholder.pem')
+        ->toEndWith(' (queue clean)')
+        ->not->toContain('Warning');
+})->skip(!function_exists('pcntl_signal') || !function_exists('posix_setrlimit'), 'needs pcntl and posix');
 
 it('rejects a certificate whose key it cannot read', function (): void {
     $leaf = Certificates::validation()['leaf from the root']['chain'][0];
