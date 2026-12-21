@@ -80,15 +80,17 @@ final class Session implements Multiplexed
             $this->upload($stream, $fields, $body, $deadline);
             $this->await(static fn(): bool => !$stream->open(), $deadline);
             $result = $stream->result();
-            $this->conclude($stream, ErrorCode::NoError);
+            $this->quietly(fn() => $this->conclude($stream, ErrorCode::NoError));
 
             return $result;
         } catch (Throwable $error) {
-            if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
-                $this->abandon($stream, ErrorCode::RequestCancelled);
-            }
+            $this->quietly(function () use ($stream): void {
+                if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
+                    $this->abandon($stream, ErrorCode::RequestCancelled);
+                }
 
-            $this->conclude($stream, ErrorCode::RequestCancelled);
+                $this->conclude($stream, ErrorCode::RequestCancelled);
+            });
 
             if ($error instanceof Failure && $error->sent === null) {
                 $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale);
@@ -227,6 +229,15 @@ final class Session implements Multiplexed
                 $this->pumping = null;
                 $this->wake();
             }
+        }
+    }
+
+    /** @param Closure(): void $cleanup */
+    private function quietly(Closure $cleanup): void
+    {
+        try {
+            $cleanup();
+        } catch (Failure) {
         }
     }
 

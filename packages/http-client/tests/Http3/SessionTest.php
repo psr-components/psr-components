@@ -568,6 +568,21 @@ it('retransmits the lost cancellation of a request that timed out while another 
         ->and($events)->toEqualCanonicalizing([['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });
 
+it('keeps the outcome of a request when resetting its stream afterwards fails', function (H3Reply $reply, Closure $send, int|string $expected): void {
+    $server = H3Server::start([$reply]);
+    $result = new Loop()->run(static function () use ($server, $send): array|Throwable {
+        $quic = new SpyQuic(H3::connect($server));
+        $quic->resetFailure = new Failure(NetworkFailure::Closed, 'the reset could not be sent');
+
+        return $send(new Session($quic), $server);
+    });
+
+    expect($result instanceof Failure ? $result->getMessage() : $result[0])->toBe($expected);
+})->with([
+    'a response that completes during the upload' => [fn(): H3Reply => H3Reply::response(401)->early(), static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3Session::post($server), str_repeat('x', 1 << 20)), 401],
+    'a request that times out' => [fn(): H3Reply => H3Reply::silent(), static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3::get($server), timeout: 0.3), 'the timeout passed'],
+]);
+
 it('drives the connection once more as a request ends, so the frames it queued last go out without waiting for the next request', function (H3Reply $reply, int|string $outcome, Closure $send): void {
     $server = H3Server::start([$reply]);
     [$result, $calls] = new Loop()->run(static function () use ($server, $send): array {
