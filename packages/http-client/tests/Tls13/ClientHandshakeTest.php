@@ -294,6 +294,30 @@ it('refuses a configuration it cannot offer', function (string $problem): void {
     };
 })->with(['no ALPN', 'no cipher suite', 'no key exchange group'])->throws(LogicException::class);
 
+it('fails every later call with its first failure', function (): void {
+    $server = new Tls13Server();
+    $client = Tls13Server::client();
+    $hello = $server->serverHello($client->start());
+    $first = null;
+
+    try {
+        $client->receive(Epoch::Initial, Tls13Server::message(HandshakeType::Finished, ''));
+    } catch (HandshakeFailure $failure) {
+        $first = $failure;
+    }
+
+    expect($first?->alert)->toBe(Alert::UnexpectedMessage)
+        ->and(fn(): array => $client->receive(Epoch::Initial, $hello))->toThrow(fn(HandshakeFailure $again) => expect($again)->toBe($first))
+        ->and(fn(): array => $client->receive(Epoch::Handshake, ''))->toThrow(fn(HandshakeFailure $again) => expect($again)->toBe($first));
+});
+
+it('fails start() after a failure before it', function (): void {
+    $client = Tls13Server::client();
+
+    expect(fn(): array => $client->receive(Epoch::Initial, Tls13Server::message(HandshakeType::ServerHello, '')))->toThrow(HandshakeFailure::class)
+        ->and(fn(): string => $client->start())->toThrow(HandshakeFailure::class, 'the server sent ServerHello at the Initial level, where the client expects nothing');
+});
+
 it('starts only once', function (): void {
     $client = Tls13Server::client();
     $client->start();

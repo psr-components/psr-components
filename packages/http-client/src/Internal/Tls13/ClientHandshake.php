@@ -58,6 +58,8 @@ final class ClientHandshake
 
     private string $peerParameters = '';
 
+    private ?HandshakeFailure $failure = null;
+
     /**
      * @param list<string> $alpn
      * @param (Closure(NamedGroup): KeyShare)|null $keyShare
@@ -90,6 +92,10 @@ final class ClientHandshake
 
     public function start(): string
     {
+        if ($this->failure instanceof HandshakeFailure) {
+            throw $this->failure;
+        }
+
         if ($this->transcript !== '') {
             throw new LogicException('The handshake has already started.');
         }
@@ -101,6 +107,20 @@ final class ClientHandshake
 
     /** @return list<Completed|SecretsReady|Send> */
     public function receive(Epoch $epoch, string $bytes): array
+    {
+        if ($this->failure instanceof HandshakeFailure) {
+            throw $this->failure;
+        }
+
+        try {
+            return $this->consume($epoch, $bytes);
+        } catch (HandshakeFailure $failure) {
+            throw $this->failure = $failure;
+        }
+    }
+
+    /** @return list<Completed|SecretsReady|Send> */
+    private function consume(Epoch $epoch, string $bytes): array
     {
         if ($bytes !== '' && self::level($epoch) < self::level($this->epoch)) {
             throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent bytes at the %s level after the handshake moved to the %s level', $epoch->name, $this->epoch->name));
