@@ -501,11 +501,23 @@ it('returns what read() took even when the acknowledgement it sends is refused',
             return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
-        $id = $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional(Pump::bytes(51, 600_000), $now, false));
+        $chunks = str_split(Pump::bytes(51, 600_000), 50_000);
+        $first = (string) array_shift($chunks);
+        $id = $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional($first, $now, false));
         $streams = $udp->server->streams();
-        Driver::until($connection, static fn(): bool => ($streams->sentTo[$id] ?? 0) === 600_000, Deadline::in(10));
-        Loop::running()->sleep(0.05);
-        $connection->process();
+
+        $acked = static function () use ($connection, $streams, $id): bool {
+            $connection->process();
+
+            return $streams->streams->send($id)?->buffered() === 0;
+        };
+
+        foreach ($chunks as $chunk) {
+            UdpServer::eventually($acked);
+            $udp->act(static fn(TestServer $server, int $now) => $server->write($id, $chunk, false, $now));
+        }
+
+        UdpServer::eventually($acked);
         $transport instanceof RefusingDatagrams && $transport->refusing = true;
         $read = $connection->read($id);
 
