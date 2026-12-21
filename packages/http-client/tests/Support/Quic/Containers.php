@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
+use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
@@ -21,6 +23,10 @@ final class Containers
 
     private const string CADDY = 'caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7';
 
+    private const string NGINX = 'nginx:1.31.11@sha256:b7045cf4e8f06ed868be035be6769cf74868104a44c0f137edb65385c9ebbae1';
+
+    private const string QUICHE = 'cloudflare/quiche@sha256:923b96cc1990e1ebd4e5fbbc4fe33747456fa20ee68339b3b1baee8644ab173a';
+
     private const float READY_SECONDS = 60.0;
 
     private const int MAX_DATAGRAM = 65_527;
@@ -29,7 +35,8 @@ final class Containers
 
     private static bool $built = false;
 
-    private static bool $pulled = false;
+    /** @var array<string, true> */
+    private static array $pulled = [];
 
     private static bool $registered = false;
 
@@ -38,7 +45,7 @@ final class Containers
 
     public readonly int $port;
 
-    private function __construct(public readonly string $id, private readonly ?string $docroot) {}
+    private function __construct(public readonly string $id, private readonly string $docroot) {}
 
     public static function available(): bool
     {
@@ -53,13 +60,7 @@ final class Containers
             self::$built = true;
         }
 
-        $docroot = sys_get_temp_dir() . '/psr-components-aioquic-' . bin2hex(random_bytes(6));
-        mkdir($docroot, 0o755, true);
-
-        foreach ($files as $name => $content) {
-            file_put_contents($docroot . '/' . $name, $content);
-        }
-
+        $docroot = self::docroot('aioquic', $files);
         $authority = Certificates::authority();
 
         return self::start(4433, $docroot, [
@@ -76,21 +77,68 @@ final class Containers
         ]);
     }
 
-    public static function caddy(): self
+    /** @param array<string, string> $files */
+    public static function caddy(array $files = []): self
     {
-        if (!self::$pulled) {
-            self::docker(['pull', '--quiet', self::CADDY]);
-            self::$pulled = true;
-        }
-
+        self::pull(self::CADDY);
+        $docroot = self::docroot('caddy', $files);
         $authority = Certificates::authority();
 
-        return self::start(443, null, [
+        return self::start(443, $docroot, [
             '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
             '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
             '--volume', __DIR__ . '/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro',
+            '--volume', $docroot . ':/data:ro',
             self::CADDY,
         ]);
+    }
+
+    /** @param array<string, string> $files */
+    public static function nginx(array $files): self
+    {
+        self::pull(self::NGINX);
+        $docroot = self::docroot('nginx', $files);
+        $authority = Certificates::authority();
+
+        return self::start(443, $docroot, [
+            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
+            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
+            '--volume', __DIR__ . '/docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro',
+            '--volume', $docroot . ':/data:ro',
+            self::NGINX,
+        ]);
+    }
+
+    /** @param array<string, string> $files */
+    public static function quiche(array $files): self
+    {
+        self::pull(self::QUICHE, ['--platform', 'linux/amd64']);
+        $docroot = self::docroot('quiche', $files);
+        $authority = Certificates::authority();
+
+        return self::start(4433, $docroot, [
+            '--platform', 'linux/amd64',
+            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
+            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
+            '--volume', $docroot . ':/data:ro',
+            self::QUICHE,
+            'quiche-server',
+            '--listen', '0.0.0.0:4433',
+            '--root', '/data/',
+            '--cert', '/certs/cert.pem',
+            '--key', '/certs/key.pem',
+        ]);
+    }
+
+    /** @param array<string, string> $files */
+    public static function http3(string $server, array $files): self
+    {
+        return match ($server) {
+            'caddy' => self::caddy($files),
+            'nginx' => self::nginx($files),
+            'quiche' => self::quiche($files),
+            default => throw new RuntimeException('No HTTP/3 server is named ' . $server . '; use caddy, nginx or quiche.'),
+        };
     }
 
     public static function stopAll(): void
@@ -123,6 +171,16 @@ final class Containers
         return PhpQuicConnection::connect(self::HOST, $this->port, new Tls(caFile: Certificates::authority()['caFile']), $alpn);
     }
 
+    public function client(): Client
+    {
+        return new Client(tls: new Tls(caFile: Certificates::authority()['caFile']), http3: Http3::Only);
+    }
+
+    public function uri(string $path): string
+    {
+        return 'https://' . self::HOST . ':' . $this->port . $path;
+    }
+
     public function stop(): void
     {
         unset(self::$running[$this->id]);
@@ -131,7 +189,7 @@ final class Containers
     }
 
     /** @param list<string> $arguments */
-    private static function start(int $containerPort, ?string $docroot, array $arguments): self
+    private static function start(int $containerPort, string $docroot, array $arguments): self
     {
         try {
             $lines = array_values(array_filter(array_map(trim(...), explode("\n", self::docker(['run', '--rm', '--detach', '--publish', self::HOST . '::' . $containerPort . '/udp', ...$arguments]))), static fn(string $line): bool => $line !== ''));
@@ -193,12 +251,30 @@ final class Containers
         }
     }
 
-    private static function remove(?string $docroot): void
+    /** @param list<string> $options */
+    private static function pull(string $image, array $options = []): void
     {
-        if ($docroot === null) {
-            return;
+        if (!isset(self::$pulled[$image])) {
+            self::docker(['pull', '--quiet', ...$options, $image]);
+            self::$pulled[$image] = true;
+        }
+    }
+
+    /** @param array<string, string> $files */
+    private static function docroot(string $server, array $files): string
+    {
+        $docroot = sys_get_temp_dir() . '/psr-components-' . $server . '-' . bin2hex(random_bytes(6));
+        mkdir($docroot, 0o755, true);
+
+        foreach ($files as $name => $content) {
+            file_put_contents($docroot . '/' . $name, $content);
         }
 
+        return $docroot;
+    }
+
+    private static function remove(string $docroot): void
+    {
         foreach (glob($docroot . '/*') ?: [] as $path) {
             unlink($path);
         }
