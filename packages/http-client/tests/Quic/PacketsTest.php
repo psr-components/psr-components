@@ -241,19 +241,19 @@ it('accepts a Version Negotiation packet with long connection ids and no fixed b
         ->and(Packets::peek($negotiation, 8)[0])->toBe(PacketType::VersionNegotiation);
 });
 
-it('returns only values or ProtocolError for arbitrary bytes', function (): void {
+it('splits arbitrary bytes into contiguous prefixes and opens none of them', function (int $seed): void {
     $keys = Keys::derive(CipherSuite::Aes128GcmSha256, str_repeat("\0", 32));
+    $random = new Random\Randomizer(new Random\Engine\Mt19937($seed));
+    $bytes = $random->getBytes($random->getInt(1, 80));
+    $bytes[0] = chr(ord($bytes[0]) | 0x40);
 
-    foreach (range(0, 255) as $seed) {
-        srand($seed);
-        $bytes = implode('', array_map(static fn(): string => chr(random_int(0, 255)), range(1, random_int(0, 80))));
-        $bytes = ($bytes === '' ? '' : chr(ord($bytes[0]) | 0x40)) . substr($bytes, 1);
+    $packets = Packets::split($bytes, 8);
+    $joined = implode('', $packets);
 
-        foreach (Packets::split($bytes, 8) as $packet) {
-            Packets::peek($packet, 8);
-            Packets::open($packet, $keys, 0, 8);
-        }
+    expect($joined)->toBe(substr($bytes, 0, strlen($joined)));
+
+    foreach ($packets as $packet) {
+        expect(Packets::peek($packet, 8))->not->toBeNull()
+            ->and(Packets::open($packet, $keys, 0, 8))->toBeNull();
     }
-
-    expect(true)->toBeTrue();
-});
+})->with(range(0, 255));
