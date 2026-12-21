@@ -208,7 +208,7 @@ final class FrameCodec
 
     private static function checkEnd(int $offset, string $data, int $type): void
     {
-        if ($offset + strlen($data) > Wire::MAX_VARINT) {
+        if ($offset + strlen($data) > VarInt::MAX) {
             throw new ProtocolError(TransportError::FrameEncodingError, "A frame's offset plus length exceeds 2^62 - 1; close the connection with FRAME_ENCODING_ERROR.", $type);
         }
     }

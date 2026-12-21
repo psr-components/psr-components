@@ -103,7 +103,7 @@ final readonly class TransportParameters
                     break;
 
                 case 0x03:
-                    $maxUdpPayloadSize = self::bounded($id, $value, 1_200, Wire::MAX_VARINT, 'max_udp_payload_size');
+                    $maxUdpPayloadSize = self::bounded($id, $value, 1_200, VarInt::MAX, 'max_udp_payload_size');
 
                     break;
 
@@ -162,7 +162,7 @@ final readonly class TransportParameters
                     break;
 
                 case 0x0e:
-                    $activeConnectionIdLimit = self::bounded($id, $value, 2, Wire::MAX_VARINT, 'active_connection_id_limit');
+                    $activeConnectionIdLimit = self::bounded($id, $value, 2, VarInt::MAX, 'active_connection_id_limit');
 
                     break;
 
