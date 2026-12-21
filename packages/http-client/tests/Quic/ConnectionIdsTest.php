@@ -128,7 +128,7 @@ it('recognises a stateless reset only by a stored token at the tail', function (
     $ids->add(Cids::frame(1));
     $random = new \Random\Randomizer(new \Random\Engine\Mt19937(7));
 
-    $reset = $random->getBytes(5) . ' ' . $random->getBytes(20) . Cids::token(1);
+    $reset = $random->getBytes(5) . ' ' . $random->getBytes(20) . Cids::token(0);
     $forged = $random->getBytes(40) . Cids::token(7);
 
     expect($ids->isStatelessReset($reset))->toBeTrue()
@@ -213,3 +213,19 @@ it('remembers twice its limit of acknowledged retirements above a sequence it ne
     'at twice the limit' => [8, [new RetireConnectionId(1)]],
     'past twice the limit' => [9, []],
 ]);
+
+it('checks only the reset token of the connection ID in use, never one of an ID it has not used', function (): void {
+    $ids = new ConnectionIds(Cids::cid(0));
+    $ids->setInitialResetToken(Cids::token(0));
+    $ids->add(Cids::frame(1));
+    $ids->add(Cids::frame(2));
+    $before = [$ids->isStatelessReset(str_repeat('x', 8) . Cids::token(0)), $ids->isStatelessReset(str_repeat('x', 8) . Cids::token(1)), $ids->isStatelessReset(str_repeat('x', 8) . Cids::token(2))];
+    $ids->add(Cids::frame(3, 1));
+
+    expect($before)->toBe([true, false, false])
+        ->and($ids->current())->toBe(Cids::cid(1))
+        ->and($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(0)))->toBeFalse()
+        ->and($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(1)))->toBeTrue()
+        ->and($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(2)))->toBeFalse()
+        ->and($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(3)))->toBeFalse();
+});

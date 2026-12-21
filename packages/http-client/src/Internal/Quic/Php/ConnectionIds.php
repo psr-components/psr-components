@@ -131,15 +131,9 @@ final class ConnectionIds
             return false;
         }
 
-        $tail = substr($datagram, -self::RESET_TOKEN_LENGTH);
-        $match = false;
-        foreach ($this->active as [, $token]) {
-            if ($token !== null && hash_equals($token, $tail)) {
-                $match = true;
-            }
-        }
+        $token = $this->active[$this->current][1];
 
-        return $match;
+        return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     }
 
     /**
