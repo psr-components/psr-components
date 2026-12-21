@@ -122,3 +122,64 @@ it('raises the error code it was given', function (): void {
         expect($e->getCode())->toBe(0x03);
     }
 });
+
+it('accepts exactly 4096 separate segments and rejects the 4097th', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
+        $r->add($i * 2 + 2, 'x');
+    }
+
+    expect($r->buffered())->toBe(4096);
+
+    $r->add(3, 'y');
+    $r->add(Reassembly::MAX_SEGMENTS * 2 + 10, 'z');
+
+    try {
+        $r->add(Reassembly::MAX_SEGMENTS * 2 + 20, 'z');
+        $this->fail('expected a ProtocolError');
+    } catch (ProtocolError $e) {
+        expect($e->getCode())->toBe(TransportError::CryptoBufferExceeded->value)
+            ->and($e->getMessage())->toContain('out-of-order fragments');
+    }
+});
+
+it('stops alternating one byte chunks at the segment cap', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    $accepted = 0;
+
+    try {
+        for ($i = 0; $i < 32_768; ++$i) {
+            $r->add($i * 2 + 1, 'x');
+            ++$accepted;
+        }
+        $this->fail('expected a ProtocolError');
+    } catch (ProtocolError) {
+        expect($accepted)->toBe(4096)->and($r->buffered())->toBe(4096);
+    }
+});
+
+it('reads back intact after filling every gap between 4096 segments', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    $expected = '';
+    for ($i = 0; $i < 4096; ++$i) {
+        $expected .= 'a' . 'b';
+        $r->add($i * 2 + 1, 'b');
+    }
+    for ($i = 4095; $i >= 0; --$i) {
+        $r->add($i * 2, 'a');
+    }
+
+    expect($r->read())->toBe($expected)->and($r->buffered())->toBe(0)->and($r->readOffset())->toBe(8192);
+});
+
+it('merges adjacent and bridging chunks into one segment', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    $r->add(10, 'bb');
+    $r->add(12, 'cc');
+    $r->add(8, 'aa');
+    $r->add(20, 'zz');
+    $r->add(14, 'dddddd');
+    $r->add(0, '01234567');
+
+    expect($r->read())->toBe('01234567aabbccddddddzz')->and($r->buffered())->toBe(0);
+});
