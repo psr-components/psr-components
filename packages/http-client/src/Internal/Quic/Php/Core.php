@@ -60,7 +60,7 @@ final class Core
 
     private int $losses = 0;
 
-    private bool $peerClosed = false;
+    private bool $draining = false;
 
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -219,6 +219,12 @@ final class Core
         );
     }
 
+    public function drain(Failure $failure): void
+    {
+        $this->draining = true;
+        $this->lifecycle->fail($failure);
+    }
+
     public function established(): bool
     {
         return $this->connected()->peer instanceof TransportParameters;
@@ -326,7 +332,7 @@ final class Core
 
     private function buffered(): self
     {
-        return $this->peerClosed ? $this : $this->connected();
+        return $this->draining ? $this : $this->connected();
     }
 
     private function elicited(): int
@@ -427,7 +433,7 @@ final class Core
             } elseif ($frame instanceof RetireConnectionId) {
                 throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
             } elseif ($frame instanceof ConnectionClose) {
-                $this->peerClosed = true;
+                $this->draining = true;
                 $this->lifecycle->fail(Failures::peerClosed($frame));
 
                 return true;
