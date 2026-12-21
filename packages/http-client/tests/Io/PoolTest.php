@@ -3,12 +3,20 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\Internal\Io\Connector;
+use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
+use PsrComponents\Http\Message\Uri;
+
+afterEach(fn() => H3Server::stopAll());
 
 /** @return array{Connection, resource} */
 function pair(string $origin = 'http://a:80'): array
@@ -438,4 +446,41 @@ it('reads the settings a server sent before an HTTP/2 connection is handed out',
 
     expect($connection->session?->limit())->toBe(1);
     fclose($server);
+});
+
+it('closes a new HTTP/3 connection whose session cannot be set up, and gives its failure to the requests waiting for it', function (): void {
+    $server = H3Server::start([]);
+    $pool = new Pool(http3: Http3::Only);
+    $loop = new Loop();
+    $origin = 'https://127.0.0.1:' . $server->port();
+    [$thrown, $waited, $spy] = $loop->run(function () use ($server, $pool, $loop, $origin): array {
+        $pool->acquire($origin, Deadline::in(1));
+        $waiter = $loop->spawn(function () use ($pool, $origin): Failure|Connection|null {
+            try {
+                return $pool->acquire($origin, Deadline::in(1));
+            } catch (Failure $failure) {
+                return $failure;
+            }
+        });
+        $quic = Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5))->quic ?? throw new LogicException('no QUIC connection');
+        $spy = new SpyQuic($quic);
+        $spy->unidirectionalFailure = new Failure(NetworkFailure::Closed, 'the server closed the QUIC connection');
+        $thrown = null;
+
+        try {
+            $pool->opened(new Connection($origin, $quic->socket(), '3', $spy));
+        } catch (Failure $failure) {
+            $thrown = $failure;
+            $pool->failed($origin, $failure);
+        }
+
+        $loop->sleep(0.01);
+
+        return [$thrown, $waiter->result, $spy];
+    });
+
+    expect($thrown)->toBe($spy->unidirectionalFailure)
+        ->and($waited)->toBe($thrown)
+        ->and($spy->closes)->toBe([[0x100, '']])
+        ->and($spy->closed())->toBeTrue();
 });

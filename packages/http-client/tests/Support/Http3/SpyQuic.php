@@ -22,6 +22,8 @@ final class SpyQuic implements QuicConnection
 
     public ?Throwable $resetFailure = null;
 
+    public ?Throwable $unidirectionalFailure = null;
+
     /** @var resource|null */
     public $socket = null;
 
@@ -76,6 +78,10 @@ final class SpyQuic implements QuicConnection
     public function openUnidirectional(): ?int
     {
         ++$this->unidirectionalCalls;
+
+        if ($this->unidirectionalFailure instanceof Throwable) {
+            throw $this->unidirectionalFailure;
+        }
 
         if ($this->refuseUnidirectional > 0) {
             --$this->refuseUnidirectional;

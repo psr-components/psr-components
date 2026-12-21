@@ -233,13 +233,12 @@ final readonly class Client implements ClientInterface
             $connection = $this->http3 === Http3::Only
                 ? Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline)
                 : Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
+            $this->pool->opened($connection);
         } catch (Throwable $error) {
             $this->pool->failed($origin, $error instanceof Failure ? $error : null);
 
             throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
         }
-
-        $this->pool->opened($connection);
 
         return $connection;
     }
