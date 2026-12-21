@@ -175,6 +175,24 @@ final class Tls13Server
         return $flight . $verify . $finished;
     }
 
+    /** @return array{hello: string, flight: string, handshake: array{string, string}, application: array{string, string}} */
+    public function respond(string $clientHello): array
+    {
+        $hello = $this->serverHello($clientHello);
+        $flight = $this->flight();
+
+        if ($this->handshakeSecrets === null || $this->applicationSecrets === null) {
+            throw new RuntimeException('The test server derived no secrets; the ClientHello offered no key share it can use.');
+        }
+
+        return ['hello' => $hello, 'flight' => $flight, 'handshake' => $this->handshakeSecrets, 'application' => $this->applicationSecrets];
+    }
+
+    public function verifyClientFinished(string $bytes): bool
+    {
+        return hash_equals($this->clientFlight(), $bytes);
+    }
+
     public function clientFlight(): string
     {
         $certificate = $this->certificateRequest === null ? '' : self::message(HandshakeType::Certificate, self::vector(1, $this->certificateRequest) . self::vector(3, ''));
