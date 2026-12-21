@@ -117,6 +117,13 @@ final class Certificates
         $unrelatedKey = self::key($config);
         $unrelated = self::sign(['commonName' => 'psr-components unrelated authority'], $unrelatedKey, null, $unrelatedKey, $config, 'authority', ++$serial);
 
+        $sha1Key = self::key($config);
+        $sha1 = self::sign(['commonName' => 'psr-components SHA-1 intermediate'], $sha1Key, $root, $rootKey, $config, 'authority', ++$serial, 'sha1');
+        $weakKey = self::rsaKey($config, 1024);
+        $weak = self::sign(['commonName' => 'psr-components 1024-bit intermediate'], $weakKey, $root, $rootKey, $config, 'authority', ++$serial);
+        $sha1RootKey = self::key($config);
+        $sha1Root = self::sign(['commonName' => 'psr-components SHA-1 root'], $sha1RootKey, null, $sha1RootKey, $config, 'authority', ++$serial, 'sha1');
+
         $leaf = static function (string $section, OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, ?OpenSSLAsymmetricKey $key = null) use ($config, &$serial): array {
             $key ??= self::key($config);
             $commonName = $section === 'commonName' ? 'localhost' : 'psr-components validation leaf';
@@ -127,6 +134,7 @@ final class Certificates
         $files = [
             'root' => $directory . '/root.pem',
             'unknown' => $directory . '/unknown.pem',
+            'sha1Root' => $directory . '/sha1-root.pem',
             'rootDirectory' => $directory . '/root-hashes',
             'unknownDirectory' => $directory . '/unknown-hashes',
             'missingFile' => $directory . '/missing.pem',
@@ -134,6 +142,7 @@ final class Certificates
         ];
         openssl_x509_export_to_file($root, $files['root']);
         openssl_x509_export_to_file($unknown, $files['unknown']);
+        openssl_x509_export_to_file($sha1Root, $files['sha1Root']);
         self::hashDirectory($files['rootDirectory'], $root);
         self::hashDirectory($files['unknownDirectory'], $unknown);
 
@@ -193,6 +202,12 @@ final class Certificates
         $case('system trust from SSL_CERT_DIR', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(), ['SSL_CERT_FILE' => $files['missingFile'], 'SSL_CERT_DIR' => $files['unknownDirectory']]);
         $case('caPath', [$fromRoot], $fromRootKey, 'localhost', new Tls(caPath: $files['rootDirectory']));
         $case('caFile ignores the default directory', [$fromUnknown], $fromUnknownKey, 'localhost', $trusted, ['SSL_CERT_FILE' => $files['missingFile'], 'SSL_CERT_DIR' => $files['unknownDirectory']]);
+        [$certificate, $key] = $leaf('localhost', $sha1, $sha1Key);
+        $case('SHA-1 intermediate', [$certificate, $sha1], $key);
+        [$certificate, $key] = $leaf('localhost', $weak, $weakKey);
+        $case('1024-bit intermediate', [$certificate, $weak], $key);
+        [$certificate, $key] = $leaf('localhost', $sha1Root, $sha1RootKey);
+        $case('SHA-1 root included', [$certificate, $sha1Root], $key, 'localhost', new Tls(caFile: $files['sha1Root']));
         $case('caPath ignores the default file', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(caPath: $files['rootDirectory']), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
 
         while (openssl_error_string() !== false) {
@@ -317,9 +332,9 @@ final class Certificates
     }
 
     /** @param array<string, string> $subject */
-    private static function sign(array $subject, OpenSSLAsymmetricKey $key, ?OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, string $config, string $extensions, int $serial): OpenSSLCertificate
+    private static function sign(array $subject, OpenSSLAsymmetricKey $key, ?OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, string $config, string $extensions, int $serial, string $digest = 'sha256'): OpenSSLCertificate
     {
-        $options = ['config' => $config, 'digest_alg' => 'sha256', 'x509_extensions' => $extensions];
+        $options = ['config' => $config, 'digest_alg' => $digest, 'x509_extensions' => $extensions];
         $request = openssl_csr_new($subject, $key, $options);
 
         if (!is_object($request)) {

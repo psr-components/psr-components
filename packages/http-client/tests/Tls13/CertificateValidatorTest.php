@@ -70,6 +70,9 @@ function certificateExpectations(): array
         'system trust from SSL_CERT_DIR' => ['system trust from SSL_CERT_DIR', null, []],
         'caPath' => ['caPath', null, []],
         'caFile ignores the default directory' => ['caFile ignores the default directory', Alert::BadCertificate, [$verify]],
+        'SHA-1 intermediate' => ['SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components SHA-1 intermediate is signed with ecdsa-with-SHA1']],
+        '1024-bit intermediate' => ['1024-bit intermediate', Alert::BadCertificate, ['/CN=psr-components 1024-bit intermediate has a 1024-bit RSA key', '2048']],
+        'SHA-1 root included' => ['SHA-1 root included', null, []],
         'caPath ignores the default file' => ['caPath ignores the default file', Alert::BadCertificate, [$verify]],
     ];
 }
@@ -126,6 +129,83 @@ it('rejects certificates it cannot read', function (Closure $chain, string $frag
     'a truncated leaf' => [fn(): array => [substr(Certificates::validation()['leaf from the root']['chain'][0], 0, -1)], 'not a DER-encoded X.509 certificate'],
     'an intermediate that is not DER' => [fn(): array => [Certificates::validation()['leaf from an intermediate']['chain'][0], 'garbage'], 'not a DER-encoded X.509 certificate'],
 ]);
+
+it('rejects an EC key under 256 bits', function (): void {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp224r1']);
+    $request = $key === false ? false : openssl_csr_new(['commonName' => 'localhost'], $key, ['digest_alg' => 'sha256']);
+    $certificate = is_object($request) ? openssl_csr_sign($request, null, $key, 1, ['digest_alg' => 'sha256']) : false;
+
+    if ($certificate === false) {
+        throw new RuntimeException('OpenSSL could not create a P-224 certificate: ' . openssl_error_string());
+    }
+
+    $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [Certificates::der($certificate)], 'localhost');
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('has a 224-bit EC key')->toContain('256');
+});
+
+it('never trusts its placeholder anchor, even for a leaf its key signed', function (): void {
+    $directory = sys_get_temp_dir() . '/psr-components-http-client/placeholder-' . getmypid();
+
+    if (!is_dir($directory)) {
+        mkdir($directory, 0o700, true);
+    }
+
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+
+    if ($key === false) {
+        throw new RuntimeException('OpenSSL could not create a key: ' . openssl_error_string());
+    }
+
+    $placeholder = new ReflectionMethod(CertificateValidator::class, 'placeholder')->invoke(null, $directory . '/placeholder.cnf', $key);
+    $issuer = $placeholder instanceof OpenSSLCertificate ? $placeholder : false;
+    $config = $directory . '/leaf.cnf';
+    file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[leaf]\nbasicConstraints = CA:FALSE\nsubjectAltName = DNS:localhost\nextendedKeyUsage = serverAuth\n");
+    $options = ['config' => $config, 'digest_alg' => 'sha256', 'x509_extensions' => 'leaf'];
+    $leafKey = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'config' => $config]);
+    $request = $leafKey === false ? false : openssl_csr_new(['commonName' => 'localhost'], $leafKey, $options);
+    $leaf = is_object($request) && $issuer !== false ? openssl_csr_sign($request, $issuer, $key, 1, $options, 2) : false;
+
+    if ($leaf === false) {
+        throw new RuntimeException('OpenSSL could not sign a leaf with the placeholder key: ' . openssl_error_string());
+    }
+
+    $parsed = $issuer === false ? false : openssl_x509_parse($issuer);
+    $cache = new ReflectionProperty(CertificateValidator::class, 'placeholder');
+    $cache->setValue(null, $placeholder);
+
+    try {
+        $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [Certificates::der($leaf)], 'localhost');
+    } finally {
+        $cache->setValue(null, null);
+    }
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('did not verify')
+        ->and($parsed === false ? null : $parsed['extensions']['basicConstraints'] ?? null)->toBe('CA:FALSE')
+        ->and($parsed === false ? null : $parsed['extensions']['keyUsage'] ?? null)->toBe('Digital Signature');
+});
+
+it('refuses a caFile or caPath that has gone missing', function (string $option): void {
+    $path = (string) tempnam(sys_get_temp_dir(), 'psr-components-missing-');
+    $tls = $option === 'caFile' ? new Tls(caFile: $path) : null;
+
+    if ($option === 'caPath') {
+        unlink($path);
+        mkdir($path, 0o700);
+        $tls = new Tls(caPath: $path);
+        rmdir($path);
+    } else {
+        unlink($path);
+    }
+
+    $case = Certificates::validation()['leaf from the root'];
+    $failure = Certificates::withEnvironment(['SSL_CERT_FILE' => Certificates::authority()['caFile']], static fn(): ?HandshakeFailure => certificateRejection($tls ?? new Tls(), $case['chain'], 'localhost'));
+
+    expect($failure?->alert)->toBe(Alert::UnknownCa)
+        ->and($failure?->getMessage())->toContain('the ' . $option . ' option points to ' . $path . ', which no longer exists');
+})->with(['caFile', 'caPath']);
 
 it('accepts anything when verification is off', function (): void {
     expect(certificateRejection(Tls::insecure(), ['not a certificate'], 'anything'))->toBeNull();
