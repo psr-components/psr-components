@@ -32,9 +32,14 @@ const TCP_PARITY_ACCEPTED_BY_BOTH = [
     'system trust from SSL_CERT_DIR',
     'SHA-1 root included',
     'name-constrained leaf',
+    'RSA-PSS SHA-256 leaf',
 ];
 
 const TCP_PARITY_REJECTED_BY_BOTH = [
+    'expired intermediate',
+    'RSA-PSS SHA-1 leaf',
+    'RSA-PSS SHA-1 leaf with explicit parameters',
+    'RSA-PSS MD5 leaf',
     'name constraint violated',
     'indefinite-length subjectAltName',
     'subjectAltName with trailing bytes',
@@ -45,7 +50,6 @@ const TCP_PARITY_REJECTED_BY_BOTH = [
 const TCP_PARITY_LAXER = [
     'RSA-PSS salt length' => 'SignatureVerifier accepts an RSA-PSS CertificateVerify whatever its salt length, because openssl_verify() cannot require one; the TCP path requires a salt as long as the hash',
     'trust-store root strength' => 'CertificateValidator checks the key size and signature hash of the certificates the server sends, not of the roots it finds in the trust store',
-    'RSA-PSS with SHA-1' => 'CertificateValidator detects a SHA-1 signature by its algorithm name, which for RSA-PSS is RSASSA-PSS whatever the hash, so a certificate signed with RSA-PSS and SHA-1 passes',
 ];
 
 /**
