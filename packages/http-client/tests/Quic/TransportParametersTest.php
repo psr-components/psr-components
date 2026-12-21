@@ -6,15 +6,16 @@ use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\Php\Wire;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 function quicParam(int $id, string $value): string
 {
-    return Wire::varint($id) . Wire::vector($value);
+    return VarInt::encode($id) . Wire::vector($value);
 }
 
 function quicIntParam(int $id, int $value): string
 {
-    return quicParam($id, Wire::varint($value));
+    return quicParam($id, VarInt::encode($value));
 }
 
 function quicParseCode(string $bytes): int
@@ -155,9 +156,9 @@ it('rejects values past the limit with TRANSPORT_PARAMETER_ERROR', function (str
 })->with([
     'duplicate id' => [quicIntParam(0x04, 1) . quicIntParam(0x04, 2)],
     'duplicate unknown id' => [quicParam(0x40, 'a') . quicParam(0x40, 'b')],
-    'value longer than its length' => [Wire::varint(0x04) . Wire::vector("\x80\x00")],
-    'length beyond the data' => [Wire::varint(0x04) . Wire::varint(9) . "\x01"],
-    'truncated header' => [Wire::varint(0x04)],
+    'value longer than its length' => [VarInt::encode(0x04) . Wire::vector("\x80\x00")],
+    'length beyond the data' => [VarInt::encode(0x04) . VarInt::encode(9) . "\x01"],
+    'truncated header' => [VarInt::encode(0x04)],
     'trailing bytes in an integer' => [quicParam(0x04, "\x01\x01")],
     'max_udp_payload_size 1199' => [quicIntParam(0x03, 1_199)],
     'ack_delay_exponent 21' => [quicIntParam(0x0a, 21)],

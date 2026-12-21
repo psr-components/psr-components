@@ -117,7 +117,7 @@ final class Pool
     {
         $id = spl_object_id($connection);
         $this->streams[$id] = max(0, ($this->streams[$id] ?? 1) - 1);
-        $usable = $this->session($connection) instanceof Session;
+        $usable = $this->session($connection) instanceof Multiplexed;
 
         if ($usable && $this->streams[$id] === 0) {
             $connection->idle();
@@ -234,11 +234,11 @@ final class Pool
         return $this->http2 === Http2::PriorKnowledge || ($this->http2 === Http2::Negotiate && str_starts_with($origin, 'https://'));
     }
 
-    private function session(Connection $connection): ?Session
+    private function session(Connection $connection): ?Multiplexed
     {
         $session = $connection->session;
 
-        return $connection->reusable && $session instanceof Session && !$session->closed() && !$session->draining() ? $session : null;
+        return $connection->reusable && $session instanceof Multiplexed && !$session->closed() && !$session->draining() ? $session : null;
     }
 
     private function stream(string $origin, ?Connection $avoid): ?Connection
@@ -258,7 +258,7 @@ final class Pool
 
             $session = $this->session($connection);
 
-            if (!$session instanceof Session || $this->streams[$id] >= $session->limit()) {
+            if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
                 continue;
             }
 
@@ -277,7 +277,7 @@ final class Pool
         foreach ($this->waiting[$connection->origin] ?? [] as $waiter => [$fiber, $loop, $fresh, $avoid]) {
             $session = $this->session($connection);
 
-            if (!$session instanceof Session || $this->streams[$id] >= $session->limit()) {
+            if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
                 return;
             }
 

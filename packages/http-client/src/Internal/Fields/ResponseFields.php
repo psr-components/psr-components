@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Internal\Http2;
+namespace PsrComponents\Http\Client\Internal\Fields;
 
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 
@@ -87,5 +87,27 @@ final class ResponseFields
         if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]|^[ \t]|[ \t]$/D', $value) === 1) {
             throw new Malformed(sprintf('the response field %s has a value with a control character or surrounding whitespace', $name));
         }
+    }
+
+    /** @param list<array{string, string}> $headers */
+    public static function contentLength(array $headers): ?int
+    {
+        $values = [];
+
+        foreach ($headers as [$name, $value]) {
+            if ($name === 'content-length') {
+                $values[] = $value;
+            }
+        }
+
+        if ($values === []) {
+            return null;
+        }
+
+        if (count(array_unique($values)) !== 1 || preg_match('/^[0-9]{1,18}$/', $values[0]) !== 1) {
+            throw new Malformed(sprintf('the response has an invalid Content-Length: %s', implode(', ', $values)));
+        }
+
+        return (int) $values[0];
     }
 }

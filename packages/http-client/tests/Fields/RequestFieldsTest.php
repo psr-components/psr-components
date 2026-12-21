@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use PsrComponents\Http\Client\Internal\Http2\RequestFields;
+use PsrComponents\Http\Client\Internal\Fields\RequestFields;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Stream;

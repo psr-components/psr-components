@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
+
 /**
  * @internal
  */
@@ -245,12 +247,12 @@ final readonly class TransportParameters
 
     private static function entry(int $id, string $value): string
     {
-        return Wire::varint($id) . Wire::vector($value);
+        return VarInt::encode($id) . Wire::vector($value);
     }
 
     private static function integerEntry(int $id, int $value, int $default): string
     {
-        return $value === $default ? '' : self::entry($id, Wire::varint($value));
+        return $value === $default ? '' : self::entry($id, VarInt::encode($value));
     }
 
     private static function integer(int $id, string $value): int

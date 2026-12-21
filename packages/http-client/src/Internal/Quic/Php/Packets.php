@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use Closure;
 use LogicException;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 /**
  * @internal
@@ -108,8 +109,8 @@ final class Packets
         $protectedLength = $pnLength + \strlen($payload) + self::TAG_LENGTH;
 
         $header = match ($type) {
-            PacketType::Initial => \chr(0xc0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . Wire::vector($token) . Wire::varint($protectedLength),
-            PacketType::Handshake => \chr(0xe0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . Wire::varint($protectedLength),
+            PacketType::Initial => \chr(0xc0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . Wire::vector($token) . VarInt::encode($protectedLength),
+            PacketType::Handshake => \chr(0xe0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . VarInt::encode($protectedLength),
             PacketType::OneRtt => \chr((0x40 | ($keyPhase ? 0x04 : 0) | ($pnLength - 1)) & 0xff) . $dcid,
             default => throw new LogicException(sprintf('A client cannot seal a %s packet; seal Initial, Handshake or 1-RTT packets only.', $type->name)),
         };

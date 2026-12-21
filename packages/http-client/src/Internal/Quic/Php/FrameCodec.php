@@ -25,6 +25,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 /**
  * @internal
@@ -70,24 +71,24 @@ final class FrameCodec
             $frame instanceof Padding => "\x00",
             $frame instanceof Ping => "\x01",
             $frame instanceof Ack => self::encodeAck($frame),
-            $frame instanceof ResetStream => "\x04" . Wire::varint($frame->streamId) . Wire::varint($frame->errorCode) . Wire::varint($frame->finalSize),
-            $frame instanceof StopSending => "\x05" . Wire::varint($frame->streamId) . Wire::varint($frame->errorCode),
-            $frame instanceof Crypto => "\x06" . Wire::varint($frame->offset) . Wire::vector($frame->data),
+            $frame instanceof ResetStream => "\x04" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode) . VarInt::encode($frame->finalSize),
+            $frame instanceof StopSending => "\x05" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode),
+            $frame instanceof Crypto => "\x06" . VarInt::encode($frame->offset) . Wire::vector($frame->data),
             $frame instanceof NewToken => "\x07" . Wire::vector($frame->token),
-            $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . Wire::varint($frame->streamId) . ($frame->offset > 0 ? Wire::varint($frame->offset) : '') . Wire::vector($frame->data),
-            $frame instanceof MaxData => "\x10" . Wire::varint($frame->maximum),
-            $frame instanceof MaxStreamData => "\x11" . Wire::varint($frame->streamId) . Wire::varint($frame->maximum),
-            $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . Wire::varint($frame->maximum),
-            $frame instanceof DataBlocked => "\x14" . Wire::varint($frame->limit),
-            $frame instanceof StreamDataBlocked => "\x15" . Wire::varint($frame->streamId) . Wire::varint($frame->limit),
-            $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . Wire::varint($frame->limit),
-            $frame instanceof NewConnectionId => "\x18" . Wire::varint($frame->sequence) . Wire::varint($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
-            $frame instanceof RetireConnectionId => "\x19" . Wire::varint($frame->sequence),
+            $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . VarInt::encode($frame->streamId) . ($frame->offset > 0 ? VarInt::encode($frame->offset) : '') . Wire::vector($frame->data),
+            $frame instanceof MaxData => "\x10" . VarInt::encode($frame->maximum),
+            $frame instanceof MaxStreamData => "\x11" . VarInt::encode($frame->streamId) . VarInt::encode($frame->maximum),
+            $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . VarInt::encode($frame->maximum),
+            $frame instanceof DataBlocked => "\x14" . VarInt::encode($frame->limit),
+            $frame instanceof StreamDataBlocked => "\x15" . VarInt::encode($frame->streamId) . VarInt::encode($frame->limit),
+            $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . VarInt::encode($frame->limit),
+            $frame instanceof NewConnectionId => "\x18" . VarInt::encode($frame->sequence) . VarInt::encode($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
+            $frame instanceof RetireConnectionId => "\x19" . VarInt::encode($frame->sequence),
             $frame instanceof PathChallenge => "\x1a" . $frame->data,
             $frame instanceof PathResponse => "\x1b" . $frame->data,
             $frame instanceof ConnectionClose => $frame->application
-                ? "\x1d" . Wire::varint($frame->code) . Wire::vector($frame->reason)
-                : "\x1c" . Wire::varint($frame->code) . Wire::varint($frame->frameType) . Wire::vector($frame->reason),
+                ? "\x1d" . VarInt::encode($frame->code) . Wire::vector($frame->reason)
+                : "\x1c" . VarInt::encode($frame->code) . VarInt::encode($frame->frameType) . Wire::vector($frame->reason),
             $frame instanceof HandshakeDone => "\x1e",
             default => throw new LogicException(sprintf('%s is not a QUIC frame; encode only the classes in the Frames namespace.', $frame::class)),
         };
@@ -98,7 +99,7 @@ final class FrameCodec
         $start = $buffer->offset();
         $type = $buffer->varint();
 
-        if ($buffer->offset() - $start !== Wire::varintLength($type)) {
+        if ($buffer->offset() - $start !== VarInt::length($type)) {
             throw new ProtocolError(TransportError::ProtocolViolation, sprintf('Frame type 0x%x is not in its shortest encoding; close the connection with PROTOCOL_VIOLATION.', $type), $type);
         }
 
@@ -172,10 +173,10 @@ final class FrameCodec
     private static function encodeAck(Ack $ack): string
     {
         $low = $ack->ranges[0][0];
-        $encoded = Wire::varint($ack->largest) . Wire::varint($ack->delay) . Wire::varint(count($ack->ranges) - 1) . Wire::varint($ack->largest - $low);
+        $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
 
         foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-            $encoded .= Wire::varint($low - $rangeHigh - 2) . Wire::varint($rangeHigh - $rangeLow);
+            $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
             $low = $rangeLow;
         }
 
@@ -183,7 +184,7 @@ final class FrameCodec
             return "\x02" . $encoded;
         }
 
-        return "\x03" . $encoded . Wire::varint($ack->ecn[0]) . Wire::varint($ack->ecn[1]) . Wire::varint($ack->ecn[2]);
+        return "\x03" . $encoded . VarInt::encode($ack->ecn[0]) . VarInt::encode($ack->ecn[1]) . VarInt::encode($ack->ecn[2]);
     }
 
     private static function crypto(Buffer $buffer): Crypto

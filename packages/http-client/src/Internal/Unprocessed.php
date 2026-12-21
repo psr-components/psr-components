@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Internal\Http2;
+namespace PsrComponents\Http\Client\Internal;
 
 use RuntimeException;
 

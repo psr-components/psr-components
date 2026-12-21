@@ -2,10 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
-
-use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
-use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
+namespace PsrComponents\Http\Client\Internal\Fields;
 
 /**
  * @internal
@@ -130,7 +127,7 @@ final class Huffman
                 $step = $steps[$state][$nibble];
 
                 if ($step < 0) {
-                    throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block holds a Huffman string with the end-of-string symbol in it');
+                    throw new EncodingError('holds a Huffman string with the end-of-string symbol in it');
                 }
 
                 $state = $step & 0xffff;
@@ -138,7 +135,7 @@ final class Huffman
 
                 if ($symbol > 0) {
                     if (++$produced > $maxLength) {
-                        throw new ProtocolError(ErrorCode::CompressionError, sprintf('the HPACK block holds a Huffman string longer than %d bytes', $maxLength));
+                        throw new EncodingError(sprintf('holds a Huffman string longer than %d bytes', $maxLength));
                     }
 
                     $out .= chr(($symbol - 1) & 0xff);
@@ -147,7 +144,7 @@ final class Huffman
         }
 
         if (!isset(self::$accepting[$state])) {
-            throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block holds a Huffman string with invalid padding');
+            throw new EncodingError('holds a Huffman string with invalid padding');
         }
 
         return $out;

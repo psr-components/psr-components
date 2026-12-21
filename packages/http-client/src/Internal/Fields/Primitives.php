@@ -2,10 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
-
-use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
-use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
+namespace PsrComponents\Http\Client\Internal\Fields;
 
 /**
  * @internal
@@ -52,14 +49,14 @@ final class Primitives
             }
 
             if ($shift > 28) {
-                throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block holds an integer encoded in too many bytes');
+                throw new EncodingError('holds an integer encoded in too many bytes');
             }
 
             $byte = ord($block[$offset++]);
             $value += ($byte & 0x7f) << $shift;
 
             if ($value > self::MAX_INTEGER) {
-                throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block holds an integer larger than 2^31 - 1');
+                throw new EncodingError('holds an integer larger than 2^31 - 1');
             }
 
             if (($byte & 0x80) === 0) {
@@ -68,21 +65,21 @@ final class Primitives
         }
     }
 
-    public static function string(string $value): string
+    public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
     {
         $coded = Huffman::length($value);
 
         if ($coded < strlen($value)) {
-            return self::integer($coded, 7, 0x80) . Huffman::encode($value);
+            return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
         }
 
-        return self::integer(strlen($value), 7, 0) . $value;
+        return self::integer(strlen($value), $prefixBits, $flags) . $value;
     }
 
-    public static function readString(string $block, int &$offset, int $maxLength): string
+    public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
     {
-        $huffman = $offset < strlen($block) && (ord($block[$offset]) & 0x80) !== 0;
-        $length = self::readInteger($block, $offset, 7);
+        $huffman = $offset < strlen($block) && (ord($block[$offset]) & (1 << $prefixBits)) !== 0;
+        $length = self::readInteger($block, $offset, $prefixBits);
 
         if ($length > strlen($block) - $offset) {
             throw self::truncated();
@@ -96,14 +93,14 @@ final class Primitives
         }
 
         if ($length > $maxLength) {
-            throw new ProtocolError(ErrorCode::CompressionError, sprintf('the HPACK block holds a string longer than %d bytes', $maxLength));
+            throw new EncodingError(sprintf('holds a string longer than %d bytes', $maxLength));
         }
 
         return $raw;
     }
 
-    private static function truncated(): ProtocolError
+    private static function truncated(): EncodingError
     {
-        return new ProtocolError(ErrorCode::CompressionError, 'the HPACK block ends in the middle of a field');
+        return new EncodingError('ends in the middle of a field');
     }
 }

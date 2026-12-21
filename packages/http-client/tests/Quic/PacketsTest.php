@@ -10,7 +10,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
 use PsrComponents\Http\Client\Internal\Quic\Php\RetryIntegrity;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
-use PsrComponents\Http\Client\Internal\Quic\Php\Wire;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Tests\Support\Quic\Forge;
 use PsrComponents\Http\Client\Tests\Support\Quic\RfcVectors;
@@ -132,13 +132,13 @@ it('drops malformed datagrams without raising anything', function (string $datag
     yield 'truncated length field' => [$long(0xe0, 1, 'd', 's', "\x40")];
     yield 'length beyond the datagram' => [substr($initial, 0, -1)];
     yield 'truncated mid header' => [substr($initial, 0, 12)];
-    yield 'destination id of 21 bytes' => [$long(0xe0, 1, str_repeat('d', 21), 's', Wire::varint(30) . str_repeat("\0", 30))];
-    yield 'source id of 21 bytes' => [$long(0xe0, 1, 'd', str_repeat('s', 21), Wire::varint(30) . str_repeat("\0", 30))];
-    yield 'unknown version' => [$long(0xe0, 0xff00001d, 'd', 's', Wire::varint(30) . str_repeat("\0", 30))];
-    yield 'long header without the fixed bit' => [$long(0xa0, 1, 'd', 's', Wire::varint(30) . str_repeat("\0", 30))];
+    yield 'destination id of 21 bytes' => [$long(0xe0, 1, str_repeat('d', 21), 's', VarInt::encode(30) . str_repeat("\0", 30))];
+    yield 'source id of 21 bytes' => [$long(0xe0, 1, 'd', str_repeat('s', 21), VarInt::encode(30) . str_repeat("\0", 30))];
+    yield 'unknown version' => [$long(0xe0, 0xff00001d, 'd', 's', VarInt::encode(30) . str_repeat("\0", 30))];
+    yield 'long header without the fixed bit' => [$long(0xa0, 1, 'd', 's', VarInt::encode(30) . str_repeat("\0", 30))];
     yield 'short header without the fixed bit' => ["\x00" . str_repeat("\0", 40)];
     yield 'short header shorter than the connection id' => ["\x40abc"];
-    yield '0-RTT packet' => [$long(0xd0, 1, 'd', 's', Wire::varint(30) . str_repeat("\0", 30))];
+    yield '0-RTT packet' => [$long(0xd0, 1, 'd', 's', VarInt::encode(30) . str_repeat("\0", 30))];
 });
 
 it('drops packets that cannot be decrypted or sampled', function () use ($keysFor): void {
@@ -194,7 +194,7 @@ it('closes with PROTOCOL_VIOLATION when reserved bits are set after decryption',
 
     yield 'short header' => ["\x48abcd\x07", "\x01\0\0", $keys];
     yield 'short header, other reserved bit' => ["\x50abcd\x07", "\x01\0\0", $keys];
-    yield 'long header' => ["\xe4" . pack('N', 1) . "\x01d\x01s" . Wire::varint(1 + 3 + 16) . "\x07", "\x01\0\0", $keys];
+    yield 'long header' => ["\xe4" . pack('N', 1) . "\x01d\x01s" . VarInt::encode(1 + 3 + 16) . "\x07", "\x01\0\0", $keys];
 });
 
 it('accepts zero reserved bits and the key phase bit from the forge', function (): void {

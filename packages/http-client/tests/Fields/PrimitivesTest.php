@@ -2,22 +2,9 @@
 
 declare(strict_types=1);
 
-use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
-use PsrComponents\Http\Client\Internal\Http2\Hpack\Huffman;
-use PsrComponents\Http\Client\Internal\Http2\Hpack\Primitives;
-use PsrComponents\Http\Client\Internal\Http2\Hpack\StaticTable;
-use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
-
-function compressionError(Closure $call): ?ProtocolError
-{
-    try {
-        $call();
-    } catch (ProtocolError $error) {
-        return $error;
-    }
-
-    return null;
-}
+use PsrComponents\Http\Client\Internal\Fields\EncodingError;
+use PsrComponents\Http\Client\Internal\Fields\Huffman;
+use PsrComponents\Http\Client\Internal\Fields\Primitives;
 
 it('encodes the integers of RFC 7541 C.1', function (int $value, int $prefix, string $hex): void {
     $offset = 0;
@@ -73,11 +60,7 @@ it('writes a string with Huffman coding only when it is shorter', function (): v
 });
 
 it('refuses malformed integers, strings and Huffman codes', function (Closure $call, string $message): void {
-    $error = compressionError($call);
-
-    expect($error?->error)->toBe(ErrorCode::CompressionError)
-        ->and($error?->stream)->toBeNull()
-        ->and($error?->getMessage())->toContain($message);
+    expect($call)->toThrow(EncodingError::class, $message);
 })->with([
     'an integer past 2^31 - 1' => [function (): void {
         $offset = 0;
@@ -109,12 +92,43 @@ it('refuses malformed integers, strings and Huffman codes', function (Closure $c
     'Huffman output past the limit' => [fn() => Huffman::decode(Huffman::encode('hello'), 3), 'longer than'],
 ]);
 
-it('finds entries in the static table', function (): void {
-    expect(StaticTable::ENTRIES)->toHaveCount(61)
-        ->and(StaticTable::ENTRIES[0])->toBe([':authority', ''])
-        ->and(StaticTable::ENTRIES[60])->toBe(['www-authenticate', ''])
-        ->and(StaticTable::find(':method', 'GET'))->toBe([2, true])
-        ->and(StaticTable::find(':method', 'PUT'))->toBe([2, false])
-        ->and(StaticTable::find(':status', '404'))->toBe([13, true])
-        ->and(StaticTable::find('x-custom', ''))->toBe([0, false]);
+it('writes and reads a string behind a 3-bit length prefix, as in RFC 9204 section 4.5.6', function (): void {
+    $huffmanOffset = 0;
+    $rawOffset = 0;
+    $huffman = Primitives::string('www.example.com', 3, 0x20);
+    $raw = Primitives::string("\x00\x01", 3, 0x20);
+
+    expect(bin2hex($huffman))->toBe('2f05f1e3c2e5f23a6ba0ab90f4ff')
+        ->and(Primitives::readString($huffman, $huffmanOffset, 100, 3))->toBe('www.example.com')
+        ->and($huffmanOffset)->toBe(strlen($huffman))
+        ->and(bin2hex($raw))->toBe('220001')
+        ->and(Primitives::readString($raw, $rawOffset, 100, 3))->toBe("\x00\x01")
+        ->and($rawOffset)->toBe(3);
+});
+
+it('keeps the pattern bits above a 3-bit literal-name string', function (): void {
+    $offset = 0;
+    $block = "\x33\x00\x01\x02\x3f\x05" . Huffman::encode('www.example.com');
+
+    expect(Primitives::string("\x00\x01\x02", 3, 0x30))->toBe("\x33\x00\x01\x02")
+        ->and(Primitives::string('www.example.com', 3, 0x30))->toBe(substr($block, 4))
+        ->and(Primitives::readString($block, $offset, 100, 3))->toBe("\x00\x01\x02")
+        ->and(Primitives::readString($block, $offset, 100, 3))->toBe('www.example.com')
+        ->and($offset)->toBe(strlen($block));
+});
+
+it('reads the literal name custom-key of RFC 9204 Appendix B.2 behind a 5-bit length prefix', function (): void {
+    $offset = 0;
+    $bytes = (string) hex2bin('4a637573746f6d2d6b6579');
+
+    expect(Primitives::readString($bytes, $offset, 100, 5))->toBe('custom-key')
+        ->and($offset)->toBe(11);
+});
+
+it('refuses a 3-bit string cut short', function (): void {
+    $offset = 0;
+
+    expect(static function () use (&$offset): void {
+        Primitives::readString("\x23ab", $offset, 100, 3);
+    })->toThrow(EncodingError::class);
 });
