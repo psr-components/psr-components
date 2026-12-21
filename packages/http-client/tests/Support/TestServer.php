@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
+use PsrComponents\Http\Client\Internal\Io\Quietly;
 use RuntimeException;
 
 final class TestServer
@@ -78,11 +79,19 @@ final class TestServer
 
     public static function closedPort(): int
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0');
-        $name = (string) stream_socket_get_name($socket, false);
-        fclose($socket);
+        for ($port = 1; $port < 1024; ++$port) {
+            [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('tcp://127.0.0.1:' . $port, $code, $message, 1));
 
-        return (int) substr($name, strrpos($name, ':') + 1);
+            if ($socket === false && str_contains((string) $warning, 'refused')) {
+                return $port;
+            }
+
+            if (\is_resource($socket)) {
+                fclose($socket);
+            }
+        }
+
+        throw new RuntimeException('Every TCP port below 1024 on 127.0.0.1 accepts connections or fails other than by refusing; free one for the closed-port tests.');
     }
 
     public function uri(string $path = '/'): string
