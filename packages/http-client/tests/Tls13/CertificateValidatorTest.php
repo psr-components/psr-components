@@ -353,6 +353,34 @@ it('refuses a caFile or caPath that has gone missing', function (string $option)
         ->and($failure?->getMessage())->toContain('the ' . $option . ' option points to ' . $path . ', which no longer exists');
 })->with(['caFile', 'caPath']);
 
+it('says when a caFile or caPath has become the wrong kind of path', function (string $option, string $now): void {
+    $path = (string) tempnam(sys_get_temp_dir(), 'psr-components-retyped-');
+
+    if ($option === 'caFile') {
+        $tls = new Tls(caFile: $path);
+        unlink($path);
+        mkdir($path, 0o700);
+    } else {
+        unlink($path);
+        mkdir($path, 0o700);
+        $tls = new Tls(caPath: $path);
+        rmdir($path);
+        touch($path);
+    }
+
+    try {
+        $failure = certificateRejection($tls, Certificates::validation()['leaf from the root']['chain'], 'localhost');
+    } finally {
+        is_dir($path) ? rmdir($path) : unlink($path);
+    }
+
+    expect($failure?->alert)->toBe(Alert::UnknownCa)
+        ->and($failure?->getMessage())->toContain('the ' . $option . ' option points to ' . $path . ', which ' . $now);
+})->with([
+    'a caFile that is now a directory' => ['caFile', 'is now a directory, not a file'],
+    'a caPath that is now a file' => ['caPath', 'is now a file, not a directory'],
+]);
+
 it('validates a chain on a system without an OpenSSL configuration file', function (): void {
     $case = Certificates::validation()['leaf from the root'];
 

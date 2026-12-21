@@ -15,11 +15,11 @@ final class TrustStore
     public static function for(Tls $tls): ?array
     {
         if ($tls->caFile !== null && !is_file($tls->caFile)) {
-            throw self::missing('caFile', $tls->caFile, 'a PEM file of trusted certificates');
+            throw self::unusable('caFile', $tls->caFile, is_dir($tls->caFile) ? 'is now a directory, not a file' : 'no longer exists', 'a PEM file of trusted certificates');
         }
 
         if ($tls->caPath !== null && !is_dir($tls->caPath)) {
-            throw self::missing('caPath', $tls->caPath, 'a directory of trusted certificates');
+            throw self::unusable('caPath', $tls->caPath, file_exists($tls->caPath) ? 'is now a file, not a directory' : 'no longer exists', 'a directory of trusted certificates');
         }
 
         $file = $tls->caFile ?? self::setting('openssl.cafile');
@@ -37,9 +37,9 @@ final class TrustStore
         return $files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs];
     }
 
-    private static function missing(string $option, string $path, string $what): HandshakeFailure
+    private static function unusable(string $option, string $path, string $problem, string $what): HandshakeFailure
     {
-        return new HandshakeFailure(Alert::UnknownCa, sprintf('the %s option points to %s, which no longer exists, so the server certificate cannot be checked. Pass the path of %s', $option, $path, $what));
+        return new HandshakeFailure(Alert::UnknownCa, sprintf('the %s option points to %s, which %s, so the server certificate cannot be checked. Pass the path of %s', $option, $path, $problem, $what));
     }
 
     private static function setting(string $name): ?string
