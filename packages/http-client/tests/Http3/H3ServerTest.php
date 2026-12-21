@@ -15,8 +15,8 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
-use PsrComponents\Http\Client\Tests\Support\TestServer as Http1Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\TestServer as Http1Server;
 
 afterEach(fn() => H3Server::stopAll());
 
