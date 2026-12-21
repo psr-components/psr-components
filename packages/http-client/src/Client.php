@@ -18,8 +18,10 @@ use Psr\Log\LoggerInterface;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\Exchange;
+use PsrComponents\Http\Client\Internal\Http3\Requirements;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
@@ -32,6 +34,7 @@ use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Client\Internal\Retryable;
 use PsrComponents\Http\Client\Internal\Safety;
+use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Factory\HttpFactory;
 use Random\Randomizer;
 use Throwable;
@@ -60,6 +63,7 @@ final readonly class Client implements ClientInterface
         int $connectionsPerOrigin = 6,
         private Http2 $http2 = Http2::Negotiate,
         array $credentialHeaders = [],
+        private Http3 $http3 = Http3::Off,
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -93,11 +97,17 @@ final readonly class Client implements ClientInterface
             throw new InvalidOption('connectionsPerOrigin', sprintf('must be 1 or more; got %d. Pass how many connections one origin may have open, such as 6', $connectionsPerOrigin));
         }
 
+        $problem = $http3 === Http3::Only ? Requirements::problem($tls, Capabilities::detect(), PHP_OS_FAMILY, ini_get(...)) : null;
+
+        if ($problem !== null) {
+            throw new InvalidOption('http3', $problem);
+        }
+
         $this->loop = new Loop();
         $credentials = Options::credentialHeaders($credentialHeaders);
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio, $credentials);
         $this->follow = new Redirects($streamFactory, $credentials);
-        $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials);
+        $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials, http3: $http3);
     }
 
     /** @param list<string> $redact */
@@ -185,6 +195,10 @@ final readonly class Client implements ClientInterface
 
     private function exchange(RequestInterface $request, Deadline $deadline, ?string $target): ResponseInterface
     {
+        if ($this->http3 === Http3::Only && strtolower($request->getUri()->getScheme()) !== 'https') {
+            throw new RequestError($request, sprintf('HTTP/3 needs https://, but this request is to http://%s. Send it to an https:// URL, or use a client with http3: Http3::Off for plain-http origins', $request->getUri()->getAuthority()));
+        }
+
         $origin = Connector::origin($request->getUri());
         $reused = $this->acquire($request, $origin, $deadline);
         $connection = null;
@@ -201,7 +215,7 @@ final readonly class Client implements ClientInterface
 
             $avoid = $retry->unprocessed ? $connection : null;
         } catch (NetworkError $error) {
-            if (!$reused instanceof Connection || $reused->protocol === '2' || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
+            if (!$reused instanceof Connection || $reused->shared() || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
                 throw $error;
             }
         }
@@ -216,7 +230,9 @@ final readonly class Client implements ClientInterface
     private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
     {
         try {
-            $connection = Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
+            $connection = $this->http3 === Http3::Only
+                ? Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline)
+                : Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2);
         } catch (Throwable $error) {
             $this->pool->failed($origin, $error instanceof Failure ? $error : null);
 
@@ -242,12 +258,12 @@ final readonly class Client implements ClientInterface
         try {
             $response = $this->exchange->send($request, $connection, $deadline, $target);
         } catch (Throwable $error) {
-            $connection->protocol === '2' ? $this->pool->finished($connection) : $this->pool->discard($connection);
+            $connection->shared() ? $this->pool->finished($connection) : $this->pool->discard($connection);
 
             throw $error;
         }
 
-        $connection->protocol === '2' ? $this->pool->finished($connection) : $this->pool->release($connection);
+        $connection->shared() ? $this->pool->finished($connection) : $this->pool->release($connection);
 
         return $response;
     }

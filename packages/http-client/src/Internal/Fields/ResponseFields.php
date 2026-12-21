@@ -56,7 +56,7 @@ final class ResponseFields
         }
 
         if ($status === 101) {
-            throw new Malformed('the server answered 101, which HTTP/2 does not allow');
+            throw new Malformed('the server answered 101, which HTTP/2 and HTTP/3 do not allow');
         }
 
         return [$status, $headers];
@@ -81,7 +81,7 @@ final class ResponseFields
         }
 
         if (in_array($name, self::CONNECTION_SPECIFIC, true)) {
-            throw new Malformed(sprintf('the response has the connection-specific field %s, which HTTP/2 does not allow', $name));
+            throw new Malformed(sprintf('the response has the connection-specific field %s, which HTTP/2 and HTTP/3 do not allow', $name));
         }
 
         if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]|^[ \t]|[ \t]$/D', $value) === 1) {

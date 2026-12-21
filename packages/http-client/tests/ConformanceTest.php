@@ -9,15 +9,21 @@ use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 use PsrComponents\Log\Testing\FakeLogger;
 
-afterEach(fn() => TestServer::stopAll());
+afterEach(function (): void {
+    TestServer::stopAll();
+    H3Server::stopAll();
+});
 
 function conformant(string $kind, ClientInterface $client): ClientInterface
 {
@@ -65,6 +71,22 @@ final readonly class Conformance
             });
         }
 
+        if (str_ends_with($kind, 'h3 client')) {
+            $server = H3Server::start([H3Reply::response($status, array_change_key_case($headers), $body)]);
+
+            return new self(conformant($kind, new Client(redirects: 0, tls: $server->tls(), http3: Http3::Only)), rtrim($server->uri(), '/'), static function () use ($server): array {
+                $fields = [];
+                $pseudo = [];
+                $request = $server->requests()[0];
+
+                foreach ($request['fields'] as [$name, $value]) {
+                    str_starts_with($name, ':') ? $pseudo[$name] = $value : $fields[$name] = $value;
+                }
+
+                return ['method' => $pseudo[':method'], 'target' => $pseudo[':path'], 'version' => '3', 'headers' => $fields, 'body' => $request['body']];
+            });
+        }
+
         $lines = "HTTP/1.1 {$status} Status\r\n";
 
         foreach ($headers as $name => $value) {
@@ -89,11 +111,13 @@ final readonly class Conformance
     }
 }
 
-dataset('clients', ['client', 'h2 client', 'fake', 'resilient client', 'resilient h2 client', 'resilient fake']);
+dataset('clients', ['client', 'h2 client', 'h3 client', 'fake', 'resilient client', 'resilient h2 client', 'resilient h3 client', 'resilient fake']);
 
 function realClient(string $kind): Client
 {
-    return new Client(http2: str_contains($kind, 'h2') ? Http2::PriorKnowledge : Http2::Negotiate);
+    return str_contains($kind, 'h3')
+        ? new Client(http3: Http3::Only)
+        : new Client(http2: str_contains($kind, 'h2') ? Http2::PriorKnowledge : Http2::Negotiate);
 }
 
 it('sends every method, with and without a body', function (string $kind, string $method, string $body): void {
@@ -140,7 +164,9 @@ it('throws a network exception that carries the request', function (string $kind
         $request = new Request('GET', 'https://api.example.com/');
     } else {
         $client = conformant($kind, realClient($kind));
-        $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
+        $request = str_contains($kind, 'h3')
+            ? new Request('GET', 'https://127.0.0.1:' . H3Server::closedPort() . '/')
+            : new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
     }
 
     try {
@@ -182,7 +208,9 @@ it('records a network failure in a batch of one', function (string $kind): void 
         $request = new Request('GET', 'https://api.example.com/');
     } else {
         $client = conformant($kind, realClient($kind));
-        $request = new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
+        $request = str_contains($kind, 'h3')
+            ? new Request('GET', 'https://127.0.0.1:' . H3Server::closedPort() . '/')
+            : new Request('GET', 'http://127.0.0.1:' . TestServer::closedPort() . '/');
     }
 
     $responses = Client::concurrently($client, ['only' => $request]);
@@ -219,7 +247,7 @@ function echoed(string $kind, string $method, array $sent, array $received): arr
 {
     $expected = array_change_key_case($sent);
 
-    if (str_contains($kind, 'h2')) {
+    if (str_contains($kind, 'h2') || str_contains($kind, 'h3')) {
         unset($expected['connection']);
     }
 
@@ -266,6 +294,7 @@ it('sends a request that asks for HTTP/1.0 as HTTP/1.0 or later', function (stri
         ->and($received['version'])->toBe(match (true) {
             str_ends_with($kind, 'fake') => '1.0',
             str_contains($kind, 'h2') => '2',
+            str_contains($kind, 'h3') => '3',
             default => '1.1',
         })
         ->and($echoed)->toBe($expected);

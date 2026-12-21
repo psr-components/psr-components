@@ -25,6 +25,7 @@ use PsrComponents\Http\Client\Internal\Http1\ResponseParser;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http2\Session;
+use PsrComponents\Http\Client\Internal\Http3\ProtocolError as Http3ProtocolError;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -54,7 +55,7 @@ final readonly class Exchange
     {
         $target ??= RequestWriter::target($request);
 
-        if ($connection->protocol === '2') {
+        if ($connection->shared()) {
             return $this->stream($request, $target, $connection, $deadline);
         }
 
@@ -104,14 +105,14 @@ final readonly class Exchange
         try {
             [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
 
-            return $this->response($request, new ResponseHead($status, '', '2', ...self::headers($fields)), $sink->finish(), $sink->decodes());
+            return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
         } catch (Unprocessed $unprocessed) {
             throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
         } catch (Failure $failure) {
             $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
 
             throw $failure->stale ? new Retryable($error, false) : $error;
-        } catch (Malformed|ProtocolError $error) {
+        } catch (Malformed|ProtocolError|Http3ProtocolError $error) {
             throw new ResponseError($request, $error->getMessage());
         }
     }

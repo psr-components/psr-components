@@ -7,8 +7,12 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Fiber;
 use LogicException;
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\Session;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
+use PsrComponents\Http\Client\Internal\Http3\Session as Http3Session;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
@@ -33,8 +37,8 @@ final class Pool
     /** @var array<string, int> */
     private array $open = [];
 
-    /** @var array<string, string> */
-    private array $protocols = [];
+    /** @var array<string, bool> */
+    private array $sharing = [];
 
     /** @var array<string, true> */
     private array $pending = [];
@@ -50,7 +54,7 @@ final class Pool
     private array $handed = [];
 
     /** @param list<string> $credentials */
-    public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off, private readonly array $credentials = []) {}
+    public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off, private readonly array $credentials = [], private readonly Http3 $http3 = Http3::Off) {}
 
     public function acquire(string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
     {
@@ -67,7 +71,7 @@ final class Pool
         if (($fresh || !isset($this->pending[$origin])) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
             $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
 
-            if (!$fresh && ($this->protocols[$origin] ?? '2') === '2' && $this->mayShare($origin)) {
+            if (!$fresh && ($this->sharing[$origin] ?? true) && $this->mayShare($origin)) {
                 $this->pending[$origin] = true;
             }
 
@@ -81,9 +85,9 @@ final class Pool
     {
         $origin = $connection->origin;
         unset($this->pending[$origin]);
-        $this->protocols[$origin] = $connection->protocol;
+        $this->sharing[$origin] = $connection->shared();
 
-        if ($connection->protocol !== '2') {
+        if (!$connection->shared()) {
             while (($this->open[$origin] ?? 0) < $this->perOrigin && $this->hand($origin, true)) {
                 $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
             }
@@ -91,7 +95,9 @@ final class Pool
             return;
         }
 
-        $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
+        $connection->session ??= $connection->quic instanceof QuicConnection
+            ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
+            : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
         $this->shared[$origin][spl_object_id($connection)] = $connection;
         $this->streams[spl_object_id($connection)] = 1;
         $connection->session->alive();
@@ -231,7 +237,7 @@ final class Pool
 
     private function mayShare(string $origin): bool
     {
-        return $this->http2 === Http2::PriorKnowledge || ($this->http2 === Http2::Negotiate && str_starts_with($origin, 'https://'));
+        return $this->http2 === Http2::PriorKnowledge || (($this->http2 === Http2::Negotiate || $this->http3 === Http3::Only) && str_starts_with($origin, 'https://'));
     }
 
     private function session(Connection $connection): ?Multiplexed
@@ -376,7 +382,7 @@ final class Pool
     private function giveBack(string $origin, Connection|Failure|true|null $given): void
     {
         if ($given instanceof Connection) {
-            $given->protocol === '2' ? $this->finished($given) : $this->release($given);
+            $given->shared() ? $this->finished($given) : $this->release($given);
         } elseif ($given === true) {
             $this->vacate($origin);
         }

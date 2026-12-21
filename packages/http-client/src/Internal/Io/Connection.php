@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
+use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
 
 /**
@@ -24,7 +26,12 @@ final class Connection
     private bool $open = true;
 
     /** @param resource $socket */
-    public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1') {}
+    public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
+
+    public function shared(): bool
+    {
+        return $this->protocol === '2' || $this->protocol === '3';
+    }
 
     public function write(string $bytes, Deadline $deadline): void
     {
@@ -131,6 +138,13 @@ final class Connection
 
         if ($this->open) {
             $this->open = false;
+
+            if ($this->quic instanceof QuicConnection) {
+                $this->quic->close(ErrorCode::NoError->value);
+
+                return;
+            }
+
             $socket = $this->socket;
             fclose($socket);
         }

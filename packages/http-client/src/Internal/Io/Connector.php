@@ -6,6 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
+use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
@@ -42,6 +45,27 @@ final readonly class Connector
 
         self::handshake($socket, $connectTimeout, $connectDeadline);
         return new Connection($origin, $socket, self::negotiatedH2(stream_get_meta_data($socket)['crypto'] ?? []) ? '2' : '1.1');
+    }
+
+    public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline): Connection
+    {
+        $host = $uri->getHost();
+        $port = $uri->getPort() ?? 443;
+        $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
+
+        try {
+            Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
+        } catch (Failure $failure) {
+            if ($failure->failure !== NetworkFailure::Timeout) {
+                throw $failure;
+            }
+
+            $quic->close(ErrorCode::NoError->value);
+
+            throw new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $host, $port, $connectTimeout, $port));
+        }
+
+        return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
     }
 
     /** @param array<array-key, mixed> $crypto */
