@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 
@@ -47,6 +48,11 @@ const TCP_PARITY_REJECTED_BY_BOTH = [
     'subjectAltName longer than its extension',
 ];
 
+const TCP_PARITY_WEAK_KEYS = [
+    '1024-bit RSA leaf',
+    '1024-bit intermediate',
+];
+
 const TCP_PARITY_LAXER = [
     'RSA-PSS salt length' => 'SignatureVerifier accepts an RSA-PSS CertificateVerify whatever its salt length, because openssl_verify() cannot require one; the TCP path requires a salt as long as the hash',
     'trust-store root strength' => 'CertificateValidator checks the key size and signature hash of the certificates the server sends, not of the roots it finds in the trust store',
@@ -85,7 +91,8 @@ function parityTcpOutcome(array $case): array
         throw new RuntimeException('The parity test server did not start: ' . $message);
     }
 
-    $client = stream_socket_client('tcp://' . $name, $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => TlsContext::options($case['tls'], trim($case['host'], '[]'))]));
+    $options = TlsContext::options($case['tls'], trim($case['host'], '[]'));
+    $client = stream_socket_client('tcp://' . $name, $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => $options]));
     $peer = stream_socket_accept($server, 5);
 
     if ($client === false || $peer === false) {
@@ -99,7 +106,7 @@ function parityTcpOutcome(array $case): array
     $reason = '';
 
     for ($attempt = 0; $attempt < 5_000 && $accepted === 0; ++$attempt) {
-        [$accepted, $warning] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT));
+        [$accepted, $warning] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($client, true, (int) $options['crypto_method']));
         $reason = $warning ?? $reason;
 
         if ($served === 0) {
@@ -112,15 +119,25 @@ function parityTcpOutcome(array $case): array
     fclose($client);
     fclose($peer);
     fclose($server);
-
-    while (openssl_error_string() !== false) {
-    }
+    OpenSslErrors::drain();
 
     return [$accepted === true, $accepted === true ? 'accepted' : $reason];
 }
 
+function parityTcpAcceptsWeakKeys(): bool
+{
+    static $accepts = null;
+
+    if ($accepts === null) {
+        $case = Certificates::validation()['1024-bit RSA leaf'];
+        [$accepts] = Certificates::withEnvironment($case['env'], static fn(): array => parityTcpOutcome($case));
+    }
+
+    return $accepts;
+}
+
 it('names only cases that exist', function (): void {
-    expect(array_diff([...TCP_PARITY_STRICTER, ...TCP_PARITY_ACCEPTED_BY_BOTH, ...TCP_PARITY_REJECTED_BY_BOTH], array_keys(Certificates::validation())))->toBe([]);
+    expect(array_diff([...TCP_PARITY_STRICTER, ...TCP_PARITY_ACCEPTED_BY_BOTH, ...TCP_PARITY_REJECTED_BY_BOTH, ...TCP_PARITY_WEAK_KEYS], array_keys(Certificates::validation())))->toBe([]);
 });
 
 it('lists as laxer only divergences that no case exercises', function (): void {
@@ -132,7 +149,9 @@ it('accepts a certificate over QUIC only when the TCP path accepts it', function
     [[$quic, $quicReason], [$tcp, $tcpReason]] = Certificates::withEnvironment($case['env'], static fn(): array => [parityValidatorOutcome($case), parityTcpOutcome($case)]);
     $explanation = sprintf('QUIC: %s; TCP: %s', $quicReason, $tcpReason);
 
-    if (in_array($name, TCP_PARITY_STRICTER, true)) {
+    if (in_array($name, TCP_PARITY_WEAK_KEYS, true)) {
+        expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => false, 'tcp' => parityTcpAcceptsWeakKeys()], $explanation);
+    } elseif (in_array($name, TCP_PARITY_STRICTER, true)) {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => false, 'tcp' => true], $explanation);
     } else {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => $tcp, 'tcp' => $tcp], $explanation);
