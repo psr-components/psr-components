@@ -9,6 +9,7 @@ final readonly class H3Reply
     /**
      * @param array<string, string> $headers
      * @param list<array{int, string, bool}> $unis
+     * @param list<array{string, string, int}> $pieces
      */
     private function __construct(
         private string $kind,
@@ -27,6 +28,7 @@ final readonly class H3Reply
         private bool $endControl = false,
         private int $closeAfter = 0,
         private ?int $stopControl = null,
+        private array $pieces = [],
     ) {}
 
     /** @param array<string, string> $headers */
@@ -100,6 +102,11 @@ final readonly class H3Reply
         return $this->with(['unis' => [...$this->unis, [$type, $bytes, $fin]]]);
     }
 
+    public function uniInPieces(string $head, string $tail, int $afterMicros): self
+    {
+        return $this->with(['pieces' => [...$this->pieces, [$head, $tail, $afterMicros]]]);
+    }
+
     public function delayed(int $micros): self
     {
         return $this->with(['delay' => $micros]);
@@ -125,6 +132,7 @@ final readonly class H3Reply
             'endControl' => $this->endControl,
             'closeAfter' => $this->closeAfter,
             'stopControl' => $this->stopControl,
+            'pieces' => array_map(static fn(array $piece): array => [base64_encode($piece[0]), base64_encode($piece[1]), $piece[2]], $this->pieces),
         ];
     }
 

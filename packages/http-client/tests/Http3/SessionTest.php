@@ -203,6 +203,19 @@ it('stops a unidirectional stream of an unknown type with H3_STREAM_CREATION_ERR
         ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
 });
 
+it('reads the type of a unidirectional stream that arrives split across reads', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'one')->uniInPieces("\x40", "\x5f", 100_000), H3Reply::response(200, [], 'two')->delayed(300_000)]);
+    $get = H3::get($server);
+    $results = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, $get), H3Session::send($session, $get)];
+    });
+
+    expect($results)->toBe([[200, [], 'one'], [200, [], 'two']])
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
+});
+
 it('reads QPACK encoder and decoder streams that touch no dynamic table and stays alive', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'ok')->uni(0x02, "\x20")->uni(0x03, "\x40")]);
     [$result, $alive, $draining] = new Loop()->run(static function () use ($server): array {
