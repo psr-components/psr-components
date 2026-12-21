@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Tests\Support\Http3;
+
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+
+final class SpyQuic implements QuicConnection
+{
+    /** @var list<array{int, string}> */
+    public array $closes = [];
+
+    public int $unidirectionalCalls = 0;
+
+    public function __construct(private readonly QuicConnection $inner, private int $refuseUnidirectional = 0) {}
+
+    public function socket()
+    {
+        return $this->inner->socket();
+    }
+
+    public function nextTimer(): ?float
+    {
+        return $this->inner->nextTimer();
+    }
+
+    public function process(): void
+    {
+        $this->inner->process();
+    }
+
+    public function established(): bool
+    {
+        return $this->inner->established();
+    }
+
+    public function alpn(): string
+    {
+        return $this->inner->alpn();
+    }
+
+    public function openBidirectional(): ?int
+    {
+        return $this->inner->openBidirectional();
+    }
+
+    public function availableBidirectional(): int
+    {
+        return $this->inner->availableBidirectional();
+    }
+
+    public function openUnidirectional(): ?int
+    {
+        ++$this->unidirectionalCalls;
+
+        if ($this->refuseUnidirectional > 0) {
+            --$this->refuseUnidirectional;
+
+            return null;
+        }
+
+        return $this->inner->openUnidirectional();
+    }
+
+    public function write(int $stream, string $bytes, bool $fin = false): int
+    {
+        return $this->inner->write($stream, $bytes, $fin);
+    }
+
+    public function writable(int $stream): int
+    {
+        return $this->inner->writable($stream);
+    }
+
+    public function read(int $stream): string
+    {
+        return $this->inner->read($stream);
+    }
+
+    public function finished(int $stream): bool
+    {
+        return $this->inner->finished($stream);
+    }
+
+    public function incoming(): array
+    {
+        return $this->inner->incoming();
+    }
+
+    public function resetReceived(int $stream): ?int
+    {
+        return $this->inner->resetReceived($stream);
+    }
+
+    public function stopReceived(int $stream): ?int
+    {
+        return $this->inner->stopReceived($stream);
+    }
+
+    public function reset(int $stream, int $code): void
+    {
+        $this->inner->reset($stream, $code);
+    }
+
+    public function stop(int $stream, int $code): void
+    {
+        $this->inner->stop($stream, $code);
+    }
+
+    public function close(int $code, string $reason = ''): void
+    {
+        $this->closes[] = [$code, $reason];
+        $this->inner->close($code, $reason);
+    }
+
+    public function closed(): bool
+    {
+        return $this->inner->closed();
+    }
+}

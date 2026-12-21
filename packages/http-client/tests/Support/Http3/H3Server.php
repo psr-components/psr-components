@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
+use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tls;
 use RuntimeException;
@@ -30,7 +31,7 @@ final class H3Server
     }
 
     /** @param list<H3Reply> $replies */
-    public static function start(array $replies, int $maxStreams = 100): self
+    public static function start(array $replies, int $maxStreams = 100, ?string $control = null): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
 
@@ -43,6 +44,7 @@ final class H3Server
         file_put_contents($script, json_encode([
             'replies' => array_map(static fn(H3Reply $reply): array => $reply->toArray(), $replies),
             'maxStreams' => $maxStreams,
+            'control' => base64_encode($control ?? Frames::settings(H3App::SETTINGS)),
             'authority' => Certificates::authority(),
         ], JSON_THROW_ON_ERROR));
         $process = proc_open([PHP_BINARY, __DIR__ . '/server.php', $script, $log], [1 => ['pipe', 'w'], 2 => ['file', $directory . '/h3-server-errors.log', 'a']], $pipes);

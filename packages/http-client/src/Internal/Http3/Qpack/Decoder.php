@@ -14,7 +14,11 @@ use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
  */
 final readonly class Decoder
 {
-    public function __construct(private int $maxSize = 65_536, private int $maxLines = 200) {}
+    public const int MAX_SIZE = 65_536;
+
+    public const int MAX_LINES = 200;
+
+    public function __construct(private int $maxSize = self::MAX_SIZE, private int $maxLines = self::MAX_LINES) {}
 
     /** @return list<array{string, string}>|null */
     public function decode(string $section): ?array
