@@ -22,6 +22,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
 use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
 use PsrComponents\Http\Client\Tests\Support\Quic\DroppingDatagrams;
+use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -456,6 +457,22 @@ it('reads the type of the first control frame when it arrives split across reads
     'SETTINGS' => [fn(): H3Reply => H3Reply::response(200)->control(Frames::settings(H3App::SETTINGS)), [200, [], '']],
     'a reserved frame' => [fn(): H3Reply => H3Reply::silent()->control("\x21\x00" . Frames::settings(H3App::SETTINGS)), ErrorCode::MissingSettings],
 ]);
+
+it('reports a closed connection as Closed even after a GOAWAY', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')->control(H3Session::goaway(4))->thenClose(0x100, 100_000)]);
+    $get = H3::get($server);
+    [$first, $second] = new Loop()->run(static function () use ($get, $server): array {
+        $session = new Session(H3::connect($server));
+        $first = H3Session::send($session, $get);
+        $draining = $session->draining();
+        UdpServer::eventually(static fn(): bool => !$session->alive() && $session->closed());
+
+        return [[$first, $draining], H3Session::send($session, $get)];
+    });
+
+    expect($first)->toBe([[200, [], 'ok'], true])
+        ->and($second instanceof Failure ? [$second->failure, $second->sent, $second->stale, $second->getMessage()] : $second)->toBe([NetworkFailure::Closed, false, true, 'the HTTP/3 connection closed before the request was sent']);
+});
 
 it('reports a session that saw a GOAWAY as draining', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'ok')->control(H3Session::goaway(4))]);
