@@ -4,24 +4,13 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
-use LogicException;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Padding;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\Internal\Tls13\Completed;
 use PsrComponents\Http\Client\Internal\Tls13\Epoch;
@@ -69,19 +58,13 @@ final class Core
 
     private ?PacketSpace $closeSpace = null;
 
-    private Streams $streams;
-
-    /** @var array<int, true> */
-    private array $active = [];
-
-    /** @var array<int, int> */
-    private array $stops = [];
+    private readonly Transfer $transfer;
 
     private int $losses = 0;
 
     public function __construct(
         private readonly ClientHandshake $tls,
-        private readonly TransportParameters $local,
+        TransportParameters $local,
         private readonly string $originalDcid,
         private readonly string $scid,
     ) {
@@ -90,7 +73,7 @@ final class Core
         $this->assembler = new Assembler($this->recovery, $cc, $local->ackDelayExponent, $local->maxAckDelay * 1_000_000);
         $this->cids = new ConnectionIds($originalDcid, $local->activeConnectionIdLimit);
         $this->spaces = ['Initial' => new PacketSpace(Space::Initial), 'Handshake' => new PacketSpace(Space::Handshake), 'Application' => new PacketSpace(Space::Application)];
-        $this->streams = new Streams(Role::Client, $local, new TransportParameters());
+        $this->transfer = new Transfer($local, $this->spaces['Application'], $this->cids);
         [$client, $server] = InitialSecrets::for($originalDcid);
         $this->spaces['Initial']->install($server, $client);
         $this->spaces['Initial']->sendCrypto($this->tls->start());
@@ -126,7 +109,7 @@ final class Core
                 }
             }
 
-            $this->flow();
+            $this->transfer->flow();
         } catch (ProtocolError $error) {
             $this->fail(Failures::local($error), $error);
         } catch (HandshakeFailure $failure) {
@@ -140,7 +123,7 @@ final class Core
             return $this->closing($now);
         }
 
-        $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->nextStream(...));
+        $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->transfer->nextStream(...));
 
         if (!$this->spaces['Initial']->discarded() && $this->spaces['Handshake']->sentAny()) {
             $this->discard($this->spaces['Initial']);
@@ -209,39 +192,32 @@ final class Core
 
     public function openBidirectional(): ?int
     {
-        return $this->opened($this->established() ? $this->streams->openBidirectional() : null);
+        return $this->established() ? $this->transfer->openBidirectional() : null;
     }
 
     public function openUnidirectional(): ?int
     {
-        return $this->opened($this->established() ? $this->streams->openUnidirectional() : null);
+        return $this->established() ? $this->transfer->openUnidirectional() : null;
     }
 
     public function write(int $id, string $bytes, bool $fin): int
     {
-        $written = $this->sending($id)?->write($bytes, $fin) ?? 0;
-        $this->active[$id] = true;
-        $this->flow();
-
-        return $written;
+        return $this->connected()->transfer->write($id, $bytes, $fin);
     }
 
     public function writable(int $id): int
     {
-        return $this->sending($id)?->writable() ?? 0;
+        return $this->connected()->transfer->writable($id);
     }
 
     public function read(int $id): string
     {
-        $bytes = $this->receiving($id)?->read() ?? '';
-        $this->flow();
-
-        return $bytes;
+        return $this->connected()->transfer->read($id);
     }
 
     public function finished(int $id): bool
     {
-        return $this->receiving($id)?->finished() ?? true;
+        return $this->connected()->transfer->finished($id);
     }
 
     /**
@@ -249,31 +225,27 @@ final class Core
      */
     public function incoming(): array
     {
-        return $this->connected()->streams->incoming();
+        return $this->connected()->transfer->incoming();
     }
 
     public function resetReceived(int $id): ?int
     {
-        return $this->receiving($id)?->resetCode();
+        return $this->connected()->transfer->resetReceived($id);
     }
 
     public function stopReceived(int $id): ?int
     {
-        $this->sending($id);
-
-        return $this->stops[$id] ?? null;
+        return $this->connected()->transfer->stopReceived($id);
     }
 
     public function reset(int $id, int $code): void
     {
-        $this->queue($this->sending($id)?->reset($code));
-        $this->flow();
+        $this->connected()->transfer->reset($id, $code);
     }
 
     public function stop(int $id, int $code): void
     {
-        $this->queue($this->receiving($id)?->stop($code));
-        $this->flow();
+        $this->connected()->transfer->stop($id, $code);
     }
 
     private function connected(): self
@@ -283,63 +255,6 @@ final class Core
         }
 
         return $this;
-    }
-
-    private function sending(int $id): ?SendStream
-    {
-        try {
-            return $this->connected()->streams->send($id);
-        } catch (ProtocolError) {
-            throw new LogicException(sprintf('Stream %d is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.', $id));
-        }
-    }
-
-    private function receiving(int $id): ?ReceiveStream
-    {
-        try {
-            return $this->connected()->streams->receive($id);
-        } catch (ProtocolError) {
-            throw new LogicException(sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id));
-        }
-    }
-
-    private function opened(?int $id): ?int
-    {
-        $this->flow();
-
-        return $id;
-    }
-
-    private function nextStream(int $room): ?Stream
-    {
-        foreach (array_keys($this->active) as $id) {
-            unset($this->active[$id]);
-            $frame = $this->streams->send($id)?->next($room);
-
-            if ($frame instanceof Stream) {
-                $this->active[$id] = true;
-
-                return $frame;
-            }
-        }
-
-        return null;
-    }
-
-    private function flow(): void
-    {
-        foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
-            $this->queue($frame);
-        }
-    }
-
-    private function queue(?object ...$frames): void
-    {
-        foreach ($frames as $frame) {
-            if ($frame !== null) {
-                $this->spaces['Application']->queue($frame);
-            }
-        }
     }
 
     private function space(PacketType $type): PacketSpace
@@ -427,42 +342,14 @@ final class Core
                 $this->ack($space, $frame, $now);
             } elseif ($frame instanceof Crypto) {
                 $this->crypto($space, $frame);
+            } elseif ($frame instanceof HandshakeDone) {
+                $this->confirmed = true;
+                $this->discard($this->spaces['Handshake']);
+            } elseif ($frame instanceof RetireConnectionId) {
+                throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
             } else {
-                $this->frame($frame);
+                $this->transfer->frame($frame);
             }
-        }
-    }
-
-    private function frame(object $frame): void
-    {
-        if ($frame instanceof Stream) {
-            $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
-        } elseif ($frame instanceof ResetStream) {
-            $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
-        } elseif ($frame instanceof StopSending) {
-            $stream = $this->streams->send($frame->streamId);
-
-            if ($stream instanceof SendStream) {
-                $this->stops[$frame->streamId] ??= $frame->errorCode;
-                $this->queue($stream->stopped($frame->errorCode));
-            }
-        } elseif ($frame instanceof MaxData) {
-            $this->streams->maxData($frame);
-        } elseif ($frame instanceof MaxStreamData) {
-            $this->streams->send($frame->streamId)?->credit($frame->maximum);
-        } elseif ($frame instanceof MaxStreams) {
-            $this->streams->maxStreams($frame);
-        } elseif ($frame instanceof StreamDataBlocked) {
-            $this->streams->receive($frame->streamId);
-        } elseif ($frame instanceof NewConnectionId) {
-            $this->queue(...$this->cids->add($frame));
-        } elseif ($frame instanceof PathChallenge) {
-            $this->queue(new PathResponse($frame->data));
-        } elseif ($frame instanceof HandshakeDone) {
-            $this->confirmed = true;
-            $this->discard($this->spaces['Handshake']);
-        } elseif ($frame instanceof RetireConnectionId) {
-            throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
         }
     }
 
@@ -477,8 +364,8 @@ final class Core
                     $space->cryptoAcked($frame);
                 } elseif ($frame instanceof Ack) {
                     $space->acks->acknowledged($frame->largest);
-                } elseif ($frame instanceof Stream) {
-                    $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+                } else {
+                    $this->transfer->acked($frame);
                 }
             }
         }
@@ -497,13 +384,8 @@ final class Core
             foreach ($packet->frames as $frame) {
                 if ($frame instanceof Crypto) {
                     $this->spaces[$packet->space->name]->cryptoLost($frame);
-                } elseif ($frame instanceof Stream) {
-                    $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
-                    $this->active[$frame->streamId] = true;
-                } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
-                    $this->queue($this->streams->current($frame));
-                } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
-                    $this->queue($frame);
+                } else {
+                    $this->transfer->lost($frame);
                 }
             }
         }
@@ -549,7 +431,7 @@ final class Core
 
         $this->alpn = $completed->alpn;
         $this->peer = $peer;
-        $this->streams = new Streams(Role::Client, $this->local, $peer);
+        $this->transfer->establish($peer);
     }
 
     private function discard(PacketSpace $space): void

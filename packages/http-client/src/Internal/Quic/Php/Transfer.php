@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Quic\Php;
+
+use LogicException;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewConnectionId;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
+
+/**
+ * @internal
+ */
+final class Transfer
+{
+    private Streams $streams;
+
+    /** @var array<int, true> */
+    private array $active = [];
+
+    /** @var array<int, int> */
+    private array $stops = [];
+
+    public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
+    {
+        $this->streams = new Streams(Role::Client, $local, new TransportParameters());
+    }
+
+    public function establish(TransportParameters $peer): void
+    {
+        $this->streams = new Streams(Role::Client, $this->local, $peer);
+    }
+
+    public function openBidirectional(): ?int
+    {
+        return $this->opened($this->streams->openBidirectional());
+    }
+
+    public function openUnidirectional(): ?int
+    {
+        return $this->opened($this->streams->openUnidirectional());
+    }
+
+    public function write(int $id, string $bytes, bool $fin): int
+    {
+        $written = $this->sending($id)?->write($bytes, $fin) ?? 0;
+        $this->active[$id] = true;
+        $this->flow();
+
+        return $written;
+    }
+
+    public function writable(int $id): int
+    {
+        return $this->sending($id)?->writable() ?? 0;
+    }
+
+    public function read(int $id): string
+    {
+        $bytes = $this->receiving($id)?->read() ?? '';
+        $this->flow();
+
+        return $bytes;
+    }
+
+    public function finished(int $id): bool
+    {
+        return $this->receiving($id)?->finished() ?? true;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function incoming(): array
+    {
+        return $this->streams->incoming();
+    }
+
+    public function resetReceived(int $id): ?int
+    {
+        return $this->receiving($id)?->resetCode();
+    }
+
+    public function stopReceived(int $id): ?int
+    {
+        $this->sending($id);
+
+        return $this->stops[$id] ?? null;
+    }
+
+    public function reset(int $id, int $code): void
+    {
+        $this->queue($this->sending($id)?->reset($code));
+        $this->flow();
+    }
+
+    public function stop(int $id, int $code): void
+    {
+        $this->queue($this->receiving($id)?->stop($code));
+        $this->flow();
+    }
+
+    public function frame(object $frame): void
+    {
+        if ($frame instanceof Stream) {
+            $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
+        } elseif ($frame instanceof ResetStream) {
+            $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
+        } elseif ($frame instanceof StopSending) {
+            $stream = $this->streams->send($frame->streamId);
+
+            if ($stream instanceof SendStream) {
+                $this->stops[$frame->streamId] ??= $frame->errorCode;
+                $this->queue($stream->stopped($frame->errorCode));
+            }
+        } elseif ($frame instanceof MaxData) {
+            $this->streams->maxData($frame);
+        } elseif ($frame instanceof MaxStreamData) {
+            $this->streams->send($frame->streamId)?->credit($frame->maximum);
+        } elseif ($frame instanceof MaxStreams) {
+            $this->streams->maxStreams($frame);
+        } elseif ($frame instanceof StreamDataBlocked) {
+            $this->streams->receive($frame->streamId);
+        } elseif ($frame instanceof NewConnectionId) {
+            $this->queue(...$this->cids->add($frame));
+        } elseif ($frame instanceof PathChallenge) {
+            $this->queue(new PathResponse($frame->data));
+        }
+    }
+
+    public function acked(object $frame): void
+    {
+        if ($frame instanceof Stream) {
+            $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+        }
+    }
+
+    public function lost(object $frame): void
+    {
+        if ($frame instanceof Stream) {
+            $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
+            $this->active[$frame->streamId] = true;
+        } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
+            $this->queue($this->streams->current($frame));
+        } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
+            $this->queue($frame);
+        }
+    }
+
+    public function nextStream(int $room): ?Stream
+    {
+        foreach (array_keys($this->active) as $id) {
+            unset($this->active[$id]);
+            $frame = $this->streams->send($id)?->next($room);
+
+            if ($frame instanceof Stream) {
+                $this->active[$id] = true;
+
+                return $frame;
+            }
+        }
+
+        return null;
+    }
+
+    public function flow(): void
+    {
+        foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
+            $this->queue($frame);
+        }
+    }
+
+    private function sending(int $id): ?SendStream
+    {
+        try {
+            return $this->streams->send($id);
+        } catch (ProtocolError) {
+            throw new LogicException(\sprintf('Stream %d is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.', $id));
+        }
+    }
+
+    private function receiving(int $id): ?ReceiveStream
+    {
+        try {
+            return $this->streams->receive($id);
+        } catch (ProtocolError) {
+            throw new LogicException(\sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id));
+        }
+    }
+
+    private function opened(?int $id): ?int
+    {
+        $this->flow();
+
+        return $id;
+    }
+
+    private function queue(?object ...$frames): void
+    {
+        foreach ($frames as $frame) {
+            if ($frame !== null) {
+                $this->space->queue($frame);
+            }
+        }
+    }
+}
