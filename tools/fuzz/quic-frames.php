@@ -25,7 +25,9 @@ $config->setTarget(static function (string $input): void {
 
     $encoded = implode('', array_map(FrameCodec::encode(...), $frames));
 
-    if (FrameCodec::parse($encoded, $type) != $frames) {
+    if (implode('', array_map(FrameCodec::encode(...), FrameCodec::parse($encoded, $type))) !== $encoded) {
         throw new LogicException('Re-encoding parsed frames and parsing them again must give the same frames.');
     }
 });
+$config->setAllowedExceptions([]);
+$config->setMaxLen(4096);

@@ -48,3 +48,5 @@ $config->setTarget(static function (string $input): void {
         throw new LogicException('The splitter returned more bytes than the datagram held.');
     }
 });
+$config->setAllowedExceptions([]);
+$config->setMaxLen(4096);

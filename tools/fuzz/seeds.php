@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Quic\Php\Keys;
+use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeType;
 use PsrComponents\Http\Client\Internal\Tls13\KeyShare;
 use PsrComponents\Http\Client\Internal\Tls13\Messages;
 use PsrComponents\Http\Client\Internal\Tls13\NamedGroup;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Quic\RfcVectors;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tests\Tls13\Rfc8448;
 use PsrComponents\Tools\Fuzz\Tls13Client;
@@ -92,11 +98,84 @@ function x509Seeds(): array
     return $seeds;
 }
 
+/** @return array<string, string> */
+function quicPacketSeeds(): array
+{
+    $keys = Keys::derive(CipherSuite::Aes128GcmSha256, '12345678901234567890123456789012');
+    $initial = RfcVectors::bytes(RfcVectors::SERVER_INITIAL_PACKET);
+    $handshake = Packets::seal(PacketType::Handshake, '', 'srv', '', 0, -1, "\x01", $keys);
+    $short = Packets::seal(PacketType::OneRtt, 'abcd', '', '', 3, -1, "\x01", $keys);
+
+    return [
+        'coalesced' => "\x04" . $initial . $handshake . $short,
+        'short' => "\x04" . $short,
+    ];
+}
+
+/** @return array<string, string> */
+function quicFrameSeeds(): array
+{
+    return array_map(static fn(string $hex): string => (string) hex2bin($hex), [
+        'ack-ranges' => '01020a0501020102',
+        'close' => '021c0a060178',
+        'crypto' => '0006000568656c6c6f',
+        'stream' => '020f04412c0161',
+    ]);
+}
+
+/** @return array<string, string> */
+function quicParameterSeeds(): array
+{
+    $typical = new TransportParameters(
+        originalDestinationConnectionId: (string) hex2bin('8394c8f03e515708'),
+        maxIdleTimeout: 30_000,
+        statelessResetToken: str_repeat("\x5a", 16),
+        initialMaxData: 1_048_576,
+        initialMaxStreamDataBidiLocal: 262_144,
+        initialMaxStreamDataBidiRemote: 262_144,
+        initialMaxStreamDataUni: 262_144,
+        initialMaxStreamsBidi: 100,
+        initialMaxStreamsUni: 3,
+        activeConnectionIdLimit: 4,
+        initialSourceConnectionId: 'srv',
+    );
+    $everything = new TransportParameters(
+        originalDestinationConnectionId: (string) hex2bin('8394c8f03e515708'),
+        maxIdleTimeout: 60_000,
+        statelessResetToken: str_repeat("\xa5", 16),
+        maxUdpPayloadSize: 1_472,
+        initialMaxData: 16_777_216,
+        initialMaxStreamDataBidiLocal: 1_048_576,
+        initialMaxStreamDataBidiRemote: 1_048_576,
+        initialMaxStreamDataUni: 1_048_576,
+        initialMaxStreamsBidi: 128,
+        initialMaxStreamsUni: 16,
+        ackDelayExponent: 5,
+        maxAckDelay: 100,
+        disableActiveMigration: true,
+        preferredAddress: str_repeat("\x07", 41),
+        activeConnectionIdLimit: 8,
+        initialSourceConnectionId: 'srv',
+        retrySourceConnectionId: 'retry',
+    );
+
+    return [
+        'all-fields' => $everything->encode(),
+        'duplicate' => (string) hex2bin('010101010102'),
+        'empty' => '',
+        'migration-with-value' => (string) hex2bin('0c0101'),
+        'server-typical' => $typical->encode(),
+        'short-token' => (string) hex2bin('020400000000'),
+        'unknown-parameter' => (string) hex2bin('5a2b02aabb040105'),
+    ];
+}
+
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
-if (!in_array($target, ['tls13', 'x509'], true) || !is_dir($directory)) {
-    fwrite(STDERR, 'Usage: php tools/fuzz/seeds.php <tls13|x509> [directory]' . PHP_EOL);
+if (!in_array($target, $targets, true) || !is_dir($directory)) {
+    fwrite(STDERR, 'Usage: php tools/fuzz/seeds.php <' . implode('|', $targets) . '> [directory]' . PHP_EOL);
     exit(2);
 }
 
@@ -108,7 +187,13 @@ if (!str_starts_with($resolved . '/', $corpus . '/') && array_diff(scandir($reso
     exit(2);
 }
 
-$seeds = $target === 'tls13' ? tls13Seeds() : x509Seeds();
+$seeds = match ($target) {
+    'tls13' => tls13Seeds(),
+    'x509' => x509Seeds(),
+    'quic-packets' => quicPacketSeeds(),
+    'quic-frames' => quicFrameSeeds(),
+    'quic-parameters' => quicParameterSeeds(),
+};
 
 foreach ($seeds as $name => $bytes) {
     file_put_contents($directory . '/' . $name, $bytes);
