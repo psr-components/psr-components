@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use LogicException;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\Hkdf;
 use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
@@ -85,6 +86,10 @@ final readonly class Keys
 
     public function mask(string $sample): string
     {
+        if (\strlen($sample) !== 16) {
+            throw new LogicException(sprintf('A header protection sample is exactly 16 bytes, got %d; check that the packet is long enough before sampling it.', \strlen($sample)));
+        }
+
         $mask = (string) ($this->suite === CipherSuite::ChaCha20Poly1305Sha256
             ? openssl_encrypt("\0\0\0\0\0", 'chacha20', $this->hp, OPENSSL_RAW_DATA, $sample)
             : openssl_encrypt($sample, $this->suite->headerProtection(), $this->hp, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING));
