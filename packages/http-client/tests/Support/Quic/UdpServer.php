@@ -35,16 +35,27 @@ final class UdpServer
 
     private ?Task $task = null;
 
-    private function __construct(public readonly TestServer $server)
+    /** @var array<string, TestServer> */
+    private array $peers = [];
+
+    /**
+     * @param (Closure(TestServer, int): void)|null $hook
+     * @param (Closure(): TestServer)|null $accept
+     */
+    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null)
     {
         $this->socket = self::bind();
         $this->port = self::port($this->socket);
         stream_set_blocking($this->socket, false);
     }
 
-    public static function start(?TestServer $server = null): self
+    /**
+     * @param (Closure(TestServer, int): void)|null $hook
+     * @param (Closure(): TestServer)|null $accept
+     */
+    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null): self
     {
-        $udp = new self($server ?? self::testServer());
+        $udp = new self($server ?? self::testServer(), $hook, $accept);
         $udp->task = Loop::running()->spawn($udp->serve(...));
 
         return $udp;
@@ -158,7 +169,7 @@ final class UdpServer
     public function act(Closure $action): mixed
     {
         $result = $action($this->server, hrtime(true));
-        $this->flush();
+        $this->flush($this->server, $this->peer);
 
         return $result;
     }
@@ -166,7 +177,8 @@ final class UdpServer
     private function serve(): never
     {
         for (;;) {
-            $timer = $this->server->timer();
+            $timers = array_filter(array_map(static fn(TestServer $server): ?int => $server->timer(), $this->servers()), \is_int(...));
+            $timer = $timers === [] ? null : min($timers);
 
             try {
                 Loop::running()->readable($this->socket, Deadline::in($timer === null ? self::IDLE_SECONDS : (float) max(0, $timer - hrtime(true)) / 1e9));
@@ -177,18 +189,40 @@ final class UdpServer
 
             while (\is_string($datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM, 0, $peer))) {
                 $this->peer = (string) $peer;
-                $this->server->receive($datagram, $now);
+                $this->serverFor($this->peer)->receive($datagram, $now);
             }
 
-            $this->server->expire($now);
-            $this->flush();
+            foreach ($this->servers() as $peer => $server) {
+                $server->expire($now);
+
+                if ($this->hook !== null) {
+                    ($this->hook)($server, $now);
+                }
+
+                $this->flush($server, $peer);
+            }
         }
     }
 
-    private function flush(): void
+    /** @return array<string, TestServer> */
+    private function servers(): array
     {
-        while (($datagram = $this->server->transmit(hrtime(true))) !== null) {
-            stream_socket_sendto($this->socket, $datagram, 0, $this->peer);
+        return $this->accept === null ? [$this->peer => $this->server] : $this->peers;
+    }
+
+    private function serverFor(string $peer): TestServer
+    {
+        if ($this->accept === null) {
+            return $this->server;
+        }
+
+        return $this->peers[$peer] ??= $this->peers === [] ? $this->server : ($this->accept)();
+    }
+
+    private function flush(TestServer $server, string $peer): void
+    {
+        while (($datagram = $server->transmit(hrtime(true))) !== null) {
+            stream_socket_sendto($this->socket, $datagram, 0, $peer);
         }
     }
 
