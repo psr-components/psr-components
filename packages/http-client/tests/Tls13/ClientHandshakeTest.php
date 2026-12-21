@@ -15,6 +15,26 @@ use PsrComponents\Http\Client\Internal\Tls13\SecretsReady;
 use PsrComponents\Http\Client\Internal\Tls13\Send;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 
+const HANDSHAKE_CHANGE_CIPHER_SPEC = "\x14\x03\x03\x00\x01\x01";
+
+/** @return list<Completed|SecretsReady|Send> */
+function handshakeHello(Tls13Server $server, ClientHandshake $client): array
+{
+    return $client->receive(Epoch::Initial, $server->serverHello($client->start()));
+}
+
+/** @return list<Completed|SecretsReady|Send> */
+function handshakeDuring(Tls13Server $server, ClientHandshake $client, Epoch $epoch, string $bytes): array
+{
+    return [...handshakeHello($server, $client), ...$client->receive($epoch, $bytes)];
+}
+
+/** @return list<Completed|SecretsReady|Send> */
+function handshakeAfter(Tls13Server $server, ClientHandshake $client, string $bytes): array
+{
+    return [...$server->handshake($client), ...$client->receive(Epoch::Application, $bytes)];
+}
+
 it('completes a handshake with each suite', function (CipherSuite $suite): void {
     $server = new Tls13Server($suite);
     $client = Tls13Server::client();
@@ -109,99 +129,73 @@ it('keeps its key share when a retry asks only for a cookie', function (): void 
     ]);
 });
 
-it('answers a certificate request with an empty certificate', function (): void {
-    $server = new Tls13Server(certificateRequest: 'request context');
+it('answers a certificate request with an empty certificate', function (string $extensions): void {
+    $server = new Tls13Server(certificateRequest: '', certificateRequestExtensions: $extensions);
 
     $events = $server->handshake(Tls13Server::client());
 
     expect($events[2])->toEqual(new Send(Epoch::Handshake, $server->clientFlight()))
-        ->and($events[2]->bytes)->toStartWith(Tls13Server::message(HandshakeType::Certificate, Tls13Server::vector(1, 'request context') . Tls13Server::vector(3, '')))
+        ->and($events[2]->bytes)->toStartWith(Tls13Server::message(HandshakeType::Certificate, Tls13Server::vector(1, '') . Tls13Server::vector(3, '')))
         ->and($events[3])->toEqual(new Completed('h3', Tls13Server::SERVER_PARAMETERS));
+})->with([
+    'signature_algorithms only' => [Tls13Server::SIGNATURE_ALGORITHMS],
+    'signature_algorithms beside an extension it does not know' => [Tls13Server::extension(0xfafa, 'unknown') . Tls13Server::SIGNATURE_ALGORITHMS],
+]);
+
+it('accepts an empty server_name echo for the name it sent', function (): void {
+    expect(new Tls13Server(echoServerName: true)->handshake(Tls13Server::client())[3] ?? null)->toEqual(new Completed('h3', Tls13Server::SERVER_PARAMETERS));
 });
 
-it('fails each server mistake with its alert', function (string $mistake, Alert $alert): void {
+it('fails each server mistake with its alert', function (Closure $play, Alert $alert): void {
     $server = new Tls13Server();
     $client = Tls13Server::client();
-    $changeCipherSpec = "\x14\x03\x03\x00\x01\x01";
-    $hello = fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()));
-    $during = fn(Epoch $epoch, string $bytes): array => [...$hello(), ...$client->receive($epoch, $bytes)];
-    $after = fn(string $bytes): array => [...$server->handshake($client), ...$client->receive(Epoch::Application, $bytes)];
 
-    $play = match ($mistake) {
-        'an ALPN value never offered' => fn(): array => new Tls13Server(alpn: 'h2')->handshake($client),
-        'no transport parameters' => fn(): array => new Tls13Server(transportParameters: null)->handshake($client),
-        'a forged Finished' => fn(): array => new Tls13Server(forgeFinished: true)->handshake($client),
-        'a forged signature' => fn(): array => new Tls13Server(forgeSignature: true)->handshake($client),
-        'an untrusted certificate' => fn(): array => new Tls13Server(trusted: false)->handshake($client),
-        'an unoffered suite' => fn(): array => new Tls13Server(CipherSuite::Aes256GcmSha384)->handshake(Tls13Server::client(ciphers: ['aes-128-gcm', 'aes-128-ecb'])),
-        'a key share in a group the client sent none for' => fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start(), NamedGroup::Secp256r1)),
-        'a ServerHello at the Handshake level' => fn(): array => $client->receive(Epoch::Handshake, $server->serverHello($client->start())),
-        'a message before the handshake starts' => fn(): array => $client->receive(Epoch::Initial, Tls13Server::message(HandshakeType::ServerHello, '')),
-        'the encrypted flight at the Initial level' => fn(): array => [...$hello(), ...$client->receive(Epoch::Initial, $server->flight())],
-        'the encrypted flight at the Application level' => fn(): array => [...$hello(), ...$client->receive(Epoch::Application, $server->flight())],
-        'a second HelloRetryRequest' => fn(): array => $client->receive(Epoch::Initial, $server->helloRetryRequest($client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::Secp256r1))[0]->bytes, NamedGroup::Secp256r1)),
-        'a retry for the group already shared' => fn(): array => $client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::X25519)),
-        'a retry for a group never offered' => fn(): array => ($only = Tls13Server::client(secp256r1: false))->receive(Epoch::Initial, $server->helloRetryRequest($only->start(), NamedGroup::Secp256r1)),
-        'a ServerHello changing the retry suite' => function () use ($server, $client): array {
-            $retry = $client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::Secp256r1));
-            $server->suite = CipherSuite::Aes256GcmSha384;
-
-            return $client->receive(Epoch::Initial, $server->serverHello($retry[0]->bytes));
-        },
-        'a ChangeCipherSpec after the ServerHello' => fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . $changeCipherSpec),
-        'a ChangeCipherSpec before the encrypted flight' => fn(): array => [...$hello(), ...$client->receive(Epoch::Handshake, $changeCipherSpec), ...$client->receive(Epoch::Handshake, $server->flight())],
-        'a KeyUpdate during the handshake' => fn(): array => $during(Epoch::Handshake, Tls13Server::message(HandshakeType::KeyUpdate, "\x00")),
-        'a KeyUpdate after the handshake' => fn(): array => $after(Tls13Server::message(HandshakeType::KeyUpdate, "\x00")),
-        'a ClientHello' => fn(): array => $during(Epoch::Handshake, Tls13Server::message(HandshakeType::ClientHello, '')),
-        'an EndOfEarlyData' => fn(): array => $during(Epoch::Handshake, Tls13Server::message(HandshakeType::EndOfEarlyData, '')),
-        'a MessageHash' => fn(): array => $during(Epoch::Handshake, Tls13Server::message(HandshakeType::MessageHash, str_repeat("\x00", 32))),
-        'a Finished before the certificate' => fn(): array => $during(Epoch::Handshake, Tls13Server::message(HandshakeType::Finished, str_repeat("\x00", 32))),
-        'a CertificateRequest after the handshake' => fn(): array => $after(Tls13Server::message(HandshakeType::CertificateRequest, "\x00\x00\x00")),
-        'a truncated session ticket' => fn(): array => $after(Tls13Server::message(HandshakeType::NewSessionTicket, "\x00\x00")),
-        'an empty session ticket' => fn(): array => $after(Tls13Server::ticket('')),
-        'bytes after the ServerHello in its delivery' => fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . "\x08\x00\x00"),
-        'Initial bytes after the ServerHello' => fn(): array => [...$hello(), ...$client->receive(Epoch::Initial, "\x08")],
-        'bytes after the Finished in its delivery' => fn(): array => [...$hello(), ...$client->receive(Epoch::Handshake, $server->flight() . "\x04\x00")],
-        'Handshake bytes after the Finished' => fn(): array => [...$server->handshake($client), ...$client->receive(Epoch::Handshake, "\x04")],
-        'Initial bytes after the Finished' => fn(): array => [...$server->handshake($client), ...$client->receive(Epoch::Initial, "\x02")],
-        default => throw new LogicException('Unknown mistake ' . $mistake),
-    };
-
-    expect($play)->toThrow(function (HandshakeFailure $failure) use ($alert): void {
+    expect(fn(): array => $play($server, $client))->toThrow(function (HandshakeFailure $failure) use ($alert): void {
         expect($failure->alert)->toBe($alert);
     });
 })->with([
-    'an ALPN value never offered' => ['an ALPN value never offered', Alert::NoApplicationProtocol],
-    'no transport parameters' => ['no transport parameters', Alert::MissingExtension],
-    'a forged Finished' => ['a forged Finished', Alert::DecryptError],
-    'a forged signature' => ['a forged signature', Alert::DecryptError],
-    'an untrusted certificate' => ['an untrusted certificate', Alert::BadCertificate],
-    'an unoffered suite' => ['an unoffered suite', Alert::IllegalParameter],
-    'a key share in a group the client sent none for' => ['a key share in a group the client sent none for', Alert::IllegalParameter],
-    'a ServerHello at the Handshake level' => ['a ServerHello at the Handshake level', Alert::UnexpectedMessage],
-    'a message before the handshake starts' => ['a message before the handshake starts', Alert::UnexpectedMessage],
-    'the encrypted flight at the Initial level' => ['the encrypted flight at the Initial level', Alert::UnexpectedMessage],
-    'the encrypted flight at the Application level' => ['the encrypted flight at the Application level', Alert::UnexpectedMessage],
-    'a second HelloRetryRequest' => ['a second HelloRetryRequest', Alert::UnexpectedMessage],
-    'a retry for the group already shared' => ['a retry for the group already shared', Alert::IllegalParameter],
-    'a retry for a group never offered' => ['a retry for a group never offered', Alert::IllegalParameter],
-    'a ServerHello changing the retry suite' => ['a ServerHello changing the retry suite', Alert::IllegalParameter],
-    'a ChangeCipherSpec after the ServerHello' => ['a ChangeCipherSpec after the ServerHello', Alert::UnexpectedMessage],
-    'a ChangeCipherSpec before the encrypted flight' => ['a ChangeCipherSpec before the encrypted flight', Alert::UnexpectedMessage],
-    'a KeyUpdate during the handshake' => ['a KeyUpdate during the handshake', Alert::UnexpectedMessage],
-    'a KeyUpdate after the handshake' => ['a KeyUpdate after the handshake', Alert::UnexpectedMessage],
-    'a ClientHello' => ['a ClientHello', Alert::UnexpectedMessage],
-    'an EndOfEarlyData' => ['an EndOfEarlyData', Alert::UnexpectedMessage],
-    'a MessageHash' => ['a MessageHash', Alert::DecodeError],
-    'a Finished before the certificate' => ['a Finished before the certificate', Alert::UnexpectedMessage],
-    'a CertificateRequest after the handshake' => ['a CertificateRequest after the handshake', Alert::UnexpectedMessage],
-    'a truncated session ticket' => ['a truncated session ticket', Alert::DecodeError],
-    'an empty session ticket' => ['an empty session ticket', Alert::DecodeError],
-    'bytes after the ServerHello in its delivery' => ['bytes after the ServerHello in its delivery', Alert::UnexpectedMessage],
-    'Initial bytes after the ServerHello' => ['Initial bytes after the ServerHello', Alert::UnexpectedMessage],
-    'bytes after the Finished in its delivery' => ['bytes after the Finished in its delivery', Alert::UnexpectedMessage],
-    'Handshake bytes after the Finished' => ['Handshake bytes after the Finished', Alert::UnexpectedMessage],
-    'Initial bytes after the Finished' => ['Initial bytes after the Finished', Alert::UnexpectedMessage],
+    'an ALPN value never offered' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(alpn: 'h2')->handshake($client), Alert::NoApplicationProtocol],
+    'no transport parameters' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(transportParameters: null)->handshake($client), Alert::MissingExtension],
+    'a forged Finished' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(forgeFinished: true)->handshake($client), Alert::DecryptError],
+    'a forged signature' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(forgeSignature: true)->handshake($client), Alert::DecryptError],
+    'an untrusted certificate' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(trusted: false)->handshake($client), Alert::BadCertificate],
+    'an unoffered suite' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(CipherSuite::Aes256GcmSha384)->handshake(Tls13Server::client(ciphers: ['aes-128-gcm', 'aes-128-ecb'])), Alert::IllegalParameter],
+    'a key share in a group the client sent none for' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, $server->serverHello($client->start(), NamedGroup::Secp256r1)), Alert::IllegalParameter],
+    'a ServerHello at the Handshake level' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Handshake, $server->serverHello($client->start())), Alert::UnexpectedMessage],
+    'a message before the handshake starts' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, Tls13Server::message(HandshakeType::ServerHello, '')), Alert::UnexpectedMessage],
+    'the encrypted flight at the Initial level' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...handshakeHello($server, $client), ...$client->receive(Epoch::Initial, $server->flight())], Alert::UnexpectedMessage],
+    'the encrypted flight at the Application level' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...handshakeHello($server, $client), ...$client->receive(Epoch::Application, $server->flight())], Alert::UnexpectedMessage],
+    'a second HelloRetryRequest' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, $server->helloRetryRequest($client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::Secp256r1))[0]->bytes, NamedGroup::Secp256r1)), Alert::UnexpectedMessage],
+    'a retry for the group already shared' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::X25519)), Alert::IllegalParameter],
+    'a retry for a group never offered' => [static fn(Tls13Server $server, ClientHandshake $client): array => ($only = Tls13Server::client(secp256r1: false))->receive(Epoch::Initial, $server->helloRetryRequest($only->start(), NamedGroup::Secp256r1)), Alert::IllegalParameter],
+    'a ServerHello changing the retry suite' => [static function (Tls13Server $server, ClientHandshake $client): array {
+        $retry = $client->receive(Epoch::Initial, $server->helloRetryRequest($client->start(), NamedGroup::Secp256r1));
+        $server->suite = CipherSuite::Aes256GcmSha384;
+
+        return $client->receive(Epoch::Initial, $server->serverHello($retry[0]->bytes));
+    }, Alert::IllegalParameter],
+    'a ChangeCipherSpec after the ServerHello' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . HANDSHAKE_CHANGE_CIPHER_SPEC), Alert::UnexpectedMessage],
+    'a ChangeCipherSpec before the encrypted flight' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...handshakeHello($server, $client), ...$client->receive(Epoch::Handshake, HANDSHAKE_CHANGE_CIPHER_SPEC), ...$client->receive(Epoch::Handshake, $server->flight())], Alert::UnexpectedMessage],
+    'a KeyUpdate during the handshake' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeDuring($server, $client, Epoch::Handshake, Tls13Server::message(HandshakeType::KeyUpdate, "\x00")), Alert::UnexpectedMessage],
+    'a KeyUpdate after the handshake' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeAfter($server, $client, Tls13Server::message(HandshakeType::KeyUpdate, "\x00")), Alert::UnexpectedMessage],
+    'a ClientHello' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeDuring($server, $client, Epoch::Handshake, Tls13Server::message(HandshakeType::ClientHello, '')), Alert::UnexpectedMessage],
+    'an EndOfEarlyData' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeDuring($server, $client, Epoch::Handshake, Tls13Server::message(HandshakeType::EndOfEarlyData, '')), Alert::UnexpectedMessage],
+    'a MessageHash' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeDuring($server, $client, Epoch::Handshake, Tls13Server::message(HandshakeType::MessageHash, str_repeat("\x00", 32))), Alert::DecodeError],
+    'a Finished before the certificate' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeDuring($server, $client, Epoch::Handshake, Tls13Server::message(HandshakeType::Finished, str_repeat("\x00", 32))), Alert::UnexpectedMessage],
+    'a CertificateRequest with a request context' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(certificateRequest: 'context')->handshake($client), Alert::IllegalParameter],
+    'a CertificateRequest without signature_algorithms' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(certificateRequest: '', certificateRequestExtensions: Tls13Server::extension(0x2f, ''))->handshake($client), Alert::MissingExtension],
+    'a CertificateRequest with an empty signature_algorithms list' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(certificateRequest: '', certificateRequestExtensions: Tls13Server::extension(0x0d, Tls13Server::vector(2, '')))->handshake($client), Alert::DecodeError],
+    'a CertificateRequest with half a signature scheme' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(certificateRequest: '', certificateRequestExtensions: Tls13Server::extension(0x0d, Tls13Server::vector(2, "\x04\x03\x08")))->handshake($client), Alert::DecodeError],
+    'a CertificateRequest with bytes after its signature schemes' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(certificateRequest: '', certificateRequestExtensions: Tls13Server::extension(0x0d, Tls13Server::vector(2, "\x04\x03") . "\x00"))->handshake($client), Alert::DecodeError],
+    'an empty server_name echo when no server name was sent' => [static fn(Tls13Server $server, ClientHandshake $client): array => new Tls13Server(echoServerName: true)->handshake(Tls13Server::client('127.0.0.1')), Alert::UnsupportedExtension],
+    'a CertificateRequest after the handshake' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeAfter($server, $client, Tls13Server::message(HandshakeType::CertificateRequest, "\x00\x00\x00")), Alert::UnexpectedMessage],
+    'a truncated session ticket' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeAfter($server, $client, Tls13Server::message(HandshakeType::NewSessionTicket, "\x00\x00")), Alert::DecodeError],
+    'an empty session ticket' => [static fn(Tls13Server $server, ClientHandshake $client): array => handshakeAfter($server, $client, Tls13Server::ticket('')), Alert::DecodeError],
+    'bytes after the ServerHello in its delivery' => [static fn(Tls13Server $server, ClientHandshake $client): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . "\x08\x00\x00"), Alert::UnexpectedMessage],
+    'Initial bytes after the ServerHello' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...handshakeHello($server, $client), ...$client->receive(Epoch::Initial, "\x08")], Alert::UnexpectedMessage],
+    'bytes after the Finished in its delivery' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...handshakeHello($server, $client), ...$client->receive(Epoch::Handshake, $server->flight() . "\x04\x00")], Alert::UnexpectedMessage],
+    'Handshake bytes after the Finished' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...$server->handshake($client), ...$client->receive(Epoch::Handshake, "\x04")], Alert::UnexpectedMessage],
+    'Initial bytes after the Finished' => [static fn(Tls13Server $server, ClientHandshake $client): array => [...$server->handshake($client), ...$client->receive(Epoch::Initial, "\x02")], Alert::UnexpectedMessage],
 ]);
 
 it('names the level whose bytes were left unread when keys moved on', function (): void {
@@ -285,14 +279,13 @@ it('drops a session ticket after completion', function (): void {
         ->and($client->receive(Epoch::Application, ''))->toBe([]);
 });
 
-it('refuses a configuration it cannot offer', function (string $problem): void {
-    match ($problem) {
-        'no ALPN' => Tls13Server::client(alpn: []),
-        'no cipher suite' => Tls13Server::client(ciphers: []),
-        'no key exchange group' => Tls13Server::client(x25519: false, secp256r1: false),
-        default => throw new RuntimeException('Unknown problem ' . $problem),
-    };
-})->with(['no ALPN', 'no cipher suite', 'no key exchange group'])->throws(LogicException::class);
+it('refuses a configuration it cannot offer', function (Closure $configure): void {
+    $configure();
+})->with([
+    'no ALPN' => [static fn(): ClientHandshake => Tls13Server::client(alpn: [])],
+    'no cipher suite' => [static fn(): ClientHandshake => Tls13Server::client(ciphers: [])],
+    'no key exchange group' => [static fn(): ClientHandshake => Tls13Server::client(x25519: false, secp256r1: false)],
+])->throws(LogicException::class);
 
 it('fails every later call with its first failure', function (): void {
     $server = new Tls13Server();

@@ -178,6 +178,7 @@ it('parses the RFC 8448 server messages', function (): void {
     $extensions = EncryptedExtensions::parse(
         tlsVector(2, $supportedGroups . $serverName . tlsExtension(0x10, tlsVector(2, tlsVector(1, 'h3'))) . tlsExtension(0x39, 'parameters')),
         ['h2', 'h3'],
+        true,
     );
 
     expect(bin2hex($supportedGroups))->toStartWith('000a0014')
@@ -217,7 +218,8 @@ it('rejects each malformed field with its alert', function (string $kind, string
     expect(fn(): mixed => match ($kind) {
         'split' => Messages::split($bytes),
         'server hello' => ServerHello::parse($bytes, [CipherSuite::Aes128GcmSha256]),
-        'encrypted extensions' => EncryptedExtensions::parse($bytes, ['h3']),
+        'encrypted extensions' => EncryptedExtensions::parse($bytes, ['h3'], true),
+        'encrypted extensions without SNI' => EncryptedExtensions::parse($bytes, ['h3'], false),
         'certificate' => Certificate::parse($bytes),
         'certificate verify' => CertificateVerify::parse($bytes, [SignatureScheme::EcdsaSecp256r1Sha256, SignatureScheme::RsaPssRsaeSha256]),
         default => null,
@@ -258,6 +260,7 @@ it('rejects each malformed field with its alert', function (string $kind, string
     'the trace record_size_limit, never offered' => ['encrypted extensions', substr((string) hex2bin(Rfc8448::ENCRYPTED_EXTENSIONS), 4), Alert::UnsupportedExtension],
     'a key_share in encrypted extensions' => ['encrypted extensions', tlsEncryptedExtensions(extra: tlsExtension(0x33, pack('n', 0x1d) . tlsVector(2, 'k'))), Alert::IllegalParameter],
     'a non-empty server_name' => ['encrypted extensions', tlsEncryptedExtensions(extra: tlsExtension(0x00, "\0")), Alert::DecodeError],
+    'a server_name echo for an IP address' => ['encrypted extensions without SNI', tlsEncryptedExtensions(extra: tlsExtension(0x00, '')), Alert::UnsupportedExtension],
     'bytes after the extensions' => ['encrypted extensions', tlsEncryptedExtensions() . "\0", Alert::DecodeError],
     'a certificate request context' => ['certificate', tlsCertificate(context: 'context'), Alert::DecodeError],
     'no certificate' => ['certificate', tlsCertificate(entries: ''), Alert::DecodeError],

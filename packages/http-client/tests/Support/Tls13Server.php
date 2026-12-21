@@ -31,6 +31,8 @@ final class Tls13Server
 
     public const array CIPHERS = ['aes-128-gcm', 'aes-128-ecb', 'aes-256-gcm', 'aes-256-ecb', 'chacha20-poly1305', 'chacha20'];
 
+    public const string SIGNATURE_ALGORITHMS = "\x00\x0d\x00\x04\x00\x02\x04\x03";
+
     private const string RETRY_RANDOM = "\xcf\x21\xad\x74\xe5\x9a\x61\x11\xbe\x1d\x8c\x02\x1e\x65\xb8\x91\xc2\xa2\x11\x16\x7a\xbb\x8c\x5e\x07\x9e\x09\xe2\xc8\xa8\x33\x9c";
 
     /** @var array{string, string}|null */
@@ -48,6 +50,8 @@ final class Tls13Server
         public ?string $alpn = 'h3',
         public ?string $transportParameters = self::SERVER_PARAMETERS,
         public ?string $certificateRequest = null,
+        public string $certificateRequestExtensions = self::SIGNATURE_ALGORITHMS,
+        public bool $echoServerName = false,
         public bool $trusted = true,
         public bool $forgeSignature = false,
         public bool $forgeFinished = false,
@@ -144,12 +148,13 @@ final class Tls13Server
             throw new RuntimeException('The test server needs its certificate and a ServerHello that shares a key before it sends its flight.');
         }
 
-        $extensions = ($this->alpn === null ? '' : self::extension(0x10, self::vector(2, self::vector(1, $this->alpn))))
+        $extensions = ($this->echoServerName ? self::extension(0x00, '') : '')
+            . ($this->alpn === null ? '' : self::extension(0x10, self::vector(2, self::vector(1, $this->alpn))))
             . ($this->transportParameters === null ? '' : self::extension(0x39, $this->transportParameters));
         $flight = self::message(HandshakeType::EncryptedExtensions, self::vector(2, $extensions));
 
         if ($this->certificateRequest !== null) {
-            $flight .= self::message(HandshakeType::CertificateRequest, self::vector(1, $this->certificateRequest) . self::vector(2, self::extension(0x0d, self::vector(2, pack('n', 0x0403)))));
+            $flight .= self::message(HandshakeType::CertificateRequest, self::vector(1, $this->certificateRequest) . self::vector(2, $this->certificateRequestExtensions));
         }
 
         $flight .= self::message(HandshakeType::Certificate, self::vector(1, '') . self::vector(3, self::vector(3, Certificates::der($certificate)) . self::vector(2, '')));

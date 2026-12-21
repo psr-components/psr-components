@@ -22,7 +22,7 @@ final readonly class EncryptedExtensions
     ) {}
 
     /** @param list<string> $offeredAlpn */
-    public static function parse(string $body, array $offeredAlpn): self
+    public static function parse(string $body, array $offeredAlpn, bool $sentServerName): self
     {
         $reader = new Reader($body);
         $extensions = $reader->extensions();
@@ -31,6 +31,10 @@ final readonly class EncryptedExtensions
         foreach ($extensions as $type => $data) {
             if (!in_array($type, self::ALLOWED, true)) {
                 throw ExtensionType::refuse($type, 'EncryptedExtensions');
+            }
+
+            if ($type === ExtensionType::SERVER_NAME && !$sentServerName) {
+                throw new HandshakeFailure(Alert::UnsupportedExtension, 'the server sent a server_name extension in EncryptedExtensions, but the client sent no server name because it connects to an IP address');
             }
 
             if ($type === ExtensionType::SERVER_NAME && $data !== '') {
