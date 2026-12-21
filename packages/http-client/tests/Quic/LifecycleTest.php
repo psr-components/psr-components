@@ -123,6 +123,23 @@ it('updates its keys again only after the server acknowledges a packet sent with
         ->and($server->streams()->data[$id] ?? '')->toBe('onetwothreefour');
 });
 
+it('follows a server whose first 1-RTT packet is already in key phase 1', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->app !== null, 1_000 * Link::MS);
+    $server->updateKeys();
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS))->toBeTrue();
+
+    $pump = new Pump($client, (int) $client->openBidirectional(), Pump::bytes(24, 1 << 16));
+
+    expect($link->run($pump->step(...), $link->now + 10_000 * Link::MS))->toBeTrue()
+        ->and($pump->received === $pump->payload)->toBeTrue()
+        ->and(end($server->keys()->received))->toBeTrue()
+        ->and($client->failure())->toBeNull();
+});
+
 it('follows a second server key update once it has acknowledged the first', function (): void {
     $client = TestServer::core();
     $server = new TestServer();

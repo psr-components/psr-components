@@ -64,7 +64,7 @@ final class PacketSpace
 
     private ?int $phaseReceived = null;
 
-    private bool $phaseAcknowledged = false;
+    private bool $phaseAcknowledged = true;
 
     private int $sealed = 0;
 
