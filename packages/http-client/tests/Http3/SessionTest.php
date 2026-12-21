@@ -617,6 +617,24 @@ it('drives the connection once more as a request ends, so the frames it queued l
     'a cancellation after a timeout' => [fn(): H3Reply => H3Reply::silent(), Failure::class, static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3::get($server), timeout: 0.2)],
 ]);
 
+it('lets one fiber drive the connection when its timer fires while other requests wait', function (): void {
+    $server = H3Server::start(array_fill(0, 4, H3Reply::silent()));
+    $get = H3::get($server);
+    [$results, $processes] = new Loop()->run(static function () use ($server, $get): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $start = hrtime(true);
+        $quic->timer = static fn(?float $timer): float => 0.05 - fmod((hrtime(true) - $start) / 1e9, 0.05);
+        $before = \count($quic->calls);
+        $results = H3Session::concurrently(array_fill(0, 4, static fn(): array|Throwable => H3Session::send($session, $get, timeout: 0.5)));
+
+        return [$results, \count(array_filter(\array_slice($quic->calls, $before), static fn(string $call): bool => $call === 'process'))];
+    });
+
+    expect(array_map(static fn(array|Throwable $result): string => $result instanceof Failure ? $result->getMessage() : 'answered', $results))->toBe(array_fill(0, 4, 'the timeout passed'))
+        ->and($processes)->toBeLessThan(30);
+});
+
 it('wakes the fiber waiting on the socket when a parked fiber, woken by the connection timer, completes its response', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'first')->delayed(300_000), H3Reply::response(200, [], 'second')->delayed(1_500_000)]);
     $get = H3::get($server);
