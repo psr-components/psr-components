@@ -1,0 +1,320 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Http3;
+
+use Closure;
+use Fiber;
+use LogicException;
+use Override;
+use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Multiplexed;
+use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
+use PsrComponents\Http\Client\NetworkFailure;
+use Throwable;
+
+/**
+ * @internal
+ */
+final class Session implements Multiplexed
+{
+    private bool $open = true;
+
+    /** @var array<int, RequestStream> */
+    private array $requests = [];
+
+    private readonly PeerStreams $peers;
+
+    private string $preface;
+
+    private ?int $control = null;
+
+    private int $credit;
+
+    /**
+     * @psalm-var Fiber|null
+     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
+     */
+    private ?Fiber $pumping = null;
+
+    /**
+     * @psalm-var array<int, Fiber>
+     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
+     */
+    private array $parked = [];
+
+    public function __construct(
+        private readonly QuicConnection $quic,
+        private readonly Encoder $encoder = new Encoder(),
+        private readonly Decoder $decoder = new Decoder(),
+        private readonly ?Closure $onLimit = null,
+    ) {
+        $this->peers = new PeerStreams($quic);
+        $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => Decoder::MAX_SIZE]);
+        $this->credit = $quic->availableBidirectional();
+        $this->settle();
+    }
+
+    /**
+     * @param list<array{string, string}> $fields
+     * @param Closure(): ?string $body
+     * @param Closure(int, list<array{string, string}>): BodySink $sinkFor
+     * @return array{int, list<array{string, string}>, BodySink}
+     */
+    #[Override]
+    public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
+    {
+        $stream = new RequestStream($head, $sinkFor, $this->decoder);
+
+        try {
+            $this->open($stream, $deadline);
+            $this->upload($stream, $fields, $body, $deadline);
+            $this->await(static fn(): bool => !$stream->open(), $deadline);
+
+            return $stream->result();
+        } catch (Throwable $error) {
+            if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
+                $this->abandon($stream->id, ErrorCode::RequestCancelled);
+            }
+
+            throw $error;
+        } finally {
+            unset($this->requests[$stream->id]);
+        }
+    }
+
+    #[Override]
+    public function streams(): int
+    {
+        return count($this->requests);
+    }
+
+    #[Override]
+    public function limit(): int
+    {
+        return $this->closed() ? 0 : count($this->requests) + $this->quic->availableBidirectional();
+    }
+
+    #[Override]
+    public function draining(): bool
+    {
+        return $this->peers->goaway() !== null;
+    }
+
+    #[Override]
+    public function closed(): bool
+    {
+        return !$this->open || $this->quic->closed();
+    }
+
+    #[Override]
+    public function alive(): bool
+    {
+        if (!$this->closed()) {
+            $this->guarded(function (): void {
+                $this->quic->process();
+                $this->pass();
+            });
+        }
+
+        return !$this->closed() && !$this->draining();
+    }
+
+    private function open(RequestStream $stream, Deadline $deadline): void
+    {
+        $this->await(fn(): bool => $this->closed() || $this->quic->availableBidirectional() > 0, $deadline);
+
+        if ($this->closed()) {
+            throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
+        }
+
+        $stream->id = $this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.');
+        $this->requests[$stream->id] = $stream;
+        --$this->credit;
+    }
+
+    /**
+     * @param list<array{string, string}> $fields
+     * @param Closure(): ?string $body
+     */
+    private function upload(RequestStream $stream, array $fields, Closure $body, Deadline $deadline): void
+    {
+        $pending = $body();
+        $this->write($stream, Frames::encode(FrameType::HEADERS, $this->encoder->encode($fields)), $pending === null, $deadline);
+
+        while ($pending !== null && $stream->uploading()) {
+            $next = $body();
+            $this->write($stream, Frames::encode(FrameType::DATA, $pending), $next === null, $deadline);
+            $pending = $next;
+        }
+    }
+
+    private function write(RequestStream $stream, string $bytes, bool $fin, Deadline $deadline): void
+    {
+        while ($stream->uploading()) {
+            $written = $this->quic->write($stream->id, $bytes, $fin);
+            $stream->written += $written;
+            $bytes = substr($bytes, $written);
+
+            if ($bytes === '') {
+                return;
+            }
+
+            $this->await(fn(): bool => !$stream->uploading() || $this->quic->writable($stream->id) > 0, $deadline);
+        }
+    }
+
+    /** @param Closure(): bool $done */
+    private function await(Closure $done, Deadline $deadline): void
+    {
+        while (!$done()) {
+            if ($this->pumping instanceof Fiber) {
+                $this->park($deadline);
+
+                continue;
+            }
+
+            $this->pumping = Fiber::getCurrent();
+
+            try {
+                $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
+                    $this->pass();
+
+                    return $done();
+                }, $deadline));
+            } finally {
+                $this->pumping = null;
+                $this->wake();
+            }
+        }
+    }
+
+    /** @param Closure(): void $run */
+    private function guarded(Closure $run): void
+    {
+        try {
+            $run();
+        } catch (ProtocolError $error) {
+            $this->fail($error);
+        } catch (Failure $failure) {
+            if (!$this->quic->closed()) {
+                throw $failure;
+            }
+
+            $this->broken($failure);
+        }
+    }
+
+    private function park(Deadline $deadline): void
+    {
+        $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/3 stream waits only inside Loop::run().');
+        $id = spl_object_id($fiber);
+        $this->parked[$id] = $fiber;
+
+        try {
+            if (!Loop::running()->park($deadline)) {
+                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+            }
+        } finally {
+            unset($this->parked[$id]);
+        }
+    }
+
+    private function wake(): void
+    {
+        foreach ($this->parked as $fiber) {
+            Loop::running()->wake($fiber);
+        }
+    }
+
+    private function pass(): void
+    {
+        $this->settle();
+        $this->peers->read();
+
+        foreach ($this->requests as $stream) {
+            if ($stream->open()) {
+                $this->receive($stream);
+            }
+        }
+
+        $this->wake();
+        $available = $this->quic->availableBidirectional();
+
+        if ($available > $this->credit && $this->onLimit instanceof Closure) {
+            ($this->onLimit)();
+        }
+
+        $this->credit = $available;
+    }
+
+    private function settle(): void
+    {
+        if ($this->preface === '') {
+            return;
+        }
+
+        $this->control ??= $this->quic->openUnidirectional();
+
+        if ($this->control !== null) {
+            $this->preface = substr($this->preface, $this->quic->write($this->control, $this->preface));
+        }
+    }
+
+    private function receive(RequestStream $stream): void
+    {
+        $reset = $this->quic->resetReceived($stream->id);
+
+        if ($reset !== null) {
+            $stream->error = new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($reset)), true);
+
+            return;
+        }
+
+        $stream->stopped = $this->quic->stopReceived($stream->id) !== null;
+        $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+
+        if ($code instanceof ErrorCode) {
+            $this->abandon($stream->id, $code);
+        }
+    }
+
+    private function abandon(int $id, ErrorCode $code): void
+    {
+        $this->quic->stop($id, $code->value);
+        $this->quic->reset($id, $code->value);
+    }
+
+    private function fail(ProtocolError $error): void
+    {
+        $broke = new ProtocolError($error->error, sprintf('the server broke HTTP/3: %s (%s)', lcfirst(rtrim($error->getMessage(), '.')), ErrorCode::describe($error->error->value)));
+        $this->open = false;
+
+        foreach ($this->requests as $stream) {
+            if ($stream->open()) {
+                $stream->error = $broke;
+            }
+        }
+
+        $this->quic->close($error->error->value, $error->getMessage());
+    }
+
+    private function broken(Failure $failure): void
+    {
+        $this->open = false;
+
+        foreach ($this->requests as $stream) {
+            if ($stream->open()) {
+                $stream->error = new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered);
+            }
+        }
+    }
+}

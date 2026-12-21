@@ -60,7 +60,7 @@ final class H3App
     /**
      * @param list<array<string, mixed>> $replies
      */
-    public function __construct(private array $replies, private readonly string $log)
+    public function __construct(private array $replies, private readonly string $log, private readonly string $preface)
     {
         $this->connections = new WeakMap();
     }
@@ -74,7 +74,7 @@ final class H3App
             }
 
             $connection = $this->connections[$server];
-            $this->control[$connection] ??= $server->openUnidirectional("\x00" . Frames::settings(self::SETTINGS), $now, false);
+            $this->control[$connection] ??= $server->openUnidirectional("\x00" . $this->preface, $now, false);
             $streams = $server->streams();
             $this->events($connection, $streams);
 
@@ -214,8 +214,8 @@ final class H3App
 
         $control = $this->control[$connection];
 
-        if ($reply['control'] !== '') {
-            $server->write($control, (string) base64_decode($reply['control'], true), false, $now);
+        if ($reply['control'] !== '' || $reply['endControl']) {
+            $server->write($control, (string) base64_decode($reply['control'], true), $reply['endControl'], $now);
         }
 
         foreach ($reply['unis'] as [$type, $bytes, $fin]) {

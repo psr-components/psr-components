@@ -1,0 +1,361 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Http1\Malformed;
+use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
+use PsrComponents\Http\Client\Internal\Http3\Frames;
+use PsrComponents\Http\Client\Internal\Http3\FrameType;
+use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
+use PsrComponents\Http\Client\Internal\Http3\Session;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
+use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
+
+afterEach(fn() => H3Server::stopAll());
+
+it('sends a GET and returns the status, the fields and the body', function (): void {
+    $server = H3Server::start([H3Reply::response(200, ['x-answer' => 'yes'], 'answer')]);
+    $get = H3::get($server, '/question');
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
+
+    expect($result)->toBe([200, [['x-answer', 'yes']], 'answer'])
+        ->and($server->requests())->toBe([['stream' => 0, 'fields' => [[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/question']], 'body' => '', 'ended' => true]]);
+});
+
+it('uploads a body of 1 MiB and reads it back byte for byte', function (): void {
+    $server = H3Server::start([H3Reply::echo()]);
+    $post = H3Session::post($server);
+    $body = new Randomizer(new Mt19937(6))->getBytes(1 << 20);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, $body));
+    $requests = $server->requests();
+
+    expect(is_array($result) ? [$result[0], md5($result[2])] : $result)->toBe([200, md5($body)])
+        ->and(md5($requests[0]['body']))->toBe(md5($body))
+        ->and($requests[0]['ended'])->toBeTrue();
+});
+
+it('returns a response without a body, after an interim response, or with trailers', function (H3Reply $reply, bool $head, array $expected): void {
+    $server = H3Server::start([$reply]);
+    $fields = $head ? H3Session::head($server) : H3::get($server);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $fields, head: $head));
+
+    expect($result)->toBe($expected);
+})->with([
+    'HEAD' => [fn(): H3Reply => H3Reply::response(200, ['content-length' => '5']), true, [200, [['content-length', '5']], '']],
+    '204' => [fn(): H3Reply => H3Reply::response(204), false, [204, [], '']],
+    '103 then 200' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103'], ['link', '</style.css>; rel=preload']]) . H3::headers([[':status', '200']]) . H3::data('final')), false, [200, [], 'final']],
+    'trailers' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '4']]) . H3::data('body') . H3::headers([['x-checksum', 'abc']])), false, [200, [['content-length', '4']], 'body']],
+    'a body in pieces' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('one ') . H3::data('two')), false, [200, [], 'one two']],
+]);
+
+it('completes ten concurrent requests from ten fibers on one session', function (): void {
+    $server = H3Server::start(array_map(static fn(int $n): H3Reply => H3Reply::response(200, [], 'reply ' . $n), range(0, 9)));
+    $get = H3::get($server);
+    [$results, $streams] = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+        $results = H3Session::concurrently(array_fill(0, 10, static fn(): array|Throwable => H3Session::send($session, $get)));
+
+        return [$results, $session->streams()];
+    });
+    $bodies = array_map(static fn(mixed $result): mixed => is_array($result) ? $result[2] : $result, $results);
+    sort($bodies);
+    $seen = array_column($server->requests(), 'stream');
+    sort($seen);
+
+    expect($bodies)->toBe(array_map(static fn(int $n): string => 'reply ' . $n, range(0, 9)))
+        ->and($seen)->toBe(range(0, 36, 4))
+        ->and($streams)->toBe(0);
+});
+
+it('waits for stream credit and reports each grant through onLimit', function (): void {
+    $server = H3Server::start(array_fill(0, 5, H3Reply::response(200, [], 'ok')), 2);
+    $get = H3::get($server);
+    [$results, $grants, $before, $after] = new Loop()->run(static function () use ($server, $get): array {
+        $grants = 0;
+        $session = new Session(H3::connect($server), onLimit: static function () use (&$grants): void {
+            ++$grants;
+        });
+        $before = [$session->streams(), $session->limit()];
+        $results = H3Session::concurrently(array_fill(0, 5, static fn(): array|Throwable => H3Session::send($session, $get)));
+
+        return [$results, $grants, $before, [$session->streams(), $session->limit()]];
+    });
+
+    expect($results)->toBe(array_fill(0, 5, [200, [], 'ok']))
+        ->and($grants)->toBeGreaterThan(0)
+        ->and($before)->toBe([0, 2])
+        ->and($after[0])->toBe(0)
+        ->and($after[1])->toBeLessThanOrEqual(2);
+});
+
+it('sends exactly SETTINGS {0x06: 65536} on its control stream, retrying until a unidirectional stream is granted', function (int $refused): void {
+    $server = H3Server::start([H3Reply::response(200)]);
+    $get = H3::get($server);
+    [$result, $calls] = new Loop()->run(static function () use ($server, $get, $refused): array {
+        $quic = new SpyQuic(H3::connect($server), $refused);
+        $result = H3Session::send(new Session($quic), $get);
+
+        return [$result, $quic->unidirectionalCalls];
+    });
+
+    expect($result)->toBe([200, [], ''])
+        ->and($calls)->toBe($refused + 1)
+        ->and(H3Session::eventually($server->settings(...), static fn(array $settings): bool => $settings !== []))->toBe([0x06 => 65_536]);
+})->with([0, 2]);
+
+it('skips a reserved frame type between HEADERS and DATA', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200']]) . Frames::encode(0x21, 'grease') . H3::data('body'))]);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), H3::get($server)));
+
+    expect($result)->toBe([200, [], 'body']);
+});
+
+it('ignores a reserved setting and accepts a SETTINGS frame of exactly 4,096 bytes', function (string $control): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')], control: $control);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), H3::get($server)));
+
+    expect($result)->toBe([200, [], 'ok']);
+})->with([
+    'a reserved setting' => [fn(): string => Frames::settings([0x06 => 65_536, 0x21 => 7])],
+    '4,096 bytes' => [fn(): string => H3Session::settingsOfSize(4_096)],
+]);
+
+it('stops a unidirectional stream of an unknown type with H3_STREAM_CREATION_ERROR and keeps the connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'one')->uni(0x21, 'extra'), H3Reply::response(200, [], 'two')]);
+    $get = H3::get($server);
+    $results = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, $get), H3Session::send($session, $get)];
+    });
+
+    expect($results)->toBe([[200, [], 'one'], [200, [], 'two']])
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
+});
+
+it('reads QPACK encoder and decoder streams that touch no dynamic table and stays alive', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')->uni(0x02, "\x20")->uni(0x03, "\x40")]);
+    [$result, $alive, $draining] = new Loop()->run(static function () use ($server): array {
+        $session = new Session(H3::connect($server));
+        $result = H3Session::send($session, H3::get($server));
+
+        return [$result, $session->alive(), $session->draining()];
+    });
+
+    expect($result)->toBe([200, [], 'ok'])
+        ->and($alive)->toBeTrue()
+        ->and($draining)->toBeFalse();
+});
+
+it('closes the connection when the server breaks HTTP/3 on a request stream', function (H3Reply $reply, ErrorCode $code): void {
+    $server = H3Server::start([$reply]);
+    $get = H3::get($server);
+    [$error, $closes, $closed, $again, $limit] = new Loop()->run(static function () use ($server, $get): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $error = H3Session::send($session, $get);
+
+        return [$error, $quic->closes, $session->closed(), H3Session::send($session, $get), $session->limit()];
+    });
+
+    expect($error)->toBeInstanceOf(ProtocolError::class)
+        ->and($error instanceof ProtocolError ? $error->error : null)->toBe($code)
+        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(' (' . ErrorCode::describe($code->value) . ')')
+        ->and(array_column($closes, 0))->toBe([$code->value])
+        ->and($closed)->toBeTrue()
+        ->and($again instanceof Failure ? [$again->failure, $again->sent] : $again)->toBe([NetworkFailure::Closed, false])
+        ->and($limit)->toBe(0);
+})->with([
+    'DATA before HEADERS' => [fn(): H3Reply => H3Reply::raw(H3::data('early') . H3::headers([[':status', '200']])), ErrorCode::FrameUnexpected],
+    'PUSH_PROMISE' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . Frames::encode(FrameType::PUSH_PROMISE, "\x00\x00\x00"), false), ErrorCode::IdError],
+    'SETTINGS' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . Frames::settings([]), false), ErrorCode::FrameUnexpected],
+    'GOAWAY' => [fn(): H3Reply => H3Reply::raw(H3Session::goaway(0), false), ErrorCode::FrameUnexpected],
+    'a frame after the trailers' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::headers([['x-trailer', '1']]) . H3::data('late')), ErrorCode::FrameUnexpected],
+    'an HTTP/2 frame type' => [fn(): H3Reply => H3Reply::raw(Frames::encode(0x06, str_repeat("\x00", 8)), false), ErrorCode::FrameUnexpected],
+    'a HEADERS frame of 65,537 bytes' => [fn(): H3Reply => H3Reply::raw(H3::headers(H3Session::sectionOfSize(65_537)), false), ErrorCode::ExcessiveLoad],
+    'a dynamic table reference' => [fn(): H3Reply => H3Reply::raw(Frames::encode(FrameType::HEADERS, "\x01\x00\x80"), false), ErrorCode::QpackDecompressionFailed],
+]);
+
+it('fails a malformed response with Malformed and H3_MESSAGE_ERROR, and serves the next request on the connection', function (H3Reply $reply, bool $head, bool $open): void {
+    $server = H3Server::start([$reply, H3Reply::response(200, [], 'next')]);
+    $first = $head ? H3Session::head($server) : H3::get($server);
+    [$failed, $next, $closed] = new Loop()->run(static function () use ($server, $first, $head): array {
+        $session = new Session(H3::connect($server));
+        $failed = H3Session::send($session, $first, head: $head);
+
+        return [$failed, H3Session::send($session, H3::get($server)), $session->closed()];
+    });
+
+    expect($failed)->toBeInstanceOf(Malformed::class)
+        ->and($next)->toBe([200, [], 'next'])
+        ->and($closed)->toBeFalse();
+
+    if ($open) {
+        expect(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10e], ['STOP_SENDING', 0, 0x10e]]);
+    }
+})->with([
+    'a body longer than its Content-Length' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '3']]) . H3::data('too long'), false), false, true],
+    'a body shorter than its Content-Length' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '10']]) . H3::data('short')), false, false],
+    'DATA on a 204' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '204']]) . H3::data('x'), false), false, true],
+    'DATA on a 304' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '304']]) . H3::data('x'), false), false, true],
+    'DATA on a HEAD response' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('x'), false), true, true],
+    'a field section of 65,537 bytes' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['x-big', str_repeat('a', 65_458)]]), false), false, true],
+    'a field section of 201 lines' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ...array_map(static fn(int $n): array => ['x-h' . $n, 'v'], range(1, 200))]), false), false, true],
+    'a HEADERS frame of exactly 65,536 bytes' => [fn(): H3Reply => H3Reply::raw(H3::headers(H3Session::sectionOfSize(65_536)), false), false, true],
+    'an upper-case field name' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['X-Upper', '1']]), false), false, true],
+    'a 101 status' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '101']]), false), false, true],
+    'trailers with a pseudo-header' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('x') . H3::headers([[':status', '200']]), false), false, true],
+    'FIN before the final HEADERS' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']])), false, false],
+    'FIN in the middle of a frame' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . "\x00\x05abc"), false, false],
+]);
+
+it('accepts a field section of exactly 65,536 bytes and of exactly 200 lines', function (array $headers): void {
+    $server = H3Server::start([H3Reply::response(200, $headers)]);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), H3::get($server)));
+
+    expect($result)->toBe([200, array_map(null, array_keys($headers), array_values($headers)), '']);
+})->with([
+    '65,536 bytes' => [fn(): array => ['x-big' => str_repeat('a', 65_457)]],
+    '200 lines' => [fn(): array => array_combine(array_map(static fn(int $n): string => 'x-h' . $n, range(1, 199)), array_fill(0, 199, 'v'))],
+]);
+
+it('cancels a response its sink refuses with H3_REQUEST_CANCELLED and serves the next request', function (Closure $sinkFor): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('too long'), false), H3Reply::response(200, [], 'next')]);
+    $get = H3::get($server);
+    [$failed, $next] = new Loop()->run(static function () use ($server, $get, $sinkFor): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, $get, sinkFor: $sinkFor), H3Session::send($session, $get)];
+    });
+
+    expect($failed)->toBeInstanceOf(Malformed::class)
+        ->and($next)->toBe([200, [], 'next'])
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c]]);
+})->with([
+    'the sink cannot open' => [static fn(): BodySink => throw new Malformed('the sink refused')],
+    'the body is over the limit' => [H3Session::sink(3)],
+]);
+
+it('times out waiting requests, cancels their streams with H3_REQUEST_CANCELLED and keeps the connection', function (): void {
+    $server = H3Server::start([H3Reply::silent(), H3Reply::silent()]);
+    $get = H3::get($server);
+    [$results, $closed] = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+        $results = H3Session::concurrently([
+            static fn(): array|Throwable => H3Session::send($session, $get, timeout: 1.5),
+            static fn(): array|Throwable => H3Session::send($session, $get, timeout: 0.3),
+        ]);
+
+        return [$results, $session->closed()];
+    });
+
+    expect(array_map(static fn(mixed $result): mixed => $result instanceof Failure ? $result->failure : $result, $results))->toBe([NetworkFailure::Timeout, NetworkFailure::Timeout])
+        ->and($results[1] instanceof Failure ? $results[1]->getMessage() : null)->toBe('the timeout passed')
+        ->and($closed)->toBeFalse()
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 4))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c], ['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
+});
+
+it('times out a request still waiting for stream credit without touching any stream', function (): void {
+    $server = H3Server::start([H3Reply::silent()], 1);
+    $get = H3::get($server);
+    [$results, $closed] = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+        $results = H3Session::concurrently([
+            static fn(): array|Throwable => H3Session::send($session, $get, timeout: 0.8),
+            static fn(): array|Throwable => H3Session::send($session, $get, timeout: 0.2),
+        ]);
+
+        return [$results, $session->closed()];
+    });
+
+    expect(array_map(static fn(mixed $result): mixed => $result instanceof Failure ? $result->failure : $result, $results))->toBe([NetworkFailure::Timeout, NetworkFailure::Timeout])
+        ->and($closed)->toBeFalse()
+        ->and(array_column($server->requests(), 'stream'))->toBe([0]);
+});
+
+it('fails a request whose stream the server resets as Closed and serves the next', function (): void {
+    $server = H3Server::start([H3Reply::reset(0x102), H3Reply::response(200, [], 'next')]);
+    $get = H3::get($server);
+    [$failed, $next] = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, $get), H3Session::send($session, $get)];
+    });
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, 'the server reset the request stream with H3_INTERNAL_ERROR (0x102). Retry the request; if it keeps happening, report it to the server operator.'])
+        ->and($next)->toBe([200, [], 'next']);
+});
+
+it('fails open requests and closes the session when the server closes the connection', function (): void {
+    $server = H3Server::start([H3Reply::silent()->thenClose(0x101)]);
+    [$failed, $closed, $alive, $limit] = new Loop()->run(static function () use ($server): array {
+        $session = new Session(H3::connect($server));
+        $failed = H3Session::send($session, H3::get($server));
+
+        return [$failed, $session->closed(), $session->alive(), $session->limit()];
+    });
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Closed, true, true])
+        ->and($closed)->toBeTrue()
+        ->and($alive)->toBeFalse()
+        ->and($limit)->toBe(0);
+});
+
+it('closes the connection when the server breaks the rules of its control and QPACK streams', function (H3Reply $reply, ?string $control, ErrorCode $code): void {
+    $server = H3Server::start([$reply], control: $control);
+    $get = H3::get($server);
+    [$error, $closes, $closed, $alive] = new Loop()->run(static function () use ($server, $get): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $error = H3Session::send($session, $get);
+
+        return [$error, $quic->closes, $session->closed(), $session->alive()];
+    });
+
+    expect($error instanceof ProtocolError ? $error->error : $error)->toBe($code)
+        ->and($error->getMessage())->toStartWith('the server broke HTTP/3: ')->toEndWith(' (' . ErrorCode::describe($code->value) . ')')
+        ->and(array_column($closes, 0))->toBe([$code->value])
+        ->and($closed)->toBeTrue()
+        ->and($alive)->toBeFalse();
+})->with([
+    'no SETTINGS first' => [fn(): H3Reply => H3Reply::silent(), fn(): string => H3Session::goaway(0), ErrorCode::MissingSettings],
+    'a second SETTINGS' => [fn(): H3Reply => H3Reply::silent()->control(Frames::settings([])), null, ErrorCode::FrameUnexpected],
+    'a second control stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x00, Frames::settings([])), null, ErrorCode::StreamCreationError],
+    'a push stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x01, "\x00"), null, ErrorCode::IdError],
+    'MAX_PUSH_ID' => [fn(): H3Reply => H3Reply::silent()->control(Frames::encode(FrameType::MAX_PUSH_ID, VarInt::encode(0))), null, ErrorCode::FrameUnexpected],
+    'CANCEL_PUSH' => [fn(): H3Reply => H3Reply::silent()->control(Frames::encode(FrameType::CANCEL_PUSH, VarInt::encode(0))), null, ErrorCode::IdError],
+    'DATA' => [fn(): H3Reply => H3Reply::silent()->control(H3::data('x')), null, ErrorCode::FrameUnexpected],
+    'a GOAWAY ID of 3' => [fn(): H3Reply => H3Reply::silent()->control(H3Session::goaway(3)), null, ErrorCode::IdError],
+    'a GOAWAY ID above the previous one' => [fn(): H3Reply => H3Reply::silent()->control(H3Session::goaway(4) . H3Session::goaway(8)), null, ErrorCode::IdError],
+    'an HTTP/2 setting' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::settings([0x02 => 1]), ErrorCode::SettingsError],
+    'a control frame of 4,097 bytes' => [fn(): H3Reply => H3Reply::silent(), fn(): string => H3Session::settingsOfSize(4_097), ErrorCode::ExcessiveLoad],
+    'the control stream ending' => [fn(): H3Reply => H3Reply::silent()->endControl(), null, ErrorCode::ClosedCriticalStream],
+    'a second QPACK encoder stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x02, '')->uni(0x02, ''), null, ErrorCode::StreamCreationError],
+    'the QPACK decoder stream ending' => [fn(): H3Reply => H3Reply::silent()->uni(0x03, '', true), null, ErrorCode::ClosedCriticalStream],
+    'an encoder-stream insert' => [fn(): H3Reply => H3Reply::silent()->uni(0x02, "\xc0\x00"), null, ErrorCode::QpackEncoderStreamError],
+    'a decoder-stream acknowledgement' => [fn(): H3Reply => H3Reply::silent()->uni(0x03, "\x80"), null, ErrorCode::QpackDecoderStreamError],
+]);
+
+it('reports a session that saw a GOAWAY as draining', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')->control(H3Session::goaway(4))]);
+    [$result, $draining, $alive] = new Loop()->run(static function () use ($server): array {
+        $session = new Session(H3::connect($server));
+        $result = H3Session::send($session, H3::get($server));
+
+        return [$result, $session->draining(), $session->alive()];
+    });
+
+    expect($result)->toBe([200, [], 'ok'])
+        ->and($draining)->toBeTrue()
+        ->and($alive)->toBeFalse();
+});

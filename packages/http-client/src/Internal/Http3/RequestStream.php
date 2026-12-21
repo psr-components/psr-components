@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Http3;
+
+use Closure;
+use LogicException;
+use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
+use PsrComponents\Http\Client\Internal\Http1\Malformed;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
+use Throwable;
+
+/**
+ * @internal
+ */
+final class RequestStream
+{
+    public const int MAX_HEADERS = 65_536;
+
+    public int $id = -1;
+
+    public int $written = 0;
+
+    public bool $answered = false;
+
+    public bool $stopped = false;
+
+    public bool $ended = false;
+
+    public ?Throwable $error = null;
+
+    private int $status = 0;
+
+    /** @var list<array{string, string}> */
+    private array $fields = [];
+
+    private ?BodySink $sink = null;
+
+    private ?int $expected = null;
+
+    private int $received = 0;
+
+    private bool $trailed = false;
+
+    private readonly FrameReader $frames;
+
+    /** @param Closure(int, list<array{string, string}>): BodySink $sinkFor */
+    public function __construct(private readonly bool $head, private readonly Closure $sinkFor, private readonly Decoder $decoder)
+    {
+        $this->frames = new FrameReader(self::MAX_HEADERS);
+    }
+
+    public function open(): bool
+    {
+        return !$this->ended && !$this->error instanceof Throwable;
+    }
+
+    public function uploading(): bool
+    {
+        return $this->open() && !$this->stopped;
+    }
+
+    public function receive(string $bytes, bool $fin): ?ErrorCode
+    {
+        $this->answered = $this->answered || $bytes !== '';
+        $this->frames->push($bytes);
+
+        try {
+            while ($this->open() && ($frame = $this->frames->next()) instanceof Frame) {
+                $this->frame($frame);
+            }
+
+            if ($fin && $this->open()) {
+                $this->finish();
+            }
+        } catch (Malformed $error) {
+            $this->error = $error;
+
+            return ErrorCode::MessageError;
+        }
+
+        return $this->error instanceof Throwable ? ErrorCode::RequestCancelled : null;
+    }
+
+    /** @return array{int, list<array{string, string}>, BodySink} */
+    public function result(): array
+    {
+        if ($this->error instanceof Throwable) {
+            throw $this->error;
+        }
+
+        return [$this->status, $this->fields, $this->sink ?? throw new LogicException('The response has no body yet.')];
+    }
+
+    private function frame(Frame $frame): void
+    {
+        if ($this->trailed) {
+            throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent frame type 0x%x on request stream %d after the trailers, which end the response', $frame->type, $this->id));
+        }
+
+        match ($frame->type) {
+            FrameType::HEADERS => $this->headers($frame->payload),
+            FrameType::DATA => $this->data($frame->payload),
+            FrameType::PUSH_PROMISE => throw new ProtocolError(ErrorCode::IdError, sprintf('the server sent PUSH_PROMISE on request stream %d, though this client allowed no pushes', $this->id)),
+            default => throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent frame type 0x%x on request stream %d, where HTTP/3 forbids it', $frame->type, $this->id)),
+        };
+    }
+
+    private function headers(string $section): void
+    {
+        $fields = $this->decoder->decode($section) ?? throw new Malformed(sprintf('the response field section is larger than %d bytes or %d lines', Decoder::MAX_SIZE, Decoder::MAX_LINES));
+
+        if ($this->status !== 0) {
+            ResponseFields::trailers($fields);
+            $this->trailed = true;
+
+            return;
+        }
+
+        [$status, $headers] = ResponseFields::check($fields);
+
+        if ($status < 200) {
+            return;
+        }
+
+        $this->status = $status;
+        $this->fields = $headers;
+        $this->expected = ResponseFields::contentLength($headers);
+
+        try {
+            $this->sink = ($this->sinkFor)($status, $headers);
+        } catch (Malformed $error) {
+            $this->error = $error;
+        }
+    }
+
+    private function data(string $bytes): void
+    {
+        if (!$this->sink instanceof BodySink) {
+            throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent DATA on request stream %d before the response headers', $this->id));
+        }
+
+        $this->received += strlen($bytes);
+
+        if ($this->bodiless()) {
+            throw new Malformed(sprintf('the server sent DATA with %s, which has no body', $this->head ? 'the response to HEAD' : sprintf('a %d response', $this->status)));
+        }
+
+        if ($this->expected !== null && $this->received > $this->expected) {
+            throw $this->mismatch();
+        }
+
+        try {
+            $this->sink->push($bytes);
+        } catch (Malformed $error) {
+            $this->error = $error;
+        }
+    }
+
+    private function finish(): void
+    {
+        if ($this->frames->midFrame()) {
+            throw new Malformed('the response stream ended in the middle of a frame');
+        }
+
+        if ($this->status === 0) {
+            throw new Malformed('the response stream ended before the final response headers');
+        }
+
+        if (!$this->bodiless() && $this->expected !== null && $this->expected !== $this->received) {
+            throw $this->mismatch();
+        }
+
+        $this->ended = true;
+    }
+
+    private function bodiless(): bool
+    {
+        return $this->head || $this->status === 204 || $this->status === 304;
+    }
+
+    private function mismatch(): Malformed
+    {
+        return new Malformed(sprintf('the response body has %s%d bytes, not the %d its Content-Length declares', $this->received > (int) $this->expected ? 'at least ' : '', $this->received, (int) $this->expected));
+    }
+}

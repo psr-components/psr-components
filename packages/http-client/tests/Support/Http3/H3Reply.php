@@ -24,6 +24,7 @@ final readonly class H3Reply
         private array $unis = [],
         private int $delay = 0,
         private ?int $stopAfter = null,
+        private bool $endControl = false,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -82,6 +83,11 @@ final readonly class H3Reply
         return $this->with(['control' => $this->control . $bytes]);
     }
 
+    public function endControl(): self
+    {
+        return $this->with(['endControl' => true]);
+    }
+
     public function uni(int $type, string $bytes, bool $fin = false): self
     {
         return $this->with(['unis' => [...$this->unis, [$type, $bytes, $fin]]]);
@@ -109,6 +115,7 @@ final readonly class H3Reply
             'unis' => array_map(static fn(array $uni): array => [$uni[0], base64_encode($uni[1]), $uni[2]], $this->unis),
             'delay' => $this->delay,
             'stopAfter' => $this->stopAfter,
+            'endControl' => $this->endControl,
         ];
     }
 
