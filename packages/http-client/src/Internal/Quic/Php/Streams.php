@@ -151,6 +151,11 @@ final class Streams
         return $frames;
     }
 
+    public function known(int $id): bool
+    {
+        return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
+    }
+
     public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     {
         return match (true) {

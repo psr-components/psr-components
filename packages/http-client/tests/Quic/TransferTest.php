@@ -99,6 +99,66 @@ it('surfaces a server unidirectional stream through incoming()', function (): vo
         ->and($client->incoming())->toBe([]);
 });
 
+it('leaves a server stream it has not seen closed until the server opens it', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+
+    expect($client->read(7))->toBe('')
+        ->and($client->finished(7))->toBeFalse()
+        ->and($client->resetReceived(7))->toBeNull()
+        ->and($client->stopReceived(7))->toBeNull()
+        ->and($client->read(4 * 16 + 3))->toBe('')
+        ->and($client->incoming())->toBe([]);
+
+    $ids = [$server->openUnidirectional('three', $link->now), $server->openUnidirectional('seven', $link->now)];
+    $incoming = [];
+    $received = [];
+
+    expect($link->run(static function () use ($client, &$incoming, &$received): bool {
+        array_push($incoming, ...$client->incoming());
+
+        foreach ($incoming as $id) {
+            $received[$id] = ($received[$id] ?? '') . $client->read($id);
+        }
+
+        return \count($incoming) === 2 && $client->finished(3) && $client->finished(7);
+    }, $link->now + 1_000 * Link::MS))->toBeTrue()
+        ->and($ids)->toBe([3, 7])
+        ->and($incoming)->toBe([3, 7])
+        ->and($received)->toBe([3 => 'three', 7 => 'seven'])
+        ->and($server->streams()->received(MaxStreams::class))->toBe([]);
+});
+
+it('elicits acknowledgements for its ACK-only packets so Recovery stays bounded during a long download', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $payload = Pump::bytes(3, 1 << 20);
+    $id = $server->openUnidirectional(substr($payload, 0, 4_096), $link->now, false);
+    $sent = 4_096;
+    $read = '';
+
+    expect($link->run(static function () use ($client, $server, $link, $id, $payload, &$sent, &$read): bool {
+        $read .= $client->read($id);
+
+        if (strlen($read) === $sent && $sent < strlen($payload)) {
+            $server->write($id, substr($payload, $sent, 4_096), $sent + 4_096 === strlen($payload), $link->now);
+            $sent += 4_096;
+        }
+
+        return $client->finished($id);
+    }, $link->now + 60_000 * Link::MS))->toBeTrue();
+
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect($read === $payload)->toBeTrue()
+        ->and(count($link->sent['up']))->toBeGreaterThan(200)
+        ->and($client->tracked())->toBeLessThanOrEqual(64);
+});
+
 it('transfers 1 MiB intact under loss, reordering and duplication', function (int $seed): void {
     $client = TestServer::core();
     $server = new TestServer();

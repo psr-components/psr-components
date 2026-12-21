@@ -28,6 +28,8 @@ final readonly class Assembler
 
     private const string PING = "\x01";
 
+    private const int MAX_ACK_ONLY = 16;
+
     public function __construct(private Recovery $recovery, private NewReno $cc, private int $ackDelayExponent, private int $maxAckDelayNs) {}
 
     /**
@@ -102,7 +104,7 @@ final readonly class Assembler
 
         $eliciting = $frames !== [];
 
-        if (!$eliciting && $space->probes > 0) {
+        if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
             $payload .= self::PING;
             $eliciting = true;
         }
@@ -174,6 +176,7 @@ final readonly class Assembler
         }
 
         $packet = Packets::seal($type, $dcid, $scid, $token, $number, $space->largestAcked(), $payload, $space->write() ?? throw new LogicException(sprintf('The %s space has no keys to seal a packet with; assemble packets only in spaces whose keys are installed.', $space->space->name)));
+        $space->recordSent($eliciting);
         $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
 
         return $packet;

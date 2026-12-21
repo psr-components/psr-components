@@ -74,7 +74,7 @@ final class Transfer
 
     public function finished(int $id): bool
     {
-        return $this->receiving($id)?->finished() ?? true;
+        return $this->streams->known($id) && ($this->receiving($id)?->finished() ?? true);
     }
 
     /**
@@ -92,8 +92,6 @@ final class Transfer
 
     public function stopReceived(int $id): ?int
     {
-        $this->sending($id);
-
         return $this->stops[$id] ?? null;
     }
 
@@ -182,16 +180,19 @@ final class Transfer
     private function sending(int $id): ?SendStream
     {
         try {
-            return $this->streams->send($id);
+            if ($this->streams->known($id)) {
+                return $this->streams->send($id);
+            }
         } catch (ProtocolError) {
-            throw new LogicException(\sprintf('Stream %d is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.', $id));
         }
+
+        throw new LogicException(\sprintf('Stream %d is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.', $id));
     }
 
     private function receiving(int $id): ?ReceiveStream
     {
         try {
-            return $this->streams->receive($id);
+            return $this->streams->known($id) ? $this->streams->receive($id) : null;
         } catch (ProtocolError) {
             throw new LogicException(\sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id));
         }

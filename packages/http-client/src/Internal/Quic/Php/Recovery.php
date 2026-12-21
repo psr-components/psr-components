@@ -175,6 +175,11 @@ final class Recovery
         $this->ptoCount = 0;
     }
 
+    public function tracked(): int
+    {
+        return array_sum(array_map(\count(...), $this->sent));
+    }
+
     public function ptoCount(): int
     {
         return $this->ptoCount;
