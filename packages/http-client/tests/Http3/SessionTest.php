@@ -11,6 +11,7 @@ use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
@@ -18,6 +19,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
 use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
+use PsrComponents\Http\Client\Tests\Support\Quic\DroppingDatagrams;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -443,4 +445,70 @@ it('lets the QUIC idle timeout close a connection with no request outstanding, h
 
     expect($result)->toBe([200, [], 'ok'])
         ->and(array_slice($alive, -10))->toBe(array_fill(0, 10, false));
+});
+
+it('retransmits a lost request by the connection timer while another request waits for its response', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'slow')->delayed(2_000_000), H3Reply::response(200, [], 'quick')]);
+    $get = H3::get($server);
+    [$slow, $quick, $elapsed, $dropped] = new Loop()->run(static function () use ($server, $get): array {
+        $lossy = null;
+        $session = new Session(H3::connect($server, static function (string $host, int $port) use (&$lossy): DroppingDatagrams {
+            return $lossy = new DroppingDatagrams(UdpDatagrams::open($host, $port));
+        }));
+        $datagrams = $lossy ?? throw new LogicException('The connection opened no datagrams.');
+        $elapsed = 0.0;
+        [$slow, $quick] = H3Session::concurrently([
+            static fn(): array|Throwable => H3Session::send($session, $get),
+            static function () use ($session, $get, $datagrams, &$elapsed): array|Throwable {
+                Loop::running()->sleep(0.2);
+                $datagrams->drop = 1;
+                $started = hrtime(true);
+                $result = H3Session::send($session, $get);
+                $elapsed = (hrtime(true) - $started) / 1e9;
+
+                return $result;
+            },
+        ]);
+
+        return [$slow, $quick, $elapsed, $datagrams->dropped];
+    });
+
+    expect($slow)->toBe([200, [], 'slow'])
+        ->and($quick)->toBe([200, [], 'quick'])
+        ->and($dropped)->toBe(1)
+        ->and($elapsed)->toBeLessThan(1.0);
+});
+
+it('retransmits the lost cancellation of a request that timed out while another request waits on the connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'slow')->delayed(2_000_000), H3Reply::silent()]);
+    $get = H3::get($server);
+    [$slow, $cancelled, $events, $dropped] = new Loop()->run(static function () use ($server, $get): array {
+        $lossy = null;
+        $session = new Session(H3::connect($server, static function (string $host, int $port) use (&$lossy): DroppingDatagrams {
+            return $lossy = new DroppingDatagrams(UdpDatagrams::open($host, $port));
+        }));
+        $datagrams = $lossy ?? throw new LogicException('The connection opened no datagrams.');
+        $events = [];
+        [$slow, $cancelled] = H3Session::concurrently([
+            static fn(): array|Throwable => H3Session::send($session, $get),
+            static function () use ($session, $get): array|Throwable {
+                Loop::running()->sleep(0.2);
+
+                return H3Session::send($session, $get, timeout: 0.3);
+            },
+            static function () use ($server, $datagrams, &$events): void {
+                Loop::running()->sleep(0.4);
+                $datagrams->drop = 2;
+                Loop::running()->sleep(0.6);
+                $events = $server->events();
+            },
+        ]);
+
+        return [$slow, $cancelled, $events, $datagrams->dropped];
+    });
+
+    expect($slow)->toBe([200, [], 'slow'])
+        ->and($cancelled instanceof Failure ? $cancelled->failure : $cancelled)->toBe(NetworkFailure::Timeout)
+        ->and($dropped)->toBe(2)
+        ->and($events)->toEqualCanonicalizing([['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });

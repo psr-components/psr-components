@@ -216,6 +216,20 @@ final class Loop implements Scheduler
     }
 
     /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    public function interrupt(Fiber $fiber): void
+    {
+        $id = spl_object_id($fiber);
+
+        if (isset($this->waiting[$id])) {
+            unset($this->waiting[$id]);
+            $this->ready[$id] = $fiber;
+        }
+    }
+
+    /**
      * @psalm-return Fiber
      * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
      */

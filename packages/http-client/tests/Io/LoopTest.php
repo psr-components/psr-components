@@ -115,6 +115,27 @@ it('wakes a fiber waiting on a socket no later than the earliest timer', functio
     expect($slept)->toBeGreaterThanOrEqual(0.1)->toBeLessThan(0.2)->and($read)->toBeTrue();
 });
 
+it('ends the socket wait of a fiber it interrupts at once, as though the socket were ready, and ignores a fiber not waiting on one', function (): void {
+    $loop = new Loop();
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    $start = hrtime(true);
+    $waited = null;
+    $loop->run(function () use ($loop, $client, $start, &$waited): void {
+        $waiter = $loop->spawn(function () use ($loop, $client, $start, &$waited): void {
+            $loop->readable($client, Deadline::in(2));
+            $waited = elapsedSince($start);
+        });
+        $loop->sleep(0.05);
+        $loop->interrupt(new Fiber(static fn(): null => null));
+        $loop->interrupt($waiter->fiber);
+        $loop->interrupt($waiter->fiber);
+        $loop->sleep(0.05);
+    });
+
+    expect($waited)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5)
+        ->and(is_resource($server))->toBeTrue();
+});
+
 it('times out a socket wait while a timer is pending', function (): void {
     $loop = new Loop();
     [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
