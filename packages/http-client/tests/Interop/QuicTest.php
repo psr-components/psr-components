@@ -34,8 +34,8 @@ it('completes a handshake with aioquic, verifying its certificate, and agrees on
     expect($result)->toBe([true, 'hq-interop']);
 })->group('interop-quic');
 
-it('fetches a 1 MiB file from aioquic over hq-interop, then 10 files at once on the same connection', function (): void {
-    $large = Pump::bytes(15, 1_048_576);
+it('fetches a 9 MiB file from aioquic over hq-interop, past the stream and connection credit thresholds, then 10 files at once on the same connection', function (): void {
+    $large = Pump::bytes(15, 9 * 1_048_576);
     $small = array_map(static fn(int $i): string => Pump::bytes(100 + $i, 50_000 + $i), range(0, 9));
     $files = ['large.bin' => $large];
 
