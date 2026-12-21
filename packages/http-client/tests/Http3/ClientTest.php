@@ -7,6 +7,8 @@ use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\Internal\Http3\Frames;
+use PsrComponents\Http\Client\Internal\Http3\Setting;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
@@ -82,6 +84,28 @@ it('fails a malformed response the server follows at once with CONNECTION_CLOSE 
 
     expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(ResponseError::class, 'the response body has 5 bytes, not the 10 its Content-Length declares');
 })->repeat(3);
+
+it('refuses to send a request whose header fields exceed the SETTINGS_MAX_FIELD_SECTION_SIZE of the server, and keeps the connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first'), H3Reply::response(200, [], 'third')], control: Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => 400]));
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/first')))->getBody();
+    $request = new Request('GET', $server->uri('/second'), ['X-Large' => str_repeat('x', 300)]);
+    $error = null;
+
+    try {
+        $client->sendRequest($request);
+    } catch (RequestError $caught) {
+        $error = $caught;
+    }
+
+    expect($first)->toBe('first')
+        ->and($error?->getRequest())->toBe($request)
+        ->and($error?->getMessage())->toStartWith('GET ' . $server->uri('/second') . ' cannot be sent: its header fields take ')
+        ->and($error?->getMessage())->toEndWith(' bytes counted as the server counts them (each name and value plus 32), above the 400 bytes the server accepts in SETTINGS_MAX_FIELD_SECTION_SIZE. Send fewer or shorter headers.')
+        ->and((string) $client->sendRequest(new Request('GET', $server->uri('/third')))->getBody())->toBe('third')
+        ->and(array_map(static fn(array $request): string => array_column($request['fields'], 1, 0)[':path'], $server->requests()))->toBe(['/first', '/third'])
+        ->and($server->connections())->toBe(1);
+});
 
 it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
     $server = H3Server::start([H3Reply::raw("\x02\x00")]);

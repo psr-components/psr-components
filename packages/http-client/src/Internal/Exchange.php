@@ -112,6 +112,8 @@ final readonly class Exchange
             $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
 
             throw $failure->stale ? new Retryable($error, false) : $error;
+        } catch (Oversized $oversized) {
+            throw new RequestError($request, $oversized->getMessage());
         } catch (Malformed|ProtocolError|Http3ProtocolError $error) {
             throw new ResponseError($request, $error->getMessage());
         }

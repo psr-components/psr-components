@@ -38,6 +38,8 @@ final class PeerStreams
 
     private ?int $goaway = null;
 
+    public private(set) ?int $maxFieldSection = null;
+
     private readonly FrameReader $frames;
 
     private readonly EncoderInstructions $encoder;
@@ -143,7 +145,7 @@ final class PeerStreams
     private function frame(Frame $frame): void
     {
         if (!$this->settled) {
-            Frames::parseSettings($frame->payload);
+            $this->maxFieldSection = Frames::parseSettings($frame->payload)[Setting::MAX_FIELD_SECTION_SIZE] ?? null;
             $this->settled = true;
 
             return;

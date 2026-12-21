@@ -11,6 +11,8 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Http2\Setting;
+use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
@@ -233,4 +235,33 @@ it('writes the HEADERS of streams opened together in one go', function (): void 
     expect($before)->toBe('')
         ->and(substr($after, 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
         ->and(array_values(array_filter($types, static fn(FrameType $type): bool => $type === FrameType::Headers)))->toHaveCount(3);
+});
+
+it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_LIST_SIZE of the server, and sends none of it', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings([Setting::MaxHeaderListSize->value => 180]));
+    [$alive, $small, $large] = new Loop()->run(static function () use ($session): array {
+        $alive = $session->alive();
+
+        try {
+            $session->send([[':method', 'GET'], [':scheme', 'http'], [':authority', 'example.test'], [':path', '/'], ['x-large', str_repeat('x', 10)]], static fn(): ?string => null, false, Deadline::in(1), static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null));
+        } catch (Oversized $error) {
+            return [$alive, null, $error->getMessage()];
+        }
+
+        return [$alive, 'sent', null];
+    });
+    stream_set_blocking($peer, false);
+    $written = substr((string) stream_get_contents($peer), 24);
+    $types = [];
+
+    for ($offset = 0; $offset + 9 <= strlen($written); $offset += 9 + (unpack('N', "\0" . substr($written, $offset, 3))[1] ?? 0)) {
+        $types[] = ord($written[$offset + 3]);
+    }
+
+    expect($alive)->toBeTrue()
+        ->and($small)->toBeNull()
+        ->and($large)->toBe('its header fields take 226 bytes counted as the server counts them (each name and value plus 32), above the 180 bytes the server accepts in SETTINGS_MAX_HEADER_LIST_SIZE. Send fewer or shorter headers')
+        ->and($types)->not->toContain(FrameType::Headers->value)
+        ->and($session->closed())->toBeFalse();
 });
