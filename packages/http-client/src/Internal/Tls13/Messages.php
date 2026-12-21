@@ -11,6 +11,7 @@ final class Messages
 {
     private const int HEADER = 4;
     private const int MAX_BODY = 65_536;
+    private const string CHANGE_CIPHER_SPEC = "\x14\x03\x03";
 
     /** @return list<array{HandshakeType, string}> */
     public static function split(string &$buffer): array
@@ -20,6 +21,10 @@ final class Messages
         $available = strlen($buffer);
 
         while ($available - $offset >= self::HEADER) {
+            if (substr($buffer, $offset, 3) === self::CHANGE_CIPHER_SPEC) {
+                throw new HandshakeFailure(Alert::UnexpectedMessage, 'the server sent a TLS ChangeCipherSpec record, which QUIC never carries');
+            }
+
             $type = HandshakeType::tryFrom(ord($buffer[$offset]));
 
             if ($type === null) {
