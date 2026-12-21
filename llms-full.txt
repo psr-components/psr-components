@@ -30,7 +30,7 @@ This installs every package below from the same release. It's meant for applicat
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/all/LICENSE-APACHE).
 
 ## psr-components/cache
 
@@ -137,7 +137,7 @@ The first five extend `InvalidArgumentException` and implement `Psr\Cache\Invali
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/cache/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/cache/LICENSE-APACHE).
 
 ### API reference
 
@@ -519,7 +519,7 @@ All three extend `InvalidArgumentException`. A failed fake assertion throws `Tes
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/clock/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/clock/LICENSE-APACHE).
 
 ### API reference
 
@@ -806,7 +806,7 @@ All implement `Psr\Container\ContainerExceptionInterface`, and `NotFound` implem
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/container/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/container/LICENSE-APACHE).
 
 ### Plans
 
@@ -1124,7 +1124,7 @@ $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $e
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/event-dispatcher/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/event-dispatcher/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/event-dispatcher/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/event-dispatcher/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/event-dispatcher/LICENSE-APACHE).
 
 ### API reference
 
@@ -1312,7 +1312,7 @@ $client->assertSent('POST https://api.example.com/users', times: 1);
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/http-client/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-APACHE).
 
 ### Retries and circuit breaking
 
@@ -1670,7 +1670,7 @@ The first three extend `InvalidArgumentException` and `FileNotOpened` extends `R
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/http-factory/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-factory/LICENSE-APACHE).
 
 ### API reference
 
@@ -1808,7 +1808,7 @@ $next->assertHandled('GET /account', times: 1);
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-handlers/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-handlers/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/http-handlers/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-handlers/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-handlers/LICENSE-APACHE).
 
 ### API reference
 
@@ -1969,7 +1969,7 @@ A string body becomes a `Stream`, and the `Host` header comes from the URI.
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/http-message/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-message/LICENSE-APACHE).
 
 ### API reference
 
@@ -2293,7 +2293,7 @@ $response = new Links(
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/link/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/link/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/link/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/link/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/link/LICENSE-APACHE).
 
 ### API reference
 
@@ -2432,7 +2432,7 @@ $logger->assertNotLogged(LogLevel::Error);
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/log/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/log/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/log/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/log/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/log/LICENSE-APACHE).
 
 ### API reference
 
@@ -2641,7 +2641,7 @@ Both extend `InvalidArgumentException` and implement `Psr\SimpleCache\InvalidArg
 
 ---
 
-Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/simple-cache/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/simple-cache/LICENSE-APACHE).
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/simple-cache/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/simple-cache/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/simple-cache/LICENSE-APACHE).
 
 ### API reference
 
