@@ -46,3 +46,4 @@ jobs:
       - run: composer fuzz -- link 1800
       - run: composer fuzz -- chunked 1800
       - run: composer fuzz -- uri 1800
+      - run: composer fuzz -- tls13 1800
