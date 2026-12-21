@@ -136,6 +136,25 @@ it('ends the socket wait of a fiber it interrupts at once, as though the socket 
         ->and(is_resource($server))->toBeTrue();
 });
 
+it('resumes a fiber waiting on a socket that another fiber closes, as though the socket were ready', function (): void {
+    $loop = new Loop();
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    $start = hrtime(true);
+    $waited = null;
+    $loop->run(function () use ($loop, $client, $start, &$waited): void {
+        $loop->spawn(function () use ($loop, $client, $start, &$waited): void {
+            $loop->readable($client, Deadline::in(2));
+            $waited = elapsedSince($start);
+        });
+        $loop->sleep(0.05);
+        fclose($client);
+        $loop->sleep(0.05);
+    });
+
+    expect($waited)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5)
+        ->and(is_resource($server))->toBeTrue();
+});
+
 it('times out a socket wait while a timer is pending', function (): void {
     $loop = new Loop();
     [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);

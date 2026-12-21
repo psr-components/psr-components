@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\Tls;
+use Throwable;
 
 /**
  * @internal
@@ -34,11 +35,18 @@ final class PhpQuicConnection implements QuicConnection
     public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null): self
     {
         $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
-        $scid = random_bytes(self::CONNECTION_ID_LENGTH);
-        $local = TransportParameters::client($scid);
-        $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect());
-        $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, null, $applicationError), $transport);
-        $connection->flush();
+
+        try {
+            $scid = random_bytes(self::CONNECTION_ID_LENGTH);
+            $local = TransportParameters::client($scid);
+            $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect());
+            $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, null, $applicationError), $transport);
+            $connection->flush();
+        } catch (Throwable $error) {
+            $transport->close();
+
+            throw $error;
+        }
 
         return $connection;
     }
@@ -184,6 +192,8 @@ final class PhpQuicConnection implements QuicConnection
             $this->core->close($code, $reason);
             $this->flush();
         }
+
+        $this->datagrams->close();
     }
 
     #[Override]

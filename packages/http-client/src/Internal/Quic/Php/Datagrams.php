@@ -15,4 +15,6 @@ interface Datagrams
     public function send(string $datagram): void;
 
     public function receive(): ?string;
+
+    public function close(): void;
 }

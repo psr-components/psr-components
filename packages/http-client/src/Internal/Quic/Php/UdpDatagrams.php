@@ -74,6 +74,14 @@ final readonly class UdpDatagrams implements Datagrams
         return $datagram;
     }
 
+    #[Override]
+    public function close(): void
+    {
+        if (\is_resource($this->socket)) {
+            fclose($this->socket);
+        }
+    }
+
     private function unreachable(): Failure
     {
         return new Failure(NetworkFailure::Connect, \sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $this->port));

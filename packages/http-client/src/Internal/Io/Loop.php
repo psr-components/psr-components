@@ -255,7 +255,15 @@ final class Loop implements Scheduler
         $write = [];
         $timeout = $this->ready === [] ? null : 0.0;
 
-        foreach ($this->waiting as [, $socket, $forWrite, $deadline]) {
+        foreach ($this->waiting as $id => [$fiber, $socket, $forWrite, $deadline]) {
+            if (!\is_resource($socket)) {
+                unset($this->waiting[$id]);
+                $this->ready[$id] = $fiber;
+                $timeout = 0.0;
+
+                continue;
+            }
+
             $forWrite ? $write[] = $socket : $read[] = $socket;
             $timeout = self::sooner($timeout, $deadline->remaining());
         }

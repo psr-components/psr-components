@@ -40,6 +40,12 @@ final class RefusingDatagrams implements Datagrams
     }
 
     #[Override]
+    public function close(): void
+    {
+        $this->inner->close();
+    }
+
+    #[Override]
     public function receive(): ?string
     {
         if ($this->failingReceives > 0) {

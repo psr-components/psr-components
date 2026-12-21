@@ -208,7 +208,7 @@ it('throws Closed naming the code once the server closes, and the same failure f
         ->and(array_keys(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure)))->toBe(['finished', 'incoming', 'resetReceived'])
         ->and([$outcomes['finished'], $outcomes['incoming'], $outcomes['resetReceived']])->toBe([false, [], null])
         ->and($closed)->toBeTrue()
-        ->and($socket)->toBeTrue();
+        ->and($socket)->toBeFalse();
 })->with('implementations');
 
 it('throws the same failure from every call but close() after it closes the connection itself or the server resets it', function (Closure $connect, bool $reset): void {
@@ -241,6 +241,83 @@ it('throws the same failure from every call but close() after it closes the conn
         ->and($failure?->getMessage())->toStartWith($reset ? 'the server reset the connection with a QUIC stateless reset' : 'this client closed the QUIC connection with application error 0x101')
         ->and(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure))->toBe([]);
 })->with('implementations')->with(['our close' => [false], 'a stateless reset' => [true]]);
+
+it('closes its UDP socket when it closes the connection, after sending CONNECTION_CLOSE or after the connection failed', function (Closure $connect, bool $reset): void {
+    [$open, $close] = new Loop()->run(static function () use ($connect, $reset): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $socket = $connection->socket();
+
+        if ($reset) {
+            $udp->deliver(TestServer::statelessReset());
+            UdpServer::eventually(static function () use ($connection): bool {
+                try {
+                    $connection->process();
+                } catch (Failure) {
+                }
+
+                return $connection->closed();
+            });
+        }
+
+        $connection->close(0x100);
+        UdpServer::eventually(static fn(): bool => $reset || $udp->server->close instanceof ConnectionClose);
+
+        return [is_resource($socket), $udp->server->close?->code];
+    });
+
+    expect($open)->toBeFalse()
+        ->and($close)->toBe($reset ? null : 0x100);
+})->with('implementations')->with(['a live connection' => [false], 'a connection the server reset' => [true]]);
+
+it('closes the datagram transport when setting up a connection fails after opening it', function (): void {
+    $transport = new class implements Datagrams {
+        public bool $closed = false;
+
+        /** @var resource */
+        private $socket;
+
+        public function __construct()
+        {
+            $this->socket = fopen('php://memory', 'r') ?: throw new RuntimeException('no memory stream');
+        }
+
+        #[Override]
+        public function socket()
+        {
+            return $this->socket;
+        }
+
+        #[Override]
+        public function send(string $datagram): void
+        {
+            throw new RuntimeException('the send failed');
+        }
+
+        #[Override]
+        public function receive(): ?string
+        {
+            return null;
+        }
+
+        #[Override]
+        public function close(): void
+        {
+            $this->closed = true;
+        }
+    };
+    $error = null;
+
+    try {
+        PhpQuicConnection::connect(UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
+    } catch (RuntimeException $caught) {
+        $error = $caught;
+    }
+
+    expect($error?->getMessage())->toBe('the send failed')
+        ->and($transport->closed)->toBeTrue();
+});
 
 it('reads a response the server sends together with its CONNECTION_CLOSE', function (Closure $connect, bool $fin): void {
     $body = Pump::bytes(41, 900);
@@ -649,6 +726,9 @@ it('sends its first flight through the datagram transport a caller injects', fun
         }
 
         #[Override]
+        public function close(): void {}
+
+        #[Override]
         public function receive(): ?string
         {
             return array_shift($this->inbox);
@@ -696,6 +776,9 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
 
         #[Override]
         public function send(string $datagram): void {}
+
+        #[Override]
+        public function close(): void {}
 
         #[Override]
         public function receive(): ?string
