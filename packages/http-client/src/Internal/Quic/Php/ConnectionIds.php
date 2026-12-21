@@ -25,6 +25,14 @@ final class ConnectionIds
 
     private bool $zeroLength;
 
+    /** @var array<int, true> */
+    private array $outstanding = [];
+
+    /** @var array<int, true> */
+    private array $acknowledged = [];
+
+    private int $retiredBelow = 0;
+
     public function __construct(string $initialPeerCid, private readonly int $limit = 4)
     {
         $this->active = [0 => [$initialPeerCid, null]];
@@ -72,7 +80,7 @@ final class ConnectionIds
         }
 
         if ($frame->sequence < $this->watermark) {
-            return [new RetireConnectionId($frame->sequence)];
+            return $this->retire($frame->sequence);
         }
 
         $retired = [];
@@ -83,7 +91,7 @@ final class ConnectionIds
         foreach (array_keys($this->active) as $sequence) {
             if ($sequence < $this->watermark) {
                 unset($this->active[$sequence]);
-                $retired[] = new RetireConnectionId($sequence);
+                $retired = [...$retired, ...$this->retire($sequence)];
             } elseif ($this->current < $this->watermark) {
                 $this->current = $sequence;
             }
@@ -94,6 +102,27 @@ final class ConnectionIds
         }
 
         return $retired;
+    }
+
+    public function retirementAcked(int $sequence): void
+    {
+        if (!isset($this->outstanding[$sequence])) {
+            return;
+        }
+
+        unset($this->outstanding[$sequence]);
+        $this->acknowledged[$sequence] = true;
+
+        if (count($this->acknowledged) > 2 * $this->limit) {
+            $lowest = min(array_keys($this->acknowledged));
+            unset($this->acknowledged[$lowest]);
+            $this->retiredBelow = $lowest + 1;
+        }
+
+        while (isset($this->acknowledged[$this->retiredBelow])) {
+            unset($this->acknowledged[$this->retiredBelow]);
+            ++$this->retiredBelow;
+        }
     }
 
     public function isStatelessReset(string $datagram): bool
@@ -111,5 +140,23 @@ final class ConnectionIds
         }
 
         return $match;
+    }
+
+    /**
+     * @return list<RetireConnectionId>
+     */
+    private function retire(int $sequence): array
+    {
+        if ($sequence < $this->retiredBelow || isset($this->outstanding[$sequence]) || isset($this->acknowledged[$sequence])) {
+            return [];
+        }
+
+        if (count($this->outstanding) >= 2 * $this->limit) {
+            throw new ProtocolError(TransportError::ConnectionIdLimitError, sprintf('The server had this client retire more than %d connection IDs without acknowledging the retirements; close the connection.', 2 * $this->limit));
+        }
+
+        $this->outstanding[$sequence] = true;
+
+        return [new RetireConnectionId($sequence)];
     }
 }

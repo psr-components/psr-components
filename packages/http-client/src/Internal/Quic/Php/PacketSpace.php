@@ -10,6 +10,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 
@@ -283,6 +284,7 @@ final class PacketSpace
             $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
             $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
             $frame instanceof PathResponse => 'path',
+            $frame instanceof RetireConnectionId => 'retire ' . $frame->sequence,
             default => null,
         };
 
