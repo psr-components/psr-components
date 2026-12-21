@@ -35,6 +35,13 @@ it('generates fresh X25519 shares', function (): void {
         ->and($one->agree($two->public))->toBe($two->agree($one->public));
 });
 
+it('leaves the OpenSSL error queue empty after generating a share', function (NamedGroup $group): void {
+    openssl_pkey_get_public('not a key');
+    KeyShare::generate($group);
+
+    expect(openssl_error_string())->toBeFalse();
+})->with(NamedGroup::cases());
+
 it('agrees with itself on secp256r1', function (): void {
     $one = KeyShare::generate(NamedGroup::Secp256r1);
     $two = KeyShare::generate(NamedGroup::Secp256r1);
