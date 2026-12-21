@@ -100,11 +100,15 @@ if (!in_array($target, ['tls13', 'x509'], true) || !is_dir($directory)) {
     exit(2);
 }
 
-$seeds = $target === 'tls13' ? tls13Seeds() : x509Seeds();
+$corpus = (string) realpath(__DIR__ . '/corpus');
+$resolved = (string) realpath($directory);
 
-foreach (glob($directory . '/*') ?: [] as $previous) {
-    unlink($previous);
+if (!str_starts_with($resolved . '/', $corpus . '/') && array_diff(scandir($resolved) ?: [], ['.', '..']) !== []) {
+    fwrite(STDERR, sprintf('Refusing to write seeds into %s: it is outside tools/fuzz/corpus and not empty. Pass an empty directory or one under tools/fuzz/corpus.', $directory) . PHP_EOL);
+    exit(2);
 }
+
+$seeds = $target === 'tls13' ? tls13Seeds() : x509Seeds();
 
 foreach ($seeds as $name => $bytes) {
     file_put_contents($directory . '/' . $name, $bytes);
