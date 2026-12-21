@@ -142,6 +142,7 @@ jobs:
       - run: composer fuzz -- chunked 60
       - run: composer fuzz -- uri 60
       - run: composer fuzz -- tls13 60
+      - run: composer fuzz -- x509 60
 
   interop:
     name: HTTP/2 interop
