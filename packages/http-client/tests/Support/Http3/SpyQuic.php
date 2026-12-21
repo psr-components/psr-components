@@ -14,6 +14,9 @@ final class SpyQuic implements QuicConnection
 
     public int $unidirectionalCalls = 0;
 
+    /** @var list<string> */
+    public array $calls = [];
+
     public ?Throwable $processFailure = null;
 
     public function __construct(private readonly QuicConnection $inner, private int $refuseUnidirectional = 0) {}
@@ -30,6 +33,8 @@ final class SpyQuic implements QuicConnection
 
     public function process(): void
     {
+        $this->calls[] = 'process';
+
         if ($this->processFailure instanceof Throwable) {
             throw $this->processFailure;
         }
@@ -107,11 +112,13 @@ final class SpyQuic implements QuicConnection
 
     public function reset(int $stream, int $code): void
     {
+        $this->calls[] = 'reset';
         $this->inner->reset($stream, $code);
     }
 
     public function stop(int $stream, int $code): void
     {
+        $this->calls[] = 'stop';
         $this->inner->stop($stream, $code);
     }
 
