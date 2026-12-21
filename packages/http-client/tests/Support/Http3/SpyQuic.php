@@ -20,6 +20,8 @@ final class SpyQuic implements QuicConnection
 
     public ?Throwable $processFailure = null;
 
+    public ?Throwable $resetFailure = null;
+
     /** @var resource|null */
     public $socket = null;
 
@@ -122,6 +124,11 @@ final class SpyQuic implements QuicConnection
     public function reset(int $stream, int $code): void
     {
         $this->calls[] = 'reset';
+
+        if ($this->resetFailure instanceof Throwable) {
+            throw $this->resetFailure;
+        }
+
         $this->inner->reset($stream, $code);
     }
 
