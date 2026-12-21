@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Override;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
