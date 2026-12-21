@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Tls13\Alert;
+use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
+use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\Internal\Tls13\TrustStore;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tls;
+
+/** @param list<string> $chain */
+function certificateRejection(Tls $tls, array $chain, string $host): ?HandshakeFailure
+{
+    $leftovers = glob(sys_get_temp_dir() . '/psr-tls13-*') ?: [];
+
+    while (openssl_error_string() !== false) {
+    }
+
+    try {
+        new CertificateValidator($tls)->validate($chain, $host);
+        $failure = null;
+    } catch (HandshakeFailure $caught) {
+        $failure = $caught;
+    }
+
+    expect(openssl_error_string())->toBeFalse()
+        ->and(glob(sys_get_temp_dir() . '/psr-tls13-*') ?: [])->toBe($leftovers);
+
+    return $failure;
+}
+
+function certificateCaseRejection(string $name): ?HandshakeFailure
+{
+    $case = Certificates::validation()[$name];
+
+    return Certificates::withEnvironment($case['env'], static fn(): ?HandshakeFailure => certificateRejection($case['tls'], $case['chain'], $case['host']));
+}
+
+/** @return array<string, array{string, ?Alert, list<string>}> */
+function certificateExpectations(): array
+{
+    $verify = 'did not verify';
+
+    return [
+        'leaf from the root' => ['leaf from the root', null, []],
+        'leaf from an intermediate' => ['leaf from an intermediate', null, []],
+        'intermediates out of order' => ['intermediates out of order', null, []],
+        'an extra unrelated certificate' => ['an extra unrelated certificate', null, []],
+        'the root included' => ['the root included', null, []],
+        'expired' => ['expired', Alert::BadCertificate, [$verify]],
+        'not yet valid' => ['not yet valid', Alert::BadCertificate, [$verify]],
+        'clientAuth only' => ['clientAuth only', Alert::BadCertificate, [$verify]],
+        'unknown root' => ['unknown root', Alert::BadCertificate, [$verify]],
+        'common name only' => ['common name only', Alert::BadCertificate, ['not valid for localhost', 'no subjectAltName entries']],
+        'wildcard leftmost' => ['wildcard leftmost', null, []],
+        'wildcard over two labels' => ['wildcard over two labels', Alert::BadCertificate, ['not valid for a.b.example.test', 'DNS:*.example.test']],
+        'wildcard on a two-label name' => ['wildcard on a two-label name', Alert::BadCertificate, ['not valid for www.test', 'DNS:*.test']],
+        'partial wildcard' => ['partial wildcard', Alert::BadCertificate, ['not valid for foo.example.test', 'DNS:f*.example.test']],
+        'uppercase host' => ['uppercase host', null, []],
+        'trailing-dot host' => ['trailing-dot host', Alert::BadCertificate, ['not valid for localhost.', 'DNS:localhost']],
+        'trailing-dot name' => ['trailing-dot name', null, []],
+        'IPv4 host' => ['IPv4 host', null, []],
+        'bracketed IPv6 host' => ['bracketed IPv6 host', null, []],
+        'IP host against a DNS name' => ['IP host against a DNS name', Alert::BadCertificate, ['not valid for 127.0.0.1', 'DNS:127.0.0.1']],
+        '1024-bit RSA leaf' => ['1024-bit RSA leaf', Alert::BadCertificate, ['1024-bit RSA key', '2048']],
+        'insecure' => ['insecure', null, []],
+        'no trust store' => ['no trust store', Alert::UnknownCa, ['new Tls(caFile:']],
+        'system trust from SSL_CERT_FILE' => ['system trust from SSL_CERT_FILE', null, []],
+        'system trust from SSL_CERT_DIR' => ['system trust from SSL_CERT_DIR', null, []],
+        'caPath' => ['caPath', null, []],
+        'caFile ignores the default directory' => ['caFile ignores the default directory', Alert::BadCertificate, [$verify]],
+        'caPath ignores the default file' => ['caPath ignores the default file', Alert::BadCertificate, [$verify]],
+    ];
+}
+
+it('has an expectation for every certificate case', function (): void {
+    expect(array_keys(certificateExpectations()))->toBe(array_keys(Certificates::validation()));
+});
+
+it('validates server certificates', function (string $name, ?Alert $alert, array $fragments): void {
+    $failure = certificateCaseRejection($name);
+
+    expect($failure?->alert)->toBe($alert, $failure?->getMessage() ?? 'accepted');
+
+    foreach ($fragments as $fragment) {
+        expect($failure?->getMessage())->toContain($fragment);
+    }
+})->with(certificateExpectations(...));
+
+it('names the IP addresses a certificate lists', function (): void {
+    $case = Certificates::validation()['IPv4 host'];
+
+    expect(certificateRejection($case['tls'], $case['chain'], '127.0.0.2')?->getMessage())
+        ->toContain('not valid for 127.0.0.2')
+        ->toContain('IP:127.0.0.1, IP:::1');
+});
+
+it('matches an IP host only against IP entries', function (string $host): void {
+    $case = Certificates::validation()['IPv4 host'];
+
+    expect(certificateRejection($case['tls'], $case['chain'], $host)?->alert)->toBe(Alert::BadCertificate);
+})->with(['another IPv4 address' => ['10.0.0.1'], 'another IPv6 address' => ['[::2]'], 'a name' => ['localhost']]);
+
+it('matches an unbracketed IPv6 host', function (): void {
+    $case = Certificates::validation()['IPv4 host'];
+
+    expect(certificateRejection($case['tls'], $case['chain'], '::1'))->toBeNull();
+});
+
+it('rejects a wildcard host label that is empty', function (): void {
+    $case = Certificates::validation()['wildcard leftmost'];
+
+    expect(certificateRejection($case['tls'], $case['chain'], '.example.test')?->alert)->toBe(Alert::BadCertificate);
+});
+
+it('rejects certificates it cannot read', function (Closure $chain, string $fragment): void {
+    $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), $chain(), 'localhost');
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain($fragment);
+})->with([
+    'no certificate' => [fn(): array => [], 'no certificate'],
+    'a leaf that is not DER' => [fn(): array => ['not a certificate'], 'not a DER-encoded X.509 certificate'],
+    'a leaf with trailing bytes' => [fn(): array => [Certificates::validation()['leaf from the root']['chain'][0] . "\x00"], 'not a DER-encoded X.509 certificate'],
+    'a truncated leaf' => [fn(): array => [substr(Certificates::validation()['leaf from the root']['chain'][0], 0, -1)], 'not a DER-encoded X.509 certificate'],
+    'an intermediate that is not DER' => [fn(): array => [Certificates::validation()['leaf from an intermediate']['chain'][0], 'garbage'], 'not a DER-encoded X.509 certificate'],
+]);
+
+it('accepts anything when verification is off', function (): void {
+    expect(certificateRejection(Tls::insecure(), ['not a certificate'], 'anything'))->toBeNull();
+});
+
+it('gives OpenSSL\'s reason when it has one', function (): void {
+    $case = Certificates::validation()['leaf from the root'];
+    $failure = certificateRejection(new Tls(caFile: __FILE__), $case['chain'], 'localhost');
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('did not verify')
+        ->toContain(__FILE__);
+});
+
+it('ignores errors other OpenSSL calls left behind', function (): void {
+    $case = Certificates::validation()['unknown root'];
+    openssl_pkey_get_public('not a key');
+
+    expect(fn() => new CertificateValidator($case['tls'])->validate($case['chain'], 'localhost'))->toThrow(HandshakeFailure::class, 'OpenSSL gave no reason')
+        ->and(openssl_error_string())->toBeFalse();
+});
+
+it('reads a trailing dot on a certificate name as the TCP path does', function (string $host, bool $accepted): void {
+    $case = Certificates::validation()['trailing-dot name'];
+
+    expect(certificateRejection($case['tls'], $case['chain'], $host) === null)->toBe($accepted);
+})->with(['the bare name' => ['localhost', true], 'the name with its dot' => ['localhost.', false]]);
+
+it('takes trust from the Tls options before anything else', function (): void {
+    expect(Certificates::withEnvironment(['SSL_CERT_FILE' => __FILE__], static fn(): ?array => TrustStore::for(new Tls(caFile: __FILE__, caPath: __DIR__))))
+        ->toBe(['files' => [__FILE__], 'dirs' => [__DIR__]])
+        ->and(TrustStore::for(new Tls(caFile: __FILE__)))->toBe(['files' => [__FILE__], 'dirs' => []])
+        ->and(TrustStore::for(new Tls(caPath: __DIR__)))->toBe(['files' => [], 'dirs' => [__DIR__]]);
+});
+
+it('falls back to the locations OpenSSL is told about in the environment', function (): void {
+    $missing = __DIR__ . '/missing';
+    $env = ['SSL_CERT_FILE' => __FILE__, 'SSL_CERT_DIR' => implode(PATH_SEPARATOR, [__DIR__, $missing, dirname(__DIR__)])];
+
+    expect(Certificates::withEnvironment($env, static fn(): ?array => TrustStore::for(new Tls())))->toBe(['files' => [__FILE__], 'dirs' => [__DIR__, dirname(__DIR__)]])
+        ->and(Certificates::withEnvironment(['SSL_CERT_FILE' => $missing, 'SSL_CERT_DIR' => $missing], static fn(): ?array => TrustStore::for(new Tls())))->toBeNull()
+        ->and(Certificates::withEnvironment(['SSL_CERT_FILE' => '', 'SSL_CERT_DIR' => ''], static fn(): ?array => TrustStore::for(new Tls())))->toBeNull();
+});
+
+it('falls back to the locations OpenSSL was built with', function (): void {
+    $locations = openssl_get_cert_locations();
+    $files = array_values(array_filter([$locations['default_cert_file']], is_file(...)));
+    $dirs = array_values(array_filter([$locations['default_cert_dir']], is_dir(...)));
+
+    $store = Certificates::withEnvironment(['SSL_CERT_FILE' => '', 'SSL_CERT_DIR' => ''], static function (): ?array {
+        putenv('SSL_CERT_FILE');
+        putenv('SSL_CERT_DIR');
+
+        return TrustStore::for(new Tls());
+    });
+
+    expect($store)->toBe($files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs]);
+});
+
+it('reads openssl.cafile and openssl.capath when the Tls options leave them out', function (array $ini, string $tls, string $expected): void {
+    $autoload = dirname(__DIR__, 4) . '/vendor/autoload.php';
+    $script = sprintf('require %s; echo json_encode(%s::for(%s));', var_export($autoload, true), TrustStore::class, $tls);
+    $command = [PHP_BINARY];
+
+    foreach ($ini as $name => $value) {
+        $command = [...$command, '-d', $name . '=' . $value];
+    }
+
+    $process = proc_open([...$command, '-r', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['SSL_CERT_FILE' => '/missing', 'SSL_CERT_DIR' => '/missing']);
+    $output = is_resource($process) ? stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]) : '';
+
+    expect($output)->toBe(str_replace(['__FILE__', '__DIR__'], [json_encode(__FILE__), json_encode(__DIR__)], $expected));
+})->with([
+    'both' => [['openssl.cafile' => __FILE__, 'openssl.capath' => __DIR__], 'new PsrComponents\\Http\\Client\\Tls()', '{"files":[__FILE__],"dirs":[__DIR__]}'],
+    'capath beside a caFile option' => [['openssl.capath' => __DIR__], 'new PsrComponents\\Http\\Client\\Tls(caFile: ' . var_export(__FILE__, true) . ')', '{"files":[__FILE__],"dirs":[__DIR__]}'],
+    'neither' => [[], 'new PsrComponents\\Http\\Client\\Tls()', 'null'],
+]);
