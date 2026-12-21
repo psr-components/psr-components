@@ -18,10 +18,10 @@ final class Certificates
     /** @var list<string> */
     private static array $directories = [];
 
-    /** @var array{caFile: string, certFile: string, keyFile: string, defaultCertFile: string, defaultKeyFile: string}|null */
+    /** @var array{caFile: string, certFile: string, keyFile: string, ipCertFile: string, ipKeyFile: string, defaultCertFile: string, defaultKeyFile: string}|null */
     private static ?array $authority = null;
 
-    /** @return array{caFile: string, certFile: string, keyFile: string, defaultCertFile: string, defaultKeyFile: string} */
+    /** @return array{caFile: string, certFile: string, keyFile: string, ipCertFile: string, ipKeyFile: string, defaultCertFile: string, defaultKeyFile: string} */
     public static function authority(): array
     {
         if (self::$authority !== null) {
@@ -41,6 +41,10 @@ final class Certificates
             'basicConstraints = CA:FALSE',
             'subjectAltName = DNS:localhost',
             'extendedKeyUsage = serverAuth',
+            '[ipLeaf]',
+            'basicConstraints = CA:FALSE',
+            'subjectAltName = DNS:localhost, IP:127.0.0.1',
+            'extendedKeyUsage = serverAuth',
             '',
         ]));
 
@@ -48,6 +52,8 @@ final class Certificates
         $caCertificate = self::sign(['commonName' => 'psr-components test authority'], $caKey, null, $caKey, $config, 'authority', 1);
         $leafKey = self::key($config);
         $leaf = self::sign(['commonName' => 'localhost'], $leafKey, $caCertificate, $caKey, $config, 'leaf', 2);
+        $ipLeafKey = self::key($config);
+        $ipLeaf = self::sign(['commonName' => 'localhost'], $ipLeafKey, $caCertificate, $caKey, $config, 'ipLeaf', 4);
         $defaultKey = self::key($config);
         $default = self::sign(['commonName' => 'default'], $defaultKey, null, $defaultKey, $config, 'leaf', 3);
 
@@ -55,6 +61,8 @@ final class Certificates
             'caFile' => $directory . '/ca.pem',
             'certFile' => $directory . '/localhost.pem',
             'keyFile' => $directory . '/localhost.key',
+            'ipCertFile' => $directory . '/localhost-ip.pem',
+            'ipKeyFile' => $directory . '/localhost-ip.key',
             'defaultCertFile' => $directory . '/default.pem',
             'defaultKeyFile' => $directory . '/default.key',
         ];
@@ -62,6 +70,8 @@ final class Certificates
         openssl_x509_export_to_file($caCertificate, $files['caFile']);
         openssl_x509_export_to_file($leaf, $files['certFile']);
         openssl_pkey_export_to_file($leafKey, $files['keyFile'], null, ['config' => $config]);
+        openssl_x509_export_to_file($ipLeaf, $files['ipCertFile']);
+        openssl_pkey_export_to_file($ipLeafKey, $files['ipKeyFile'], null, ['config' => $config]);
         openssl_x509_export_to_file($default, $files['defaultCertFile']);
         openssl_pkey_export_to_file($defaultKey, $files['defaultKeyFile'], null, ['config' => $config]);
 

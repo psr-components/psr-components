@@ -55,6 +55,7 @@ final class Tls13Server
         public bool $trusted = true,
         public bool $forgeSignature = false,
         public bool $forgeFinished = false,
+        public bool $ipAddress = false,
     ) {}
 
     /**
@@ -140,7 +141,11 @@ final class Tls13Server
     public function flight(): string
     {
         $files = Certificates::authority();
-        [$certificateFile, $keyFile] = $this->trusted ? [$files['certFile'], $files['keyFile']] : [$files['defaultCertFile'], $files['defaultKeyFile']];
+        [$certificateFile, $keyFile] = match (true) {
+            !$this->trusted => [$files['defaultCertFile'], $files['defaultKeyFile']],
+            $this->ipAddress => [$files['ipCertFile'], $files['ipKeyFile']],
+            default => [$files['certFile'], $files['keyFile']],
+        };
         $certificate = openssl_x509_read((string) file_get_contents($certificateFile));
         $key = openssl_pkey_get_private((string) file_get_contents($keyFile));
 

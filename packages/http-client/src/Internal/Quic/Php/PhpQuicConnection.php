@@ -11,6 +11,7 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
+use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
 
 /**
@@ -22,7 +23,7 @@ final class PhpQuicConnection implements QuicConnection
 
     private ?Failure $failure = null;
 
-    private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
+    private function __construct(private readonly Core $core, private readonly Datagrams $datagrams, private readonly int $port) {}
 
     /**
      * @param list<string> $alpn
@@ -34,7 +35,7 @@ final class PhpQuicConnection implements QuicConnection
         $scid = random_bytes(self::CONNECTION_ID_LENGTH);
         $local = TransportParameters::client($scid);
         $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect());
-        $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid), $transport);
+        $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid), $transport, $port);
         $connection->flush();
 
         return $connection;
@@ -64,8 +65,9 @@ final class PhpQuicConnection implements QuicConnection
             while (($datagram = $this->datagrams->receive()) !== null) {
                 $core->receive($datagram, $now);
             }
-        } catch (Failure $failure) {
-            throw $this->failure = $failure;
+        } catch (Failure $unreachable) {
+            $this->unreachable($unreachable);
+            $this->live();
         }
 
         $timer = $core->timer();
@@ -148,21 +150,23 @@ final class PhpQuicConnection implements QuicConnection
     public function reset(int $stream, int $code): void
     {
         $this->live()->reset($stream, $code);
-        $this->flush();
+        $this->flushed(null);
     }
 
     #[Override]
     public function stop(int $stream, int $code): void
     {
         $this->live()->stop($stream, $code);
-        $this->flush();
+        $this->flushed(null);
     }
 
     #[Override]
     public function close(int $code, string $reason = ''): void
     {
-        $this->live()->close($code, $reason);
-        $this->flush();
+        if (!$this->closed()) {
+            $this->core->close($code, $reason);
+            $this->flush();
+        }
     }
 
     #[Override]
@@ -192,6 +196,7 @@ final class PhpQuicConnection implements QuicConnection
     private function flushed(mixed $result): mixed
     {
         $this->flush();
+        $this->live();
 
         return $result;
     }
@@ -200,8 +205,21 @@ final class PhpQuicConnection implements QuicConnection
     {
         $now = hrtime(true);
 
-        while (($datagram = $this->core->transmit($now)) !== null) {
-            $this->datagrams->send($datagram);
+        try {
+            while (($datagram = $this->core->transmit($now)) !== null) {
+                $this->datagrams->send($datagram);
+            }
+        } catch (Failure $unreachable) {
+            $this->unreachable($unreachable);
         }
+    }
+
+    private function unreachable(Failure $unreachable): void
+    {
+        $this->failure ??= match (true) {
+            $this->core->failure() instanceof Failure => null,
+            $this->core->established() => new Failure(NetworkFailure::Closed, \sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $this->port)),
+            default => $unreachable,
+        };
     }
 }
