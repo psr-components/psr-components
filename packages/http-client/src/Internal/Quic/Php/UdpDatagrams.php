@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Quic\Php;
+
+use Override;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Quietly;
+use PsrComponents\Http\Client\NetworkFailure;
+
+/**
+ * @internal
+ */
+final readonly class UdpDatagrams implements Datagrams
+{
+    private const int MAX_DATAGRAM = 65_527;
+
+    /** @param resource $socket */
+    private function __construct(private mixed $socket, private int $port) {}
+
+    public static function open(string $host, int $port): self
+    {
+        [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $host . ':' . $port));
+
+        if (!\is_resource($socket)) {
+            $detail = (string) $warning;
+            $resolve = str_contains($detail, 'getaddrinfo') || str_contains($detail, 'php_network_getaddresses');
+
+            throw new Failure($resolve ? NetworkFailure::Resolve : NetworkFailure::Connect, str_replace('stream_socket_client(): ', '', $detail));
+        }
+
+        stream_set_blocking($socket, false);
+
+        return new self($socket, $port);
+    }
+
+    #[Override]
+    public function socket()
+    {
+        return $this->socket;
+    }
+
+    #[Override]
+    public function send(string $datagram): void
+    {
+        Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
+    }
+
+    #[Override]
+    public function receive(): ?string
+    {
+        $read = [$this->socket];
+        $write = null;
+        $except = null;
+        [$ready] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
+            return stream_select($read, $write, $except, 0);
+        });
+
+        if ($ready !== 1) {
+            return null;
+        }
+
+        $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
+
+        if ($datagram === false) {
+            throw new Failure(NetworkFailure::Connect, \sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $this->port));
+        }
+
+        return $datagram;
+    }
+}
