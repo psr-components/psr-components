@@ -192,7 +192,7 @@ it('fails each server mistake with its alert', function (string $mistake, Alert 
     'a KeyUpdate after the handshake' => ['a KeyUpdate after the handshake', Alert::UnexpectedMessage],
     'a ClientHello' => ['a ClientHello', Alert::UnexpectedMessage],
     'an EndOfEarlyData' => ['an EndOfEarlyData', Alert::UnexpectedMessage],
-    'a MessageHash' => ['a MessageHash', Alert::UnexpectedMessage],
+    'a MessageHash' => ['a MessageHash', Alert::DecodeError],
     'a Finished before the certificate' => ['a Finished before the certificate', Alert::UnexpectedMessage],
     'a CertificateRequest after the handshake' => ['a CertificateRequest after the handshake', Alert::UnexpectedMessage],
     'a truncated session ticket' => ['a truncated session ticket', Alert::DecodeError],

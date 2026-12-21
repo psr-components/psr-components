@@ -7,6 +7,7 @@ use PsrComponents\Http\Client\Internal\Tls13\Certificate;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateVerify;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHello;
+use PsrComponents\Http\Client\Internal\Tls13\Encoder;
 use PsrComponents\Http\Client\Internal\Tls13\EncryptedExtensions;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeType;
@@ -74,6 +75,36 @@ it('reads big-endian integers and vectors', function (): void {
 
     $reader->end();
 });
+
+it('refuses to read a negative number of bytes', function (): void {
+    new Reader('ab')->bytes(-1);
+})->throws(LogicException::class);
+
+it('encodes a vector up to the largest length its prefix holds', function (int $width, int $length): void {
+    expect(Encoder::vector($width, str_repeat('a', $length)))->toBe(substr(pack('N', $length), 4 - $width) . str_repeat('a', $length));
+})->with([
+    'u8' => [1, 255],
+    'u16' => [2, 65_535],
+    'u24' => [3, 16_777_215],
+]);
+
+it('refuses a vector longer than its length prefix holds', function (int $width, int $length): void {
+    expect(fn(): string => Encoder::vector($width, str_repeat('a', $length)))->toThrow(LogicException::class, sprintf('%d bytes', $length));
+})->with([
+    'u8' => [1, 256],
+    'u16' => [2, 65_536],
+    'u24' => [3, 16_777_216],
+]);
+
+it('refuses a client hello it cannot encode', function (string $random, array $alpn, string $message): void {
+    expect(fn(): string => ClientHello::encode($random, 'example.com', [CipherSuite::Aes128GcmSha256], [NamedGroup::X25519], [[NamedGroup::X25519, str_repeat("\x01", 32)]], [SignatureScheme::Ed25519], $alpn, 'tp', null))
+        ->toThrow(LogicException::class, $message);
+})->with([
+    'a random of 31 bytes' => [str_repeat("\x00", 31), ['h3'], '32 bytes'],
+    'a random of 33 bytes' => [str_repeat("\x00", 33), ['h3'], '32 bytes'],
+    'no application protocol' => [str_repeat("\x00", 32), [], 'application protocol'],
+    'a protocol name over 255 bytes' => [str_repeat("\x00", 32), [str_repeat('h', 256)], '256 bytes'],
+]);
 
 it('encodes the client hello the RFC 9001 example carries', function (): void {
     $random = (string) hex2bin('ebf8fa56f12939b9584a3896472ec40bb863cfd3e86804fe3a47f06a2b69484c');
@@ -197,6 +228,7 @@ it('rejects each malformed field with its alert', function (string $kind, string
     'a body over 65,536 bytes' => ['split', "\x0b\x01\x00\x01", Alert::DecodeError],
     'an unknown handshake type' => ['split', "\x03\x00\x00\x00", Alert::DecodeError],
     'a ChangeCipherSpec record' => ['split', "\x14\x03\x03\x00\x01\x01", Alert::UnexpectedMessage],
+    'a MessageHash, which is never on the wire' => ['split', "\xfe\x00\x00\x20" . str_repeat("\x00", 32), Alert::DecodeError],
     'a truncated server hello' => ['server hello', substr(tlsServerHello(), 0, 20), Alert::DecodeError],
     'bytes after the server hello' => ['server hello', tlsServerHello() . "\0", Alert::DecodeError],
     'an extension that overruns its block' => ['server hello', tlsServerHello(pack('n', 0x2b) . "\x00\x05\x03\x04"), Alert::DecodeError],

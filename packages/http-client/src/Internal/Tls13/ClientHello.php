@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Tls13;
 
+use LogicException;
+
 /**
  * @internal
  */
@@ -22,6 +24,14 @@ final class ClientHello
      */
     public static function encode(string $random, string $serverName, array $suites, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
     {
+        if (\strlen($random) !== 32) {
+            throw new LogicException(\sprintf('A ClientHello random is 32 bytes, not %d.', \strlen($random)));
+        }
+
+        if ($alpn === []) {
+            throw new LogicException('Offer at least one application protocol.');
+        }
+
         $extensions = '';
 
         if (inet_pton(trim($serverName, '[]')) === false) {

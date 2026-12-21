@@ -27,8 +27,8 @@ final class Messages
 
             $type = HandshakeType::tryFrom(ord($buffer[$offset]));
 
-            if ($type === null) {
-                throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent handshake message type %d, which TLS 1.3 does not define', ord($buffer[$offset])));
+            if ($type === null || $type === HandshakeType::MessageHash) {
+                throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent handshake message type %d, which no TLS 1.3 server sends', ord($buffer[$offset])));
             }
 
             $length = (ord($buffer[$offset + 1]) << 16) | (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
