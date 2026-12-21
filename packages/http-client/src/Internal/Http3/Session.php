@@ -98,6 +98,7 @@ final class Session implements Multiplexed
         } finally {
             unset($this->requests[$stream->id]);
             $this->quic->keepAlive($this->requests !== []);
+            $this->drive();
 
             if ($this->pumping instanceof Fiber) {
                 Loop::running()->interrupt($this->pumping);

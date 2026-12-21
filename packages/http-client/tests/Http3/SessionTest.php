@@ -109,17 +109,22 @@ it('waits for stream credit and reports each grant through onLimit', function ()
 });
 
 it('resets its sending side with H3_NO_ERROR when the response completes during the upload, so the stream credit returns', function (): void {
-    $server = H3Server::start(array_fill(0, 5, H3Reply::response(401)->early()), 2);
+    $server = H3Server::start([...array_fill(0, 5, H3Reply::response(401)->early()), H3Reply::response(200, [], 'next')], 2);
     $post = H3Session::post($server);
     $body = str_repeat('x', 1 << 20);
-    $results = new Loop()->run(static function () use ($server, $post, $body): array {
+    [$results, $next] = new Loop()->run(static function () use ($server, $post, $body): array {
         $session = new Session(H3::connect($server));
+        $results = array_map(static fn(int $n): array|Throwable => H3Session::send($session, $post, $body, timeout: 2), range(1, 5));
 
-        return array_map(static fn(int $n): array|Throwable => H3Session::send($session, $post, $body, timeout: 2), range(1, 5));
+        return [$results, H3Session::send($session, H3::get($server))];
     });
-    $resets = array_values(array_filter(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 5), static fn(array $event): bool => $event[0] === 'RESET_STREAM'));
+    $resets = H3Session::eventually(
+        static fn(): array => array_values(array_filter($server->events(), static fn(array $event): bool => $event[0] === 'RESET_STREAM')),
+        static fn(array $resets): bool => \count($resets) >= 5,
+    );
 
     expect($results)->toBe(array_fill(0, 5, [401, [], '']))
+        ->and($next)->toBe([200, [], 'next'])
         ->and($resets)->toBe(array_map(static fn(int $id): array => ['RESET_STREAM', $id, 0x100], range(0, 16, 4)))
         ->and(array_map(static fn(array $request): int => \strlen($request['body']), $server->requests()))->each->toBeLessThan(1 << 20);
 });
@@ -512,3 +517,19 @@ it('retransmits the lost cancellation of a request that timed out while another 
         ->and($dropped)->toBe(2)
         ->and($events)->toEqualCanonicalizing([['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });
+
+it('drives the connection once more as a request ends, so the frames it queued last go out without waiting for the next request', function (H3Reply $reply, int|string $outcome, Closure $send): void {
+    $server = H3Server::start([$reply]);
+    [$result, $calls] = new Loop()->run(static function () use ($server, $send): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $result = $send(new Session($quic), $server);
+
+        return [$result, $quic->calls];
+    });
+
+    expect($result instanceof Throwable ? $result::class : $result[0])->toBe($outcome)
+        ->and(array_slice($calls, -2))->toBe(['reset', 'process']);
+})->with([
+    'a reset after an early response' => [fn(): H3Reply => H3Reply::response(401)->early(), 401, static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3Session::post($server), str_repeat('x', 1 << 20))],
+    'a cancellation after a timeout' => [fn(): H3Reply => H3Reply::silent(), Failure::class, static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3::get($server), timeout: 0.2)],
+]);
