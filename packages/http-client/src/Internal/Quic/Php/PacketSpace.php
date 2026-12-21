@@ -42,6 +42,8 @@ final class PacketSpace
 
     private int $cryptoSent = 0;
 
+    private int $ackOnly = 0;
+
     /** @var list<string> */
     private array $pending = [];
 
@@ -128,6 +130,16 @@ final class PacketSpace
     public function nextNumber(): int
     {
         return $this->nextNumber++;
+    }
+
+    public function recordSent(bool $ackEliciting): void
+    {
+        $this->ackOnly = $ackEliciting ? 0 : $this->ackOnly + 1;
+    }
+
+    public function ackOnly(): int
+    {
+        return $this->ackOnly;
     }
 
     public function sentAny(): bool

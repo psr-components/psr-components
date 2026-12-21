@@ -190,6 +190,11 @@ final class Core
         return $this->losses;
     }
 
+    public function tracked(): int
+    {
+        return $this->recovery->tracked();
+    }
+
     public function openBidirectional(): ?int
     {
         return $this->established() ? $this->transfer->openBidirectional() : null;
