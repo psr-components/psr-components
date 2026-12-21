@@ -158,12 +158,12 @@ final class Session implements Multiplexed
     {
         $this->await(fn(): bool => $this->closed() || $this->draining() || $this->quic->availableBidirectional() > 0, $deadline);
 
-        if ($this->draining()) {
-            throw self::goingAway();
-        }
-
         if ($this->closed()) {
             throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
+        }
+
+        if ($this->draining()) {
+            throw self::goingAway();
         }
 
         $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
