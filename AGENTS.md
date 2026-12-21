@@ -6,6 +6,8 @@ This file provides guidance to coding agents when working with code in this repo
 
 The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. After every check passes on a push to `main` or a tag, CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
 
+CI's Coverage job checks the Clover report with Coverlint, and the `Coverage report` workflow (`coverage-report.yml`) publishes the badge, pull request comments and a per-file report to the `coverlint` branch.
+
 The design specification and implementation plans live in `docs/superpowers/`, which is git-ignored: they exist only in the maintainer's working copy.
 
 ## Commands
@@ -17,7 +19,7 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 - `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`) and each package's Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`, from its README); commit them after any change to a README, a docs file, or a public signature
 - `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
 - `composer test` - Pest, failing on risky tests, warnings, and deprecations
-- `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug)
+- `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug) and writes a Clover report to `build/coverage/clover.xml`
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
 - `composer lint:composer` - `composer validate --strict` and `composer normalize --dry-run` on the root and every package manifest
 - `composer lint:fix` - normalize every manifest, then apply Rector and php-cs-fixer
