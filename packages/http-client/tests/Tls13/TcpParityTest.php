@@ -29,6 +29,7 @@ const ACCEPTED_BY_BOTH = [
     'caPath',
     'system trust from SSL_CERT_FILE',
     'system trust from SSL_CERT_DIR',
+    'SHA-1 root included',
 ];
 
 /**
