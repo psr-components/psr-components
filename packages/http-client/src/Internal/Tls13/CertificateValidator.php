@@ -68,7 +68,7 @@ final class CertificateValidator
 
     private static function checkStrength(OpenSSLCertificate $certificate): void
     {
-        $parsed = openssl_x509_parse($certificate);
+        [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
         $key = openssl_pkey_get_public($certificate);
         $details = $key === false ? false : openssl_pkey_get_details($key);
         $selfSigned = $key !== false && openssl_x509_verify($certificate, $key) === 1;
@@ -246,7 +246,7 @@ final class CertificateValidator
     /** @return list<int>|null */
     private static function reportedTypes(OpenSSLCertificate $certificate): ?array
     {
-        $parsed = openssl_x509_parse($certificate);
+        [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
         self::drainErrors();
         $listed = \is_array($parsed) && \is_array($parsed['extensions'] ?? null) ? $parsed['extensions']['subjectAltName'] ?? '' : null;
 

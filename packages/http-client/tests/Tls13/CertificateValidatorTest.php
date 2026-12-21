@@ -178,6 +178,30 @@ it('reads subjectAltName entries only from strict DER that OpenSSL reads the sam
     ];
 });
 
+it('reads a certificate with a malformed validity time without a PHP warning', function (): void {
+    $leaf = Certificates::validation()['leaf from the root']['chain'][0];
+    $start = (int) strpos($leaf, "\x17\x0d");
+    $malformed = substr_replace($leaf, "\x00", $start + 10, 1);
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    try {
+        $names = CertificateValidator::subjectAltNames($malformed);
+        $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [$malformed], 'localhost');
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($start)->toBeGreaterThan(0)
+        ->and($names)->toBe([[0x82, 'localhost']])
+        ->and($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($warnings)->toBe([]);
+});
+
 it('names the IP addresses a certificate lists', function (): void {
     $case = Certificates::validation()['IPv4 host'];
 
