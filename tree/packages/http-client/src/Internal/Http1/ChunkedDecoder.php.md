@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1223aa41cff2573b5fe70ad33e9039181c7354d0/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `1223aa4`
 
 ## Uncovered lines
 
@@ -70,7 +70,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    53    55x                      $line = $this->line(self::MAX_SIZE_LINE, 'a chunk-size line is longer than 1024 bytes', 'a chunk-size line ends with a bare LF');
      54
 +    55    52x                      if ($line === null) {
-+    56     3x                          return $this->consumed($out);
++    56     4x                          return $this->consumed($out);
      57                             }
      58
 +    59    52x                      $digits = strspn($line, self::HEX);
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    36x                      $take = min($this->remaining, strlen($this->buffer) - $this->at);
      76
 +    77    36x                      if ($take === 0) {
-+    78     5x                          return $this->consumed($out);
++    78     6x                          return $this->consumed($out);
      79                             }
      80
 +    81    36x                      $out .= substr($this->buffer, $this->at, $take);
@@ -129,7 +129,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112    36x                      $line = $this->line(self::MAX_TRAILERS - $this->trailers, 'the trailer section is larger than 65536 bytes', 'a trailer line ends with a bare LF');
     113
 +   114    34x                      if ($line === null) {
-+   115     4x                          return $this->consumed($out);
++   115     3x                          return $this->consumed($out);
     116                             }
     117
 +   118    34x                      $this->trailers += strlen($line) + 2;

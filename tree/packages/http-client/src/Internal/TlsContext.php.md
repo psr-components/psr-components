@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/TlsContext.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1223aa41cff2573b5fe70ad33e9039181c7354d0/packages/http-client/src/Internal/TlsContext.php) at `1223aa4`
 
 ## Uncovered lines
 
@@ -32,30 +32,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15              * @param list<string> $alpn
      16              * @return array<string, bool|int|string>
      17              */
-+    18    25x      public static function options(Tls $tls, string $peerName, array $alpn = ['http/1.1']): array
++    18    70x      public static function options(Tls $tls, string $peerName, array $alpn = ['http/1.1']): array
      19             {
-+    20    25x          $options = [
-+    21    25x              'verify_peer' => $tls->verify,
-+    22    25x              'verify_peer_name' => $tls->verify,
-+    23    25x              'peer_name' => $peerName,
-+    24    25x              'SNI_enabled' => true,
-+    25    25x              'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
-+    26    25x              'alpn_protocols' => implode(',', $alpn),
-+    27    25x          ];
++    20    70x          $options = [
++    21    70x              'verify_peer' => $tls->verify,
++    22    70x              'verify_peer_name' => $tls->verify,
++    23    70x              'peer_name' => $peerName,
++    24    70x              'SNI_enabled' => true,
++    25    70x              'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
++    26    70x              'alpn_protocols' => implode(',', $alpn),
++    27    70x          ];
      28
-+    29    25x          if (!$tls->verify) {
-+    30     3x              $options['allow_self_signed'] = true;
++    29    70x          if (!$tls->verify) {
++    30     4x              $options['allow_self_signed'] = true;
      31                 }
      32
-+    33    25x          if ($tls->caFile !== null) {
-+    34    19x              $options['cafile'] = $tls->caFile;
++    33    70x          if ($tls->caFile !== null) {
++    34    58x              $options['cafile'] = $tls->caFile;
      35                 }
      36
-+    37    25x          if ($tls->caPath !== null) {
-+    38     1x              $options['capath'] = $tls->caPath;
++    37    70x          if ($tls->caPath !== null) {
++    38     3x              $options['capath'] = $tls->caPath;
      39                 }
      40
-+    41    25x          return $options;
++    41    70x          return $options;
      42             }
      43         }
 ```

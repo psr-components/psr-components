@@ -1,6 +1,6 @@
 [psr-components/psr-components](README.md) / All files
 
-# All 244 files
+# All 269 files
 
 Most uncovered first.
 
@@ -147,6 +147,30 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Retryable.php](tree/packages/http-client/src/Internal/Retryable.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Safety.php](tree/packages/http-client/src/Internal/Safety.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
 | [packages/http-client/src/Internal/Seconds.php](tree/packages/http-client/src/Internal/Seconds.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/http-client/src/Internal/Tls13/Capabilities.php](tree/packages/http-client/src/Internal/Tls13/Capabilities.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
+| [packages/http-client/src/Internal/Tls13/Certificate.php](tree/packages/http-client/src/Internal/Tls13/Certificate.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
+| [packages/http-client/src/Internal/Tls13/CertificateRequest.php](tree/packages/http-client/src/Internal/Tls13/CertificateRequest.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
+| [packages/http-client/src/Internal/Tls13/CertificateValidator.php](tree/packages/http-client/src/Internal/Tls13/CertificateValidator.php.md) | 100.0% | ██████████ | 152 | 152 | 0 |
+| [packages/http-client/src/Internal/Tls13/CertificateVerify.php](tree/packages/http-client/src/Internal/Tls13/CertificateVerify.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
+| [packages/http-client/src/Internal/Tls13/CipherSuite.php](tree/packages/http-client/src/Internal/Tls13/CipherSuite.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
+| [packages/http-client/src/Internal/Tls13/ClientHandshake.php](tree/packages/http-client/src/Internal/Tls13/ClientHandshake.php.md) | 100.0% | ██████████ | 123 | 123 | 0 |
+| [packages/http-client/src/Internal/Tls13/ClientHello.php](tree/packages/http-client/src/Internal/Tls13/ClientHello.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
+| [packages/http-client/src/Internal/Tls13/Completed.php](tree/packages/http-client/src/Internal/Tls13/Completed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/http-client/src/Internal/Tls13/Encoder.php](tree/packages/http-client/src/Internal/Tls13/Encoder.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/http-client/src/Internal/Tls13/EncryptedExtensions.php](tree/packages/http-client/src/Internal/Tls13/EncryptedExtensions.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
+| [packages/http-client/src/Internal/Tls13/ExtensionType.php](tree/packages/http-client/src/Internal/Tls13/ExtensionType.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/http-client/src/Internal/Tls13/HandshakeFailure.php](tree/packages/http-client/src/Internal/Tls13/HandshakeFailure.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/http-client/src/Internal/Tls13/Hkdf.php](tree/packages/http-client/src/Internal/Tls13/Hkdf.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
+| [packages/http-client/src/Internal/Tls13/KeySchedule.php](tree/packages/http-client/src/Internal/Tls13/KeySchedule.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
+| [packages/http-client/src/Internal/Tls13/KeyShare.php](tree/packages/http-client/src/Internal/Tls13/KeyShare.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
+| [packages/http-client/src/Internal/Tls13/Messages.php](tree/packages/http-client/src/Internal/Tls13/Messages.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
+| [packages/http-client/src/Internal/Tls13/OpenSslErrors.php](tree/packages/http-client/src/Internal/Tls13/OpenSslErrors.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
+| [packages/http-client/src/Internal/Tls13/Reader.php](tree/packages/http-client/src/Internal/Tls13/Reader.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
+| [packages/http-client/src/Internal/Tls13/SecretsReady.php](tree/packages/http-client/src/Internal/Tls13/SecretsReady.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/http-client/src/Internal/Tls13/Send.php](tree/packages/http-client/src/Internal/Tls13/Send.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/http-client/src/Internal/Tls13/ServerHello.php](tree/packages/http-client/src/Internal/Tls13/ServerHello.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
+| [packages/http-client/src/Internal/Tls13/SignatureVerifier.php](tree/packages/http-client/src/Internal/Tls13/SignatureVerifier.php.md) | 100.0% | ██████████ | 40 | 40 | 0 |
+| [packages/http-client/src/Internal/Tls13/TrustStore.php](tree/packages/http-client/src/Internal/Tls13/TrustStore.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [packages/http-client/src/Internal/TlsContext.php](tree/packages/http-client/src/Internal/TlsContext.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [packages/http-client/src/Internal/Wait.php](tree/packages/http-client/src/Internal/Wait.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/http-client/src/ObservedClient.php](tree/packages/http-client/src/ObservedClient.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
@@ -248,6 +272,7 @@ Most uncovered first.
 | [tools/src/Docs/PhpExamples.php](tree/tools/src/Docs/PhpExamples.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [tools/src/Docs/ValeReport.php](tree/tools/src/Docs/ValeReport.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [tools/src/Fuzz/MutatorWarnings.php](tree/tools/src/Fuzz/MutatorWarnings.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
+| [tools/src/Fuzz/Tls13Client.php](tree/tools/src/Fuzz/Tls13Client.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 196 | 196 | 0 |
 | [tools/src/Monorepo/Violation.php](tree/tools/src/Monorepo/Violation.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 
