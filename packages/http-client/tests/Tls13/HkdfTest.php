@@ -38,6 +38,25 @@ it('derives a secret from a transcript hash', function (): void {
         ->toBe(Hkdf::expandLabel('sha256', 'secret', 'derived', $hash, 32));
 });
 
+it('expands to exactly 255 hash blocks', function (string $hash, int $hashLength): void {
+    expect(strlen(Hkdf::expand($hash, str_repeat('a', $hashLength), '', 255 * $hashLength)))->toBe(255 * $hashLength);
+})->with([
+    'SHA-256' => ['sha256', 32],
+    'SHA-384' => ['sha384', 48],
+]);
+
+it('takes a label and a context of up to 255 bytes', function (): void {
+    expect(strlen(Hkdf::expandLabel('sha256', 'secret', str_repeat('l', 249), str_repeat('c', 255), 32)))->toBe(32);
+});
+
+it('refuses a label, context or length its encoding cannot hold', function (string $label, string $context, int $length, string $message): void {
+    expect(fn(): string => Hkdf::expandLabel('sha256', 'secret', $label, $context, $length))->toThrow(LogicException::class, $message);
+})->with([
+    'a full label of 256 bytes' => [str_repeat('l', 250), '', 32, 'label'],
+    'a context of 256 bytes' => ['key', str_repeat('c', 256), 32, 'context'],
+    'a length of 65,536 bytes' => ['key', '', 65_536, '65535'],
+]);
+
 it('rejects an output longer than 255 hash blocks', function (): void {
     Hkdf::expand('sha256', str_repeat('a', 32), '', 255 * 32 + 1);
 })->throws(LogicException::class);

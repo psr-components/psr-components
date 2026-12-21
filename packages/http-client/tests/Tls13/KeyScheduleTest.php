@@ -28,6 +28,12 @@ it('reproduces the RFC 8448 simple handshake secrets', function (): void {
         ->toBe(Rfc8448::CLIENT_VERIFY_DATA);
 });
 
+it('derives the handshake secrets only once', function (): void {
+    $schedule = new KeySchedule(CipherSuite::Aes128GcmSha256);
+    $schedule->handshakeSecrets(hex2bin(Rfc8448::SHARED_SECRET), hex2bin(Rfc8448::HELLO_HASH));
+    $schedule->handshakeSecrets(hex2bin(Rfc8448::SHARED_SECRET), hex2bin(Rfc8448::HELLO_HASH));
+})->throws(LogicException::class, 'once');
+
 it('refuses application secrets before the handshake secrets exist', function (): void {
     new KeySchedule(CipherSuite::Aes128GcmSha256)->applicationSecrets(str_repeat("\0", 32));
 })->throws(LogicException::class);

@@ -38,6 +38,10 @@ final class Hkdf
     public static function expandLabel(string $hash, string $secret, string $label, string $context, int $length): string
     {
         $fullLabel = 'tls13 ' . $label;
+
+        if (\strlen($fullLabel) > 255 || \strlen($context) > 255 || $length > 65_535) {
+            throw new LogicException(\sprintf('HKDF-Expand-Label takes a label of at most 255 bytes with its "tls13 " prefix (not %d), a context of at most 255 bytes (not %d) and a length of at most 65535 (not %d).', \strlen($fullLabel), \strlen($context), $length));
+        }
         $info = pack('n', $length)
             . pack('C', \strlen($fullLabel)) . $fullLabel
             . pack('C', \strlen($context)) . $context;
