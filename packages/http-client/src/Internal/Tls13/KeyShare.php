@@ -20,14 +20,10 @@ final readonly class KeyShare
 
     public static function generate(NamedGroup $group): self
     {
-        $key = openssl_pkey_new(match ($group) {
+        $key = self::expect(openssl_pkey_new(match ($group) {
             NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
             NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
-        });
-
-        if (false === $key) {
-            throw new LogicException('OpenSSL cannot generate a ' . $group->name . ' key.');
-        }
+        }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
 
         return self::wrap($group, $key);
     }
@@ -38,11 +34,7 @@ final readonly class KeyShare
             throw new LogicException('fromPrivate() takes 32 raw bytes for X25519 only.');
         }
 
-        $key = openssl_pkey_new(['x25519' => ['priv_key' => $private]]);
-
-        if (false === $key) {
-            throw new LogicException('OpenSSL cannot import the X25519 private key.');
-        }
+        $key = self::expect(openssl_pkey_new(['x25519' => ['priv_key' => $private]]), 'OpenSSL cannot import the X25519 private key.');
 
         return self::wrap($group, $key);
     }
@@ -53,12 +45,8 @@ final readonly class KeyShare
         $secret = openssl_pkey_derive($peer, $this->key);
         self::drainErrors();
 
-        if (false === $secret) {
-            throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share could not be used for key agreement.');
-        }
-
-        if (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret)) {
-            throw new HandshakeFailure(Alert::IllegalParameter, 'The peer X25519 key share is a low-order point.');
+        if (false === $secret || (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret))) {
+            throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share is a low-order or otherwise unusable point.');
         }
 
         return $secret;
@@ -66,11 +54,7 @@ final readonly class KeyShare
 
     private static function wrap(NamedGroup $group, OpenSSLAsymmetricKey $key): self
     {
-        $details = openssl_pkey_get_details($key);
-
-        if (false === $details) {
-            throw new LogicException('OpenSSL cannot describe the generated key.');
-        }
+        $details = self::expect(openssl_pkey_get_details($key), 'OpenSSL cannot describe the generated key.');
 
         if (NamedGroup::X25519 === $group) {
             /** @var array{x25519: array{pub_key: string}} $details */
@@ -102,6 +86,18 @@ final readonly class KeyShare
         }
 
         return $peer;
+    }
+
+    /**
+     * @template T of object|array<array-key, mixed>
+     *
+     * @param T|false $value
+     *
+     * @return T
+     */
+    private static function expect(object|array|false $value, string $message): object|array
+    {
+        return false === $value ? throw new LogicException($message) : $value;
     }
 
     private static function drainErrors(): void
