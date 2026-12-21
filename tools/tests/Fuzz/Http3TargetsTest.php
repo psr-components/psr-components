@@ -68,7 +68,7 @@ it('regenerates its seeds with tools/fuzz/seeds.php', function (string $target, 
         rmdir($directory);
     }
 })->with([
-    'qpack' => ['qpack', ['encoder-instruction', 'request', 'response', 'rfc9204-b1']],
+    'qpack' => ['qpack', ['encoder-instruction', 'request', 'response', 'rfc9204-b1', 'sections-with-0xff']],
     'h3-frames' => ['h3-frames', ['goaway', 'request-sequence', 'settings']],
 ]);
 

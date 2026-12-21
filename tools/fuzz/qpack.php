@@ -16,12 +16,20 @@ require __DIR__ . '/../../vendor/autoload.php';
 $config->setTarget(static function (string $input): void {
     static $mutatorWarnings = MutatorWarnings::ignore();
 
-    $parts = explode("\xff", $input, 2);
-    $instructions = $parts[1] ?? '';
+    $sections = [];
+    $offset = 1;
+
+    for ($count = ord($input[0] ?? "\0") % 5; $count > 0; --$count) {
+        $length = (ord($input[$offset] ?? "\0") << 8) | ord($input[$offset + 1] ?? "\0");
+        $sections[] = substr($input, $offset + 2, $length);
+        $offset += 2 + $length;
+    }
+
+    $instructions = substr($input, min($offset, strlen($input)));
     $decoder = new Decoder(maxSize: 8192);
     $encoder = new Encoder();
 
-    foreach (explode("\xfe", $parts[0], 4) as $section) {
+    foreach ($sections as $section) {
         try {
             $fields = $decoder->decode($section);
         } catch (ProtocolError) {
