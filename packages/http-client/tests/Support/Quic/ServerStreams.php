@@ -53,7 +53,7 @@ final class ServerStreams
     /** @var list<object> */
     private array $outbox = [];
 
-    public function __construct(TransportParameters $local, TransportParameters $peer)
+    public function __construct(TransportParameters $local, TransportParameters $peer, private readonly bool $echo = true)
     {
         $this->streams = new Streams(Role::Server, $local, $peer);
     }
@@ -128,7 +128,7 @@ final class ServerStreams
                 unset($this->readable[$id]);
             }
 
-            if (($id & 3) === 0 && !$reset && ($bytes !== '' || $done)) {
+            if ($this->echo && ($id & 3) === 0 && !$reset && ($bytes !== '' || $done)) {
                 [$pending, $finish] = $this->writes[$id] ?? ['', false];
                 $this->writes[$id] = [$pending . $bytes, $finish || $done];
             }

@@ -192,6 +192,7 @@ final class TestServer
         private readonly bool $reverse = false,
         private readonly bool $lateInitialPing = false,
         private readonly array $extras = [],
+        private readonly bool $echo = true,
     ) {
         foreach (self::SPACES as $space) {
             $this->acks[$space] = new AckTracker();
@@ -600,7 +601,7 @@ final class TestServer
         );
         $parameters = $this->parameters === null ? $parameters : ($this->parameters)($parameters);
         $this->tls->transportParameters = $parameters->encode();
-        $this->app = new ServerStreams($parameters, TransportParameters::parseFromServer(Tls13Server::clientHello($clientHello)['extensions'][0x39] ?? ''));
+        $this->app = new ServerStreams($parameters, TransportParameters::parseFromServer(Tls13Server::clientHello($clientHello)['extensions'][0x39] ?? ''), $this->echo);
         $response = $this->tls->respond($clientHello);
         $suite = $this->tls->suite;
         $this->read['Handshake'] = Keys::derive($suite, $response['handshake'][0]);

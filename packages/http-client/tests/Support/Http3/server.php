@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3App;
+use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
+use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tls13Server;
+
+require dirname(__DIR__, 5) . '/vendor/autoload.php';
+
+$config = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+new ReflectionProperty(Certificates::class, 'authority')->setValue(null, $config['authority']);
+$maxStreams = $config['maxStreams'];
+$app = new H3App($config['replies'], $argv[2]);
+$accept = static fn(): TestServer => new TestServer(
+    new Tls13Server(ipAddress: true),
+    parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => $maxStreams]),
+    echo: false,
+);
+
+new Loop()->run(static function () use ($accept, $app): void {
+    $udp = UdpServer::start($accept(), $app->serve(...), $accept);
+    fwrite(STDOUT, $udp->port . "\n");
+    fflush(STDOUT);
+    Loop::running()->sleep(60);
+});
