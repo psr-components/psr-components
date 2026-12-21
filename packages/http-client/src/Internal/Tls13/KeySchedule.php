@@ -20,6 +20,10 @@ final class KeySchedule
      */
     public function handshakeSecrets(string $sharedSecret, string $helloHash): array
     {
+        if ($this->handshakeSecret !== null) {
+            throw new LogicException('Derive the handshake secrets once per key schedule.');
+        }
+
         $hash = $this->suite->hash();
         $zeros = pack('x' . $this->suite->hashLength());
         $early = Hkdf::extract($hash, $zeros, $zeros);
