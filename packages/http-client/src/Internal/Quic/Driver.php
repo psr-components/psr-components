@@ -21,7 +21,7 @@ final class Driver
     {
         while (self::processed($connection, $done) && !$done()) {
             if ($deadline->passed()) {
-                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+                throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
             }
 
             $timer = $connection->nextTimer();
