@@ -107,6 +107,19 @@ it('refuses to send a request whose header fields exceed the SETTINGS_MAX_FIELD_
         ->and($server->connections())->toBe(1);
 });
 
+it('opens a new connection for the next request after a stateless reset of the pooled one, without losing a GET', function (int $pauseMicros): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first')->thenForgetConnection(), H3Reply::response(200, [], 'second')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/first')))->getBody();
+    usleep($pauseMicros);
+    $second = $client->sendRequest(new Request('GET', $server->uri('/second')));
+
+    expect([$first, (string) $second->getBody()])->toBe(['first', 'second'])
+        ->and($second->getProtocolVersion())->toBe('3')
+        ->and(array_map(static fn(array $request): string => array_column($request['fields'], 1, 0)[':path'], $server->requests()))->toBe(['/first', '/second'])
+        ->and($server->connections())->toBe(2);
+})->with(['at once' => [0], 'after a pause' => [100_000]]);
+
 it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
     $server = H3Server::start([H3Reply::raw("\x02\x00")]);
     $client = new Client(tls: $server->tls(), http3: Http3::Only);
