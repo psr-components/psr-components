@@ -171,6 +171,7 @@ it('fails open requests with the QUIC failure when the server closes the connect
     expect($outcomes)->toBe([[NetworkFailure::Closed, true, false], [NetworkFailure::Closed, true, true]])
         ->and($results[0]->getMessage())->toContain('H3_GENERAL_PROTOCOL_ERROR (0x101)')
         ->and($results[1]->getMessage())->toContain('H3_GENERAL_PROTOCOL_ERROR (0x101)')
+        ->and(array_map(static fn(mixed $result): ?string => $result instanceof Throwable ? $result->getPrevious()?->getMessage() : null, $results))->each->toContain('H3_GENERAL_PROTOCOL_ERROR (0x101)')
         ->and($closed)->toBeTrue();
 });
 

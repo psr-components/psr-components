@@ -347,6 +347,7 @@ it('times out waiting requests, cancels their streams with H3_REQUEST_CANCELLED 
 
     expect(array_map(static fn(mixed $result): mixed => $result instanceof Failure ? $result->failure : $result, $results))->toBe([NetworkFailure::Timeout, NetworkFailure::Timeout])
         ->and($results[1] instanceof Failure ? $results[1]->getMessage() : null)->toBe('the timeout passed')
+        ->and(array_map(static fn(mixed $result): mixed => $result instanceof Throwable && $result->getPrevious() instanceof Failure ? $result->getPrevious()->failure : null, $results))->toBe([NetworkFailure::Timeout, NetworkFailure::Timeout])
         ->and($closed)->toBeFalse()
         ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 4))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c], ['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });
