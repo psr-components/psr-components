@@ -13,13 +13,18 @@ final class H3Server
     /** @var list<self> */
     private static array $running = [];
 
+    private const int START_SECONDS = 10;
+
     /** @var resource */
     private $process;
 
     private bool $stopped = false;
 
-    /** @param resource $process */
-    private function __construct($process, private readonly int $port, private readonly string $log)
+    /**
+     * @param resource $process
+     * @param array<int, resource> $pipes
+     */
+    private function __construct($process, private readonly array $pipes, private readonly int $port, private readonly string $script, private readonly string $log)
     {
         $this->process = $process;
     }
@@ -46,13 +51,20 @@ final class H3Server
             throw new RuntimeException('The HTTP/3 test server did not start.');
         }
 
+        stream_set_timeout($pipes[1], self::START_SECONDS);
         $port = (int) fgets($pipes[1]);
 
         if ($port === 0) {
-            throw new RuntimeException('The HTTP/3 test server did not report a port; see ' . $directory . '/h3-server-errors.log.');
+            $timedOut = stream_get_meta_data($pipes[1])['timed_out'];
+            fclose($pipes[1]);
+            proc_terminate($process);
+            proc_close($process);
+            array_map(unlink(...), [$script, $log]);
+
+            throw new RuntimeException(\sprintf('The HTTP/3 test server did not report a port%s; see %s/h3-server-errors.log.', $timedOut ? ' within ' . self::START_SECONDS . ' seconds' : '', $directory));
         }
 
-        $server = new self($process, $port, $log);
+        $server = new self($process, $pipes, $port, $script, $log);
         self::$running[] = $server;
 
         return $server;
@@ -111,6 +123,11 @@ final class H3Server
         return array_values($requests);
     }
 
+    public function connections(): int
+    {
+        return \count(array_filter($this->entries(), static fn(array $entry): bool => isset($entry['accepted'])));
+    }
+
     /** @return array<int, int> */
     public function settings(): array
     {
@@ -136,8 +153,10 @@ final class H3Server
         }
 
         $this->stopped = true;
+        array_map(fclose(...), $this->pipes);
         proc_terminate($this->process);
         proc_close($this->process);
+        array_map(unlink(...), [$this->script, $this->log]);
     }
 
     /** @return list<array<string, mixed>> */

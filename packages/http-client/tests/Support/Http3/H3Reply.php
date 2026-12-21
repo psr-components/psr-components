@@ -23,6 +23,7 @@ final readonly class H3Reply
         private string $control = '',
         private array $unis = [],
         private int $delay = 0,
+        private ?int $stopAfter = null,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -66,6 +67,11 @@ final readonly class H3Reply
         return $this->with(['goaway' => $id]);
     }
 
+    public function thenStop(int $code): self
+    {
+        return $this->with(['stopAfter' => $code]);
+    }
+
     public function thenClose(int $code): self
     {
         return $this->with(['close' => $code]);
@@ -102,6 +108,7 @@ final readonly class H3Reply
             'control' => base64_encode($this->control),
             'unis' => array_map(static fn(array $uni): array => [$uni[0], base64_encode($uni[1]), $uni[2]], $this->unis),
             'delay' => $this->delay,
+            'stopAfter' => $this->stopAfter,
         ];
     }
 

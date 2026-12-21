@@ -21,6 +21,12 @@ final class Certificates
     /** @var array{caFile: string, certFile: string, keyFile: string, ipCertFile: string, ipKeyFile: string, defaultCertFile: string, defaultKeyFile: string}|null */
     private static ?array $authority = null;
 
+    /** @param array{caFile: string, certFile: string, keyFile: string, ipCertFile: string, ipKeyFile: string, defaultCertFile: string, defaultKeyFile: string} $authority */
+    public static function useAuthority(array $authority): void
+    {
+        self::$authority = $authority;
+    }
+
     /** @return array{caFile: string, certFile: string, keyFile: string, ipCertFile: string, ipKeyFile: string, defaultCertFile: string, defaultKeyFile: string} */
     public static function authority(): array
     {
