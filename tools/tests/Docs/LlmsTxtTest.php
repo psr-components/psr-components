@@ -68,6 +68,16 @@ it('writes an llms.txt index in the llmstxt.org format', function (): void {
     ]));
 });
 
+it('leaves badges under the title out of the summary', function (): void {
+    $root = llmsFixture(fn(string $root) => file_put_contents($root . '/README.md', str_replace(
+        "# psr-components\n\n",
+        "# psr-components\n\n[![Coverage](https://example.com/coverage.svg)](https://example.com/report)\n![Build](https://example.com/build.svg)\n\n",
+        (string) file_get_contents($root . '/README.md'),
+    )));
+
+    expect(new LlmsTxt($root)->index())->toStartWith("# psr-components\n\n> Widgets, strictly typed.\n\nThe fixture suite exists to exercise the tools.\n\n## Packages\n");
+});
+
 it('sorts packages and leaves out a missing description', function (): void {
     $root = llmsFixture(function (string $root): void {
         mkdir($root . '/packages/alpha');

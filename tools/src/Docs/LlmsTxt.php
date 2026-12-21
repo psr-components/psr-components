@@ -114,7 +114,10 @@ final readonly class LlmsTxt
 
         $blocks = preg_split('/\n[ \t]*\n/', implode("\n", $intro));
 
-        return array_values(array_filter(array_map(trim(...), false === $blocks ? [] : $blocks), static fn(string $block): bool => '' !== $block));
+        return array_values(array_filter(
+            array_map(trim(...), false === $blocks ? [] : $blocks),
+            static fn(string $block): bool => '' !== trim((string) preg_replace('/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)|!\[[^\]]*\]\([^)]*\)/', '', $block)),
+        ));
     }
 
     /**
