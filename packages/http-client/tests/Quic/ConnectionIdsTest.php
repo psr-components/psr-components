@@ -214,6 +214,28 @@ it('remembers twice its limit of acknowledged retirements above a sequence it ne
     'past twice the limit' => [9, []],
 ]);
 
+it('never moves the retirement floor backwards when a late acknowledgement is forgotten', function (): void {
+    $ids = new ConnectionIds(Cids::cid(0));
+    $ids->add(Cids::frame(100, 100));
+    $ids->retirementAcked(0);
+    $ids->add(Cids::frame(1));
+
+    foreach (range(2, 10) as $n) {
+        $ids->add(Cids::frame($n));
+        $ids->retirementAcked($n);
+    }
+
+    $ids->retirementAcked(1);
+    $ids->add(Cids::frame(11));
+
+    foreach (range(12, 19) as $n) {
+        $ids->add(Cids::frame($n));
+        $ids->retirementAcked($n);
+    }
+
+    expect($ids->add(Cids::frame(5)))->toBe([]);
+});
+
 it('checks only the reset token of the connection ID in use, never one of an ID it has not used', function (): void {
     $ids = new ConnectionIds(Cids::cid(0));
     $ids->setInitialResetToken(Cids::token(0));
