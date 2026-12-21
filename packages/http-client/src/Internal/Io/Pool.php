@@ -83,6 +83,18 @@ final class Pool
 
     public function opened(Connection $connection): void
     {
+        if ($connection->shared()) {
+            try {
+                $connection->session ??= $connection->quic instanceof QuicConnection
+                    ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
+                    : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
+            } catch (Throwable $error) {
+                $connection->close();
+
+                throw $error;
+            }
+        }
+
         $origin = $connection->origin;
         unset($this->pending[$origin]);
         $this->sharing[$origin] = $connection->shared();
@@ -95,9 +107,6 @@ final class Pool
             return;
         }
 
-        $connection->session ??= $connection->quic instanceof QuicConnection
-            ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
-            : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
         $this->shared[$origin][spl_object_id($connection)] = $connection;
         $this->streams[spl_object_id($connection)] = 1;
         $connection->session->alive();
