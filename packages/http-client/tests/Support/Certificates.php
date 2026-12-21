@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support;
 
+use Closure;
 use OpenSSLAsymmetricKey;
 use OpenSSLCertificate;
+use PsrComponents\Http\Client\Tls;
 use RuntimeException;
 
 final class Certificates
@@ -63,6 +65,244 @@ final class Certificates
         openssl_pkey_export_to_file($defaultKey, $files['defaultKeyFile'], null, ['config' => $config]);
 
         return self::$authority = $files;
+    }
+
+    /** @var array<string, array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: Tls, env: array<string, string>}>|null */
+    private static ?array $validation = null;
+
+    /**
+     * @return array<string, array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: Tls, env: array<string, string>}>
+     */
+    public static function validation(): array
+    {
+        if (self::$validation !== null) {
+            return self::$validation;
+        }
+
+        $directory = sys_get_temp_dir() . '/psr-components-http-client/validation-' . getmypid();
+
+        if (!is_dir($directory)) {
+            mkdir($directory, 0o700, true);
+        }
+
+        $leaves = [
+            'localhost' => ['DNS:localhost', 'serverAuth'],
+            'clientAuth' => ['DNS:localhost', 'clientAuth'],
+            'commonName' => [null, 'serverAuth'],
+            'wildcard' => ['DNS:*.example.test', 'serverAuth'],
+            'twoLabelWildcard' => ['DNS:*.test', 'serverAuth'],
+            'partialWildcard' => ['DNS:f*.example.test', 'serverAuth'],
+            'trailingDot' => ['DNS:localhost.', 'serverAuth'],
+            'ipAddresses' => ['IP:127.0.0.1, IP:::1', 'serverAuth'],
+            'ipAsName' => ['DNS:127.0.0.1', 'serverAuth'],
+        ];
+        $lines = ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign'];
+
+        foreach ($leaves as $section => [$names, $usage]) {
+            $lines = [...$lines, "[{$section}]", 'basicConstraints = CA:FALSE', 'extendedKeyUsage = ' . $usage, ...($names === null ? [] : ['subjectAltName = ' . $names])];
+        }
+
+        $config = $directory . '/openssl.cnf';
+        file_put_contents($config, implode("\n", [...$lines, '']));
+
+        $serial = 100;
+        $rootKey = self::key($config);
+        $root = self::sign(['commonName' => 'psr-components validation root'], $rootKey, null, $rootKey, $config, 'authority', ++$serial);
+        $firstKey = self::key($config);
+        $first = self::sign(['commonName' => 'psr-components validation intermediate one'], $firstKey, $root, $rootKey, $config, 'authority', ++$serial);
+        $secondKey = self::key($config);
+        $second = self::sign(['commonName' => 'psr-components validation intermediate two'], $secondKey, $first, $firstKey, $config, 'authority', ++$serial);
+        $unknownKey = self::key($config);
+        $unknown = self::sign(['commonName' => 'psr-components unknown root'], $unknownKey, null, $unknownKey, $config, 'authority', ++$serial);
+        $unrelatedKey = self::key($config);
+        $unrelated = self::sign(['commonName' => 'psr-components unrelated authority'], $unrelatedKey, null, $unrelatedKey, $config, 'authority', ++$serial);
+
+        $leaf = static function (string $section, OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, ?OpenSSLAsymmetricKey $key = null) use ($config, &$serial): array {
+            $key ??= self::key($config);
+            $commonName = $section === 'commonName' ? 'localhost' : 'psr-components validation leaf';
+
+            return [self::sign(['commonName' => $commonName], $key, $issuer, $issuerKey, $config, $section, ++$serial), $key];
+        };
+
+        $files = [
+            'root' => $directory . '/root.pem',
+            'unknown' => $directory . '/unknown.pem',
+            'rootDirectory' => $directory . '/root-hashes',
+            'unknownDirectory' => $directory . '/unknown-hashes',
+            'missingFile' => $directory . '/missing.pem',
+            'missingDirectory' => $directory . '/missing',
+        ];
+        openssl_x509_export_to_file($root, $files['root']);
+        openssl_x509_export_to_file($unknown, $files['unknown']);
+        self::hashDirectory($files['rootDirectory'], $root);
+        self::hashDirectory($files['unknownDirectory'], $unknown);
+
+        $trusted = new Tls(caFile: $files['root']);
+        $cases = [];
+        $case = static function (string $name, array $chain, OpenSSLAsymmetricKey $key, string $host = 'localhost', ?Tls $tls = null, array $env = []) use ($directory, $config, $trusted, &$cases): void {
+            $chain = array_map(static fn(OpenSSLCertificate|string $certificate): string => is_string($certificate) ? $certificate : self::der($certificate), $chain);
+            $slug = substr(hash('sha256', $name), 0, 16);
+            $chainFile = $directory . '/' . $slug . '.chain.pem';
+            $keyFile = $directory . '/' . $slug . '.key';
+            file_put_contents($chainFile, implode('', array_map(self::pem(...), $chain)));
+            openssl_pkey_export_to_file($key, $keyFile, null, ['config' => $config]);
+            $cases[$name] = ['chain' => array_values($chain), 'chainFile' => $chainFile, 'keyFile' => $keyFile, 'host' => $host, 'tls' => $tls ?? $trusted, 'env' => $env];
+        };
+
+        [$fromRoot, $fromRootKey] = $leaf('localhost', $root, $rootKey);
+        [$fromFirst, $fromFirstKey] = $leaf('localhost', $first, $firstKey);
+        [$fromSecond, $fromSecondKey] = $leaf('localhost', $second, $secondKey);
+        [$fromUnknown, $fromUnknownKey] = $leaf('localhost', $unknown, $unknownKey);
+        $now = time();
+
+        $case('leaf from the root', [$fromRoot], $fromRootKey);
+        $case('leaf from an intermediate', [$fromFirst, $first], $fromFirstKey);
+        $case('intermediates out of order', [$fromSecond, $first, $second], $fromSecondKey);
+        $case('an extra unrelated certificate', [$fromFirst, $first, $unrelated], $fromFirstKey);
+        $case('the root included', [$fromFirst, $first, $root], $fromFirstKey);
+        $case('expired', [self::redate($fromRoot, $rootKey, $now - 172_800, $now - 86_400)], $fromRootKey);
+        $case('not yet valid', [self::redate($fromRoot, $rootKey, $now + 86_400, $now + 172_800)], $fromRootKey);
+        [$certificate, $key] = $leaf('clientAuth', $root, $rootKey);
+        $case('clientAuth only', [$certificate], $key);
+        $case('unknown root', [$fromUnknown], $fromUnknownKey);
+        [$certificate, $key] = $leaf('commonName', $root, $rootKey);
+        $case('common name only', [$certificate], $key);
+        [$certificate, $key] = $leaf('wildcard', $root, $rootKey);
+        $case('wildcard leftmost', [$certificate], $key, 'www.example.test');
+        [$certificate, $key] = $leaf('wildcard', $root, $rootKey);
+        $case('wildcard over two labels', [$certificate], $key, 'a.b.example.test');
+        [$certificate, $key] = $leaf('twoLabelWildcard', $root, $rootKey);
+        $case('wildcard on a two-label name', [$certificate], $key, 'www.test');
+        [$certificate, $key] = $leaf('partialWildcard', $root, $rootKey);
+        $case('partial wildcard', [$certificate], $key, 'foo.example.test');
+        $case('uppercase host', [$fromRoot], $fromRootKey, 'LocalHost');
+        $case('trailing-dot host', [$fromRoot], $fromRootKey, 'localhost.');
+        [$certificate, $key] = $leaf('trailingDot', $root, $rootKey);
+        $case('trailing-dot name', [$certificate], $key);
+        [$certificate, $key] = $leaf('ipAddresses', $root, $rootKey);
+        $case('IPv4 host', [$certificate], $key, '127.0.0.1');
+        [$certificate, $key] = $leaf('ipAddresses', $root, $rootKey);
+        $case('bracketed IPv6 host', [$certificate], $key, '[::1]');
+        [$certificate, $key] = $leaf('ipAsName', $root, $rootKey);
+        $case('IP host against a DNS name', [$certificate], $key, '127.0.0.1');
+        [$certificate, $key] = $leaf('localhost', $root, $rootKey, self::rsaKey($config, 1024));
+        $case('1024-bit RSA leaf', [$certificate], $key);
+        $case('insecure', [$fromUnknown], $fromUnknownKey, 'elsewhere.test', Tls::insecure());
+        $case('no trust store', [$fromRoot], $fromRootKey, 'localhost', new Tls(), ['SSL_CERT_FILE' => $files['missingFile'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
+        $case('system trust from SSL_CERT_FILE', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
+        $case('system trust from SSL_CERT_DIR', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(), ['SSL_CERT_FILE' => $files['missingFile'], 'SSL_CERT_DIR' => $files['unknownDirectory']]);
+        $case('caPath', [$fromRoot], $fromRootKey, 'localhost', new Tls(caPath: $files['rootDirectory']));
+        $case('caFile ignores the default directory', [$fromUnknown], $fromUnknownKey, 'localhost', $trusted, ['SSL_CERT_FILE' => $files['missingFile'], 'SSL_CERT_DIR' => $files['unknownDirectory']]);
+        $case('caPath ignores the default file', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(caPath: $files['rootDirectory']), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
+
+        while (openssl_error_string() !== false) {
+        }
+
+        return self::$validation = $cases;
+    }
+
+    /**
+     * @template T
+     * @param array<string, string> $env
+     * @param Closure(): T $call
+     * @return T
+     */
+    public static function withEnvironment(array $env, Closure $call): mixed
+    {
+        $previous = [];
+
+        foreach ($env as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($name . '=' . $value);
+        }
+
+        try {
+            return $call();
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
+        }
+    }
+
+    public static function der(OpenSSLCertificate $certificate): string
+    {
+        openssl_x509_export($certificate, $pem);
+
+        return (string) base64_decode((string) preg_replace('/-----[A-Z ]+-----|\s/', '', (string) $pem), true);
+    }
+
+    public static function pem(string $der): string
+    {
+        return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
+    }
+
+    private static function hashDirectory(string $directory, OpenSSLCertificate $certificate): void
+    {
+        if (!is_dir($directory)) {
+            mkdir($directory, 0o700);
+        }
+
+        $parsed = openssl_x509_parse($certificate);
+        openssl_x509_export_to_file($certificate, $directory . '/' . ($parsed === false ? '' : $parsed['hash']) . '.0');
+    }
+
+    private static function redate(OpenSSLCertificate $certificate, OpenSSLAsymmetricKey $issuerKey, int $notBefore, int $notAfter): string
+    {
+        $der = self::der($certificate);
+        $parsed = openssl_x509_parse($certificate);
+        [$tbsStart] = self::element($der, 0);
+        [, $tbsEnd] = self::element($der, $tbsStart);
+        [, $algorithmEnd] = self::element($der, $tbsEnd);
+        $tbs = substr($der, $tbsStart, $tbsEnd - $tbsStart);
+        $from = "\x17\x0d" . ($parsed === false ? '' : $parsed['validFrom']);
+        $to = "\x17\x0d" . ($parsed === false ? '' : $parsed['validTo']);
+
+        if (substr_count($tbs, $from) !== 1 || substr_count($tbs, $to) !== 1) {
+            throw new RuntimeException('Could not find the validity of a test certificate.');
+        }
+
+        $tbs = strtr($tbs, [$from => "\x17\x0d" . gmdate('ymdHis', $notBefore) . 'Z', $to => "\x17\x0d" . gmdate('ymdHis', $notAfter) . 'Z']);
+
+        if (!openssl_sign($tbs, $signature, $issuerKey, OPENSSL_ALGO_SHA256) || !is_string($signature)) {
+            throw new RuntimeException('Could not re-sign a test certificate: ' . openssl_error_string());
+        }
+
+        return self::wrap(0x30, $tbs . substr($der, $tbsEnd, $algorithmEnd - $tbsEnd) . self::wrap(0x03, "\x00" . $signature));
+    }
+
+    /** @return array{int, int} */
+    private static function element(string $der, int $offset): array
+    {
+        $length = ord($der[$offset + 1]);
+        $start = $offset + 2;
+
+        if ($length >= 0x80) {
+            $bytes = $length & 0x7F;
+            $length = (int) hexdec(bin2hex(substr($der, $start, $bytes)));
+            $start += $bytes;
+        }
+
+        return [$start, $start + $length];
+    }
+
+    private static function wrap(int $tag, string $content): string
+    {
+        $length = strlen($content);
+        $encoded = $length < 0x80 ? chr($length) : chr(0x80 | strlen(ltrim(pack('N', $length), "\x00"))) . ltrim(pack('N', $length), "\x00");
+
+        return chr($tag) . $encoded . $content;
+    }
+
+    private static function rsaKey(string $config, int $bits): OpenSSLAsymmetricKey
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => $bits, 'config' => $config]);
+
+        if ($key === false) {
+            throw new RuntimeException('OpenSSL could not create a key: ' . openssl_error_string());
+        }
+
+        return $key;
     }
 
     private static function key(string $config): OpenSSLAsymmetricKey
