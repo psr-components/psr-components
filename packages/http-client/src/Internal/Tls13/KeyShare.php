@@ -47,7 +47,7 @@ final readonly class KeyShare
         OpenSslErrors::drain();
 
         if (false === $secret || (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret))) {
-            throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share is a low-order or otherwise unusable point.');
+            throw new HandshakeFailure(Alert::IllegalParameter, false === $secret ? 'OpenSSL could not derive a shared secret from the peer key share; it is a low-order or otherwise unusable point.' : 'The peer key share is a low-order point: the shared secret is all zeros.');
         }
 
         return $secret;
