@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use Closure;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
@@ -62,12 +63,14 @@ final class Core
 
     private bool $draining = false;
 
+    /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
         TransportParameters $local,
         private readonly string $originalDcid,
         private readonly string $scid,
         private readonly ?int $keyUpdateAfter = null,
+        private readonly ?Closure $applicationError = null,
     ) {
         $cc = new NewReno();
         $this->recovery = new Recovery(new Rtt(), $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
@@ -211,7 +214,7 @@ final class Core
 
         $established = $this->peer instanceof TransportParameters;
         $this->lifecycle->close(
-            Failures::closed($applicationCode, $reason),
+            Failures::closed($applicationCode, $reason, $this->applicationError),
             $established ? $this->spaces['Application'] : $this->closeSpace(),
             $established
                 ? new ConnectionClose(true, $applicationCode, self::APPLICATION_CLOSE_FRAME_TYPE, substr($reason, 0, self::MAX_REASON_LENGTH))
@@ -252,6 +255,11 @@ final class Core
     public function openBidirectional(): ?int
     {
         return $this->established() ? $this->transfer->openBidirectional() : null;
+    }
+
+    public function availableBidirectional(): int
+    {
+        return $this->established() ? $this->transfer->availableBidirectional() : 0;
     }
 
     public function openUnidirectional(): ?int
@@ -428,7 +436,7 @@ final class Core
                 throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
             } elseif ($frame instanceof ConnectionClose) {
                 $this->draining = true;
-                $this->lifecycle->fail(Failures::peerClosed($frame));
+                $this->lifecycle->fail(Failures::peerClosed($frame, $this->applicationError));
 
                 return true;
             } else {

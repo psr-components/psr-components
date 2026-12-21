@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
@@ -723,4 +724,107 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
     expect($batch)->toBe(64)
         ->and($failure?->failure)->toBe(NetworkFailure::Timeout)
         ->and($elapsed)->toBeGreaterThanOrEqual(0.2)->toBeLessThan(1.0);
+});
+
+it('reports how many bidirectional streams the server lets it open', function (Closure $connect): void {
+    $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 2]));
+    $result = new Loop()->run(static function () use ($connect, $server): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $result = [$connection->availableBidirectional()];
+        $connection->openBidirectional();
+        $result[] = $connection->availableBidirectional();
+        $connection->openBidirectional();
+        $result[] = $connection->availableBidirectional();
+        $result[] = $connection->openBidirectional();
+        $udp->act(static fn(TestServer $server, int $now) => $server->send('Application', new MaxStreams(5, true), $now));
+        Driver::until($connection, static fn(): bool => $connection->availableBidirectional() > 0, Deadline::in(5));
+        $result[] = $connection->availableBidirectional();
+        $connection->close(0x100);
+        $result[] = UdpServer::outcomes(['available' => $connection->availableBidirectional(...)])['available'] ?? null;
+
+        return $result;
+    });
+
+    expect(array_slice($result, 0, 5))->toBe([2, 1, 0, null, 3])
+        ->and($result[5])->toBeInstanceOf(Failure::class);
+})->with('implementations');
+
+it('names an application error code the server closes with', function (?Closure $namer, string $expected): void {
+    $failure = new Loop()->run(static function () use ($namer): ?Failure {
+        $udp = UdpServer::start();
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], null, $namer);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $udp->act(static fn(TestServer $server, int $now) => $server->shutdown(new ConnectionClose(true, 0x10b, 0, 'nope'), $now));
+
+        try {
+            Driver::until($connection, static fn(): bool => false, Deadline::in(5));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->getMessage())->toStartWith('the server closed the QUIC connection with ' . $expected . ': nope');
+})->with([
+    'with a namer' => [static fn(int $code): string => $code === 0x10b ? 'H3_REQUEST_REJECTED (0x10b)' : 'other', 'H3_REQUEST_REJECTED (0x10b)'],
+    'without a namer' => [null, 'application error 0x10b'],
+]);
+
+it('names an application error code this client closes with', function (): void {
+    $failure = new Loop()->run(static function (): ?Failure {
+        $udp = UdpServer::start();
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], null, static fn(int $code): string => 'NAMED (0x' . dechex($code) . ')');
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $connection->close(0x101, 'leaving');
+
+        try {
+            $connection->process();
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->getMessage())->toStartWith('this client closed the QUIC connection with NAMED (0x101): leaving');
+});
+
+it('tells the user to fall back to TCP when the server selects no application protocol', function (): void {
+    $failure = new Loop()->run(static function (): ?Failure {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: null)));
+        $connection = $udp->connect(static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn));
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Tls)
+        ->and($failure?->getMessage())->toEndWith('The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.');
+});
+
+it('says how long it waited when the deadline passes over QUIC', function (): void {
+    $failure = new Loop()->run(static function (): ?Failure {
+        $udp = UdpServer::start();
+        $connection = $udp->connect(static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn));
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+
+        try {
+            Driver::until($connection, static fn(): bool => false, Deadline::in(0.2));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Timeout)
+        ->and($failure?->getMessage())->toBe("the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
 });

@@ -57,6 +57,11 @@ final class Streams
         return $this->open(self::BIDI);
     }
 
+    public function availableBidirectional(): int
+    {
+        return $this->opening[self::BIDI]->available();
+    }
+
     public function openUnidirectional(): ?int
     {
         return $this->open(self::UNI);

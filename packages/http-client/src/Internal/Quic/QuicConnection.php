@@ -22,6 +22,8 @@ interface QuicConnection
 
     public function openBidirectional(): ?int;
 
+    public function availableBidirectional(): int;
+
     public function openUnidirectional(): ?int;
 
     public function write(int $stream, string $bytes, bool $fin = false): int;

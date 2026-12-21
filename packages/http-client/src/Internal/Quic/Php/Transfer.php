@@ -46,6 +46,11 @@ final class Transfer
         return $this->opened($this->streams->openBidirectional());
     }
 
+    public function availableBidirectional(): int
+    {
+        return $this->streams->availableBidirectional();
+    }
+
     public function openUnidirectional(): ?int
     {
         return $this->opened($this->streams->openUnidirectional());
