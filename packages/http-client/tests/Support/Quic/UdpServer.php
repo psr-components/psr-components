@@ -90,6 +90,55 @@ final class UdpServer
         return $implementation(self::HOST, $this->port, $tls ?? new Tls(caFile: Certificates::authority()['caFile']), $alpn);
     }
 
+    public function deliver(string $datagram): void
+    {
+        stream_socket_sendto($this->socket, $datagram, 0, $this->peer);
+    }
+
+    /**
+     * @return array<string, Closure(): mixed>
+     */
+    public static function calls(QuicConnection $connection, int $id): array
+    {
+        return [
+            'process' => $connection->process(...),
+            'nextTimer' => $connection->nextTimer(...),
+            'established' => $connection->established(...),
+            'alpn' => $connection->alpn(...),
+            'openBidirectional' => $connection->openBidirectional(...),
+            'openUnidirectional' => $connection->openUnidirectional(...),
+            'write' => static fn(): int => $connection->write($id, 'x'),
+            'writable' => static fn(): int => $connection->writable($id),
+            'read' => static fn(): string => $connection->read($id),
+            'finished' => static fn(): bool => $connection->finished($id),
+            'incoming' => $connection->incoming(...),
+            'resetReceived' => static fn(): ?int => $connection->resetReceived($id),
+            'stopReceived' => static fn(): ?int => $connection->stopReceived($id),
+            'reset' => static fn() => $connection->reset($id, 1),
+            'stop' => static fn() => $connection->stop($id, 1),
+        ];
+    }
+
+    /**
+     * @param array<string, Closure(): mixed> $calls
+     *
+     * @return array<string, mixed>
+     */
+    public static function outcomes(array $calls): array
+    {
+        $outcomes = [];
+
+        foreach ($calls as $name => $call) {
+            try {
+                $outcomes[$name] = $call();
+            } catch (Failure $failure) {
+                $outcomes[$name] = $failure;
+            }
+        }
+
+        return $outcomes;
+    }
+
     public function stop(): void
     {
         if ($this->task instanceof Task) {

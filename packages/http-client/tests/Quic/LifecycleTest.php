@@ -407,7 +407,8 @@ it('drains after the server closes the connection and surfaces its code and reas
     expect($client->transmit($link->now))->toBeNull()
         ->and(count($link->sent['up']))->toBe($sent)
         ->and($client->failure())->toBe($failure)
-        ->and(static fn() => $client->read(0))->toThrow(Failure::class, $failure?->getMessage() ?? '');
+        ->and(static fn() => $client->read(3))->toThrow(Failure::class, $failure?->getMessage() ?? '')
+        ->and(static fn() => $client->write(0, 'x', false))->toThrow(Failure::class, $failure?->getMessage() ?? '');
 })->with([
     'an application error' => [new ConnectionClose(true, 0x10c, 0, 'going away'), 'application error 0x10c', 'going away'],
     'a transport error' => [new ConnectionClose(false, 0x0a, 0x08, 'bad stream'), 'PROTOCOL_VIOLATION (0xa)', 'bad stream'],

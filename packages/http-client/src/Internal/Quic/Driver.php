@@ -18,9 +18,7 @@ final class Driver
     /** @param Closure(): bool $done */
     public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
     {
-        $connection->process();
-
-        while (!$done()) {
+        while (self::processed($connection, $done) && !$done()) {
             if ($deadline->passed()) {
                 throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
             }
@@ -31,8 +29,18 @@ final class Driver
                 Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
             } catch (Failure) {
             }
-
-            $connection->process();
         }
+    }
+
+    /** @param Closure(): bool $done */
+    private static function processed(QuicConnection $connection, Closure $done): bool
+    {
+        try {
+            $connection->process();
+        } catch (Failure $failure) {
+            return $done() ? false : throw $failure;
+        }
+
+        return true;
     }
 }

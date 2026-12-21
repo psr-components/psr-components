@@ -119,25 +119,28 @@ final class PhpQuicConnection implements QuicConnection
     #[Override]
     public function read(int $stream): string
     {
-        return $this->flushed($this->live()->read($stream));
+        $bytes = $this->receiving()->read($stream);
+        $this->flush();
+
+        return $bytes;
     }
 
     #[Override]
     public function finished(int $stream): bool
     {
-        return $this->live()->finished($stream);
+        return $this->receiving()->finished($stream);
     }
 
     #[Override]
     public function incoming(): array
     {
-        return $this->live()->incoming();
+        return $this->receiving()->incoming();
     }
 
     #[Override]
     public function resetReceived(int $stream): ?int
     {
-        return $this->live()->resetReceived($stream);
+        return $this->receiving()->resetReceived($stream);
     }
 
     #[Override]
@@ -173,6 +176,15 @@ final class PhpQuicConnection implements QuicConnection
     public function closed(): bool
     {
         return ($this->failure ?? $this->core->failure()) instanceof Failure;
+    }
+
+    private function receiving(): Core
+    {
+        if ($this->failure instanceof Failure) {
+            throw $this->failure;
+        }
+
+        return $this->core;
     }
 
     private function live(): Core
