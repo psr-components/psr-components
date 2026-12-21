@@ -174,6 +174,15 @@ final class SendStream
         return $this->done() ? null : $this->reset($code);
     }
 
+    public function writable(): int
+    {
+        if ($this->reset instanceof ResetStream || null !== $this->finalSize) {
+            return 0;
+        }
+
+        return min($this->credit->available(), $this->connection->available());
+    }
+
     public function credit(int $maxStreamData): void
     {
         $this->credit->raise($maxStreamData);

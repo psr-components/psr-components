@@ -151,15 +151,15 @@ it('leaves an ACK that does not fit for the next datagram', function (): void {
     $initial->sendCrypto(str_repeat('c', 3_000));
     $handshake->acks->received(0, true, 0);
 
-    $first = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
-    $second = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
-    $third = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
+    $first = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0, static fn(): null => null);
+    $second = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0, static fn(): null => null);
+    $third = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0, static fn(): null => null);
 
     expect(strlen((string) $first))->toBe(1_200)
         ->and(strlen((string) $second))->toBe(1_200)
         ->and(strlen((string) $third))->toBe(1_200)
         ->and(array_map(static fn(?string $datagram): int => count(Packets::split((string) $datagram, 8)), [$first, $second, $third]))->toBe([1, 1, 2])
-        ->and($assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0))->toBeNull();
+        ->and($assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0, static fn(): null => null))->toBeNull();
 });
 
 it('drops a Handshake packet past the buffer limit and completes once the server retransmits it', function (): void {

@@ -15,6 +15,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Padding;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
 use PsrComponents\Http\Client\Internal\Quic\Php\Keys;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packet;
@@ -32,6 +33,7 @@ use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
+use RuntimeException;
 
 final class TestServer
 {
@@ -55,6 +57,12 @@ final class TestServer
 
     private const array SPACES = ['Initial', 'Handshake', 'Application'];
 
+    private const int STREAM_PAYLOAD = 1_100;
+
+    private const int STREAM_FRAME_OVERHEAD = 20;
+
+    private const int PACKET_THRESHOLD = 3;
+
     public int $retransmissions = 0;
 
     public int $duplicateCrypto = 0;
@@ -68,6 +76,22 @@ final class TestServer
     public ?ConnectionClose $close = null;
 
     public ?string $closeSpace = null;
+
+    public ?ServerStreams $app = null;
+
+    /** @var (Closure(list<object>): bool)|null */
+    public ?Closure $drop = null;
+
+    public int $dropped = 0;
+
+    /** @var array<int, int> */
+    public array $ackLatency = [];
+
+    /** @var list<string> */
+    public array $applicationDcids = [];
+
+    /** @var array<int, int> */
+    public array $sentAt = [];
 
     /** @var list<string> */
     public array $initialDcids = [];
@@ -142,6 +166,7 @@ final class TestServer
 
     private int $backoff = 0;
 
+
     /**
      * @param list<int>|null $versions
      * @param (Closure(TransportParameters): TransportParameters)|null $parameters
@@ -171,12 +196,30 @@ final class TestServer
     }
 
     /** @param list<string> $alpn */
-    public static function core(array $alpn = ['h3'], string $host = 'localhost'): Core
+    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null): Core
     {
-        $local = TransportParameters::client(self::CLIENT_SCID);
+        $local ??= TransportParameters::client(self::CLIENT_SCID);
         $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
 
         return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID);
+    }
+
+    /**
+     * @param class-string $class
+     *
+     * @return Closure(list<object>): bool
+     */
+    public static function dropFirst(string $class): Closure
+    {
+        $dropped = false;
+
+        return static function (array $frames) use ($class, &$dropped): bool {
+            if ($dropped || !array_any($frames, static fn(object $frame): bool => $frame instanceof $class)) {
+                return false;
+            }
+
+            return $dropped = true;
+        };
     }
 
     /** @param array<string, mixed> $overrides */
@@ -205,7 +248,46 @@ final class TestServer
             }
         }
 
+        $this->app?->service();
         $this->flush($now);
+    }
+
+    public function openUnidirectional(string $payload, int $now, bool $fin = true): int
+    {
+        $id = $this->streams()->openUnidirectional($payload, $fin);
+        $this->flush($now);
+
+        return $id;
+    }
+
+    public function write(int $id, string $bytes, bool $fin, int $now): void
+    {
+        $this->streams()->write($id, $bytes, $fin);
+        $this->flush($now);
+    }
+
+    public function resetStream(int $id, int $code, int $now): void
+    {
+        $this->streams()->reset($id, $code);
+        $this->flush($now);
+    }
+
+    public function stopStream(int $id, int $code, int $now): void
+    {
+        $this->streams()->stop($id, $code);
+        $this->flush($now);
+    }
+
+    public function read(bool $reading, int $now): void
+    {
+        $this->streams()->reading = $reading;
+        $this->streams()->service();
+        $this->flush($now);
+    }
+
+    public function streams(): ServerStreams
+    {
+        return $this->app ?? throw new RuntimeException('The test server has no streams before it answers the ClientHello.');
     }
 
     public function transmit(int $now): ?string
@@ -225,17 +307,9 @@ final class TestServer
         }
 
         foreach (self::SPACES as $space) {
-            foreach ($this->unacked[$space] as $frames) {
-                foreach ($frames as $frame) {
-                    if ($frame instanceof Crypto) {
-                        $this->out[$space]->lost($frame->offset, \strlen($frame->data), false);
-                    } elseif ($frame instanceof HandshakeDone) {
-                        $this->handshakeDonePending = true;
-                    }
-                }
+            foreach (array_keys($this->unacked[$space]) as $number) {
+                $this->lose($space, $number);
             }
-
-            $this->unacked[$space] = [];
         }
 
         ++$this->retransmissions;
@@ -276,9 +350,16 @@ final class TestServer
 
         if ($space === 'Application') {
             ++$this->oneRttReceived;
+            $this->applicationDcids[] = $dcid;
         }
 
         $frames = FrameCodec::parse($opened->payload, $opened->type);
+
+        if ($this->drop !== null && ($this->drop)($frames)) {
+            ++$this->dropped;
+
+            return;
+        }
         $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding && !$frame instanceof ConnectionClose);
 
         if (!$this->acks[$space]->received($opened->packetNumber, $eliciting, $now)) {
@@ -287,13 +368,15 @@ final class TestServer
 
         foreach ($frames as $frame) {
             if ($frame instanceof Ack) {
-                $this->ack($space, $frame);
+                $this->ack($space, $frame, $now);
             } elseif ($frame instanceof Crypto) {
                 $this->crypto($space, $frame);
             } elseif ($frame instanceof ConnectionClose) {
                 $this->close = $frame;
                 $this->closeSpace = $space;
                 $this->queue = [];
+            } elseif ($space === 'Application') {
+                $this->app?->frame($frame);
             }
         }
     }
@@ -368,38 +451,74 @@ final class TestServer
         return $opened;
     }
 
-    private function ack(string $space, Ack $ack): void
+    private function ack(string $space, Ack $ack, int $now): void
     {
         $this->peerAcked[$space] = max($this->peerAcked[$space], $ack->largest);
+        $ranges = array_reverse($ack->ranges);
+        $index = 0;
         $progress = false;
 
-        foreach ($ack->ranges as [$low, $high]) {
-            foreach ($this->unacked[$space] as $number => $frames) {
-                if ($number < $low || $number > $high) {
-                    continue;
-                }
+        foreach ($this->unacked[$space] as $number => $frames) {
+            while (isset($ranges[$index]) && $ranges[$index][1] < $number) {
+                ++$index;
+            }
 
-                $progress = true;
-                $this->acked[$space][] = $number;
-                unset($this->unacked[$space][$number]);
+            if (!isset($ranges[$index])) {
+                break;
+            }
 
-                foreach ($frames as $frame) {
-                    if ($frame instanceof Crypto) {
-                        $this->out[$space]->acked($frame->offset, \strlen($frame->data), false);
-                    } elseif ($frame instanceof HandshakeDone) {
-                        $this->handshakeDoneAcked = true;
-                    }
+            if ($number < $ranges[$index][0]) {
+                continue;
+            }
+
+            $progress = true;
+            $this->acked[$space][] = $number;
+            unset($this->unacked[$space][$number]);
+
+            if ($space === 'Application') {
+                $this->ackLatency[$number] = $now - $this->sentAt[$number];
+            }
+
+            foreach ($frames as $frame) {
+                if ($frame instanceof Crypto) {
+                    $this->out[$space]->acked($frame->offset, \strlen($frame->data), false);
+                } elseif ($frame instanceof HandshakeDone) {
+                    $this->handshakeDoneAcked = true;
+                } else {
+                    $this->app?->acked($frame);
                 }
+            }
+        }
+
+        foreach (array_keys($this->unacked[$space]) as $number) {
+            if ($number + self::PACKET_THRESHOLD <= $this->peerAcked[$space]) {
+                $this->lose($space, $number);
             }
         }
 
         if ($progress) {
             $this->backoff = 0;
+            $this->retransmitAt = null;
         }
 
         if (array_sum(array_map(count(...), $this->unacked)) === 0) {
             $this->retransmitAt = null;
         }
+    }
+
+    private function lose(string $space, int $number): void
+    {
+        foreach ($this->unacked[$space][$number] as $frame) {
+            if ($frame instanceof Crypto) {
+                $this->out[$space]->lost($frame->offset, \strlen($frame->data), false);
+            } elseif ($frame instanceof HandshakeDone) {
+                $this->handshakeDonePending = true;
+            } else {
+                $this->app?->lost($frame);
+            }
+        }
+
+        unset($this->unacked[$space][$number]);
     }
 
     private function crypto(string $space, Crypto $frame): void
@@ -443,7 +562,9 @@ final class TestServer
             initialSourceConnectionId: self::SCID,
             retrySourceConnectionId: $this->retrySource,
         );
-        $this->tls->transportParameters = ($this->parameters === null ? $parameters : ($this->parameters)($parameters))->encode();
+        $parameters = $this->parameters === null ? $parameters : ($this->parameters)($parameters);
+        $this->tls->transportParameters = $parameters->encode();
+        $this->app = new ServerStreams($parameters, TransportParameters::parseFromServer(Tls13Server::clientHello($clientHello)['extensions'][0x39] ?? ''));
         $response = $this->tls->respond($clientHello);
         $suite = $this->tls->suite;
         $this->read['Handshake'] = Keys::derive($suite, $response['handshake'][0]);
@@ -578,6 +699,10 @@ final class TestServer
             $this->control[$space][] = new HandshakeDone();
         }
 
+        if ($space === 'Application' && $this->app !== null) {
+            array_push($this->control[$space], ...$this->app->outbox());
+        }
+
         foreach ($this->control[$space] as $frame) {
             $frames[] = $frame;
             $payload .= FrameCodec::encode($frame);
@@ -585,6 +710,12 @@ final class TestServer
         }
 
         $this->control[$space] = [];
+
+        while ($space === 'Application' && ($room = self::STREAM_PAYLOAD - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $this->app?->next($room)) instanceof Stream) {
+            $frames[] = $stream;
+            $payload .= FrameCodec::encode($stream);
+            $eliciting = true;
+        }
 
         if ($payload === '') {
             return null;
@@ -594,6 +725,10 @@ final class TestServer
 
         if ($eliciting) {
             $this->unacked[$space][$number] = $frames;
+
+            if ($space === 'Application') {
+                $this->sentAt[$number] = $now;
+            }
         }
 
         $type = match ($space) {

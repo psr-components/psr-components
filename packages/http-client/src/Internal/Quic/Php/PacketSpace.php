@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 
 /**
@@ -40,6 +44,9 @@ final class PacketSpace
 
     /** @var list<string> */
     private array $pending = [];
+
+    /** @var array<int|string, object> */
+    private array $control = [];
 
     public function __construct(public readonly Space $space)
     {
@@ -171,6 +178,36 @@ final class PacketSpace
     public function cryptoLost(Crypto $frame): void
     {
         $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
+    }
+
+    public function queue(object $frame): void
+    {
+        $key = match (true) {
+            $frame instanceof MaxData => 'data',
+            $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
+            $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
+            $frame instanceof PathResponse => 'path',
+            default => null,
+        };
+
+        if ($key === null) {
+            $this->control[] = $frame;
+        } else {
+            $this->control[$key] = $frame;
+        }
+    }
+
+    public function nextControl(int $room): ?object
+    {
+        foreach ($this->control as $key => $frame) {
+            if (\strlen(FrameCodec::encode($frame)) <= $room) {
+                unset($this->control[$key]);
+
+                return $frame;
+            }
+        }
+
+        return null;
     }
 
     public function probe(int $count): void

@@ -95,6 +95,11 @@ final class ReceiveStream
         return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     }
 
+    public function maximum(): ?MaxStreamData
+    {
+        return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
+    }
+
     public function consumed(): int
     {
         return $this->reassembly?->readOffset() ?? $this->highest;
