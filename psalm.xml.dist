@@ -126,6 +126,7 @@
                 <directory name="tools" />
                 <file name="packages/http-message/src/UploadedFile.php" />
                 <file name="packages/http-client/src/Internal/Io/Connector.php" />
+                <file name="packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php" />
             </errorLevel>
         </TaintedSSRF>
     </issueHandlers>

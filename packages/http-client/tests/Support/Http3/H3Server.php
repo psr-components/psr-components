@@ -73,6 +73,15 @@ final class H3Server
         return $server;
     }
 
+    public static function closedPort(): int
+    {
+        $socket = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+        $name = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+
+        return (int) substr($name, strrpos($name, ':') + 1);
+    }
+
     public static function stopAll(): void
     {
         foreach (self::$running as $server) {

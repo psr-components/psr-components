@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
+use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Message\Request;
 
 it('rejects options it cannot honour', function (Closure $make, string $option, string $message): void {
     expect($make)->toThrow(function (InvalidOption $error) use ($option, $message): void {
@@ -29,4 +34,41 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
 it('accepts its defaults and a redirect limit of zero', function (): void {
     expect(new Client())->toBeInstanceOf(Client::class)
         ->and(new Client(redirects: 0, timeout: 0.5, connectTimeout: 0.25))->toBeInstanceOf(Client::class);
+});
+
+it('builds an Http3::Only client on this PHP', function (): void {
+    expect(new Client(http3: Http3::Only))->toBeInstanceOf(Client::class);
+});
+
+it('refuses Http3::Only when ext-openssl lacks what QUIC needs', function (): void {
+    $detected = new ReflectionProperty(Capabilities::class, 'detected');
+    $previous = $detected->getValue();
+    $detected->setValue(null, new Capabilities(['aes-128-gcm', 'aes-128-ecb'], true, true, false, true));
+
+    try {
+        expect(fn(): Client => new Client(http3: Http3::Only))->toThrow(function (InvalidOption $error): void {
+            expect($error->option)->toBe('http3')
+                ->and($error->getMessage())->toBe('The http3 option needs RSA-PSS signature verification from ext-openssl, which this PHP build lacks. Use a PHP built against OpenSSL 3 or later, or pass Http3::Off.');
+        })
+            ->and(new Client())->toBeInstanceOf(Client::class);
+    } finally {
+        $detected->setValue(null, $previous);
+    }
+});
+
+it('never opens UDP with Http3::Off', function (): void {
+    $udp = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $name = (string) stream_socket_get_name($udp, false);
+    $port = (int) substr($name, strrpos($name, ':') + 1);
+    $read = [$udp];
+    $none = null;
+
+    try {
+        expect(fn() => new Client(connectTimeout: 1)->sendRequest(new Request('GET', 'https://127.0.0.1:' . $port . '/')))->toThrow(function (NetworkError $error): void {
+            expect($error->failure)->toBe(NetworkFailure::Connect);
+        })
+            ->and(stream_select($read, $none, $none, 0, 200_000))->toBe(0);
+    } finally {
+        fclose($udp);
+    }
 });

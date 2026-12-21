@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\RequestError;
+use PsrComponents\Http\Client\Exceptions\ResponseError;
+use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Message\Request;
+
+afterEach(fn() => H3Server::stopAll());
+
+it('sends a GET over HTTP/3 and reports protocol version 3', function (): void {
+    $server = H3Server::start([H3Reply::response(200, ['content-type' => 'text/plain'], 'hello')]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/greeting')));
+    $fields = $server->requests()[0]['fields'];
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getProtocolVersion())->toBe('3')
+        ->and($response->getHeaderLine('Content-Type'))->toBe('text/plain')
+        ->and((string) $response->getBody())->toBe('hello')
+        ->and(array_slice($fields, 0, 4))->toBe([[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/greeting']]);
+});
+
+it('sends a batch of 20 GETs as 20 streams on one QUIC connection', function (): void {
+    $server = H3Server::start(array_fill(0, 20, H3Reply::response(200, [], 'ok')));
+    $requests = array_map(static fn(int $index): Request => new Request('GET', $server->uri('/' . $index)), range(0, 19));
+    $responses = Client::concurrently(new Client(tls: $server->tls(), http3: Http3::Only), $requests, 20);
+
+    expect($responses->failures)->toBe([])
+        ->and(array_map(static fn($response): string => (string) $response->getBody(), $responses->responses))->toBe(array_fill(0, 20, 'ok'))
+        ->and(count($server->requests()))->toBe(20)
+        ->and($server->connections())->toBe(1);
+});
+
+it('follows a redirect to another path on the same server', function (): void {
+    $server = H3Server::start([H3Reply::response(307, ['location' => '/moved']), H3Reply::response(200, [], 'moved here')]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/old')));
+    $paths = array_map(static fn(array $request): string => array_column($request['fields'], 1, 0)[':path'], $server->requests());
+
+    expect($response->getStatusCode())->toBe(200)
+        ->and((string) $response->getBody())->toBe('moved here')
+        ->and($paths)->toBe(['/old', '/moved'])
+        ->and($server->connections())->toBe(1);
+});
+
+it('returns a redirect to http:// without following it, as over HTTP/1.1 and HTTP/2', function (): void {
+    $server = H3Server::start([H3Reply::response(302, ['location' => 'http://plain.example:8080/next'])]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/')));
+
+    expect($response->getStatusCode())->toBe(302)
+        ->and($response->getHeaderLine('Location'))->toBe('http://plain.example:8080/next')
+        ->and(count($server->requests()))->toBe(1);
+});
+
+it('refuses an http:// request', function (): void {
+    $request = new Request('GET', 'http://plain.example/path');
+
+    expect(fn() => new Client(http3: Http3::Only)->sendRequest($request))->toThrow(function (RequestError $error) use ($request): void {
+        expect($error->getRequest())->toBe($request)
+            ->and($error->getMessage())->toBe('GET http://plain.example/path cannot be sent: HTTP/3 needs https://, but this request is to http://plain.example. Send it to an https:// URL, or use a client with http3: Http3::Off for plain-http origins.');
+    });
+});
+
+it('fails a response past maxBodySize as a ResponseError and reuses the connection for the next request', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], str_repeat('x', 100_000)), H3Reply::response(200, [], 'small')]);
+    $client = new Client(tls: $server->tls(), maxBodySize: 1_000, http3: Http3::Only);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/large'))))->toThrow(ResponseError::class)
+        ->and((string) $client->sendRequest(new Request('GET', $server->uri('/small')))->getBody())->toBe('small')
+        ->and($server->connections())->toBe(1);
+});
+
+it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
+    $server = H3Server::start([H3Reply::raw("\x02\x00")]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(function (ResponseError $error): void {
+        expect($error->reason)->toStartWith('the server broke HTTP/3: ')
+            ->and($error->reason)->toEndWith('(H3_FRAME_UNEXPECTED (0x105))')
+            ->and($error->getMessage())->toEndWith('. Check that the server speaks HTTP correctly, or report it to its owner.');
+    });
+});
+
+it('refuses a transfer coding HTTP/3 cannot carry', function (): void {
+    $server = H3Server::start([]);
+
+    expect(fn() => new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('POST', $server->uri('/'), ['Transfer-Encoding' => 'gzip, chunked'], 'x')))->toThrow(function (RequestError $error): void {
+        expect($error->reason)->toBe('the Transfer-Encoding "gzip, chunked" cannot be sent over HTTP/2 or HTTP/3, which have no transfer codings. Encode the body before sending it, or send it over HTTP/1.1 with http2: Http2::Off and http3: Http3::Off');
+    });
+});
+
+it('fails a response HTTP/3 does not allow as a ResponseError', function (H3Reply $reply, string $reason): void {
+    $server = H3Server::start([$reply]);
+
+    expect(fn() => new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(function (ResponseError $error) use ($reason): void {
+        expect($error->reason)->toBe($reason);
+    });
+})->with([
+    'a 101' => [H3Reply::response(101), 'the server answered 101, which HTTP/2 and HTTP/3 do not allow'],
+    'a connection-specific field' => [H3Reply::response(200, ['connection' => 'close']), 'the response has the connection-specific field connection, which HTTP/2 and HTTP/3 do not allow'],
+]);
+
+it('opens a new connection when the server closed the pooled one', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first')->thenClose(0x100, 50_000), H3Reply::response(200, [], 'second')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/')))->getBody();
+    usleep(200_000);
+    $second = (string) $client->sendRequest(new Request('GET', $server->uri('/')))->getBody();
+
+    expect([$first, $second])->toBe(['first', 'second'])
+        ->and($server->connections())->toBe(2);
+});
+
+it('resends a GET once on a fresh connection when the pooled one closes before any response byte', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first'), H3Reply::silent()->thenClose(0x100), H3Reply::response(200, [], 'again')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $client->sendRequest(new Request('GET', $server->uri('/')));
+    $response = $client->sendRequest(new Request('GET', $server->uri('/')));
+
+    expect((string) $response->getBody())->toBe('again')
+        ->and(count($server->requests()))->toBe(3)
+        ->and($server->connections())->toBe(2);
+});
+
+it('does not resend a POST when the pooled connection closes before any response byte', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first'), H3Reply::silent()->thenClose(0x100), H3Reply::response(200, [], 'again')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $client->sendRequest(new Request('GET', $server->uri('/')));
+
+    expect(fn() => $client->sendRequest(new Request('POST', $server->uri('/'), [], 'payload')))->toThrow(function (NetworkError $error): void {
+        expect($error->failure)->toBe(NetworkFailure::Closed)
+            ->and($error->sent)->toBeTrue();
+    })
+        ->and(count($server->requests()))->toBe(2);
+});
+
+it('resends the requests a GOAWAY left unprocessed on a new connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')->thenGoaway(8), ...array_fill(0, 17, H3Reply::response(200, [], 'ok'))]);
+    $requests = array_map(static fn(int $index): Request => new Request('GET', $server->uri('/' . $index)), range(0, 9));
+    $responses = Client::concurrently(new Client(tls: $server->tls(), http3: Http3::Only), $requests);
+
+    expect($responses->failures)->toBe([])
+        ->and(array_map(static fn($response): string => (string) $response->getBody(), $responses->responses))->toBe(array_fill(0, 10, 'ok'))
+        ->and($server->connections())->toBe(2);
+});
+
+it('fails Connect when the QUIC handshake does not finish within connectTimeout', function (): void {
+    $silent = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $name = (string) stream_socket_get_name($silent, false);
+    $port = (int) substr($name, strrpos($name, ':') + 1);
+    $client = new Client(connectTimeout: 0.5, http3: Http3::Only);
+    $started = hrtime(true);
+
+    try {
+        expect(fn() => $client->sendRequest(new Request('GET', 'https://127.0.0.1:' . $port . '/')))->toThrow(function (NetworkError $error) use ($port): void {
+            expect($error->failure)->toBe(NetworkFailure::Connect)
+                ->and($error->sent)->toBeFalse()
+                ->and($error->reason)->toBe('the QUIC handshake with 127.0.0.1:' . $port . ' did not finish within 0.5 seconds. Check that the server accepts HTTP/3 on UDP port ' . $port . ', or set http3: Http3::Off if this network blocks UDP');
+        })
+            ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(2.0);
+    } finally {
+        fclose($silent);
+    }
+});

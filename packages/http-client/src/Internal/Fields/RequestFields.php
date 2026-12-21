@@ -22,7 +22,7 @@ final class RequestFields
         $codings = array_filter(array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding'))), static fn(string $coding): bool => $coding !== '' && $coding !== 'chunked');
 
         if ($codings !== []) {
-            throw new RequestError($request, sprintf('the Transfer-Encoding "%s" cannot be sent over HTTP/2, which has no transfer codings. Encode the body before sending it, or pass http2: Http2::Off', $request->getHeaderLine('Transfer-Encoding')));
+            throw new RequestError($request, sprintf('the Transfer-Encoding "%s" cannot be sent over HTTP/2 or HTTP/3, which have no transfer codings. Encode the body before sending it, or send it over HTTP/1.1 with http2: Http2::Off and http3: Http3::Off', $request->getHeaderLine('Transfer-Encoding')));
         }
 
         $fields = [
