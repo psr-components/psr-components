@@ -731,8 +731,9 @@ it('reports how many bidirectional streams the server lets it open', function (C
     $result = new Loop()->run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
+        $before = $connection->availableBidirectional();
         Driver::until($connection, $connection->established(...), Deadline::in(5));
-        $result = [$connection->availableBidirectional()];
+        $result = [$before, $connection->availableBidirectional()];
         $connection->openBidirectional();
         $result[] = $connection->availableBidirectional();
         $connection->openBidirectional();
@@ -747,8 +748,8 @@ it('reports how many bidirectional streams the server lets it open', function (C
         return $result;
     });
 
-    expect(array_slice($result, 0, 5))->toBe([2, 1, 0, null, 3])
-        ->and($result[5])->toBeInstanceOf(Failure::class);
+    expect(array_slice($result, 0, 6))->toBe([0, 2, 1, 0, null, 3])
+        ->and($result[6])->toBeInstanceOf(Failure::class);
 })->with('implementations');
 
 it('names an application error code the server closes with', function (?Closure $namer, string $expected): void {
