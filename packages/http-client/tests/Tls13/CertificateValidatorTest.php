@@ -37,6 +37,42 @@ function certificateCaseRejection(string $name): ?HandshakeFailure
     return Certificates::withEnvironment($case['env'], static fn(): ?HandshakeFailure => certificateRejection($case['tls'], $case['chain'], $case['host']));
 }
 
+/**
+ * @param list<string> $chain
+ * @param array<string, string> $env
+ */
+function certificateValidationInChild(array $chain, ?string $caFile, ?string $caPath, array $env, string $prefix = ''): string
+{
+    $directory = sys_get_temp_dir() . '/psr-components-http-client';
+
+    if (!is_dir($directory)) {
+        mkdir($directory, 0o700, true);
+    }
+
+    $input = (string) tempnam($directory, 'chain');
+    file_put_contents($input, json_encode(['chain' => array_map(base64_encode(...), $chain), 'caFile' => $caFile, 'caPath' => $caPath], JSON_THROW_ON_ERROR));
+    $script = <<<'PHP'
+        $input = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+        if (function_exists('pcntl_signal')) {
+            pcntl_signal(SIGXFSZ, SIG_IGN);
+        }
+        try {
+            new PsrComponents\Http\Client\Internal\Tls13\CertificateValidator(new PsrComponents\Http\Client\Tls(caFile: $input['caFile'], caPath: $input['caPath']))
+                ->validate(array_map(static fn(string $der): string => (string) base64_decode($der, true), $input['chain']), 'localhost');
+            echo 'accepted';
+        } catch (PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure $failure) {
+            echo $failure->alert->name, ': ', $failure->getMessage();
+        }
+        echo openssl_error_string() === false ? ' (queue clean)' : ' (queue dirty)';
+        PHP;
+    $command = implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input]));
+    $process = proc_open($prefix . 'exec ' . $command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $output = is_resource($process) ? stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]) : '';
+    unlink($input);
+
+    return (string) $output;
+}
+
 /** @return array<string, array{string, ?Alert, list<string>}> */
 function certificateExpectations(): array
 {
@@ -73,6 +109,7 @@ function certificateExpectations(): array
         'SHA-1 intermediate' => ['SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components SHA-1 intermediate is signed with ecdsa-with-SHA1']],
         '1024-bit intermediate' => ['1024-bit intermediate', Alert::BadCertificate, ['/CN=psr-components 1024-bit intermediate has a 1024-bit RSA key', '2048']],
         'SHA-1 root included' => ['SHA-1 root included', null, []],
+        'self-issued SHA-1 intermediate' => ['self-issued SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components self-issued intermediate is signed with ecdsa-with-SHA1']],
         'caPath ignores the default file' => ['caPath ignores the default file', Alert::BadCertificate, [$verify]],
     ];
 }
@@ -158,7 +195,8 @@ it('never trusts its placeholder anchor, even for a leaf its key signed', functi
         throw new RuntimeException('OpenSSL could not create a key: ' . openssl_error_string());
     }
 
-    $placeholder = new ReflectionMethod(CertificateValidator::class, 'placeholder')->invoke(null, $directory . '/placeholder.cnf', $key);
+    $options = new ReflectionMethod(CertificateValidator::class, 'configuration')->invoke(null, $directory . '/placeholder.cnf');
+    $placeholder = new ReflectionMethod(CertificateValidator::class, 'issue')->invoke(null, $key, $options);
     $issuer = $placeholder instanceof OpenSSLCertificate ? $placeholder : false;
     $config = $directory . '/leaf.cnf';
     file_put_contents($config, "[req]\ndistinguished_name = dn\n[dn]\n[leaf]\nbasicConstraints = CA:FALSE\nsubjectAltName = DNS:localhost\nextendedKeyUsage = serverAuth\n");
@@ -206,6 +244,31 @@ it('refuses a caFile or caPath that has gone missing', function (string $option)
     expect($failure?->alert)->toBe(Alert::UnknownCa)
         ->and($failure?->getMessage())->toContain('the ' . $option . ' option points to ' . $path . ', which no longer exists');
 })->with(['caFile', 'caPath']);
+
+it('validates a chain on a system without an OpenSSL configuration file', function (): void {
+    $case = Certificates::validation()['leaf from the root'];
+
+    expect(certificateValidationInChild($case['chain'], $case['tls']->caFile, null, ['OPENSSL_CONF' => '/missing/openssl.cnf']))->toBe('accepted (queue clean)');
+});
+
+it('fails closed when it cannot write its temporary files', function (): void {
+    $case = Certificates::validation()['leaf from the root'];
+    $output = certificateValidationInChild($case['chain'], null, __DIR__, ['SSL_CERT_FILE' => (string) $case['tls']->caFile], 'ulimit -f 0 && ');
+
+    expect($output)->toStartWith('InternalError: could not write')
+        ->toEndWith(' (queue clean)')
+        ->not->toContain('Warning');
+})->skip(!function_exists('pcntl_signal') || PHP_OS_FAMILY === 'Windows', 'needs pcntl and a POSIX shell');
+
+it('rejects a certificate whose key it cannot read', function (): void {
+    $leaf = Certificates::validation()['leaf from the root']['chain'][0];
+    $unreadable = str_replace("\x06\x07\x2a\x86\x48\xce\x3d\x02\x01", "\x06\x07\x2a\x86\x48\xce\x3d\x02\x7f", $leaf);
+    $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [$unreadable], 'localhost');
+
+    expect($unreadable)->not->toBe($leaf)
+        ->and($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('could not read the key');
+});
 
 it('accepts anything when verification is off', function (): void {
     expect(certificateRejection(Tls::insecure(), ['not a certificate'], 'anything'))->toBeNull();
