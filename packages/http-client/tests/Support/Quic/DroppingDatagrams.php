@@ -35,6 +35,12 @@ final class DroppingDatagrams implements Datagrams
     }
 
     #[Override]
+    public function close(): void
+    {
+        $this->inner->close();
+    }
+
+    #[Override]
     public function receive(): ?string
     {
         return $this->inner->receive();
