@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Fields\Primitives;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
@@ -168,6 +169,28 @@ it('limits a decoded section to 200 lines', function (): void {
         ->and(new Decoder()->decode($encoder->encode($lines(201))))->toBeNull();
 });
 
+it('treats one string past the section limit as too large, not malformed', function (string $value): void {
+    $section = "\x00\x00" . Primitives::integer(1, 4, 0x50) . Primitives::string($value);
+
+    expect(new Decoder()->decode($section))->toBeNull();
+})->with([
+    'a raw literal value of 70,000 bytes' => [str_repeat("\x00", 70_000)],
+    'a Huffman-coded value decoding past 65,536' => [str_repeat('a', 66_000)],
+]);
+
+it('treats one literal name past the section limit as too large', function (): void {
+    expect(new Decoder()->decode(new Encoder()->encode([[str_repeat("\x01", 70_000), 'v']])))->toBeNull()
+        ->and(new Decoder()->decode(new Encoder()->encode([[str_repeat('a', 66_000), 'v']])))->toBeNull();
+});
+
+it('still rejects a literal that is cut short', function (): void {
+    $section = "\x00\x00" . Primitives::integer(1, 4, 0x50) . Primitives::integer(70_000, 7, 0) . 'short';
+
+    $error = Caught::protocolError(static fn(): mixed => new Decoder()->decode($section));
+
+    expect($error?->error)->toBe(ErrorCode::QpackDecompressionFailed);
+});
+
 it('takes its limits from the constructor', function (): void {
     $section = new Encoder()->encode([['x', 'a'], ['y', 'b']]);
 
@@ -179,11 +202,12 @@ it('takes its limits from the constructor', function (): void {
 
 it('accepts the encoder-stream instruction that sets capacity 0', function (): void {
     $instructions = new EncoderInstructions();
-    $instructions->feed("\x20");
-    $instructions->feed("\x20\x20");
-    $instructions->feed('');
 
-    expect(true)->toBeTrue();
+    expect(static function () use ($instructions): void {
+        $instructions->feed("\x20");
+        $instructions->feed("\x20\x20");
+        $instructions->feed('');
+    })->not->toThrow(ProtocolError::class);
 });
 
 it('rejects encoder-stream instructions that touch the dynamic table', function (string $hex): void {
@@ -210,12 +234,12 @@ it('accepts a stream cancellation however it is split', function (string $hex): 
     $bytes = hex2bin($hex);
 
     for ($split = 0; $split <= strlen($bytes); $split++) {
-        $instructions = new DecoderInstructions();
-        $instructions->feed(substr($bytes, 0, $split));
-        $instructions->feed(substr($bytes, $split));
+        expect(static function () use ($bytes, $split): void {
+            $instructions = new DecoderInstructions();
+            $instructions->feed(substr($bytes, 0, $split));
+            $instructions->feed(substr($bytes, $split));
+        })->not->toThrow(ProtocolError::class);
     }
-
-    expect(true)->toBeTrue();
 })->with([
     'stream 1' => ['41'],
     'stream 63' => ['7f00'],
@@ -242,8 +266,9 @@ it('rejects decoder-stream instructions about the dynamic table', function (stri
 ]);
 
 it('limits the partial decoder-stream instruction it holds to 10 bytes', function (): void {
-    $held = new DecoderInstructions();
-    $held->feed("\x7f" . str_repeat("\xff", 9));
+    expect(static function (): void {
+        new DecoderInstructions()->feed("\x7f" . str_repeat("\xff", 9));
+    })->not->toThrow(ProtocolError::class);
 
     $error = Caught::protocolError(static function (): void {
         new DecoderInstructions()->feed("\x7f" . str_repeat("\xff", 10));

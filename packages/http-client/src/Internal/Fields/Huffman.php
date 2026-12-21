@@ -135,7 +135,7 @@ final class Huffman
 
                 if ($symbol > 0) {
                     if (++$produced > $maxLength) {
-                        throw new EncodingError(sprintf('holds a Huffman string longer than %d bytes', $maxLength));
+                        throw new EncodingError(sprintf('holds a Huffman string longer than %d bytes', $maxLength), true);
                     }
 
                     $out .= chr(($symbol - 1) & 0xff);

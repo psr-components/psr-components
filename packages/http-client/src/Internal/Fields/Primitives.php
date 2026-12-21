@@ -93,7 +93,7 @@ final class Primitives
         }
 
         if ($length > $maxLength) {
-            throw new EncodingError(sprintf('holds a string longer than %d bytes', $maxLength));
+            throw new EncodingError(sprintf('holds a string longer than %d bytes', $maxLength), true);
         }
 
         return $raw;

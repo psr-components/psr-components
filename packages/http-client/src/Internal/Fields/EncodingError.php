@@ -9,4 +9,10 @@ use RuntimeException;
 /**
  * @internal
  */
-final class EncodingError extends RuntimeException {}
+final class EncodingError extends RuntimeException
+{
+    public function __construct(string $message, public readonly bool $tooLong = false)
+    {
+        parent::__construct($message);
+    }
+}
