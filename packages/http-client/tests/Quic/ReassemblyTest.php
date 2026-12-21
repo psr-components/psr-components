@@ -132,7 +132,6 @@ it('accepts exactly 4096 separate segments and rejects the 4097th', function ():
     expect($r->buffered())->toBe(4096);
 
     $r->add(3, 'y');
-    $r->add(Reassembly::MAX_SEGMENTS * 2 + 10, 'z');
 
     try {
         $r->add(Reassembly::MAX_SEGMENTS * 2 + 20, 'z');
@@ -160,16 +159,64 @@ it('stops alternating one byte chunks at the segment cap', function (): void {
 
 it('reads back intact after filling every gap between 4096 segments', function (): void {
     $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
-    $expected = '';
     for ($i = 0; $i < 4096; ++$i) {
-        $expected .= 'a' . 'b';
-        $r->add($i * 2 + 1, 'b');
+        $r->add($i * 2, 'b');
     }
     for ($i = 4095; $i >= 0; --$i) {
-        $r->add($i * 2, 'a');
+        $r->add($i * 2 + 1, 'a');
     }
 
-    expect($r->read())->toBe($expected)->and($r->buffered())->toBe(0)->and($r->readOffset())->toBe(8192);
+    expect($r->buffered())->toBe(8192)
+        ->and($r->read())->toBe(str_repeat('ba', 4096))
+        ->and($r->buffered())->toBe(0)
+        ->and($r->readOffset())->toBe(8192);
+});
+
+it('counts descending one byte prepends as separate segments', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    $r->add(20_000, 'x');
+    $accepted = 0;
+
+    try {
+        for ($i = 1; $i <= 4097; ++$i) {
+            $r->add(20_000 - $i, 'x');
+            ++$accepted;
+        }
+        $this->fail('expected a ProtocolError');
+    } catch (ProtocolError) {
+        expect($accepted)->toBe(4095);
+    }
+});
+
+it('does not let island and fill rounds against a large segment evade the cap', function (): void {
+    $r = new Reassembly(4 * 1024 * 1024, TransportError::FlowControlError);
+    $r->add(1_000_000, str_repeat('u', 2 * 1024 * 1024));
+    $rounds = 0;
+
+    try {
+        for ($i = 0; $i < 5000; ++$i) {
+            $r->add($i * 4 + 2, 'a');
+            $r->add($i * 4 + 3, 'b');
+            ++$rounds;
+        }
+        $this->fail('expected a ProtocolError');
+    } catch (ProtocolError $e) {
+        expect($rounds)->toBeLessThan(5000)->and($e->getCode())->toBe(TransportError::FlowControlError->value);
+    }
+});
+
+it('keeps in order appends as one segment', function (): void {
+    $r = new Reassembly(65_536, TransportError::CryptoBufferExceeded);
+    for ($i = 0; $i < 10_000; ++$i) {
+        $r->add($i * 3, 'abc');
+    }
+    for ($i = 0; $i < 4095; ++$i) {
+        $r->add(40_000 + $i * 2, 'x');
+    }
+
+    expect($r->buffered())->toBe(30_000 + 4095)
+        ->and(fn() => $r->add(60_000, 'x'))->toThrow(ProtocolError::class)
+        ->and(substr($r->read(), 0, 6))->toBe('abcabc');
 });
 
 it('merges adjacent and bridging chunks into one segment', function (): void {
