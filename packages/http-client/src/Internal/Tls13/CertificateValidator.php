@@ -48,7 +48,7 @@ final class CertificateValidator
         $names = self::names($chainDer[0], $leaf);
 
         foreach ($certificates as $index => $certificate) {
-            self::inspect($certificate, $chainDer[$index]);
+            self::inspect($certificate, $chainDer[$index], $index === 0);
         }
 
         self::checkChain($leaf, $chainDer, $store);
@@ -75,7 +75,7 @@ final class CertificateValidator
         return $certificate;
     }
 
-    private static function inspect(OpenSSLCertificate $certificate, string $der): void
+    private static function inspect(OpenSSLCertificate $certificate, string $der, bool $leaf): void
     {
         [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
         $key = openssl_pkey_get_public($certificate);
@@ -106,7 +106,9 @@ final class CertificateValidator
             throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s is signed with %s, which is too weak to rely on; this client refuses it, as it does over TCP. Ask the server operator to reissue it with SHA-256 or stronger', $name, $weakness));
         }
 
-        self::checkDates($name, $from, $to);
+        if ($leaf) {
+            self::checkDates($name, $from, $to);
+        }
     }
 
     private static function checkDates(string $name, ?int $from, ?int $to): void

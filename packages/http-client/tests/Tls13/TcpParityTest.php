@@ -34,6 +34,7 @@ const TCP_PARITY_ACCEPTED_BY_BOTH = [
     'SHA-1 root included',
     'name-constrained leaf',
     'RSA-PSS SHA-256 leaf',
+    'an expired unrelated extra certificate',
 ];
 
 const TCP_PARITY_REJECTED_BY_BOTH = [
