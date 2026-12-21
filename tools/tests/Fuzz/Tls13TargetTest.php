@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PhpFuzzer\Config;
+use PsrComponents\Http\Client\Internal\Tls13\NamedGroup;
+use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 
 $root = dirname(__DIR__, 3);
 
@@ -39,6 +41,26 @@ it('lets only a handshake failure end an input and rejects nothing in its seeds'
 
     restore_error_handler();
     expect(true)->toBeTrue();
+});
+
+it('derives the same secrets on both runs after a retry for secp256r1', function () use ($load): void {
+    $config = $load();
+    $server = new Tls13Server();
+    $clientHello = Tls13Server::client()->start();
+    $input = "\x00" . $server->helloRetryRequest($clientHello, NamedGroup::Secp256r1) . $server->serverHello($clientHello, NamedGroup::Secp256r1);
+
+    $runs = 0;
+
+    try {
+        while ($runs < 3) {
+            ($config->target)($input);
+            ++$runs;
+        }
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($runs)->toBe(3);
 });
 
 it('seeds a whole server flight and the same flight message by message', function () use ($root): void {
