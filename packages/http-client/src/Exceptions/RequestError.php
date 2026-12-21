@@ -15,7 +15,7 @@ final class RequestError extends RuntimeException implements RequestExceptionInt
     /** @internal */
     public function __construct(public readonly RequestInterface $request, public readonly string $reason)
     {
-        parent::__construct(sprintf('%s cannot be sent: %s.', RequestValidator::describe($request), addcslashes($reason, "\0..\37\177")));
+        parent::__construct(sprintf('%s cannot be sent: %s.', RequestValidator::describe($request), addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177")));
     }
 
     #[Override]
