@@ -18,15 +18,16 @@ require __DIR__ . '/../../vendor/autoload.php';
 /** @var Config $config */
 $config->setTarget(static function (string $input): void {
     static $mutatorWarnings = MutatorWarnings::ignore();
+    static $secp256r1 = KeyShare::generate(NamedGroup::Secp256r1);
 
-    $client = static function (): ClientHandshake {
+    $client = static function () use ($secp256r1): ClientHandshake {
         $client = new ClientHandshake(
             'localhost',
             ['h3'],
             'client transport parameters',
             new CertificateValidator(Tls::insecure()),
             new Capabilities(['aes-128-gcm', 'aes-128-ecb', 'aes-256-gcm', 'aes-256-ecb', 'chacha20-poly1305', 'chacha20'], true, true, true, true),
-            static fn(NamedGroup $group): KeyShare => $group === NamedGroup::X25519 ? KeyShare::fromPrivate($group, str_repeat("\x07", 32)) : KeyShare::generate($group),
+            static fn(NamedGroup $group): KeyShare => $group === NamedGroup::X25519 ? KeyShare::fromPrivate($group, str_repeat("\x07", 32)) : $secp256r1,
             static fn(int $length): string => str_repeat("\x42", $length),
         );
         $client->start();
