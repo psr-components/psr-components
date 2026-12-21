@@ -19,19 +19,19 @@ final class RequestStream
 {
     public const int MAX_HEADERS = 65_536;
 
-    public int $id = -1;
+    public private(set) int $id = -1;
 
-    public int $written = 0;
+    public private(set) int $written = 0;
 
-    public bool $answered = false;
+    public private(set) bool $answered = false;
 
-    public bool $stopped = false;
+    public private(set) bool $stopped = false;
 
-    public bool $sendClosed = false;
+    public private(set) bool $sendClosed = false;
 
-    public bool $ended = false;
+    public private(set) bool $ended = false;
 
-    public ?Throwable $error = null;
+    public private(set) ?Throwable $error = null;
 
     private int $status = 0;
 
@@ -52,6 +52,31 @@ final class RequestStream
     public function __construct(private readonly bool $head, private readonly Closure $sinkFor, private readonly Decoder $decoder)
     {
         $this->frames = new FrameReader(self::MAX_HEADERS);
+    }
+
+    public function opened(int $id): void
+    {
+        $this->id = $id;
+    }
+
+    public function wrote(int $bytes): void
+    {
+        $this->written += $bytes;
+    }
+
+    public function closeSending(): void
+    {
+        $this->sendClosed = true;
+    }
+
+    public function stoppedByServer(): void
+    {
+        $this->stopped = true;
+    }
+
+    public function fail(Throwable $error): void
+    {
+        $this->error = $error;
     }
 
     public function open(): bool
@@ -78,7 +103,7 @@ final class RequestStream
                 $this->finish();
             }
         } catch (Malformed $error) {
-            $this->error = $error;
+            $this->fail($error);
 
             return ErrorCode::MessageError;
         }
