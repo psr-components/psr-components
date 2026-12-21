@@ -164,7 +164,7 @@ final class Session implements Multiplexed
             throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
         }
 
-        $stream->id = $this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.');
+        $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
         $this->requests[$stream->id] = $stream;
         $this->quic->keepAlive(true);
         --$this->credit;
@@ -190,11 +190,13 @@ final class Session implements Multiplexed
     {
         while ($stream->uploading()) {
             $written = $this->quic->write($stream->id, $bytes, $fin);
-            $stream->written += $written;
+            $stream->wrote($written);
             $bytes = substr($bytes, $written);
 
             if ($bytes === '') {
-                $stream->sendClosed = $fin;
+                if ($fin) {
+                    $stream->closeSending();
+                }
 
                 return;
             }
@@ -293,7 +295,7 @@ final class Session implements Multiplexed
 
         foreach ($this->requests as $stream) {
             if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
-                $stream->error = self::goingAway();
+                $stream->fail(self::goingAway());
                 $this->abandon($stream, ErrorCode::RequestCancelled);
             } elseif ($stream->open()) {
                 $this->receive($stream);
@@ -328,19 +330,23 @@ final class Session implements Multiplexed
         $reset = $this->quic->resetReceived($stream->id);
 
         if ($reset !== null) {
-            $stream->error = $reset === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($reset)), true);
+            $stream->fail($reset === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($reset)), true));
 
             return;
         }
 
         $stop = $this->quic->stopReceived($stream->id);
-        $stream->stopped = $stop !== null;
+
+        if ($stop !== null) {
+            $stream->stoppedByServer();
+        }
+
         $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
 
         if ($code instanceof ErrorCode) {
             $this->abandon($stream, $code);
         } elseif ($stop !== null && $stop !== ErrorCode::NoError->value && $stream->open() && !$stream->answered) {
-            $stream->error = $stop === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server stopped the request stream with %s before responding. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($stop)), true);
+            $stream->fail($stop === ErrorCode::RequestRejected->value ? self::rejected() : new Failure(NetworkFailure::Closed, sprintf('the server stopped the request stream with %s before responding. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($stop)), true));
             $this->quic->stop($stream->id, ErrorCode::RequestCancelled->value);
         }
     }
@@ -359,14 +365,14 @@ final class Session implements Multiplexed
     {
         $this->quic->stop($stream->id, $code->value);
         $this->quic->reset($stream->id, $code->value);
-        $stream->sendClosed = true;
+        $stream->closeSending();
     }
 
     private function conclude(RequestStream $stream, ErrorCode $code): void
     {
         if ($stream->id >= 0 && !$stream->sendClosed && !$this->closed() && $this->quic->stopReceived($stream->id) === null) {
             $this->quic->reset($stream->id, $code->value);
-            $stream->sendClosed = true;
+            $stream->closeSending();
         }
     }
 
@@ -377,7 +383,7 @@ final class Session implements Multiplexed
 
         foreach ($this->requests as $stream) {
             if ($stream->open()) {
-                $stream->error = $broke;
+                $stream->fail($broke);
             }
         }
 
@@ -392,7 +398,7 @@ final class Session implements Multiplexed
             $this->salvage($stream);
 
             if ($stream->open()) {
-                $stream->error = new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered);
+                $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered));
             }
         }
     }
