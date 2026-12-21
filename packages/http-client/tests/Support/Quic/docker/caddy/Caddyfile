@@ -5,7 +5,8 @@
 	default_sni localhost
 }
 
-localhost {
+https:// {
 	tls /certs/cert.pem /certs/key.pem
-	respond "psr-components QUIC interop"
+	root * /data
+	file_server
 }
