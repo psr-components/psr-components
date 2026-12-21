@@ -9,8 +9,12 @@ use PsrComponents\Http\Client\Tests\Support\Quic\Containers;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 
 beforeEach(function (): void {
+    if (getenv('QUIC_INTEROP') !== '1') {
+        $this->markTestSkipped('QUIC_INTEROP is not set to 1. Set QUIC_INTEROP=1 with Docker running to run the QUIC interop tests against aioquic and Caddy.');
+    }
+
     if (!Containers::available()) {
-        $this->markTestSkipped('Docker is not available. Install and start Docker to run the QUIC interop tests against aioquic and Caddy.');
+        $this->markTestSkipped('Docker is not available. Install and start Docker, and set QUIC_INTEROP=1, to run the QUIC interop tests against aioquic and Caddy.');
     }
 });
 
