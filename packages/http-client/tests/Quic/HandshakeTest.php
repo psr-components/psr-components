@@ -1,0 +1,437 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Php\Assembler;
+use PsrComponents\Http\Client\Internal\Quic\Php\Failures;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
+use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
+use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
+use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketSpace;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
+use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
+use PsrComponents\Http\Client\Internal\Quic\Php\Recovery;
+use PsrComponents\Http\Client\Internal\Quic\Php\Rtt;
+use PsrComponents\Http\Client\Internal\Quic\Php\Space;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Internal\Tls13\Alert;
+use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
+use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Quic\Link;
+use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
+use PsrComponents\Http\Client\Tests\Support\Tls13Server;
+
+it('completes a handshake with each cipher suite', function (CipherSuite $suite): void {
+    $client = TestServer::core();
+    $server = new TestServer(new Tls13Server(suite: $suite));
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked && $server->oneRttReceived > 0, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull()
+        ->and($client->established())->toBeTrue()
+        ->and($client->alpn())->toBe('h3')
+        ->and($client->peer()?->originalDestinationConnectionId)->toBe(TestServer::CLIENT_DCID)
+        ->and($client->peer()?->initialSourceConnectionId)->toBe(TestServer::SCID)
+        ->and($client->peer()?->retrySourceConnectionId)->toBeNull()
+        ->and($client->peer()?->statelessResetToken)->toBe(TestServer::RESET_TOKEN)
+        ->and($client->peer()?->maxAckDelay)->toBe(20)
+        ->and($server->complete)->toBeTrue()
+        ->and($server->retransmissions)->toBe(0)
+        ->and($server->duplicateCrypto)->toBe(0)
+        ->and($link->now)->toBeLessThan(200 * Link::MS);
+})->with([
+    'TLS_AES_128_GCM_SHA256' => [CipherSuite::Aes128GcmSha256],
+    'TLS_AES_256_GCM_SHA384' => [CipherSuite::Aes256GcmSha384],
+    'TLS_CHACHA20_POLY1305_SHA256' => [CipherSuite::ChaCha20Poly1305Sha256],
+]);
+
+it('pads every datagram that carries an Initial to 1200 bytes', function (TestServer $server, array $impairments): void {
+    $client = TestServer::core();
+    $link = new Link($client, $server, 7, 10 * Link::MS, $impairments, $impairments);
+
+    expect($link->run(static fn(): bool => $client->established() && $server->handshakeDoneAcked, 10_000 * Link::MS))->toBeTrue();
+
+    $initials = array_values(array_filter($link->sent['up'], Link::carriesInitial(...)));
+
+    expect(count($initials))->toBeGreaterThanOrEqual(2)
+        ->and(array_unique(array_map(strlen(...), $initials)))->toBe([1_200])
+        ->and(max(array_map(strlen(...), $link->sent['up'])))->toBeLessThanOrEqual(1_200);
+})->with([
+    'a plain handshake' => [fn(): TestServer => new TestServer(), []],
+    'a handshake after a Retry' => [fn(): TestServer => new TestServer(retry: 'valid'), []],
+    'a handshake under 30% loss' => [fn(): TestServer => new TestServer(), ['loss' => 0.3]],
+]);
+
+it('stops sending Initial packets once it sends a Handshake packet and Handshake packets once the handshake is confirmed', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(lateInitialPing: true);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue();
+
+    $confirmedAt = count($link->sent['up']);
+    $link->run(static fn(): bool => false, $link->now + 3_000 * Link::MS);
+    $types = array_map(static fn(string $datagram): array => array_map(static fn(string $packet): ?PacketType => Packets::peek($packet, 8)[0] ?? null, Packets::split($datagram, 8)), $link->sent['up']);
+    $firstHandshake = null;
+
+    foreach ($types as $index => $packets) {
+        if (in_array(PacketType::Handshake, $packets, true)) {
+            $firstHandshake ??= $index;
+        }
+    }
+
+    expect($firstHandshake)->not->toBeNull();
+
+    foreach ($types as $index => $packets) {
+        if ($index > $firstHandshake) {
+            expect($packets)->not->toContain(PacketType::Initial);
+        }
+
+        if ($index >= $confirmedAt - 1) {
+            expect($packets)->not->toContain(PacketType::Handshake);
+        }
+    }
+});
+
+it('completes when the server coalesces Initial, Handshake and 1-RTT in one datagram', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(datagramSize: 4_000, halfRtt: true);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked && in_array(0, $server->acked['Application'], true), 5_000 * Link::MS))->toBeTrue()
+        ->and($server->datagramTypes[0])->toBe(['Initial', 'Handshake', 'Application'])
+        ->and($client->established())->toBeTrue()
+        ->and($server->retransmissions)->toBe(0)
+        ->and($server->duplicateCrypto)->toBe(0);
+});
+
+it("completes when the server's Handshake packets arrive before its Initial", function (int $packets, bool $halfRtt): void {
+    $client = TestServer::core();
+    $server = new TestServer(handshakeFirst: true, handshakePackets: $packets, halfRtt: $halfRtt);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked && (!$halfRtt || in_array(0, $server->acked['Application'], true)), 5_000 * Link::MS))->toBeTrue()
+        ->and($server->datagramTypes[0])->not->toContain('Initial')
+        ->and($server->datagramTypes)->toContain(['Initial'])
+        ->and($client->established())->toBeTrue()
+        ->and($server->retransmissions)->toBe(0)
+        ->and($server->duplicateCrypto)->toBe(0)
+        ->and($link->now)->toBeLessThan(200 * Link::MS);
+})->with([
+    'coalesced, with a 1-RTT packet' => [0, true],
+    'in 8 Handshake packets, the buffer limit' => [PacketSpace::MAX_PENDING, false],
+]);
+
+it('reassembles Handshake packets that arrive before the Initial and in reverse order', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(handshakeFirst: true, handshakePackets: 4, reverse: true);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->established())->toBeTrue()
+        ->and($server->retransmissions)->toBe(0)
+        ->and($server->duplicateCrypto)->toBe(0);
+});
+
+it('leaves an ACK that does not fit for the next datagram', function (): void {
+    $cc = new NewReno();
+    $recovery = new Recovery(new Rtt(), $cc, 25 * Link::MS);
+    $assembler = new Assembler($recovery, $cc, 3, 25 * Link::MS);
+    $initial = new PacketSpace(Space::Initial);
+    $handshake = new PacketSpace(Space::Handshake);
+    [$client, $server] = InitialSecrets::for(TestServer::CLIENT_DCID);
+    $initial->install($server, $client);
+    $handshake->install($server, $client);
+    $initial->sendCrypto(str_repeat('c', 3_000));
+    $handshake->acks->received(0, true, 0);
+
+    $first = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
+    $second = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
+    $third = $assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0);
+
+    expect(strlen((string) $first))->toBe(1_200)
+        ->and(strlen((string) $second))->toBe(1_200)
+        ->and(strlen((string) $third))->toBe(1_200)
+        ->and(array_map(static fn(?string $datagram): int => count(Packets::split((string) $datagram, 8)), [$first, $second, $third]))->toBe([1, 1, 2])
+        ->and($assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0))->toBeNull();
+});
+
+it('drops a Handshake packet past the buffer limit and completes once the server retransmits it', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(handshakeFirst: true, handshakePackets: PacketSpace::MAX_PENDING + 1);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->established())->toBeTrue()
+        ->and($server->retransmissions)->toBeGreaterThanOrEqual(1);
+});
+
+it('buffers at most 8 undecryptable packets per level', function (): void {
+    $space = new PacketSpace(Space::Handshake);
+
+    for ($i = 0; $i < PacketSpace::MAX_PENDING; ++$i) {
+        expect($space->buffer("packet {$i}"))->toBeTrue();
+    }
+
+    expect($space->buffer('one too many'))->toBeFalse()
+        ->and($space->ready())->toBe([]);
+
+    [$client, $server] = InitialSecrets::for('keys');
+    $space->install($server, $client);
+
+    expect($space->ready())->toHaveCount(PacketSpace::MAX_PENDING)
+        ->and($space->ready())->toBe([]);
+});
+
+it('buffers out-of-order CRYPTO data up to 65,536 bytes beyond the read offset', function (): void {
+    $space = new PacketSpace(Space::Handshake);
+
+    expect($space->receiveCrypto(new Crypto(PacketSpace::MAX_CRYPTO_BUFFER - 1, 'x')))->toBe('')
+        ->and(fn() => $space->receiveCrypto(new Crypto(PacketSpace::MAX_CRYPTO_BUFFER, 'x')))->toThrow(ProtocolError::class);
+
+    try {
+        $space->receiveCrypto(new Crypto(PacketSpace::MAX_CRYPTO_BUFFER, 'x'));
+    } catch (ProtocolError $error) {
+        expect($error->getCode())->toBe(TransportError::CryptoBufferExceeded->value);
+    }
+});
+
+it('follows one Retry and validates retry_source_connection_id', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(retry: 'valid');
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->peer()?->retrySourceConnectionId)->toBe(TestServer::RETRY_SCID)
+        ->and($client->peer()?->originalDestinationConnectionId)->toBe(TestServer::CLIENT_DCID)
+        ->and($server->initialDcids[0])->toBe(TestServer::CLIENT_DCID)
+        ->and($server->initialDcids[1])->toBe(TestServer::RETRY_SCID)
+        ->and(array_slice($server->initialDcids, 1))->not->toContain(TestServer::CLIENT_DCID);
+});
+
+it('drops a Retry that it must not follow', function (string $retry, ?string $retrySource): void {
+    $client = TestServer::core();
+    $server = new TestServer(retry: $retry);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->peer()?->retrySourceConnectionId)->toBe($retrySource)
+        ->and($server->initialDcids)->not->toContain(TestServer::SECOND_RETRY_SCID);
+})->with([
+    'a second Retry' => ['twice', TestServer::RETRY_SCID],
+    'a Retry with a bad integrity tag' => ['bad tag', null],
+    'a Retry whose SCID is our original DCID' => ['same scid', null],
+    'a Retry with an empty token' => ['empty token', null],
+]);
+
+it('fails a Version Negotiation without version 1 as Connect', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(versions: [0x0a0a0a0a, 0xff00001d]);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $client->failure() !== null, 5_000 * Link::MS))->toBeTrue();
+
+    $failure = $client->failure();
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toContain('does not speak QUIC version 1')
+        ->and(count($link->sent['up']))->toBe(1)
+        ->and($client->transmit($link->now))->toBeNull()
+        ->and($client->timer())->toBeNull();
+
+    $client->receive((string) end($link->sent['down']), $link->now);
+    $client->expire($link->now + 60_000 * Link::MS);
+
+    expect($client->transmit($link->now))->toBeNull()
+        ->and($client->failure())->toBe($failure)
+        ->and(fn() => $client->established())->toThrow(Failure::class, $failure?->getMessage() ?? '');
+});
+
+it('ignores a Version Negotiation that lists version 1 or follows another packet', function (bool $late): void {
+    $client = TestServer::core();
+    $server = new TestServer(versions: $late ? [0x0a0a0a0a] : [0x0a0a0a0a, 1], versionsLate: $late);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull();
+})->with([
+    'listing version 1' => [false],
+    'after the server Initial' => [true],
+]);
+
+it('closes with CRYPTO_ERROR when the TLS handshake fails', function (Tls13Server $tls, Alert $alert, string $message): void {
+    $client = TestServer::core();
+    $server = new TestServer($tls);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(0x100 + $alert->value)
+        ->and($server->closeSpace)->toBe('Handshake')
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
+        ->and($client->failure()?->getMessage())->toContain(sprintf('CRYPTO_ERROR (0x%x', 0x100 + $alert->value))->toContain($message)
+        ->and($client->transmit($link->now))->toBeNull();
+})->with([
+    'a bad certificate' => [fn(): Tls13Server => new Tls13Server(trusted: false), Alert::BadCertificate, 'did not verify'],
+    'an application protocol we did not offer' => [fn(): Tls13Server => new Tls13Server(alpn: 'h2'), Alert::NoApplicationProtocol, 'did not offer'],
+]);
+
+it('closes with CRYPTO_ERROR 0x12a for a bad certificate', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(new Tls13Server(trusted: false));
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(0x12a)
+        ->and($server->close?->application)->toBeFalse()
+        ->and(fn() => $client->alpn())->toThrow(Failure::class)
+        ->and(fn() => $client->peer())->toThrow(Failure::class);
+});
+
+it('rejects transport parameters that do not match the connection IDs', function (?string $retry, Closure $tamper): void {
+    $client = TestServer::core();
+    $server = new TestServer(retry: $retry, parameters: $tamper);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(TransportError::TransportParameterError->value)
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getMessage())->toContain('TRANSPORT_PARAMETER_ERROR (0x8)');
+})->with([
+    'a different original_destination_connection_id' => [null, fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['originalDestinationConnectionId' => 'elsewhere'])],
+    'no original_destination_connection_id' => [null, fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['originalDestinationConnectionId' => null])],
+    'a different initial_source_connection_id' => [null, fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['initialSourceConnectionId' => 'elsewhere'])],
+    'a retry_source_connection_id without a Retry' => [null, fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['retrySourceConnectionId' => TestServer::RETRY_SCID])],
+    'no retry_source_connection_id after a Retry' => ['valid', fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['retrySourceConnectionId' => null])],
+    'a different retry_source_connection_id after a Retry' => ['valid', fn(TransportParameters $p): TransportParameters => TestServer::with($p, ['retrySourceConnectionId' => 'elsewhere'])],
+]);
+
+it('closes with PROTOCOL_VIOLATION for frames and packets a server must not send', function (TestServer $server, int $code, string $space): void {
+    $client = TestServer::core();
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe($code)
+        ->and($server->closeSpace)->toBe($space)
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getMessage())->toContain(sprintf('(0x%x)', $code));
+})->with([
+    'an Initial with a token' => [fn(): TestServer => new TestServer(initialToken: 'token'), TransportError::ProtocolViolation->value, 'Initial'],
+    'RETIRE_CONNECTION_ID' => [fn(): TestServer => new TestServer(extras: ['Application' => [new RetireConnectionId(0)]]), TransportError::ProtocolViolation->value, 'Handshake'],
+    'HANDSHAKE_DONE before the handshake completes' => [fn(): TestServer => new TestServer(extras: ['Handshake' => [new HandshakeDone()]]), TransportError::ProtocolViolation->value, 'Handshake'],
+    'CRYPTO data past the buffer limit' => [fn(): TestServer => new TestServer(extras: ['Handshake' => [new Crypto(70_000, 'x')]]), TransportError::CryptoBufferExceeded->value, 'Handshake'],
+]);
+
+it('closes with PROTOCOL_VIOLATION once confirmed in a 1-RTT packet', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue();
+
+    $server->send('Application', new RetireConnectionId(0), $link->now);
+
+    expect($link->run(static fn(): bool => $server->close !== null, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(TransportError::ProtocolViolation->value)
+        ->and($server->closeSpace)->toBe('Application');
+});
+
+it('drops a packet whose connection IDs differ from the first packet of the datagram or the server Initial', function (string $foreign, int $retransmissions): void {
+    $client = TestServer::core();
+    $server = new TestServer(foreign: $foreign);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull()
+        ->and($server->retransmissions)->toBe($retransmissions);
+})->with([
+    'a coalesced packet with another destination connection ID' => ['dcid', 0],
+    'a Handshake packet with another source connection ID' => ['scid', 0],
+    'every packet after a first packet with another destination connection ID' => ['first', 1],
+]);
+
+it('drops a packet it cannot decrypt and a packet it already processed', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 0);
+    $datagram = (string) $server->transmit(0);
+
+    $client->receive(substr_replace($datagram, \chr(\ord($datagram[60]) ^ 1), 60, 1), 0);
+
+    expect($client->transmit(0))->toBeNull();
+
+    $client->receive($datagram, 0);
+    $replies = 0;
+
+    while ($client->transmit(0) !== null) {
+        ++$replies;
+    }
+
+    $client->receive($datagram, 0);
+
+    expect($replies)->toBeGreaterThan(0)
+        ->and($client->transmit(0))->toBeNull()
+        ->and($client->failure())->toBeNull();
+});
+
+it('declares its first Initial lost once a later probe is acknowledged, and completes', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $client->transmit(0);
+    $timeout = (int) $client->timer();
+    $client->expire($timeout);
+    $client->transmit($timeout);
+    $probe = (string) $client->transmit($timeout);
+    $server->receive($probe, $timeout + 10 * Link::MS);
+    $link = new Link($client, $server);
+    $link->now = $timeout + 10 * Link::MS;
+
+    while (($datagram = $server->transmit($link->now)) !== null) {
+        $client->receive($datagram, $link->now + 10 * Link::MS);
+    }
+
+    $link->now += 10 * Link::MS;
+
+    expect($timeout)->toBe(999 * Link::MS)
+        ->and($link->run(static fn(): bool => $server->handshakeDoneAcked, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull();
+});
+
+it('completes despite 30% loss in each direction', function (int $seed): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server, $seed, 10 * Link::MS, ['loss' => 0.3], ['loss' => 0.3]);
+
+    expect($link->run(static fn(): bool => $client->established() && $server->complete, 10_000 * Link::MS))->toBeTrue()
+        ->and($link->lost['up'] + $link->lost['down'])->toBeGreaterThan(0);
+})->with([3, 5, 7, 8, 14, 17, 24, 28]);
+
+it('completes despite reordering, duplication and corruption', function (int $seed): void {
+    $client = TestServer::core();
+    $server = new TestServer(halfRtt: true);
+    $impairments = ['reorder' => 0.3, 'duplicate' => 0.2, 'corrupt' => 0.1];
+    $link = new Link($client, $server, $seed, 10 * Link::MS, $impairments, $impairments);
+
+    expect($link->run(static fn(): bool => $client->established() && $server->handshakeDoneAcked, 10_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull();
+})->with([1, 2, 3, 4]);
+
+it('maps failures to network failures that name the QUIC error', function (): void {
+    $local = Failures::local(new ProtocolError(TransportError::FlowControlError, 'The server sent too much.'));
+    $crypto = Failures::local(ProtocolError::crypto(Alert::BadCertificate, 'Rejected.'));
+    $handshake = Failures::handshake(new HandshakeFailure(Alert::DecryptError, 'the server Finished message does not match'));
+    $version = Failures::versionNegotiation();
+
+    expect($local->failure)->toBe(NetworkFailure::Closed)
+        ->and($local->getMessage())->toContain('FLOW_CONTROL_ERROR (0x3)')->toContain('The server sent too much.')
+        ->and($crypto->getMessage())->toContain('CRYPTO_ERROR (0x12a)')
+        ->and($handshake->failure)->toBe(NetworkFailure::Tls)
+        ->and($handshake->getMessage())->toContain('CRYPTO_ERROR (0x133')->toContain('DecryptError')->toContain('the server Finished message does not match')
+        ->and($version->failure)->toBe(NetworkFailure::Connect)
+        ->and($version->getMessage())->toContain('does not speak QUIC version 1');
+});
