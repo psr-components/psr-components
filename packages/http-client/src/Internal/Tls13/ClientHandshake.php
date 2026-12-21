@@ -52,7 +52,7 @@ final class ClientHandshake
 
     private string $leaf = '';
 
-    private ?string $requestContext = null;
+    private bool $certificateRequested = false;
 
     private string $protocol = '';
 
@@ -232,7 +232,7 @@ final class ClientHandshake
     /** @return list<never> */
     private function encryptedExtensions(string $body, string $message): array
     {
-        $extensions = EncryptedExtensions::parse($body, $this->alpn);
+        $extensions = EncryptedExtensions::parse($body, $this->alpn, ClientHello::namesServer($this->sni));
         $this->protocol = $extensions->alpn;
         $this->peerParameters = $extensions->transportParameters;
         $this->transcript .= $message;
@@ -244,10 +244,8 @@ final class ClientHandshake
     /** @return list<never> */
     private function certificateRequest(string $body, string $message): array
     {
-        $reader = new Reader($body);
-        $this->requestContext = $reader->vector8();
-        $reader->extensions();
-        $reader->end();
+        CertificateRequest::parse($body);
+        $this->certificateRequested = true;
         $this->transcript .= $message;
         $this->expected = [HandshakeType::Certificate];
 
@@ -286,7 +284,7 @@ final class ClientHandshake
 
         $this->transcript .= $message;
         [$client, $server] = $this->schedule->applicationSecrets($this->hash());
-        $flight = $this->requestContext === null ? '' : Encoder::message(HandshakeType::Certificate, Encoder::vector(1, $this->requestContext) . Encoder::vector(3, ''));
+        $flight = $this->certificateRequested ? Encoder::message(HandshakeType::Certificate, Encoder::vector(1, '') . Encoder::vector(3, '')) : '';
         $this->transcript .= $flight;
         $flight .= Encoder::message(HandshakeType::Finished, $this->schedule->finished($this->clientSecret, $this->hash()));
         $this->epoch = Epoch::Application;

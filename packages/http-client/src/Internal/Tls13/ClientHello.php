@@ -15,6 +15,11 @@ final class ClientHello
 
     private const int LEGACY_VERSION = 0x0303;
 
+    public static function namesServer(string $serverName): bool
+    {
+        return inet_pton(trim($serverName, '[]')) === false;
+    }
+
     /**
      * @param list<CipherSuite> $suites
      * @param list<NamedGroup> $groups
@@ -34,7 +39,7 @@ final class ClientHello
 
         $extensions = '';
 
-        if (inet_pton(trim($serverName, '[]')) === false) {
+        if (self::namesServer($serverName)) {
             $extensions .= Encoder::extension(ExtensionType::SERVER_NAME, Encoder::vector(2, "\0" . Encoder::vector(2, $serverName)));
         }
 
