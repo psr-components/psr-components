@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Tls13;
 
+use LogicException;
+
 /**
  * @internal
  */
@@ -34,6 +36,10 @@ final class Reader
 
     public function bytes(int $length): string
     {
+        if ($length < 0) {
+            throw new LogicException(sprintf('Read a length of zero or more bytes, not %d.', $length));
+        }
+
         if ($length > strlen($this->bytes) - $this->offset) {
             throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent a handshake field of %d bytes where only %d remain', $length, strlen($this->bytes) - $this->offset));
         }
