@@ -1,0 +1,113 @@
+[psr-components/psr-components](../../../../README.md) / [packages](../../README.md) / [container](../README.md) / [src](README.md) / `Container.php`
+
+# `packages/container/src/Container.php`
+
+**100.0%** of lines covered: 18 of 18.
+
+[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/container/src/Container.php) at `dafbbc2`
+
+## Uncovered lines
+
+None.
+
+## Source
+
+Lines starting with + (green) ran during the tests, lines starting with - (red) never ran, and unmarked lines are not executable. The column after the line number is how many times the line ran.
+
+```diff
+      1         <?php
+      2
+      3         declare(strict_types=1);
+      4
+      5         namespace PsrComponents\Container;
+      6
+      7         use NoDiscard;
+      8         use Override;
+      9         use Psr\Container\ContainerInterface;
+     10         use Psr\EventDispatcher\EventDispatcherInterface;
+     11         use PsrComponents\Container\Exceptions\PlanFileNotReadable;
+     12         use PsrComponents\Container\Internal\Definitions;
+     13         use PsrComponents\Container\Internal\Instances;
+     14         use PsrComponents\Container\Internal\PlanFile;
+     15         use PsrComponents\Container\Internal\Planner;
+     16         use PsrComponents\Container\Internal\Resolver;
+     17
+     18         final class Container implements ContainerInterface
+     19         {
+     20             private readonly Resolver $resolver;
+     21
+     22             /** @var array<string, object> */
+     23             private array $shared;
+     24
+     25             private ?Instances $instances = null;
+     26
+     27             private ?Container $root = null;
+     28
+     29             /**
+     30              * @param array<array-key, mixed> $definitions
+     31              */
++    32   371x      public function __construct(private readonly array $definitions = [], private readonly ?string $plans = null, private readonly ?EventDispatcherInterface $dispatcher = null, private readonly ?string $plansClass = null)
+     33             {
++    34   371x          [$recipes, $compiled] = match (true) {
++    35   348x              $plansClass === null => $plans === null ? [[], null] : PlanFile::read($plans),
++    36    28x              $plans === null => PlanFile::load($plansClass),
++    37   356x              default => throw new PlanFileNotReadable($plans, 'plansClass names plans as well; pass the plan file or the plans class, not both'),
+     38                 };
++    39   356x          $this->resolver = new Resolver(Definitions::normalise($definitions), $dispatcher, $recipes, $compiled);
++    40   345x          $this->shared = &$this->resolver->shared;
+     41             }
+     42
+     43             #[Override]
++    44   303x      public function get(string $id): mixed
+     45             {
++    46   303x          return $this->shared[$id] ?? $this->instances->items[$id] ?? $this->resolver->resolve($id, $this, $this->root ?? $this, $this->instances);
+     47             }
+     48
+     49             #[Override]
++    50    32x      public function has(string $id): bool
+     51             {
++    52    32x          return $this->resolver->has($id);
+     53             }
+     54
+     55             /**
+     56              * @param array<array-key, mixed> $overrides
+     57              */
+     58             #[NoDiscard]
++    59    13x      public function with(array $overrides): self
+     60             {
++    61    13x          return new self([...$this->definitions, ...$overrides], $this->plans, $this->dispatcher, $this->plansClass);
+     62             }
+     63
+     64             /**
+     65              * @param list<string> $roots
+     66              */
++    67    15x      public function verify(array $roots): PlanReport
+     68             {
++    69    15x          return new Planner(Definitions::normalise($this->definitions))->check($roots)[0];
+     70             }
+     71
+     72             /**
+     73              * @param list<string> $roots
+     74              */
++    75    51x      public function writePlans(string $path, array $roots, ?string $class = null): PlanReport
+     76             {
++    77    51x          $definitions = Definitions::normalise($this->definitions);
++    78    51x          [$report, $plans] = new Planner($definitions)->check($roots);
++    79    51x          PlanFile::write($path, $plans, $definitions, $class);
+     80
++    81    43x          return $report;
+     82             }
+     83
+     84             #[NoDiscard]
++    85   141x      public function scope(): self
+     86             {
++    87   141x          $scope = clone $this;
++    88   141x          $scope->instances = new Instances();
++    89   141x          $scope->root = $this->root ?? $this;
+     90
++    91   141x          return $scope;
+     92             }
+     93         }
+```
+
+<sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>
