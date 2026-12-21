@@ -35,7 +35,7 @@ final class SignatureVerifier
         }
 
         $verified = openssl_verify(str_repeat("\x20", 64) . self::CONTEXT . $transcriptHash, $signature, $key, $algorithm, $padding);
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if ($verified !== 1) {
             throw new HandshakeFailure(Alert::DecryptError, 'the server CertificateVerify signature does not verify against the key in its certificate');
@@ -46,7 +46,7 @@ final class SignatureVerifier
     {
         $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($leafDer), 64, "\n") . "-----END CERTIFICATE-----\n";
         $key = openssl_pkey_get_public($pem);
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if ($key === false) {
             throw new HandshakeFailure(Alert::BadCertificate, 'the server certificate is not an X.509 certificate with a public key OpenSSL can read');
@@ -58,7 +58,7 @@ final class SignatureVerifier
     private static function keyMatches(OpenSSLAsymmetricKey $key, int $type, ?string $curve): bool
     {
         $details = openssl_pkey_get_details($key);
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if ($details === false || $details['type'] !== $type) {
             return false;
@@ -94,11 +94,5 @@ final class SignatureVerifier
         $minimal = $size >= 1 && $end <= \strlen($der) && $first < 0x80 && ($first !== 0 || ($size > 1 && \ord($header[3]) >= 0x80));
 
         return $minimal ? $end : null;
-    }
-
-    private static function drainErrors(): void
-    {
-        while (openssl_error_string() !== false) {
-        }
     }
 }

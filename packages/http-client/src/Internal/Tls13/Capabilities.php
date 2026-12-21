@@ -24,21 +24,7 @@ final class Capabilities
 
     public static function detect(): self
     {
-        /** @var list<string> $methods */
-        $methods = openssl_get_cipher_methods();
-        $ciphers = [];
-
-        foreach ($methods as $method) {
-            $ciphers[] = strtolower($method);
-        }
-
-        return self::$detected ??= new self(
-            $ciphers,
-            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_X25519]),
-            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']),
-            \defined('OPENSSL_PKCS1_PSS_PADDING'),
-            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_ED25519]),
-        );
+        return self::$detected ??= self::probe();
     }
 
     /**
@@ -105,6 +91,23 @@ final class Capabilities
     private function has(string $cipher): bool
     {
         return \in_array($cipher, $this->ciphers, true);
+    }
+
+    private static function probe(): self
+    {
+        /** @var list<string> $methods */
+        $methods = openssl_get_cipher_methods();
+        $ciphers = array_map(strtolower(...), $methods);
+        $capabilities = new self(
+            $ciphers,
+            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_X25519]),
+            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']),
+            \defined('OPENSSL_PKCS1_PSS_PADDING'),
+            self::canGenerate(['private_key_type' => OPENSSL_KEYTYPE_ED25519]),
+        );
+        OpenSslErrors::drain();
+
+        return $capabilities;
     }
 
     /**

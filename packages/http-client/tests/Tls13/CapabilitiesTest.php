@@ -21,6 +21,21 @@ it('detects everything on this PHP', function (): void {
         ->and(Capabilities::detect())->toBe($capabilities);
 });
 
+it('leaves the OpenSSL error queue empty after detecting', function (): void {
+    $detected = new ReflectionProperty(Capabilities::class, 'detected');
+    $previous = $detected->getValue();
+    $detected->setValue(null, null);
+    openssl_pkey_get_public('not a key');
+
+    try {
+        Capabilities::detect();
+    } finally {
+        $detected->setValue(null, $previous);
+    }
+
+    expect(openssl_error_string())->toBeFalse();
+});
+
 it('drops ChaCha20 when OpenSSL lacks it', function (): void {
     $capabilities = new Capabilities(['aes-128-gcm', 'aes-128-ecb', 'aes-256-gcm', 'aes-256-ecb'], true, true, true, true);
 

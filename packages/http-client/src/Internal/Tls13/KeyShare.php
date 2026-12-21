@@ -24,6 +24,7 @@ final readonly class KeyShare
             NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
             NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
         }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
+        OpenSslErrors::drain();
 
         return self::wrap($group, $key);
     }
@@ -43,7 +44,7 @@ final readonly class KeyShare
     {
         $peer = $this->importPeer($peerPublic);
         $secret = openssl_pkey_derive($peer, $this->key);
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if (false === $secret || (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret))) {
             throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share is a low-order or otherwise unusable point.');
@@ -79,7 +80,7 @@ final readonly class KeyShare
         };
 
         $peer = null === $options ? false : @openssl_pkey_new($options);
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if (false === $peer) {
             throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share is not a valid ' . $this->group->name . ' public value.');
@@ -98,11 +99,5 @@ final readonly class KeyShare
     private static function expect(object|array|false $value, string $message): object|array
     {
         return false === $value ? throw new LogicException($message) : $value;
-    }
-
-    private static function drainErrors(): void
-    {
-        while (false !== openssl_error_string()) {
-        }
     }
 }

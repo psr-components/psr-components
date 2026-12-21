@@ -57,7 +57,7 @@ final class CertificateValidator
         $pem = self::pem($der);
         [$certificate] = Quietly::run(static fn(): false|OpenSSLCertificate => openssl_x509_read($pem));
         $exported = $certificate !== false && openssl_x509_export($certificate, $roundTrip) && $roundTrip === $pem;
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         if ($certificate === false || !$exported) {
             throw new HandshakeFailure(Alert::BadCertificate, 'the server sent a certificate that is not a DER-encoded X.509 certificate, or one with bytes after it');
@@ -72,7 +72,7 @@ final class CertificateValidator
         $key = openssl_pkey_get_public($certificate);
         $details = $key === false ? false : openssl_pkey_get_details($key);
         $selfSigned = $key !== false && openssl_x509_verify($certificate, $key) === 1;
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         $name = \is_array($parsed) && \is_string($parsed['name'] ?? null) ? $parsed['name'] : 'that has no name';
         $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : null;
@@ -113,7 +113,7 @@ final class CertificateValidator
             $placeholder = self::$placeholder ??= self::placeholder($config);
             self::written(Quietly::run(static fn(): false|int => openssl_x509_export($placeholder, $pem) ? file_put_contents($anchor, $pem) : false)[0], $anchor);
             [$verified, $warning] = Quietly::run(static fn(): bool|int => openssl_x509_checkpurpose($leaf, X509_PURPOSE_SSL_SERVER, [...$store['files'], $anchor, ...$store['dirs'], $directory], $untrusted));
-            $reasons = [...($warning === null ? [] : [str_replace('openssl_x509_checkpurpose(): ', '', $warning)]), ...self::errors()];
+            $reasons = [...($warning === null ? [] : [str_replace('openssl_x509_checkpurpose(): ', '', $warning)]), ...OpenSslErrors::drain()];
         } finally {
             unlink($untrusted);
 
@@ -154,7 +154,7 @@ final class CertificateValidator
         $requestKey = $key;
         $request = self::made(openssl_csr_new(['commonName' => 'psr-components placeholder, trusted for nothing'], $requestKey, $options), 'a placeholder certificate request');
         $certificate = self::made(openssl_csr_sign($request, null, $key, 1, $options, random_int(1, PHP_INT_MAX)), 'a placeholder certificate');
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         return $certificate;
     }
@@ -173,7 +173,7 @@ final class CertificateValidator
 
     private static function written(bool|int $result, string $path): bool|int
     {
-        self::drainErrors();
+        OpenSslErrors::drain();
 
         return $result === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not write %s to check the server certificate chain. Make the temporary directory writable and give it free space', $path)) : $result;
     }
@@ -247,7 +247,7 @@ final class CertificateValidator
     private static function reportedTypes(OpenSSLCertificate $certificate): ?array
     {
         [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
-        self::drainErrors();
+        OpenSslErrors::drain();
         $listed = \is_array($parsed) && \is_array($parsed['extensions'] ?? null) ? $parsed['extensions']['subjectAltName'] ?? '' : null;
 
         if (!\is_string($listed)) {
@@ -338,23 +338,5 @@ final class CertificateValidator
     private static function pem(string $der): string
     {
         return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
-    }
-
-    /** @return list<string> */
-    private static function errors(): array
-    {
-        $errors = [];
-
-        while (($error = openssl_error_string()) !== false) {
-            $errors[] = $error;
-        }
-
-        return $errors;
-    }
-
-    private static function drainErrors(): void
-    {
-        while (openssl_error_string() !== false) {
-        }
     }
 }
