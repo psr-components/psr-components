@@ -10,6 +10,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 /**
  * @internal
@@ -185,7 +186,7 @@ final readonly class Assembler
     private static function header(Space $space, string $dcid, string $scid, string $token): int
     {
         return match ($space) {
-            Space::Initial => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + Wire::varintLength(\strlen($token)) + \strlen($token) + 2,
+            Space::Initial => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + VarInt::length(\strlen($token)) + \strlen($token) + 2,
             Space::Handshake => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + 2,
             Space::Application => 1 + \strlen($dcid),
         };

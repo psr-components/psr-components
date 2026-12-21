@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
-use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\NetworkFailure;
 
 /**
@@ -18,7 +17,7 @@ final class Connection
 
     public bool $received = false;
 
-    public ?Session $session = null;
+    public ?Multiplexed $session = null;
 
     private int $idleSince = 0;
 
@@ -117,7 +116,7 @@ final class Connection
 
     public function alive(): bool
     {
-        if ($this->session instanceof Session) {
+        if ($this->session instanceof Multiplexed) {
             return $this->session->alive();
         }
 

@@ -22,29 +22,6 @@ it('reads the RFC 9000 variable-length integer examples', function (string $hex,
     'two bytes, not shortest' => ['4025', 37],
 ]);
 
-it('encodes variable-length integers in the shortest form', function (int $value, string $hex): void {
-    expect(bin2hex(Wire::varint($value)))->toBe($hex)
-        ->and(Wire::varintLength($value))->toBe(intdiv(strlen($hex), 2));
-})->with([
-    [0, '00'],
-    [37, '25'],
-    [63, '3f'],
-    [64, '4040'],
-    [15_293, '7bbd'],
-    [16_383, '7fff'],
-    [16_384, '80004000'],
-    [494_878_333, '9d7f3e7d'],
-    [1_073_741_823, 'bfffffff'],
-    [1_073_741_824, 'c000000040000000'],
-    [151_288_809_941_952_652, 'c2197c5eff14e88c'],
-    [4_611_686_018_427_387_903, 'ffffffffffffffff'],
-]);
-
-it('rejects integers a variable-length integer cannot hold', function (int $value): void {
-    expect(static fn(): string => Wire::varint($value))->toThrow(LogicException::class)
-        ->and(static fn(): int => Wire::varintLength($value))->toThrow(LogicException::class);
-})->with([-1, PHP_INT_MAX, 4_611_686_018_427_387_904]);
-
 it('prefixes a vector with its length', function (): void {
     expect(Wire::vector(''))->toBe("\x00")
         ->and(Wire::vector('abc'))->toBe("\x03abc")

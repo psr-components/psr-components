@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Http2\Hpack;
 
 use Override;
+use PsrComponents\Http\Client\Internal\Fields\EncodingError;
+use PsrComponents\Http\Client\Internal\Fields\Primitives;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Redaction;
@@ -62,6 +64,16 @@ final class Hpack implements HpackCodec
 
     #[Override]
     public function decode(string $block): ?array
+    {
+        try {
+            return $this->fields($block);
+        } catch (EncodingError $error) {
+            throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block ' . $error->getMessage());
+        }
+    }
+
+    /** @return list<array{string, string}>|null */
+    private function fields(string $block): ?array
     {
         $fields = [];
         $size = 0;

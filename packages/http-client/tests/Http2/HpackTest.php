@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Fields\Primitives;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\DynamicTable;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
-use PsrComponents\Http\Client\Internal\Http2\Hpack\Primitives;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Redaction;
 use Random\Engine\Mt19937;
@@ -230,4 +230,38 @@ it('round-trips random header lists', function (): void {
 
         expect($decoder->decode($encoder->encode($fields)))->toBe($fields);
     }
+});
+
+it('reports a malformed block as a compression error with the HPACK block named', function (string $hex, string $message): void {
+    $error = null;
+
+    try {
+        new Hpack()->decode((string) hex2bin($hex));
+    } catch (ProtocolError $caught) {
+        $error = $caught;
+    }
+
+    expect($error?->error)->toBe(ErrorCode::CompressionError)
+        ->and($error?->stream)->toBeNull()
+        ->and($error?->getMessage())->toBe($message);
+})->with([
+    'an integer cut short' => ['ff', 'the HPACK block ends in the middle of a field'],
+    'a string cut short' => ['400a6162', 'the HPACK block ends in the middle of a field'],
+    'an endless integer' => ['ff' . str_repeat('80', 10) . '00', 'the HPACK block holds an integer encoded in too many bytes'],
+    'an integer past 2^31 - 1' => ['ffffffffff0f', 'the HPACK block holds an integer larger than 2^31 - 1'],
+    'a Huffman string with the end-of-string symbol' => ['4084ffffffff', 'the HPACK block holds a Huffman string with the end-of-string symbol in it'],
+    'a Huffman string with invalid padding' => ['408118' . '00', 'the HPACK block holds a Huffman string with invalid padding'],
+]);
+
+it('reports a string past the list size limit with the HPACK block named', function (): void {
+    $block = "\x40" . Primitives::string(str_repeat("\x00", 20)) . Primitives::string('v');
+    $error = null;
+
+    try {
+        new Hpack(maxListSize: 10)->decode($block);
+    } catch (ProtocolError $caught) {
+        $error = $caught;
+    }
+
+    expect($error?->getMessage())->toBe('the HPACK block holds a string longer than 10 bytes');
 });

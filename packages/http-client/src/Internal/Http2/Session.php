@@ -7,7 +7,9 @@ namespace PsrComponents\Http\Client\Internal\Http2;
 use Closure;
 use Fiber;
 use LogicException;
+use Override;
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\HpackCodec;
@@ -15,13 +17,15 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Multiplexed;
+use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
 /**
  * @internal
  */
-final class Session
+final class Session implements Multiplexed
 {
     public const string PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
@@ -124,6 +128,7 @@ final class Session
      * @param Closure(int, list<array{string, string}>): BodySink $sinkFor
      * @return array{int, list<array{string, string}>, BodySink}
      */
+    #[Override]
     public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
     {
         $stream = new Stream($head, $sinkFor);
@@ -157,26 +162,31 @@ final class Session
         }
     }
 
+    #[Override]
     public function streams(): int
     {
         return count($this->streams);
     }
 
+    #[Override]
     public function limit(): int
     {
         return $this->maxStreams;
     }
 
+    #[Override]
     public function draining(): bool
     {
         return $this->lastStream !== null;
     }
 
+    #[Override]
     public function closed(): bool
     {
         return !$this->open;
     }
 
+    #[Override]
     public function alive(): bool
     {
         try {
@@ -576,7 +586,7 @@ final class Session
 
         $stream->status = $status;
         $stream->fields = $headers;
-        $stream->expected = self::contentLength($headers);
+        $stream->expected = ResponseFields::contentLength($headers);
 
         try {
             $stream->sink = ($stream->sinkFor)($status, $headers);
@@ -589,28 +599,6 @@ final class Session
         if ($this->blockEnds) {
             $this->end($stream);
         }
-    }
-
-    /** @param list<array{string, string}> $headers */
-    private static function contentLength(array $headers): ?int
-    {
-        $values = [];
-
-        foreach ($headers as [$name, $value]) {
-            if ($name === 'content-length') {
-                $values[] = $value;
-            }
-        }
-
-        if ($values === []) {
-            return null;
-        }
-
-        if (count(array_unique($values)) !== 1 || preg_match('/^[0-9]{1,18}$/', $values[0]) !== 1) {
-            throw new Malformed(sprintf('the response has an invalid Content-Length: %s', implode(', ', $values)));
-        }
-
-        return (int) $values[0];
     }
 
     private static function bodiless(Stream $stream): bool
