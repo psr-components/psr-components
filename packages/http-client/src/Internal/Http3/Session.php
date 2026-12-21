@@ -93,7 +93,7 @@ final class Session implements Multiplexed
             });
 
             if ($error instanceof Failure && $error->sent === null) {
-                $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale);
+                $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error);
             }
 
             throw $error;
@@ -413,7 +413,7 @@ final class Session implements Multiplexed
             $this->salvage($stream);
 
             if ($stream->open()) {
-                $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered));
+                $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered, $failure));
             }
         }
     }

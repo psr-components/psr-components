@@ -147,7 +147,7 @@ final class Session implements Multiplexed
 
             throw $error;
         } catch (Failure $failure) {
-            $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale);
+            $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
             $this->cancel($stream);
 
             throw $error;

@@ -162,6 +162,7 @@ it('fails a stream at its timeout while the server floods the connection', funct
     }
 
     expect($result instanceof Failure ? $result->failure : $result)->toBe(NetworkFailure::Timeout)
+        ->and($result instanceof Failure ? $result->getPrevious() : null)->toBeInstanceOf(Failure::class)
         ->and($elapsed)->toBeLessThan(1.0);
 });
 
