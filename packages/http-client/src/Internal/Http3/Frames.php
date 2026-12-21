@@ -46,7 +46,7 @@ final class Frames
                 throw new ProtocolError(ErrorCode::FrameError, 'The server sent a SETTINGS frame that ends in the middle of a setting; it must carry whole identifier and value pairs.');
             }
 
-            if ($identifier === 0x00 || ($identifier >= 0x02 && $identifier <= 0x05)) {
+            if (in_array($identifier, Setting::HTTP2_ONLY, true)) {
                 throw new ProtocolError(ErrorCode::SettingsError, sprintf('The server sent the HTTP/2 setting 0x%x in SETTINGS, which HTTP/3 forbids; a server must not send it.', $identifier));
             }
 
