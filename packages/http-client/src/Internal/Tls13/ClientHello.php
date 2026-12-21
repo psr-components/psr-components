@@ -44,29 +44,29 @@ final class ClientHello
         $extensions = '';
 
         if (inet_pton(trim($serverName, '[]')) === false) {
-            $extensions .= self::extension(self::SERVER_NAME, self::vector(2, "\0" . self::vector(2, $serverName)));
+            $extensions .= Encoder::extension(self::SERVER_NAME, Encoder::vector(2, "\0" . Encoder::vector(2, $serverName)));
         }
 
-        $extensions .= self::extension(self::SUPPORTED_GROUPS, self::vector(2, implode('', array_map(static fn(NamedGroup $group): string => pack('n', $group->value), $groups))))
-            . self::extension(self::SIGNATURE_ALGORITHMS, self::vector(2, implode('', array_map(static fn(SignatureScheme $scheme): string => pack('n', $scheme->value), $schemes))))
-            . self::extension(self::SUPPORTED_VERSIONS, self::vector(1, pack('n', self::TLS13)))
-            . self::extension(self::KEY_SHARE, self::vector(2, implode('', array_map(static fn(array $share): string => pack('n', $share[0]->value) . self::vector(2, $share[1]), $shares))))
-            . self::extension(self::ALPN, self::vector(2, implode('', array_map(static fn(string $protocol): string => self::vector(1, $protocol), $alpn))));
+        $extensions .= Encoder::extension(self::SUPPORTED_GROUPS, Encoder::vector(2, implode('', array_map(static fn(NamedGroup $group): string => pack('n', $group->value), $groups))))
+            . Encoder::extension(self::SIGNATURE_ALGORITHMS, Encoder::vector(2, implode('', array_map(static fn(SignatureScheme $scheme): string => pack('n', $scheme->value), $schemes))))
+            . Encoder::extension(self::SUPPORTED_VERSIONS, Encoder::vector(1, pack('n', self::TLS13)))
+            . Encoder::extension(self::KEY_SHARE, Encoder::vector(2, implode('', array_map(static fn(array $share): string => pack('n', $share[0]->value) . Encoder::vector(2, $share[1]), $shares))))
+            . Encoder::extension(self::ALPN, Encoder::vector(2, implode('', array_map(static fn(string $protocol): string => Encoder::vector(1, $protocol), $alpn))));
 
         if ($cookie !== null) {
-            $extensions .= self::extension(self::COOKIE, self::vector(2, $cookie));
+            $extensions .= Encoder::extension(self::COOKIE, Encoder::vector(2, $cookie));
         }
 
-        $extensions .= self::extension(self::TRANSPORT_PARAMETERS, $transportParameters);
+        $extensions .= Encoder::extension(self::TRANSPORT_PARAMETERS, $transportParameters);
 
         $body = pack('n', self::LEGACY_VERSION)
             . $random
-            . self::vector(1, '')
-            . self::vector(2, implode('', array_map(static fn(CipherSuite $suite): string => pack('n', $suite->value), $suites)))
-            . self::vector(1, "\0")
-            . self::vector(2, $extensions);
+            . Encoder::vector(1, '')
+            . Encoder::vector(2, implode('', array_map(static fn(CipherSuite $suite): string => pack('n', $suite->value), $suites)))
+            . Encoder::vector(1, "\0")
+            . Encoder::vector(2, $extensions);
 
-        return chr(HandshakeType::ClientHello->value) . self::vector(3, $body);
+        return Encoder::message(HandshakeType::ClientHello, $body);
     }
 
     public static function refuseExtension(int $type, string $message): HandshakeFailure
@@ -76,15 +76,5 @@ final class ClientHello
         }
 
         return new HandshakeFailure(Alert::UnsupportedExtension, sprintf('the server sent extension 0x%04x in %s, which the client never offered', $type, $message));
-    }
-
-    private static function extension(int $type, string $data): string
-    {
-        return pack('n', $type) . self::vector(2, $data);
-    }
-
-    private static function vector(int $width, string $bytes): string
-    {
-        return substr(pack('N', strlen($bytes)), 4 - $width) . $bytes;
     }
 }

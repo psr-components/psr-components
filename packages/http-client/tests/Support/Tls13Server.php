@@ -10,6 +10,7 @@ use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\Internal\Tls13\Completed;
+use PsrComponents\Http\Client\Internal\Tls13\Encoder;
 use PsrComponents\Http\Client\Internal\Tls13\Epoch;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeType;
 use PsrComponents\Http\Client\Internal\Tls13\Hkdf;
@@ -86,12 +87,12 @@ final class Tls13Server
 
     public static function message(HandshakeType $type, string $body): string
     {
-        return \chr($type->value) . self::vector(3, $body);
+        return Encoder::message($type, $body);
     }
 
     public static function vector(int $width, string $bytes): string
     {
-        return substr(pack('N', \strlen($bytes)), 4 - $width) . $bytes;
+        return Encoder::vector($width, $bytes);
     }
 
     public static function ticket(string $ticket = 'ticket'): string
@@ -176,9 +177,9 @@ final class Tls13Server
         return $certificate . self::message(HandshakeType::Finished, $this->verifyData($this->handshakeSecrets[0] ?? '', hash($this->suite->hash(), $this->transcript . $certificate, true)));
     }
 
-    private static function extension(int $type, string $data): string
+    public static function extension(int $type, string $data): string
     {
-        return pack('n', $type) . self::vector(2, $data);
+        return Encoder::extension($type, $data);
     }
 
     /** @return list<int> */
