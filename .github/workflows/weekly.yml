@@ -28,9 +28,13 @@ jobs:
       - run: php tools/bin/docs links --external
 
   fuzz:
-    name: Fuzzing for 30 minutes per target
+    name: Fuzzing ${{ matrix.target }} for 30 minutes
     runs-on: ubuntu-latest
-    timeout-minutes: 245
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [hpack, frames, link, chunked, uri, tls13, x509, quic-packets, quic-frames, quic-parameters]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -41,10 +45,4 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: composer update --no-interaction --no-progress
-      - run: composer fuzz -- hpack 1800
-      - run: composer fuzz -- frames 1800
-      - run: composer fuzz -- link 1800
-      - run: composer fuzz -- chunked 1800
-      - run: composer fuzz -- uri 1800
-      - run: composer fuzz -- tls13 1800
-      - run: composer fuzz -- x509 1800
+      - run: composer fuzz -- ${{ matrix.target }} 1800
