@@ -25,6 +25,8 @@ final class NewReno
 
     private int $avoidanceCredit = 0;
 
+    private ?int $fullAt = null;
+
     public function window(): int
     {
         return $this->window;
@@ -42,8 +44,14 @@ final class NewReno
 
     public function sent(SentPacket $packet): void
     {
-        if ($packet->inFlight) {
-            $this->bytesInFlight += $packet->size;
+        if (!$packet->inFlight) {
+            return;
+        }
+
+        $this->bytesInFlight += $packet->size;
+
+        if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
+            $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
         }
     }
 
@@ -52,8 +60,6 @@ final class NewReno
      */
     public function acked(array $packets): void
     {
-        $limited = $this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window;
-
         foreach ($packets as $packet) {
             if (!$packet->inFlight) {
                 continue;
@@ -61,7 +67,7 @@ final class NewReno
 
             $this->bytesInFlight -= $packet->size;
 
-            if (!$limited || $this->inRecovery($packet->timeSent)) {
+            if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
                 continue;
             }
 
@@ -116,6 +122,11 @@ final class NewReno
                 $this->bytesInFlight -= $packet->size;
             }
         }
+    }
+
+    private function limited(int $timeSent): bool
+    {
+        return null !== $this->fullAt && $timeSent <= $this->fullAt;
     }
 
     private function inRecovery(int $timeSent): bool

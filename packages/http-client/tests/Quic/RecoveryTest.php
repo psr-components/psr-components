@@ -373,13 +373,37 @@ it('grows the window by the bytes acknowledged in slow start', function (): void
         ->and($cc->bytesInFlight())->toBe(0);
 });
 
+it('grows the window by the bytes acknowledged in slow start across several ACK frames', function (): void {
+    $cc = new NewReno();
+    $packets = array_map(static fn(int $n) => Recoveries::packet($n, 0), range(0, 9));
+    array_walk($packets, $cc->sent(...));
+
+    foreach (array_chunk($packets, 2) as $pair) {
+        $cc->acked($pair);
+    }
+
+    expect($cc->window())->toBe(24_000)
+        ->and($cc->bytesInFlight())->toBe(0);
+});
+
 it('does not grow a window the sender is not using', function (): void {
     $cc = new NewReno();
-    $packet = Recoveries::packet(0, 0);
-    $cc->sent($packet);
-    $cc->acked([$packet]);
+    for ($n = 0; $n < 20; ++$n) {
+        $packet = Recoveries::packet($n, $n * 100);
+        $cc->sent($packet);
+        $cc->acked([$packet]);
+    }
 
     expect($cc->window())->toBe(12_000);
+
+    $full = array_map(static fn(int $n) => Recoveries::packet($n, 3_000), range(20, 29));
+    array_walk($full, $cc->sent(...));
+    $cc->acked($full);
+    $lone = Recoveries::packet(30, 4_000);
+    $cc->sent($lone);
+    $cc->acked([$lone]);
+
+    expect($cc->window())->toBe(24_000);
 });
 
 it('grows the window by one datagram per window acknowledged in congestion avoidance', function (): void {
