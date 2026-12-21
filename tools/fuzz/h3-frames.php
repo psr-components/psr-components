@@ -32,7 +32,7 @@ $read = static function (string $bytes, array $sizes, bool $control): array {
             break;
         }
 
-        if (in_array($type, [FrameType::HEADERS, FrameType::CANCEL_PUSH, FrameType::SETTINGS, FrameType::PUSH_PROMISE, FrameType::GOAWAY, FrameType::MAX_PUSH_ID], true)) {
+        if ($type !== FrameType::DATA && FrameType::known($type)) {
             $headers[] = [$start, $cursor - $start, $typeEnd - $start === VarInt::length($type) && $cursor - $typeEnd === VarInt::length($length)];
         }
 
