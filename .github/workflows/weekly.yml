@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [hpack, frames, link, chunked, uri, tls13, x509, quic-packets, quic-frames, quic-parameters]
+        target: [hpack, frames, link, chunked, uri, tls13, x509, quic-packets, quic-frames, quic-parameters, qpack, h3-frames]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
