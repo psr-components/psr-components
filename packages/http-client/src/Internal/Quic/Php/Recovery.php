@@ -180,6 +180,11 @@ final class Recovery
         return array_sum(array_map(\count(...), $this->sent));
     }
 
+    public function pto(): int
+    {
+        return $this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY) + $this->maxAckDelayNs;
+    }
+
     public function ptoCount(): int
     {
         return $this->ptoCount;

@@ -115,7 +115,7 @@ final readonly class Assembler
 
         if ($ack instanceof Ack) {
             $frames[] = $ack;
-            $space->acks->sent();
+            $space->ackSent($ack);
         }
 
         if ($eliciting && $space->probes > 0) {
@@ -175,8 +175,8 @@ final readonly class Assembler
             $payload = str_pad($payload, $size - self::header($space->space, $dcid, $scid, $token) - $length - self::TAG_LENGTH, "\0");
         }
 
-        $packet = Packets::seal($type, $dcid, $scid, $token, $number, $space->largestAcked(), $payload, $space->write() ?? throw new LogicException(sprintf('The %s space has no keys to seal a packet with; assemble packets only in spaces whose keys are installed.', $space->space->name)));
-        $space->recordSent($eliciting);
+        $packet = Packets::seal($type, $dcid, $scid, $token, $number, $space->largestAcked(), $payload, $space->write() ?? throw new LogicException(sprintf('The %s space has no keys to seal a packet with; assemble packets only in spaces whose keys are installed.', $space->space->name)), $space->phase());
+        $space->recordSent($number, $eliciting);
         $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
 
         return $packet;

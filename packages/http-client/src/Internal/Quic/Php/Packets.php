@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use Closure;
 use LogicException;
 
 /**
@@ -46,7 +47,10 @@ final class Packets
         return $header === null ? null : [$header['type'], $header['dcid']];
     }
 
-    public static function open(string $packet, Keys $keys, int $largestReceived, int $shortDcidLength): ?Packet
+    /**
+     * @param (Closure(bool, int): ?Keys)|null $phases
+     */
+    public static function open(string $packet, Keys $keys, int $largestReceived, int $shortDcidLength, ?Closure $phases = null): ?Packet
     {
         $header = self::parse($packet, $shortDcidLength);
 
@@ -73,7 +77,8 @@ final class Packets
 
         $packetNumber = PacketNumber::decode($truncated, 8 * $pnLength, $largestReceived + 1);
         $unprotected = \chr($first & 0xff) . substr($packet, 1, $pnOffset - 1) . self::unmaskPacketNumber($packet, $pnOffset, $pnLength, $mask);
-        $payload = $keys->open($packetNumber, $unprotected, substr($packet, $pnOffset + $pnLength, $end - $pnOffset - $pnLength));
+        $aead = $long || !$phases instanceof Closure ? $keys : $phases(($first & 0x04) !== 0, $packetNumber);
+        $payload = $aead?->open($packetNumber, $unprotected, substr($packet, $pnOffset + $pnLength, $end - $pnOffset - $pnLength));
 
         if ($payload === null) {
             return null;

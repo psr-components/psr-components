@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\NetworkFailure;
 
@@ -13,6 +14,8 @@ use PsrComponents\Http\Client\NetworkFailure;
  */
 final class Failures
 {
+    private const int MAX_REASON_LENGTH = 256;
+
     public static function local(ProtocolError $error): Failure
     {
         return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($error->getCode()), $error->getCode(), $error->getMessage()));
@@ -28,8 +31,42 @@ final class Failures
         return new Failure(NetworkFailure::Connect, 'the server does not speak QUIC version 1; connect to it over TCP instead.');
     }
 
+    public static function peerClosed(ConnectionClose $close): Failure
+    {
+        return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($close->application, $close->code), self::reason($close->reason)));
+    }
+
+    public static function closed(int $code, string $reason): Failure
+    {
+        return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code), self::reason($reason)));
+    }
+
+    public static function idle(int $nanoseconds, bool $replied): Failure
+    {
+        $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
+
+        return $replied
+            ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
+            : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
+    }
+
+    public static function statelessReset(): Failure
+    {
+        return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
+    }
+
+    private static function code(bool $application, int $code): string
+    {
+        return $application ? sprintf('application error 0x%x', $code) : sprintf('%s (0x%x)', self::name($code), $code);
+    }
+
+    private static function reason(string $reason): string
+    {
+        return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
+    }
+
     private static function name(int $code): string
     {
-        return TransportError::tryFrom($code)?->label() ?? 'CRYPTO_ERROR';
+        return TransportError::tryFrom($code)?->label() ?? ($code >= 0x100 && $code <= 0x1ff ? 'CRYPTO_ERROR' : 'an unknown transport error');
     }
 }

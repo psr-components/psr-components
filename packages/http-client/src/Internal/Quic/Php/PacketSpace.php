@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
+use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 
 /**
  * @internal
@@ -19,6 +21,10 @@ final class PacketSpace
     public const int MAX_CRYPTO_BUFFER = 65_536;
 
     public const int MAX_PENDING = 8;
+
+    public const int AES_GCM_KEY_UPDATE_AFTER = (1 << 23) - (1 << 16);
+
+    public const int CHACHA20_KEY_UPDATE_AFTER = (1 << 62) - (1 << 16);
 
     public readonly AckTracker $acks;
 
@@ -44,6 +50,24 @@ final class PacketSpace
 
     private int $ackOnly = 0;
 
+    private int $elicited = 0;
+
+    private bool $phase = false;
+
+    private ?Keys $next = null;
+
+    private ?Keys $previous = null;
+
+    private ?int $previousUntil = null;
+
+    private ?int $phaseSent = null;
+
+    private ?int $phaseReceived = null;
+
+    private bool $phaseAcknowledged = false;
+
+    private int $sealed = 0;
+
     /** @var list<string> */
     private array $pending = [];
 
@@ -61,6 +85,7 @@ final class PacketSpace
     {
         $this->read = $read;
         $this->write = $write;
+        $this->next = $this->space === Space::Application ? $read->next() : null;
     }
 
     public function write(): ?Keys
@@ -111,9 +136,60 @@ final class PacketSpace
         return $pending;
     }
 
-    public function open(string $packet, int $dcidLength): ?Packet
+    public function open(string $packet, int $dcidLength, int $keepPreviousUntil): ?Packet
     {
-        return $this->read instanceof Keys ? Packets::open($packet, $this->read, $this->largestReceived, $dcidLength) : null;
+        $opened = $this->read instanceof Keys ? Packets::open($packet, $this->read, $this->largestReceived, $dcidLength, $this->space === Space::Application ? $this->keys(...) : null) : null;
+
+        if ($opened instanceof Packet && $this->space === Space::Application) {
+            $this->opened($opened, $keepPreviousUntil);
+        }
+
+        return $opened;
+    }
+
+    public function phase(): bool
+    {
+        return $this->phase;
+    }
+
+    public function updateDue(?int $after, bool $confirmed): bool
+    {
+        $limit = $after ?? ($this->write?->suite === CipherSuite::ChaCha20Poly1305Sha256 ? self::CHACHA20_KEY_UPDATE_AFTER : self::AES_GCM_KEY_UPDATE_AFTER);
+
+        return $confirmed && $this->sealed >= $limit && $this->phaseSent !== null && $this->largestAcked >= $this->phaseSent;
+    }
+
+    public function update(): void
+    {
+        $this->previous = $this->read;
+        $this->read = $this->next;
+        $this->next = $this->read?->next();
+        $this->write = $this->write?->next();
+        $this->phase = !$this->phase;
+        $this->previousUntil = null;
+        $this->phaseSent = null;
+        $this->phaseReceived = null;
+        $this->phaseAcknowledged = false;
+        $this->sealed = 0;
+    }
+
+    public function keyDiscard(): ?int
+    {
+        return $this->previousUntil;
+    }
+
+    public function discardPrevious(int $now): void
+    {
+        if ($this->previousUntil !== null && $now >= $this->previousUntil) {
+            $this->previous = null;
+            $this->previousUntil = null;
+        }
+    }
+
+    public function ackSent(Ack $ack): void
+    {
+        $this->acks->sent();
+        $this->phaseAcknowledged = $this->phaseAcknowledged || ($this->phaseReceived !== null && $ack->largest >= $this->phaseReceived);
     }
 
     public function accept(Packet $packet, bool $ackEliciting, int $now): bool
@@ -132,9 +208,17 @@ final class PacketSpace
         return $this->nextNumber++;
     }
 
-    public function recordSent(bool $ackEliciting): void
+    public function recordSent(int $number, bool $ackEliciting): void
     {
         $this->ackOnly = $ackEliciting ? 0 : $this->ackOnly + 1;
+        $this->elicited += $ackEliciting ? 1 : 0;
+        $this->phaseSent ??= $number;
+        ++$this->sealed;
+    }
+
+    public function elicited(): int
+    {
+        return $this->elicited;
     }
 
     public function ackOnly(): int
@@ -231,5 +315,39 @@ final class PacketSpace
     public function resendCrypto(): void
     {
         $this->outgoing->lost(0, $this->cryptoSent, false);
+    }
+
+    private function keys(bool $phase, int $number): ?Keys
+    {
+        if ($phase === $this->phase) {
+            return $this->read;
+        }
+
+        return $this->previousFor($number) ? $this->previous : $this->next;
+    }
+
+    private function previousFor(int $number): bool
+    {
+        return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
+    }
+
+    private function opened(Packet $packet, int $keepPreviousUntil): void
+    {
+        if ($packet->keyPhase !== $this->phase) {
+            if ($this->previousFor($packet->packetNumber)) {
+                return;
+            }
+
+            if (!$this->phaseAcknowledged) {
+                throw new ProtocolError(TransportError::KeyUpdateError, 'The server updated its keys again before this client acknowledged a packet protected with the keys of its previous update (RFC 9001 section 6.2).');
+            }
+
+            $this->update();
+        }
+
+        if ($this->phaseReceived === null) {
+            $this->phaseReceived = $packet->packetNumber;
+            $this->previousUntil = $this->previous instanceof Keys ? $keepPreviousUntil : null;
+        }
     }
 }
