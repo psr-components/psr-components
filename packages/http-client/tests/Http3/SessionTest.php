@@ -86,7 +86,8 @@ it('waits for stream credit and reports each grant through onLimit', function ()
         $grants = [];
         $session = null;
         $session = new Session(H3::connect($server), onLimit: static function () use (&$grants, &$session): void {
-            $grants[] = ($session ?? throw new LogicException('onLimit fired before the session existed.'))->limit();
+            $current = $session ?? throw new LogicException('onLimit fired before the session existed.');
+            $grants[] = [$current->limit(), $current->streams()];
         });
         $before = [$session->streams(), $session->limit()];
         $results = H3Session::concurrently(array_fill(0, 5, static fn(): array|Throwable => H3Session::send($session, $get)));
@@ -103,7 +104,7 @@ it('waits for stream credit and reports each grant through onLimit', function ()
 
     expect($results)->toBe(array_fill(0, 5, [200, [], 'ok']))
         ->and(\count($grants))->toBeGreaterThanOrEqual(2)
-        ->and($grants)->each->toBeGreaterThanOrEqual(2)
+        ->and(array_filter($grants, static fn(array $grant): bool => $grant[0] < 2 || $grant[0] - $grant[1] > 2))->toBe([])
         ->and($before)->toBe([0, 2])
         ->and($after)->toBe([0, 2]);
 });
@@ -547,3 +548,38 @@ it('drives the connection once more as a request ends, so the frames it queued l
     'a reset after an early response' => [fn(): H3Reply => H3Reply::response(401)->early(), 401, static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3Session::post($server), str_repeat('x', 1 << 20))],
     'a cancellation after a timeout' => [fn(): H3Reply => H3Reply::silent(), Failure::class, static fn(Session $session, H3Server $server): array|Throwable => H3Session::send($session, H3::get($server), timeout: 0.2)],
 ]);
+
+it('wakes the fiber waiting on the socket when a parked fiber, woken by the connection timer, completes its response', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first')->delayed(300_000), H3Reply::response(200, [], 'second')->delayed(1_500_000)]);
+    $get = H3::get($server);
+    [$first, $second, $elapsed] = new Loop()->run(static function () use ($server, $get): array {
+        [$silent, $kept] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $elapsed = null;
+        $results = H3Session::concurrently([
+            static function () use ($session, $get, $quic, $silent, &$elapsed): array|Throwable {
+                $quic->socket = $silent;
+                $started = hrtime(true);
+                $result = H3Session::send($session, $get);
+                $elapsed = (hrtime(true) - $started) / 1e9;
+
+                return $result;
+            },
+            static function () use ($session, $get, $quic): array|Throwable {
+                Loop::running()->sleep(0.05);
+                $parked = Fiber::getCurrent();
+                $quic->timer = static fn(?float $timer): ?float => Fiber::getCurrent() === $parked ? min($timer ?? 0.02, 0.02) : $timer;
+
+                return H3Session::send($session, $get);
+            },
+        ]);
+        fclose($kept);
+
+        return [...$results, $elapsed];
+    });
+
+    expect($first)->toBe([200, [], 'first'])
+        ->and($second)->toBe([200, [], 'second'])
+        ->and($elapsed)->toBeLessThan(1.0);
+});
