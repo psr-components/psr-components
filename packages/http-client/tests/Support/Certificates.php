@@ -95,8 +95,14 @@ final class Certificates
             'trailingDot' => ['DNS:localhost.', 'serverAuth'],
             'ipAddresses' => ['IP:127.0.0.1, IP:::1', 'serverAuth'],
             'ipAsName' => ['DNS:127.0.0.1', 'serverAuth'],
+            'allowedName' => ['DNS:allowed.example', 'serverAuth'],
+            'bankName' => ['DNS:bank.example', 'serverAuth'],
+            'indefiniteNames' => [self::rawExtension("\x30\x80" . self::dnsName('allowed.example') . "\x00\x00" . self::dnsName('bank.example')), 'serverAuth'],
+            'trailingNames' => [self::rawExtension("\x30\x11" . self::dnsName('allowed.example') . self::dnsName('bank.example')), 'serverAuth'],
+            'truncatedNames' => [self::rawExtension("\x30\x82\x00"), 'serverAuth'],
+            'overlongNames' => [self::rawExtension("\x30\x20" . self::dnsName('allowed.example') . self::dnsName('bank.example')), 'serverAuth'],
         ];
-        $lines = ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign'];
+        $lines = ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', '[constrained]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', 'nameConstraints = critical, permitted;DNS:allowed.example'];
 
         foreach ($leaves as $section => [$names, $usage]) {
             $lines = [...$lines, "[{$section}]", 'basicConstraints = CA:FALSE', 'extendedKeyUsage = ' . $usage, ...($names === null ? [] : ['subjectAltName = ' . $names])];
@@ -128,6 +134,8 @@ final class Certificates
         $impostor = self::sign(['commonName' => 'psr-components self-issued intermediate'], $impostorKey, null, $impostorKey, $config, 'authority', ++$serial);
         $selfIssuedKey = self::key($config);
         $selfIssued = self::sign(['commonName' => 'psr-components self-issued intermediate'], $selfIssuedKey, $impostor, $impostorKey, $config, 'authority', ++$serial, 'sha1');
+        $constrainedKey = self::key($config);
+        $constrained = self::sign(['commonName' => 'psr-components name-constrained intermediate'], $constrainedKey, $root, $rootKey, $config, 'constrained', ++$serial);
 
         $leaf = static function (string $section, OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, ?OpenSSLAsymmetricKey $key = null) use ($config, &$serial): array {
             $key ??= self::key($config);
@@ -216,11 +224,44 @@ final class Certificates
         [$certificate, $key] = $leaf('localhost', $selfIssued, $selfIssuedKey);
         $case('self-issued SHA-1 intermediate', [$certificate, $selfIssued], $key);
         $case('caPath ignores the default file', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(caPath: $files['rootDirectory']), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
+        [$certificate, $key] = $leaf('allowedName', $constrained, $constrainedKey);
+        $case('name-constrained leaf', [$certificate, $constrained], $key, 'allowed.example');
+        [$certificate, $key] = $leaf('bankName', $constrained, $constrainedKey);
+        $case('name constraint violated', [$certificate, $constrained], $key, 'bank.example');
+        [$certificate, $key] = $leaf('indefiniteNames', $constrained, $constrainedKey);
+        $case('indefinite-length subjectAltName', [$certificate, $constrained], $key, 'bank.example');
+        $case('indefinite-length subjectAltName for its permitted name', [$certificate, $constrained], $key, 'allowed.example');
+        [$certificate, $key] = $leaf('trailingNames', $constrained, $constrainedKey);
+        $case('subjectAltName with trailing bytes', [$certificate, $constrained], $key, 'bank.example');
+        [$certificate, $key] = $leaf('truncatedNames', $constrained, $constrainedKey);
+        $case('subjectAltName with a truncated length', [$certificate, $constrained], $key, 'bank.example');
+        [$certificate, $key] = $leaf('overlongNames', $constrained, $constrainedKey);
+        $case('subjectAltName longer than its extension', [$certificate, $constrained], $key, 'bank.example');
 
         while (openssl_error_string() !== false) {
         }
 
         return self::$validation = $cases;
+    }
+
+    public static function withSubjectAltName(string $value): string
+    {
+        $directory = sys_get_temp_dir() . '/psr-components-http-client/subject-alt-name-' . getmypid();
+
+        if (!is_dir($directory)) {
+            mkdir($directory, 0o700, true);
+        }
+
+        $config = $directory . '/openssl.cnf';
+        file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[leaf]', 'subjectAltName = ' . self::rawExtension($value), '']));
+        $key = self::key($config);
+
+        return self::der(self::sign(['commonName' => 'psr-components subjectAltName leaf'], $key, null, $key, $config, 'leaf', 1));
+    }
+
+    public static function dnsName(string $name): string
+    {
+        return "\x82" . chr(strlen($name)) . $name;
     }
 
     /**
@@ -257,6 +298,11 @@ final class Certificates
     public static function pem(string $der): string
     {
         return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
+    }
+
+    private static function rawExtension(string $value): string
+    {
+        return 'DER:' . implode(':', str_split(bin2hex($value), 2));
     }
 
     private static function hashDirectory(string $directory, OpenSSLCertificate $certificate): void

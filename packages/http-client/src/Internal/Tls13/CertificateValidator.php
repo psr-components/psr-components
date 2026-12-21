@@ -36,13 +36,20 @@ final class CertificateValidator
         $store = TrustStore::for($this->tls) ?? throw new HandshakeFailure(Alert::UnknownCa, 'there are no trusted certificate authorities to check the server certificate against: this system has no CA bundle that OpenSSL can find. Pass new Tls(caFile: …) with the path of a PEM file of trusted certificates');
         $certificates = array_map(self::certificate(...), $chainDer);
         $leaf = $certificates[0] ?? throw new HandshakeFailure(Alert::BadCertificate, 'the server sent no certificate');
+        $names = self::names($chainDer[0], $leaf);
 
         foreach ($certificates as $certificate) {
             self::checkStrength($certificate);
         }
 
         self::checkChain($leaf, $chainDer, $store);
-        self::checkHost($chainDer[0], $host);
+        self::checkHost($names, $host);
+    }
+
+    /** @return list<array{int, string}> */
+    public static function subjectAltNames(string $der): array
+    {
+        return self::names($der, self::certificate($der));
     }
 
     private static function certificate(string $der): OpenSSLCertificate
@@ -176,9 +183,9 @@ final class CertificateValidator
         return $path === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not create %s to check the server certificate chain. Make the temporary directory writable', $what)) : $path;
     }
 
-    private static function checkHost(string $leafDer, string $host): void
+    /** @param list<array{int, string}> $names */
+    private static function checkHost(array $names, string $host): void
     {
-        $names = self::subjectAltNames($leafDer);
         $address = inet_pton(trim($host, '[]'));
         $expected = strtolower($host);
 
@@ -207,10 +214,9 @@ final class CertificateValidator
     }
 
     /** @return list<array{int, string}> */
-    private static function subjectAltNames(string $der): array
+    private static function names(string $der, OpenSSLCertificate $certificate): array
     {
-        [, $certificate] = self::element($der, 0);
-        [, $tbs] = self::element($certificate, 0);
+        [, $tbs] = self::element(self::whole($der)[1], 0);
         $names = [];
 
         foreach (self::elements($tbs) as [$tag, $field]) {
@@ -218,20 +224,47 @@ final class CertificateValidator
                 continue;
             }
 
-            [, $extensions] = self::element($field, 0);
-
-            foreach (self::elements($extensions) as [, $extension]) {
+            foreach (self::elements(self::whole($field)[1]) as [, $extension]) {
                 $parts = self::elements($extension);
 
                 if (str_starts_with($extension, self::SUBJECT_ALT_NAME) && $parts !== []) {
-                    [, $value] = $parts[\count($parts) - 1];
-                    [, $generalNames] = self::element($value, 0);
-                    $names = [...$names, ...array_filter(self::elements($generalNames), static fn(array $name): bool => $name[0] === 0x82 || $name[0] === 0x87)];
+                    [, $generalNames] = self::whole($parts[\count($parts) - 1][1]);
+                    $names = [...$names, ...array_values(array_filter(self::elements($generalNames), static fn(array $name): bool => $name[0] === 0x82 || $name[0] === 0x87))];
                 }
             }
         }
 
+        $reported = self::reportedTypes($certificate);
+
+        if ($reported !== array_column($names, 0)) {
+            throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate lists %d DNS and IP subjectAltName entries, but OpenSSL reads them differently (%s), so its names cannot be trusted. Ask the server operator to reissue the certificate', \count($names), $reported === null ? 'it cannot decode them' : \count($reported) . ' entries'));
+        }
+
         return $names;
+    }
+
+    /** @return list<int>|null */
+    private static function reportedTypes(OpenSSLCertificate $certificate): ?array
+    {
+        $parsed = openssl_x509_parse($certificate);
+        self::drainErrors();
+        $listed = \is_array($parsed) && \is_array($parsed['extensions'] ?? null) ? $parsed['extensions']['subjectAltName'] ?? '' : null;
+
+        if (!\is_string($listed)) {
+            return null;
+        }
+
+        $types = [];
+
+        foreach (explode(', ', $listed) as $entry) {
+            if (str_starts_with($entry, 'DNS:')) {
+                $types[] = 0x82;
+            } elseif (str_starts_with($entry, 'IP Address:')) {
+                $types[] = 0x87;
+            }
+        }
+
+        return $types;
     }
 
     private static function address(string $bytes): string
@@ -254,19 +287,52 @@ final class CertificateValidator
         return $elements;
     }
 
+    /** @return array{int, string} */
+    private static function whole(string $der): array
+    {
+        [$tag, $content, $end] = self::element($der, 0);
+
+        return $end === \strlen($der) ? [$tag, $content] : throw self::malformed();
+    }
+
     /** @return array{int, string, int} */
     private static function element(string $der, int $offset): array
     {
-        $length = \ord(substr($der, $offset + 1, 1)[0]);
-        $start = $offset + 2;
+        $header = substr($der, $offset, 2);
 
-        if ($length > 0x80) {
-            $size = $length & 0x7F;
-            $length = (int) hexdec(bin2hex(substr($der, $start, $size)));
-            $start += $size;
+        if (\strlen($header) !== 2 || (\ord($header[0]) & 0x1F) === 0x1F) {
+            throw self::malformed();
         }
 
-        return [\ord(substr($der, $offset, 1)[0]), substr($der, $start, $length), $start + $length];
+        $length = \ord($header[1]);
+        $start = $offset + 2;
+
+        if ($length >= 0x80) {
+            $size = $length & 0x7F;
+            $bytes = substr($der, $start, $size);
+
+            if ($size === 0 || $size > 4 || \strlen($bytes) !== $size || $bytes[0] === "\x00") {
+                throw self::malformed();
+            }
+
+            $length = (int) hexdec(bin2hex($bytes));
+            $start += $size;
+
+            if ($length < 0x80) {
+                throw self::malformed();
+            }
+        }
+
+        if ($length > \strlen($der) - $start) {
+            throw self::malformed();
+        }
+
+        return [\ord($header[0]), substr($der, $start, $length), $start + $length];
+    }
+
+    private static function malformed(): HandshakeFailure
+    {
+        return new HandshakeFailure(Alert::BadCertificate, 'the server certificate has a subjectAltName extension that is not valid DER, so its names cannot be trusted. Ask the server operator to reissue the certificate');
     }
 
     private static function pem(string $der): string

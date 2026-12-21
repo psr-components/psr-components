@@ -78,6 +78,7 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
 function certificateExpectations(): array
 {
     $verify = 'did not verify';
+    $malformed = 'subjectAltName extension that is not valid DER';
 
     return [
         'leaf from the root' => ['leaf from the root', null, []],
@@ -112,6 +113,13 @@ function certificateExpectations(): array
         'SHA-1 root included' => ['SHA-1 root included', null, []],
         'self-issued SHA-1 intermediate' => ['self-issued SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components self-issued intermediate is signed with ecdsa-with-SHA1']],
         'caPath ignores the default file' => ['caPath ignores the default file', Alert::BadCertificate, [$verify]],
+        'name-constrained leaf' => ['name-constrained leaf', null, []],
+        'name constraint violated' => ['name constraint violated', Alert::BadCertificate, [$verify]],
+        'indefinite-length subjectAltName' => ['indefinite-length subjectAltName', Alert::BadCertificate, [$malformed]],
+        'indefinite-length subjectAltName for its permitted name' => ['indefinite-length subjectAltName for its permitted name', Alert::BadCertificate, [$malformed]],
+        'subjectAltName with trailing bytes' => ['subjectAltName with trailing bytes', Alert::BadCertificate, [$malformed]],
+        'subjectAltName with a truncated length' => ['subjectAltName with a truncated length', Alert::BadCertificate, [$malformed]],
+        'subjectAltName longer than its extension' => ['subjectAltName longer than its extension', Alert::BadCertificate, [$malformed]],
     ];
 }
 
@@ -128,6 +136,47 @@ it('validates server certificates', function (string $name, ?Alert $alert, array
         expect($failure?->getMessage())->toContain($fragment);
     }
 })->with(certificateExpectations(...));
+
+it('reads the DNS names and IP addresses a certificate lists', function (): void {
+    expect(CertificateValidator::subjectAltNames(Certificates::validation()['IPv4 host']['chain'][0]))->toBe([[0x87, "\x7f\x00\x00\x01"], [0x87, (string) inet_pton('::1')]])
+        ->and(CertificateValidator::subjectAltNames(Certificates::validation()['wildcard leftmost']['chain'][0]))->toBe([[0x82, '*.example.test']])
+        ->and(CertificateValidator::subjectAltNames(Certificates::validation()['common name only']['chain'][0]))->toBe([])
+        ->and(CertificateValidator::subjectAltNames(Certificates::withSubjectAltName("\x30\x13" . Certificates::dnsName('allowed.example') . "\x81\x00")))->toBe([[0x82, 'allowed.example']]);
+});
+
+it('reads subjectAltName entries only from strict DER that OpenSSL reads the same way', function (string $value, string $fragment): void {
+    $failure = null;
+
+    try {
+        CertificateValidator::subjectAltNames(Certificates::withSubjectAltName($value));
+    } catch (HandshakeFailure $caught) {
+        $failure = $caught;
+    }
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain($fragment)
+        ->and(openssl_error_string())->toBeFalse();
+})->with(static function (): array {
+    $name = Certificates::dnsName('allowed.example');
+    $malformed = 'subjectAltName extension that is not valid DER';
+    $different = 'OpenSSL reads them differently';
+
+    return [
+        'an indefinite length' => ["\x30\x80" . $name . "\x00\x00" . Certificates::dnsName('bank.example'), $malformed],
+        'a length byte of 0xff' => ["\x30\xff" . $name, $malformed],
+        'a length in five bytes' => ["\x30\x85\x00\x00\x00\x00\x11" . $name, $malformed],
+        'a length with a leading zero byte' => ["\x30\x82\x00\x11" . $name, $malformed],
+        'a long-form length under 128' => ["\x30\x81\x11" . $name, $malformed],
+        'a length past the end' => ["\x30\x20" . $name, $malformed],
+        'a long-form length cut short' => ["\x30\x82\x00", $malformed],
+        'a name without its length' => ["\x30\x12" . $name . "\x82", $malformed],
+        'a name cut short' => ["\x30\x11\x82\x10allowed.example", $malformed],
+        'bytes after the names' => ["\x30\x11" . $name . "\x00", $malformed],
+        'a high tag number' => ["\x30\x04\x9f\x1f\x01\x61", $malformed],
+        'a name hiding a second name' => ["\x30\x0c" . Certificates::dnsName('a, DNS:b.c'), $different],
+        'an entry OpenSSL cannot decode' => ["\x30\x02\x89\x00", $different],
+    ];
+});
 
 it('names the IP addresses a certificate lists', function (): void {
     $case = Certificates::validation()['IPv4 host'];
