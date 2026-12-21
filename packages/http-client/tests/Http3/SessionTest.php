@@ -81,21 +81,74 @@ it('waits for stream credit and reports each grant through onLimit', function ()
     $server = H3Server::start(array_fill(0, 5, H3Reply::response(200, [], 'ok')), 2);
     $get = H3::get($server);
     [$results, $grants, $before, $after] = new Loop()->run(static function () use ($server, $get): array {
-        $grants = 0;
-        $session = new Session(H3::connect($server), onLimit: static function () use (&$grants): void {
-            ++$grants;
+        $grants = [];
+        $session = null;
+        $session = new Session(H3::connect($server), onLimit: static function () use (&$grants, &$session): void {
+            $grants[] = $session?->limit();
         });
         $before = [$session->streams(), $session->limit()];
         $results = H3Session::concurrently(array_fill(0, 5, static fn(): array|Throwable => H3Session::send($session, $get)));
+        $granted = $grants;
+        H3Session::eventually(static function () use ($session): int {
+            Loop::running()->sleep(0.01);
+            $session->alive();
 
-        return [$results, $grants, $before, [$session->streams(), $session->limit()]];
+            return $session->limit();
+        }, static fn(int $limit): bool => $limit === 2);
+
+        return [$results, $granted, $before, [$session->streams(), $session->limit()]];
     });
 
     expect($results)->toBe(array_fill(0, 5, [200, [], 'ok']))
-        ->and($grants)->toBeGreaterThan(0)
+        ->and(\count($grants))->toBeGreaterThanOrEqual(2)
+        ->and(array_unique($grants))->toBe([2])
         ->and($before)->toBe([0, 2])
-        ->and($after[0])->toBe(0)
-        ->and($after[1])->toBeLessThanOrEqual(2);
+        ->and($after)->toBe([0, 2]);
+});
+
+it('resets its sending side with H3_NO_ERROR when the response completes during the upload, so the stream credit returns', function (): void {
+    $server = H3Server::start(array_fill(0, 5, H3Reply::response(401)->early()), 2);
+    $post = H3Session::post($server);
+    $body = str_repeat('x', 1 << 20);
+    $results = new Loop()->run(static function () use ($server, $post, $body): array {
+        $session = new Session(H3::connect($server));
+
+        return array_map(static fn(int $n): array|Throwable => H3Session::send($session, $post, $body, timeout: 2), range(1, 5));
+    });
+    $resets = array_values(array_filter(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 5), static fn(array $event): bool => $event[0] === 'RESET_STREAM'));
+
+    expect($results)->toBe(array_fill(0, 5, [401, [], '']))
+        ->and($resets)->toBe(array_map(static fn(int $id): array => ['RESET_STREAM', $id, 0x100], range(0, 16, 4)))
+        ->and(array_map(static fn(array $request): int => \strlen($request['body']), $server->requests()))->each->toBeLessThan(1 << 20);
+});
+
+it('resets its sending side with H3_REQUEST_CANCELLED when the server resets the stream during the upload', function (): void {
+    $server = H3Server::start([H3Reply::reset(0x102)->early(), H3Reply::response(200, [], 'next')], 1);
+    $results = new Loop()->run(static function () use ($server): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, H3Session::post($server), str_repeat('x', 1 << 20), timeout: 2), H3Session::send($session, H3::get($server), timeout: 2)];
+    });
+
+    expect($results[0] instanceof Failure ? $results[0]->failure : $results[0])->toBe(NetworkFailure::Closed)
+        ->and($results[1])->toBe([200, [], 'next'])
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['RESET_STREAM', 0, 0x10c]]);
+});
+
+it('reports a session whose connection fails while idle as dead without throwing', function (): void {
+    $server = H3Server::start([H3Reply::response(200)]);
+    [$result, $alive, $closed] = new Loop()->run(static function () use ($server): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $result = H3Session::send($session, H3::get($server));
+        $quic->processFailure = new Failure(NetworkFailure::Timeout, 'the socket stalled');
+
+        return [$result, $session->alive(), $session->closed()];
+    });
+
+    expect($result)->toBe([200, [], ''])
+        ->and($alive)->toBeFalse()
+        ->and($closed)->toBeTrue();
 });
 
 it('sends exactly SETTINGS {0x06: 65536} on its control stream, retrying until a unidirectional stream is granted', function (int $refused): void {

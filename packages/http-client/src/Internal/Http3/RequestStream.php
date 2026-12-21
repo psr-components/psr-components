@@ -27,6 +27,8 @@ final class RequestStream
 
     public bool $stopped = false;
 
+    public bool $sendClosed = false;
+
     public bool $ended = false;
 
     public ?Throwable $error = null;
