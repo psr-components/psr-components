@@ -29,9 +29,7 @@ final class DecoderInstructions
                 throw self::failure(sprintf('sent QPACK decoder instruction 0x%02x, but this client never references the dynamic table', ord($this->pending[$offset])));
             }
 
-            $end = $this->end($offset);
-
-            if ($end === null) {
+            if (!$this->complete($offset)) {
                 break;
             }
 
@@ -49,21 +47,19 @@ final class DecoderInstructions
         }
     }
 
-    private function end(int $offset): ?int
+    private function complete(int $offset): bool
     {
-        $length = strlen($this->pending);
-
         if ((ord($this->pending[$offset]) & 0x3f) !== 0x3f) {
-            return $offset + 1;
+            return true;
         }
 
-        for ($at = $offset + 1; $at < $length; $at++) {
+        for ($at = $offset + 1; $at < strlen($this->pending); $at++) {
             if ((ord($this->pending[$at]) & 0x80) === 0) {
-                return $at + 1;
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     private static function failure(string $fragment): ProtocolError
