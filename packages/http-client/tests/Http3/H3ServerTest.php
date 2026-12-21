@@ -13,6 +13,8 @@ use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
+use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 
 afterEach(fn() => H3Server::stopAll());
 
@@ -240,6 +242,23 @@ it('delays a reply by the given time', function (): void {
         ->and($elapsed)->toBeGreaterThanOrEqual(0.3);
 });
 
+it('runs its hook again when the time the hook asks for comes, not only on the idle poll', function (): void {
+    $calls = new Loop()->run(static function (): int {
+        $calls = 0;
+        $udp = UdpServer::start(hook: static function (TestServer $server, int $now) use (&$calls): int {
+            ++$calls;
+
+            return $now + 10_000_000;
+        });
+        Loop::running()->sleep(0.3);
+        $udp->stop();
+
+        return $calls;
+    });
+
+    expect($calls)->toBeGreaterThanOrEqual(12);
+});
+
 it('answers requests in arrival order across connections', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'first'), H3Reply::response(201, [], 'second')]);
     $get = H3::get($server);
@@ -289,6 +308,30 @@ it('counts the QUIC connections it accepted', function (): void {
 
     expect($server->connections())->toBe(2);
 });
+
+it('fails, stops the process and removes its files when the server reports no port', function (string $code, float $seconds, string $expected): void {
+    $directory = sys_get_temp_dir() . '/psr-components-http-client';
+    $before = glob($directory . '/h3-*') ?: [];
+    $program = (string) tempnam($directory, 'h3-program');
+    file_put_contents($program, '<?php ' . $code);
+    $error = null;
+    $started = hrtime(true);
+
+    try {
+        H3Server::start([], startSeconds: $seconds, program: $program);
+    } catch (RuntimeException $caught) {
+        $error = $caught;
+    } finally {
+        unlink($program);
+    }
+
+    expect($error?->getMessage())->toBe(\sprintf('The HTTP/3 test server did not report a port%s; see %s/h3-server-errors.log.', $expected, $directory))
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(5.0)
+        ->and(array_values(array_diff(glob($directory . '/h3-*') ?: [], $before)))->toBe([]);
+})->with([
+    'a server that never reports one' => ['sleep(30);', 0.3, ' within 0.3 seconds'],
+    'a server that exits at once' => ['exit(1);', 5.0, ''],
+]);
 
 it('removes its script and log when it stops', function (): void {
     $before = glob(sys_get_temp_dir() . '/psr-components-http-client/h3-*') ?: [];
