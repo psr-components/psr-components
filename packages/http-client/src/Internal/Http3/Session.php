@@ -15,6 +15,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Multiplexed;
+use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
@@ -76,7 +77,7 @@ final class Session implements Multiplexed
         $stream = new RequestStream($head, $sinkFor, $this->decoder);
 
         try {
-            $this->open($stream, $deadline);
+            $this->open($stream, $fields, $deadline);
             $this->upload($stream, $fields, $body, $deadline);
             $this->await(static fn(): bool => !$stream->open(), $deadline);
             $result = $stream->result();
@@ -154,7 +155,8 @@ final class Session implements Multiplexed
         }
     }
 
-    private function open(RequestStream $stream, Deadline $deadline): void
+    /** @param list<array{string, string}> $fields */
+    private function open(RequestStream $stream, array $fields, Deadline $deadline): void
     {
         $this->await(fn(): bool => $this->closed() || $this->draining() || $this->quic->availableBidirectional() > 0, $deadline);
 
@@ -166,6 +168,7 @@ final class Session implements Multiplexed
             throw self::goingAway();
         }
 
+        Oversized::check($fields, $this->peers->maxFieldSection, 'SETTINGS_MAX_FIELD_SECTION_SIZE');
         $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
         $this->requests[$stream->id] = $stream;
         $this->quic->keepAlive(true);

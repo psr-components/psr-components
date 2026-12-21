@@ -18,6 +18,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Multiplexed;
+use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
@@ -86,6 +87,8 @@ final class Session implements Multiplexed
     private bool $blockEnds = false;
 
     private ?int $lastStream = null;
+
+    private ?int $maxHeaderList = null;
 
     private string $goaway = '';
 
@@ -241,6 +244,7 @@ final class Session implements Multiplexed
             throw $this->unprocessed();
         }
 
+        Oversized::check($fields, $this->maxHeaderList, 'SETTINGS_MAX_HEADER_LIST_SIZE');
         $stream->id = $this->nextId;
         $stream->sendWindow = $this->initialWindow;
         $stream->startsAt = $this->queued;
@@ -645,6 +649,7 @@ final class Session implements Multiplexed
                 Setting::EnablePush => $value > 1 ? throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent SETTINGS_ENABLE_PUSH %d, which is neither 0 nor 1', $value)) : null,
                 Setting::MaxConcurrentStreams => $this->limitTo($value),
                 Setting::InitialWindowSize => $this->window($value),
+                Setting::MaxHeaderListSize => $this->maxHeaderList = $value,
                 Setting::MaxFrameSize => $this->maxFrameSize = $value >= 16_384 && $value <= 16_777_215 ? $value : throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent SETTINGS_MAX_FRAME_SIZE %d, outside 16384 to 16777215', $value)),
                 default => null,
             };
