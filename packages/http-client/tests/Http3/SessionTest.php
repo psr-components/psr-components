@@ -412,3 +412,35 @@ it('reports a session that saw a GOAWAY as draining', function (): void {
         ->and($draining)->toBeTrue()
         ->and($alive)->toBeFalse();
 });
+
+it('keeps the connection alive past the QUIC idle timeout while a response is outstanding', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'slow')->delayed(1_000_000), H3Reply::response(200, [], 'next')], idleTimeoutMs: 300);
+    $get = H3::get($server);
+    $results = new Loop()->run(static function () use ($server, $get): array {
+        $session = new Session(H3::connect($server));
+
+        return [H3Session::send($session, $get), H3Session::send($session, $get)];
+    });
+
+    expect($results)->toBe([[200, [], 'slow'], [200, [], 'next']])
+        ->and($server->connections())->toBe(1);
+});
+
+it('lets the QUIC idle timeout close a connection with no request outstanding, however often it is checked', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')], idleTimeoutMs: 300);
+    [$result, $alive] = new Loop()->run(static function () use ($server): array {
+        $session = new Session(H3::connect($server));
+        $result = H3Session::send($session, H3::get($server));
+        $alive = [];
+
+        for ($check = 0; $check < 40; ++$check) {
+            Loop::running()->sleep(0.025);
+            $alive[] = $session->alive();
+        }
+
+        return [$result, $alive];
+    });
+
+    expect($result)->toBe([200, [], 'ok'])
+        ->and(array_slice($alive, -10))->toBe(array_fill(0, 10, false));
+});

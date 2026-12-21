@@ -97,6 +97,7 @@ final class Session implements Multiplexed
             throw $error;
         } finally {
             unset($this->requests[$stream->id]);
+            $this->quic->keepAlive($this->requests !== []);
         }
     }
 
@@ -155,6 +156,7 @@ final class Session implements Multiplexed
 
         $stream->id = $this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.');
         $this->requests[$stream->id] = $stream;
+        $this->quic->keepAlive(true);
         --$this->credit;
     }
 

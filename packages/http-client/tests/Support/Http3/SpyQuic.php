@@ -115,6 +115,11 @@ final class SpyQuic implements QuicConnection
         $this->inner->stop($stream, $code);
     }
 
+    public function keepAlive(bool $on): void
+    {
+        $this->inner->keepAlive($on);
+    }
+
     public function close(int $code, string $reason = ''): void
     {
         $this->closes[] = [$code, $reason];

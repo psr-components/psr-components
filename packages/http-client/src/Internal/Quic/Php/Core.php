@@ -203,7 +203,16 @@ final class Core
             $this->spaces[$space->name]->probe($probes);
         }
 
+        if ($this->lifecycle->pingDue($now)) {
+            $this->spaces['Application']->ping();
+        }
+
         $this->spaces['Application']->discardPrevious($now);
+    }
+
+    public function keepAlive(bool $on): void
+    {
+        $this->lifecycle->keepAlive($on);
     }
 
     public function close(int $applicationCode, string $reason): void
