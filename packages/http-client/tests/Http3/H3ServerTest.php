@@ -256,3 +256,48 @@ it('answers requests in arrival order across connections', function (): void {
         ->and(array_column($server->requests(), 'stream'))->toBe([0, 0])
         ->and($server->uri('/a'))->toBe('https://127.0.0.1:' . $server->port() . '/a');
 });
+
+it('stops the request stream after an early response when told to', function (): void {
+    $server = H3Server::start([H3Reply::response(413)->early()->thenStop(0x100)]);
+    $post = [[':method', 'POST'], [':scheme', 'https'], [':authority', '127.0.0.1'], [':path', '/upload']];
+    [$bytes, $code] = new Loop()->run(static function () use ($server, $post): array {
+        $quic = H3::connect($server);
+        $id = H3::send($quic, $post, 'start of a large body', fin: false);
+        $bytes = '';
+        Driver::until($quic, static function () use ($quic, $id, &$bytes): bool {
+            $bytes .= $quic->read($id);
+
+            return $quic->finished($id) && $quic->stopReceived($id) !== null;
+        }, Deadline::in(5));
+
+        return [$bytes, $quic->stopReceived($id)];
+    });
+
+    expect(H3::decode($bytes))->toBe([[[':status', '413']], ''])
+        ->and($code)->toBe(0x100);
+});
+
+it('counts the QUIC connections it accepted', function (): void {
+    $server = H3Server::start([H3Reply::response(200), H3Reply::response(200)]);
+    $get = H3::get($server);
+    new Loop()->run(static function () use ($server, $get): void {
+        $one = H3::connect($server);
+        H3::receive($one, H3::send($one, $get));
+        $two = H3::connect($server);
+        H3::receive($two, H3::send($two, $get));
+    });
+
+    expect($server->connections())->toBe(2);
+});
+
+it('removes its script and log when it stops', function (): void {
+    $before = glob(sys_get_temp_dir() . '/psr-components-http-client/h3-*') ?: [];
+    $server = H3Server::start([]);
+    $during = glob(sys_get_temp_dir() . '/psr-components-http-client/h3-*') ?: [];
+    $server->stop();
+    $server->stop();
+    $after = glob(sys_get_temp_dir() . '/psr-components-http-client/h3-*') ?: [];
+
+    expect(\count(array_diff($during, $before)))->toBe(2)
+        ->and(array_values(array_diff($after, $before)))->toBe([]);
+});

@@ -68,7 +68,12 @@ final class H3App
     public function serve(TestServer $server, int $now): void
     {
         if ($server->complete && $server->app !== null && $server->close === null && !$server->silent) {
-            $connection = $this->connections[$server] ??= $this->count++;
+            if (!isset($this->connections[$server])) {
+                $this->connections[$server] = $this->count++;
+                $this->record(['accepted' => $this->connections[$server]]);
+            }
+
+            $connection = $this->connections[$server];
             $this->control[$connection] ??= $server->openUnidirectional("\x00" . Frames::settings(self::SETTINGS), $now, false);
             $streams = $server->streams();
             $this->events($connection, $streams);
@@ -221,10 +226,14 @@ final class H3App
             'response' => $server->write($id, H3::headers([[':status', (string) $reply['status']], ...array_map(static fn(array $field): array => [(string) base64_decode($field[0], true), (string) base64_decode($field[1], true)], $reply['headers'])]) . ($reply['bytes'] === '' ? '' : H3::data((string) base64_decode($reply['bytes'], true))), true, $now),
             'raw' => $server->write($id, (string) base64_decode($reply['bytes'], true), $reply['fin'], $now),
             'reset' => $server->resetStream($id, $reply['code'], $now),
-            'stop' => $server->streams()->streams->receive($id) === null ? null : $server->stopStream($id, $reply['code'], $now),
+            'stop' => $this->stop($server, $id, $reply['code'], $now),
             'echo' => $server->write($id, H3::headers([[':status', '200']]) . ($this->bodies[$connection][$id] === '' ? '' : H3::data($this->bodies[$connection][$id])), true, $now),
             default => null,
         };
+
+        if ($reply['stopAfter'] !== null) {
+            $this->stop($server, $id, $reply['stopAfter'], $now);
+        }
 
         if ($reply['goaway'] !== null) {
             $server->write($control, Frames::encode(FrameType::GOAWAY, VarInt::encode($reply['goaway'])), false, $now);
@@ -232,6 +241,13 @@ final class H3App
 
         if ($reply['close'] !== null) {
             $server->shutdown(new ConnectionClose(true, $reply['close'], 0, ''), $now);
+        }
+    }
+
+    private function stop(TestServer $server, int $id, int $code, int $now): void
+    {
+        if ($server->streams()->streams->receive($id) !== null) {
+            $server->stopStream($id, $code, $now);
         }
     }
 

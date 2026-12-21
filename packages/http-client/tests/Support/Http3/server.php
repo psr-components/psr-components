@@ -13,7 +13,7 @@ use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 require dirname(__DIR__, 5) . '/vendor/autoload.php';
 
 $config = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-new ReflectionProperty(Certificates::class, 'authority')->setValue(null, $config['authority']);
+Certificates::useAuthority($config['authority']);
 $maxStreams = $config['maxStreams'];
 $app = new H3App($config['replies'], $argv[2]);
 $accept = static fn(): TestServer => new TestServer(
