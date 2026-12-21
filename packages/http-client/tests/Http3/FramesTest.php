@@ -52,7 +52,7 @@ it('streams a large DATA frame in pieces without holding it', function (): void 
             ++$pieces;
         }
 
-        $held = max($held, new ReflectionProperty($reader, 'buffer')->getValue($reader) === '' ? 0 : 1);
+        $held = max($held, strlen((string) new ReflectionProperty($reader, 'buffer')->getValue($reader)) - (int) new ReflectionProperty($reader, 'position')->getValue($reader));
     }
 
     expect($received === $payload)->toBeTrue()
@@ -191,3 +191,33 @@ it('rejects malformed SETTINGS and GOAWAY payloads', function (Closure $parse): 
     'goaway trailing byte' => [static fn() => Frames::parseGoaway("\x04\x00")],
     'goaway empty' => [static fn() => Frames::parseGoaway('')],
 ]);
+
+it('reads half a million zero-length DATA frames without recursing', function (): void {
+    $reader = new FrameReader(65_536);
+    $reader->push(str_repeat("\x00\x00", 500_000) . Frames::encode(FrameType::HEADERS, 'x'));
+
+    expect($reader->next())->toEqual(new Frame(FrameType::HEADERS, 'x'))
+        ->and($reader->next())->toBeNull();
+});
+
+it('reads many small frames from one push in linear time', function (): void {
+    $time = static function (int $count): float {
+        $reader = new FrameReader(65_536);
+        $reader->push(str_repeat("\x21\x01a", $count) . str_repeat(Frames::encode(FrameType::HEADERS, 'x'), 10));
+        $start = hrtime(true);
+        $seen = 0;
+
+        while ($reader->next() !== null) {
+            ++$seen;
+        }
+
+        expect($seen)->toBe(10);
+
+        return (hrtime(true) - $start) / 1e9;
+    };
+
+    $small = $time(100_000);
+    $large = $time(200_000);
+
+    expect($large)->toBeLessThan(1.0)->and($large)->toBeLessThan(max($small, 0.01) * 6);
+});
