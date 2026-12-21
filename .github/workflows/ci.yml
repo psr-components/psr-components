@@ -63,6 +63,15 @@ jobs:
           ini-values: apc.enable_cli=1
       - run: composer update --no-interaction --no-progress
       - run: composer test:coverage
+      - uses: evansims/coverlint@a23819e6fa6cee2a158a24779037060c70f2cbc0 # v1.8.0
+        if: ${{ !cancelled() }}
+        with:
+          format: clover
+          path: build/coverage/clover.xml
+          min-line: 100
+          min-function: 100
+          min-patch: 100
+          record: true
 
   static:
     name: Static analysis
