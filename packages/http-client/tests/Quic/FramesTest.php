@@ -14,7 +14,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
-use PsrComponents\Http\Client\Internal\Quic\Php\Wire;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Tests\Support\Quic\FrameSamples;
 use PsrComponents\Http\Client\Tests\Support\Quic\RfcVectors;
 
@@ -131,7 +131,7 @@ it('rejects invalid frames with FRAME_ENCODING_ERROR', function (string $name, s
 it('accepts the boundary values of the strict rules', function (string $hex, object $frame): void {
     expect(FrameCodec::parse(FrameSamples::hex($hex), PacketType::OneRtt))->toEqual([$frame]);
 })->with([
-    'crypto ends at 2^62-1' => ['06 fffffffffffffffc 03 616263', new Crypto(Wire::MAX_VARINT - 3, 'abc')],
+    'crypto ends at 2^62-1' => ['06 fffffffffffffffc 03 616263', new Crypto(VarInt::MAX - 3, 'abc')],
     'ack reaches zero' => ['02 05 00 00 05', new Ack(5, 0, [[0, 5]])],
 ]);
 

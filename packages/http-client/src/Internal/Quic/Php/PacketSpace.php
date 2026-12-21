@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 
 /**
@@ -79,7 +80,7 @@ final class PacketSpace
     {
         $this->acks = new AckTracker();
         $this->incoming = new Reassembly(self::MAX_CRYPTO_BUFFER, TransportError::CryptoBufferExceeded);
-        $this->outgoing = new SendStream(0, Wire::MAX_VARINT, new FlowCredit(Wire::MAX_VARINT));
+        $this->outgoing = new SendStream(0, VarInt::MAX, new FlowCredit(VarInt::MAX));
     }
 
     public function install(Keys $read, Keys $write): void

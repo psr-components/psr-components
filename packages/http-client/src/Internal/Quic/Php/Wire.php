@@ -11,8 +11,6 @@ use PsrComponents\Http\Client\Internal\Quic\VarInt;
  */
 final class Wire
 {
-    public const int MAX_VARINT = VarInt::MAX;
-
     public static function vector(string $bytes): string
     {
         return VarInt::encode(strlen($bytes)) . $bytes;

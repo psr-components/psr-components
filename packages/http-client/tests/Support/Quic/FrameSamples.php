@@ -27,7 +27,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
-use PsrComponents\Http\Client\Internal\Quic\Php\Wire;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 final class FrameSamples
 {
@@ -42,18 +42,18 @@ final class FrameSamples
             'ack single' => new Ack(0, 0, [[0, 0]]),
             'ack ranges' => new Ack(10, 5, [[8, 10], [3, 5], [0, 0]]),
             'ack ecn' => new Ack(10, 5, [[8, 10]], [1, 2, 3]),
-            'ack max' => new Ack(Wire::MAX_VARINT, Wire::MAX_VARINT, [[0, Wire::MAX_VARINT]], [Wire::MAX_VARINT, 0, 1]),
+            'ack max' => new Ack(VarInt::MAX, VarInt::MAX, [[0, VarInt::MAX]], [VarInt::MAX, 0, 1]),
             'reset stream' => new ResetStream(4, 0x0101, 1_000),
-            'reset stream max' => new ResetStream(Wire::MAX_VARINT, Wire::MAX_VARINT, Wire::MAX_VARINT),
+            'reset stream max' => new ResetStream(VarInt::MAX, VarInt::MAX, VarInt::MAX),
             'stop sending' => new StopSending(3, 0x10c),
             'crypto' => new Crypto(0, 'hello'),
             'crypto empty' => new Crypto(7, ''),
-            'crypto at limit' => new Crypto(Wire::MAX_VARINT - 3, 'abc'),
+            'crypto at limit' => new Crypto(VarInt::MAX - 3, 'abc'),
             'new token' => new NewToken('token'),
             'stream' => new Stream(0, 0, 'data', false),
             'stream fin' => new Stream(8, 0, '', true),
             'stream offset' => new Stream(12, 300, 'payload', true),
-            'stream at limit' => new Stream(Wire::MAX_VARINT, Wire::MAX_VARINT - 2, 'ab', true),
+            'stream at limit' => new Stream(VarInt::MAX, VarInt::MAX - 2, 'ab', true),
             'max data' => new MaxData(16_777_216),
             'max stream data' => new MaxStreamData(3, 4_194_304),
             'max streams bidi' => new MaxStreams(1 << 60, true),

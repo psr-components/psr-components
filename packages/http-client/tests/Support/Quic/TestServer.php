@@ -26,7 +26,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\RetryIntegrity;
 use PsrComponents\Http\Client\Internal\Quic\Php\SendStream;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
-use PsrComponents\Http\Client\Internal\Quic\Php\Wire;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
@@ -197,7 +197,7 @@ final class TestServer
         foreach (self::SPACES as $space) {
             $this->acks[$space] = new AckTracker();
             $this->in[$space] = new Reassembly(1 << 20, TransportError::CryptoBufferExceeded);
-            $this->out[$space] = new SendStream(0, Wire::MAX_VARINT, new FlowCredit(Wire::MAX_VARINT));
+            $this->out[$space] = new SendStream(0, VarInt::MAX, new FlowCredit(VarInt::MAX));
         }
     }
 
