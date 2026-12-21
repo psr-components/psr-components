@@ -23,8 +23,6 @@ final class RequestStream
 
     public private(set) int $written = 0;
 
-    public private(set) bool $answered = false;
-
     public private(set) bool $stopped = false;
 
     public private(set) bool $sendClosed = false;
@@ -79,6 +77,11 @@ final class RequestStream
         $this->error = $error;
     }
 
+    public function answered(): bool
+    {
+        return $this->status !== 0;
+    }
+
     public function open(): bool
     {
         return !$this->ended && !$this->error instanceof Throwable;
@@ -91,7 +94,6 @@ final class RequestStream
 
     public function receive(string $bytes, bool $fin): ?ErrorCode
     {
-        $this->answered = $this->answered || $bytes !== '';
         $this->frames->push($bytes);
 
         try {

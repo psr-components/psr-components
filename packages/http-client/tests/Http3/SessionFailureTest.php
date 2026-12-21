@@ -183,6 +183,25 @@ it('returns a complete response the server follows at once with CONNECTION_CLOSE
     expect($result)->toBe([200, [], 'body']);
 })->repeat(5);
 
+it('treats a request answered only with an interim response as not yet answered', function (H3Reply $reply, Closure $outcome, mixed $expected): void {
+    $server = H3Server::start([$reply]);
+    $get = H3::get($server);
+    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get, timeout: 2));
+
+    expect($outcome($failed))->toBe($expected);
+})->with([
+    'STOP_SENDING H3_REQUEST_REJECTED after a 103' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenStop(0x10b),
+        static fn(mixed $failed): mixed => $failed instanceof Throwable ? [$failed::class, $failed->getMessage()] : $failed,
+        [Unprocessed::class, 'the server refused the request with H3_REQUEST_REJECTED (0x10b) before processing it'],
+    ],
+    'CONNECTION_CLOSE after a 103' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenClose(0x100),
+        static fn(mixed $failed): mixed => $failed instanceof Failure ? [$failed->failure, $failed->stale] : $failed,
+        [NetworkFailure::Closed, true],
+    ],
+]);
+
 it('fails a response the server cuts off with CONNECTION_CLOSE as Closed, sent and not stale', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenClose(0x100)]);
     $get = H3::get($server);
