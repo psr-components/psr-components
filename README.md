@@ -1,5 +1,7 @@
 # psr-components
 
+[![Coverage](https://raw.githubusercontent.com/psr-components/psr-components/coverlint/coverage.svg)](https://github.com/psr-components/psr-components/blob/coverlint/README.md)
+
 Fast, strictly typed PSR implementations for PHP 8.5. The eleven packages work with `new` and no setup, and meet only at PSR interfaces, so you can mix them with any other implementation.
 
 ## Installation
