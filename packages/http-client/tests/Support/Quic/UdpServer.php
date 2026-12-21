@@ -8,6 +8,7 @@ use Closure;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Io\Task;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -71,11 +72,13 @@ final class UdpServer
 
     public static function closedPort(): int
     {
-        $socket = self::bind();
-        $port = self::port($socket);
-        fclose($socket);
+        for ($port = 1; $port < 1024; ++$port) {
+            if (self::refuses($port)) {
+                return $port;
+            }
+        }
 
-        return $port;
+        throw new RuntimeException('No UDP port below 1024 on 127.0.0.1 answers a datagram with ICMP port unreachable; free one for the closed-port tests.');
     }
 
     /** @param Closure(): bool $condition */
@@ -229,6 +232,21 @@ final class UdpServer
         while (($datagram = $server->transmit(hrtime(true))) !== null) {
             stream_socket_sendto($this->socket, $datagram, 0, $peer);
         }
+    }
+
+    private static function refuses(int $port): bool
+    {
+        $socket = stream_socket_client('udp://' . self::HOST . ':' . $port) ?: throw new RuntimeException(\sprintf('The closed-port probe could not open a UDP socket to port %d.', $port));
+        stream_set_blocking($socket, false);
+        Quietly::run(static fn(): int|false => stream_socket_sendto($socket, "\x00"));
+        $read = [$socket];
+        $write = null;
+        $except = null;
+        $ready = stream_select($read, $write, $except, 0, 500_000);
+        [$received] = Quietly::run(static fn(): string|false => stream_socket_recvfrom($socket, 1));
+        fclose($socket);
+
+        return $ready === 1 && $received === false;
     }
 
     /** @return resource */

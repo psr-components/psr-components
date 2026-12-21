@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tls;
 use RuntimeException;
 
@@ -77,11 +78,7 @@ final class H3Server
 
     public static function closedPort(): int
     {
-        $socket = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
-        $name = (string) stream_socket_get_name($socket, false);
-        fclose($socket);
-
-        return (int) substr($name, strrpos($name, ':') + 1);
+        return UdpServer::closedPort();
     }
 
     public static function stopAll(): void

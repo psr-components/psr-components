@@ -7,6 +7,7 @@ use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -14,6 +15,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
+use PsrComponents\Http\Client\Tests\Support\TestServer as Http1Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 
 afterEach(fn() => H3Server::stopAll());
@@ -332,6 +334,16 @@ it('fails, stops the process and removes its files when the server reports no po
     'a server that never reports one' => ['sleep(30);', 0.3, ' within 0.3 seconds'],
     'a server that exits at once' => ['exit(1);', 5.0, ''],
 ]);
+
+it('finds closed TCP and UDP ports outside the ephemeral range, where no test server can bind by chance', function (): void {
+    $tcp = Http1Server::closedPort();
+    $udp = H3Server::closedPort();
+    [$refused] = Quietly::run(static fn(): mixed => stream_socket_client('tcp://127.0.0.1:' . $tcp, $code, $message, 1));
+
+    expect($tcp)->toBeLessThan(1024)
+        ->and($udp)->toBeLessThan(1024)
+        ->and($refused)->toBeFalse();
+});
 
 it('removes its script and log when it stops', function (): void {
     $before = glob(sys_get_temp_dir() . '/psr-components-http-client/h3-*') ?: [];
