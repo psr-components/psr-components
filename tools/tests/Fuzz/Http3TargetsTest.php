@@ -47,7 +47,7 @@ it('lets only a protocol error end an input and rejects nothing in its seeds', f
     }
 
     expect($runs)->toBe(count($inputs));
-})->with(['qpack', 'h3-frames']);
+})->with($targets);
 
 it('regenerates its seeds with tools/fuzz/seeds.php', function (string $target, array $names) use ($root): void {
     $directory = sys_get_temp_dir() . '/psr-components-seeds-' . $target . '-' . getmypid();
