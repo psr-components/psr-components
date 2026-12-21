@@ -19,10 +19,17 @@ final class FrameReader
 
     private bool $skipping = false;
 
+    private int $position = 0;
+
     public function __construct(private readonly int $maxPayload) {}
 
     public function push(string $bytes): void
     {
+        if ($this->position > 0) {
+            $this->buffer = substr($this->buffer, $this->position);
+            $this->position = 0;
+        }
+
         $this->buffer .= $bytes;
     }
 
@@ -31,6 +38,12 @@ final class FrameReader
         while (true) {
             if ($this->type === null && !$this->readHeader()) {
                 return null;
+            }
+
+            if ($this->type === FrameType::DATA && $this->remaining === 0) {
+                $this->type = null;
+
+                continue;
             }
 
             if ($this->skipping) {
@@ -50,12 +63,12 @@ final class FrameReader
                 return $this->takeData();
             }
 
-            if (strlen($this->buffer) < $this->remaining) {
+            if (strlen($this->buffer) - $this->position < $this->remaining) {
                 return null;
             }
 
-            $frame = new Frame((int) $this->type, substr($this->buffer, 0, $this->remaining));
-            $this->buffer = substr($this->buffer, $this->remaining);
+            $frame = new Frame((int) $this->type, substr($this->buffer, $this->position, $this->remaining));
+            $this->position += $this->remaining;
             $this->type = null;
             $this->remaining = 0;
 
@@ -65,12 +78,12 @@ final class FrameReader
 
     public function midFrame(): bool
     {
-        return $this->buffer !== '' || $this->type !== null;
+        return strlen($this->buffer) > $this->position || $this->type !== null;
     }
 
     private function readHeader(): bool
     {
-        $offset = 0;
+        $offset = $this->position;
         $type = VarInt::read($this->buffer, $offset);
         $length = $type === null ? null : VarInt::read($this->buffer, $offset);
 
@@ -88,7 +101,7 @@ final class FrameReader
             throw new ProtocolError(ErrorCode::ExcessiveLoad, sprintf('The server sent frame type 0x%x declaring %d bytes, above the %d-byte limit this client accepts; send smaller header sections.', $type, $length, $this->maxPayload));
         }
 
-        $this->buffer = substr($this->buffer, $offset);
+        $this->position = $offset;
         $this->type = $type;
         $this->skipping = !$known;
         $this->remaining = $length;
@@ -98,19 +111,16 @@ final class FrameReader
 
     private function takeData(): ?Frame
     {
-        if ($this->remaining === 0) {
-            $this->type = null;
+        $available = strlen($this->buffer) - $this->position;
 
-            return $this->next();
-        }
-
-        if ($this->buffer === '') {
+        if ($available === 0) {
             return null;
         }
 
-        $piece = substr($this->buffer, 0, $this->remaining);
-        $this->buffer = substr($this->buffer, strlen($piece));
-        $this->remaining -= strlen($piece);
+        $length = min($available, $this->remaining);
+        $piece = substr($this->buffer, $this->position, $length);
+        $this->position += $length;
+        $this->remaining -= $length;
 
         if ($this->remaining === 0) {
             $this->type = null;
@@ -121,8 +131,8 @@ final class FrameReader
 
     private function discard(): void
     {
-        $count = min(strlen($this->buffer), $this->remaining);
-        $this->buffer = substr($this->buffer, $count);
+        $count = min(strlen($this->buffer) - $this->position, $this->remaining);
+        $this->position += $count;
         $this->remaining -= $count;
     }
 }
