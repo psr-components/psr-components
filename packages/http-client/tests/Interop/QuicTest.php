@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Override;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
+use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\Containers;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 
@@ -104,8 +107,37 @@ it('completes a handshake with Caddy, verifying its certificate, and agrees on h
 
 it('exchanges HTTP/3 control streams with Caddy, closes with H3_NO_ERROR and hears nothing more', function (): void {
     $server = Containers::caddy();
-    [$control, $settings, $closed, $quiet] = new Loop()->run(static function () use ($server): array {
-        $connection = $server->connect(['h3']);
+    $udp = null;
+    $kept = static function (string $host, int $port) use (&$udp): Datagrams {
+        $udp = UdpDatagrams::open($host, $port);
+
+        return new class ($udp) implements Datagrams {
+            public function __construct(private readonly Datagrams $inner) {}
+
+            #[Override]
+            public function socket()
+            {
+                return $this->inner->socket();
+            }
+
+            #[Override]
+            public function send(string $datagram): void
+            {
+                $this->inner->send($datagram);
+            }
+
+            #[Override]
+            public function receive(): ?string
+            {
+                return $this->inner->receive();
+            }
+
+            #[Override]
+            public function close(): void {}
+        };
+    };
+    [$control, $settings, $closed, $quiet] = new Loop()->run(static function () use ($server, $kept, &$udp): array {
+        $connection = $server->connect(['h3'], $kept);
         Driver::until($connection, $connection->established(...), Deadline::in(10));
         $control = $connection->openUnidirectional() ?? throw new RuntimeException('Caddy allowed no unidirectional stream.');
         $connection->write($control, "\x00\x04\x00");
@@ -125,7 +157,10 @@ it('exchanges HTTP/3 control streams with Caddy, closes with H3_NO_ERROR and hea
         $closed = $connection->closed();
         $settings = array_find_key($streams, static fn(string $bytes): bool => \strlen($bytes) >= 2);
 
-        return [$control, [$settings, substr($streams[$settings] ?? '', 0, 2)], $closed, Containers::quiet($connection->socket(), 1.0)];
+        $quiet = Containers::quiet($connection->socket(), 1.0);
+        $udp?->close();
+
+        return [$control, [$settings, substr($streams[$settings] ?? '', 0, 2)], $closed, $quiet];
     });
 
     expect($control)->toBe(2)

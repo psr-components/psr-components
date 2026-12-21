@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
+use Closure;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -165,10 +167,13 @@ final class Containers
         return self::datagram($socket) === null;
     }
 
-    /** @param list<string> $alpn */
-    public function connect(array $alpn): QuicConnection
+    /**
+     * @param list<string> $alpn
+     * @param (Closure(string, int): Datagrams)|null $datagrams
+     */
+    public function connect(array $alpn, ?Closure $datagrams = null): QuicConnection
     {
-        return PhpQuicConnection::connect(self::HOST, $this->port, new Tls(caFile: Certificates::authority()['caFile']), $alpn);
+        return PhpQuicConnection::connect(self::HOST, $this->port, new Tls(caFile: Certificates::authority()['caFile']), $alpn, $datagrams);
     }
 
     public function client(): Client
