@@ -218,6 +218,12 @@ final class H3App
             return;
         }
 
+        if ($reply['kind'] === 'write') {
+            $server->write($id, (string) base64_decode($reply['bytes'], true), false, $now);
+
+            return;
+        }
+
         $control = $this->control[$connection];
 
         if ($reply['control'] !== '' || $reply['endControl']) {
@@ -230,6 +236,11 @@ final class H3App
 
         foreach ($reply['unis'] as [$type, $bytes, $fin]) {
             $server->openUnidirectional(VarInt::encode($type) . base64_decode($bytes, true), $now, $fin);
+        }
+
+        foreach ($reply['pieces'] as [$head, $tail, $after]) {
+            $uni = $server->openUnidirectional((string) base64_decode($head, true), $now, false);
+            $this->pending[] = [$server, $connection, $uni, ['kind' => 'write', 'bytes' => $tail], $now + $after * 1_000];
         }
 
         match ($reply['kind']) {
