@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
+use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\FrameReader;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
@@ -36,7 +37,7 @@ final class H3
 
     public static function connect(H3Server $server): QuicConnection
     {
-        $quic = PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3']);
+        $quic = PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], applicationError: ErrorCode::describe(...));
         Driver::until($quic, $quic->established(...), Deadline::in(5));
 
         return $quic;

@@ -31,7 +31,7 @@ final class H3Server
     }
 
     /** @param list<H3Reply> $replies */
-    public static function start(array $replies, int $maxStreams = 100, ?string $control = null): self
+    public static function start(array $replies, int $maxStreams = 100, ?string $control = null, int $idleTimeoutMs = 0): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
 
@@ -46,6 +46,7 @@ final class H3Server
             'maxStreams' => $maxStreams,
             'control' => base64_encode($control ?? Frames::settings(H3App::SETTINGS)),
             'authority' => Certificates::authority(),
+            'idleTimeoutMs' => $idleTimeoutMs,
         ], JSON_THROW_ON_ERROR));
         $process = proc_open([PHP_BINARY, __DIR__ . '/server.php', $script, $log], [1 => ['pipe', 'w'], 2 => ['file', $directory . '/h3-server-errors.log', 'a']], $pipes);
 
