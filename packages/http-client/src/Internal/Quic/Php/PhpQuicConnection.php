@@ -11,7 +11,6 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
-use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
 
 /**
@@ -25,7 +24,7 @@ final class PhpQuicConnection implements QuicConnection
 
     private ?Failure $failure = null;
 
-    private function __construct(private readonly Core $core, private readonly Datagrams $datagrams, private readonly int $port) {}
+    private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
 
     /**
      * @param list<string> $alpn
@@ -37,7 +36,7 @@ final class PhpQuicConnection implements QuicConnection
         $scid = random_bytes(self::CONNECTION_ID_LENGTH);
         $local = TransportParameters::client($scid);
         $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect());
-        $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid), $transport, $port);
+        $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid), $transport);
         $connection->flush();
 
         return $connection;
@@ -230,13 +229,7 @@ final class PhpQuicConnection implements QuicConnection
 
     private function unreachable(Failure $unreachable): void
     {
-        if ($this->core->failure() instanceof Failure) {
-            return;
-        }
-
-        if ($this->core->established()) {
-            $this->core->drain(new Failure(NetworkFailure::Closed, \sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $this->port)));
-        } else {
+        if (!$this->core->failure() instanceof Failure && !$this->core->established()) {
             $this->failure = $unreachable;
         }
     }

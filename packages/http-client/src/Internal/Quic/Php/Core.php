@@ -219,12 +219,6 @@ final class Core
         );
     }
 
-    public function drain(Failure $failure): void
-    {
-        $this->draining = true;
-        $this->lifecycle->fail($failure);
-    }
-
     public function established(): bool
     {
         return $this->connected()->peer instanceof TransportParameters;

@@ -15,6 +15,10 @@ final class RefusingDatagrams implements Datagrams
 
     public int $refused = 0;
 
+    public int $failingReceives = 0;
+
+    public int $failedReceives = 0;
+
     public function __construct(private readonly Datagrams $inner) {}
 
     #[Override]
@@ -38,6 +42,13 @@ final class RefusingDatagrams implements Datagrams
     #[Override]
     public function receive(): ?string
     {
+        if ($this->failingReceives > 0) {
+            --$this->failingReceives;
+            ++$this->failedReceives;
+
+            throw new Failure(NetworkFailure::Connect, 'nothing answered on UDP port 0; set http3: Http3::Off if UDP is blocked');
+        }
+
         return $this->inner->receive();
     }
 }
