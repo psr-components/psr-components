@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
@@ -292,6 +293,16 @@ it('fails a malformed response with Malformed and H3_MESSAGE_ERROR, and serves t
     'FIN before the final HEADERS' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']])), false, false],
     'FIN in the middle of a frame' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . "\x00\x05abc"), false, false],
 ]);
+
+it('advertises and enforces the field section limits of the decoder it is given', function (): void {
+    $server = H3Server::start([H3Reply::response(200, ['x-big' => str_repeat('a', 1_000)])]);
+    $get = H3::get($server);
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server), decoder: new Decoder(maxSize: 1_000, maxLines: 10)), $get));
+
+    expect($result)->toBeInstanceOf(Malformed::class)
+        ->and($result instanceof Throwable ? $result->getMessage() : null)->toBe('the response field section is larger than 1000 bytes or 10 lines')
+        ->and(H3Session::eventually($server->settings(...), static fn(array $settings): bool => $settings !== []))->toBe([0x06 => 1_000]);
+});
 
 it('accepts a field section of exactly 65,536 bytes and of exactly 200 lines', function (array $headers): void {
     $server = H3Server::start([H3Reply::response(200, $headers)]);

@@ -112,7 +112,7 @@ final class RequestStream
 
     private function headers(string $section): void
     {
-        $fields = $this->decoder->decode($section) ?? throw new Malformed(sprintf('the response field section is larger than %d bytes or %d lines', Decoder::MAX_SIZE, Decoder::MAX_LINES));
+        $fields = $this->decoder->decode($section) ?? throw new Malformed(sprintf('the response field section is larger than %d bytes or %d lines', $this->decoder->maxSize, $this->decoder->maxLines));
 
         if ($this->status !== 0) {
             ResponseFields::trailers($fields);
