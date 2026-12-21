@@ -26,7 +26,7 @@ final readonly class Decoder
         try {
             return $this->fields($section);
         } catch (EncodingError $error) {
-            return $error->tooLong ? null : throw self::failure($error->getMessage());
+            return $error->tooLong ? null : throw new ProtocolError(ErrorCode::QpackDecompressionFailed, $error->of('the QPACK field section'));
         }
     }
 

@@ -127,7 +127,7 @@ final class Huffman
                 $step = $steps[$state][$nibble];
 
                 if ($step < 0) {
-                    throw new EncodingError('holds a Huffman string with the end-of-string symbol in it');
+                    throw new EncodingError('a Huffman string contains the end-of-string symbol');
                 }
 
                 $state = $step & 0xffff;
@@ -135,7 +135,7 @@ final class Huffman
 
                 if ($symbol > 0) {
                     if (++$produced > $maxLength) {
-                        throw new EncodingError(sprintf('holds a Huffman string longer than %d bytes', $maxLength), true);
+                        throw new EncodingError(sprintf('a Huffman string is longer than %d bytes', $maxLength), true);
                     }
 
                     $out .= chr(($symbol - 1) & 0xff);
@@ -144,7 +144,7 @@ final class Huffman
         }
 
         if (!isset(self::$accepting[$state])) {
-            throw new EncodingError('holds a Huffman string with invalid padding');
+            throw new EncodingError('a Huffman string has invalid padding');
         }
 
         return $out;
