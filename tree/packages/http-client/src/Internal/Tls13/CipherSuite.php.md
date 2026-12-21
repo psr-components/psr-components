@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1223aa41cff2573b5fe70ad33e9039181c7354d0/packages/http-client/src/Internal/Tls13/CipherSuite.php) at `1223aa4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Tls13/CipherSuite.php) at `999cced`
 
 ## Uncovered lines
 
@@ -36,48 +36,48 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13             case Aes256GcmSha384 = 0x1302;
      14             case ChaCha20Poly1305Sha256 = 0x1303;
      15
-+    16    58x      public function hash(): string
++    16   530x      public function hash(): string
      17             {
-+    18    58x          return match ($this) {
-+    19    58x              self::Aes128GcmSha256 => 'sha256',
-+    20     7x              self::Aes256GcmSha384 => 'sha384',
-+    21    58x              self::ChaCha20Poly1305Sha256 => 'sha256',
++    18   530x          return match ($this) {
++    19   530x              self::Aes128GcmSha256 => 'sha256',
++    20    27x              self::Aes256GcmSha384 => 'sha384',
++    21   530x              self::ChaCha20Poly1305Sha256 => 'sha256',
      22                 };
      23             }
      24
-+    25    55x      public function hashLength(): int
++    25   230x      public function hashLength(): int
      26             {
-+    27    55x          return match ($this) {
-+    28    55x              self::Aes128GcmSha256 => 32,
-+    29     7x              self::Aes256GcmSha384 => 48,
-+    30    55x              self::ChaCha20Poly1305Sha256 => 32,
++    27   230x          return match ($this) {
++    28   230x              self::Aes128GcmSha256 => 32,
++    29    26x              self::Aes256GcmSha384 => 48,
++    30   230x              self::ChaCha20Poly1305Sha256 => 32,
      31                 };
      32             }
      33
-+    34     3x      public function keyLength(): int
++    34   475x      public function keyLength(): int
      35             {
-+    36     3x          return match ($this) {
-+    37     3x              self::Aes128GcmSha256 => 16,
-+    38     2x              self::Aes256GcmSha384 => 32,
-+    39     3x              self::ChaCha20Poly1305Sha256 => 32,
++    36   475x          return match ($this) {
++    37   475x              self::Aes128GcmSha256 => 16,
++    38    22x              self::Aes256GcmSha384 => 32,
++    39   475x              self::ChaCha20Poly1305Sha256 => 32,
      40                 };
      41             }
      42
-+    43    67x      public function aead(): string
++    43   329x      public function aead(): string
      44             {
-+    45    67x          return match ($this) {
-+    46    67x              self::Aes128GcmSha256 => 'aes-128-gcm',
-+    47    66x              self::Aes256GcmSha384 => 'aes-256-gcm',
-+    48    67x              self::ChaCha20Poly1305Sha256 => 'chacha20-poly1305',
++    45   329x          return match ($this) {
++    46   329x              self::Aes128GcmSha256 => 'aes-128-gcm',
++    47   238x              self::Aes256GcmSha384 => 'aes-256-gcm',
++    48   329x              self::ChaCha20Poly1305Sha256 => 'chacha20-poly1305',
      49                 };
      50             }
      51
-+    52    66x      public function headerProtection(): string
++    52   319x      public function headerProtection(): string
      53             {
-+    54    66x          return match ($this) {
-+    55    66x              self::Aes128GcmSha256 => 'aes-128-ecb',
-+    56    65x              self::Aes256GcmSha384 => 'aes-256-ecb',
-+    57    66x              self::ChaCha20Poly1305Sha256 => 'chacha20',
++    54   319x          return match ($this) {
++    55   319x              self::Aes128GcmSha256 => 'aes-128-ecb',
++    56   228x              self::Aes256GcmSha384 => 'aes-256-ecb',
++    57   319x              self::ChaCha20Poly1305Sha256 => 'chacha20',
      58                 };
      59             }
      60         }

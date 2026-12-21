@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1223aa41cff2573b5fe70ad33e9039181c7354d0/packages/http-client/src/Internal/Tls13/SecretsReady.php) at `1223aa4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Tls13/SecretsReady.php) at `999cced`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class SecretsReady
      11         {
-+    12    45x      public function __construct(public Epoch $epoch, public CipherSuite $suite, public string $client, public string $server) {}
++    12   191x      public function __construct(public Epoch $epoch, public CipherSuite $suite, public string $client, public string $server) {}
      13         }
 ```
 

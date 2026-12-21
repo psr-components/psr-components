@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Batch.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Batch.php) at `999cced`
 
 ## Uncovered lines
 
@@ -141,7 +141,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     124                 }
     125
 +   126    60x          while ($this->inFlight !== [] && !$this->stop instanceof Throwable) {
-+   127    39x              $this->await();
++   127    40x              $this->await();
     128                 }
     129
 +   130    60x          $stop = $this->stop;

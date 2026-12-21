@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 134 of 134.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Io/Loop.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Io/Loop.php) at `999cced`
 
 ## Uncovered lines
 
@@ -84,9 +84,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67              */
      68             private WeakMap $fibers;
      69
-+    70   573x      public function __construct(private readonly Poller $poller = new SelectPoller())
++    70   598x      public function __construct(private readonly Poller $poller = new SelectPoller())
      71             {
-+    72   573x          $this->fibers = new WeakMap();
++    72   598x          $this->fibers = new WeakMap();
      73             }
      74
 +    75   485x      public static function active(): ?self
@@ -94,9 +94,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    77   485x          return self::$active;
      78             }
      79
-+    80   480x      public static function running(): self
++    80   504x      public static function running(): self
      81             {
-+    82   480x          return self::$active ?? throw new LogicException('A loop wait runs only inside Loop::run().');
++    82   504x          return self::$active ?? throw new LogicException('A loop wait runs only inside Loop::run().');
      83             }
      84
      85             /**
@@ -104,9 +104,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      87              * @param Closure(): T $task
      88              * @return T
      89              */
-+    90   540x      public function run(Closure $task): mixed
++    90   565x      public function run(Closure $task): mixed
      91             {
-+    92   540x          return Waiting::within($this, fn(): mixed => $this->drive($task));
++    92   565x          return Waiting::within($this, fn(): mixed => $this->drive($task));
      93             }
      94
      95             /**
@@ -114,41 +114,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97              * @param Closure(): T $task
      98              * @return T
      99              */
-+   100   540x      private function drive(Closure $task): mixed
++   100   565x      private function drive(Closure $task): mixed
     101             {
-+   102   540x          $previous = self::$active;
-+   103   540x          self::$active = $this;
++   102   565x          $previous = self::$active;
++   103   565x          self::$active = $this;
     104
     105                 try {
-+   106   540x              $main = $this->spawn($task);
++   106   565x              $main = $this->spawn($task);
     107
-+   108   529x              while (!$main->done) {
-+   109   497x                  $this->tick();
++   108   554x              while (!$main->done) {
++   109   521x                  $this->tick();
     110                     }
     111
     112                     /** @var T $result */
-+   113   434x              $result = $main->result;
++   113   459x              $result = $main->result;
     114
-+   115   434x              return $result;
++   115   459x              return $result;
 +   116   150x          } catch (Throwable $error) {
 +   117   150x              $this->abandonAll();
     118
 +   119   150x              throw $error;
     120                 } finally {
-+   121   540x              self::$active = $previous;
++   121   565x              self::$active = $previous;
     122                 }
     123             }
     124
-+   125   540x      public function spawn(Closure $task): Task
++   125   565x      public function spawn(Closure $task): Task
     126             {
-+   127   540x          $fiber = array_pop(self::$spare);
-+   128   540x          $fiber = $fiber instanceof Fiber && $fiber->isSuspended() ? $fiber : self::worker();
-+   129   540x          $spawned = new Task($fiber, $task);
-+   130   540x          $this->fibers[$fiber] = true;
-+   131   540x          $this->tasks[spl_object_id($fiber)] = $spawned;
-+   132   540x          $this->step($fiber, $fiber->isStarted() ? static fn(): mixed => $fiber->resume($spawned) : static fn(): mixed => $fiber->start($spawned));
++   127   565x          $fiber = array_pop(self::$spare);
++   128   565x          $fiber = $fiber instanceof Fiber && $fiber->isSuspended() ? $fiber : self::worker();
++   129   565x          $spawned = new Task($fiber, $task);
++   130   565x          $this->fibers[$fiber] = true;
++   131   565x          $this->tasks[spl_object_id($fiber)] = $spawned;
++   132   565x          $this->step($fiber, $fiber->isStarted() ? static fn(): mixed => $fiber->resume($spawned) : static fn(): mixed => $fiber->start($spawned));
     133
-+   134   535x          return $spawned;
++   134   560x          return $spawned;
     135             }
     136
     137             /**
@@ -162,9 +162,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   431x      public function readable($socket, Deadline $deadline): void
++   148   454x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   431x          $this->await($socket, false, $deadline);
++   150   454x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -174,11 +174,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     157             }
     158
     159             #[Override]
-+   160    44x      public function sleep(float|int $seconds): void
++   160    54x      public function sleep(float|int $seconds): void
     161             {
-+   162    44x          $fiber = self::current();
-+   163    43x          $this->timers[spl_object_id($fiber)] = [$fiber, hrtime(true) + (int) round(max(0.0, (float) $seconds) * 1e9)];
-+   164    43x          Fiber::suspend();
++   162    54x          $fiber = self::current();
++   163    53x          $this->timers[spl_object_id($fiber)] = [$fiber, hrtime(true) + (int) round(max(0.0, (float) $seconds) * 1e9)];
++   164    53x          Fiber::suspend();
     165             }
     166
 +   167   177x      public function share(): void
@@ -211,11 +211,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     194              * @psalm-param Fiber $fiber
     195              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     196              */
-+   197     7x      public function cancel(Fiber $fiber): void
++   197    10x      public function cancel(Fiber $fiber): void
     198             {
-+   199     7x          $id = spl_object_id($fiber);
-+   200     7x          unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id], $this->tasks[$id]);
-+   201     7x          $this->cancelled[$id] = true;
++   199    10x          $id = spl_object_id($fiber);
++   200    10x          unset($this->waiting[$id], $this->timers[$id], $this->parked[$id], $this->ready[$id], $this->tasks[$id]);
++   201    10x          $this->cancelled[$id] = true;
     202             }
     203
     204             /**
@@ -236,100 +236,100 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     219              * @psalm-return Fiber
     220              * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
     221              */
-+   222   505x      private static function current(): Fiber
++   222   529x      private static function current(): Fiber
     223             {
-+   224   505x          return Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().');
++   224   529x          return Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().');
     225             }
     226
     227             /** @param resource $socket */
-+   228   467x      private function await($socket, bool $write, Deadline $deadline): void
++   228   491x      private function await($socket, bool $write, Deadline $deadline): void
     229             {
-+   230   467x          $fiber = self::current();
-+   231   467x          $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
++   230   491x          $fiber = self::current();
++   231   491x          $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
     232
-+   233   467x          if (Fiber::suspend() !== true) {
-+   234    15x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   233   491x          if (Fiber::suspend() !== true) {
++   234    19x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     235                 }
     236             }
     237
-+   238   497x      private function tick(): void
++   238   521x      private function tick(): void
     239             {
-+   240   497x          $read = [];
-+   241   497x          $write = [];
-+   242   497x          $timeout = $this->ready === [] ? null : 0.0;
++   240   521x          $read = [];
++   241   521x          $write = [];
++   242   521x          $timeout = $this->ready === [] ? null : 0.0;
     243
-+   244   497x          foreach ($this->waiting as [, $socket, $forWrite, $deadline]) {
-+   245   466x              $forWrite ? $write[] = $socket : $read[] = $socket;
-+   246   466x              $timeout = self::sooner($timeout, $deadline->remaining());
++   244   521x          foreach ($this->waiting as [, $socket, $forWrite, $deadline]) {
++   245   490x              $forWrite ? $write[] = $socket : $read[] = $socket;
++   246   490x              $timeout = self::sooner($timeout, $deadline->remaining());
     247                 }
     248
-+   249   497x          $now = hrtime(true);
++   249   521x          $now = hrtime(true);
     250
-+   251   497x          foreach ($this->timers as [, $due]) {
-+   252    39x              $timeout = self::sooner($timeout, (float) max(0, $due - $now) / 1e9);
++   251   521x          foreach ($this->timers as [, $due]) {
++   252    49x              $timeout = self::sooner($timeout, (float) max(0, $due - $now) / 1e9);
     253                 }
     254
-+   255   497x          foreach ($this->parked as [, $deadline]) {
++   255   521x          foreach ($this->parked as [, $deadline]) {
 +   256    62x              if ($deadline instanceof Deadline) {
 +   257    33x                  $timeout = self::sooner($timeout, $deadline->remaining());
     258                     }
     259                 }
     260
-+   261   497x          if ($read === [] && $write === []) {
-+   262    80x              if ($timeout === null) {
++   261   521x          if ($read === [] && $write === []) {
++   262    82x              if ($timeout === null) {
 +   263     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     264                     }
     265
-+   266    79x              if ($timeout > 0.0) {
-+   267    33x                  usleep((int) ceil($timeout * 1e6));
++   266    81x              if ($timeout > 0.0) {
++   267    37x                  usleep((int) ceil($timeout * 1e6));
     268                     }
     269
-+   270    79x              $readable = [];
-+   271    79x              $writable = [];
++   270    81x              $readable = [];
++   271    81x              $writable = [];
     272                 } else {
-+   273   466x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
++   273   490x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     274                 }
     275
-+   276   496x          $resume = [];
++   276   520x          $resume = [];
     277
-+   278   496x          foreach ($this->waiting as $id => [$fiber, $socket, $forWrite, $deadline]) {
-+   279   466x              $ready = in_array($socket, $forWrite ? $writable : $readable, true);
++   278   520x          foreach ($this->waiting as $id => [$fiber, $socket, $forWrite, $deadline]) {
++   279   490x              $ready = in_array($socket, $forWrite ? $writable : $readable, true);
     280
-+   281   466x              if ($ready || $deadline->passed()) {
-+   282   466x                  unset($this->waiting[$id]);
-+   283   466x                  $resume[] = [$fiber, $ready];
++   281   490x              if ($ready || $deadline->passed()) {
++   282   490x                  unset($this->waiting[$id]);
++   283   490x                  $resume[] = [$fiber, $ready];
     284                     }
     285                 }
     286
-+   287   496x          $now = hrtime(true);
++   287   520x          $now = hrtime(true);
     288
-+   289   496x          foreach ($this->timers as $id => [$fiber, $due]) {
-+   290    39x              if ($due <= $now) {
-+   291    37x                  unset($this->timers[$id]);
-+   292    37x                  $resume[] = [$fiber, true];
++   289   520x          foreach ($this->timers as $id => [$fiber, $due]) {
++   290    49x              if ($due <= $now) {
++   291    47x                  unset($this->timers[$id]);
++   292    47x                  $resume[] = [$fiber, true];
     293                     }
     294                 }
     295
-+   296   496x          foreach ($this->parked as $id => [$fiber, $deadline]) {
++   296   520x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   297    61x              if ($deadline instanceof Deadline && $deadline->passed()) {
 +   298     9x                  unset($this->parked[$id]);
 +   299     9x                  $resume[] = [$fiber, false];
     300                     }
     301                 }
     302
-+   303   496x          foreach ($this->ready as $fiber) {
++   303   520x          foreach ($this->ready as $fiber) {
 +   304    72x              $resume[] = [$fiber, true];
     305                 }
     306
-+   307   496x          $this->ready = [];
-+   308   496x          $this->cancelled = [];
++   307   520x          $this->ready = [];
++   308   520x          $this->cancelled = [];
     309
-+   310   496x          foreach ($resume as [$fiber, $value]) {
-+   311   496x              if (isset($this->cancelled[spl_object_id($fiber)])) {
++   310   520x          foreach ($resume as [$fiber, $value]) {
++   311   520x              if (isset($this->cancelled[spl_object_id($fiber)])) {
 +   312     1x                  continue;
     313                     }
     314
-+   315   496x              $this->step($fiber, static fn(): mixed => $fiber->resume($value));
++   315   520x              $this->step($fiber, static fn(): mixed => $fiber->resume($value));
     316                 }
     317             }
     318
@@ -338,22 +338,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     321              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     322              * @param Closure(): mixed $go
     323              */
-+   324   540x      private function step(Fiber $fiber, Closure $go): void
++   324   565x      private function step(Fiber $fiber, Closure $go): void
     325             {
-+   326   540x          if ($go() === Signal::Finished) {
-+   327   441x              $this->retire($fiber);
++   326   565x          if ($go() === Signal::Finished) {
++   327   466x              $this->retire($fiber);
     328
-+   329   441x              return;
++   329   466x              return;
     330                 }
     331
-+   332   506x          if (!$fiber->isSuspended()) {
++   332   530x          if (!$fiber->isSuspended()) {
 +   333     2x              return;
     334                 }
     335
-+   336   506x          $id = spl_object_id($fiber);
++   336   530x          $id = spl_object_id($fiber);
     337
-+   338   506x          if (isset($this->waiting[$id]) || isset($this->timers[$id]) || isset($this->parked[$id]) || isset($this->ready[$id])) {
-+   339   502x              return;
++   338   530x          if (isset($this->waiting[$id]) || isset($this->timers[$id]) || isset($this->parked[$id]) || isset($this->ready[$id])) {
++   339   526x              return;
     340                 }
     341
 +   342     7x          throw new ForeignSuspension($fiber);
@@ -363,37 +363,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     346              * @psalm-return Fiber
     347              * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
     348              */
-+   349   540x      private static function worker(): Fiber
++   349   565x      private static function worker(): Fiber
     350             {
-+   351   110x          return new Fiber(static function (Task $task): void {
++   351   119x          return new Fiber(static function (Task $task): void {
     352                     for (;;) {
-+   353   540x                  $task->run();
-+   354   442x                  unset($task);
++   353   565x                  $task->run();
++   354   467x                  unset($task);
     355
     356                         try {
-+   357   487x                      $task = self::next(Fiber::suspend(Signal::Finished));
++   357   509x                      $task = self::next(Fiber::suspend(Signal::Finished));
 +   358    12x                  } catch (FiberError) {
-+   359   540x                      return;
++   359   565x                      return;
     360                         }
     361                     }
-+   362   110x          });
++   362   119x          });
     363             }
     364
-+   365   468x      private static function next(mixed $resumed): Task
++   365   486x      private static function next(mixed $resumed): Task
     366             {
-+   367   468x          return $resumed instanceof Task ? $resumed : throw new LogicException('A Fiber the loop keeps for reuse was resumed from outside the loop. Do not resume a Fiber taken from Fiber::getCurrent() inside a request.');
++   367   486x          return $resumed instanceof Task ? $resumed : throw new LogicException('A Fiber the loop keeps for reuse was resumed from outside the loop. Do not resume a Fiber taken from Fiber::getCurrent() inside a request.');
     368             }
     369
     370             /**
     371              * @psalm-param Fiber $fiber
     372              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     373              */
-+   374   441x      private function retire(Fiber $fiber): void
++   374   466x      private function retire(Fiber $fiber): void
     375             {
-+   376   441x          unset($this->tasks[spl_object_id($fiber)], $this->fibers[$fiber]);
++   376   466x          unset($this->tasks[spl_object_id($fiber)], $this->fibers[$fiber]);
     377
-+   378   441x          if (count(self::$spare) < self::SPARE) {
-+   379   441x              self::$spare[] = $fiber;
++   378   466x          if (count(self::$spare) < self::SPARE) {
++   379   466x              self::$spare[] = $fiber;
     380                 }
     381             }
     382
@@ -434,9 +434,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   417     1x          $this->tasks = [];
     418             }
     419
-+   420   486x      private static function sooner(?float $timeout, float $seconds): float
++   420   510x      private static function sooner(?float $timeout, float $seconds): float
     421             {
-+   422   486x          return $timeout === null ? $seconds : min($timeout, $seconds);
++   422   510x          return $timeout === null ? $seconds : min($timeout, $seconds);
     423             }
     424         }
 ```

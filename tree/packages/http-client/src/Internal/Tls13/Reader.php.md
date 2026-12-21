@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 27 of 27.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1223aa41cff2573b5fe70ad33e9039181c7354d0/packages/http-client/src/Internal/Tls13/Reader.php) at `1223aa4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Tls13/Reader.php) at `999cced`
 
 ## Uncovered lines
 
@@ -36,85 +36,85 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             private int $offset = 0;
      15
-+    16   109x      public function __construct(private readonly string $bytes) {}
++    16   257x      public function __construct(private readonly string $bytes) {}
      17
-+    18    98x      public function u8(): int
++    18   246x      public function u8(): int
      19             {
-+    20    98x          return ord($this->bytes(1)[0]);
++    20   246x          return ord($this->bytes(1)[0]);
      21             }
      22
-+    23   103x      public function u16(): int
++    23   251x      public function u16(): int
      24             {
-+    25   103x          $bytes = $this->bytes(2);
++    25   251x          $bytes = $this->bytes(2);
      26
-+    27   103x          return (ord($bytes[0]) << 8) | ord($bytes[1]);
++    27   251x          return (ord($bytes[0]) << 8) | ord($bytes[1]);
      28             }
      29
-+    30    34x      public function u24(): int
++    30   178x      public function u24(): int
      31             {
-+    32    34x          $bytes = $this->bytes(3);
++    32   178x          $bytes = $this->bytes(3);
      33
-+    34    33x          return (ord($bytes[0]) << 16) | (ord($bytes[1]) << 8) | ord($bytes[2]);
++    34   177x          return (ord($bytes[0]) << 16) | (ord($bytes[1]) << 8) | ord($bytes[2]);
      35             }
      36
-+    37   109x      public function bytes(int $length): string
++    37   257x      public function bytes(int $length): string
      38             {
-+    39   109x          if ($length < 0) {
++    39   257x          if ($length < 0) {
 +    40     1x              throw new LogicException(sprintf('Read a length of zero or more bytes, not %d.', $length));
      41                 }
      42
-+    43   108x          if ($length > strlen($this->bytes) - $this->offset) {
++    43   256x          if ($length > strlen($this->bytes) - $this->offset) {
 +    44     5x              throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent a handshake field of %d bytes where only %d remain', $length, strlen($this->bytes) - $this->offset));
      45                 }
      46
-+    47   108x          $bytes = substr($this->bytes, $this->offset, $length);
-+    48   108x          $this->offset += $length;
++    47   256x          $bytes = substr($this->bytes, $this->offset, $length);
++    48   256x          $this->offset += $length;
      49
-+    50   108x          return $bytes;
++    50   256x          return $bytes;
      51             }
      52
-+    53    98x      public function vector8(): string
++    53   246x      public function vector8(): string
      54             {
-+    55    98x          return $this->bytes($this->u8());
++    55   246x          return $this->bytes($this->u8());
      56             }
      57
-+    58   102x      public function vector16(): string
++    58   250x      public function vector16(): string
      59             {
-+    60   102x          return $this->bytes($this->u16());
++    60   250x          return $this->bytes($this->u16());
      61             }
      62
-+    63    33x      public function vector24(): string
++    63   177x      public function vector24(): string
      64             {
-+    65    33x          return $this->bytes($this->u24());
++    65   177x          return $this->bytes($this->u24());
      66             }
      67
      68             /** @return array<int, string> */
-+    69    98x      public function extensions(): array
++    69   246x      public function extensions(): array
      70             {
-+    71    98x          $block = new self($this->vector16());
-+    72    98x          $extensions = [];
++    71   246x          $block = new self($this->vector16());
++    72   246x          $extensions = [];
      73
-+    74    98x          while (!$block->done()) {
-+    75    97x              $type = $block->u16();
++    74   246x          while (!$block->done()) {
++    75   245x              $type = $block->u16();
      76
-+    77    97x              if (array_key_exists($type, $extensions)) {
++    77   245x              if (array_key_exists($type, $extensions)) {
 +    78     1x                  throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server sent extension 0x%04x twice in one message', $type));
      79                     }
      80
-+    81    97x              $extensions[$type] = $block->vector16();
++    81   245x              $extensions[$type] = $block->vector16();
      82                 }
      83
-+    84    96x          return $extensions;
++    84   244x          return $extensions;
      85             }
      86
-+    87   104x      public function done(): bool
++    87   252x      public function done(): bool
      88             {
-+    89   104x          return $this->offset === strlen($this->bytes);
++    89   252x          return $this->offset === strlen($this->bytes);
      90             }
      91
-+    92    99x      public function end(): void
++    92   247x      public function end(): void
      93             {
-+    94    99x          if (!$this->done()) {
++    94   247x          if (!$this->done()) {
 +    95     7x              throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent %d bytes after the end of a handshake structure', strlen($this->bytes) - $this->offset));
      96                 }
      97             }
