@@ -124,6 +124,11 @@ final class Certificates
         $sha1RootKey = self::key($config);
         $sha1Root = self::sign(['commonName' => 'psr-components SHA-1 root'], $sha1RootKey, null, $sha1RootKey, $config, 'authority', ++$serial, 'sha1');
 
+        $impostorKey = self::key($config);
+        $impostor = self::sign(['commonName' => 'psr-components self-issued intermediate'], $impostorKey, null, $impostorKey, $config, 'authority', ++$serial);
+        $selfIssuedKey = self::key($config);
+        $selfIssued = self::sign(['commonName' => 'psr-components self-issued intermediate'], $selfIssuedKey, $impostor, $impostorKey, $config, 'authority', ++$serial, 'sha1');
+
         $leaf = static function (string $section, OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, ?OpenSSLAsymmetricKey $key = null) use ($config, &$serial): array {
             $key ??= self::key($config);
             $commonName = $section === 'commonName' ? 'localhost' : 'psr-components validation leaf';
@@ -208,6 +213,8 @@ final class Certificates
         $case('1024-bit intermediate', [$certificate, $weak], $key);
         [$certificate, $key] = $leaf('localhost', $sha1Root, $sha1RootKey);
         $case('SHA-1 root included', [$certificate, $sha1Root], $key, 'localhost', new Tls(caFile: $files['sha1Root']));
+        [$certificate, $key] = $leaf('localhost', $selfIssued, $selfIssuedKey);
+        $case('self-issued SHA-1 intermediate', [$certificate, $selfIssued], $key);
         $case('caPath ignores the default file', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(caPath: $files['rootDirectory']), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
 
         while (openssl_error_string() !== false) {

@@ -64,19 +64,23 @@ final class CertificateValidator
         $parsed = openssl_x509_parse($certificate);
         $key = openssl_pkey_get_public($certificate);
         $details = $key === false ? false : openssl_pkey_get_details($key);
+        $selfSigned = $key !== false && openssl_x509_verify($certificate, $key) === 1;
         self::drainErrors();
 
         $name = \is_array($parsed) && \is_string($parsed['name'] ?? null) ? $parsed['name'] : 'that has no name';
-        $type = \is_array($details) && \is_int($details['type'] ?? null) ? $details['type'] : -1;
-        $bits = \is_array($details) && \is_int($details['bits'] ?? null) ? $details['bits'] : PHP_INT_MAX;
+        $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : null;
+        $type = \is_array($details) && \is_int($details['type'] ?? null) ? $details['type'] : null;
+        $bits = \is_array($details) && \is_int($details['bits'] ?? null) ? $details['bits'] : null;
+
+        if ($signature === null || $type === null || $bits === null) {
+            throw new HandshakeFailure(Alert::BadCertificate, sprintf('could not read the key or the signature algorithm of the server certificate %s, so it cannot be trusted. Ask the server operator for a certificate with an RSA, EC or Ed25519 key', $name));
+        }
+
         [$minimum, $algorithm] = self::MINIMUM_BITS[$type] ?? [0, ''];
 
         if ($bits < $minimum) {
             throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a %d-bit %s key; this client requires at least %d bits, as it does over TCP. Ask the server operator for a stronger key', $name, $bits, $algorithm, $minimum));
         }
-
-        $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : '';
-        $selfSigned = \is_array($parsed) && ($parsed['subject'] ?? null) === ($parsed['issuer'] ?? null);
 
         if (!$selfSigned && preg_match('/SHA1|MD[245]/i', $signature) === 1) {
             throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s is signed with %s, which is too weak to rely on; this client refuses it, as it does over TCP. Ask the server operator to reissue it with SHA-256 or stronger', $name, $signature));
@@ -96,10 +100,11 @@ final class CertificateValidator
 
         try {
             chmod($untrusted, 0o600);
-            file_put_contents($untrusted, implode('', array_map(self::pem(...), $chainDer)));
+            $chain = implode('', array_map(self::pem(...), $chainDer));
+            self::written(Quietly::run(static fn(): false|int => file_put_contents($untrusted, $chain))[0], $untrusted);
             self::created(Quietly::run(static fn(): false|string => mkdir($directory, 0o700) ? $directory : false)[0], 'the temporary directory ' . $directory);
-            openssl_x509_export_to_file(self::$placeholder ??= self::placeholder($config, self::made(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']), 'a placeholder key')), $anchor);
-            self::drainErrors();
+            $placeholder = self::$placeholder ??= self::placeholder($config);
+            self::written(Quietly::run(static fn(): bool => openssl_x509_export_to_file($placeholder, $anchor))[0], $anchor);
             [$verified, $warning] = Quietly::run(static fn(): bool|int => openssl_x509_checkpurpose($leaf, X509_PURPOSE_SSL_SERVER, [...$store['files'], $anchor, ...$store['dirs'], $directory], $untrusted));
             $reasons = [...($warning === null ? [] : [str_replace('openssl_x509_checkpurpose(): ', '', $warning)]), ...self::errors()];
         } finally {
@@ -121,10 +126,24 @@ final class CertificateValidator
         }
     }
 
-    private static function placeholder(string $config, OpenSSLAsymmetricKey $key): OpenSSLCertificate
+    private static function placeholder(string $config): OpenSSLCertificate
     {
-        file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[placeholder]', 'basicConstraints = critical, CA:FALSE', 'keyUsage = critical, digitalSignature', '']));
-        $options = ['config' => $config, 'digest_alg' => 'sha256', 'x509_extensions' => 'placeholder'];
+        $options = self::configuration($config);
+
+        return self::issue(self::made(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'config' => $config]), 'a placeholder key'), $options);
+    }
+
+    /** @return array{config: string, digest_alg: string, x509_extensions: string} */
+    private static function configuration(string $config): array
+    {
+        self::written(Quietly::run(static fn(): false|int => file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[placeholder]', 'basicConstraints = critical, CA:FALSE', 'keyUsage = critical, digitalSignature', ''])))[0], $config);
+
+        return ['config' => $config, 'digest_alg' => 'sha256', 'x509_extensions' => 'placeholder'];
+    }
+
+    /** @param array{config: string, digest_alg: string, x509_extensions: string} $options */
+    private static function issue(OpenSSLAsymmetricKey $key, array $options): OpenSSLCertificate
+    {
         $requestKey = $key;
         $request = self::made(openssl_csr_new(['commonName' => 'psr-components placeholder, trusted for nothing'], $requestKey, $options), 'a placeholder certificate request');
         $certificate = self::made(openssl_csr_sign($request, null, $key, 1, $options, random_int(1, PHP_INT_MAX)), 'a placeholder certificate');
@@ -143,6 +162,13 @@ final class CertificateValidator
     private static function made(bool|object $value, string $what): object
     {
         return \is_object($value) ? $value : throw new HandshakeFailure(Alert::InternalError, sprintf('OpenSSL could not create %s for the certificate check', $what));
+    }
+
+    private static function written(bool|int $result, string $path): bool|int
+    {
+        self::drainErrors();
+
+        return $result === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not write %s to check the server certificate chain. Make the temporary directory writable and give it free space', $path)) : $result;
     }
 
     private static function created(false|string $path, string $what): string
