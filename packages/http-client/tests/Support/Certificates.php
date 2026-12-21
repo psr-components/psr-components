@@ -228,6 +228,7 @@ final class Certificates
         $case('RSA-PSS SHA-1 leaf with explicit parameters', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha1'), OPENSSL_ALGO_SHA1), $rsaIntermediate], $key);
         $case('RSA-PSS MD5 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('md5'), OPENSSL_ALGO_MD5), $rsaIntermediate], $key);
         $case('expired intermediate', [$fromFirst, self::redate($first, $rootKey, $now - 172_800, $now - 86_400)], $fromFirstKey);
+        $case('an expired unrelated extra certificate', [$fromFirst, $first, self::redate($unrelated, $unrelatedKey, $now - 172_800, $now - 86_400)], $fromFirstKey);
         [$certificate, $key] = $leaf('allowedName', $constrained, $constrainedKey);
         $case('name-constrained leaf', [$certificate, $constrained], $key, 'allowed.example');
         [$certificate, $key] = $leaf('bankName', $constrained, $constrainedKey);
