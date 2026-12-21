@@ -59,7 +59,7 @@ final class Session implements Multiplexed
         private readonly ?Closure $onLimit = null,
     ) {
         $this->peers = new PeerStreams($quic);
-        $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => Decoder::MAX_SIZE]);
+        $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => $decoder->maxSize]);
         $this->credit = $quic->availableBidirectional();
         $this->settle();
     }

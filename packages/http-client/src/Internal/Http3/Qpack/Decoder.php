@@ -18,7 +18,7 @@ final readonly class Decoder
 
     public const int MAX_LINES = 200;
 
-    public function __construct(private int $maxSize = self::MAX_SIZE, private int $maxLines = self::MAX_LINES) {}
+    public function __construct(public int $maxSize = self::MAX_SIZE, public int $maxLines = self::MAX_LINES) {}
 
     /** @return list<array{string, string}>|null */
     public function decode(string $section): ?array
