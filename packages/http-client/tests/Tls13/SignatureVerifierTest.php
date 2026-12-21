@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Tls13\CertificateVerify;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\Internal\Tls13\SignatureScheme;
 use PsrComponents\Http\Client\Internal\Tls13\SignatureVerifier;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Tls13\Rfc8448;
 
 /** @return array{OpenSSLAsymmetricKey, string} */
@@ -130,6 +131,14 @@ it('rejects a signature from the wrong key type', function (SignatureScheme $cla
     'Ed25519 key under rsa_pss_rsae_sha512' => [SignatureScheme::RsaPssRsaeSha512, SignatureScheme::Ed25519],
     'RSA key under ed25519' => [SignatureScheme::Ed25519, SignatureScheme::RsaPssRsaeSha256],
     'P-256 key under ed25519' => [SignatureScheme::Ed25519, SignatureScheme::EcdsaSecp256r1Sha256],
+]);
+
+it('rejects an RSASSA-PSS key under the rsae schemes', function (SignatureScheme $scheme): void {
+    expect(verificationFailure($scheme, Certificates::withRsaPssKey(), random_bytes(32), str_repeat("\x01", 256))->alert)->toBe(Alert::IllegalParameter);
+})->with([
+    'rsa_pss_rsae_sha256' => [SignatureScheme::RsaPssRsaeSha256],
+    'rsa_pss_rsae_sha384' => [SignatureScheme::RsaPssRsaeSha384],
+    'rsa_pss_rsae_sha512' => [SignatureScheme::RsaPssRsaeSha512],
 ]);
 
 it('rejects an ECDSA key on a curve no scheme names', function (): void {

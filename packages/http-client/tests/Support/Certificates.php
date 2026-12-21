@@ -12,6 +12,11 @@ use RuntimeException;
 
 final class Certificates
 {
+    private const string RSA_PSS = "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0a";
+
+    /** @var list<string> */
+    private static array $directories = [];
+
     /** @var array{caFile: string, certFile: string, keyFile: string, defaultCertFile: string, defaultKeyFile: string}|null */
     private static ?array $authority = null;
 
@@ -22,12 +27,7 @@ final class Certificates
             return self::$authority;
         }
 
-        $directory = sys_get_temp_dir() . '/psr-components-http-client/tls-' . getmypid();
-
-        if (!is_dir($directory)) {
-            mkdir($directory, 0o700, true);
-        }
-
+        $directory = self::directory('tls');
         $config = $directory . '/openssl.cnf';
         file_put_contents($config, implode("\n", [
             '[req]',
@@ -79,12 +79,7 @@ final class Certificates
             return self::$validation;
         }
 
-        $directory = sys_get_temp_dir() . '/psr-components-http-client/validation-' . getmypid();
-
-        if (!is_dir($directory)) {
-            mkdir($directory, 0o700, true);
-        }
-
+        $directory = self::directory('validation');
         $leaves = [
             'localhost' => ['DNS:localhost', 'serverAuth'],
             'clientAuth' => ['DNS:localhost', 'clientAuth'],
@@ -134,6 +129,8 @@ final class Certificates
         $impostor = self::sign(['commonName' => 'psr-components self-issued intermediate'], $impostorKey, null, $impostorKey, $config, 'authority', ++$serial);
         $selfIssuedKey = self::key($config);
         $selfIssued = self::sign(['commonName' => 'psr-components self-issued intermediate'], $selfIssuedKey, $impostor, $impostorKey, $config, 'authority', ++$serial, 'sha1');
+        $rsaKey = self::rsaKey($config, 2048);
+        $rsaIntermediate = self::sign(['commonName' => 'psr-components RSA intermediate'], $rsaKey, $root, $rootKey, $config, 'authority', ++$serial);
         $constrainedKey = self::key($config);
         $constrained = self::sign(['commonName' => 'psr-components name-constrained intermediate'], $constrainedKey, $root, $rootKey, $config, 'constrained', ++$serial);
 
@@ -224,6 +221,12 @@ final class Certificates
         [$certificate, $key] = $leaf('localhost', $selfIssued, $selfIssuedKey);
         $case('self-issued SHA-1 intermediate', [$certificate, $selfIssued], $key);
         $case('caPath ignores the default file', [$fromUnknown], $fromUnknownKey, 'localhost', new Tls(caPath: $files['rootDirectory']), ['SSL_CERT_FILE' => $files['unknown'], 'SSL_CERT_DIR' => $files['missingDirectory']]);
+        [$certificate, $key] = $leaf('localhost', $rsaIntermediate, $rsaKey);
+        $case('RSA-PSS SHA-256 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha256'), OPENSSL_ALGO_SHA256), $rsaIntermediate], $key);
+        $case('RSA-PSS SHA-1 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm(null), OPENSSL_ALGO_SHA1), $rsaIntermediate], $key);
+        $case('RSA-PSS SHA-1 leaf with explicit parameters', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha1'), OPENSSL_ALGO_SHA1), $rsaIntermediate], $key);
+        $case('RSA-PSS MD5 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('md5'), OPENSSL_ALGO_MD5), $rsaIntermediate], $key);
+        $case('expired intermediate', [$fromFirst, self::redate($first, $rootKey, $now - 172_800, $now - 86_400)], $fromFirstKey);
         [$certificate, $key] = $leaf('allowedName', $constrained, $constrainedKey);
         $case('name-constrained leaf', [$certificate, $constrained], $key, 'allowed.example');
         [$certificate, $key] = $leaf('bankName', $constrained, $constrainedKey);
@@ -244,15 +247,31 @@ final class Certificates
         return self::$validation = $cases;
     }
 
-    public static function withSubjectAltName(string $value): string
+    public static function directory(string $name): string
     {
-        $directory = sys_get_temp_dir() . '/psr-components-http-client/subject-alt-name-' . getmypid();
+        $directory = sys_get_temp_dir() . '/psr-components-http-client/' . $name . '-' . getmypid();
 
         if (!is_dir($directory)) {
             mkdir($directory, 0o700, true);
+
+            if (self::$directories === []) {
+                $pid = getmypid();
+                register_shutdown_function(static function () use ($pid): void {
+                    if (getmypid() === $pid) {
+                        array_map(self::remove(...), self::$directories);
+                    }
+                });
+            }
+
+            self::$directories[] = $directory;
         }
 
-        $config = $directory . '/openssl.cnf';
+        return $directory;
+    }
+
+    public static function withSubjectAltName(string $value): string
+    {
+        $config = self::directory('subject-alt-name') . '/openssl.cnf';
         file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[leaf]', 'subjectAltName = ' . self::rawExtension($value), '']));
         $key = self::key($config);
 
@@ -298,6 +317,97 @@ final class Certificates
     public static function pem(string $der): string
     {
         return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
+    }
+
+    public static function rsaPssAlgorithm(?string $hash): string
+    {
+        $parameters = match ($hash) {
+            null => '',
+            'sha1' => self::pssParameters("\x06\x05\x2b\x0e\x03\x02\x1a", 20),
+            'md5' => self::pssParameters("\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05", 16),
+            'sha256' => self::pssParameters("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01", 32),
+            default => throw new RuntimeException('No RSA-PSS parameters for ' . $hash),
+        };
+
+        return self::wrap(0x30, self::RSA_PSS . self::wrap(0x30, $parameters));
+    }
+
+    public static function resign(string $der, OpenSSLAsymmetricKey $issuerKey, string $algorithm, int $digest): string
+    {
+        [$tbs] = self::children($der);
+        $fields = self::children($tbs);
+        $fields[2] = $algorithm;
+        $tbs = self::wrap(0x30, implode('', $fields));
+
+        if (!openssl_sign($tbs, $signature, $issuerKey, $digest, OPENSSL_PKCS1_PSS_PADDING) || !is_string($signature)) {
+            throw new RuntimeException('Could not re-sign a test certificate with RSA-PSS: ' . openssl_error_string());
+        }
+
+        return self::wrap(0x30, $tbs . $algorithm . self::wrap(0x03, "\x00" . $signature));
+    }
+
+    public static function withRsaPssKey(): string
+    {
+        $config = self::directory('rsa-pss-key') . '/openssl.cnf';
+        file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[leaf]', 'subjectAltName = DNS:leaf.test', '']));
+        $key = self::rsaKey($config, 2048);
+        [$tbs, $algorithm, $signature] = self::children(self::der(self::sign(['commonName' => 'psr-components RSA-PSS key'], $key, null, $key, $config, 'leaf', 1)));
+        $fields = self::children($tbs);
+        [, $subjectPublicKey] = self::children($fields[6]);
+        $fields[6] = self::wrap(0x30, self::wrap(0x30, self::RSA_PSS) . $subjectPublicKey);
+
+        return self::wrap(0x30, self::wrap(0x30, implode('', $fields)) . $algorithm . $signature);
+    }
+
+    public static function withLongFormExtensionsLength(string $der): string
+    {
+        [$tbs, $algorithm, $signature] = self::children($der);
+        $fields = self::children($tbs);
+        $last = count($fields) - 1;
+        [$start, $end] = self::element($fields[$last], 0);
+
+        if ($fields[$last][0] !== "\xa3" || $end - $start >= 0x80) {
+            throw new RuntimeException('The test certificate has no short extensions block to lengthen.');
+        }
+
+        $fields[$last] = "\xa3\x81" . chr($end - $start) . substr($fields[$last], $start);
+
+        return self::wrap(0x30, self::wrap(0x30, implode('', $fields)) . $algorithm . $signature);
+    }
+
+    private static function pssParameters(string $hash, int $saltLength): string
+    {
+        $algorithm = self::wrap(0x30, $hash . "\x05\x00");
+
+        return self::wrap(0xa0, $algorithm) . self::wrap(0xa1, self::wrap(0x30, "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x08" . $algorithm)) . self::wrap(0xa2, "\x02\x01" . chr($saltLength));
+    }
+
+    /** @return list<string> */
+    private static function children(string $der): array
+    {
+        [$offset, $end] = self::element($der, 0);
+        $children = [];
+
+        while ($offset < $end) {
+            [, $next] = self::element($der, $offset);
+            $children[] = substr($der, $offset, $next - $offset);
+            $offset = $next;
+        }
+
+        return $children;
+    }
+
+    private static function remove(string $path): void
+    {
+        if (is_dir($path) && !is_link($path)) {
+            foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
+                self::remove($path . '/' . $entry);
+            }
+
+            rmdir($path);
+        } elseif (file_exists($path) || is_link($path)) {
+            unlink($path);
+        }
     }
 
     private static function rawExtension(string $value): string

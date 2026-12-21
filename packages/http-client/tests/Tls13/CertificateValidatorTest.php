@@ -74,52 +74,58 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
     return (string) $output;
 }
 
-/** @return array<string, array{string, ?Alert, list<string>}> */
+/** @return array<string, array{?Alert, list<string>}> */
 function certificateExpectations(): array
 {
     $verify = 'did not verify';
     $malformed = 'subjectAltName extension that is not valid DER';
+    $leaf = '/CN=psr-components validation leaf';
 
     return [
-        'leaf from the root' => ['leaf from the root', null, []],
-        'leaf from an intermediate' => ['leaf from an intermediate', null, []],
-        'intermediates out of order' => ['intermediates out of order', null, []],
-        'an extra unrelated certificate' => ['an extra unrelated certificate', null, []],
-        'the root included' => ['the root included', null, []],
-        'expired' => ['expired', Alert::BadCertificate, [$verify]],
-        'not yet valid' => ['not yet valid', Alert::BadCertificate, [$verify]],
-        'clientAuth only' => ['clientAuth only', Alert::BadCertificate, [$verify]],
-        'unknown root' => ['unknown root', Alert::BadCertificate, [$verify]],
-        'common name only' => ['common name only', Alert::BadCertificate, ['not valid for localhost', 'no subjectAltName entries']],
-        'wildcard leftmost' => ['wildcard leftmost', null, []],
-        'wildcard over two labels' => ['wildcard over two labels', Alert::BadCertificate, ['not valid for a.b.example.test', 'DNS:*.example.test']],
-        'wildcard on a two-label name' => ['wildcard on a two-label name', Alert::BadCertificate, ['not valid for www.test', 'DNS:*.test']],
-        'partial wildcard' => ['partial wildcard', Alert::BadCertificate, ['not valid for foo.example.test', 'DNS:f*.example.test']],
-        'uppercase host' => ['uppercase host', null, []],
-        'trailing-dot host' => ['trailing-dot host', Alert::BadCertificate, ['not valid for localhost.', 'DNS:localhost']],
-        'trailing-dot name' => ['trailing-dot name', null, []],
-        'IPv4 host' => ['IPv4 host', null, []],
-        'bracketed IPv6 host' => ['bracketed IPv6 host', null, []],
-        'IP host against a DNS name' => ['IP host against a DNS name', Alert::BadCertificate, ['not valid for 127.0.0.1', 'DNS:127.0.0.1']],
-        '1024-bit RSA leaf' => ['1024-bit RSA leaf', Alert::BadCertificate, ['1024-bit RSA key', '2048']],
-        'insecure' => ['insecure', null, []],
-        'no trust store' => ['no trust store', Alert::UnknownCa, ['new Tls(caFile:']],
-        'system trust from SSL_CERT_FILE' => ['system trust from SSL_CERT_FILE', null, []],
-        'system trust from SSL_CERT_DIR' => ['system trust from SSL_CERT_DIR', null, []],
-        'caPath' => ['caPath', null, []],
-        'caFile ignores the default directory' => ['caFile ignores the default directory', Alert::BadCertificate, [$verify]],
-        'SHA-1 intermediate' => ['SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components SHA-1 intermediate is signed with ecdsa-with-SHA1']],
-        '1024-bit intermediate' => ['1024-bit intermediate', Alert::BadCertificate, ['/CN=psr-components 1024-bit intermediate has a 1024-bit RSA key', '2048']],
-        'SHA-1 root included' => ['SHA-1 root included', null, []],
-        'self-issued SHA-1 intermediate' => ['self-issued SHA-1 intermediate', Alert::BadCertificate, ['/CN=psr-components self-issued intermediate is signed with ecdsa-with-SHA1']],
-        'caPath ignores the default file' => ['caPath ignores the default file', Alert::BadCertificate, [$verify]],
-        'name-constrained leaf' => ['name-constrained leaf', null, []],
-        'name constraint violated' => ['name constraint violated', Alert::BadCertificate, [$verify]],
-        'indefinite-length subjectAltName' => ['indefinite-length subjectAltName', Alert::BadCertificate, [$malformed]],
-        'indefinite-length subjectAltName for its permitted name' => ['indefinite-length subjectAltName for its permitted name', Alert::BadCertificate, [$malformed]],
-        'subjectAltName with trailing bytes' => ['subjectAltName with trailing bytes', Alert::BadCertificate, [$malformed]],
-        'subjectAltName with a truncated length' => ['subjectAltName with a truncated length', Alert::BadCertificate, [$malformed]],
-        'subjectAltName longer than its extension' => ['subjectAltName longer than its extension', Alert::BadCertificate, [$malformed]],
+        'leaf from the root' => [null, []],
+        'leaf from an intermediate' => [null, []],
+        'intermediates out of order' => [null, []],
+        'an extra unrelated certificate' => [null, []],
+        'the root included' => [null, []],
+        'expired' => [Alert::CertificateExpired, [$leaf . ' expired on ', ' UTC']],
+        'not yet valid' => [Alert::BadCertificate, [$leaf . ' is not valid until ', ' UTC']],
+        'clientAuth only' => [Alert::BadCertificate, [$verify]],
+        'unknown root' => [Alert::BadCertificate, [$verify]],
+        'common name only' => [Alert::BadCertificate, ['not valid for localhost', 'no subjectAltName entries']],
+        'wildcard leftmost' => [null, []],
+        'wildcard over two labels' => [Alert::BadCertificate, ['not valid for a.b.example.test', 'DNS:*.example.test']],
+        'wildcard on a two-label name' => [Alert::BadCertificate, ['not valid for www.test', 'DNS:*.test']],
+        'partial wildcard' => [Alert::BadCertificate, ['not valid for foo.example.test', 'DNS:f*.example.test']],
+        'uppercase host' => [null, []],
+        'trailing-dot host' => [Alert::BadCertificate, ['not valid for localhost.', 'DNS:localhost']],
+        'trailing-dot name' => [null, []],
+        'IPv4 host' => [null, []],
+        'bracketed IPv6 host' => [null, []],
+        'IP host against a DNS name' => [Alert::BadCertificate, ['not valid for 127.0.0.1', 'DNS:127.0.0.1']],
+        '1024-bit RSA leaf' => [Alert::BadCertificate, ['1024-bit RSA key', '2048']],
+        'insecure' => [null, []],
+        'no trust store' => [Alert::UnknownCa, ['new Tls(caFile:']],
+        'system trust from SSL_CERT_FILE' => [null, []],
+        'system trust from SSL_CERT_DIR' => [null, []],
+        'caPath' => [null, []],
+        'caFile ignores the default directory' => [Alert::BadCertificate, [$verify]],
+        'SHA-1 intermediate' => [Alert::BadCertificate, ['/CN=psr-components SHA-1 intermediate is signed with ecdsa-with-SHA1']],
+        '1024-bit intermediate' => [Alert::BadCertificate, ['/CN=psr-components 1024-bit intermediate has a 1024-bit RSA key', '2048']],
+        'SHA-1 root included' => [null, []],
+        'self-issued SHA-1 intermediate' => [Alert::BadCertificate, ['/CN=psr-components self-issued intermediate is signed with ecdsa-with-SHA1']],
+        'caPath ignores the default file' => [Alert::BadCertificate, [$verify]],
+        'RSA-PSS SHA-256 leaf' => [null, []],
+        'RSA-PSS SHA-1 leaf' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with SHA-1']],
+        'RSA-PSS SHA-1 leaf with explicit parameters' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with SHA-1']],
+        'RSA-PSS MD5 leaf' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with MD5']],
+        'expired intermediate' => [Alert::CertificateExpired, ['/CN=psr-components validation intermediate one expired on ']],
+        'name-constrained leaf' => [null, []],
+        'name constraint violated' => [Alert::BadCertificate, [$verify]],
+        'indefinite-length subjectAltName' => [Alert::BadCertificate, [$malformed]],
+        'indefinite-length subjectAltName for its permitted name' => [Alert::BadCertificate, [$malformed]],
+        'subjectAltName with trailing bytes' => [Alert::BadCertificate, [$malformed]],
+        'subjectAltName with a truncated length' => [Alert::BadCertificate, [$malformed]],
+        'subjectAltName longer than its extension' => [Alert::BadCertificate, [$malformed]],
     ];
 }
 
@@ -135,7 +141,36 @@ it('validates server certificates', function (string $name, ?Alert $alert, array
     foreach ($fragments as $fragment) {
         expect($failure?->getMessage())->toContain($fragment);
     }
-})->with(certificateExpectations(...));
+})->with(static function (): array {
+    $rows = [];
+
+    foreach (certificateExpectations() as $name => $expectation) {
+        $rows[$name] = [$name, ...$expectation];
+    }
+
+    return $rows;
+});
+
+it('names the date a certificate stops or starts being valid', function (string $name, string $field): void {
+    $case = Certificates::validation()[$name];
+    $parsed = openssl_x509_parse(Certificates::pem($case['chain'][0]));
+    $date = gmdate('Y-m-d H:i:s', is_array($parsed) && is_int($parsed[$field]) ? $parsed[$field] : 0) . ' UTC';
+
+    expect(certificateCaseRejection($name)?->getMessage())->toContain($date);
+})->with([
+    'expired' => ['expired', 'validTo_time_t'],
+    'not yet valid' => ['not yet valid', 'validFrom_time_t'],
+]);
+
+it('says a certificate outside its subjectAltName is not DER-encoded', function (): void {
+    $leaf = Certificates::withLongFormExtensionsLength(Certificates::withSubjectAltName("\x30\x11" . Certificates::dnsName('allowed.example')));
+
+    expect(fn(): array => CertificateValidator::subjectAltNames($leaf))->toThrow(function (HandshakeFailure $failure): void {
+        expect($failure->alert)->toBe(Alert::BadCertificate)
+            ->and($failure->getMessage())->toContain('is not DER-encoded')
+            ->not->toContain('subjectAltName');
+    });
+});
 
 it('reads the DNS names and IP addresses a certificate lists', function (): void {
     expect(CertificateValidator::subjectAltNames(Certificates::validation()['IPv4 host']['chain'][0]))->toBe([[0x87, "\x7f\x00\x00\x01"], [0x87, (string) inet_pton('::1')]])
@@ -159,7 +194,6 @@ it('reads subjectAltName entries only from strict DER that OpenSSL reads the sam
 })->with(static function (): array {
     $name = Certificates::dnsName('allowed.example');
     $malformed = 'subjectAltName extension that is not valid DER';
-    $different = 'OpenSSL reads them differently';
 
     return [
         'an indefinite length' => ["\x30\x80" . $name . "\x00\x00" . Certificates::dnsName('bank.example'), $malformed],
@@ -173,8 +207,8 @@ it('reads subjectAltName entries only from strict DER that OpenSSL reads the sam
         'a name cut short' => ["\x30\x11\x82\x10allowed.example", $malformed],
         'bytes after the names' => ["\x30\x11" . $name . "\x00", $malformed],
         'a high tag number' => ["\x30\x04\x9f\x1f\x01\x61", $malformed],
-        'a name hiding a second name' => ["\x30\x0c" . Certificates::dnsName('a, DNS:b.c'), $different],
-        'an entry OpenSSL cannot decode' => ["\x30\x02\x89\x00", $different],
+        'a name hiding a second name' => ["\x30\x0c" . Certificates::dnsName('a, DNS:b.c'), 'entries read as (DNS) here but as (DNS, DNS) by OpenSSL'],
+        'an entry OpenSSL cannot decode' => ["\x30\x02\x89\x00", 'entries read as nothing here but as something it cannot decode by OpenSSL'],
     ];
 });
 
