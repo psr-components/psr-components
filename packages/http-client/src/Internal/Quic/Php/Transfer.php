@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
@@ -139,6 +140,8 @@ final class Transfer
     {
         if ($frame instanceof Stream) {
             $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+        } elseif ($frame instanceof RetireConnectionId) {
+            $this->cids->retirementAcked($frame->sequence);
         }
     }
 

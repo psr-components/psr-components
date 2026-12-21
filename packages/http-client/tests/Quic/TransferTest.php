@@ -20,6 +20,8 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketSpace;
+use PsrComponents\Http\Client\Internal\Quic\Php\Space;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -447,6 +449,32 @@ it('moves to a new connection ID the server issues and retires the old one', fun
     expect($server->streams()->received(RetireConnectionId::class))->toEqual([new RetireConnectionId(0)])
         ->and(end($server->applicationDcids))->toBe('server02')
         ->and($server->streams()->data[0] ?? '')->toBe('after');
+});
+
+it('sends one RETIRE_CONNECTION_ID per sequence however often the server repeats a retired one', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->send('Application', new NewConnectionId(5, 5, 'server05', 'reset token 0005'), $link->now);
+
+    for ($repeat = 0; $repeat < 50; ++$repeat) {
+        $server->send('Application', new NewConnectionId(2, 0, 'server02', 'reset token 0002'), $link->now);
+    }
+
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect($server->streams()->received(RetireConnectionId::class))->toEqual([new RetireConnectionId(0), new RetireConnectionId(2)])
+        ->and($client->failure())->toBeNull();
+});
+
+it('queues one RETIRE_CONNECTION_ID per sequence', function (): void {
+    $space = new PacketSpace(Space::Application);
+    $space->queue(new RetireConnectionId(3));
+    $space->queue(new RetireConnectionId(4));
+    $space->queue(new RetireConnectionId(3));
+
+    expect([$space->nextControl(100), $space->nextControl(100), $space->nextControl(100)])->toEqual([new RetireConnectionId(3), new RetireConnectionId(4), null]);
 });
 
 it('only acknowledges NEW_TOKEN and PING', function (): void {

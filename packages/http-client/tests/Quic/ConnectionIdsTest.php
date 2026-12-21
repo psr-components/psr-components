@@ -154,3 +154,62 @@ it('forgets the token of a retired ID', function (): void {
     expect($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(1)))->toBeFalse()
         ->and($ids->isStatelessReset(str_repeat('x', 8) . Cids::token(2)))->toBeTrue();
 });
+
+it('retires a sequence once however often the server repeats it, before and after the retirement is acknowledged', function (): void {
+    $ids = new ConnectionIds(Cids::cid(0));
+    $first = $ids->add(Cids::frame(5, 5));
+    $retired = $ids->add(Cids::frame(2));
+    $repeated = $ids->add(Cids::frame(2));
+    $ids->retirementAcked(2);
+    $ids->retirementAcked(0);
+    $ids->retirementAcked(2);
+    $ids->retirementAcked(7);
+
+    expect($first)->toEqual([new RetireConnectionId(0)])
+        ->and($retired)->toEqual([new RetireConnectionId(2)])
+        ->and($repeated)->toBe([])
+        ->and($ids->add(Cids::frame(2)))->toBe([])
+        ->and($ids->add(Cids::frame(0)))->toBe([])
+        ->and($ids->add(Cids::frame(1)))->toEqual([new RetireConnectionId(1)]);
+});
+
+it('allows twice its limit of unacknowledged retirements and closes with CONNECTION_ID_LIMIT_ERROR past that', function (): void {
+    $ids = new ConnectionIds(Cids::cid(0));
+    $ids->add(Cids::frame(100, 100));
+
+    foreach (range(1, 7) as $n) {
+        $ids->add(Cids::frame($n));
+    }
+
+    $error = Cids::failure(static fn() => $ids->add(Cids::frame(8)));
+    $acked = new ConnectionIds(Cids::cid(0));
+    $acked->add(Cids::frame(100, 100));
+
+    foreach (range(1, 7) as $n) {
+        $acked->add(Cids::frame($n));
+    }
+
+    $acked->retirementAcked(4);
+
+    expect($error?->getCode())->toBe(Cids::limit())
+        ->and($error?->getMessage())->toBe('The server had this client retire more than 8 connection IDs without acknowledging the retirements; close the connection.')
+        ->and($acked->add(Cids::frame(8)))->toEqual([new RetireConnectionId(8)])
+        ->and(Cids::code(static fn() => $acked->add(Cids::frame(9))))->toBe(Cids::limit());
+});
+
+it('remembers twice its limit of acknowledged retirements above a sequence it never saw, then forgets the lowest', function (int $acknowledged, array $late): void {
+    $ids = new ConnectionIds(Cids::cid(0));
+    $ids->add(Cids::frame(100, 100));
+    $ids->retirementAcked(0);
+
+    foreach (range(2, $acknowledged + 1) as $n) {
+        $ids->add(Cids::frame($n));
+        $ids->retirementAcked($n);
+    }
+
+    expect($ids->add(Cids::frame(1)))->toEqual($late)
+        ->and($ids->add(Cids::frame(2)))->toBe([]);
+})->with([
+    'at twice the limit' => [8, [new RetireConnectionId(1)]],
+    'past twice the limit' => [9, []],
+]);
