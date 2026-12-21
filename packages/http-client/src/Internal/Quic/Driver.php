@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\Quic;
+
+use Closure;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\NetworkFailure;
+
+/**
+ * @internal
+ */
+final class Driver
+{
+    /** @param Closure(): bool $done */
+    public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
+    {
+        $connection->process();
+
+        while (!$done()) {
+            if ($deadline->passed()) {
+                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+            }
+
+            $timer = $connection->nextTimer();
+
+            try {
+                Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
+            } catch (Failure) {
+            }
+
+            $connection->process();
+        }
+    }
+}

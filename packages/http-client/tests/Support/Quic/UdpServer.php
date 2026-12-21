@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Tests\Support\Quic;
+
+use Closure;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\Tls;
+use RuntimeException;
+
+final class UdpServer
+{
+    public const string HOST = '127.0.0.1';
+
+    private const int MAX_DATAGRAM = 65_527;
+
+    private const float IDLE_SECONDS = 0.05;
+
+    private const float POLL_SECONDS = 0.005;
+
+    public readonly int $port;
+
+    /** @var resource */
+    private $socket;
+
+    private string $peer = '';
+
+    private function __construct(public readonly TestServer $server)
+    {
+        $this->socket = self::bind();
+        $this->port = self::port($this->socket);
+        stream_set_blocking($this->socket, false);
+    }
+
+    public static function start(TestServer $server = new TestServer()): self
+    {
+        $udp = new self($server);
+        Loop::running()->spawn($udp->serve(...));
+
+        return $udp;
+    }
+
+    public static function closedPort(): int
+    {
+        $socket = self::bind();
+        $port = self::port($socket);
+        fclose($socket);
+
+        return $port;
+    }
+
+    /** @param Closure(): bool $condition */
+    public static function eventually(Closure $condition, float $seconds = 5.0): bool
+    {
+        $deadline = Deadline::in($seconds);
+
+        while (!$condition()) {
+            if ($deadline->passed()) {
+                return false;
+            }
+
+            Loop::running()->sleep(self::POLL_SECONDS);
+        }
+
+        return true;
+    }
+
+    /**
+     * @param Closure(string, int, Tls, list<string>): QuicConnection $implementation
+     * @param list<string> $alpn
+     */
+    public function connect(Closure $implementation, ?Tls $tls = null, array $alpn = ['h3']): QuicConnection
+    {
+        return $implementation(self::HOST, $this->port, $tls ?? Tls::insecure(), $alpn);
+    }
+
+    /**
+     * @template T
+     *
+     * @param Closure(TestServer, int): T $action
+     *
+     * @return T
+     */
+    public function act(Closure $action): mixed
+    {
+        $result = $action($this->server, hrtime(true));
+        $this->flush();
+
+        return $result;
+    }
+
+    private function serve(): never
+    {
+        for (;;) {
+            $timer = $this->server->timer();
+
+            try {
+                Loop::running()->readable($this->socket, Deadline::in($timer === null ? self::IDLE_SECONDS : (float) max(0, $timer - hrtime(true)) / 1e9));
+            } catch (Failure) {
+            }
+
+            $now = hrtime(true);
+
+            while (\is_string($datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM, 0, $peer))) {
+                $this->peer = (string) $peer;
+                $this->server->receive($datagram, $now);
+            }
+
+            $this->server->expire($now);
+            $this->flush();
+        }
+    }
+
+    private function flush(): void
+    {
+        while (($datagram = $this->server->transmit(hrtime(true))) !== null) {
+            stream_socket_sendto($this->socket, $datagram, 0, $this->peer);
+        }
+    }
+
+    /** @return resource */
+    private static function bind()
+    {
+        return stream_socket_server('udp://' . self::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException(\sprintf('The test UDP server could not bind: %s', $message));
+    }
+
+    /** @param resource $socket */
+    private static function port($socket): int
+    {
+        $name = (string) stream_socket_get_name($socket, false);
+
+        return (int) substr($name, (int) strrpos($name, ':') + 1);
+    }
+}
