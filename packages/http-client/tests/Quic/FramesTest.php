@@ -6,6 +6,8 @@ use PsrComponents\Http\Client\Internal\Quic\Php\FrameCodec;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Padding;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
@@ -42,7 +44,11 @@ it('encodes frames to the RFC 9000 wire format', function (): void {
         ->and($hex(new Stream(4, 300, 'a', true)))->toBe('0f04412c0161')
         ->and($hex(new ConnectionClose(false, 10, 6, 'x')))->toBe('1c0a060178')
         ->and($hex(new ConnectionClose(true, 10, 6, 'x')))->toBe('1d0a0178')
-        ->and($hex(new Crypto(0, 'a')))->toBe('06000161');
+        ->and($hex(new Crypto(0, 'a')))->toBe('06000161')
+        ->and($hex(new MaxData(300)))->toBe('10412c')
+        ->and($hex(new MaxData(16_777_216)))->toBe('1081000000')
+        ->and($hex(new MaxStreamData(4, 4_194_304)))->toBe('110480400000')
+        ->and($hex(new MaxStreamData(3, 37)))->toBe('110325');
 });
 
 it('collapses runs of padding to one frame', function (): void {
