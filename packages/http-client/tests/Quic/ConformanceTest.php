@@ -293,6 +293,26 @@ it('reads a response the server sends together with its CONNECTION_CLOSE', funct
     }
 })->with('implementations')->with(['with FIN' => [true], 'without FIN' => [false]]);
 
+it('rethrows the connection failure when the done check itself throws after it', function (Closure $connect): void {
+    $failure = new Loop()->run(static function () use ($connect): Throwable {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $udp->act(static fn(TestServer $server, int $now) => $server->shutdown(new ConnectionClose(true, 0x100, 0, ''), $now));
+
+        try {
+            Driver::until($connection, static fn(): bool => $connection->closed() ? throw new RuntimeException('the check broke') : false, Deadline::in(5));
+        } catch (Throwable $caught) {
+            return $caught;
+        }
+
+        return new RuntimeException('Driver::until returned');
+    });
+
+    expect($failure)->toBeInstanceOf(Failure::class)
+        ->and($failure->getMessage())->toStartWith('the server closed the QUIC connection with application error 0x100');
+})->with('implementations');
+
 it('throws Tls when the server presents a certificate it cannot verify', function (Closure $connect): void {
     $failure = new Loop()->run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: false)));
@@ -322,14 +342,9 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
             $failure = $caught;
         }
 
-        try {
-            $connection->established();
-            $later = null;
-        } catch (Failure $caught) {
-            $later = $caught;
-        }
+        $later = array_filter(UdpServer::outcomes(UdpServer::calls($connection, 3)), static fn(mixed $outcome): bool => $outcome !== ($failure ?? null));
 
-        return [$failure ?? null, $later === ($failure ?? false), $connection->closed()];
+        return [$failure ?? null, $later === [], $connection->closed()];
     });
 
     expect($failure[0]?->failure)->toBe(NetworkFailure::Connect)
@@ -367,16 +382,46 @@ it('throws Closed when the server stops answering after the handshake', function
             $failure = $caught;
         }
 
-        $later = array_filter(UdpServer::outcomes(UdpServer::calls($connection, $id)), static fn(mixed $outcome): bool => $outcome !== $failure);
+        $outcomes = UdpServer::outcomes(UdpServer::calls($connection, $id));
+        $answered = array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure);
 
-        return [$failure, $where, $later === [], $udp->port];
+        return [$failure, $where, $answered, $udp->port];
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toBe(\sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $port))
         ->and($where)->toBe($sendAgain ? 'second write' : 'process')
-        ->and($later)->toBeTrue();
+        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null]);
 })->with('implementations')->with(['noticed on receive' => [false], 'noticed on send' => [true]]);
+
+it('keeps its own close as the failure when the server is gone by the time it closes', function (Closure $connect): void {
+    $failure = new Loop()->run(static function () use ($connect): ?Failure {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+        $id = (int) $connection->openBidirectional();
+        $udp->stop();
+        $connection->write($id, 'anyone there?');
+        Loop::running()->sleep(0.05);
+        $connection->close(0x101, 'leaving');
+
+        try {
+            $connection->process();
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toStartWith('this client closed the QUIC connection with application error 0x101: leaving');
+})->with('implementations');
 
 it('throws Resolve when the host name does not resolve', function (Closure $connect): void {
     expect(static fn() => $connect('nonexistent.invalid', 443, Tls::insecure(), ['h3']))
@@ -477,6 +522,58 @@ it('returns what read() took even when the acknowledgement it sends is refused',
     expect($read)->toBe(600_000)
         ->and($refused)->toBeGreaterThan(0)
         ->and($later?->failure)->toBe(NetworkFailure::Closed);
+});
+
+it('keeps a complete response readable when reading its last bytes triggers a refused send', function (): void {
+    [$bodies, $refused, $outcomes, $port] = new Loop()->run(static function (): array {
+        $udp = UdpServer::start();
+        $transport = null;
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        });
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $ids = $udp->act(static function (TestServer $server, int $now): array {
+            $ids = [];
+
+            for ($stream = 0; $stream < 8; ++$stream) {
+                $ids[] = $server->openUnidirectional('response ' . $stream, $now);
+            }
+
+            $ids[] = $server->openUnidirectional('partial', $now, false);
+
+            return $ids;
+        });
+        $streams = $udp->server->streams();
+        Driver::until($connection, static fn(): bool => \count($streams->sentTo) === 9, Deadline::in(5));
+        Loop::running()->sleep(0.05);
+        $connection->process();
+        $bodies = [];
+
+        foreach (\array_slice($ids, 0, 7) as $id) {
+            $bodies[] = $connection->read($id);
+        }
+
+        $transport instanceof RefusingDatagrams && $transport->refusing = true;
+        $bodies[] = $connection->read($ids[7]);
+
+        return [$bodies, $transport instanceof RefusingDatagrams ? $transport->refused : 0, UdpServer::outcomes([
+            'finished' => static fn() => $connection->finished($ids[7]),
+            'read finished' => static fn() => $connection->read($ids[7]),
+            'incoming' => $connection->incoming(...),
+            'read partial' => static fn() => $connection->read($ids[8]),
+            'read partial again' => static fn() => $connection->read($ids[8]),
+            'process' => $connection->process(...),
+            'write' => static fn() => $connection->openUnidirectional(),
+        ]), $udp->port];
+    });
+
+    $failure = $outcomes['process'];
+    expect($bodies)->toBe(array_map(static fn(int $stream): string => 'response ' . $stream, range(0, 7)))
+        ->and($refused)->toBeGreaterThan(0)
+        ->and($failure)->toBeInstanceOf(Failure::class)
+        ->and($failure instanceof Failure ? [$failure->failure, $failure->getMessage()] : null)->toBe([NetworkFailure::Closed, \sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $port)])
+        ->and([$outcomes['finished'], $outcomes['read finished'], $outcomes['incoming'], $outcomes['read partial']])->toBe([true, '', [3, 7, 11, 15, 19, 23, 27, 31, 35], 'partial'])
+        ->and([$outcomes['read partial again'], $outcomes['write']])->toBe([$failure, $failure]);
 });
 
 it('sends its first flight through the datagram transport a caller injects', function (): void {

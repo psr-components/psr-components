@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
+use Throwable;
 
 /**
  * @internal
@@ -38,7 +39,13 @@ final class Driver
         try {
             $connection->process();
         } catch (Failure $failure) {
-            return $done() ? false : throw $failure;
+            try {
+                $satisfied = $done();
+            } catch (Throwable) {
+                throw $failure;
+            }
+
+            return $satisfied ? false : throw $failure;
         }
 
         return true;

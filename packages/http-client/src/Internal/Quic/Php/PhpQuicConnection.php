@@ -228,10 +228,14 @@ final class PhpQuicConnection implements QuicConnection
 
     private function unreachable(Failure $unreachable): void
     {
-        $this->failure ??= match (true) {
-            $this->core->failure() instanceof Failure => null,
-            $this->core->established() => new Failure(NetworkFailure::Closed, \sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $this->port)),
-            default => $unreachable,
-        };
+        if ($this->core->failure() instanceof Failure) {
+            return;
+        }
+
+        if ($this->core->established()) {
+            $this->core->drain(new Failure(NetworkFailure::Closed, \sprintf('the server stopped answering on UDP port %d; retry the request on a new connection.', $this->port)));
+        } else {
+            $this->failure = $unreachable;
+        }
     }
 }
