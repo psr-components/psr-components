@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PhpFuzzer\Config;
+use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\Frame;
 use PsrComponents\Http\Client\Internal\Http3\FrameReader;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
@@ -16,7 +17,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 /**
  * @param list<int> $sizes
  *
- * @return list<array{int, string}>
+ * @return array{frames: list<array{int, string}>, error: array{ErrorCode, string}|null, midFrame: bool}
  */
 $read = static function (string $bytes, array $sizes, bool $control): array {
     $reader = new FrameReader(4096);
@@ -89,15 +90,11 @@ $read = static function (string $bytes, array $sizes, bool $control): array {
                 $seen[] = [$frame->type, $frame->payload];
             }
         }
-    } catch (ProtocolError) {
-        $seen[] = [-1, ''];
-
-        return $seen;
+    } catch (ProtocolError $error) {
+        return ['frames' => $seen, 'error' => [$error->error, $error->getMessage()], 'midFrame' => false];
     }
 
-    $seen[] = [-2, $reader->midFrame() ? '1' : '0'];
-
-    return $seen;
+    return ['frames' => $seen, 'error' => null, 'midFrame' => $reader->midFrame()];
 };
 
 /** @var Config $config */
@@ -108,8 +105,17 @@ $config->setTarget(static function (string $input) use ($read): void {
     $bytes = substr($input, 1);
     $sizes = array_map(static fn(string $byte): int => (ord($byte) % 17) + 1, str_split(substr($bytes, 0, 8)));
 
-    if ($read($bytes, $sizes, $control) !== $read($bytes, [], $control)) {
-        throw new LogicException('Frames read from pieces must equal frames read from the whole input.');
+    $pieces = $read($bytes, $sizes, $control);
+    $whole = $read($bytes, [], $control);
+
+    if ($pieces['error'] !== $whole['error']) {
+        throw new LogicException('Frames read from pieces must fail with the same protocol error as frames read from the whole input, or neither may fail.');
+    }
+
+    $yielded = $whole['error'] === null ? null : min(count($pieces['frames']), count($whole['frames']));
+
+    if (array_slice($pieces['frames'], 0, $yielded) !== array_slice($whole['frames'], 0, $yielded) || $pieces['midFrame'] !== $whole['midFrame']) {
+        throw new LogicException('Frames read from pieces must equal frames read from the whole input, up to the protocol error when there is one.');
     }
 });
 $config->setAllowedExceptions([]);

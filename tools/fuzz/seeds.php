@@ -178,11 +178,14 @@ function qpackSeeds(): array
 {
     $encoder = new Encoder();
 
+    $sections = static fn(string ...$sections): string => pack('C', \count($sections)) . implode('', array_map(static fn(string $section): string => pack('n', \strlen($section)) . $section, $sections));
+
     return [
-        'encoder-instruction' => "\xff\x20",
-        'request' => $encoder->encode([[':method', 'GET'], [':scheme', 'https'], [':authority', 'example.com'], [':path', '/index.html'], ['user-agent', 'psr-components'], ['accept', '*/*'], ['x-custom', 'value']]),
-        'response' => $encoder->encode([[':status', '200'], ['content-type', 'text/html; charset=utf-8'], ['content-length', '1234'], ['cache-control', 'max-age=60'], ['x-request-id', 'abc123']]),
-        'rfc9204-b1' => (string) hex2bin('0000510b2f696e6465782e68746d6c'),
+        'encoder-instruction' => $sections() . "\x20",
+        'request' => $sections($encoder->encode([[':method', 'GET'], [':scheme', 'https'], [':authority', 'example.com'], [':path', '/index.html'], ['user-agent', 'psr-components'], ['accept', '*/*'], ['x-custom', 'value']])),
+        'response' => $sections($encoder->encode([[':status', '200'], ['content-type', 'text/html; charset=utf-8'], ['content-length', '1234'], ['cache-control', 'max-age=60'], ['x-request-id', 'abc123']])),
+        'rfc9204-b1' => $sections((string) hex2bin('0000510b2f696e6465782e68746d6c')),
+        'sections-with-0xff' => $sections($encoder->encode([['x-bytes', "\xff\xfe\xff"]]), $encoder->encode([['accept', '*/*']])) . "\x41",
     ];
 }
 
