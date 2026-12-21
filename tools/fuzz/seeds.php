@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Http3\Frames;
+use PsrComponents\Http\Client\Internal\Http3\FrameType;
+use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
 use PsrComponents\Http\Client\Internal\Quic\Php\Keys;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
@@ -170,7 +173,33 @@ function quicParameterSeeds(): array
     ];
 }
 
-$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters'];
+/** @return array<string, string> */
+function qpackSeeds(): array
+{
+    $encoder = new Encoder();
+
+    return [
+        'encoder-instruction' => "\xff\x20",
+        'request' => $encoder->encode([[':method', 'GET'], [':scheme', 'https'], [':authority', 'example.com'], [':path', '/index.html'], ['user-agent', 'psr-components'], ['accept', '*/*'], ['x-custom', 'value']]),
+        'response' => $encoder->encode([[':status', '200'], ['content-type', 'text/html; charset=utf-8'], ['content-length', '1234'], ['cache-control', 'max-age=60'], ['x-request-id', 'abc123']]),
+        'rfc9204-b1' => (string) hex2bin('0000510b2f696e6465782e68746d6c'),
+    ];
+}
+
+/** @return array<string, string> */
+function h3FrameSeeds(): array
+{
+    $encoder = new Encoder();
+    $headers = Frames::encode(FrameType::HEADERS, $encoder->encode([[':status', '200'], ['content-type', 'text/plain']]));
+
+    return [
+        'goaway' => "\x01" . Frames::encode(FrameType::GOAWAY, "\x08"),
+        'request-sequence' => "\x00" . $headers . Frames::encode(FrameType::DATA, 'hello') . Frames::encode(0x21, 'grease') . Frames::encode(FrameType::HEADERS, $encoder->encode([['etag', '"x"']])),
+        'settings' => "\x01" . Frames::settings([0x06 => 65_536, 0x01 => 0, 0x07 => 0]),
+    ];
+}
+
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
@@ -193,6 +222,8 @@ $seeds = match ($target) {
     'quic-packets' => quicPacketSeeds(),
     'quic-frames' => quicFrameSeeds(),
     'quic-parameters' => quicParameterSeeds(),
+    'qpack' => qpackSeeds(),
+    'h3-frames' => h3FrameSeeds(),
 };
 
 foreach ($seeds as $name => $bytes) {
