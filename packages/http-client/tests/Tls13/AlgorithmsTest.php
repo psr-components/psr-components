@@ -34,5 +34,5 @@ it('uses the registered code points', function (): void {
         ->and(NamedGroup::from(0x0017))->toBe(NamedGroup::Secp256r1)
         ->and(array_map(static fn(SignatureScheme $s): int => $s->value, SignatureScheme::cases()))->toBe([0x0403, 0x0503, 0x0804, 0x0805, 0x0806, 0x0807])
         ->and(array_map(static fn(Alert $a): int => $a->value, Alert::cases()))->toBe([10, 40, 42, 43, 45, 46, 47, 48, 50, 51, 70, 80, 109, 110, 120])
-        ->and(Epoch::cases())->toHaveCount(3);
+        ->and(array_map(static fn(Epoch $epoch): string => $epoch->name, Epoch::cases()))->toBe(['Initial', 'Handshake', 'Application']);
 });
