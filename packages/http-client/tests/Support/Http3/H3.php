@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
+use Closure;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\FrameReader;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
@@ -12,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use RuntimeException;
@@ -35,9 +37,10 @@ final class H3
         return [[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', $path]];
     }
 
-    public static function connect(H3Server $server): QuicConnection
+    /** @param (Closure(string, int): Datagrams)|null $datagrams */
+    public static function connect(H3Server $server, ?Closure $datagrams = null): QuicConnection
     {
-        $quic = PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], applicationError: ErrorCode::describe(...));
+        $quic = PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], $datagrams, ErrorCode::describe(...));
         Driver::until($quic, $quic->established(...), Deadline::in(5));
 
         return $quic;

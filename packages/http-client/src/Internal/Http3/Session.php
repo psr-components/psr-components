@@ -98,6 +98,10 @@ final class Session implements Multiplexed
         } finally {
             unset($this->requests[$stream->id]);
             $this->quic->keepAlive($this->requests !== []);
+
+            if ($this->pumping instanceof Fiber) {
+                Loop::running()->interrupt($this->pumping);
+            }
         }
     }
 
@@ -128,6 +132,13 @@ final class Session implements Multiplexed
     #[Override]
     public function alive(): bool
     {
+        $this->drive();
+
+        return !$this->closed() && !$this->draining();
+    }
+
+    private function drive(): void
+    {
         try {
             if (!$this->closed()) {
                 $this->guarded(function (): void {
@@ -138,8 +149,6 @@ final class Session implements Multiplexed
         } catch (Failure $failure) {
             $this->broken($failure);
         }
-
-        return !$this->closed() && !$this->draining();
     }
 
     private function open(RequestStream $stream, Deadline $deadline): void
@@ -240,13 +249,23 @@ final class Session implements Multiplexed
         $id = spl_object_id($fiber);
         $this->parked[$id] = $fiber;
 
+        $timer = $this->closed() ? null : $this->quic->nextTimer();
+
         try {
-            if (!Loop::running()->park($deadline)) {
-                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
-            }
+            $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
         } finally {
             unset($this->parked[$id]);
         }
+
+        if ($woken) {
+            return;
+        }
+
+        if ($deadline->passed()) {
+            throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+        }
+
+        $this->drive();
     }
 
     private function wake(): void
