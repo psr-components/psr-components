@@ -224,6 +224,10 @@ final class H3App
             $server->write($control, (string) base64_decode($reply['control'], true), $reply['endControl'], $now);
         }
 
+        if ($reply['stopControl'] !== null) {
+            $this->stop($server, 2, $reply['stopControl'], $now);
+        }
+
         foreach ($reply['unis'] as [$type, $bytes, $fin]) {
             $server->openUnidirectional(VarInt::encode($type) . base64_decode($bytes, true), $now, $fin);
         }

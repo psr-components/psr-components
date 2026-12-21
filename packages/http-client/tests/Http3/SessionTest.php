@@ -400,6 +400,7 @@ it('closes the connection when the server breaks the rules of its control and QP
     'an HTTP/2 setting' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::settings([0x02 => 1]), ErrorCode::SettingsError],
     'a control frame of 4,097 bytes' => [fn(): H3Reply => H3Reply::silent(), fn(): string => H3Session::settingsOfSize(4_097), ErrorCode::ExcessiveLoad],
     'the control stream ending' => [fn(): H3Reply => H3Reply::silent()->endControl(), null, ErrorCode::ClosedCriticalStream],
+    'a STOP_SENDING on our control stream' => [fn(): H3Reply => H3Reply::silent()->stopControl(0x100), null, ErrorCode::ClosedCriticalStream],
     'a second QPACK encoder stream' => [fn(): H3Reply => H3Reply::silent()->uni(0x02, '')->uni(0x02, ''), null, ErrorCode::StreamCreationError],
     'the QPACK decoder stream ending' => [fn(): H3Reply => H3Reply::silent()->uni(0x03, '', true), null, ErrorCode::ClosedCriticalStream],
     'an encoder-stream insert' => [fn(): H3Reply => H3Reply::silent()->uni(0x02, "\xc0\x00"), null, ErrorCode::QpackEncoderStreamError],
