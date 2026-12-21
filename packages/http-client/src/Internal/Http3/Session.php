@@ -356,7 +356,7 @@ final class Session implements Multiplexed
 
         if ($code instanceof ErrorCode) {
             $this->abandon($stream, $code);
-        } elseif ($stop !== null && $stop !== ErrorCode::NoError->value && $stream->open() && !$stream->answered) {
+        } elseif ($stop !== null && $stop !== ErrorCode::NoError->value && $stream->open() && !$stream->answered()) {
             $stream->fail(self::refused($stop, 'stopped', ' before responding'));
             $this->quic->stop($stream->id, ErrorCode::RequestCancelled->value);
         }
@@ -413,7 +413,7 @@ final class Session implements Multiplexed
             $this->salvage($stream);
 
             if ($stream->open()) {
-                $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered, $failure));
+                $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered(), $failure));
             }
         }
     }
