@@ -35,8 +35,8 @@ final class Loop implements Scheduler
     private array $tasks = [];
 
     /**
-     * @psalm-var array<int, array{Fiber, resource, bool, Deadline}>
-     * @phpstan-var array<int, array{Fiber<mixed, mixed, mixed, mixed>, resource, bool, Deadline}>
+     * @psalm-var array<int, array{Fiber, resource|closed-resource, bool, Deadline}>
+     * @phpstan-var array<int, array{Fiber<mixed, mixed, mixed, mixed>, resource|closed-resource, bool, Deadline}>
      */
     private array $waiting = [];
 

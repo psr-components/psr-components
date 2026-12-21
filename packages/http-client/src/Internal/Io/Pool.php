@@ -83,23 +83,12 @@ final class Pool
 
     public function opened(Connection $connection): void
     {
-        if ($connection->shared()) {
-            try {
-                $connection->session ??= $connection->quic instanceof QuicConnection
-                    ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
-                    : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
-            } catch (Throwable $error) {
-                $connection->close();
-
-                throw $error;
-            }
-        }
-
+        $session = $connection->shared() ? $this->sessionFor($connection) : null;
         $origin = $connection->origin;
         unset($this->pending[$origin]);
         $this->sharing[$origin] = $connection->shared();
 
-        if (!$connection->shared()) {
+        if (!$session instanceof Multiplexed) {
             while (($this->open[$origin] ?? 0) < $this->perOrigin && $this->hand($origin, true)) {
                 $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
             }
@@ -109,7 +98,7 @@ final class Pool
 
         $this->shared[$origin][spl_object_id($connection)] = $connection;
         $this->streams[spl_object_id($connection)] = 1;
-        $connection->session->alive();
+        $session->alive();
         $this->share($connection);
     }
 
@@ -241,6 +230,19 @@ final class Pool
 
                 return;
             }
+        }
+    }
+
+    private function sessionFor(Connection $connection): Multiplexed
+    {
+        try {
+            return $connection->session ??= $connection->quic instanceof QuicConnection
+                ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
+                : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
+        } catch (Throwable $error) {
+            $connection->close();
+
+            throw $error;
         }
     }
 

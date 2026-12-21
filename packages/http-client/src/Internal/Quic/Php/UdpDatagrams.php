@@ -12,12 +12,14 @@ use PsrComponents\Http\Client\NetworkFailure;
 /**
  * @internal
  */
-final readonly class UdpDatagrams implements Datagrams
+final class UdpDatagrams implements Datagrams
 {
     private const int MAX_DATAGRAM = 65_527;
 
+    private bool $closed = false;
+
     /** @param resource $socket */
-    private function __construct(private mixed $socket, private int $port) {}
+    private function __construct(private readonly mixed $socket, private readonly int $port) {}
 
     public static function open(string $host, int $port): self
     {
@@ -77,8 +79,10 @@ final readonly class UdpDatagrams implements Datagrams
     #[Override]
     public function close(): void
     {
-        if (\is_resource($this->socket)) {
-            fclose($this->socket);
+        if (!$this->closed) {
+            $this->closed = true;
+            $socket = $this->socket;
+            fclose($socket);
         }
     }
 
