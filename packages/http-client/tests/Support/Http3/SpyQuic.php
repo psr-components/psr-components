@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
+use Closure;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use Throwable;
 
@@ -19,16 +20,24 @@ final class SpyQuic implements QuicConnection
 
     public ?Throwable $processFailure = null;
 
+    /** @var resource|null */
+    public $socket = null;
+
+    /** @var (Closure(?float): ?float)|null */
+    public ?Closure $timer = null;
+
     public function __construct(private readonly QuicConnection $inner, private int $refuseUnidirectional = 0) {}
 
     public function socket()
     {
-        return $this->inner->socket();
+        return $this->socket ?? $this->inner->socket();
     }
 
     public function nextTimer(): ?float
     {
-        return $this->inner->nextTimer();
+        $timer = $this->inner->nextTimer();
+
+        return $this->timer instanceof Closure ? ($this->timer)($timer) : $timer;
     }
 
     public function process(): void

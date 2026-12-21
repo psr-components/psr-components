@@ -267,6 +267,10 @@ final class Session implements Multiplexed
         }
 
         $this->drive();
+
+        if ($this->pumping instanceof Fiber) {
+            Loop::running()->interrupt($this->pumping);
+        }
     }
 
     private function wake(): void
