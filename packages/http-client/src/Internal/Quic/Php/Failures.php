@@ -25,7 +25,13 @@ final class Failures
 
     public static function handshake(HandshakeFailure $failure): Failure
     {
-        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s%s', 0x0100 + $failure->alert->value, $failure->alert->name, $failure->getMessage(), $failure->alert === Alert::NoApplicationProtocol ? '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.' : ''));
+        $reason = $failure->getMessage();
+
+        if ($failure->alert === Alert::NoApplicationProtocol) {
+            $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
+        }
+
+        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $failure->alert->value, $failure->alert->name, $reason));
     }
 
     public static function versionNegotiation(): Failure

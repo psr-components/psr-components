@@ -435,3 +435,9 @@ it('maps failures to network failures that name the QUIC error', function (): vo
         ->and($version->failure)->toBe(NetworkFailure::Connect)
         ->and($version->getMessage())->toContain('does not speak QUIC version 1');
 });
+
+it('adds the fall-back advice to a no-ALPN failure with one period between the sentences', function (string $reason): void {
+    $failure = Failures::handshake(new HandshakeFailure(Alert::NoApplicationProtocol, $reason));
+
+    expect($failure->getMessage())->toEndWith('(0x178, TLS alert NoApplicationProtocol): the server selected no application protocol. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.');
+})->with(['without a period' => ['the server selected no application protocol'], 'with a period' => ['the server selected no application protocol.']]);
