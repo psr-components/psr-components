@@ -159,6 +159,11 @@ it('fails each server mistake with its alert', function (string $mistake, Alert 
         'a CertificateRequest after the handshake' => fn(): array => $after(Tls13Server::message(HandshakeType::CertificateRequest, "\x00\x00\x00")),
         'a truncated session ticket' => fn(): array => $after(Tls13Server::message(HandshakeType::NewSessionTicket, "\x00\x00")),
         'an empty session ticket' => fn(): array => $after(Tls13Server::ticket('')),
+        'bytes after the ServerHello in its delivery' => fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . "\x08\x00\x00"),
+        'Initial bytes after the ServerHello' => fn(): array => [...$hello(), ...$client->receive(Epoch::Initial, "\x08")],
+        'bytes after the Finished in its delivery' => fn(): array => [...$hello(), ...$client->receive(Epoch::Handshake, $server->flight() . "\x04\x00")],
+        'Handshake bytes after the Finished' => fn(): array => [...$server->handshake($client), ...$client->receive(Epoch::Handshake, "\x04")],
+        'Initial bytes after the Finished' => fn(): array => [...$server->handshake($client), ...$client->receive(Epoch::Initial, "\x02")],
         default => throw new LogicException('Unknown mistake ' . $mistake),
     };
 
@@ -192,7 +197,43 @@ it('fails each server mistake with its alert', function (string $mistake, Alert 
     'a CertificateRequest after the handshake' => ['a CertificateRequest after the handshake', Alert::UnexpectedMessage],
     'a truncated session ticket' => ['a truncated session ticket', Alert::DecodeError],
     'an empty session ticket' => ['an empty session ticket', Alert::DecodeError],
+    'bytes after the ServerHello in its delivery' => ['bytes after the ServerHello in its delivery', Alert::UnexpectedMessage],
+    'Initial bytes after the ServerHello' => ['Initial bytes after the ServerHello', Alert::UnexpectedMessage],
+    'bytes after the Finished in its delivery' => ['bytes after the Finished in its delivery', Alert::UnexpectedMessage],
+    'Handshake bytes after the Finished' => ['Handshake bytes after the Finished', Alert::UnexpectedMessage],
+    'Initial bytes after the Finished' => ['Initial bytes after the Finished', Alert::UnexpectedMessage],
 ]);
+
+it('names the level whose bytes were left unread when keys moved on', function (): void {
+    $server = new Tls13Server();
+    $client = Tls13Server::client();
+
+    expect(fn(): array => $client->receive(Epoch::Initial, $server->serverHello($client->start()) . "\x08"))
+        ->toThrow(HandshakeFailure::class, 'the server left 1 byte unread at the Initial level after the handshake moved to the Handshake level');
+});
+
+it('holds a partial message at a level the handshake has not reached', function (): void {
+    $server = new Tls13Server();
+    $client = Tls13Server::client();
+    $hello = $server->serverHello($client->start());
+
+    $early = $client->receive(Epoch::Handshake, "\x08\x00");
+    $handshake = $client->receive(Epoch::Initial, $hello);
+    $flight = $server->flight();
+
+    expect($early)->toBe([])
+        ->and($handshake)->toHaveCount(1)
+        ->and(substr($flight, 0, 2))->toBe("\x08\x00")
+        ->and($client->receive(Epoch::Handshake, substr($flight, 2))[2] ?? null)->toEqual(new Completed('h3', Tls13Server::SERVER_PARAMETERS));
+});
+
+it('takes empty deliveries at levels the handshake has left', function (): void {
+    $client = Tls13Server::client();
+    new Tls13Server()->handshake($client);
+
+    expect($client->receive(Epoch::Initial, ''))->toBe([])
+        ->and($client->receive(Epoch::Handshake, ''))->toBe([]);
+});
 
 it('yields the same events whatever the byte boundaries', function (): void {
     $private = str_repeat("\x07", 32);
