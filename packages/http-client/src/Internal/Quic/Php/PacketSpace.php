@@ -314,6 +314,11 @@ final class PacketSpace
         $this->resendCrypto();
     }
 
+    public function ping(): void
+    {
+        $this->probes = max($this->probes, 1);
+    }
+
     public function resendCrypto(): void
     {
         $this->outgoing->lost(0, $this->cryptoSent, false);

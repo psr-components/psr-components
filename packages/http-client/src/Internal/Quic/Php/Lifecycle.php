@@ -39,6 +39,10 @@ final class Lifecycle
 
     private bool $sentSinceReceived = false;
 
+    private bool $keepAlive = false;
+
+    private ?int $pinged = null;
+
     public function __construct(private readonly Recovery $recovery, int $idleTimeoutMs)
     {
         $this->idleTimeoutMs = min($idleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
@@ -48,6 +52,24 @@ final class Lifecycle
     {
         $peer = min($peerIdleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
         $this->idleTimeoutMs = $this->idleTimeoutMs === 0 ? $peer : ($peer === 0 ? $this->idleTimeoutMs : min($this->idleTimeoutMs, $peer));
+    }
+
+    public function keepAlive(bool $on): void
+    {
+        $this->keepAlive = $on;
+    }
+
+    public function pingDue(int $now): bool
+    {
+        $ping = $this->ping();
+
+        if ($ping === null || $now < $ping) {
+            return false;
+        }
+
+        $this->pinged = $now;
+
+        return true;
     }
 
     public function failure(): ?Failure
@@ -103,7 +125,9 @@ final class Lifecycle
             return $this->close === null ? null : $this->closingUntil;
         }
 
-        return $this->deadline();
+        $times = array_filter([$this->deadline(), $this->ping()], static fn(?int $time): bool => $time !== null);
+
+        return $times === [] ? null : min($times);
     }
 
     public function answer(int $now): void
@@ -135,6 +159,11 @@ final class Lifecycle
     private function deadline(): ?int
     {
         return $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : $this->idleSince + $this->idle();
+    }
+
+    private function ping(): ?int
+    {
+        return !$this->keepAlive || $this->failure instanceof Failure || $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : max($this->idleSince, $this->pinged ?? 0) + intdiv($this->idle(), 2);
     }
 
     private function idle(): int

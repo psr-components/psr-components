@@ -45,6 +45,8 @@ interface QuicConnection
 
     public function stop(int $stream, int $code): void;
 
+    public function keepAlive(bool $on): void;
+
     public function close(int $code, string $reason = ''): void;
 
     public function closed(): bool;

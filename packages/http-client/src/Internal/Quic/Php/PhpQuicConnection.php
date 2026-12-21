@@ -172,6 +172,12 @@ final class PhpQuicConnection implements QuicConnection
     }
 
     #[Override]
+    public function keepAlive(bool $on): void
+    {
+        $this->core->keepAlive($on);
+    }
+
+    #[Override]
     public function close(int $code, string $reason = ''): void
     {
         if (!$this->closed()) {
