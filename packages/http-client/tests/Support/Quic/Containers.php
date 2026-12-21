@@ -29,6 +29,8 @@ final class Containers
 
     private static bool $built = false;
 
+    private static bool $pulled = false;
+
     private static bool $registered = false;
 
     /** @var array<string, self> */
@@ -76,6 +78,11 @@ final class Containers
 
     public static function caddy(): self
     {
+        if (!self::$pulled) {
+            self::docker(['pull', '--quiet', self::CADDY]);
+            self::$pulled = true;
+        }
+
         $authority = Certificates::authority();
 
         return self::start(443, null, [
@@ -127,7 +134,8 @@ final class Containers
     private static function start(int $containerPort, ?string $docroot, array $arguments): self
     {
         try {
-            $id = trim(self::docker(['run', '--rm', '--detach', '--publish', self::HOST . '::' . $containerPort . '/udp', ...$arguments]));
+            $lines = array_values(array_filter(array_map(trim(...), explode("\n", self::docker(['run', '--rm', '--detach', '--publish', self::HOST . '::' . $containerPort . '/udp', ...$arguments]))), static fn(string $line): bool => $line !== ''));
+            $id = $lines[array_key_last($lines)] ?? throw new RuntimeException('docker run printed no container ID.');
         } catch (RuntimeException $failure) {
             self::remove($docroot);
 
