@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
+use PsrComponents\Http\Client\Internal\Quic\Php\Recovery;
 use PsrComponents\Http\Client\Internal\Quic\Php\Rtt;
 use PsrComponents\Http\Client\Internal\Quic\Php\Space;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
@@ -245,6 +246,24 @@ it('caps the PTO backoff at 2^16 so a long gap never overflows', function (Space
 })->with([
     'Handshake' => [Space::Handshake, false, 999_000_000 * 65_536],
     'Application' => [Space::Application, true, 1_024_000_000 * 65_536],
+]);
+
+it('clamps an RTT sample to one hour so a fully backed-off PTO stays an integer', function (int $sample, int $smoothed): void {
+    [$recovery, $rtt] = Recoveries::create();
+    Recoveries::send($recovery, [0 => 0]);
+    $recovery->acked(Space::Application, Recoveries::ack([0]), $sample, true);
+    Recoveries::send($recovery, [1 => $sample]);
+
+    for ($i = 0; $i < 100; ++$i) {
+        $recovery->timeout(PHP_INT_MAX, true, true);
+    }
+
+    expect([$rtt->latest(), $rtt->smoothed()])->toBe([$smoothed, $smoothed])
+        ->and($recovery->timer(true))->toBe($sample + ($smoothed + 4 * intdiv($smoothed, 2) + 25 * Recoveries::MS) * 65_536);
+})->with([
+    'just under the cap' => [Recovery::MAX_RTT - 1, Recovery::MAX_RTT - 1],
+    'at the cap' => [Recovery::MAX_RTT, Recovery::MAX_RTT],
+    'a hundred days' => [100 * 86_400 * 1_000 * Recoveries::MS, Recovery::MAX_RTT],
 ]);
 
 it('arms the anti-deadlock PTO with nothing in flight before the server validates the address', function (): void {

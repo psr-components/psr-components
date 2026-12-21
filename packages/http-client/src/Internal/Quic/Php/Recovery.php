@@ -19,6 +19,8 @@ final class Recovery
 
     public const int MAX_BACKOFF_EXPONENT = 16;
 
+    public const int MAX_RTT = 3_600_000_000_000;
+
     private const int PROBES = 2;
 
     private int $ackDelayExponent = 3;
@@ -100,7 +102,7 @@ final class Recovery
 
         $newest = $acked[\count($acked) - 1];
         if ($newest->number === $ack->largest && array_any($acked, static fn(SentPacket $packet): bool => $packet->ackEliciting)) {
-            $this->rtt->sample($now - $newest->timeSent, $this->ackDelay($space, $ack->delay), $handshakeConfirmed, $this->maxAckDelayNs);
+            $this->rtt->sample(min($now - $newest->timeSent, self::MAX_RTT), $this->ackDelay($space, $ack->delay), $handshakeConfirmed, $this->maxAckDelayNs);
             $this->firstSampleAt ??= $now;
         }
 
