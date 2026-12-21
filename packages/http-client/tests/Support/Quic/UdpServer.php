@@ -8,7 +8,11 @@ use Closure;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Io\Task;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 use RuntimeException;
 
@@ -29,6 +33,8 @@ final class UdpServer
 
     private string $peer = '';
 
+    private ?Task $task = null;
+
     private function __construct(public readonly TestServer $server)
     {
         $this->socket = self::bind();
@@ -36,12 +42,18 @@ final class UdpServer
         stream_set_blocking($this->socket, false);
     }
 
-    public static function start(TestServer $server = new TestServer()): self
+    public static function start(?TestServer $server = null): self
     {
-        $udp = new self($server);
-        Loop::running()->spawn($udp->serve(...));
+        $udp = new self($server ?? self::testServer());
+        $udp->task = Loop::running()->spawn($udp->serve(...));
 
         return $udp;
+    }
+
+    /** @param (Closure(TransportParameters): TransportParameters)|null $parameters */
+    public static function testServer(?Closure $parameters = null): TestServer
+    {
+        return new TestServer(new Tls13Server(ipAddress: true), parameters: $parameters);
     }
 
     public static function closedPort(): int
@@ -75,7 +87,16 @@ final class UdpServer
      */
     public function connect(Closure $implementation, ?Tls $tls = null, array $alpn = ['h3']): QuicConnection
     {
-        return $implementation(self::HOST, $this->port, $tls ?? Tls::insecure(), $alpn);
+        return $implementation(self::HOST, $this->port, $tls ?? new Tls(caFile: Certificates::authority()['caFile']), $alpn);
+    }
+
+    public function stop(): void
+    {
+        if ($this->task instanceof Task) {
+            Loop::running()->cancel($this->task->fiber);
+        }
+
+        fclose($this->socket);
     }
 
     /**

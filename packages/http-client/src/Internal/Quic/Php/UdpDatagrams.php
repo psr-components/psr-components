@@ -44,7 +44,11 @@ final readonly class UdpDatagrams implements Datagrams
     #[Override]
     public function send(string $datagram): void
     {
-        Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
+        [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
+
+        if (str_contains((string) $warning, 'refused')) {
+            throw $this->unreachable();
+        }
     }
 
     #[Override]
@@ -64,9 +68,14 @@ final readonly class UdpDatagrams implements Datagrams
         $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
 
         if ($datagram === false) {
-            throw new Failure(NetworkFailure::Connect, \sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $this->port));
+            throw $this->unreachable();
         }
 
         return $datagram;
+    }
+
+    private function unreachable(): Failure
+    {
+        return new Failure(NetworkFailure::Connect, \sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $this->port));
     }
 }
