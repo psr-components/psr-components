@@ -102,6 +102,10 @@ final class ClientHandshake
     /** @return list<Completed|SecretsReady|Send> */
     public function receive(Epoch $epoch, string $bytes): array
     {
+        if ($bytes !== '' && self::level($epoch) < self::level($this->epoch)) {
+            throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent bytes at the %s level after the handshake moved to the %s level', $epoch->name, $this->epoch->name));
+        }
+
         $buffer = ($this->buffers[$epoch->name] ?? '') . $bytes;
         $messages = Messages::split($buffer);
         $this->buffers[$epoch->name] = $buffer;
@@ -111,7 +115,20 @@ final class ClientHandshake
             $events = [...$events, ...$this->handle($epoch, $type, $body)];
         }
 
+        if ($buffer !== '' && self::level($epoch) < self::level($this->epoch)) {
+            throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server left %d %s unread at the %s level after the handshake moved to the %s level', \strlen($buffer), \strlen($buffer) === 1 ? 'byte' : 'bytes', $epoch->name, $this->epoch->name));
+        }
+
         return $events;
+    }
+
+    private static function level(Epoch $epoch): int
+    {
+        return match ($epoch) {
+            Epoch::Initial => 0,
+            Epoch::Handshake => 1,
+            Epoch::Application => 2,
+        };
     }
 
     /** @return list<Completed|SecretsReady|Send> */
