@@ -40,71 +40,40 @@ final class Reassembly
             return;
         }
 
-        $first = $this->firstTouching($offset);
-        $last = $first;
+        $cursor = $offset;
+        $pieces = [];
         $count = \count($this->starts);
-        while ($last < $count && $this->starts[$last] <= $end) {
-            ++$last;
-        }
-
-        if ($first === $last) {
-            if ($count >= self::MAX_SEGMENTS) {
-                throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
-            }
-            array_splice($this->starts, $first, 0, [$offset]);
-            $this->segments[$offset] = $data;
-            $this->buffered += \strlen($data);
-
-            return;
-        }
-
-        $head = $this->starts[$first];
-        $headEnd = $head + \strlen($this->segments[$head]);
-
-        if ($last === $first + 1 && $offset >= $head) {
-            if ($end > $headEnd) {
-                $this->segments[$head] .= substr($data, $headEnd - $offset);
-                $this->buffered += $end - $headEnd;
-            }
-
-            return;
-        }
-
-        $cursor = min($offset, $head);
-        $merged = $cursor;
-        $parts = [];
-        $removed = 0;
-        for ($k = $first; $k < $last; ++$k) {
+        for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
             $start = $this->starts[$k];
-            $segment = $this->segments[$start];
-            if ($cursor < $start) {
-                $parts[] = substr($data, $cursor - $offset, $start - $cursor);
+            if ($start > $cursor) {
+                $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
             }
-            $parts[] = $segment;
-            $removed += \strlen($segment);
-            $cursor = $start + \strlen($segment);
-            unset($this->segments[$start]);
+            $cursor = $start + \strlen($this->segments[$start]);
         }
         if ($cursor < $end) {
-            $parts[] = substr($data, $cursor - $offset);
+            $pieces[$cursor] = substr($data, $cursor - $offset);
         }
 
-        $joined = implode('', $parts);
-        array_splice($this->starts, $first, $last - $first, [$merged]);
-        $this->segments[$merged] = $joined;
-        $this->buffered += \strlen($joined) - $removed;
+        foreach ($pieces as $start => $piece) {
+            $this->insert($start, $piece);
+        }
     }
 
     public function read(): string
     {
-        if ([] === $this->starts || $this->starts[0] !== $this->readOffset) {
-            return '';
+        $out = '';
+        $taken = 0;
+        foreach ($this->starts as $start) {
+            if ($start !== $this->readOffset) {
+                break;
+            }
+            $segment = $this->segments[$start];
+            unset($this->segments[$start]);
+            $out .= $segment;
+            $this->readOffset += \strlen($segment);
+            ++$taken;
         }
-
-        $out = $this->segments[$this->readOffset];
-        unset($this->segments[$this->readOffset]);
-        array_shift($this->starts);
-        $this->readOffset += \strlen($out);
+        array_splice($this->starts, 0, $taken);
         $this->buffered -= \strlen($out);
 
         return $out;
@@ -120,14 +89,32 @@ final class Reassembly
         return $this->buffered;
     }
 
-    private function firstTouching(int $offset): int
+    private function insert(int $start, string $piece): void
+    {
+        $index = $this->firstEndingAfter($start);
+        $previous = $index - 1;
+
+        if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
+            $this->segments[$this->starts[$previous]] .= $piece;
+        } else {
+            if (\count($this->starts) >= self::MAX_SEGMENTS) {
+                throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
+            }
+            array_splice($this->starts, $index, 0, [$start]);
+            $this->segments[$start] = $piece;
+        }
+
+        $this->buffered += \strlen($piece);
+    }
+
+    private function firstEndingAfter(int $offset): int
     {
         $low = 0;
         $high = \count($this->starts);
         while ($low < $high) {
             $mid = ($low + $high) >> 1;
             $start = $this->starts[$mid];
-            if ($start + \strlen($this->segments[$start]) >= $offset) {
+            if ($start + \strlen($this->segments[$start]) > $offset) {
                 $high = $mid;
             } else {
                 $low = $mid + 1;
