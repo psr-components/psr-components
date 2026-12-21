@@ -636,3 +636,60 @@ it('sends its first flight through the datagram transport a caller injects', fun
         ->and($connection->socket())->toBe($transport->socket())
         ->and($connection->established())->toBeFalse();
 });
+
+it('handles a bounded batch of datagrams per process() so a flood cannot hold off the deadline', function (): void {
+    $transport = new class implements Datagrams {
+        public int $received = 0;
+
+        /** @var resource */
+        private $socket;
+
+        /** @var resource */
+        private $peer;
+
+        private readonly int $until;
+
+        public function __construct()
+        {
+            [$this->socket, $this->peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('no socket pair');
+            fwrite($this->peer, 'readable');
+            $this->until = hrtime(true) + 3_000_000_000;
+        }
+
+        #[Override]
+        public function socket()
+        {
+            return $this->socket;
+        }
+
+        #[Override]
+        public function send(string $datagram): void {}
+
+        #[Override]
+        public function receive(): ?string
+        {
+            ++$this->received;
+
+            return hrtime(true) < $this->until ? 'not a packet' : null;
+        }
+    };
+    [$batch, $failure, $elapsed] = new Loop()->run(static function () use ($transport): array {
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
+        $connection->process();
+        $batch = $transport->received;
+        $started = hrtime(true);
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(0.2));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        return [$batch, $failure, (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($batch)->toBe(64)
+        ->and($failure?->failure)->toBe(NetworkFailure::Timeout)
+        ->and($elapsed)->toBeGreaterThanOrEqual(0.2)->toBeLessThan(1.0);
+});

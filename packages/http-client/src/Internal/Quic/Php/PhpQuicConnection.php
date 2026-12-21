@@ -21,6 +21,8 @@ final class PhpQuicConnection implements QuicConnection
 {
     private const int CONNECTION_ID_LENGTH = 8;
 
+    private const int DATAGRAMS_PER_PROCESS = 64;
+
     private ?Failure $failure = null;
 
     private function __construct(private readonly Core $core, private readonly Datagrams $datagrams, private readonly int $port) {}
@@ -62,7 +64,7 @@ final class PhpQuicConnection implements QuicConnection
         $now = hrtime(true);
 
         try {
-            while (($datagram = $this->datagrams->receive()) !== null) {
+            for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS && ($datagram = $this->datagrams->receive()) !== null; ++$handled) {
                 $core->receive($datagram, $now);
             }
         } catch (Failure $unreachable) {
