@@ -13,6 +13,7 @@ const TCP_PARITY_STRICTER = [
     'wildcard on a two-label name',
     'partial wildcard',
     'IP host against a DNS name',
+    'indefinite-length subjectAltName for its permitted name',
 ];
 
 const TCP_PARITY_ACCEPTED_BY_BOTH = [
@@ -30,6 +31,15 @@ const TCP_PARITY_ACCEPTED_BY_BOTH = [
     'system trust from SSL_CERT_FILE',
     'system trust from SSL_CERT_DIR',
     'SHA-1 root included',
+    'name-constrained leaf',
+];
+
+const TCP_PARITY_REJECTED_BY_BOTH = [
+    'name constraint violated',
+    'indefinite-length subjectAltName',
+    'subjectAltName with trailing bytes',
+    'subjectAltName with a truncated length',
+    'subjectAltName longer than its extension',
 ];
 
 const TCP_PARITY_LAXER = [
@@ -106,7 +116,7 @@ function parityTcpOutcome(array $case): array
 }
 
 it('names only cases that exist', function (): void {
-    expect(array_diff([...TCP_PARITY_STRICTER, ...TCP_PARITY_ACCEPTED_BY_BOTH], array_keys(Certificates::validation())))->toBe([]);
+    expect(array_diff([...TCP_PARITY_STRICTER, ...TCP_PARITY_ACCEPTED_BY_BOTH, ...TCP_PARITY_REJECTED_BY_BOTH], array_keys(Certificates::validation())))->toBe([]);
 });
 
 it('lists as laxer only divergences that no case exercises', function (): void {
@@ -126,5 +136,9 @@ it('accepts a certificate over QUIC only when the TCP path accepts it', function
 
     if (in_array($name, TCP_PARITY_ACCEPTED_BY_BOTH, true)) {
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => true, 'tcp' => true], $explanation);
+    }
+
+    if (in_array($name, TCP_PARITY_REJECTED_BY_BOTH, true)) {
+        expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => false, 'tcp' => false], $explanation);
     }
 })->with(static fn(): array => array_combine(array_keys(Certificates::validation()), array_keys(Certificates::validation())));
