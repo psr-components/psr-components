@@ -38,8 +38,10 @@ final class UdpServer
     /** @var array<string, TestServer> */
     private array $peers = [];
 
+    private ?int $due = null;
+
     /**
-     * @param (Closure(TestServer, int): void)|null $hook
+     * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
     private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null)
@@ -50,7 +52,7 @@ final class UdpServer
     }
 
     /**
-     * @param (Closure(TestServer, int): void)|null $hook
+     * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
     public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null): self
@@ -177,7 +179,7 @@ final class UdpServer
     private function serve(): never
     {
         for (;;) {
-            $timers = array_filter(array_map(static fn(TestServer $server): ?int => $server->timer(), $this->servers()), \is_int(...));
+            $timers = array_filter([...array_map(static fn(TestServer $server): ?int => $server->timer(), $this->servers()), $this->due], \is_int(...));
             $timer = $timers === [] ? null : min($timers);
 
             try {
@@ -192,11 +194,14 @@ final class UdpServer
                 $this->serverFor($this->peer)->receive($datagram, $now);
             }
 
+            $this->due = null;
+
             foreach ($this->servers() as $peer => $server) {
                 $server->expire($now);
+                $due = $this->hook === null ? null : ($this->hook)($server, $now);
 
-                if ($this->hook !== null) {
-                    ($this->hook)($server, $now);
+                if (\is_int($due)) {
+                    $this->due = min($this->due ?? $due, $due);
                 }
 
                 $this->flush($server, $peer);

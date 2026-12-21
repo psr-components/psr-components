@@ -14,7 +14,7 @@ final class H3Server
     /** @var list<self> */
     private static array $running = [];
 
-    private const int START_SECONDS = 10;
+    private const float START_SECONDS = 10.0;
 
     /** @var resource */
     private $process;
@@ -31,7 +31,7 @@ final class H3Server
     }
 
     /** @param list<H3Reply> $replies */
-    public static function start(array $replies, int $maxStreams = 100, ?string $control = null, int $idleTimeoutMs = 0): self
+    public static function start(array $replies, int $maxStreams = 100, ?string $control = null, int $idleTimeoutMs = 0, float $startSeconds = self::START_SECONDS, string $program = __DIR__ . '/server.php'): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
 
@@ -48,23 +48,25 @@ final class H3Server
             'authority' => Certificates::authority(),
             'idleTimeoutMs' => $idleTimeoutMs,
         ], JSON_THROW_ON_ERROR));
-        $process = proc_open([PHP_BINARY, __DIR__ . '/server.php', $script, $log], [1 => ['pipe', 'w'], 2 => ['file', $directory . '/h3-server-errors.log', 'a']], $pipes);
+        $process = proc_open([PHP_BINARY, $program, $script, $log], [1 => ['pipe', 'w'], 2 => ['file', $directory . '/h3-server-errors.log', 'a']], $pipes);
 
         if ($process === false) {
             throw new RuntimeException('The HTTP/3 test server did not start.');
         }
 
-        stream_set_timeout($pipes[1], self::START_SECONDS);
-        $port = (int) fgets($pipes[1]);
+        $read = [$pipes[1]];
+        $write = null;
+        $except = null;
+        $timedOut = stream_select($read, $write, $except, (int) $startSeconds, (int) round(fmod($startSeconds, 1.0) * 1e6)) !== 1;
+        $port = $timedOut ? 0 : (int) fgets($pipes[1]);
 
         if ($port === 0) {
-            $timedOut = stream_get_meta_data($pipes[1])['timed_out'];
             fclose($pipes[1]);
             proc_terminate($process);
             proc_close($process);
             array_map(unlink(...), [$script, $log]);
 
-            throw new RuntimeException(\sprintf('The HTTP/3 test server did not report a port%s; see %s/h3-server-errors.log.', $timedOut ? ' within ' . self::START_SECONDS . ' seconds' : '', $directory));
+            throw new RuntimeException(\sprintf('The HTTP/3 test server did not report a port%s; see %s/h3-server-errors.log.', $timedOut ? ' within ' . $startSeconds . ' seconds' : '', $directory));
         }
 
         $server = new self($process, $pipes, $port, $script, $log);

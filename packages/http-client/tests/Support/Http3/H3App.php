@@ -65,7 +65,7 @@ final class H3App
         $this->connections = new WeakMap();
     }
 
-    public function serve(TestServer $server, int $now): void
+    public function serve(TestServer $server, int $now): ?int
     {
         if ($server->complete && $server->app !== null && $server->close === null && !$server->silent) {
             if (!isset($this->connections[$server])) {
@@ -92,6 +92,8 @@ final class H3App
         }
 
         $this->answer($now);
+
+        return $this->pending === [] ? null : min(array_column($this->pending, 4));
     }
 
     private function events(int $connection, ServerStreams $streams): void
