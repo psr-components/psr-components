@@ -78,12 +78,16 @@ final class Session implements Multiplexed
             $this->open($stream, $deadline);
             $this->upload($stream, $fields, $body, $deadline);
             $this->await(static fn(): bool => !$stream->open(), $deadline);
+            $result = $stream->result();
+            $this->conclude($stream, ErrorCode::NoError);
 
-            return $stream->result();
+            return $result;
         } catch (Throwable $error) {
             if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
-                $this->abandon($stream->id, ErrorCode::RequestCancelled);
+                $this->abandon($stream, ErrorCode::RequestCancelled);
             }
+
+            $this->conclude($stream, ErrorCode::RequestCancelled);
 
             throw $error;
         } finally {
@@ -118,11 +122,15 @@ final class Session implements Multiplexed
     #[Override]
     public function alive(): bool
     {
-        if (!$this->closed()) {
-            $this->guarded(function (): void {
-                $this->quic->process();
-                $this->pass();
-            });
+        try {
+            if (!$this->closed()) {
+                $this->guarded(function (): void {
+                    $this->quic->process();
+                    $this->pass();
+                });
+            }
+        } catch (Failure $failure) {
+            $this->broken($failure);
         }
 
         return !$this->closed() && !$this->draining();
@@ -165,6 +173,8 @@ final class Session implements Multiplexed
             $bytes = substr($bytes, $written);
 
             if ($bytes === '') {
+                $stream->sendClosed = $fin;
+
                 return;
             }
 
@@ -283,14 +293,23 @@ final class Session implements Multiplexed
         $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
 
         if ($code instanceof ErrorCode) {
-            $this->abandon($stream->id, $code);
+            $this->abandon($stream, $code);
         }
     }
 
-    private function abandon(int $id, ErrorCode $code): void
+    private function abandon(RequestStream $stream, ErrorCode $code): void
     {
-        $this->quic->stop($id, $code->value);
-        $this->quic->reset($id, $code->value);
+        $this->quic->stop($stream->id, $code->value);
+        $this->quic->reset($stream->id, $code->value);
+        $stream->sendClosed = true;
+    }
+
+    private function conclude(RequestStream $stream, ErrorCode $code): void
+    {
+        if ($stream->id >= 0 && !$stream->sendClosed && !$this->closed() && $this->quic->stopReceived($stream->id) === null) {
+            $this->quic->reset($stream->id, $code->value);
+            $stream->sendClosed = true;
+        }
     }
 
     private function fail(ProtocolError $error): void
