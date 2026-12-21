@@ -22,6 +22,12 @@
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <TaintedHardcodedSecret>
+            <errorLevel type="suppress">
+                <file name="packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php" />
+                <file name="packages/http-client/src/Internal/Tls13/Hkdf.php" />
+            </errorLevel>
+        </TaintedHardcodedSecret>
         <InaccessibleMethod>
             <errorLevel type="suppress">
                 <file name="packages/cache/src/Internal/Items.php" />
