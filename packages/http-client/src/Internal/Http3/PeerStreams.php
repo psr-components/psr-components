@@ -32,6 +32,8 @@ final class PeerStreams
     /** @var array<int, int> */
     private array $critical = [];
 
+    private ?string $head = '';
+
     private bool $settled = false;
 
     private ?int $goaway = null;
@@ -115,6 +117,22 @@ final class PeerStreams
 
     private function control(string $bytes): void
     {
+        if ($this->head !== null) {
+            $bytes = $this->head .= $bytes;
+            $offset = 0;
+            $type = VarInt::read($bytes, $offset);
+
+            if ($type === null) {
+                return;
+            }
+
+            if ($type !== FrameType::SETTINGS) {
+                throw new ProtocolError(ErrorCode::MissingSettings, sprintf('the server began its control stream with frame type 0x%x instead of SETTINGS', $type));
+            }
+
+            $this->head = null;
+        }
+
         $this->frames->push($bytes);
 
         while (($frame = $this->frames->next()) instanceof Frame) {
@@ -125,10 +143,6 @@ final class PeerStreams
     private function frame(Frame $frame): void
     {
         if (!$this->settled) {
-            if ($frame->type !== FrameType::SETTINGS) {
-                throw new ProtocolError(ErrorCode::MissingSettings, sprintf('the server began its control stream with frame type 0x%x instead of SETTINGS', $frame->type));
-            }
-
             Frames::parseSettings($frame->payload);
             $this->settled = true;
 
