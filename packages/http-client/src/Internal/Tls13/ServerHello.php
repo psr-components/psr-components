@@ -33,7 +33,7 @@ final readonly class ServerHello
         $extensions = $reader->extensions();
         $reader->end();
 
-        self::version($extensions[ClientHello::SUPPORTED_VERSIONS] ?? null);
+        self::version($extensions[ExtensionType::SUPPORTED_VERSIONS] ?? null);
 
         if ($session !== '') {
             throw new HandshakeFailure(Alert::IllegalParameter, 'the server echoed a legacy session id, which the client never sends over QUIC');
@@ -50,15 +50,15 @@ final readonly class ServerHello
         }
 
         $retry = $random === self::RETRY_RANDOM;
-        $allowed = $retry ? [ClientHello::SUPPORTED_VERSIONS, ClientHello::KEY_SHARE, ClientHello::COOKIE] : [ClientHello::SUPPORTED_VERSIONS, ClientHello::KEY_SHARE];
+        $allowed = $retry ? [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE, ExtensionType::COOKIE] : [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE];
 
         foreach (array_keys($extensions) as $type) {
             if (!in_array($type, $allowed, true)) {
-                throw ClientHello::refuseExtension($type, $retry ? 'a HelloRetryRequest' : 'a ServerHello');
+                throw ExtensionType::refuse($type, $retry ? 'a HelloRetryRequest' : 'a ServerHello');
             }
         }
 
-        $keyShare = $extensions[ClientHello::KEY_SHARE] ?? null;
+        $keyShare = $extensions[ExtensionType::KEY_SHARE] ?? null;
 
         if (!$retry) {
             if ($keyShare === null) {
@@ -69,7 +69,7 @@ final readonly class ServerHello
         }
 
         $group = $keyShare === null ? null : self::selectedGroup($keyShare);
-        $cookie = array_key_exists(ClientHello::COOKIE, $extensions) ? self::cookie($extensions[ClientHello::COOKIE]) : null;
+        $cookie = array_key_exists(ExtensionType::COOKIE, $extensions) ? self::cookie($extensions[ExtensionType::COOKIE]) : null;
 
         if (!$group instanceof NamedGroup && $cookie === null) {
             throw new HandshakeFailure(Alert::IllegalParameter, 'the server sent a HelloRetryRequest that asks for neither a key share nor a cookie');
@@ -132,6 +132,6 @@ final readonly class ServerHello
 
     private static function group(int $code): NamedGroup
     {
-        return NamedGroup::tryFrom($code) ?? throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose group 0x%04x, which the client did not offer', $code));
+        return NamedGroup::tryFrom($code) ?? throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose group 0x%04x, which the client does not support', $code));
     }
 }

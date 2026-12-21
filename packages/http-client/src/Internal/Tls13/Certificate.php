@@ -32,7 +32,7 @@ final class Certificate
             $extensions = $entries->extensions();
 
             if ($extensions !== []) {
-                throw ClientHello::refuseExtension(array_key_first($extensions), 'a certificate entry');
+                throw ExtensionType::refuse(array_key_first($extensions), 'a certificate entry');
             }
 
             $chain[] = $certificate;

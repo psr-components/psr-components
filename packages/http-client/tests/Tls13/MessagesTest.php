@@ -238,6 +238,13 @@ it('rejects each malformed field with its alert', function (string $kind, string
     'bytes after the signature' => ['certificate verify', pack('n', 0x0804) . tlsVector(2, 'signature') . "\0", Alert::DecodeError],
 ]);
 
+it('names a group it has no support for', function (string $hello): void {
+    expect(fn(): ServerHello => ServerHello::parse($hello, [CipherSuite::Aes128GcmSha256]))->toThrow(HandshakeFailure::class, 'the server chose group 0x0018, which the client does not support');
+})->with([
+    'in a ServerHello' => [tlsServerHello(tlsExtension(0x2b, "\x03\x04") . tlsExtension(0x33, pack('n', 0x18) . tlsVector(2, 'k')))],
+    'in a HelloRetryRequest' => [tlsRetry(tlsExtension(0x2b, "\x03\x04") . tlsExtension(0x33, pack('n', 0x18)))],
+]);
+
 it('keeps a partial message in the buffer', function (int $length): void {
     $hello = (string) hex2bin(Rfc8448::SERVER_HELLO);
     $stream = $hello . hex2bin(Rfc8448::ENCRYPTED_EXTENSIONS);
