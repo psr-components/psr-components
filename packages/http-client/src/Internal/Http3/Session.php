@@ -279,6 +279,11 @@ final class Session implements Multiplexed
     private function pass(): void
     {
         $this->settle();
+
+        if ($this->control !== null && $this->quic->stopReceived($this->control) !== null) {
+            throw new ProtocolError(ErrorCode::ClosedCriticalStream, "the server sent STOP_SENDING on this client's control stream, which must stay open as long as the connection");
+        }
+
         $this->peers->read();
         $goaway = $this->peers->goaway();
 

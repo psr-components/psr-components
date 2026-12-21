@@ -26,6 +26,7 @@ final readonly class H3Reply
         private ?int $stopAfter = null,
         private bool $endControl = false,
         private int $closeAfter = 0,
+        private ?int $stopControl = null,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -84,6 +85,11 @@ final readonly class H3Reply
         return $this->with(['control' => $this->control . $bytes]);
     }
 
+    public function stopControl(int $code): self
+    {
+        return $this->with(['stopControl' => $code]);
+    }
+
     public function endControl(): self
     {
         return $this->with(['endControl' => true]);
@@ -118,6 +124,7 @@ final readonly class H3Reply
             'stopAfter' => $this->stopAfter,
             'endControl' => $this->endControl,
             'closeAfter' => $this->closeAfter,
+            'stopControl' => $this->stopControl,
         ];
     }
 
