@@ -1,0 +1,11 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	default_sni localhost
+}
+
+localhost {
+	tls /certs/cert.pem /certs/key.pem
+	respond "psr-components QUIC interop"
+}
