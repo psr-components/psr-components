@@ -430,10 +430,9 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
         ->and(\array_slice($failure, 1))->toBe([true, true]);
 })->with('implementations');
 
-it('ignores an ICMP error after the handshake and times out at the idle timeout when the server is really gone', function (Closure $connect, bool $sendAgain): void {
-    $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['maxIdleTimeout' => 300]));
-    [$failure, $where, $later, $elapsed] = new Loop()->run(static function () use ($connect, $sendAgain, $server): array {
-        $udp = UdpServer::start($server);
+it('fails as Closed at the next retransmission timeout when the server\'s UDP port reports unreachable after the handshake and nothing arrives', function (Closure $connect, bool $sendAgain): void {
+    [$failure, $where, $later, $elapsed] = new Loop()->run(static function () use ($connect, $sendAgain): array {
+        $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         UdpServer::eventually(static function () use ($connection, $udp): bool {
@@ -468,11 +467,11 @@ it('ignores an ICMP error after the handshake and times out at the idle timeout 
         return [$failure, $where, $answered, (hrtime(true) - $stopped) / 1e9];
     });
 
-    expect($failure?->failure)->toBe(NetworkFailure::Timeout)
-        ->and($failure?->getMessage())->toStartWith('the server sent nothing for ')
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe("the server's UDP port reported unreachable and nothing arrived from it before the retransmission timeout, for example because the server stopped. Retry the request on a new connection.")
         ->and($where)->toBe('process')
         ->and($elapsed)->toBeLessThan(2.0)
-        ->and($later)->toBe([]);
+        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null]);
 })->with('implementations')->with(['noticed on receive' => [false], 'noticed on send' => [true]]);
 
 it('keeps its own close as the failure when the server is gone by the time it closes', function (Closure $connect): void {
@@ -696,6 +695,45 @@ it('keeps exchanging data after an ICMP error on send or receive once the handsh
         ->and($refused)->toBe(1)
         ->and($closed)->toBeFalse();
 })->with(['on send' => [true], 'on receive' => [false]]);
+
+it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (): void {
+    [$failure, $closed] = new Loop()->run(static function (): array {
+        $udp = UdpServer::start();
+        $transport = null;
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        });
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
+        $id = (int) $connection->openBidirectional();
+        $refusing->failingReceives = 1;
+        $connection->process();
+        $connection->write($id, 'still there?', true);
+        Driver::until($connection, static function () use ($connection, $id): bool {
+            $connection->read($id);
+
+            return $connection->finished($id);
+        }, Deadline::in(5));
+        $udp->act(static function (TestServer $server): void {
+            $server->silent = true;
+        });
+        $next = (int) $connection->openBidirectional();
+        $connection->write($next, 'and now?', true);
+
+        try {
+            Driver::until($connection, static fn(): bool => false, Deadline::in(1));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        return [$failure, $connection->closed()];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Timeout)
+        ->and($failure?->getMessage())->toStartWith('the timeout passed while waiting for the server over QUIC')
+        ->and($closed)->toBeFalse();
+});
 
 it('sends its first flight through the datagram transport a caller injects', function (): void {
     $transport = new class implements Datagrams {

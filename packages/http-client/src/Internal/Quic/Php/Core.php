@@ -65,6 +65,8 @@ final class Core
 
     private bool $answered = false;
 
+    private ?int $unreachable = null;
+
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -202,6 +204,13 @@ final class Core
         [$lost, $probes, $space] = $this->recovery->timeout($now, $this->confirmed, $this->spaces['Handshake']->write() instanceof Keys);
         $this->lost($lost);
 
+        if ($this->unreachable !== null && $this->recovery->ptoCount() > $this->unreachable) {
+            $this->draining = true;
+            $this->lifecycle->fail(Failures::unreachable());
+
+            return;
+        }
+
         if ($space instanceof Space) {
             $this->spaces[$space->name]->probe($probes);
         }
@@ -252,6 +261,11 @@ final class Core
     public function failure(): ?Failure
     {
         return $this->lifecycle->failure();
+    }
+
+    public function unreachable(): void
+    {
+        $this->unreachable ??= $this->recovery->ptoCount();
     }
 
     public function answered(): bool
@@ -421,6 +435,7 @@ final class Core
 
         $this->answered = true;
         $this->lifecycle->received($now);
+        $this->unreachable = null;
 
         if ($type === PacketType::Initial) {
             if ($packet->token !== '') {
