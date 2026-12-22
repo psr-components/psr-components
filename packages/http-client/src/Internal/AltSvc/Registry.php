@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Http\Client\Internal\AltSvc;
+
+use Exception;
+use Psr\Clock\ClockInterface;
+use Psr\SimpleCache\CacheInterface;
+use PsrComponents\Clock\SystemClock;
+
+/**
+ * @internal
+ */
+final class Registry
+{
+    public const int BROKEN = 300;
+    public const int CAPACITY = 256;
+    public const string KEY_PREFIX = 'psr_components.alt_svc.';
+
+    /** @var array<string, array{h3: int, broken: int}> */
+    private array $entries = [];
+
+    public function __construct(
+        private readonly ?CacheInterface $cache = null,
+        private readonly ClockInterface $clock = new SystemClock(),
+    ) {}
+
+    public function learn(string $origin, string $field): void
+    {
+        if (!str_starts_with($origin, 'https://')) {
+            return;
+        }
+
+        $advertisement = Header::parse($field);
+
+        if (!$advertisement instanceof Advertisement) {
+            return;
+        }
+
+        $now = $this->now();
+        $h3 = 0;
+
+        foreach ($advertisement->alternatives as $alternative) {
+            if ($alternative->maxAge > 0 && self::ours($alternative, $origin)) {
+                $h3 = $now + $alternative->maxAge;
+
+                break;
+            }
+        }
+
+        $this->store($origin, $h3, $this->load($origin)['broken'], $now);
+    }
+
+    public function usable(string $origin): bool
+    {
+        $now = $this->now();
+        $entry = $this->load($origin);
+
+        return $entry['h3'] > $now && $entry['broken'] <= $now;
+    }
+
+    public function broken(string $origin): void
+    {
+        $now = $this->now();
+
+        $this->store($origin, $this->load($origin)['h3'], $now + self::BROKEN, $now);
+    }
+
+    private static function ours(Alternative $alternative, string $origin): bool
+    {
+        if ($alternative->protocol !== 'h3') {
+            return false;
+        }
+
+        $separator = strrpos($origin, ':');
+
+        if ($separator === false || $alternative->port !== (int) substr($origin, $separator + 1)) {
+            return false;
+        }
+
+        $host = strtolower(trim(substr($origin, 8, $separator - 8), '[]'));
+
+        return $alternative->host === '' || strtolower($alternative->host) === $host;
+    }
+
+    private function now(): int
+    {
+        return $this->clock->now()->getTimestamp();
+    }
+
+    /** @psalm-suppress WeakHash The key only has to be short and stable; it protects nothing. */
+    private static function key(string $origin): string
+    {
+        return self::KEY_PREFIX . sha1($origin);
+    }
+
+    /** @return array{h3: int, broken: int} */
+    private function load(string $origin): array
+    {
+        if (!$this->cache instanceof CacheInterface) {
+            return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
+        }
+
+        try {
+            $value = $this->cache->get(self::key($origin));
+        } catch (Exception) {
+            return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
+        }
+
+        if (!\is_array($value) || !isset($value['h3'], $value['broken']) || !\is_int($value['h3']) || !\is_int($value['broken'])) {
+            unset($this->entries[$origin]);
+
+            return ['h3' => 0, 'broken' => 0];
+        }
+
+        $entry = ['h3' => $value['h3'], 'broken' => $value['broken']];
+        $this->entries[$origin] = $entry;
+
+        return $entry;
+    }
+
+    private function store(string $origin, int $h3, int $broken, int $now): void
+    {
+        unset($this->entries[$origin]);
+        $lifetime = max($h3, $broken) - $now;
+
+        if ($lifetime > 0) {
+            $this->entries[$origin] = ['h3' => $h3, 'broken' => $broken];
+
+            while (\count($this->entries) > self::CAPACITY) {
+                unset($this->entries[array_key_first($this->entries)]);
+            }
+        }
+
+        if (!$this->cache instanceof CacheInterface) {
+            return;
+        }
+
+        try {
+            if ($lifetime > 0) {
+                $this->cache->set(self::key($origin), ['h3' => $h3, 'broken' => $broken], $lifetime);
+            } else {
+                $this->cache->delete(self::key($origin));
+            }
+        } catch (Exception) {
+        }
+    }
+}

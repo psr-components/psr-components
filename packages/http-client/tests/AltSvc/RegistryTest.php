@@ -1,0 +1,293 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\Http\Client\Internal\AltSvc\Registry;
+use PsrComponents\Http\Client\Tests\Support\Quic\RecordingCache;
+use PsrComponents\Http\Client\Tests\Support\Quic\ThrowingCache;
+use PsrComponents\SimpleCache\SimpleCache;
+
+it('has the values the specification names', function (): void {
+    expect(Registry::BROKEN)->toBe(300)
+        ->and(Registry::CAPACITY)->toBe(256)
+        ->and(Registry::KEY_PREFIX)->toBe('psr_components.alt_svc.');
+});
+
+it('knows nothing about an origin it has not heard from', function (): void {
+    expect(new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'))->usable('https://example.com:443'))->toBeFalse();
+});
+
+it('keeps h3 until max-age runs out', function (string $field, int $seconds): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $registry = new Registry(null, $clock);
+    $registry->learn('https://example.com:443', $field);
+
+    $clock->advance($seconds - 1);
+    expect($registry->usable('https://example.com:443'))->toBeTrue();
+
+    $clock->advance(1);
+    expect($registry->usable('https://example.com:443'))->toBeFalse();
+})->with([
+    'ma=60' => ['h3=":443"; ma=60', 60],
+    'default' => ['h3=":443"', 86_400],
+    'capped' => ['h3=":443"; ma=99999999', 2_592_000],
+    'at the cap' => ['h3=":443"; ma=2592000', 2_592_000],
+]);
+
+it('counts only h3 on the origin itself', function (string $origin, string $field, bool $usable): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $registry->learn($origin, $field);
+
+    expect($registry->usable($origin))->toBe($usable);
+})->with([
+    'own port' => ['https://example.com:443', 'h3=":443"', true],
+    'another port' => ['https://example.com:443', 'h3=":8443"', false],
+    'another host' => ['https://example.com:443', 'h3="other.example:443"', false],
+    'a draft' => ['https://example.com:443', 'h3-29=":443"', false],
+    'h2' => ['https://example.com:443', 'h2=":443"', false],
+    'plain http' => ['http://example.com:80', 'h3=":80"', false],
+    'the same host in capitals' => ['https://example.com:443', 'h3="EXAMPLE.com:443"', true],
+    'the same host with an origin in lower case' => ['https://example.com:8443', 'h3="example.com:8443"', true],
+    'an IPv6 host' => ['https://[::1]:443', 'h3="[::1]:443"', true],
+    'another IPv6 host' => ['https://[::1]:443', 'h3="[::2]:443"', false],
+    'an IPv6 origin, no host given' => ['https://[::1]:443', 'h3=":443"', true],
+    'a second alternative is the one that counts' => ['https://example.com:443', 'h3=":8443", h3=":443"', true],
+    'a zero max-age on the only alternative' => ['https://example.com:443', 'h3=":443"; ma=0', false],
+    'a zero max-age first, a good one after' => ['https://example.com:443', 'h3=":443"; ma=0, h3=":443"; ma=60', true],
+]);
+
+it('replaces what it knew with each valid Alt-Svc', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+
+    $registry->learn($origin, 'h3=":443"');
+    expect($registry->usable($origin))->toBeTrue();
+    $registry->learn($origin, 'h2=":443"');
+    expect($registry->usable($origin))->toBeFalse();
+
+    $registry->learn($origin, 'h3=":443"');
+    $registry->learn($origin, 'clear');
+    expect($registry->usable($origin))->toBeFalse();
+
+    $registry->learn($origin, 'h3=":443"');
+    $registry->learn($origin, 'h3=":443"; ma=0');
+    expect($registry->usable($origin))->toBeFalse();
+});
+
+it('ignores a malformed value', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+    $registry->learn($origin, 'h3=nonsense');
+
+    expect($registry->usable($origin))->toBeTrue();
+});
+
+it('keeps origins apart', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $registry->learn('https://a.example:443', 'h3=":443"');
+
+    expect($registry->usable('https://a.example:443'))->toBeTrue()
+        ->and($registry->usable('https://b.example:443'))->toBeFalse();
+});
+
+it('marks an origin broken for 300 seconds', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $registry = new Registry(null, $clock);
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+    $registry->broken($origin);
+
+    $clock->advance(299);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(1);
+    expect($registry->usable($origin))->toBeTrue();
+});
+
+it('keeps a broken marking through a new Alt-Svc', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $registry = new Registry(null, $clock);
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+    $registry->broken($origin);
+    $clock->advance(100);
+    $registry->learn($origin, 'h3=":443"');
+
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(199);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(1);
+    expect($registry->usable($origin))->toBeTrue();
+});
+
+it('marks an origin broken that advertised nothing', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $registry->broken('https://example.com:443');
+    $registry->learn('https://example.com:443', 'h3=":443"');
+
+    expect($registry->usable('https://example.com:443'))->toBeFalse();
+});
+
+it('holds 256 origins and evicts the oldest written', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+
+    for ($i = 0; $i < 256; ++$i) {
+        $registry->learn("https://h{$i}.example:443", 'h3=":443"');
+    }
+
+    expect($registry->usable('https://h0.example:443'))->toBeTrue();
+
+    $registry->learn('https://h256.example:443', 'h3=":443"');
+
+    expect($registry->usable('https://h0.example:443'))->toBeFalse()
+        ->and($registry->usable('https://h1.example:443'))->toBeTrue()
+        ->and($registry->usable('https://h256.example:443'))->toBeTrue();
+});
+
+it('moves a re-learned origin to the newest position', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+
+    for ($i = 0; $i < 256; ++$i) {
+        $registry->learn("https://h{$i}.example:443", 'h3=":443"');
+    }
+
+    $registry->learn('https://h0.example:443', 'h3=":443"');
+    $registry->learn('https://h256.example:443', 'h3=":443"');
+
+    expect($registry->usable('https://h0.example:443'))->toBeTrue()
+        ->and($registry->usable('https://h1.example:443'))->toBeFalse()
+        ->and($registry->usable('https://h2.example:443'))->toBeTrue();
+});
+
+it('counts a broken marking as a write for eviction', function (): void {
+    $registry = new Registry(null, new FakeClock('2026-01-01 00:00:00 UTC'));
+
+    for ($i = 0; $i < 256; ++$i) {
+        $registry->learn("https://h{$i}.example:443", 'h3=":443"');
+    }
+
+    $registry->broken('https://h0.example:443');
+    $registry->learn('https://h256.example:443', 'h3=":443"');
+
+    expect($registry->usable('https://h1.example:443'))->toBeFalse()
+        ->and($registry->usable('https://h2.example:443'))->toBeTrue();
+});
+
+it('shares what it learns through a cache', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new SimpleCache();
+    $first = new Registry($cache, $clock);
+    $second = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+
+    $first->learn($origin, 'h3=":443"; ma=1000');
+    expect($second->usable($origin))->toBeTrue();
+
+    $second->broken($origin);
+    expect($first->usable($origin))->toBeFalse();
+
+    $clock->advance(300);
+    expect($first->usable($origin))->toBeTrue()
+        ->and($second->usable($origin))->toBeTrue();
+
+    $clock->advance(700);
+    expect($first->usable($origin))->toBeFalse()
+        ->and($second->usable($origin))->toBeFalse();
+});
+
+it('forgets in memory what the cache no longer holds', function (): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $registry->learn('https://example.com:443', 'h3=":443"');
+    $cache->values = [];
+
+    expect($registry->usable('https://example.com:443'))->toBeFalse();
+});
+
+it('stores a fixed key, value and time to live', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $now = $clock->now()->getTimestamp();
+
+    $registry->learn($origin, 'h3=":443"; ma=60');
+
+    $key = 'psr_components.alt_svc.' . sha1($origin);
+    expect($cache->values)->toBe([$key => ['h3' => $now + 60, 'broken' => 0]])
+        ->and($cache->ttls[$key])->toBe(60)
+        ->and(strlen($key))->toBe(63)
+        ->and($key)->toMatch('/^[A-Za-z0-9_.]{63}$/');
+
+    $registry->broken($origin);
+    expect($cache->values[$key])->toBe(['h3' => $now + 60, 'broken' => $now + 300])
+        ->and($cache->ttls[$key])->toBe(300);
+});
+
+it('deletes an entry whose times have both passed', function (): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $key = 'psr_components.alt_svc.' . sha1($origin);
+
+    $registry->learn($origin, 'h3=":443"');
+    $registry->learn($origin, 'clear');
+
+    expect($cache->values)->toBe([])
+        ->and($cache->deleted)->toBe([$key]);
+});
+
+it('carries on from memory when the cache throws', function (Throwable $error): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $registry = new Registry(new ThrowingCache($error), $clock);
+    $origin = 'https://example.com:443';
+
+    $registry->learn($origin, 'h3=":443"');
+    expect($registry->usable($origin))->toBeTrue();
+
+    $registry->broken($origin);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $registry->learn($origin, 'clear');
+    $clock->advance(300);
+    expect($registry->usable($origin))->toBeFalse();
+})->with([
+    'a runtime exception' => [new RuntimeException('down')],
+    'an invalid argument' => [new InvalidArgumentException('key')],
+]);
+
+it('does not catch an error from the cache', function (): void {
+    $registry = new Registry(new ThrowingCache(new TypeError('bug')), new FakeClock('2026-01-01 00:00:00 UTC'));
+
+    expect(static fn() => $registry->usable('https://example.com:443'))->toThrow(TypeError::class);
+});
+
+it('counts any other value in the cache as absent', function (mixed $value): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $cache->values['psr_components.alt_svc.' . sha1($origin)] = $value;
+
+    expect($registry->usable($origin))->toBeFalse();
+})->with([
+    'a string' => ['x'],
+    'a string h3' => [['h3' => '1']],
+    'no broken' => [['h3' => 1]],
+    'a string broken' => [['h3' => PHP_INT_MAX, 'broken' => '0']],
+    'an object' => [new stdClass()],
+    'null' => [null],
+]);
+
+it('reads a valid foreign-written entry', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $cache->values['psr_components.alt_svc.' . sha1($origin)] = ['h3' => $clock->now()->getTimestamp() + 10, 'broken' => 0];
+
+    expect($registry->usable($origin))->toBeTrue();
+});
