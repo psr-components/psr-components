@@ -172,6 +172,12 @@ final class Core
             $this->spaces['Application']->update();
         }
 
+        foreach ($this->spaces as $space) {
+            if ($space->probes > 0 && ($oldest = $this->recovery->oldest($space->space)) instanceof SentPacket) {
+                $this->resend($oldest);
+            }
+        }
+
         $elicited = $this->elicited();
         $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->transfer->nextStream(...));
         $this->hastened = false;
@@ -531,16 +537,10 @@ final class Core
     private function probe(Space $expired, int $probes): void
     {
         foreach ($this->spaces as $space) {
-            $oldest = $this->recovery->oldest($space->space);
-
             if ($space->space === $expired) {
                 $space->probe($probes);
-            } elseif ($oldest instanceof SentPacket) {
+            } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
                 $space->probe(1);
-            }
-
-            if ($oldest instanceof SentPacket) {
-                $this->resend($oldest);
             }
         }
     }

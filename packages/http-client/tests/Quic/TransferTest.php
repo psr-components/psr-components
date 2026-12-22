@@ -367,6 +367,40 @@ it('carries the stream data of its oldest unacknowledged packet in a probe, not 
         ->and($after[0] ?? [])->toContainEqual(new Stream($id, 0, 'GET /', true));
 });
 
+it('carries the stream data of its oldest unacknowledged packet in both probes of a pair, so losing the first still delivers it', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $drops = 0;
+    $after = [];
+    $server->drop = static function (array $frames) use (&$drops, &$after): bool {
+        $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding);
+
+        if ($drops === 2) {
+            if ($eliciting) {
+                $after[] = $frames;
+            }
+
+            return false;
+        }
+
+        if ($drops === 0 ? array_any($frames, static fn(object $frame): bool => $frame instanceof Stream) : $eliciting) {
+            ++$drops;
+
+            return true;
+        }
+
+        return false;
+    };
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'GET /', true);
+
+    expect($link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'GET /', $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($drops)->toBe(2)
+        ->and($after[0] ?? [])->toContainEqual(new Stream($id, 0, 'GET /', true));
+});
+
 it('retransmits a lost frame', function (string $class, Closure $scenario, ?TransportParameters $local = null, ?Closure $parameters = null): void {
     $client = TestServer::core(local: $local);
     $server = new TestServer(parameters: $parameters);
