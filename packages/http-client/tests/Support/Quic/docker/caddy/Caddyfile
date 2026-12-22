@@ -5,7 +5,7 @@
 	default_sni localhost
 }
 
-https:// {
+https://:{$PORT:443} {
 	tls /certs/cert.pem /certs/key.pem
 	root * /data
 	file_server
