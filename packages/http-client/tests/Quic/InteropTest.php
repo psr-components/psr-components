@@ -45,8 +45,8 @@ it('completes a handshake over ChaCha20 only and exchanges data', function (): v
         ->and($suites)->toBe([0x1303]);
 });
 
-it('initiates a key update after the given number of packets', function (): void {
-    $payload = Pump::bytes(6, 64 * 1024);
+it('initiates exactly one key update, after the given number of packets', function (): void {
+    $payload = Pump::bytes(6, 160 * 1024);
     [$received, $phases] = new Loop()->run(static function () use ($payload): array {
         $udp = UdpServer::start();
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(keyUpdateAfter: 50));
@@ -56,8 +56,8 @@ it('initiates a key update after the given number of packets', function (): void
     });
 
     expect($received === $payload)->toBeTrue()
-        ->and($phases)->toContain(true)
-        ->and($phases[0])->toBeFalse();
+        ->and($phases[0])->toBeFalse()
+        ->and(count(array_filter(array_keys($phases), static fn(int $i): bool => $i > 0 && $phases[$i] !== $phases[$i - 1])))->toBe(1);
 });
 
 it('logs the secrets Wireshark needs for a connection', function (): void {

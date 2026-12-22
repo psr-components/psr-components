@@ -77,6 +77,8 @@ final class Core
 
     private bool $hastened = false;
 
+    private bool $keyUpdated = false;
+
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -85,6 +87,7 @@ final class Core
         private readonly string $scid,
         private readonly ?int $keyUpdateAfter = null,
         private readonly ?Closure $applicationError = null,
+        private readonly bool $keyUpdateOnce = false,
     ) {
         $cc = new NewReno();
         $this->recovery = new Recovery(new Rtt(), $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
@@ -168,8 +171,9 @@ final class Core
             return $close === null ? null : $this->assembler->close($close[0], $close[1], $this->cids->current(), $this->scid, $this->token, $now);
         }
 
-        if ($this->spaces['Application']->updateDue($this->keyUpdateAfter, $this->confirmed)) {
+        if ((!$this->keyUpdateOnce || !$this->keyUpdated) && $this->spaces['Application']->updateDue($this->keyUpdateAfter, $this->confirmed)) {
             $this->spaces['Application']->update();
+            $this->keyUpdated = true;
         }
 
         foreach ($this->spaces as $space) {
