@@ -82,33 +82,13 @@ final class Containers
     /** @param array<string, string> $files */
     public static function caddy(array $files = []): self
     {
-        self::pull(self::CADDY);
-        $docroot = self::docroot('caddy', $files);
-        $authority = Certificates::authority();
-
-        return self::start(443, $docroot, [
-            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
-            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
-            '--volume', __DIR__ . '/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro',
-            '--volume', $docroot . ':/data:ro',
-            self::CADDY,
-        ]);
+        return self::startCaddy($files, null);
     }
 
     /** @param array<string, string> $files */
     public static function nginx(array $files): self
     {
-        self::pull(self::NGINX);
-        $docroot = self::docroot('nginx', $files);
-        $authority = Certificates::authority();
-
-        return self::start(443, $docroot, [
-            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
-            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
-            '--volume', __DIR__ . '/docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro',
-            '--volume', $docroot . ':/data:ro',
-            self::NGINX,
-        ]);
+        return self::startNginx($files, null);
     }
 
     /** @param array<string, string> $files */
@@ -140,6 +120,16 @@ final class Containers
             'nginx' => self::nginx($files),
             'quiche' => self::quiche($files),
             default => throw new RuntimeException('No HTTP/3 server is named ' . $server . '; use caddy, nginx or quiche.'),
+        };
+    }
+
+    /** @param array<string, string> $files */
+    public static function negotiate(string $server, array $files): self
+    {
+        return match ($server) {
+            'caddy' => self::startCaddy($files, self::freePort()),
+            'nginx' => self::startNginx($files, self::freePort()),
+            default => throw new RuntimeException('No server with HTTP/2 and HTTP/3 on one port is named ' . $server . '; use caddy or nginx.'),
         };
     }
 
@@ -193,11 +183,77 @@ final class Containers
         self::remove($this->docroot);
     }
 
-    /** @param list<string> $arguments */
-    private static function start(int $containerPort, string $docroot, array $arguments): self
+    /** @param array<string, string> $files */
+    private static function startCaddy(array $files, ?int $port): self
     {
+        self::pull(self::CADDY);
+        $docroot = self::docroot('caddy', $files);
+        $authority = Certificates::authority();
+
+        return self::start($port ?? 443, $docroot, [
+            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
+            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
+            '--volume', __DIR__ . '/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro',
+            '--volume', $docroot . ':/data:ro',
+            ...($port === null ? [] : ['--env', 'PORT=' . $port]),
+            self::CADDY,
+        ], $port !== null);
+    }
+
+    /** @param array<string, string> $files */
+    private static function startNginx(array $files, ?int $port): self
+    {
+        self::pull(self::NGINX);
+        $docroot = self::docroot('nginx', $files);
+        $authority = Certificates::authority();
+        $config = __DIR__ . '/docker/nginx/nginx.conf';
+
+        if ($port !== null) {
+            $config = $docroot . '/nginx.conf';
+            file_put_contents($config, str_replace(
+                ['listen 443 ', 'http3 on;'],
+                ['listen ' . $port . ' ', "http2 on;\n        http3 on;\n        add_header Alt-Svc 'h3=\":" . $port . "\"; ma=86400' always;"],
+                (string) file_get_contents(__DIR__ . '/docker/nginx/nginx.conf'),
+            ));
+        }
+
+        return self::start($port ?? 443, $docroot, [
+            '--volume', $authority['ipCertFile'] . ':/certs/cert.pem:ro',
+            '--volume', $authority['ipKeyFile'] . ':/certs/key.pem:ro',
+            '--volume', $config . ':/etc/nginx/nginx.conf:ro',
+            '--volume', $docroot . ':/data:ro',
+            self::NGINX,
+        ], $port !== null);
+    }
+
+    private static function freePort(): int
+    {
+        for ($attempt = 0; $attempt < 20; ++$attempt) {
+            $tcp = stream_socket_server('tcp://' . self::HOST . ':0') ?: throw new RuntimeException('No TCP socket could be bound on ' . self::HOST . '.');
+            $name = (string) stream_socket_get_name($tcp, false);
+            $port = (int) substr($name, (int) strrpos($name, ':') + 1);
+            $udp = @stream_socket_server('udp://' . self::HOST . ':' . $port, $code, $message, STREAM_SERVER_BIND);
+            fclose($tcp);
+
+            if ($udp !== false) {
+                fclose($udp);
+
+                return $port;
+            }
+        }
+
+        throw new RuntimeException('No port free for both TCP and UDP on ' . self::HOST . ' was found in 20 attempts.');
+    }
+
+    /** @param list<string> $arguments */
+    private static function start(int $containerPort, string $docroot, array $arguments, bool $samePortForTcp = false): self
+    {
+        $publish = $samePortForTcp
+            ? ['--publish', self::HOST . ':' . $containerPort . ':' . $containerPort . '/tcp', '--publish', self::HOST . ':' . $containerPort . ':' . $containerPort . '/udp']
+            : ['--publish', self::HOST . '::' . $containerPort . '/udp'];
+
         try {
-            $lines = array_values(array_filter(array_map(trim(...), explode("\n", self::docker(['run', '--rm', '--detach', '--publish', self::HOST . '::' . $containerPort . '/udp', ...$arguments]))), static fn(string $line): bool => $line !== ''));
+            $lines = array_values(array_filter(array_map(trim(...), explode("\n", self::docker(['run', '--rm', '--detach', ...$publish, ...$arguments]))), static fn(string $line): bool => $line !== ''));
             $id = $lines[array_key_last($lines)] ?? throw new RuntimeException('docker run printed no container ID.');
         } catch (RuntimeException $failure) {
             self::remove($docroot);
