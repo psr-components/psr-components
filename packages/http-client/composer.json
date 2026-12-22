@@ -42,7 +42,8 @@
     "psr/http-client": "^1.0",
     "psr/http-factory": "^1.1",
     "psr/http-message": "^2.0",
-    "psr/log": "^3.0"
+    "psr/log": "^3.0",
+    "psr/simple-cache": "^3.0"
   },
   "provide": {
     "psr/http-client-implementation": "1.0"
