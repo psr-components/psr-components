@@ -274,6 +274,10 @@ it('counts any other value in the cache as absent', function (mixed $value): voi
     $cache->values['psr_components.alt_svc.' . sha1($origin)] = $value;
 
     expect($registry->usable($origin))->toBeFalse();
+
+    $registry->learn($origin, 'h3=":443"');
+
+    expect($registry->usable($origin))->toBeTrue();
 })->with([
     'a string' => ['x'],
     'a string h3' => [['h3' => '1']],
@@ -281,6 +285,10 @@ it('counts any other value in the cache as absent', function (mixed $value): voi
     'a string broken' => [['h3' => PHP_INT_MAX, 'broken' => '0']],
     'an object' => [new stdClass()],
     'null' => [null],
+    'h3 further off than the longest max-age' => [['h3' => PHP_INT_MAX, 'broken' => 0]],
+    'broken further off than a marking lasts' => [['h3' => 0, 'broken' => PHP_INT_MAX]],
+    'h3 one second past the longest max-age' => [['h3' => 1_767_225_600 + 2_592_001, 'broken' => 0]],
+    'broken one second past a marking' => [['h3' => 1_767_225_600 + 1000, 'broken' => 1_767_225_600 + 301]],
 ]);
 
 it('reads a valid foreign-written entry', function (): void {
@@ -409,6 +417,26 @@ it('writes the cache again once less than half the advertised max-age is left', 
     expect($atHalf)->toBe(['h3' => $start + 1000, 'broken' => 0])
         ->and($cache->values[$key])->toBe(['h3' => $start + 1501, 'broken' => 0])
         ->and($cache->ttls[$key])->toBe(1000);
+});
+
+it('replaces a known h3 with a shorter advertised lifetime', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $key = Registry::KEY_PREFIX . sha1($origin);
+    $now = $clock->now()->getTimestamp();
+    $registry->learn($origin, 'h3=":443"; ma=86400');
+    $registry->learn($origin, 'h3=":443"; ma=60');
+
+    expect($cache->values[$key] ?? null)->toBe(['h3' => $now + 60, 'broken' => 0])
+        ->and($cache->ttls[$key] ?? null)->toBe(60);
+
+    $clock->advance(59);
+    expect($registry->usable($origin))->toBeTrue();
+
+    $clock->advance(2);
+    expect($registry->usable($origin))->toBeFalse();
 });
 
 it('writes the cache when an Alt-Svc withdraws h3 it had learned', function (string $field): void {
