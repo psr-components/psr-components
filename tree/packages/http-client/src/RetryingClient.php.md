@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 50 of 50.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/RetryingClient.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/RetryingClient.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -54,7 +54,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      37
      38             private Observer $observer;
      39
-+    40   188x      public function __construct(
++    40   231x      public function __construct(
      41                 private ClientInterface $client,
      42                 private int $retries = 3,
      43                 float $baseDelay = 0.5,
@@ -65,47 +65,47 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      48                 ?LoggerInterface $logger = null,
      49                 private Randomizer $randomizer = new Randomizer(),
      50             ) {
-+    51   188x          if ($retries < 0) {
++    51   231x          if ($retries < 0) {
 +    52     1x              throw new InvalidOption('retries', sprintf('must be 0 or more; got %d. Pass 0 to send each request once', $retries));
      53                 }
      54
-+    55   187x          $this->baseDelay = Seconds::positive('baseDelay', $baseDelay, '0.5');
-+    56   185x          $this->maxDelay = Seconds::positive('maxDelay', $maxDelay, '30');
++    55   230x          $this->baseDelay = Seconds::positive('baseDelay', $baseDelay, '0.5');
++    56   228x          $this->maxDelay = Seconds::positive('maxDelay', $maxDelay, '30');
      57
-+    58   184x          if ($maxDelay < $baseDelay) {
++    58   227x          if ($maxDelay < $baseDelay) {
 +    59     1x              throw new InvalidOption('maxDelay', sprintf('must be at least baseDelay, %s; got %s. Pass a number of seconds, such as 30', $baseDelay, $maxDelay));
      60                 }
      61
-+    62   183x          $this->maxElapsed = Seconds::positive('maxElapsed', $maxElapsed, '60');
-+    63   181x          $this->observer = new Observer($dispatcher, $logger);
++    62   226x          $this->maxElapsed = Seconds::positive('maxElapsed', $maxElapsed, '60');
++    63   224x          $this->observer = new Observer($dispatcher, $logger);
      64             }
      65
      66             #[Override]
-+    67   181x      public function sendRequest(RequestInterface $request): ResponseInterface
++    67   224x      public function sendRequest(RequestInterface $request): ResponseInterface
      68             {
-+    69   181x          $elapsed = 0.0;
-+    70   181x          $last = null;
++    69   224x          $elapsed = 0.0;
++    70   224x          $last = null;
      71
-+    72   181x          for ($attempt = 1; ; ++$attempt) {
-+    73   181x              $started = hrtime(true);
++    72   224x          for ($attempt = 1; ; ++$attempt) {
++    73   224x              $started = hrtime(true);
      74
      75                     try {
-+    76   181x                  $outcome = $this->client->sendRequest($request);
-+    77    25x              } catch (CircuitOpen $open) {
++    76   224x                  $outcome = $this->client->sendRequest($request);
++    77    28x              } catch (CircuitOpen $open) {
 +    78     4x                  if ($last === null) {
 +    79     2x                      throw $open;
      80                         }
      81
 +    82     2x                  return self::settle($last);
-+    83    22x              } catch (ClientExceptionInterface $error) {
-+    84    21x                  $outcome = $error;
++    83    25x              } catch (ClientExceptionInterface $error) {
++    84    24x                  $outcome = $error;
      85                     }
      86
-+    87   180x              $elapsed += floor((float) (hrtime(true) - $started) / 1_000_000.0) / 1_000.0;
-+    88   180x              $delay = $attempt <= $this->retries ? $this->delay($request, $outcome, $attempt) : null;
++    87   223x              $elapsed += floor((float) (hrtime(true) - $started) / 1_000_000.0) / 1_000.0;
++    88   223x              $delay = $attempt <= $this->retries ? $this->delay($request, $outcome, $attempt) : null;
      89
-+    90   180x              if ($delay === null || $elapsed + $delay > $this->maxElapsed || $this->refused($request, $delay) || !self::rewound($request)) {
-+    91   177x                  return self::settle($outcome);
++    90   223x              if ($delay === null || $elapsed + $delay > $this->maxElapsed || $this->refused($request, $delay) || !self::rewound($request)) {
++    91   220x                  return self::settle($outcome);
      92                     }
      93
 +    94    31x              $this->observer->retrying($request, $attempt + 1, $delay, $outcome);
@@ -167,13 +167,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   150    31x          return true;
     151             }
     152
-+   153   179x      private static function settle(ResponseInterface|ClientExceptionInterface $outcome): ResponseInterface
++   153   222x      private static function settle(ResponseInterface|ClientExceptionInterface $outcome): ResponseInterface
     154             {
-+   155   179x          if ($outcome instanceof ClientExceptionInterface) {
-+   156    15x              throw $outcome;
++   155   222x          if ($outcome instanceof ClientExceptionInterface) {
++   156    18x              throw $outcome;
     157                 }
     158
-+   159   166x          return $outcome;
++   159   206x          return $outcome;
     160             }
     161         }
 ```

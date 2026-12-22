@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Exceptions/InvalidOption.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Exceptions/InvalidOption.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -26,9 +26,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class InvalidOption extends InvalidArgumentException
      10         {
      11             /** @internal */
-+    12    37x      public function __construct(public readonly string $option, public readonly string $reason)
++    12    39x      public function __construct(public readonly string $option, public readonly string $reason)
      13             {
-+    14    37x          parent::__construct(sprintf('The %s option %s.', $option, addcslashes($reason, "\0..\37\177")));
++    14    39x          parent::__construct(sprintf('The %s option %s.', $option, addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177")));
      15             }
      16         }
 ```

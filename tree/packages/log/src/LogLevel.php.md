@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/log/src/LogLevel.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/log/src/LogLevel.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -34,17 +34,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17             case Info = 'info';
      18             case Debug = 'debug';
      19
-+    20   216x      public static function parse(mixed $level): self
++    20   259x      public static function parse(mixed $level): self
      21             {
-+    22   216x          if ($level instanceof self) {
-+    23   209x              return $level;
++    22   259x          if ($level instanceof self) {
++    23   252x              return $level;
      24                 }
      25
-+    26   163x          if (!is_string($level)) {
++    26   203x          if (!is_string($level)) {
 +    27     2x              throw new InvalidLogLevel(get_debug_type($level));
      28                 }
      29
-+    30   161x          return self::tryFrom($level) ?? throw new InvalidLogLevel($level);
++    30   201x          return self::tryFrom($level) ?? throw new InvalidLogLevel($level);
      31             }
      32
 +    33    47x      public function severity(): int

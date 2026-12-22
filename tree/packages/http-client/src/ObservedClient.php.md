@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/ObservedClient.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/ObservedClient.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -36,37 +36,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19             private Observer $observer;
      20
      21             /** @param list<string> $redact */
-+    22   140x      public function __construct(
++    22   183x      public function __construct(
      23                 private ClientInterface $client,
      24                 ?EventDispatcherInterface $dispatcher = null,
      25                 ?LoggerInterface $logger = null,
      26                 array $redact = [],
      27             ) {
-+    28   140x          $this->observer = new Observer($dispatcher, $logger, Options::redact($redact));
++    28   183x          $this->observer = new Observer($dispatcher, $logger, Options::redact($redact));
      29             }
      30
      31             #[Override]
-+    32   139x      public function sendRequest(RequestInterface $request): ResponseInterface
++    32   182x      public function sendRequest(RequestInterface $request): ResponseInterface
      33             {
-+    34   139x          $this->observer->sending($request);
-+    35   139x          $started = hrtime(true);
++    34   182x          $this->observer->sending($request);
++    35   182x          $started = hrtime(true);
      36
      37                 try {
-+    38   139x              $response = $this->client->sendRequest($request);
-+    39    13x          } catch (ClientExceptionInterface $error) {
-+    40    12x              $this->observer->failed($request, $error, self::since($started));
++    38   182x              $response = $this->client->sendRequest($request);
++    39    16x          } catch (ClientExceptionInterface $error) {
++    40    15x              $this->observer->failed($request, $error, self::since($started));
      41
-+    42    12x              throw $error;
++    42    15x              throw $error;
      43                 }
      44
-+    45   126x          $this->observer->received($request, $response, self::since($started));
++    45   166x          $this->observer->received($request, $response, self::since($started));
      46
-+    47   126x          return $response;
++    47   166x          return $response;
      48             }
      49
-+    50   138x      private static function since(int $started): float
++    50   181x      private static function since(int $started): float
      51             {
-+    52   138x          return (hrtime(true) - $started) / 1_000_000_000;
++    52   181x          return (hrtime(true) - $started) / 1_000_000_000;
      53             }
      54         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -38,65 +38,65 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private ?int $reported = null;
      17
-+    18   203x      public function __construct(private int $limit) {}
++    18   453x      public function __construct(private int $limit) {}
      19
-+    20    76x      public function limit(): int
++    20   305x      public function limit(): int
      21             {
-+    22    76x          return $this->limit;
++    22   305x          return $this->limit;
      23             }
      24
-+    25    95x      public function used(): int
++    25   326x      public function used(): int
      26             {
-+    27    95x          return $this->used;
++    27   326x          return $this->used;
      28             }
      29
-+    30   187x      public function available(): int
++    30   436x      public function available(): int
      31             {
-+    32   187x          return $this->limit - $this->used;
++    32   436x          return $this->limit - $this->used;
      33             }
      34
-+    35   183x      public function want(int $amount): int
++    35   432x      public function want(int $amount): int
      36             {
-+    37   183x          if ($amount <= $this->available()) {
-+    38   183x              return $amount;
++    37   432x          if ($amount <= $this->available()) {
++    38   432x              return $amount;
      39                 }
      40
-+    41    27x          $this->starved = true;
++    41    38x          $this->starved = true;
      42
-+    43    27x          return $this->available();
++    43    38x          return $this->available();
      44             }
      45
-+    46   189x      public function consume(int $amount): void
++    46   438x      public function consume(int $amount): void
      47             {
-+    48   189x          $this->used += $amount;
++    48   438x          $this->used += $amount;
      49             }
      50
-+    51    30x      public function raise(int $limit): void
++    51    36x      public function raise(int $limit): void
      52             {
-+    53    30x          if ($limit > $this->limit) {
-+    54    30x              $this->limit = $limit;
-+    55    30x              $this->starved = false;
++    53    36x          if ($limit > $this->limit) {
++    54    36x              $this->limit = $limit;
++    55    36x              $this->starved = false;
      56                 }
      57             }
      58
-+    59   153x      public function blocked(): ?int
++    59   394x      public function blocked(): ?int
      60             {
-+    61   153x          if (!$this->starved || $this->reported === $this->limit) {
-+    62   153x              return null;
++    61   394x          if (!$this->starved || $this->reported === $this->limit) {
++    62   394x              return null;
      63                 }
      64
-+    65    21x          return $this->reported = $this->limit;
++    65    32x          return $this->reported = $this->limit;
      66             }
      67
-+    68   162x      public function advance(int $consumed, int $window): ?int
++    68   403x      public function advance(int $consumed, int $window): ?int
      69             {
-+    70   162x          $target = $consumed + $window;
++    70   403x          $target = $consumed + $window;
      71
-+    72   162x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
-+    73   162x              return null;
++    72   403x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
++    73   403x              return null;
      74                 }
      75
-+    76    32x          return $this->limit = $target;
++    76    33x          return $this->limit = $target;
      77             }
      78         }
 ```

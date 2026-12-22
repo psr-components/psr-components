@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/log/src/Internal/Interpolator.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/log/src/Internal/Interpolator.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -33,24 +33,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16         final class Interpolator
      17         {
      18             /** @param array<array-key, mixed> $context */
-+    19   209x      public static function interpolate(string $template, array $context): string
++    19   252x      public static function interpolate(string $template, array $context): string
      20             {
-+    21   209x          if ($context === [] || !str_contains($template, '{')) {
++    21   252x          if ($context === [] || !str_contains($template, '{')) {
 +    22    29x              return $template;
      23                 }
      24
-+    25   188x          return preg_replace_callback(
-+    26   188x              '/\{([A-Za-z0-9_.]+)\}/',
-+    27   188x              static fn(array $match): string => array_key_exists($match[1], $context) ? self::text($context[$match[1]]) ?? $match[0] : $match[0],
-+    28   188x              $template,
-+    29   188x          ) ?? $template;
++    25   231x          return preg_replace_callback(
++    26   231x              '/\{([A-Za-z0-9_.]+)\}/',
++    27   231x              static fn(array $match): string => array_key_exists($match[1], $context) ? self::text($context[$match[1]]) ?? $match[0] : $match[0],
++    28   231x              $template,
++    29   231x          ) ?? $template;
      30             }
      31
-+    32   189x      public static function text(mixed $value): ?string
++    32   232x      public static function text(mixed $value): ?string
      33             {
      34                 return match (true) {
-+    35   189x              is_string($value) => $value,
-+    36   164x              is_int($value), is_float($value) => (string) $value,
++    35   232x              is_string($value) => $value,
++    36   207x              is_int($value), is_float($value) => (string) $value,
 +    37    16x              is_bool($value) => $value ? 'true' : 'false',
 +    38    14x              $value === null => '',
 +    39    13x              $value instanceof Throwable => $value::class . ': ' . $value->getMessage(),
@@ -58,7 +58,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    41     7x              $value instanceof DateTimeInterface => $value->format('Y-m-d\TH:i:s.uP'),
 +    42     6x              $value instanceof BackedEnum => (string) $value->value,
 +    43     5x              $value instanceof UnitEnum => $value->name,
-+    44   189x              default => null,
++    44   232x              default => null,
      45                 };
      46             }
      47

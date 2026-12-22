@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 322 of 322.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/cache/src/Internal/Core.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/cache/src/Internal/Core.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -104,9 +104,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    87  1833x          $this->exact = $store instanceof MemoryStore;
      88             }
      89
-+    90   270x      public function __destruct()
++    90   269x      public function __destruct()
      91             {
-+    92   270x          $this->commit();
++    92   269x          $this->commit();
      93             }
      94
 +    95   184x      public function fetch(string $key, mixed $default = null): mixed
@@ -335,10 +335,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   318   112x          return true;
     319             }
     320
-+   321   322x      public function commit(): bool
++   321   321x      public function commit(): bool
     322             {
-+   323   322x          if ($this->deferred === []) {
-+   324   282x              return true;
++   323   321x          if ($this->deferred === []) {
++   324   281x              return true;
     325                 }
     326
 +   327    58x          $entries = $this->deferred;

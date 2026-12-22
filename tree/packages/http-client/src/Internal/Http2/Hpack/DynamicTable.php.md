@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 24 of 24.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -31,7 +31,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14
      15             private int $size = 0;
      16
-+    17   249x      public function __construct(private int $capacity) {}
++    17   257x      public function __construct(private int $capacity) {}
      18
 +    19   228x      public function add(string $name, string $value): void
      20             {

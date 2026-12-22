@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Exceptions/ResponseError.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Exceptions/ResponseError.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -29,9 +29,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class ResponseError extends RuntimeException implements ClientExceptionInterface
      13         {
      14             /** @internal */
-+    15    80x      public function __construct(public readonly RequestInterface $request, public readonly string $reason)
++    15    88x      public function __construct(public readonly RequestInterface $request, public readonly string $reason)
      16             {
-+    17    80x          parent::__construct(sprintf('%s received an invalid response: %s. Check that the server speaks HTTP correctly, or report it to its owner.', RequestValidator::describe($request), addcslashes($reason, "\0..\37\177")));
++    17    88x          parent::__construct(sprintf('%s received an invalid response: %s. Check that the server speaks HTTP correctly, or report it to its owner.', RequestValidator::describe($request), addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177")));
      18             }
      19
 +    20     4x      public function getRequest(): RequestInterface

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/log/src/Testing/Logged.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/log/src/Testing/Logged.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -27,13 +27,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final readonly class Logged
      11         {
      12             /** @param array<array-key, mixed> $context */
-+    13   161x      public function __construct(
++    13   204x      public function __construct(
      14                 public LogLevel $level,
      15                 public string $template,
      16                 public array $context,
      17                 public string $message,
      18                 public DateTimeImmutable $time,
-+    19   161x      ) {}
++    19   204x      ) {}
      20         }
 ```
 

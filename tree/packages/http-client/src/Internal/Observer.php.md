@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 26 of 26.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Observer.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Observer.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -42,32 +42,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25         final readonly class Observer
      26         {
      27             /** @param list<string> $redact */
-+    28   213x      public function __construct(
++    28   256x      public function __construct(
      29                 private ?EventDispatcherInterface $dispatcher,
      30                 private ?LoggerInterface $logger,
      31                 private array $redact = [],
-+    32   213x      ) {}
++    32   256x      ) {}
      33
-+    34   139x      public function sending(RequestInterface $request): void
++    34   182x      public function sending(RequestInterface $request): void
      35             {
-+    36   139x          $this->dispatcher?->dispatch(new RequestSending($request));
-+    37   139x          $this->logger?->debug('Sending {method} {uri}', [...$this->about($request), 'headers' => Redaction::headers($request->getHeaders(), $this->redact)]);
++    36   182x          $this->dispatcher?->dispatch(new RequestSending($request));
++    37   182x          $this->logger?->debug('Sending {method} {uri}', [...$this->about($request), 'headers' => Redaction::headers($request->getHeaders(), $this->redact)]);
      38             }
      39
-+    40   126x      public function received(RequestInterface $request, ResponseInterface $response, float $seconds): void
++    40   166x      public function received(RequestInterface $request, ResponseInterface $response, float $seconds): void
      41             {
-+    42   126x          $this->dispatcher?->dispatch(new ResponseReceived($request, $response, $seconds));
-+    43   126x          $this->logger?->log(
-+    44   126x              $response->getStatusCode() >= 500 ? LogLevel::WARNING : LogLevel::INFO,
-+    45   126x              '{method} {uri} returned {status} in {seconds}s',
-+    46   126x              [...$this->about($request), 'status' => $response->getStatusCode(), 'seconds' => round($seconds, 3)],
-+    47   126x          );
++    42   166x          $this->dispatcher?->dispatch(new ResponseReceived($request, $response, $seconds));
++    43   166x          $this->logger?->log(
++    44   166x              $response->getStatusCode() >= 500 ? LogLevel::WARNING : LogLevel::INFO,
++    45   166x              '{method} {uri} returned {status} in {seconds}s',
++    46   166x              [...$this->about($request), 'status' => $response->getStatusCode(), 'seconds' => round($seconds, 3)],
++    47   166x          );
      48             }
      49
-+    50    12x      public function failed(RequestInterface $request, ClientExceptionInterface $error, float $seconds): void
++    50    15x      public function failed(RequestInterface $request, ClientExceptionInterface $error, float $seconds): void
      51             {
-+    52    12x          $this->dispatcher?->dispatch(new RequestFailed($request, $error, $seconds));
-+    53    12x          $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => self::describe($error)]);
++    52    15x          $this->dispatcher?->dispatch(new RequestFailed($request, $error, $seconds));
++    53    15x          $this->logger?->warning('{method} {uri} failed after {seconds}s: {error}', [...$this->about($request), 'seconds' => round($seconds, 3), 'error' => self::describe($error)]);
      54             }
      55
 +    56    32x      public function retrying(RequestInterface $request, int $attempt, float $delay, ResponseInterface|ClientExceptionInterface $cause): void
@@ -93,17 +93,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    76     8x          $this->logger?->info('The circuit for {origin} closed', ['origin' => $origin]);
      77             }
      78
-+    79    13x      private static function describe(ClientExceptionInterface $error): string
++    79    16x      private static function describe(ClientExceptionInterface $error): string
      80             {
-+    81    13x          return str_starts_with($error::class, 'PsrComponents\\Http\\Client\\')
-+    82    12x              ? $error->getMessage()
-+    83    13x              : get_debug_type($error) . '; its message is not logged because it may hold credentials';
++    81    16x          return str_starts_with($error::class, 'PsrComponents\\Http\\Client\\')
++    82    15x              ? $error->getMessage()
++    83    16x              : get_debug_type($error) . '; its message is not logged because it may hold credentials';
      84             }
      85
      86             /** @return array{method: string, uri: string} */
-+    87   137x      private function about(RequestInterface $request): array
++    87   180x      private function about(RequestInterface $request): array
      88             {
-+    89   137x          return ['method' => $request->getMethod(), 'uri' => Redaction::uri($request->getUri())];
++    89   180x          return ['method' => $request->getMethod(), 'uri' => Redaction::uri($request->getUri())];
      90             }
      91         }
 ```

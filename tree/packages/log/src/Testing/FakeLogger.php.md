@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/log/src/Testing/FakeLogger.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/log/src/Testing/FakeLogger.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -41,14 +41,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24             /** @var list<Logged> */
      25             private array $logged = [];
      26
-+    27   163x      public function __construct(private readonly ClockInterface $clock = new SystemClock()) {}
++    27   206x      public function __construct(private readonly ClockInterface $clock = new SystemClock()) {}
      28
      29             /** @param array<array-key, mixed> $context */
      30             #[Override]
-+    31   162x      public function log(mixed $level, string|Stringable $message, array $context = []): void
++    31   205x      public function log(mixed $level, string|Stringable $message, array $context = []): void
      32             {
-+    33   162x          $template = (string) $message;
-+    34   162x          $this->logged[] = new Logged(LogLevel::parse($level), $template, $context, Interpolator::interpolate($template, $context), $this->clock->now());
++    33   205x          $template = (string) $message;
++    34   205x          $this->logged[] = new Logged(LogLevel::parse($level), $template, $context, Interpolator::interpolate($template, $context), $this->clock->now());
      35             }
      36
      37             /** @return list<Logged> */

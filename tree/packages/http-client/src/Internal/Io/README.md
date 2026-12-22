@@ -2,17 +2,17 @@
 
 # `packages/http-client/src/Internal/Io/`
 
-**100.0%** covered: 426 of 426.
+**100.0%** covered: 455 of 455.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [Connection.php](Connection.php.md) | 100.0% | ██████████ | 45 | 45 | 0 |
-| [Connector.php](Connector.php.md) | 100.0% | ██████████ | 40 | 40 | 0 |
+| [Connection.php](Connection.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
+| [Connector.php](Connector.php.md) | 100.0% | ██████████ | 50 | 50 | 0 |
 | [Deadline.php](Deadline.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
 | [Failure.php](Failure.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [ForeignSuspension.php](ForeignSuspension.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [Loop.php](Loop.php.md) | 100.0% | ██████████ | 134 | 134 | 0 |
-| [Pool.php](Pool.php.md) | 100.0% | ██████████ | 175 | 175 | 0 |
+| [Loop.php](Loop.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
+| [Pool.php](Pool.php.md) | 100.0% | ██████████ | 181 | 181 | 0 |
 | [Quietly.php](Quietly.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [SelectPoller.php](SelectPoller.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
 | [Task.php](Task.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |

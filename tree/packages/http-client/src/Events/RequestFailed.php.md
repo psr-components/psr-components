@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Events/RequestFailed.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Events/RequestFailed.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -26,11 +26,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9
      10         final readonly class RequestFailed
      11         {
-+    12    10x      public function __construct(
++    12    13x      public function __construct(
      13                 public RequestInterface $request,
      14                 public ClientExceptionInterface $error,
      15                 public float $seconds,
-+    16    10x      ) {}
++    16    13x      ) {}
      17         }
 ```
 

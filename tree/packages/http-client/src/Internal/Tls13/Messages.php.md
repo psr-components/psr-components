@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Tls13/Messages.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Tls13/Messages.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -37,40 +37,40 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14             private const string CHANGE_CIPHER_SPEC = "\x14\x03\x03";
      15
      16             /** @return list<array{HandshakeType, string}> */
-+    17   217x      public static function split(string &$buffer): array
++    17   459x      public static function split(string &$buffer): array
      18             {
-+    19   217x          $messages = [];
-+    20   217x          $offset = 0;
-+    21   217x          $available = strlen($buffer);
++    19   459x          $messages = [];
++    20   459x          $offset = 0;
++    21   459x          $available = strlen($buffer);
      22
-+    23   217x          while ($available - $offset >= self::HEADER) {
-+    24   214x              if (substr($buffer, $offset, 3) === self::CHANGE_CIPHER_SPEC) {
++    23   459x          while ($available - $offset >= self::HEADER) {
++    24   456x              if (substr($buffer, $offset, 3) === self::CHANGE_CIPHER_SPEC) {
 +    25     3x                  throw new HandshakeFailure(Alert::UnexpectedMessage, 'the server sent a TLS ChangeCipherSpec record, which QUIC never carries');
      26                     }
      27
-+    28   213x              $type = HandshakeType::tryFrom(ord($buffer[$offset]));
++    28   455x              $type = HandshakeType::tryFrom(ord($buffer[$offset]));
      29
-+    30   213x              if ($type === null || $type === HandshakeType::MessageHash) {
++    30   455x              if ($type === null || $type === HandshakeType::MessageHash) {
 +    31     4x                  throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent handshake message type %d, which no TLS 1.3 server sends', ord($buffer[$offset])));
      32                     }
      33
-+    34   211x              $length = (ord($buffer[$offset + 1]) << 16) | (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
++    34   453x              $length = (ord($buffer[$offset + 1]) << 16) | (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
      35
-+    36   211x              if ($length > self::MAX_BODY) {
++    36   453x              if ($length > self::MAX_BODY) {
 +    37     1x                  throw new HandshakeFailure(Alert::DecodeError, sprintf('the server sent a handshake message of %d bytes, above the limit of %d', $length, self::MAX_BODY));
      38                     }
      39
-+    40   210x              if ($available - $offset - self::HEADER < $length) {
++    40   452x              if ($available - $offset - self::HEADER < $length) {
 +    41    10x                  break;
      42                     }
      43
-+    44   208x              $messages[] = [$type, substr($buffer, $offset + self::HEADER, $length)];
-+    45   208x              $offset += self::HEADER + $length;
++    44   450x              $messages[] = [$type, substr($buffer, $offset + self::HEADER, $length)];
++    45   450x              $offset += self::HEADER + $length;
      46                 }
      47
-+    48   212x          $buffer = substr($buffer, $offset);
++    48   454x          $buffer = substr($buffer, $offset);
      49
-+    50   212x          return $messages;
++    50   454x          return $messages;
      51             }
      52         }
 ```

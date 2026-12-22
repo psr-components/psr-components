@@ -2,21 +2,24 @@
 
 # `packages/http-client/src/Internal/`
 
-**100.0%** covered: 4,242 of 4,242.
+**100.0%** covered: 4,772 of 4,772.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
+| [Fields/](Fields/README.md) | 100.0% | ██████████ | 194 | 194 | 0 |
 | [Http1/](Http1/README.md) | 100.0% | ██████████ | 186 | 186 | 0 |
-| [Http2/](Http2/README.md) | 100.0% | ██████████ | 702 | 702 | 0 |
-| [Io/](Io/README.md) | 100.0% | ██████████ | 426 | 426 | 0 |
-| [Quic/](Quic/README.md) | 100.0% | ██████████ | 1,734 | 1,734 | 0 |
+| [Http2/](Http2/README.md) | 100.0% | ██████████ | 515 | 515 | 0 |
+| [Http3/](Http3/README.md) | 100.0% | ██████████ | 450 | 450 | 0 |
+| [Io/](Io/README.md) | 100.0% | ██████████ | 455 | 455 | 0 |
+| [Quic/](Quic/README.md) | 100.0% | ██████████ | 1,773 | 1,773 | 0 |
 | [Tls13/](Tls13/README.md) | 100.0% | ██████████ | 676 | 676 | 0 |
 | [Batch.php](Batch.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [BodySink.php](BodySink.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
-| [Exchange.php](Exchange.php.md) | 100.0% | ██████████ | 172 | 172 | 0 |
+| [Exchange.php](Exchange.php.md) | 100.0% | ██████████ | 174 | 174 | 0 |
 | [Observer.php](Observer.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
 | [Options.php](Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [Oversized.php](Oversized.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [Redaction.php](Redaction.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [Redirects.php](Redirects.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
 | [RequestValidator.php](RequestValidator.php.md) | 100.0% | ██████████ | 40 | 40 | 0 |

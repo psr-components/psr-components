@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Quic/Php/ProtocolError.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Quic/Php/ProtocolError.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class ProtocolError extends RuntimeException
      14         {
-+    15   175x      public function __construct(TransportError|int $code, string $reason, public readonly int $frameType = 0)
++    15   177x      public function __construct(TransportError|int $code, string $reason, public readonly int $frameType = 0)
      16             {
-+    17   175x          parent::__construct($reason, $code instanceof TransportError ? $code->value : $code);
++    17   177x          parent::__construct($reason, $code instanceof TransportError ? $code->value : $code);
      18             }
      19
 +    20     2x      public static function crypto(Alert $alert, string $reason): self

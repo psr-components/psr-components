@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Redaction.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Redaction.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -34,12 +34,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17
      18             private const array WORDS = ['key', 'token', 'secret', 'auth', 'session', 'pass', 'pwd', 'signature', 'credential', 'jwt', 'bearer', 'csrf'];
      19
-+    20   143x      public static function uri(UriInterface $uri): string
++    20   186x      public static function uri(UriInterface $uri): string
      21             {
-+    22   143x          $bare = (string) $uri->withUserInfo('')->withFragment('')->withQuery('');
-+    23   143x          $query = $uri->getQuery();
++    22   186x          $bare = (string) $uri->withUserInfo('')->withFragment('')->withQuery('');
++    23   186x          $query = $uri->getQuery();
      24
-+    25   143x          return $query === '' ? $bare : $bare . '?' . self::query($query);
++    25   186x          return $query === '' ? $bare : $bare . '?' . self::query($query);
      26             }
      27
      28             /**
@@ -47,42 +47,42 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30              * @param list<string> $redact
      31              * @return array<array-key, string>
      32              */
-+    33   166x      public static function headers(array $headers, array $redact): array
++    33   209x      public static function headers(array $headers, array $redact): array
      34             {
-+    35   166x          $listed = array_map(strtolower(...), $redact);
-+    36   166x          $shown = [];
++    35   209x          $listed = array_map(strtolower(...), $redact);
++    36   209x          $shown = [];
      37
-+    38   166x          foreach ($headers as $name => $values) {
-+    39   163x              $shown[$name] = self::hidden(strtolower((string) $name), $listed) ? self::HIDDEN : implode(', ', $values);
++    38   209x          foreach ($headers as $name => $values) {
++    39   205x              $shown[$name] = self::hidden(strtolower((string) $name), $listed) ? self::HIDDEN : implode(', ', $values);
      40                 }
      41
-+    42   166x          return $shown;
++    42   209x          return $shown;
      43             }
      44
-+    45   357x      public static function sensitive(string $name): bool
++    45   611x      public static function sensitive(string $name): bool
      46             {
-+    47   357x          $name = strtolower($name);
++    47   611x          $name = strtolower($name);
      48
-+    49   357x          return in_array($name, self::NAMES, true) || array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
++    49   611x          return in_array($name, self::NAMES, true) || array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
      50             }
      51
-+    52    54x      private static function query(string $query): string
++    52    68x      private static function query(string $query): string
      53             {
-+    54    54x          return implode('&', array_map(static function (string $piece): string {
-+    55    54x              $equals = strpos($piece, '=');
++    54    68x          return implode('&', array_map(static function (string $piece): string {
++    55    68x              $equals = strpos($piece, '=');
      56
-+    57    54x              if ($equals === false) {
++    57    68x              if ($equals === false) {
 +    58     2x                  return $piece === '' ? '' : self::HIDDEN;
      59                     }
      60
-+    61    54x              return substr($piece, 0, $equals) . '=' . self::HIDDEN;
-+    62    54x          }, explode('&', $query)));
++    61    68x              return substr($piece, 0, $equals) . '=' . self::HIDDEN;
++    62    68x          }, explode('&', $query)));
      63             }
      64
      65             /** @param list<string> $listed */
-+    66   163x      private static function hidden(string $name, array $listed): bool
++    66   205x      private static function hidden(string $name, array $listed): bool
      67             {
-+    68   163x          return in_array($name, $listed, true) || self::sensitive($name);
++    68   205x          return in_array($name, $listed, true) || self::sensitive($name);
      69             }
      70         }
 ```

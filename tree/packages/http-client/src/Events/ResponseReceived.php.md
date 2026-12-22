@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Events/ResponseReceived.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Events/ResponseReceived.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -26,11 +26,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9
      10         final readonly class ResponseReceived
      11         {
-+    12   122x      public function __construct(
++    12   162x      public function __construct(
      13                 public RequestInterface $request,
      14                 public ResponseInterface $response,
      15                 public float $seconds,
-+    16   122x      ) {}
++    16   162x      ) {}
      17         }
 ```
 

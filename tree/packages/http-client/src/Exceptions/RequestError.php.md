@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Exceptions/RequestError.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Exceptions/RequestError.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -30,15 +30,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         final class RequestError extends RuntimeException implements RequestExceptionInterface
      14         {
      15             /** @internal */
-+    16    52x      public function __construct(public readonly RequestInterface $request, public readonly string $reason)
++    16    58x      public function __construct(public readonly RequestInterface $request, public readonly string $reason)
      17             {
-+    18    52x          parent::__construct(sprintf('%s cannot be sent: %s.', RequestValidator::describe($request), addcslashes($reason, "\0..\37\177")));
++    18    58x          parent::__construct(sprintf('%s cannot be sent: %s.', RequestValidator::describe($request), addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177")));
      19             }
      20
      21             #[Override]
-+    22    25x      public function getRequest(): RequestInterface
++    22    29x      public function getRequest(): RequestInterface
      23             {
-+    24    25x          return $this->request;
++    24    29x          return $this->request;
      25             }
      26         }
 ```

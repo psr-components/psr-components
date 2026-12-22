@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/Options.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Options.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -32,11 +32,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15              * @param array<mixed> $redact
      16              * @return list<string>
      17              */
-+    18   145x      public static function redact(array $redact): array
++    18   188x      public static function redact(array $redact): array
      19             {
-+    20   145x          $names = [];
++    20   188x          $names = [];
      21
-+    22   145x          foreach (array_values($redact) as $index => $name) {
++    22   188x          foreach (array_values($redact) as $index => $name) {
 +    23     4x              if (!is_string($name)) {
 +    24     2x                  throw new InvalidOption('redact', sprintf("must hold only header names; item %d is %s. Pass a list of strings, such as ['X-Api-Key']", $index, get_debug_type($name)));
      25                     }
@@ -44,18 +44,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    27     4x              $names[] = $name;
      28                 }
      29
-+    30   143x          return $names;
++    30   186x          return $names;
      31             }
      32
      33             /**
      34              * @param array<mixed> $names
      35              * @return list<string>
      36              */
-+    37   473x      public static function credentialHeaders(array $names): array
++    37   590x      public static function credentialHeaders(array $names): array
      38             {
-+    39   473x          $headers = [];
++    39   590x          $headers = [];
      40
-+    41   473x          foreach (array_values($names) as $index => $name) {
++    41   590x          foreach (array_values($names) as $index => $name) {
 +    42     5x              if (!is_string($name)) {
 +    43     1x                  throw new InvalidOption('credentialHeaders', sprintf("must hold only header names; item %d is %s. Pass a list of strings, such as ['X-JFrog-Art-Api']", $index, get_debug_type($name)));
      44                     }
@@ -67,7 +67,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    50     3x              $headers[] = strtolower($name);
      51                 }
      52
-+    53   470x          return $headers;
++    53   587x          return $headers;
      54             }
      55         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 37 of 37.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `ec97527`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18
      19             private readonly ?EventDispatcher $dispatcher;
      20
-+    21   188x      public function __construct(?ListenerProviderInterface $provider = null)
++    21   231x      public function __construct(?ListenerProviderInterface $provider = null)
      22             {
-+    23   188x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
++    23   231x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
      24             }
      25
      26             /**
@@ -46,11 +46,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29              * @return T
      30              */
      31             #[Override]
-+    32   186x      public function dispatch(object $event): object
++    32   229x      public function dispatch(object $event): object
      33             {
-+    34   186x          $this->events[] = $event;
++    34   229x          $this->events[] = $event;
      35
-+    36   186x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
++    36   229x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
      37             }
      38
      39             /** @return list<object> */
