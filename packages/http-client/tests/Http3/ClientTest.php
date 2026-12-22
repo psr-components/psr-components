@@ -123,6 +123,17 @@ it('sends the next GET on a new connection after a stateless reset of the pooled
     'with the GET in flight' => [static fn(H3Reply $reply): H3Reply => $reply->thenForgetAtNextRequest(), 0],
 ]);
 
+it('keeps a response that arrives in the same read as a stateless reset and sends the next GET on a new connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first')->thenForgetNow(), H3Reply::response(200, [], 'second')]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/first')))->getBody();
+    $second = $client->sendRequest(new Request('GET', $server->uri('/second')));
+
+    expect([$first, (string) $second->getBody()])->toBe(['first', 'second'])
+        ->and($second->getProtocolVersion())->toBe('3')
+        ->and($server->connections())->toBe(2);
+});
+
 it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
     $server = H3Server::start([H3Reply::raw("\x02\x00")]);
     $client = new Client(tls: $server->tls(), http3: Http3::Only);

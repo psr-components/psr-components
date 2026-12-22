@@ -93,6 +93,11 @@ final readonly class H3Reply
         return $this->with(['forget' => 'next']);
     }
 
+    public function thenForgetNow(): self
+    {
+        return $this->with(['forget' => 'now']);
+    }
+
     public function control(string $bytes): self
     {
         return $this->with(['control' => $this->control . $bytes]);

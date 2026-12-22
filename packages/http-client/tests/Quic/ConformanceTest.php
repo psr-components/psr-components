@@ -211,7 +211,7 @@ it('throws Closed naming the code once the server closes, and the same failure f
         ->and($socket)->toBeFalse();
 })->with('implementations');
 
-it('throws the same failure from every call but close() after it closes the connection itself or the server resets it', function (Closure $connect, bool $reset): void {
+it('throws the same failure from every call but close() after it closes the connection itself, and keeps what arrived readable after a stateless reset', function (Closure $connect, bool $reset): void {
     [$failure, $outcomes] = new Loop()->run(static function () use ($connect, $reset): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
@@ -239,7 +239,7 @@ it('throws the same failure from every call but close() after it closes the conn
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toStartWith($reset ? 'the server reset the connection with a QUIC stateless reset' : 'this client closed the QUIC connection with application error 0x101')
-        ->and(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure))->toBe([]);
+        ->and(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure))->toBe($reset ? ['read' => 'buffered', 'finished' => false, 'incoming' => [], 'resetReceived' => null] : []);
 })->with('implementations')->with(['our close' => [false], 'a stateless reset' => [true]]);
 
 it('closes its UDP socket when it closes the connection, after sending CONNECTION_CLOSE or after the connection failed', function (Closure $connect, bool $reset): void {

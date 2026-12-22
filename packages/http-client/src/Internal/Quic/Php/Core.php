@@ -134,6 +134,7 @@ final class Core
             }
 
             if (!$opened && $this->cids->isStatelessReset($datagram)) {
+                $this->draining = true;
                 $this->lifecycle->fail(Failures::statelessReset());
 
                 return;
