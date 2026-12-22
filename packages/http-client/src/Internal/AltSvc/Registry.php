@@ -52,7 +52,7 @@ final class Registry
         $known = $this->entries[$origin] ?? null;
         $left = ($known['h3'] ?? 0) - $now;
 
-        if ($maxAge > 0 ? $left * 2 >= $maxAge : $left <= 0) {
+        if ($maxAge > 0 ? $left * 2 >= $maxAge : $known !== null && $left <= 0) {
             if ($known !== null) {
                 $this->remember($origin, $known, true);
             }
@@ -157,11 +157,7 @@ final class Registry
     {
         $lifetime = max($h3, $broken) - $now;
 
-        if ($lifetime > 0) {
-            $this->remember($origin, ['h3' => $h3, 'broken' => $broken], true);
-        } else {
-            unset($this->entries[$origin]);
-        }
+        $this->remember($origin, ['h3' => $h3, 'broken' => $broken], true);
 
         if (!$this->cache instanceof CacheInterface) {
             return;

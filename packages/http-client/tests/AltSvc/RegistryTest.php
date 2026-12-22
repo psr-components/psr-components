@@ -350,8 +350,7 @@ it('applies a clear that another registry learned through the cache', function (
     $origin = 'https://example.com:443';
 
     $first->learn($origin, 'h3=":443"');
-    expect($first->usable($origin))->toBeTrue()
-        ->and($second->usable($origin))->toBeTrue();
+    expect($first->usable($origin))->toBeTrue();
 
     $second->learn($origin, 'clear');
     expect($first->usable($origin))->toBeFalse();
@@ -451,4 +450,38 @@ it('keeps a broken marking another registry wrote when it writes a newly learned
 
     expect($first->usable($origin))->toBeFalse()
         ->and($cache->values[Registry::KEY_PREFIX . sha1($origin)]['broken'] ?? 0)->toBe($clock->now()->getTimestamp() + 300);
+});
+
+it('writes the cache once for repeated Alt-Svc that withdraws h3 from a registry that knew nothing of the origin', function (string $field): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, $field);
+    $cache->getError = new Error('learn read the cache');
+    $cache->setError = new Error('learn wrote the cache');
+
+    for ($i = 1; $i < 100; ++$i) {
+        $registry->learn($origin, $field);
+    }
+
+    expect($cache->deleted)->toBe([Registry::KEY_PREFIX . sha1($origin)])
+        ->and($cache->ttls)->toBe([]);
+})->with(['clear' => ['clear'], 'another port' => ['h3=":8443"']]);
+
+it('keeps the broken marking another registry wrote when it writes a clear for an origin it knew nothing of', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $first = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $now = $clock->now()->getTimestamp();
+    $first->learn($origin, 'h3=":443"');
+    $first->broken($origin);
+    new Registry($cache, $clock)->learn($origin, 'clear');
+
+    expect($cache->values[Registry::KEY_PREFIX . sha1($origin)] ?? null)->toBe(['h3' => 0, 'broken' => $now + 300])
+        ->and($cache->ttls[Registry::KEY_PREFIX . sha1($origin)] ?? null)->toBe(300);
+
+    $clock->advance(300);
+
+    expect($first->usable($origin))->toBeFalse();
 });
