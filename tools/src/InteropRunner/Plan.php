@@ -33,8 +33,6 @@ final readonly class Plan
         'transfercorruption',
         'blackhole',
         'ipv6',
-        'rebind-port',
-        'rebind-addr',
         'amplificationlimit',
     ];
 

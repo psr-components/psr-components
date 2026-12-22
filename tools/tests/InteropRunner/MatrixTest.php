@@ -7,13 +7,11 @@ use PsrComponents\Tools\InteropRunner\Plan;
 use PsrComponents\Tools\Tests\InteropRunner\MatrixFixture;
 
 it('reports nothing when every expected case succeeded', function (): void {
-    $expected = array_values(array_diff(Plan::expected(), ['rebind-port', 'rebind-addr']));
-
-    expect(Matrix::failures(MatrixFixture::results(), $expected))->toBe([]);
+    expect(Matrix::failures(MatrixFixture::results(), Plan::expected()))->toBe([]);
 });
 
 it('reports each expected case that failed', function (): void {
-    expect(Matrix::failures(MatrixFixture::results(), Plan::expected()))->toBe([
+    expect(Matrix::failures(MatrixFixture::results(), [...Plan::expected(), 'rebind-port', 'rebind-addr']))->toBe([
         'quic-go/rebind-port: failed',
         'quic-go/rebind-addr: failed',
     ]);
