@@ -8,6 +8,14 @@ use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\TestServer;
+use PsrComponents\Http\Client\Tests\Support\ThrowingCache;
+use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Request;
 
 it('rejects options it cannot honour', function (Closure $make, string $option, string $message): void {
@@ -74,4 +82,44 @@ it('sends UDP datagrams with Http3::Only and never with Http3::Off', function (H
 })->with([
     'Http3::Off' => [Http3::Off, NetworkFailure::Connect, 0],
     'Http3::Only' => [Http3::Only, NetworkFailure::Connect, 1],
+]);
+
+it('builds an Http3::Negotiate client even where Http3::Only throws', function (): void {
+    $detected = new ReflectionProperty(Capabilities::class, 'detected');
+    $previous = $detected->getValue();
+    $detected->setValue(null, new Capabilities(['aes-128-gcm', 'aes-128-ecb'], true, true, false, true));
+
+    try {
+        expect(fn(): Client => new Client(http3: Http3::Only))->toThrow(InvalidOption::class)
+            ->and(new Client(http3: Http3::Negotiate))->toBeInstanceOf(Client::class);
+    } finally {
+        $detected->setValue(null, $previous);
+    }
+
+    expect(new Client(http3: Http3::Negotiate))->toBeInstanceOf(Client::class);
+});
+
+it('accepts altSvc with Http3::Off and Http3::Only and never touches it', function (Http3 $http3, Closure $start): void {
+    $cache = new ThrowingCache(new Error('the altSvc cache was used'));
+
+    try {
+        [$uri, $tls] = $start();
+        $response = new Client(tls: $tls, http3: $http3, altSvc: $cache)->sendRequest(new Request('GET', $uri));
+    } finally {
+        TestServer::stopAll();
+        H3Server::stopAll();
+    }
+
+    expect($response->getStatusCode())->toBe(200);
+})->with([
+    'Http3::Off' => [Http3::Off, static function (): array {
+        $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, ['alt-svc' => 'h3=":443"']))]], tls: true, alpn: ['h2', 'http/1.1'], ipAddress: true);
+
+        return ['https://127.0.0.1:' . $server->port() . '/', new Tls(caFile: Certificates::authority()['caFile'])];
+    }],
+    'Http3::Only' => [Http3::Only, static function (): array {
+        $server = H3Server::start([H3Reply::response(200, ['alt-svc' => 'h3=":443"'])]);
+
+        return [$server->uri(), $server->tls()];
+    }],
 ]);

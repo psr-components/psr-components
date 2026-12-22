@@ -248,7 +248,7 @@ final class Pool
 
     private function mayShare(string $origin): bool
     {
-        return $this->http2 === Http2::PriorKnowledge || (($this->http2 === Http2::Negotiate || $this->http3 === Http3::Only) && str_starts_with($origin, 'https://'));
+        return $this->http2 === Http2::PriorKnowledge || (($this->http2 === Http2::Negotiate || $this->http3 !== Http3::Off) && str_starts_with($origin, 'https://'));
     }
 
     private function session(Connection $connection): ?Multiplexed
