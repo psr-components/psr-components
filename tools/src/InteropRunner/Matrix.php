@@ -31,7 +31,13 @@ final readonly class Matrix
             $server = $servers[$index % \count($servers)];
             $outcomes = [];
 
-            foreach (array_map(self::outcome(...), \is_array($pairs[$index]) ? $pairs[$index] : []) as [$name, $result]) {
+            $tests = $pairs[$index];
+
+            if (!\is_array($tests) || !array_is_list($tests)) {
+                throw new UnexpectedValueException('A client and server pair in the results has no list of tests; pass the file the Runner wrote with --json.');
+            }
+
+            foreach (array_map(self::outcome(...), $tests) as [$name, $result]) {
                 $outcomes[$name] = $result;
             }
 
