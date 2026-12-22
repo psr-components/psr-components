@@ -12,11 +12,18 @@ use SplFileObject;
 
 final class Hq
 {
+    public static int $mostOpenFiles = 0;
+
+    public static int $mostActiveStreams = 0;
+
     /** @var list<array{string, string, string}> */
     private array $pending;
 
-    /** @var array<int, array{string, string, SplFileObject}> */
+    /** @var array<int, array{string, string, string}> */
     private array $active = [];
+
+    /** @var array<int, SplFileObject> */
+    private array $files = [];
 
     /** @var array<string, ?string> */
     private array $outcomes = [];
@@ -48,27 +55,50 @@ final class Hq
     {
         while ($this->pending !== [] && ($id = $this->quic->openBidirectional()) !== null) {
             [$url, $path, $target] = array_shift($this->pending);
-            $this->active[$id] = [$url, 'GET ' . $path . "\r\n", new SplFileObject($target, 'wb')];
+            $this->active[$id] = [$url, 'GET ' . $path . "\r\n", $target];
         }
 
-        foreach ($this->active as $id => [$url, $request, $file]) {
+        self::$mostActiveStreams = max(self::$mostActiveStreams, \count($this->active));
+
+        foreach ($this->active as $id => [$url, $request, $target]) {
             if ($request !== '') {
                 $this->active[$id][1] = substr($request, $this->quic->write($id, $request, true));
             }
 
             $reset = $this->quic->resetReceived($id);
 
-            if ($reset === null) {
-                $file->fwrite($this->quic->read($id));
+            $error = $reset === null ? $this->store($id, $target, $this->quic->read($id)) : \sprintf('the server reset the stream with error code 0x%x', $reset);
+
+            if ($error === null && $this->quic->finished($id)) {
+                $this->file($id, $target);
             }
 
-            if ($reset !== null || $this->quic->finished($id)) {
-                unset($this->active[$id]);
-                $this->outcomes[$url] = $reset === null ? null : \sprintf('the server reset the stream with error code 0x%x', $reset);
+            if ($error !== null || $this->quic->finished($id)) {
+                unset($this->active[$id], $this->files[$id]);
+                $this->outcomes[$url] = $error;
             }
         }
 
         return $this->pending === [] && $this->active === [];
+    }
+
+    private function store(int $id, string $target, string $data): ?string
+    {
+        if ($data === '') {
+            return null;
+        }
+
+        $written = $this->file($id, $target)->fwrite($data);
+
+        return $written === \strlen($data) ? null : \sprintf('wrote %d of %d bytes to %s', (int) $written, \strlen($data), $target);
+    }
+
+    private function file(int $id, string $target): SplFileObject
+    {
+        $file = $this->files[$id] ??= new SplFileObject($target, 'wb');
+        self::$mostOpenFiles = max(self::$mostOpenFiles, \count($this->files));
+
+        return $file;
     }
 
     private function fail(Failure $failure): void
@@ -82,6 +112,7 @@ final class Hq
         }
 
         $this->active = [];
+        $this->files = [];
         $this->pending = [];
     }
 }
