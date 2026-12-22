@@ -285,11 +285,62 @@ it('counts any other value in the cache as absent', function (mixed $value): voi
     'a string broken' => [['h3' => PHP_INT_MAX, 'broken' => '0']],
     'an object' => [new stdClass()],
     'null' => [null],
-    'h3 further off than the longest max-age' => [['h3' => PHP_INT_MAX, 'broken' => 0]],
-    'broken further off than a marking lasts' => [['h3' => 0, 'broken' => PHP_INT_MAX]],
-    'h3 one second past the longest max-age' => [['h3' => 1_767_225_600 + 2_592_001, 'broken' => 0]],
-    'broken one second past a marking' => [['h3' => 1_767_225_600 + 1000, 'broken' => 1_767_225_600 + 301]],
 ]);
+
+it('cuts a cached broken marking back to 300 seconds from now', function (int $ahead): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $key = Registry::KEY_PREFIX . sha1($origin);
+    $now = $clock->now()->getTimestamp();
+    $cache->values[$key] = ['h3' => $now + 1000, 'broken' => $ahead === PHP_INT_MAX ? PHP_INT_MAX : $now + $ahead];
+
+    expect($registry->usable($origin))->toBeFalse();
+
+    $registry->learn($origin, 'h3=":443"');
+
+    expect($cache->values[$key] ?? null)->toBe(['h3' => $now + 86_400, 'broken' => $now + 300]);
+
+    $clock->advance(299);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(1);
+    expect($registry->usable($origin))->toBeTrue();
+})->with(['one second past a marking' => [301], 'the largest integer' => [PHP_INT_MAX]]);
+
+it('cuts a cached h3 back to the longest max-age from now', function (int $ahead): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $key = Registry::KEY_PREFIX . sha1($origin);
+    $now = $clock->now()->getTimestamp();
+    $cache->values[$key] = ['h3' => $ahead === PHP_INT_MAX ? PHP_INT_MAX : $now + $ahead, 'broken' => 0];
+
+    expect($registry->usable($origin))->toBeTrue();
+
+    $registry->broken($origin);
+
+    expect($cache->values[$key] ?? null)->toBe(['h3' => $now + 2_592_000, 'broken' => $now + 300])
+        ->and($cache->ttls[$key] ?? null)->toBe(2_592_000);
+})->with(['one second past the longest max-age' => [2_592_001], 'the largest integer' => [PHP_INT_MAX]]);
+
+it('keeps a broken marking written by a registry whose clock runs a second ahead', function (): void {
+    $cache = new RecordingCache();
+    $origin = 'https://example.com:443';
+    $writer = new Registry($cache, new FakeClock('2026-01-01 00:00:01 UTC'));
+    $reader = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $writer->learn($origin, 'h3=":443"');
+    $writer->broken($origin);
+
+    expect($reader->usable($origin))->toBeFalse();
+
+    $reader->learn($origin, 'h3=":443"; ma=60');
+
+    expect(new Registry($cache, new FakeClock('2026-01-01 00:00:01 UTC'))->usable($origin))->toBeFalse()
+        ->and($writer->usable($origin))->toBeFalse();
+});
 
 it('reads a valid foreign-written entry', function (): void {
     $clock = new FakeClock('2026-01-01 00:00:00 UTC');

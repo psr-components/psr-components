@@ -5,7 +5,7 @@
 | Case | Behaviour |
 | --- | --- |
 | `Http3::Off` | Every request goes over TCP, as before. The default. |
-| `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP when QUIC fails. |
+| `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP when the QUIC handshake fails, or after a request on a fresh HTTP/3 connection fails before its response. |
 | `Http3::Only` | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`. |
 
 ```php
@@ -38,7 +38,7 @@ A request that finds a pooled connection to its origin reuses it, over whichever
 
 Concurrent requests to the same origin share one race and one connection.
 
-A failed QUIC handshake never fails the request: the request goes over TCP without a word, and only TCP's own errors reach you. A failure after the handshake is different. When the first request on a fresh HTTP/3 connection fails with a network error before its response headers arrive, that error reaches you once, the connection takes no more requests, and the next connections to the origin use TCP.
+A failed QUIC handshake never fails the request: the request goes over TCP without a word, and only TCP's own errors reach you. A failure after the handshake is different. When the first request on a fresh HTTP/3 connection fails with a network error before its response headers arrive, that request, and any others already on the connection, fail with their own errors. The connection takes no new requests, and later connections to the origin use TCP.
 
 The client marks the origin as broken for 5 minutes, and new connections go straight to TCP without waiting, when:
 
@@ -58,7 +58,7 @@ $client = new Client(http3: Http3::Negotiate, altSvc: $cache);
 
 Each origin is stored under the key `psr_components.alt_svc.` followed by the SHA-1 of the origin, as a small array of two Unix timestamps with a time to live that matches them. The client writes only when whether HTTP/3 is usable changes, or when less than half of the advertised lifetime remains, so a busy origin does not write on every response.
 
-The cache is never trusted: a value of any other shape, or with a time further ahead than the client ever writes, is treated as absent, and an exception from the cache is swallowed and the client carries on from memory. At worst a foreign value makes the client try HTTP/3 on the same host and port, where certificate checks still apply.
+The cache is never trusted: a value of any other shape is treated as absent, a time further ahead than the client ever writes is cut back to that limit, and an exception from the cache is swallowed and the client carries on from memory. At worst a foreign value makes the client try HTTP/3 on the same host and port, where certificate checks still apply.
 
 `altSvc` with `Http3::Off` or `Http3::Only` is accepted and ignored.
 
