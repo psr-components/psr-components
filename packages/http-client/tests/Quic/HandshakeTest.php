@@ -473,6 +473,69 @@ it('acknowledges the server\'s ACK-only Initial in its next probe, so a server w
         ->and(array_values(array_filter($received, static fn(object $frame): bool => $frame instanceof Ack)))->toHaveCount(1);
 });
 
+it('resends its Finished as soon as the server repeats its Handshake flight, before its own probe timer fires', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        $client->receive($datagram, 300 * Link::MS);
+    }
+
+    while ($client->transmit(300 * Link::MS) !== null) {
+    }
+
+    $server->expire((int) $server->timer());
+
+    while (($datagram = $server->transmit(110 * Link::MS)) !== null) {
+        $client->receive($datagram, 400 * Link::MS);
+    }
+
+    while (($datagram = $client->transmit(400 * Link::MS)) !== null) {
+        $server->receive($datagram, 410 * Link::MS);
+    }
+
+    expect($client->established())->toBeTrue()
+        ->and((int) $client->timer())->toBeGreaterThan(400 * Link::MS)
+        ->and($server->complete)->toBeTrue();
+});
+
+it('resends its Finished early at most four times however often the server repeats its Handshake flight', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        $client->receive($datagram, 300 * Link::MS);
+    }
+
+    while ($client->transmit(300 * Link::MS) !== null) {
+    }
+
+    $finished = 0;
+    $server->drop = static function (array $frames) use (&$finished): bool {
+        $finished += count(array_filter($frames, static fn(object $frame): bool => $frame instanceof Crypto));
+
+        return true;
+    };
+
+    for ($repeat = 1; $repeat <= 6; ++$repeat) {
+        $server->expire((int) $server->timer());
+        $now = (300 + $repeat) * Link::MS;
+
+        while (($datagram = $server->transmit($now)) !== null) {
+            $client->receive($datagram, $now);
+        }
+
+        while (($datagram = $client->transmit($now)) !== null) {
+            $server->receive($datagram, $now);
+        }
+    }
+
+    expect($finished)->toBe(4)
+        ->and($server->complete)->toBeFalse();
+});
+
 it('completes despite 30% loss in each direction', function (int $seed): void {
     $client = TestServer::core();
     $server = new TestServer();

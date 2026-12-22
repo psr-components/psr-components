@@ -245,6 +245,11 @@ final class PacketSpace
         return $this->largestAcked;
     }
 
+    public function repeated(Crypto $frame): bool
+    {
+        return $frame->offset + \strlen($frame->data) <= $this->incoming->readOffset();
+    }
+
     public function receiveCrypto(Crypto $frame): string
     {
         $this->incoming->add($frame->offset, $frame->data);
