@@ -49,7 +49,7 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0, private readonly bool $stallHandshake = false)
+    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0, private readonly bool $stallHandshake = false, private readonly bool $blackHole = false)
     {
         $this->socket = self::bind($port);
         $this->port = self::port($this->socket);
@@ -60,9 +60,9 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0, bool $stallHandshake = false): self
+    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0, bool $stallHandshake = false, bool $blackHole = false): self
     {
-        $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs, $stallHandshake);
+        $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs, $stallHandshake, $blackHole);
         $udp->task = Loop::running()->spawn($udp->serve(...));
 
         return $udp;
@@ -211,6 +211,12 @@ final class UdpServer
 
             foreach ($this->servers() as $peer => $server) {
                 $server->expire($now);
+
+                if ($this->blackHole && $server->complete) {
+                    $this->flush($server, $peer);
+                    $server->silent = true;
+                }
+
                 $due = $this->hook === null ? null : ($this->hook)($server, $now);
 
                 if (\is_int($due)) {

@@ -216,8 +216,27 @@ it("waits for QUIC when TCP is refused, then marks the origin broken and throws 
         ->and($loop->run(static fn(): int => 1))->toBe(1);
 });
 
-it("does not mark the origin broken when QUIC fails only because the caller's own deadline passed", function (float $timeout): void {
+it("marks the origin broken when UDP stays silent until the caller's own deadline passes", function (float $timeout): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);
+    $loop = new Loop();
+    $broken = new Counter();
+    $failure = $loop->run(static function () use ($pair, $broken, $timeout): ?Failure {
+        try {
+            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure)->toBeInstanceOf(Failure::class)
+        ->and($broken->count)->toBe(1)
+        ->and($loop->run(static fn(): int => 1))->toBe(1);
+})->with(['before TCP starts' => [0.1], 'after TCP started' => [0.5]]);
+
+it("does not mark the origin broken when the QUIC server answered but the caller's own deadline passed before the handshake finished", function (float $timeout): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::noHandshake()]], [], stallHandshake: true);
     $loop = new Loop();
     $broken = new Counter();
     $failure = $loop->run(static function () use ($pair, $broken, $timeout): ?Failure {

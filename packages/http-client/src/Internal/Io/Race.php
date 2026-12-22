@@ -125,7 +125,7 @@ final class Race
 
     private function blame(): void
     {
-        if (!$this->deadline->passed()) {
+        if ($this->quic?->answered() !== true || !$this->deadline->passed()) {
             ($this->broken)();
         }
     }

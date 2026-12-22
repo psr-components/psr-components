@@ -271,13 +271,16 @@ final readonly class Client implements ClientInterface
 
     private function over(Connection $connection, RequestInterface $request, Deadline $deadline, ?string $target, bool $opened): ResponseInterface
     {
+        $answered = false;
+
         try {
-            $response = $this->exchange->send($request, $connection, $deadline, $target);
+            $response = $this->exchange->send($request, $connection, $deadline, $target, $answered);
         } catch (Throwable $error) {
             $failed = $error instanceof Retryable && !$error->unprocessed ? $error->error : $error;
 
-            if ($opened && $failed instanceof NetworkError && $connection->protocol === '3' && !$deadline->passed()) {
-                $this->registry?->broken($connection->origin);
+            if ($opened && !$answered && $failed instanceof NetworkError && $connection->protocol === '3' && $this->registry instanceof Registry) {
+                $this->registry->broken($connection->origin);
+                $connection->reusable = false;
             }
 
             $connection->shared() ? $this->pool->finished($connection) : $this->pool->discard($connection);
