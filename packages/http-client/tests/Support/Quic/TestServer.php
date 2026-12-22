@@ -713,7 +713,7 @@ final class TestServer
         foreach ($packets as $packet) {
             $length = \strlen($packet[1]);
 
-            if ($current !== [] && ($this->handshakePackets > 0 || $size + $length > $this->datagramSize)) {
+            if ($current !== [] && ($this->handshakePackets > 0 || $size + $length > $this->datagramSize || $current[\count($current) - 1][0] === 'Application')) {
                 $groups[] = $current;
                 $current = [];
                 $size = 0;

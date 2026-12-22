@@ -101,6 +101,24 @@ it('surfaces a server unidirectional stream through incoming()', function (): vo
         ->and($client->incoming())->toBe([]);
 });
 
+it('reads a server stream whose last short packet never shares a datagram behind a full 1-RTT packet', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $payload = Pump::bytes(7, 1_100);
+    $id = $server->openUnidirectional($payload, $link->now);
+    $read = '';
+
+    expect($link->run(static function () use ($client, $id, &$read): bool {
+        $read .= $client->read($id);
+
+        return $client->finished($id);
+    }, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($read === $payload)->toBeTrue()
+        ->and(array_filter($server->datagramTypes, static fn(array $types): bool => in_array('Application', array_slice($types, 0, -1), true)))->toBe([]);
+});
+
 it('leaves a server stream it has not seen closed until the server opens it', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
