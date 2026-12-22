@@ -23,8 +23,6 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
  */
 final class Transfer
 {
-    private const int MAX_RELEASED_STOPS = 256;
-
     private Streams $streams;
 
     /** @var array<int, true> */
@@ -32,6 +30,9 @@ final class Transfer
 
     /** @var array<int, int> */
     private array $stops = [];
+
+    /** @var array<int, true> */
+    private array $observed = [];
 
     public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
     {
@@ -100,7 +101,13 @@ final class Transfer
 
     public function stopReceived(int $id): ?int
     {
-        return $this->stops[$id] ?? null;
+        $code = $this->stops[$id] ?? null;
+
+        if ($code !== null) {
+            $this->observed[$id] = true;
+        }
+
+        return $code;
     }
 
     public function reset(int $id, int $code): void
@@ -191,16 +198,9 @@ final class Transfer
 
     private function forgetStops(): void
     {
-        $surplus = \count($this->stops) - self::MAX_RELEASED_STOPS;
-
-        foreach (array_keys($this->stops) as $id) {
-            if ($surplus <= 0) {
-                return;
-            }
-
+        foreach (array_keys($this->observed) as $id) {
             if (!$this->streams->holds($id)) {
-                unset($this->stops[$id]);
-                --$surplus;
+                unset($this->stops[$id], $this->observed[$id]);
             }
         }
     }
