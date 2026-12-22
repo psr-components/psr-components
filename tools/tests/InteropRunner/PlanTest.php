@@ -6,13 +6,14 @@ use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Tools\InteropRunner\Plan;
 
 it('expects the client to pass the in-scope Runner cases', function (): void {
-    expect(Plan::expected())->toBe(['handshake', 'transfer', 'multiplexing', 'retry', 'chacha20', 'keyupdate', 'http3', 'longrtt', 'multiconnect', 'transferloss', 'handshakecorruption', 'transfercorruption', 'blackhole', 'ipv6', 'rebind-port', 'rebind-addr', 'amplificationlimit']);
+    expect(Plan::expected())->toBe(['handshake', 'transfer', 'multiplexing', 'retry', 'chacha20', 'keyupdate', 'http3', 'longrtt', 'handshakeloss', 'transferloss', 'handshakecorruption', 'transfercorruption', 'blackhole', 'ipv6', 'rebind-port', 'rebind-addr', 'amplificationlimit']);
 });
 
-it('plans every expected case and no other', function (): void {
+it('plans every expected case, the multiconnect case the Runner gives the client for handshakeloss, and no other', function (): void {
     $planned = array_filter(Plan::expected(), static fn(string $testcase): bool => Plan::for($testcase) instanceof Plan);
 
     expect($planned)->toBe(Plan::expected())
+        ->and(Plan::for('multiconnect'))->toBeInstanceOf(Plan::class)
         ->and(Plan::for('resumption'))->toBeNull()
         ->and(Plan::for(''))->toBeNull();
 });
