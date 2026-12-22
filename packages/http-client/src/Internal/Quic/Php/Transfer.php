@@ -23,6 +23,8 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
  */
 final class Transfer
 {
+    private const int MAX_RELEASED_STOPS = 256;
+
     private Streams $streams;
 
     /** @var array<int, true> */
@@ -182,6 +184,24 @@ final class Transfer
     {
         foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
             $this->queue($frame);
+        }
+
+        $this->forgetStops();
+    }
+
+    private function forgetStops(): void
+    {
+        $surplus = \count($this->stops) - self::MAX_RELEASED_STOPS;
+
+        foreach (array_keys($this->stops) as $id) {
+            if ($surplus <= 0) {
+                return;
+            }
+
+            if (!$this->streams->holds($id)) {
+                unset($this->stops[$id]);
+                --$surplus;
+            }
         }
     }
 

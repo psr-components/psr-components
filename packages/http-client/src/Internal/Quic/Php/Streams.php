@@ -104,6 +104,11 @@ final class Streams
         return $incoming;
     }
 
+    public function holds(int $id): bool
+    {
+        return isset($this->sends[$id]) || isset($this->receives[$id]);
+    }
+
     public function maxData(MaxData $frame): void
     {
         $this->sendData->raise($frame->maximum);
