@@ -52,7 +52,7 @@ final class Registry
         $known = $this->entries[$origin] ?? null;
         $left = ($known['h3'] ?? 0) - $now;
 
-        if ($maxAge > 0 ? $left * 2 >= $maxAge : $known !== null && $left <= 0) {
+        if ($maxAge > 0 ? $left * 2 >= $maxAge && $maxAge >= $left : $known !== null && $left <= 0) {
             if ($known !== null) {
                 $this->remember($origin, $known, true);
             }
@@ -106,9 +106,9 @@ final class Registry
     }
 
     /** @return array{h3: int, broken: int} */
-    private static function read(mixed $value): array
+    private static function read(mixed $value, int $now): array
     {
-        if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken'])) {
+        if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken']) && $value['h3'] <= $now + Header::MAX_AGE && $value['broken'] <= $now + self::BROKEN) {
             return ['h3' => $value['h3'], 'broken' => $value['broken']];
         }
 
@@ -123,7 +123,7 @@ final class Registry
         }
 
         try {
-            $read = self::read($this->cache->get(self::key($origin)));
+            $read = self::read($this->cache->get(self::key($origin)), $this->now());
         } catch (Exception) {
             return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
         }
