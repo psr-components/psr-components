@@ -22,6 +22,11 @@
         </ignoreFiles>
     </projectFiles>
     <issueHandlers>
+        <WeakHash>
+            <errorLevel type="suppress">
+                <file name="packages/http-client/src/Internal/AltSvc/Registry.php" />
+            </errorLevel>
+        </WeakHash>
         <TaintedHardcodedSecret>
             <errorLevel type="suppress">
                 <file name="packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php" />

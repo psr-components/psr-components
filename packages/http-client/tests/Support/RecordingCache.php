@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Tests\Support\Quic;
+namespace PsrComponents\Http\Client\Tests\Support;
 
 use DateInterval;
 use Psr\SimpleCache\CacheInterface;
+use Throwable;
 
 final class RecordingCache implements CacheInterface
 {
@@ -18,13 +19,31 @@ final class RecordingCache implements CacheInterface
     /** @var list<string> */
     public array $deleted = [];
 
+    public ?Throwable $getError = null;
+
+    public ?Throwable $setError = null;
+
+    public bool $refuseSet = false;
+
     public function get(string $key, mixed $default = null): mixed
     {
+        if ($this->getError instanceof Throwable) {
+            throw $this->getError;
+        }
+
         return $this->values[$key] ?? $default;
     }
 
     public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     {
+        if ($this->setError instanceof Throwable) {
+            throw $this->setError;
+        }
+
+        if ($this->refuseSet) {
+            return false;
+        }
+
         $this->values[$key] = $value;
         $this->ttls[$key] = \is_int($ttl) ? $ttl : null;
 

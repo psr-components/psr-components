@@ -89,10 +89,19 @@ final class Registry
         return $this->clock->now()->getTimestamp();
     }
 
-    /** @psalm-suppress WeakHash The key only has to be short and stable; it protects nothing. */
     private static function key(string $origin): string
     {
         return self::KEY_PREFIX . sha1($origin);
+    }
+
+    /** @return array{h3: int, broken: int} */
+    private static function read(mixed $value): array
+    {
+        if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken'])) {
+            return ['h3' => $value['h3'], 'broken' => $value['broken']];
+        }
+
+        return ['h3' => 0, 'broken' => 0];
     }
 
     /** @return array{h3: int, broken: int} */
@@ -103,34 +112,44 @@ final class Registry
         }
 
         try {
-            $value = $this->cache->get(self::key($origin));
+            $read = self::read($this->cache->get(self::key($origin)));
         } catch (Exception) {
             return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
         }
 
-        if (!\is_array($value) || !isset($value['h3'], $value['broken']) || !\is_int($value['h3']) || !\is_int($value['broken'])) {
+        $entry = ['h3' => $read['h3'], 'broken' => max($read['broken'], $this->entries[$origin]['broken'] ?? 0)];
+
+        if ($entry['h3'] > 0 || $entry['broken'] > 0) {
+            $this->remember($origin, $entry, false);
+        } else {
             unset($this->entries[$origin]);
-
-            return ['h3' => 0, 'broken' => 0];
         }
-
-        $entry = ['h3' => $value['h3'], 'broken' => $value['broken']];
-        $this->entries[$origin] = $entry;
 
         return $entry;
     }
 
+    /** @param array{h3: int, broken: int} $entry */
+    private function remember(string $origin, array $entry, bool $written): void
+    {
+        if ($written) {
+            unset($this->entries[$origin]);
+        }
+
+        $this->entries[$origin] = $entry;
+
+        while (\count($this->entries) > self::CAPACITY) {
+            unset($this->entries[array_key_first($this->entries)]);
+        }
+    }
+
     private function store(string $origin, int $h3, int $broken, int $now): void
     {
-        unset($this->entries[$origin]);
         $lifetime = max($h3, $broken) - $now;
 
         if ($lifetime > 0) {
-            $this->entries[$origin] = ['h3' => $h3, 'broken' => $broken];
-
-            while (\count($this->entries) > self::CAPACITY) {
-                unset($this->entries[array_key_first($this->entries)]);
-            }
+            $this->remember($origin, ['h3' => $h3, 'broken' => $broken], true);
+        } else {
+            unset($this->entries[$origin]);
         }
 
         if (!$this->cache instanceof CacheInterface) {
