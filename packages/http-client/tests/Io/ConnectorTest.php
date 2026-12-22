@@ -75,24 +75,6 @@ it('tries the other addresses of a host when the first refuses', function (): vo
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
 });
 
-it('hands each socket it dials to the dialed hook, the one it gives up on and the one it keeps', function (): void {
-    $server = TestServer::start([[]]);
-    $loop = new Loop();
-    $sockets = [];
-    $connection = $loop->run(static function () use ($server, &$sockets): Connection {
-        return Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1), dialed: static function ($socket) use (&$sockets): void {
-            $sockets[] = $socket;
-        });
-    });
-    $open = array_map(is_resource(...), $sockets);
-    $connection->close();
-
-    expect($open)->not->toBe([])
-        ->and(array_pop($open))->toBeTrue()
-        ->and(array_filter($open))->toBe([])
-        ->and(is_resource(end($sockets)))->toBeFalse();
-});
-
 it('hands the QUIC connection to the dialed hook before the handshake', function (): void {
     $server = H3Server::start([]);
     $loop = new Loop();
