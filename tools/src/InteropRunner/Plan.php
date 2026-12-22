@@ -16,6 +16,8 @@ final readonly class Plan
 
     private const int KEY_UPDATE_AFTER = 10;
 
+    private const string PER_CONNECTION = 'multiconnect';
+
     private const array EXPECTED = [
         'handshake',
         'transfer',
@@ -25,7 +27,7 @@ final readonly class Plan
         'keyupdate',
         'http3',
         'longrtt',
-        'multiconnect',
+        'handshakeloss',
         'transferloss',
         'handshakecorruption',
         'transfercorruption',
@@ -52,7 +54,7 @@ final readonly class Plan
 
     public static function for(string $testcase): ?self
     {
-        if (!\in_array($testcase, self::EXPECTED, true)) {
+        if ($testcase !== self::PER_CONNECTION && !\in_array($testcase, self::EXPECTED, true)) {
             return null;
         }
 
@@ -60,7 +62,7 @@ final readonly class Plan
             'http3' => new self(self::H3),
             'chacha20' => new self(suites: [CipherSuite::ChaCha20Poly1305Sha256]),
             'keyupdate' => new self(keyUpdateAfter: self::KEY_UPDATE_AFTER),
-            'multiconnect' => new self(perConnection: true),
+            self::PER_CONNECTION => new self(perConnection: true),
             default => new self(),
         };
     }
