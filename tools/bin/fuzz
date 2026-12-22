@@ -6,7 +6,7 @@ declare(strict_types=1);
 namespace PsrComponents\Tools\Fuzz;
 
 $arguments = array_slice($argv ?? [], 1);
-$targets = ['hpack', 'frames', 'link', 'chunked', 'uri', 'tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames'];
+$targets = ['hpack', 'frames', 'link', 'chunked', 'uri', 'tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames', 'alt-svc'];
 
 if (count($arguments) !== 2 || !in_array($arguments[0], $targets, true) || !ctype_digit($arguments[1]) || (int) $arguments[1] < 1) {
     fwrite(STDERR, 'Usage: tools/bin/fuzz <' . implode('|', $targets) . '> <seconds>' . PHP_EOL);

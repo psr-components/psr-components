@@ -202,7 +202,30 @@ function h3FrameSeeds(): array
     ];
 }
 
-$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames'];
+/** @return array<string, string> */
+function altSvcSeeds(): array
+{
+    return [
+        'h3' => 'h3=":443"',
+        'h3-and-draft' => 'h3=":443"; ma=3600, h3-29=":443"; ma=3600',
+        'host-kept' => 'h2="new.example.org:80"',
+        'ipv6-host' => 'h3="[::1]:8443"',
+        'percent-protocol' => 'w%3D%3D=":443"',
+        'whitespace-quoted-ma' => 'h3 = ":443" ; ma = "60" ; persist=1',
+        'huge-ma' => 'h3=":443"; ma=99999999999999999999',
+        'quoted-pair' => 'h3="\\:443"',
+        'clear' => 'clear',
+        'clear-with-alternative' => 'clear, h3=":443"',
+        'unquoted-authority' => 'h3=:443',
+        'port-zero' => 'h3=":0"',
+        'negative-ma' => 'h3=":443"; ma=-1',
+        'unterminated-quote' => 'h3=":443',
+        'bad-percent' => 'h%zz=":443"',
+        'seventeen-alternatives' => 'h3=":1", h3=":2", h3=":3", h3=":4", h3=":5", h3=":6", h3=":7", h3=":8", h3=":9", h3=":10", h3=":11", h3=":12", h3=":13", h3=":14", h3=":15", h3=":16", h3=":17"',
+    ];
+}
+
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames', 'alt-svc'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
@@ -227,6 +250,7 @@ $seeds = match ($target) {
     'quic-parameters' => quicParameterSeeds(),
     'qpack' => qpackSeeds(),
     'h3-frames' => h3FrameSeeds(),
+    'alt-svc' => altSvcSeeds(),
 };
 
 foreach ($seeds as $name => $bytes) {
