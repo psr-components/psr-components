@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Http\Client\Internal\AltSvc\Registry;
-use PsrComponents\Http\Client\Tests\Support\Quic\RecordingCache;
-use PsrComponents\Http\Client\Tests\Support\Quic\ThrowingCache;
+use PsrComponents\Http\Client\Tests\Support\InvalidCacheKey;
+use PsrComponents\Http\Client\Tests\Support\RecordingCache;
+use PsrComponents\Http\Client\Tests\Support\ThrowingCache;
 use PsrComponents\SimpleCache\SimpleCache;
 
 it('has the values the specification names', function (): void {
@@ -257,7 +258,7 @@ it('carries on from memory when the cache throws', function (Throwable $error): 
     expect($registry->usable($origin))->toBeFalse();
 })->with([
     'a runtime exception' => [new RuntimeException('down')],
-    'an invalid argument' => [new InvalidArgumentException('key')],
+    'an invalid argument' => [new InvalidCacheKey('key')],
 ]);
 
 it('does not catch an error from the cache', function (): void {
@@ -289,5 +290,84 @@ it('reads a valid foreign-written entry', function (): void {
     $origin = 'https://example.com:443';
     $cache->values['psr_components.alt_svc.' . sha1($origin)] = ['h3' => $clock->now()->getTimestamp() + 10, 'broken' => 0];
 
+    expect($registry->usable($origin))->toBeTrue();
+});
+
+it('never holds more than 256 origins loaded from a cache', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $until = $clock->now()->getTimestamp() + 1000;
+
+    for ($i = 0; $i < 300; ++$i) {
+        $cache->values[Registry::KEY_PREFIX . sha1("https://h{$i}.example:443")] = ['h3' => $until, 'broken' => 0];
+    }
+
+    for ($i = 0; $i < 300; ++$i) {
+        expect($registry->usable("https://h{$i}.example:443"))->toBeTrue();
+    }
+
+    $cache->getError = new RuntimeException('down');
+
+    $usable = 0;
+
+    for ($i = 0; $i < 300; ++$i) {
+        $usable += (int) $registry->usable("https://h{$i}.example:443");
+    }
+
+    expect($usable)->toBe(256)
+        ->and($registry->usable('https://h43.example:443'))->toBeFalse()
+        ->and($registry->usable('https://h44.example:443'))->toBeTrue();
+});
+
+it('keeps a broken marking when the cache cannot be written', function (string $mode): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+
+    if ($mode === 'throws') {
+        $cache->setError = new RuntimeException('read-only');
+    } else {
+        $cache->refuseSet = true;
+    }
+
+    $registry->broken($origin);
+
+    $clock->advance(299);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(1);
+    expect($registry->usable($origin))->toBeTrue();
+})->with(['set throws' => ['throws'], 'set returns false' => ['false']]);
+
+it('applies a clear that another registry learned through the cache', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new SimpleCache();
+    $first = new Registry($cache, $clock);
+    $second = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+
+    $first->learn($origin, 'h3=":443"');
+    expect($first->usable($origin))->toBeTrue();
+
+    $second->learn($origin, 'clear');
+    expect($first->usable($origin))->toBeFalse();
+});
+
+it('takes the later broken marking of the cache and memory', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $now = $clock->now()->getTimestamp();
+    $registry->learn($origin, 'h3=":443"');
+    $cache->values[Registry::KEY_PREFIX . sha1($origin)] = ['h3' => $now + 1000, 'broken' => $now + 500];
+
+    $clock->advance(400);
+    expect($registry->usable($origin))->toBeFalse();
+
+    $clock->advance(100);
     expect($registry->usable($origin))->toBeTrue();
 });

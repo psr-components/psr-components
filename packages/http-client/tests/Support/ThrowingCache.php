@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Tests\Support\Quic;
+namespace PsrComponents\Http\Client\Tests\Support;
 
 use DateInterval;
 use Psr\SimpleCache\CacheInterface;
