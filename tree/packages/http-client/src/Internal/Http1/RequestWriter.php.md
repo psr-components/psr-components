@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 55 of 55.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http1/RequestWriter.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Http1/RequestWriter.php) at `41f6607`
 
 ## Uncovered lines
 
@@ -73,58 +73,58 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    56   257x          return $head . "\r\n";
      57             }
      58
-+    59   605x      public static function framing(RequestInterface $request): Framing
++    59   607x      public static function framing(RequestInterface $request): Framing
      60             {
-+    61   605x          if ($request->hasHeader('Transfer-Encoding')) {
++    61   607x          if ($request->hasHeader('Transfer-Encoding')) {
 +    62     4x              return Framing::chunked();
      63                 }
      64
-+    65   601x          if ($request->hasHeader('Content-Length')) {
++    65   603x          if ($request->hasHeader('Content-Length')) {
 +    66   106x              return Framing::length((int) $request->getHeaderLine('Content-Length'));
      67                 }
      68
-+    69   495x          $size = self::size($request->getBody());
++    69   497x          $size = self::size($request->getBody());
      70
-+    71   495x          if ($size === null) {
++    71   497x          if ($size === null) {
 +    72    45x              return Safety::presumedEmpty($request) ? Framing::none() : Framing::chunked();
      73                 }
      74
-+    75   455x          if ($size === 0 && in_array(strtoupper($request->getMethod()), self::BODILESS, true)) {
-+    76   364x              return Framing::none();
++    75   457x          if ($size === 0 && in_array(strtoupper($request->getMethod()), self::BODILESS, true)) {
++    76   366x              return Framing::none();
      77                 }
      78
 +    79    99x          return Framing::length($size);
      80             }
      81
-+    82   839x      public static function size(StreamInterface $body): ?int
++    82   841x      public static function size(StreamInterface $body): ?int
      83             {
-+    84   839x          $size = $body->getSize();
++    84   841x          $size = $body->getSize();
      85
-+    86   839x          return $size === null || $size < 0 || ($size === 0 && !$body->isSeekable()) ? null : $size;
++    86   841x          return $size === null || $size < 0 || ($size === 0 && !$body->isSeekable()) ? null : $size;
      87             }
      88
-+    89   867x      public static function target(RequestInterface $request): string
++    89   869x      public static function target(RequestInterface $request): string
      90             {
-+    91   867x          $target = $request->getRequestTarget();
-+    92   867x          $uri = $request->getUri();
-+    93   867x          $path = $uri->getPath();
-+    94   867x          $query = $uri->getQuery() === '' ? '' : '?' . $uri->getQuery();
++    91   869x          $target = $request->getRequestTarget();
++    92   869x          $uri = $request->getUri();
++    93   869x          $path = $uri->getPath();
++    94   869x          $query = $uri->getQuery() === '' ? '' : '?' . $uri->getQuery();
      95
-+    96   867x          if ($target === '' || !str_starts_with($path, '/') || $target !== $path . $query) {
++    96   869x          if ($target === '' || !str_starts_with($path, '/') || $target !== $path . $query) {
 +    97     7x              return $target === '' ? '/' : $target;
      98                 }
      99
-+   100   860x          $string = (string) $uri;
-+   101   860x          $start = $uri->getScheme() === '' ? 0 : strlen($uri->getScheme()) + 1;
++   100   862x          $string = (string) $uri;
++   101   862x          $start = $uri->getScheme() === '' ? 0 : strlen($uri->getScheme()) + 1;
     102
-+   103   860x          if (substr($string, $start, 2) !== '//') {
++   103   862x          if (substr($string, $start, 2) !== '//') {
 +   104    12x              return $target;
     105                 }
     106
-+   107   848x          $start += 2 + strcspn($string, '/?#', $start + 2);
-+   108   848x          $raw = substr($string, $start, strcspn($string, '?#', $start));
++   107   850x          $start += 2 + strcspn($string, '/?#', $start + 2);
++   108   850x          $raw = substr($string, $start, strcspn($string, '?#', $start));
     109
-+   110   848x          return str_starts_with($raw, '//') ? $raw . $query : $target;
++   110   850x          return str_starts_with($raw, '//') ? $raw . $query : $target;
     111             }
     112
 +   113     6x      public static function chunk(string $bytes): string
@@ -137,10 +137,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   120     8x          return "0\r\n\r\n";
     121             }
     122
-+   123   595x      public static function host(RequestInterface $request): string
++   123   597x      public static function host(RequestInterface $request): string
     124             {
-+   125   595x          if ($request->hasHeader('Host')) {
-+   126   589x              return $request->getHeaderLine('Host');
++   125   597x          if ($request->hasHeader('Host')) {
++   126   591x              return $request->getHeaderLine('Host');
     127                 }
     128
 +   129     6x          $uri = $request->getUri();

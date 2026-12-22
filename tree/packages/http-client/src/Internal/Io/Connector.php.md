@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 51 of 51.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Io/Connector.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Io/Connector.php) at `41f6607`
 
 ## Uncovered lines
 
@@ -45,11 +45,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21          */
      22         final readonly class Connector
      23         {
-+    24   716x      public static function origin(UriInterface $uri): string
++    24   718x      public static function origin(UriInterface $uri): string
      25             {
-+    26   716x          $scheme = strtolower($uri->getScheme());
++    26   718x          $scheme = strtolower($uri->getScheme());
      27
-+    28   716x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
++    28   718x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
      29             }
      30
 +    31   494x      public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
@@ -75,24 +75,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      51             }
      52
      53             /** @param (Closure(QuicConnection): void)|null $dialed */
-+    54   147x      public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, ?Closure $dialed = null): Connection
++    54   149x      public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, ?Closure $dialed = null): Connection
      55             {
-+    56   147x          $host = $uri->getHost();
-+    57   147x          $port = $uri->getPort() ?? 443;
-+    58   147x          $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
-+    59   147x          $dialed?->__invoke($quic);
++    56   149x          $host = $uri->getHost();
++    57   149x          $port = $uri->getPort() ?? 443;
++    58   149x          $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
++    59   149x          $dialed?->__invoke($quic);
      60
      61                 try {
-+    62   147x              Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
-+    63    25x          } catch (Throwable $error) {
-+    64    25x              $quic->close(ErrorCode::NoError->value);
++    62   149x              Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
++    63    26x          } catch (Throwable $error) {
++    64    26x              $quic->close(ErrorCode::NoError->value);
      65
-+    66    25x              throw $error instanceof Failure && $error->failure === NetworkFailure::Timeout
++    66    26x              throw $error instanceof Failure && $error->failure === NetworkFailure::Timeout
 +    67     6x                  ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $host, $port, $connectTimeout, $port))
-+    68    25x                  : $error;
++    68    26x                  : $error;
      69                 }
      70
-+    71   122x          return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
++    71   124x          return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
      72             }
      73
      74             /** @param array<array-key, mixed> $crypto */

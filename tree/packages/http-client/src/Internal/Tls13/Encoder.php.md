@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Tls13/Encoder.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Tls13/Encoder.php) at `41f6607`
 
 ## Uncovered lines
 
@@ -34,25 +34,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class Encoder
      13         {
-+    14   517x      public static function vector(int $width, string $bytes): string
++    14   522x      public static function vector(int $width, string $bytes): string
      15             {
-+    16   517x          $maximum = (1 << (8 * $width)) - 1;
++    16   522x          $maximum = (1 << (8 * $width)) - 1;
      17
-+    18   517x          if (\strlen($bytes) > $maximum) {
++    18   522x          if (\strlen($bytes) > $maximum) {
 +    19     4x              throw new LogicException(\sprintf('A TLS vector with a %d-byte length holds at most %d bytes, not %d bytes.', $width, $maximum, \strlen($bytes)));
      20                 }
      21
-+    22   514x          return substr(pack('N', \strlen($bytes)), 4 - $width) . $bytes;
++    22   519x          return substr(pack('N', \strlen($bytes)), 4 - $width) . $bytes;
      23             }
      24
-+    25   510x      public static function message(HandshakeType $type, string $body): string
++    25   515x      public static function message(HandshakeType $type, string $body): string
      26             {
-+    27   510x          return \chr($type->value) . self::vector(3, $body);
++    27   515x          return \chr($type->value) . self::vector(3, $body);
      28             }
      29
-+    30   509x      public static function extension(int $type, string $data): string
++    30   514x      public static function extension(int $type, string $data): string
      31             {
-+    32   509x          return pack('n', $type) . self::vector(2, $data);
++    32   514x          return pack('n', $type) . self::vector(2, $data);
      33             }
      34         }
 ```

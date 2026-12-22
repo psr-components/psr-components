@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Tls13/ServerHello.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Tls13/ServerHello.php) at `41f6607`
 
 ## Uncovered lines
 
@@ -35,60 +35,60 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12             private const string RETRY_RANDOM = "\xcf\x21\xad\x74\xe5\x9a\x61\x11\xbe\x1d\x8c\x02\x1e\x65\xb8\x91\xc2\xa2\x11\x16\x7a\xbb\x8c\x5e\x07\x9e\x09\xe2\xc8\xa8\x33\x9c";
      13
      14             /** @param ?array{NamedGroup, string} $share */
-+    15   470x      private function __construct(
++    15   475x      private function __construct(
      16                 public string $random,
      17                 public CipherSuite $suite,
      18                 public bool $retry,
      19                 public ?NamedGroup $selectedGroup,
      20                 public ?array $share,
      21                 public ?string $cookie,
-+    22   470x      ) {}
++    22   475x      ) {}
      23
      24             /** @param list<CipherSuite> $offered */
-+    25   494x      public static function parse(string $body, array $offered): self
++    25   499x      public static function parse(string $body, array $offered): self
      26             {
-+    27   494x          $reader = new Reader($body);
-+    28   494x          $reader->u16();
-+    29   494x          $random = $reader->bytes(32);
-+    30   493x          $session = $reader->vector8();
-+    31   493x          $code = $reader->u16();
-+    32   493x          $compression = $reader->u8();
-+    33   493x          $extensions = $reader->extensions();
-+    34   491x          $reader->end();
++    27   499x          $reader = new Reader($body);
++    28   499x          $reader->u16();
++    29   499x          $random = $reader->bytes(32);
++    30   498x          $session = $reader->vector8();
++    31   498x          $code = $reader->u16();
++    32   498x          $compression = $reader->u8();
++    33   498x          $extensions = $reader->extensions();
++    34   496x          $reader->end();
      35
-+    36   490x          self::version($extensions[ExtensionType::SUPPORTED_VERSIONS] ?? null);
++    36   495x          self::version($extensions[ExtensionType::SUPPORTED_VERSIONS] ?? null);
      37
-+    38   487x          if ($session !== '') {
++    38   492x          if ($session !== '') {
 +    39     1x              throw new HandshakeFailure(Alert::IllegalParameter, 'the server echoed a legacy session id, which the client never sends over QUIC');
      40                 }
      41
-+    42   486x          $suite = CipherSuite::tryFrom($code);
++    42   491x          $suite = CipherSuite::tryFrom($code);
      43
-+    44   486x          if ($suite === null || !in_array($suite, $offered, true)) {
++    44   491x          if ($suite === null || !in_array($suite, $offered, true)) {
 +    45     3x              throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose cipher suite 0x%04x, which the client did not offer', $code));
      46                 }
      47
-+    48   483x          if ($compression !== 0) {
++    48   488x          if ($compression !== 0) {
 +    49     1x              throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose compression method %d; TLS 1.3 allows only 0', $compression));
      50                 }
      51
-+    52   482x          $retry = $random === self::RETRY_RANDOM;
-+    53   482x          $allowed = $retry ? [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE, ExtensionType::COOKIE] : [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE];
++    52   487x          $retry = $random === self::RETRY_RANDOM;
++    53   487x          $allowed = $retry ? [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE, ExtensionType::COOKIE] : [ExtensionType::SUPPORTED_VERSIONS, ExtensionType::KEY_SHARE];
      54
-+    55   482x          foreach (array_keys($extensions) as $type) {
-+    56   482x              if (!in_array($type, $allowed, true)) {
++    55   487x          foreach (array_keys($extensions) as $type) {
++    56   487x              if (!in_array($type, $allowed, true)) {
 +    57     3x                  throw ExtensionType::refuse($type, $retry ? 'a HelloRetryRequest' : 'a ServerHello');
      58                     }
      59                 }
      60
-+    61   479x          $keyShare = $extensions[ExtensionType::KEY_SHARE] ?? null;
++    61   484x          $keyShare = $extensions[ExtensionType::KEY_SHARE] ?? null;
      62
-+    63   479x          if (!$retry) {
-+    64   469x              if ($keyShare === null) {
++    63   484x          if (!$retry) {
++    64   474x              if ($keyShare === null) {
 +    65     1x                  throw new HandshakeFailure(Alert::MissingExtension, 'the server sent a ServerHello without a key share, which the client needs because it offers no pre-shared key');
      66                     }
      67
-+    68   468x              return new self($random, $suite, false, null, self::share($keyShare), null);
++    68   473x              return new self($random, $suite, false, null, self::share($keyShare), null);
      69                 }
      70
 +    71    15x          $group = $keyShare === null ? null : self::selectedGroup($keyShare);
@@ -101,34 +101,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    78    11x          return new self($random, $suite, true, $group, null, $cookie);
      79             }
      80
-+    81   490x      private static function version(?string $data): void
++    81   495x      private static function version(?string $data): void
      82             {
-+    83   490x          if ($data === null) {
++    83   495x          if ($data === null) {
 +    84     1x              throw new HandshakeFailure(Alert::ProtocolVersion, 'the server did not negotiate TLS 1.3, which QUIC requires');
      85                 }
      86
-+    87   489x          $reader = new Reader($data);
-+    88   489x          $version = $reader->u16();
-+    89   489x          $reader->end();
++    87   494x          $reader = new Reader($data);
++    88   494x          $version = $reader->u16();
++    89   494x          $reader->end();
      90
-+    91   488x          if ($version !== ClientHello::TLS13) {
++    91   493x          if ($version !== ClientHello::TLS13) {
 +    92     1x              throw new HandshakeFailure(Alert::ProtocolVersion, sprintf('the server chose TLS version 0x%04x, but QUIC requires TLS 1.3', $version));
      93                 }
      94             }
      95
      96             /** @return array{NamedGroup, string} */
-+    97   468x      private static function share(string $data): array
++    97   473x      private static function share(string $data): array
      98             {
-+    99   468x          $reader = new Reader($data);
-+   100   468x          $group = self::group($reader->u16());
-+   101   466x          $key = $reader->vector16();
-+   102   466x          $reader->end();
++    99   473x          $reader = new Reader($data);
++   100   473x          $group = self::group($reader->u16());
++   101   471x          $key = $reader->vector16();
++   102   471x          $reader->end();
     103
-+   104   465x          if ($key === '') {
++   104   470x          if ($key === '') {
 +   105     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server sent an empty key share');
     106                 }
     107
-+   108   464x          return [$group, $key];
++   108   469x          return [$group, $key];
     109             }
     110
 +   111    11x      private static function selectedGroup(string $data): NamedGroup
@@ -153,9 +153,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   130     4x          return $cookie;
     131             }
     132
-+   133   475x      private static function group(int $code): NamedGroup
++   133   480x      private static function group(int $code): NamedGroup
     134             {
-+   135   475x          return NamedGroup::tryFrom($code) ?? throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose group 0x%04x, which the client does not support', $code));
++   135   480x          return NamedGroup::tryFrom($code) ?? throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server chose group 0x%04x, which the client does not support', $code));
     136             }
     137         }
 ```

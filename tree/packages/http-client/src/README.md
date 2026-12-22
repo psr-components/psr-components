@@ -2,13 +2,13 @@
 
 # `packages/http-client/src/`
 
-**100.0%** covered: 5,378 of 5,378.
+**100.0%** covered: 5,394 of 5,394.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Events/](Events/README.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 38 | 38 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 5,015 | 5,015 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 5,031 | 5,031 | 0 |
 | [Testing/](Testing/README.md) | 100.0% | ██████████ | 92 | 92 | 0 |
 | [CircuitBreakingClient.php](CircuitBreakingClient.php.md) | 100.0% | ██████████ | 55 | 55 | 0 |
 | [Client.php](Client.php.md) | 100.0% | ██████████ | 103 | 103 | 0 |

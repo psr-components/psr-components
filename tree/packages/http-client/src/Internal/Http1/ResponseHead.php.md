@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http1/ResponseHead.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Http1/ResponseHead.php) at `41f6607`
 
 ## Uncovered lines
 
@@ -30,13 +30,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13              * @param array<string, list<string>> $headers
      14              * @param array<string, string> $names
      15              */
-+    16   551x      public function __construct(
++    16   553x      public function __construct(
      17                 public int $status,
      18                 public string $reason,
      19                 public string $version,
      20                 public array $headers,
      21                 private array $names,
-+    22   551x      ) {}
++    22   553x      ) {}
      23
      24             /** @return list<string> */
 +    25   247x      public function header(string $name): array
