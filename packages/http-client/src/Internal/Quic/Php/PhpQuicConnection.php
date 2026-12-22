@@ -71,13 +71,21 @@ final class PhpQuicConnection implements QuicConnection
         $core = $this->live();
         $now = hrtime(true);
 
-        try {
-            for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS && ($datagram = $this->datagrams->receive()) !== null; ++$handled) {
-                $core->receive($datagram, $now);
+        for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
+            try {
+                $datagram = $this->datagrams->receive();
+            } catch (Failure $unreachable) {
+                $this->unreachable($unreachable);
+                $this->live();
+
+                continue;
             }
-        } catch (Failure $unreachable) {
-            $this->unreachable($unreachable);
-            $this->live();
+
+            if ($datagram === null) {
+                break;
+            }
+
+            $core->receive($datagram, $now);
         }
 
         $timer = $core->timer();

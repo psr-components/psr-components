@@ -26,6 +26,8 @@ final class Core
 {
     private const int DEFAULT_MAX_ACK_DELAY_NS = 25_000_000;
 
+    private const int UNREACHABLE_PROBES = 2;
+
     private const int MAX_REASON_LENGTH = 256;
 
     private const int CRYPTO_FRAME_TYPE = 0x06;
@@ -65,7 +67,9 @@ final class Core
 
     private bool $answered = false;
 
-    private ?int $unreachable = null;
+    private bool $unreachable = false;
+
+    private int $silentProbes = 0;
 
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
@@ -204,7 +208,7 @@ final class Core
         [$lost, $probes, $space] = $this->recovery->timeout($now, $this->confirmed, $this->spaces['Handshake']->write() instanceof Keys);
         $this->lost($lost);
 
-        if ($this->unreachable !== null && $this->recovery->ptoCount() > $this->unreachable) {
+        if ($this->unreachable && $probes > 0 && ++$this->silentProbes >= self::UNREACHABLE_PROBES) {
             $this->draining = true;
             $this->lifecycle->fail(Failures::unreachable());
 
@@ -265,7 +269,7 @@ final class Core
 
     public function unreachable(): void
     {
-        $this->unreachable ??= $this->recovery->ptoCount();
+        $this->unreachable = true;
     }
 
     public function answered(): bool
@@ -435,7 +439,8 @@ final class Core
 
         $this->answered = true;
         $this->lifecycle->received($now);
-        $this->unreachable = null;
+        $this->unreachable = false;
+        $this->silentProbes = 0;
 
         if ($type === PacketType::Initial) {
             if ($packet->token !== '') {

@@ -444,6 +444,24 @@ it('closes on a stateless reset carrying the token the server issued', function 
         ->and(count($link->sent['up']))->toBe($sent);
 });
 
+it('fails as Closed only at the second retransmission timeout after an ICMP error when nothing arrives from the server', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $client->write((int) $client->openBidirectional(), 'anyone there?', true);
+    $server->silent = true;
+    $client->unreachable();
+    $sent = count($link->sent['up']);
+
+    expect($link->run(static fn(): bool => $client->failure() !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getMessage())->toStartWith('the network reported the server unreachable over UDP')
+        ->and(count($link->sent['up']) - $sent)->toBeGreaterThanOrEqual(2)
+        ->and($client->transmit($link->now))->toBeNull()
+        ->and($client->timer())->toBeNull();
+});
+
 it('drops a datagram that only looks like a stateless reset', function (string $datagram): void {
     $client = TestServer::core();
     $server = new TestServer();
