@@ -8,13 +8,18 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Poller;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Uri;
 
-afterEach(fn() => TestServer::stopAll());
+afterEach(function (): void {
+    TestServer::stopAll();
+    H3Server::stopAll();
+});
 
 it('lets other fibers run while a connection opens', function (): void {
     $server = TestServer::start([[]]);
@@ -68,6 +73,40 @@ it('tries the other addresses of a host when the first refuses', function (): vo
     $connection = $loop->run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1)));
 
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
+});
+
+it('hands each socket it dials to the dialed hook, the one it gives up on and the one it keeps', function (): void {
+    $server = TestServer::start([[]]);
+    $loop = new Loop();
+    $sockets = [];
+    $connection = $loop->run(static function () use ($server, &$sockets): Connection {
+        return Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1), dialed: static function ($socket) use (&$sockets): void {
+            $sockets[] = $socket;
+        });
+    });
+    $open = array_map(is_resource(...), $sockets);
+    $connection->close();
+
+    expect($open)->not->toBe([])
+        ->and(array_pop($open))->toBeTrue()
+        ->and(array_filter($open))->toBe([])
+        ->and(is_resource(end($sockets)))->toBeFalse();
+});
+
+it('hands the QUIC connection to the dialed hook before the handshake', function (): void {
+    $server = H3Server::start([]);
+    $loop = new Loop();
+    $dialed = [];
+    $connection = $loop->run(static function () use ($server, &$dialed): Connection {
+        return Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5), static function (QuicConnection $quic) use (&$dialed): void {
+            $dialed[] = [$quic, $quic->established()];
+        });
+    });
+    $connection->close();
+
+    expect(count($dialed))->toBe(1)
+        ->and($dialed[0][0])->toBe($connection->quic)
+        ->and($dialed[0][1])->toBeFalse();
 });
 
 it('reads all that has arrived at once, not 8 KiB at a time', function (): void {

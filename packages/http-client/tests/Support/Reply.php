@@ -47,6 +47,11 @@ final readonly class Reply
         return new self('noHandshake');
     }
 
+    public static function handshakeAfter(int $micros): self
+    {
+        return new self('handshakeAfter', delay: $micros);
+    }
+
     public function slowly(int $bytesPerWrite, int $microsBetween = 0): self
     {
         return new self($this->kind, $this->bytes, $bytesPerWrite, $microsBetween, $this->close, $this->continue, $this->delay, $this->afterData);
