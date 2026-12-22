@@ -329,9 +329,9 @@ final class PacketSpace
         $this->probes = max($this->probes, 1);
     }
 
-    public function resendCrypto(): void
+    public function resendCrypto(): bool
     {
-        $this->outgoing->lost(0, $this->cryptoSent, false);
+        return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     }
 
     private function keys(bool $phase, int $number): ?Keys

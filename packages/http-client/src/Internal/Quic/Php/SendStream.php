@@ -137,10 +137,10 @@ final class SendStream
         }
     }
 
-    public function lost(int $offset, int $length, bool $fin): void
+    public function lost(int $offset, int $length, bool $fin): bool
     {
         if ($this->reset instanceof ResetStream) {
-            return;
+            return false;
         }
 
         if ($fin && !$this->finAcked) {
@@ -157,6 +157,8 @@ final class SendStream
         foreach ($pieces as [$pieceStart, $pieceEnd]) {
             $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
         }
+
+        return $pieces !== [];
     }
 
     public function reset(int $code): ResetStream
