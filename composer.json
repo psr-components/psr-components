@@ -127,6 +127,10 @@
       "Composer\\Config::disableProcessTimeout",
       "@php tools/bin/fuzz"
     ],
+    "interop:runner": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php tools/bin/interop-runner"
+    ],
     "lint": [
       "@php vendor/bin/phpstan analyse --no-progress",
       "@php vendor/bin/psalm --no-progress",

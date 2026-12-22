@@ -1,0 +1,178 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Tools\InteropRunner;
+
+use UnexpectedValueException;
+
+require dirname(__DIR__, 2) . '/vendor/autoload.php';
+
+$runnerRepository = 'https://github.com/quic-interop/quic-interop-runner.git';
+$runnerCommit = '1458e18e271c55dae8acc972ee54714296b60c8f';
+$simulator = 'martenseemann/quic-network-simulator@sha256:9ad1d3a2eb9e02957c6750fd92dc27378622f8a04c2c982d876d169ebbdfa2e1';
+$images = [
+    'quic-go' => 'martenseemann/quic-go-interop@sha256:4dce3753b48965072ab837c9b9056d046810618f5687874cdd684e10f7eb2452',
+    'quiche' => 'cloudflare/quiche-qns@sha256:9d649ad903cb1cb22796096183b5a1a4873bb33f380d36c8f6bfa2296120e60a',
+    'ngtcp2' => 'ghcr.io/ngtcp2/ngtcp2-interop@sha256:734bc5067b877033e300d091d0b42d093226558ef4354d0cfccd17fa49fb84bf',
+];
+$client = 'psr-components';
+$image = 'psr-components-interop:local';
+
+$usage = 'Usage: tools/bin/interop-runner [--servers=' . implode(',', array_keys($images)) . '] [--cases=' . implode(',', Plan::expected()) . ']' . PHP_EOL;
+$servers = ['quic-go'];
+$cases = Plan::expected();
+
+foreach (array_slice($argv ?? [], 1) as $argument) {
+    $option = explode('=', $argument, 2);
+    $requested = array_filter(explode(',', $option[1] ?? ''), static fn(string $value): bool => $value !== '');
+    $known = match ($option[0]) {
+        '--servers' => array_keys($images),
+        '--cases' => Plan::expected(),
+        default => [],
+    };
+    $values = array_values(array_filter($known, static fn(string $value): bool => \in_array($value, $requested, true)));
+
+    if ($values === [] || array_diff($requested, $known) !== []) {
+        fwrite(STDERR, $usage);
+        exit(2);
+    }
+
+    if ($option[0] === '--servers') {
+        $servers = $values;
+    } else {
+        $cases = $values;
+    }
+}
+
+$capture = static function (string ...$command): ?string {
+    $process = @proc_open(array_values($command), [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+
+    if ($process === false) {
+        return null;
+    }
+
+    $output = (string) stream_get_contents($pipes[1]);
+
+    return proc_close($process) === 0 ? $output : null;
+};
+
+$run = static function (?string $directory, string ...$command): bool {
+    $process = proc_open(array_values($command), [0 => ['file', '/dev/null', 'r'], 1 => STDOUT, 2 => STDERR], $pipes, $directory);
+
+    return $process !== false && proc_close($process) === 0;
+};
+
+$fail = static function (string $message): never {
+    fwrite(STDERR, $message . PHP_EOL);
+    exit(1);
+};
+
+$tshark = $capture('tshark', '--version');
+$tsharkVersion = preg_match('/^TShark \(Wireshark\) (\d+\.\d+\.\d+)/', $tshark ?? '', $match) === 1 ? $match[1] : null;
+
+if ($tsharkVersion === null || version_compare($tsharkVersion, '4.5.0', '<')) {
+    $fail(sprintf(
+        'The QUIC Interop Runner needs tshark 4.5 or newer to check its captures, and %s. Install Wireshark 4.5 or newer (on Ubuntu, from ppa:wireshark-dev/stable) so that tshark is on the PATH.',
+        $tsharkVersion === null ? 'no tshark was found' : 'tshark ' . $tsharkVersion . ' was found',
+    ));
+}
+
+if ($capture('python3', '--version') === null) {
+    $fail('The QUIC Interop Runner needs Python 3. Install python3 with its venv module.');
+}
+
+if ($capture('docker', 'compose', 'version') === null) {
+    $fail('The QUIC Interop Runner needs Docker with the compose plugin. Install Docker Engine or Docker Desktop and start it.');
+}
+
+$root = dirname(__DIR__, 2);
+$work = $root . '/build/interop-runner';
+$checkout = $work . '/runner';
+$venv = $work . '/venv';
+$logs = $work . '/logs';
+$results = $work . '/results.json';
+
+if (!$run($root, 'docker', 'build', '--file', 'tools/interop-runner/Dockerfile', '--tag', $image, '.')) {
+    $fail('The client image did not build.');
+}
+
+if (!is_dir($checkout . '/.git') && !($run(null, 'git', 'init', '--quiet', $checkout) && $run($checkout, 'git', 'remote', 'add', 'origin', $runnerRepository))) {
+    $fail('The Runner checkout could not be created in ' . $checkout . '.');
+}
+
+if (trim($capture('git', '-C', $checkout, 'rev-parse', 'HEAD') ?? '') !== $runnerCommit && !$run($checkout, 'git', 'fetch', '--quiet', '--depth', '1', 'origin', $runnerCommit)) {
+    $fail('The Runner commit ' . $runnerCommit . ' could not be fetched.');
+}
+
+if (!$run($checkout, 'git', 'checkout', '--quiet', '--force', $runnerCommit)) {
+    $fail('The Runner commit ' . $runnerCommit . ' could not be checked out.');
+}
+
+if (!is_file($venv . '/bin/python') && !$run(null, 'python3', '-m', 'venv', $venv)) {
+    $fail('The Python virtual environment could not be created in ' . $venv . '.');
+}
+
+if (!$run($checkout, $venv . '/bin/python', '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--requirement', 'requirements.txt', 'prettytable<3.18')) {
+    $fail("The Runner's Python requirements did not install.");
+}
+
+$implementations = json_decode((string) file_get_contents($checkout . '/implementations_quic.json'), true);
+
+if (!is_array($implementations)) {
+    $fail('The Runner checkout has no readable implementations_quic.json.');
+}
+
+$implementations[$client] = ['image' => $image, 'url' => 'https://github.com/psr-components/psr-components', 'role' => 'client'];
+file_put_contents($checkout . '/implementations_quic.json', json_encode($implementations, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL);
+
+$compose = (string) file_get_contents($checkout . '/docker-compose.yml');
+$pinned = str_replace("image: martenseemann/quic-network-simulator\n", 'image: ' . $simulator . "\n", $compose, $replaced);
+
+if ($replaced !== 1) {
+    $fail("The Runner's docker-compose.yml does not name the network simulator image where expected; update the driver for this Runner commit.");
+}
+
+file_put_contents($checkout . '/docker-compose.yml', $pinned);
+
+if (!$run(null, 'rm', '-rf', $logs, $results)) {
+    $fail('The previous run\'s logs could not be removed from ' . $work . '.');
+}
+
+$run(
+    $checkout,
+    $venv . '/bin/python',
+    'run.py',
+    '-c',
+    $client,
+    '-s',
+    implode(',', $servers),
+    '-t',
+    implode(',', $cases),
+    '-r',
+    implode(',', array_map(static fn(string $server): string => $server . '=' . $images[$server], $servers)),
+    '-l',
+    $logs,
+    '-j',
+    $results,
+);
+
+$report = is_file($results) ? json_decode((string) file_get_contents($results), true) : null;
+
+if (!is_array($report)) {
+    $fail('The Runner wrote no results to ' . $results . '; see its output above.');
+}
+
+try {
+    $failures = Matrix::failures($report, $cases);
+} catch (UnexpectedValueException $exception) {
+    $fail($exception->getMessage() . ' Read ' . $results . '.');
+}
+
+if ($failures !== []) {
+    fwrite(STDERR, 'Expected cases that did not succeed (logs in ' . $logs . '):' . PHP_EOL . implode(PHP_EOL, $failures) . PHP_EOL);
+    exit(1);
+}
+
+fwrite(STDOUT, 'Every expected case succeeded against ' . implode(', ', $servers) . '.' . PHP_EOL);
