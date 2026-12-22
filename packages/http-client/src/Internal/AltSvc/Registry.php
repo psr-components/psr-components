@@ -108,8 +108,8 @@ final class Registry
     /** @return array{h3: int, broken: int} */
     private static function read(mixed $value, int $now): array
     {
-        if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken']) && $value['h3'] <= $now + Header::MAX_AGE && $value['broken'] <= $now + self::BROKEN) {
-            return ['h3' => $value['h3'], 'broken' => $value['broken']];
+        if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken'])) {
+            return ['h3' => min($value['h3'], $now + Header::MAX_AGE), 'broken' => min($value['broken'], $now + self::BROKEN)];
         }
 
         return ['h3' => 0, 'broken' => 0];
