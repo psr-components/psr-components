@@ -9,16 +9,30 @@ it('expects the client to pass the in-scope Runner cases', function (): void {
     expect(Plan::expected())->toBe(['handshake', 'transfer', 'multiplexing', 'retry', 'chacha20', 'keyupdate', 'http3', 'longrtt', 'handshakeloss', 'transferloss', 'handshakecorruption', 'transfercorruption', 'blackhole', 'ipv6', 'amplificationlimit']);
 });
 
-it('plans every expected case, the multiconnect case the Runner gives the client for handshakeloss, and no other', function (): void {
-    $planned = array_filter(Plan::expected(), static fn(string $testcase): bool => Plan::for($testcase) instanceof Plan);
+it('plans the TESTCASE the pinned Runner gives the client for each expected test', function (string $test, string $testcase): void {
+    expect(Plan::expected())->toContain($test)
+        ->and(Plan::for($testcase))->toBeInstanceOf(Plan::class);
+})->with([
+    'handshake' => ['handshake', 'handshake'],
+    'transfer' => ['transfer', 'transfer'],
+    'multiplexing' => ['multiplexing', 'transfer'],
+    'retry' => ['retry', 'retry'],
+    'chacha20' => ['chacha20', 'chacha20'],
+    'keyupdate' => ['keyupdate', 'keyupdate'],
+    'http3' => ['http3', 'http3'],
+    'longrtt' => ['longrtt', 'handshake'],
+    'handshakeloss' => ['handshakeloss', 'multiconnect'],
+    'transferloss' => ['transferloss', 'transfer'],
+    'handshakecorruption' => ['handshakecorruption', 'multiconnect'],
+    'transfercorruption' => ['transfercorruption', 'transfer'],
+    'blackhole' => ['blackhole', 'transfer'],
+    'ipv6' => ['ipv6', 'transfer'],
+    'amplificationlimit' => ['amplificationlimit', 'transfer'],
+]);
 
-    expect($planned)->toBe(Plan::expected())
-        ->and(Plan::for('multiconnect'))->toBeInstanceOf(Plan::class)
-        ->and(Plan::for('resumption'))->toBeNull()
-        ->and(Plan::for('rebind-port'))->toBeNull()
-        ->and(Plan::for('rebind-addr'))->toBeNull()
-        ->and(Plan::for(''))->toBeNull();
-});
+it('plans no Runner test name the client never receives as a TESTCASE, and no TESTCASE outside the expected tests', function (string $name): void {
+    expect(Plan::for($name))->toBeNull();
+})->with(['handshakeloss', 'handshakecorruption', 'multiplexing', 'longrtt', 'transferloss', 'ipv6', 'amplificationlimit', 'resumption', 'zerortt', 'v2', 'ecn', 'connectionmigration', 'versionnegotiation', '']);
 
 it('settles the ALPN, suites, key update and connection count per case', function (string $testcase, string $alpn, ?array $suites, ?int $keyUpdateAfter, bool $perConnection): void {
     $plan = Plan::for($testcase);

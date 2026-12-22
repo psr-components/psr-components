@@ -44,7 +44,7 @@ it('downloads 2,000 small files when the server allows 100 streams at a time', f
     }
 
     $server = HqServer::start($workspace->www, maxStreams: 100);
-    $status = $workspace->run(['TESTCASE' => 'multiplexing', 'REQUESTS' => implode(' ', array_map(static fn(string $name): string => $server->url('/' . $name), $names))]);
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', array_map(static fn(string $name): string => $server->url('/' . $name), $names))]);
 
     expect($status)->toBe(0)
         ->and($workspace->intact($names))->toBeTrue()
@@ -146,7 +146,7 @@ it('downloads over IPv6 from a host name that resolves only to ::1', function ()
     $workspace->serve('six', Pump::bytes(51, 100_000));
     $server = HqServer::start($workspace->www, host: '[::1]');
     $url = $server->url('/six', HqServer::ipv6OnlyName() ?? '[::1]');
-    $status = $workspace->run(['TESTCASE' => 'ipv6', 'REQUESTS' => $url]);
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => $url]);
 
     expect($status)->toBe(0)
         ->and($workspace->intact(['six']))->toBeTrue()
@@ -160,7 +160,7 @@ it('returns 127 for unsupported test cases', function (string $testcase): void {
     expect($status)->toBe(127)
         ->and($workspace->lines)->toBe(['unsupported test case ' . $testcase])
         ->and(glob($workspace->downloads . '/*'))->toBe([]);
-})->with(['resumption', 'zerortt', 'v2', 'ecn', 'connectionmigration', 'versionnegotiation', 'nonsense']);
+})->with(['resumption', 'zerortt', 'v2', 'ecn', 'connectionmigration', 'versionnegotiation', 'handshakeloss', 'nonsense']);
 
 it('writes bodies to disk as they arrive', function (): void {
     $workspace = Workspace::create();
