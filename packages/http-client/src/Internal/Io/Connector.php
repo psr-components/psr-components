@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
+use Closure;
 use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
@@ -26,18 +28,19 @@ final readonly class Connector
         return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
     }
 
-    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
+    /** @param (Closure(resource): void)|null $dialed */
+    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate, ?Closure $dialed = null): Connection
     {
         $secure = strtolower($uri->getScheme()) === 'https';
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
         $origin = self::origin($uri);
         $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
         $context = stream_context_create(['socket' => ['tcp_nodelay' => true]] + ($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []));
-        $socket = self::dial($address, $context, $connectDeadline, true);
+        $socket = self::dial($address, $context, $connectDeadline, true, $dialed);
 
         if (!self::connected($socket, $connectTimeout, $connectDeadline)) {
             fclose($socket);
-            $socket = self::dial($address, $context, $connectDeadline, false);
+            $socket = self::dial($address, $context, $connectDeadline, false, $dialed);
         }
 
         if (!$secure) {
@@ -48,11 +51,13 @@ final readonly class Connector
         return new Connection($origin, $socket, self::negotiatedH2(stream_get_meta_data($socket)['crypto'] ?? []) ? '2' : '1.1');
     }
 
-    public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline): Connection
+    /** @param (Closure(QuicConnection): void)|null $dialed */
+    public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, ?Closure $dialed = null): Connection
     {
         $host = $uri->getHost();
         $port = $uri->getPort() ?? 443;
         $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
+        $dialed?->__invoke($quic);
 
         try {
             Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
@@ -75,9 +80,10 @@ final readonly class Connector
 
     /**
      * @param resource $context
+     * @param (Closure(resource): void)|null $dialed
      * @return resource
      */
-    private static function dial(string $address, $context, Deadline $deadline, bool $async)
+    private static function dial(string $address, $context, Deadline $deadline, bool $async, ?Closure $dialed)
     {
         [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client($address, $code, $message, $deadline->remaining(), $async ? STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT : STREAM_CLIENT_CONNECT, $context));
 
@@ -90,6 +96,7 @@ final readonly class Connector
 
         stream_set_blocking($socket, false);
         stream_set_read_buffer($socket, 0);
+        $dialed?->__invoke($socket);
 
         return $socket;
     }

@@ -912,3 +912,45 @@ it('says how long it waited when the deadline passes over QUIC', function (): vo
     expect($failure?->failure)->toBe(NetworkFailure::Timeout)
         ->and($failure?->getMessage())->toBe("the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
 });
+
+it('reports an answer only once a datagram from the server opens, and keeps it after the connection fails without throwing', function (Closure $connect, bool $trusted): void {
+    $result = new Loop()->run(static function () use ($connect, $trusted): array {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: $trusted, ipAddress: true)));
+        $connection = $udp->connect($connect);
+        $before = $connection->answered();
+        Driver::until($connection, $connection->answered(...), Deadline::in(5));
+        $answered = $connection->answered();
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+        } catch (Failure) {
+        }
+
+        $connection->close(0x100);
+
+        return [$before, $answered, $connection->answered(), $connection->closed()];
+    });
+
+    expect($result)->toBe([false, true, true, true]);
+})->with('implementations')->with(['a trusted certificate' => [true], 'a certificate it rejects' => [false]]);
+
+it('reports no answer from a UDP port nothing listens on, also after the connection failed', function (Closure $connect): void {
+    $port = UdpServer::closedPort();
+    $result = new Loop()->run(static function () use ($connect, $port): array {
+        $connection = $connect(UdpServer::HOST, $port, Tls::insecure(), ['h3']);
+        $failure = null;
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+        } catch (Failure $caught) {
+            $failure = $caught->failure;
+        }
+
+        $answered = $connection->answered();
+        $connection->close(0x100);
+
+        return [$failure, $answered, $connection->answered()];
+    });
+
+    expect($result)->toBe([NetworkFailure::Connect, false, false]);
+})->with('implementations');

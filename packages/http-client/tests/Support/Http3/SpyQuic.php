@@ -60,6 +60,11 @@ final class SpyQuic implements QuicConnection
         return $this->inner->established();
     }
 
+    public function answered(): bool
+    {
+        return $this->inner->answered();
+    }
+
     public function alpn(): string
     {
         return $this->inner->alpn();
