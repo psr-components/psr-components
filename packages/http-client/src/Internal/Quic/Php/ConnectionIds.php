@@ -46,13 +46,13 @@ final class ConnectionIds
 
     public function replaceInitial(string $cid): void
     {
-        $this->active[0][0] = $cid;
+        $this->active[0] = [$cid, $this->active[0][1]];
         $this->zeroLength = $cid === '';
     }
 
     public function setInitialResetToken(string $token): void
     {
-        $this->active[0][1] = $token;
+        $this->active[0] = [$this->active[0][0], $token];
     }
 
     public function resetToken(int $sequence): ?string
