@@ -39,17 +39,28 @@ final class Registry
         }
 
         $now = $this->now();
-        $h3 = 0;
+        $maxAge = 0;
 
         foreach ($advertisement->alternatives as $alternative) {
             if ($alternative->maxAge > 0 && self::ours($alternative, $origin)) {
-                $h3 = $now + $alternative->maxAge;
+                $maxAge = $alternative->maxAge;
 
                 break;
             }
         }
 
-        $this->store($origin, $h3, $this->load($origin)['broken'], $now);
+        $known = $this->entries[$origin] ?? null;
+        $left = ($known['h3'] ?? 0) - $now;
+
+        if ($maxAge > 0 ? $left * 2 >= $maxAge : $left <= 0) {
+            if ($known !== null) {
+                $this->remember($origin, $known, true);
+            }
+
+            return;
+        }
+
+        $this->store($origin, $maxAge > 0 ? $now + $maxAge : 0, $this->load($origin)['broken'], $now);
     }
 
     public function usable(string $origin): bool

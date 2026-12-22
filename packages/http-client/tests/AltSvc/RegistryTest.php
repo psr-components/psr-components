@@ -350,7 +350,8 @@ it('applies a clear that another registry learned through the cache', function (
     $origin = 'https://example.com:443';
 
     $first->learn($origin, 'h3=":443"');
-    expect($first->usable($origin))->toBeTrue();
+    expect($first->usable($origin))->toBeTrue()
+        ->and($second->usable($origin))->toBeTrue();
 
     $second->learn($origin, 'clear');
     expect($first->usable($origin))->toBeFalse();
@@ -370,4 +371,84 @@ it('takes the later broken marking of the cache and memory', function (): void {
 
     $clock->advance(100);
     expect($registry->usable($origin))->toBeTrue();
+});
+
+it('writes the cache once for a repeated Alt-Svc and reads nothing from it to learn', function (): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+    $cache->getError = new Error('learn read the cache');
+    $cache->setError = new Error('learn wrote the cache');
+
+    for ($i = 1; $i < 100; ++$i) {
+        $registry->learn($origin, 'h3=":443"');
+    }
+
+    $cache->getError = null;
+
+    expect($registry->usable($origin))->toBeTrue()
+        ->and($cache->ttls)->toBe([Registry::KEY_PREFIX . sha1($origin) => 86_400]);
+});
+
+it('writes the cache again once less than half the advertised max-age is left', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $key = Registry::KEY_PREFIX . sha1($origin);
+    $start = $clock->now()->getTimestamp();
+    $registry->learn($origin, 'h3=":443"; ma=1000');
+
+    $clock->advance(500);
+    $registry->learn($origin, 'h3=":443"; ma=1000');
+    $atHalf = $cache->values[$key];
+
+    $clock->advance(1);
+    $registry->learn($origin, 'h3=":443"; ma=1000');
+
+    expect($atHalf)->toBe(['h3' => $start + 1000, 'broken' => 0])
+        ->and($cache->values[$key])->toBe(['h3' => $start + 1501, 'broken' => 0])
+        ->and($cache->ttls[$key])->toBe(1000);
+});
+
+it('writes the cache when an Alt-Svc withdraws h3 it had learned', function (string $field): void {
+    $cache = new RecordingCache();
+    $registry = new Registry($cache, new FakeClock('2026-01-01 00:00:00 UTC'));
+    $origin = 'https://example.com:443';
+    $registry->learn($origin, 'h3=":443"');
+    $registry->learn($origin, $field);
+
+    expect($cache->values)->toBe([])
+        ->and($cache->deleted)->toBe([Registry::KEY_PREFIX . sha1($origin)])
+        ->and($registry->usable($origin))->toBeFalse();
+})->with(['clear' => ['clear'], 'ma=0' => ['h3=":443"; ma=0'], 'another port' => ['h3=":8443"']]);
+
+it('sees through the cache a clear that another registry wrote', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $first = new Registry($cache, $clock);
+    $second = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $first->learn($origin, 'h3=":443"');
+
+    expect($second->usable($origin))->toBeTrue();
+
+    $second->learn($origin, 'clear');
+
+    expect($first->usable($origin))->toBeFalse()
+        ->and($cache->deleted)->toBe([Registry::KEY_PREFIX . sha1($origin)]);
+});
+
+it('keeps a broken marking another registry wrote when it writes a newly learned h3', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00 UTC');
+    $cache = new RecordingCache();
+    $first = new Registry($cache, $clock);
+    $second = new Registry($cache, $clock);
+    $origin = 'https://example.com:443';
+    $second->broken($origin);
+    $first->learn($origin, 'h3=":443"');
+
+    expect($first->usable($origin))->toBeFalse()
+        ->and($cache->values[Registry::KEY_PREFIX . sha1($origin)]['broken'] ?? 0)->toBe($clock->now()->getTimestamp() + 300);
 });
