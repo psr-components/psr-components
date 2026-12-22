@@ -181,6 +181,8 @@ final class ServerStreams
     {
         if ($frame instanceof Stream) {
             $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+        } elseif ($frame instanceof ResetStream) {
+            $this->streams->send($frame->streamId)?->resetAcknowledged();
         }
     }
 

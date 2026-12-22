@@ -42,6 +42,8 @@ final class SendStream
 
     private ?ResetStream $reset = null;
 
+    private bool $resetAcked = false;
+
     public function __construct(public readonly int $id, int $maxStreamData, private readonly FlowCredit $connection)
     {
         $this->credit = new FlowCredit($maxStreamData);
@@ -171,7 +173,12 @@ final class SendStream
 
     public function stopped(int $code): ?ResetStream
     {
-        return $this->done() ? null : $this->reset($code);
+        return $this->done() || $this->reset instanceof ResetStream ? null : $this->reset($code);
+    }
+
+    public function resetAcknowledged(): void
+    {
+        $this->resetAcked = $this->reset instanceof ResetStream;
     }
 
     public function writable(): int
@@ -197,7 +204,7 @@ final class SendStream
 
     public function done(): bool
     {
-        return $this->reset instanceof ResetStream || ($this->finAcked && $this->acked === $this->finalSize);
+        return $this->reset instanceof ResetStream ? $this->resetAcked : $this->finAcked && $this->acked === $this->finalSize;
     }
 
     public function buffered(): int

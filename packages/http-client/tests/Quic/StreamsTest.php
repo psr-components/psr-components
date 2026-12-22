@@ -364,13 +364,15 @@ it('resets a stream we send on and drops its buffer', function (): void {
         ->and($stream->buffered())->toBe(0)
         ->and($stream->write('a', false))->toBe(0)
         ->and($stream->blocked())->toBeNull()
-        ->and($stream->done())->toBeTrue()
+        ->and($stream->done())->toBeFalse()
         ->and($connection->used())->toBe(10);
 
     $stream->lost(0, 4, true);
     $stream->acked(0, 4, true);
+    $stream->resetAcknowledged();
 
-    expect($stream->next(100))->toBeNull();
+    expect($stream->next(100))->toBeNull()
+        ->and($stream->done())->toBeTrue();
 });
 
 it('answers STOP_SENDING with a RESET_STREAM carrying its code', function (): void {

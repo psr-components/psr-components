@@ -51,6 +51,7 @@ final class StreamChurn
             }
         }
 
+        $link->run(static fn(): bool => false, $link->now + 500 * Link::MS);
         self::clear($link);
 
         return $started;
