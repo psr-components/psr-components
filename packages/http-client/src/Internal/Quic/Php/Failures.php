@@ -65,6 +65,11 @@ final class Failures
         return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
     }
 
+    public static function unreachable(): Failure
+    {
+        return new Failure(NetworkFailure::Closed, "the server's UDP port reported unreachable and nothing arrived from it before the retransmission timeout, for example because the server stopped. Retry the request on a new connection.");
+    }
+
     /** @param (Closure(int): string)|null $applicationError */
     private static function code(bool $application, int $code, ?Closure $applicationError): string
     {

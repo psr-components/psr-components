@@ -134,6 +134,19 @@ it('keeps a response that arrives in the same read as a stateless reset and send
         ->and($server->connections())->toBe(2);
 });
 
+it('fails the next GET within moments when the server behind a pooled connection has gone away', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'first')]);
+    $client = new Client(tls: $server->tls(), timeout: 10, http3: Http3::Only);
+    $first = (string) $client->sendRequest(new Request('GET', $server->uri('/first')))->getBody();
+    $uri = $server->uri('/second');
+    $server->stop();
+    $started = hrtime(true);
+
+    expect($first)->toBe('first')
+        ->and(fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class)
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
+});
+
 it('fails a response that breaks HTTP/3 as a ResponseError naming the error code', function (): void {
     $server = H3Server::start([H3Reply::raw("\x02\x00")]);
     $client = new Client(tls: $server->tls(), http3: Http3::Only);
