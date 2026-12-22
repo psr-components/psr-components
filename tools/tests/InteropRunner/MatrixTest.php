@@ -51,6 +51,7 @@ it('rejects results that are not the Runner\'s JSON matrix', function (array $re
     'servers not a list' => [['servers' => 'quic-go', 'clients' => ['psr-components'], 'results' => [[]]]],
     'no clients' => [['servers' => ['quic-go'], 'results' => [[]]]],
     'a pair without results' => [['servers' => ['quic-go'], 'clients' => ['psr-components'], 'results' => []]],
+    'a pair whose tests are not a list' => [['servers' => ['quic-go'], 'clients' => ['psr-components'], 'results' => ['handshake']]],
     'a test that is not an object' => [['servers' => ['quic-go'], 'clients' => ['psr-components'], 'results' => [['handshake']]]],
     'a test without a name' => [['servers' => ['quic-go'], 'clients' => ['psr-components'], 'results' => [[['result' => 'succeeded']]]]],
     'a result that is not text' => [['servers' => ['quic-go'], 'clients' => ['psr-components'], 'results' => [[['name' => 'handshake', 'result' => 1]]]]],
