@@ -31,7 +31,7 @@ final class TestServer
      * @param list<list<Reply>> $connections
      * @param list<string> $alpn
      */
-    public static function start(array $connections, bool $tls = false, array $alpn = []): self
+    public static function start(array $connections, bool $tls = false, array $alpn = [], int $port = 0): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
         if (!is_dir($directory)) {
@@ -39,13 +39,13 @@ final class TestServer
         }
         $script = tempnam($directory, 'script');
         $log = tempnam($directory, 'log');
-        file_put_contents($script, json_encode(['connections' => array_map(static fn(array $replies): array => array_map(static fn(Reply $reply): array => $reply->toArray(), $replies), $connections), 'alpn' => implode(',', $alpn)], JSON_THROW_ON_ERROR));
+        file_put_contents($script, json_encode(['connections' => array_map(static fn(array $replies): array => array_map(static fn(Reply $reply): array => $reply->toArray(), $replies), $connections), 'alpn' => implode(',', $alpn), 'port' => $port], JSON_THROW_ON_ERROR));
         $command = [PHP_BINARY, __DIR__ . '/server.php', $script, $log];
 
         if ($tls) {
             $authority = Certificates::authority();
-            $command[] = $authority['certFile'];
-            $command[] = $authority['keyFile'];
+            $command[] = $authority['ipCertFile'];
+            $command[] = $authority['ipKeyFile'];
             $command[] = $authority['defaultCertFile'];
             $command[] = $authority['defaultKeyFile'];
         }
@@ -59,6 +59,9 @@ final class TestServer
         $port = (int) fgets($pipes[1]);
 
         if ($port === 0) {
+            fclose($pipes[1]);
+            proc_close($process);
+
             throw new RuntimeException('The test server did not report a port; see ' . $directory . '/server-errors.log.');
         }
 

@@ -17,13 +17,13 @@ Certificates::useAuthority($config['authority']);
 $overrides = ['initialMaxStreamsBidi' => $config['maxStreams']] + ($config['idleTimeoutMs'] > 0 ? ['maxIdleTimeout' => $config['idleTimeoutMs']] : []);
 $app = new H3App($config['replies'], $argv[2], (string) base64_decode($config['control'], true));
 $accept = static fn(): TestServer => new TestServer(
-    new Tls13Server(ipAddress: true),
+    new Tls13Server(trusted: $config['trusted'], ipAddress: true),
     parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, $overrides),
     echo: false,
 );
 
-new Loop()->run(static function () use ($accept, $app): void {
-    $udp = UdpServer::start($accept(), $app->serve(...), $accept);
+new Loop()->run(static function () use ($accept, $app, $config): void {
+    $udp = UdpServer::start($accept(), $app->serve(...), $accept, $config['port'], $config['handshakeDelayMs']);
     fwrite(STDOUT, $udp->port . "\n");
     fflush(STDOUT);
     Loop::running()->sleep(60);
