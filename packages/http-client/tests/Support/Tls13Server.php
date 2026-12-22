@@ -41,6 +41,11 @@ final class Tls13Server
     /** @var array{string, string}|null */
     public ?array $applicationSecrets = null;
 
+    public string $clientRandom = '';
+
+    /** @var list<int> */
+    public array $offeredSuites = [];
+
     private string $transcript = '';
 
     private ?KeySchedule $schedule = null;
@@ -63,10 +68,12 @@ final class Tls13Server
      * @param (Closure(NamedGroup): KeyShare)|null $keyShare
      * @param (Closure(int): string)|null $random
      * @param list<string> $alpn
+     * @param list<CipherSuite>|null $suites
+     * @param (Closure(string): void)|null $keyLog
      */
-    public static function client(string $host = 'localhost', array $ciphers = self::CIPHERS, bool $x25519 = true, bool $secp256r1 = true, ?Closure $keyShare = null, ?Closure $random = null, array $alpn = ['h3']): ClientHandshake
+    public static function client(string $host = 'localhost', array $ciphers = self::CIPHERS, bool $x25519 = true, bool $secp256r1 = true, ?Closure $keyShare = null, ?Closure $random = null, array $alpn = ['h3'], ?array $suites = null, ?Closure $keyLog = null): ClientHandshake
     {
-        return new ClientHandshake($host, $alpn, self::CLIENT_PARAMETERS, new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities($ciphers, $x25519, $secp256r1, true, true), $keyShare, $random);
+        return new ClientHandshake($host, $alpn, self::CLIENT_PARAMETERS, new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities($ciphers, $x25519, $secp256r1, true, true), $keyShare, $random, $suites, $keyLog);
     }
 
     /** @return array{random: string, suites: list<int>, groups: list<int>, shares: array<int, string>, extensions: array<int, string>} */
@@ -124,7 +131,10 @@ final class Tls13Server
 
     public function serverHello(string $clientHello, ?NamedGroup $group = null): string
     {
-        $shares = self::clientHello($clientHello)['shares'];
+        $offered = self::clientHello($clientHello);
+        $this->clientRandom = $offered['random'];
+        $this->offeredSuites = $offered['suites'];
+        $shares = $offered['shares'];
         $group ??= NamedGroup::from((int) array_key_first($shares));
         $share = KeyShare::generate($group);
         $hello = self::message(HandshakeType::ServerHello, $this->helloBody(random_bytes(32), self::extension(0x2b, "\x03\x04") . self::extension(0x33, pack('n', $group->value) . self::vector(2, $share->public))));

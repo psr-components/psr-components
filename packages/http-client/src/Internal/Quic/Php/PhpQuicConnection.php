@@ -32,15 +32,15 @@ final class PhpQuicConnection implements QuicConnection
      * @param (Closure(string, int): Datagrams)|null $datagrams
      * @param (Closure(int): string)|null $applicationError
      */
-    public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null): self
+    public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
     {
         $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
 
         try {
             $scid = random_bytes(self::CONNECTION_ID_LENGTH);
             $local = TransportParameters::client($scid);
-            $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect());
-            $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, null, $applicationError), $transport);
+            $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
+            $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError), $transport);
             $connection->flush();
         } catch (Throwable $error) {
             $transport->close();

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
+use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
+use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\Internal\Tls13\Completed;
@@ -13,7 +15,9 @@ use PsrComponents\Http\Client\Internal\Tls13\KeyShare;
 use PsrComponents\Http\Client\Internal\Tls13\NamedGroup;
 use PsrComponents\Http\Client\Internal\Tls13\SecretsReady;
 use PsrComponents\Http\Client\Internal\Tls13\Send;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
+use PsrComponents\Http\Client\Tls;
 
 const HANDSHAKE_CHANGE_CIPHER_SPEC = "\x14\x03\x03\x00\x01\x01";
 
@@ -316,3 +320,44 @@ it('starts only once', function (): void {
     $client->start();
     $client->start();
 })->throws(LogicException::class, 'already started');
+
+it('writes the four NSS key log lines as the secrets become available', function (): void {
+    $lines = [];
+    $random = str_repeat("\x2a", 32);
+    $server = new Tls13Server(CipherSuite::ChaCha20Poly1305Sha256);
+    $client = Tls13Server::client(random: static fn(int $length): string => substr($random, 0, $length), keyLog: static function (string $line) use (&$lines): void {
+        $lines[] = $line;
+    });
+
+    $client->receive(Epoch::Initial, $server->serverHello($client->start()));
+
+    expect($lines)->toBe([
+        'CLIENT_HANDSHAKE_TRAFFIC_SECRET ' . bin2hex($random) . ' ' . bin2hex($server->handshakeSecrets[0]) . "\n",
+        'SERVER_HANDSHAKE_TRAFFIC_SECRET ' . bin2hex($random) . ' ' . bin2hex($server->handshakeSecrets[1]) . "\n",
+    ]);
+
+    $client->receive(Epoch::Handshake, $server->flight());
+
+    expect($lines)->toHaveCount(4)
+        ->and($lines[2])->toBe('CLIENT_TRAFFIC_SECRET_0 ' . bin2hex($random) . ' ' . bin2hex($server->applicationSecrets[0]) . "\n")
+        ->and($lines[3])->toBe('SERVER_TRAFFIC_SECRET_0 ' . bin2hex($random) . ' ' . bin2hex($server->applicationSecrets[1]) . "\n");
+});
+
+it('offers only the cipher suites it is given, in that order', function (array $requested, array $offered): void {
+    $hello = Tls13Server::clientHello(Tls13Server::client(suites: $requested)->start());
+
+    expect($hello['suites'])->toBe($offered);
+})->with([
+    'ChaCha20 only' => [[CipherSuite::ChaCha20Poly1305Sha256], [0x1303]],
+    'reordered' => [[CipherSuite::ChaCha20Poly1305Sha256, CipherSuite::Aes128GcmSha256], [0x1303, 0x1301]],
+]);
+
+it('offers only the requested suites this PHP supports', function (): void {
+    $client = new ClientHandshake('localhost', ['h3'], Tls13Server::CLIENT_PARAMETERS, new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(['aes-128-gcm', 'aes-128-ecb'], true, true, true, true), suites: [CipherSuite::Aes256GcmSha384, CipherSuite::Aes128GcmSha256]);
+
+    expect(Tls13Server::clientHello($client->start())['suites'])->toBe([0x1301]);
+});
+
+it('refuses a list of suites this PHP supports none of', function (): void {
+    new ClientHandshake('localhost', ['h3'], Tls13Server::CLIENT_PARAMETERS, new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(['aes-128-gcm', 'aes-128-ecb'], true, true, true, true), suites: [CipherSuite::ChaCha20Poly1305Sha256, CipherSuite::Aes256GcmSha384]);
+})->throws(LogicException::class, 'ChaCha20Poly1305Sha256, Aes256GcmSha384');
