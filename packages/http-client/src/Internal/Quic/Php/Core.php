@@ -216,7 +216,7 @@ final class Core
         }
 
         if ($space instanceof Space) {
-            $this->spaces[$space->name]->probe($probes);
+            $this->probe($space, $probes);
         }
 
         if ($this->lifecycle->pingDue($now)) {
@@ -515,12 +515,34 @@ final class Core
         $this->losses += \count($packets);
 
         foreach ($packets as $packet) {
-            foreach ($packet->frames as $frame) {
-                if ($frame instanceof Crypto) {
-                    $this->spaces[$packet->space->name]->cryptoLost($frame);
-                } else {
-                    $this->transfer->lost($frame);
-                }
+            $this->resend($packet);
+        }
+    }
+
+    private function probe(Space $expired, int $probes): void
+    {
+        foreach ($this->spaces as $space) {
+            $oldest = $this->recovery->oldest($space->space);
+
+            if ($space->space === $expired) {
+                $space->probe($probes);
+            } elseif ($oldest instanceof SentPacket) {
+                $space->probe(1);
+            }
+
+            if ($oldest instanceof SentPacket) {
+                $this->resend($oldest);
+            }
+        }
+    }
+
+    private function resend(SentPacket $packet): void
+    {
+        foreach ($packet->frames as $frame) {
+            if ($frame instanceof Crypto) {
+                $this->spaces[$packet->space->name]->cryptoLost($frame);
+            } else {
+                $this->transfer->lost($frame);
             }
         }
     }

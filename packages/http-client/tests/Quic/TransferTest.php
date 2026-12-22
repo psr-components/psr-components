@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\Core;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\DataBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreamData;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\NewToken;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Padding;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
@@ -335,6 +337,36 @@ it('delays the ACK of a lone packet by max_ack_delay and acknowledges two packet
     'two packets' => [2, 20 * Link::MS],
 ]);
 
+it('carries the stream data of its oldest unacknowledged packet in a probe, not a PING', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $after = null;
+    $server->drop = static function (array $frames) use (&$after): bool {
+        if ($after !== null) {
+            if (array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding)) {
+                $after[] = $frames;
+            }
+
+            return false;
+        }
+
+        if (!array_any($frames, static fn(object $frame): bool => $frame instanceof Stream)) {
+            return false;
+        }
+
+        $after = [];
+
+        return true;
+    };
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'GET /', true);
+
+    expect($link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'GET /', $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($after[0] ?? [])->toContainEqual(new Stream($id, 0, 'GET /', true));
+});
+
 it('retransmits a lost frame', function (string $class, Closure $scenario, ?TransportParameters $local = null, ?Closure $parameters = null): void {
     $client = TestServer::core(local: $local);
     $server = new TestServer(parameters: $parameters);
@@ -348,8 +380,8 @@ it('retransmits a lost frame', function (string $class, Closure $scenario, ?Tran
 
         return $server->streams()->received($class) !== [];
     }, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($link->run(static fn(): bool => $client->losses() > 0, $link->now + 1_000 * Link::MS))->toBeTrue()
         ->and($server->dropped)->toBe(1)
-        ->and($client->losses())->toBeGreaterThan(0)
         ->and($client->failure())->toBeNull();
 })->with([
     'MAX_DATA' => [MaxData::class, static function (Core $client, TestServer $server, Link $link): Closure {

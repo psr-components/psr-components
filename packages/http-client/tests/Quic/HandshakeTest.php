@@ -421,6 +421,37 @@ it('carries its unacknowledged ClientHello in each Initial probe, so a server th
         ->and($server->transmit($timeout))->not->toBeNull();
 })->with(['the first probe' => [0], 'the second probe' => [1]]);
 
+it('sends its unacknowledged request in a 1-RTT probe beside each Handshake probe, so a server that discarded its Handshake keys and whose HANDSHAKE_DONE never arrives still receives it', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->confirm = false;
+    $server->discardHandshake = true;
+    $finished = false;
+    $seen = 0;
+    $server->drop = static function (array $frames) use ($server, &$finished, &$seen): bool {
+        $oneRtt = $server->oneRttReceived > $seen;
+        $seen = $server->oneRttReceived;
+
+        if ($oneRtt) {
+            return !$server->complete;
+        }
+
+        if ($server->app === null || $finished || !array_any($frames, static fn(object $frame): bool => $frame instanceof Crypto)) {
+            return false;
+        }
+
+        return $finished = true;
+    };
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'GET /', true);
+
+    expect($link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'GET /', $link->now + 10_000 * Link::MS))->toBeTrue()
+        ->and($server->complete)->toBeTrue()
+        ->and($client->failure())->toBeNull();
+});
+
 it('completes despite 30% loss in each direction', function (int $seed): void {
     $client = TestServer::core();
     $server = new TestServer();

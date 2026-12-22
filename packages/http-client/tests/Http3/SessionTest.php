@@ -583,7 +583,7 @@ it('retransmits the lost cancellation of a request that timed out while another 
     expect($slow)->toBe([200, [], 'slow'])
         ->and($cancelled instanceof Failure ? $cancelled->failure : $cancelled)->toBe(NetworkFailure::Timeout)
         ->and($dropped)->toBe(2)
-        ->and($events)->toEqualCanonicalizing([['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
+        ->and(array_values(array_unique($events, SORT_REGULAR)))->toEqualCanonicalizing([['RESET_STREAM', 4, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });
 
 it('keeps the outcome of a request when resetting its stream afterwards fails', function (H3Reply $reply, Closure $send, int|string $expected): void {
