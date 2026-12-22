@@ -18,6 +18,8 @@ interface QuicConnection
 
     public function established(): bool;
 
+    public function answered(): bool;
+
     public function alpn(): string;
 
     public function openBidirectional(): ?int;

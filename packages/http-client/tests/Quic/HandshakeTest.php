@@ -441,3 +441,30 @@ it('adds the fall-back advice to a no-ALPN failure with one period between the s
 
     expect($failure->getMessage())->toEndWith('(0x178, TLS alert NoApplicationProtocol): the server selected no application protocol. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.');
 })->with(['without a period' => ['the server selected no application protocol'], 'with a period' => ['the server selected no application protocol.']]);
+
+it('counts the server as answered once a datagram from it opens as a packet, a valid Retry or a Version Negotiation', function (Closure $server, bool $answered): void {
+    $client = TestServer::core();
+    $peer = $server();
+    $before = $client->answered();
+    $client->receive('not a packet', 0);
+    $garbage = $client->answered();
+    $peer->receive((string) $client->transmit(0), 0);
+    $client->receive((string) $peer->transmit(0), 0);
+
+    expect([$before, $garbage, $client->answered()])->toBe([false, false, $answered]);
+})->with([
+    'an Initial' => [fn(): TestServer => new TestServer(), true],
+    'a Retry' => [fn(): TestServer => new TestServer(retry: 'valid'), true],
+    'a Retry with a bad integrity tag' => [fn(): TestServer => new TestServer(retry: 'bad tag'), false],
+    'a Version Negotiation that lists version 1' => [fn(): TestServer => new TestServer(versions: [0x0a0a0a0a, 1]), true],
+]);
+
+it('stays answered after a Version Negotiation fails the connection', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(versions: [0x0a0a0a0a]);
+    $server->receive((string) $client->transmit(0), 0);
+    $client->receive((string) $server->transmit(0), 0);
+
+    expect($client->failure()?->failure)->toBe(NetworkFailure::Connect)
+        ->and($client->answered())->toBeTrue();
+});

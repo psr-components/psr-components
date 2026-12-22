@@ -97,6 +97,12 @@ final class PhpQuicConnection implements QuicConnection
     }
 
     #[Override]
+    public function answered(): bool
+    {
+        return $this->core->answered();
+    }
+
+    #[Override]
     public function alpn(): string
     {
         return $this->live()->alpn();

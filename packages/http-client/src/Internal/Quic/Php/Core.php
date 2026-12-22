@@ -63,6 +63,8 @@ final class Core
 
     private bool $draining = false;
 
+    private bool $answered = false;
+
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -251,6 +253,11 @@ final class Core
         return $this->lifecycle->failure();
     }
 
+    public function answered(): bool
+    {
+        return $this->answered;
+    }
+
     public function losses(): int
     {
         return $this->losses;
@@ -363,6 +370,7 @@ final class Core
     private function versionNegotiation(string $packet): void
     {
         $versions = $this->contacted() ? null : Packets::versions($packet);
+        $this->answered = $this->answered || $versions !== null;
 
         if ($versions !== null && !\in_array(1, $versions, true)) {
             $this->lifecycle->fail(Failures::versionNegotiation());
@@ -377,6 +385,7 @@ final class Core
             return;
         }
 
+        $this->answered = true;
         $this->retryScid = $retry['scid'];
         $this->token = $retry['token'];
         $this->cids->replaceInitial($retry['scid']);
@@ -409,6 +418,7 @@ final class Core
             return false;
         }
 
+        $this->answered = true;
         $this->lifecycle->received($now);
 
         if ($type === PacketType::Initial) {
