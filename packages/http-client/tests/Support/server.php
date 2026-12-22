@@ -19,7 +19,7 @@ $context = stream_context_create($certificate === '' ? [] : ['ssl' => $alpn === 
     'verify_peer' => false,
     'alpn_protocols' => $alpn,
 ]]);
-$server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+$server = stream_socket_server('tcp://127.0.0.1:' . $config['port'], $errno, $errstr, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 
 if ($server === false) {
     fwrite(STDERR, $errstr);

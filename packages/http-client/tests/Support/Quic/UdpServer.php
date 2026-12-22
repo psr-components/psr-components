@@ -41,13 +41,15 @@ final class UdpServer
 
     private ?int $due = null;
 
+    private ?int $answerFrom = null;
+
     /**
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null)
+    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0)
     {
-        $this->socket = self::bind();
+        $this->socket = self::bind($port);
         $this->port = self::port($this->socket);
         stream_set_blocking($this->socket, false);
     }
@@ -56,9 +58,9 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null): self
+    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0): self
     {
-        $udp = new self($server ?? self::testServer(), $hook, $accept);
+        $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs);
         $udp->task = Loop::running()->spawn($udp->serve(...));
 
         return $udp;
@@ -193,6 +195,12 @@ final class UdpServer
             $now = hrtime(true);
 
             while (\is_string($datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM, 0, $peer))) {
+                $this->answerFrom ??= $now + $this->delayMs * 1_000_000;
+
+                if ($now < $this->answerFrom) {
+                    continue;
+                }
+
                 $this->peer = (string) $peer;
                 $this->serverFor($this->peer)->receive($datagram, $now);
             }
@@ -250,9 +258,9 @@ final class UdpServer
     }
 
     /** @return resource */
-    private static function bind()
+    private static function bind(int $port)
     {
-        return stream_socket_server('udp://' . self::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException(\sprintf('The test UDP server could not bind: %s', $message));
+        return stream_socket_server('udp://' . self::HOST . ':' . $port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException(\sprintf('The test UDP server could not bind: %s', $message));
     }
 
     /** @param resource $socket */
