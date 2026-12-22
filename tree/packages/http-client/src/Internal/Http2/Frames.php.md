@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 71 of 71.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Http2/Frames.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http2/Frames.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -31,72 +31,72 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14             private const int HEADER = 9;
      15
      16             #[Override]
-+    17   247x      public function encode(Frame $frame): string
++    17   263x      public function encode(Frame $frame): string
      18             {
-+    19   247x          $length = strlen($frame->payload);
++    19   263x          $length = strlen($frame->payload);
      20
-+    21   247x          return pack('CnCCN', $length >> 16, $length & 0xffff, $frame->type->value ?? 0xff, $frame->flags, $frame->stream & 0x7fffffff) . $frame->payload;
++    21   263x          return pack('CnCCN', $length >> 16, $length & 0xffff, $frame->type->value ?? 0xff, $frame->flags, $frame->stream & 0x7fffffff) . $frame->payload;
      22             }
      23
      24             #[Override]
-+    25   258x      public function decode(string $buffer, int &$offset, int $maxFrameSize): ?Frame
++    25   272x      public function decode(string $buffer, int &$offset, int $maxFrameSize): ?Frame
      26             {
-+    27   258x          $available = strlen($buffer) - $offset;
++    27   272x          $available = strlen($buffer) - $offset;
      28
-+    29   258x          if ($available < self::HEADER) {
-+    30   210x              return null;
++    29   272x          if ($available < self::HEADER) {
++    30   217x              return null;
      31                 }
      32
-+    33   258x          $length = (ord($buffer[$offset]) << 16) | (ord($buffer[$offset + 1]) << 8) | ord($buffer[$offset + 2]);
++    33   272x          $length = (ord($buffer[$offset]) << 16) | (ord($buffer[$offset + 1]) << 8) | ord($buffer[$offset + 2]);
      34
-+    35   258x          if ($length > $maxFrameSize) {
++    35   272x          if ($length > $maxFrameSize) {
 +    36     3x              throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a frame of %d bytes, above the maximum of %d', $length, $maxFrameSize));
      37                 }
      38
-+    39   257x          if ($available < self::HEADER + $length) {
-+    40     6x              return null;
++    39   271x          if ($available < self::HEADER + $length) {
++    40     7x              return null;
      41                 }
      42
-+    43   256x          $stream = (ord($buffer[$offset + 5]) << 24 | ord($buffer[$offset + 6]) << 16 | ord($buffer[$offset + 7]) << 8 | ord($buffer[$offset + 8])) & 0x7fffffff;
-+    44   256x          $frame = new Frame(FrameType::tryFrom(ord($buffer[$offset + 3])), ord($buffer[$offset + 4]), $stream, substr($buffer, $offset + self::HEADER, $length));
-+    45   256x          $offset += self::HEADER + $length;
++    43   270x          $stream = (ord($buffer[$offset + 5]) << 24 | ord($buffer[$offset + 6]) << 16 | ord($buffer[$offset + 7]) << 8 | ord($buffer[$offset + 8])) & 0x7fffffff;
++    44   270x          $frame = new Frame(FrameType::tryFrom(ord($buffer[$offset + 3])), ord($buffer[$offset + 4]), $stream, substr($buffer, $offset + self::HEADER, $length));
++    45   270x          $offset += self::HEADER + $length;
      46
-+    47   256x          if ($frame->type instanceof FrameType) {
-+    48   254x              self::validate($frame, $frame->type);
++    47   270x          if ($frame->type instanceof FrameType) {
++    48   268x              self::validate($frame, $frame->type);
      49                 }
      50
-+    51   236x          return $frame;
++    51   250x          return $frame;
      52             }
      53
      54             /** @param array<int, int> $values */
-+    55   234x      public static function settings(array $values, bool $ack = false): Frame
++    55   250x      public static function settings(array $values, bool $ack = false): Frame
      56             {
-+    57   234x          $payload = '';
++    57   250x          $payload = '';
      58
-+    59   234x          foreach ($values as $id => $value) {
-+    60   232x              $payload .= pack('nN', $id, $value);
++    59   250x          foreach ($values as $id => $value) {
++    60   246x              $payload .= pack('nN', $id, $value);
      61                 }
      62
-+    63   234x          return new Frame(FrameType::Settings, $ack ? Frame::ACK : 0, 0, $payload);
++    63   250x          return new Frame(FrameType::Settings, $ack ? Frame::ACK : 0, 0, $payload);
      64             }
      65
      66             /** @return array<int, int> */
-+    67   214x      public static function parseSettings(Frame $frame): array
++    67   228x      public static function parseSettings(Frame $frame): array
      68             {
-+    69   214x          $values = [];
++    69   228x          $values = [];
      70
-+    71   214x          foreach (str_split($frame->payload, 6) as $entry) {
++    71   228x          foreach (str_split($frame->payload, 6) as $entry) {
 +    72    29x              if (strlen($entry) === 6) {
 +    73    29x                  $values[(ord($entry[0]) << 8) | ord($entry[1])] = self::uint32(substr($entry, 2));
      74                     }
      75                 }
      76
-+    77   214x          return $values;
++    77   228x          return $values;
      78             }
      79
-+    80   231x      public static function windowUpdate(int $stream, int $increment): Frame
++    80   245x      public static function windowUpdate(int $stream, int $increment): Frame
      81             {
-+    82   231x          return new Frame(FrameType::WindowUpdate, 0, $stream, pack('N', $increment & 0x7fffffff));
++    82   245x          return new Frame(FrameType::WindowUpdate, 0, $stream, pack('N', $increment & 0x7fffffff));
      83             }
      84
 +    85    17x      public static function parseWindowUpdate(Frame $frame): int
@@ -135,70 +135,70 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     118             }
     119
     120             /** @return list<Frame> */
-+   121   218x      public static function headers(int $stream, string $block, bool $endStream, int $maxFrameSize): array
++   121   234x      public static function headers(int $stream, string $block, bool $endStream, int $maxFrameSize): array
     122             {
-+   123   218x          $pieces = $block === '' ? [''] : str_split($block, max(1, $maxFrameSize));
-+   124   218x          $last = count($pieces) - 1;
-+   125   218x          $frames = [];
++   123   234x          $pieces = $block === '' ? [''] : str_split($block, max(1, $maxFrameSize));
++   124   234x          $last = count($pieces) - 1;
++   125   234x          $frames = [];
     126
-+   127   218x          foreach ($pieces as $index => $piece) {
-+   128   218x              $flags = ($index === 0 && $endStream ? Frame::END_STREAM : 0) | ($index === $last ? Frame::END_HEADERS : 0);
-+   129   218x              $frames[] = new Frame($index === 0 ? FrameType::Headers : FrameType::Continuation, $flags, $stream, $piece);
++   127   234x          foreach ($pieces as $index => $piece) {
++   128   234x              $flags = ($index === 0 && $endStream ? Frame::END_STREAM : 0) | ($index === $last ? Frame::END_HEADERS : 0);
++   129   234x              $frames[] = new Frame($index === 0 ? FrameType::Headers : FrameType::Continuation, $flags, $stream, $piece);
     130                 }
     131
-+   132   218x          return $frames;
++   132   234x          return $frames;
     133             }
     134
-+   135   156x      public static function data(int $stream, string $bytes, bool $endStream): Frame
++   135   170x      public static function data(int $stream, string $bytes, bool $endStream): Frame
     136             {
-+   137   156x          return new Frame(FrameType::Data, $endStream ? Frame::END_STREAM : 0, $stream, $bytes);
++   137   170x          return new Frame(FrameType::Data, $endStream ? Frame::END_STREAM : 0, $stream, $bytes);
     138             }
     139
-+   140   188x      public static function unpad(Frame $frame): string
++   140   202x      public static function unpad(Frame $frame): string
     141             {
-+   142   188x          $payload = $frame->payload;
-+   143   188x          $padding = 0;
++   142   202x          $payload = $frame->payload;
++   143   202x          $padding = 0;
     144
-+   145   188x          if ($frame->has(Frame::PADDED)) {
++   145   202x          if ($frame->has(Frame::PADDED)) {
 +   146     1x              $padding = ord($payload[0]);
 +   147     1x              $payload = substr($payload, 1);
     148                 }
     149
-+   150   188x          if ($frame->type === FrameType::Headers && $frame->has(Frame::PRIORITY)) {
++   150   202x          if ($frame->type === FrameType::Headers && $frame->has(Frame::PRIORITY)) {
 +   151     1x              $payload = substr($payload, 5);
     152                 }
     153
-+   154   188x          return substr($payload, 0, strlen($payload) - $padding);
++   154   202x          return substr($payload, 0, strlen($payload) - $padding);
     155             }
     156
-+   157   254x      private static function validate(Frame $frame, FrameType $type): void
++   157   268x      private static function validate(Frame $frame, FrameType $type): void
     158             {
-+   159   254x          $length = strlen($frame->payload);
-+   160   254x          $connectionLevel = in_array($type, [FrameType::Settings, FrameType::Ping, FrameType::Goaway], true);
++   159   268x          $length = strlen($frame->payload);
++   160   268x          $connectionLevel = in_array($type, [FrameType::Settings, FrameType::Ping, FrameType::Goaway], true);
     161
-+   162   254x          if ($connectionLevel !== ($frame->stream === 0) && $type !== FrameType::WindowUpdate) {
++   162   268x          if ($connectionLevel !== ($frame->stream === 0) && $type !== FrameType::WindowUpdate) {
 +   163     9x              throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent a %s frame on stream %d', $type->label(), $frame->stream));
     164                 }
     165
-+   166   245x          $sizeIsWrong = match ($type) {
-+   167   245x              FrameType::Settings => $length % 6 !== 0 || ($frame->has(Frame::ACK) && $length > 0),
-+   168   239x              FrameType::Ping => $length !== 8,
-+   169   235x              FrameType::WindowUpdate, FrameType::RstStream => $length !== 4,
-+   170   227x              FrameType::Goaway => $length < 8,
-+   171   223x              FrameType::Headers => $length < ($frame->has(Frame::PADDED) ? 1 : 0) + ($frame->has(Frame::PRIORITY) ? 5 : 0),
-+   172   164x              FrameType::Data => $frame->has(Frame::PADDED) && $length < 1,
++   166   259x          $sizeIsWrong = match ($type) {
++   167   259x              FrameType::Settings => $length % 6 !== 0 || ($frame->has(Frame::ACK) && $length > 0),
++   168   253x              FrameType::Ping => $length !== 8,
++   169   249x              FrameType::WindowUpdate, FrameType::RstStream => $length !== 4,
++   170   241x              FrameType::Goaway => $length < 8,
++   171   237x              FrameType::Headers => $length < ($frame->has(Frame::PADDED) ? 1 : 0) + ($frame->has(Frame::PRIORITY) ? 5 : 0),
++   172   176x              FrameType::Data => $frame->has(Frame::PADDED) && $length < 1,
 +   173    15x              default => false,
     174                 };
     175
-+   176   245x          if ($type === FrameType::Priority && $length !== 5) {
++   176   259x          if ($type === FrameType::Priority && $length !== 5) {
 +   177     4x              throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a PRIORITY frame of %d bytes on stream %d', $length, $frame->stream), $frame->stream);
     178                 }
     179
-+   180   244x          if ($sizeIsWrong) {
++   180   258x          if ($sizeIsWrong) {
 +   181     8x              throw new ProtocolError(ErrorCode::FrameSizeError, sprintf('the server sent a %s frame of %d bytes, a size RFC 9113 does not allow', $type->label(), $length));
     182                 }
     183
-+   184   236x          if (($type === FrameType::Data || $type === FrameType::Headers) && $frame->has(Frame::PADDED)) {
++   184   250x          if (($type === FrameType::Data || $type === FrameType::Headers) && $frame->has(Frame::PADDED)) {
 +   185     2x              $fixed = 1 + ($type === FrameType::Headers && $frame->has(Frame::PRIORITY) ? 5 : 0);
     186
 +   187     2x              if (ord($frame->payload[0]) > $length - $fixed) {

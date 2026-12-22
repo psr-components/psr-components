@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 16 of 16.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Quic/Php/Failures.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Quic/Php/Failures.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -47,32 +47,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    23    16x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($error->getCode()), $error->getCode(), $error->getMessage()));
      24             }
      25
-+    26     9x      public static function handshake(HandshakeFailure $failure): Failure
++    26    15x      public static function handshake(HandshakeFailure $failure): Failure
      27             {
-+    28     9x          $reason = $failure->getMessage();
++    28    15x          $reason = $failure->getMessage();
      29
-+    30     9x          if ($failure->alert === Alert::NoApplicationProtocol) {
++    30    15x          if ($failure->alert === Alert::NoApplicationProtocol) {
 +    31     4x              $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
      32                 }
      33
-+    34     9x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $failure->alert->value, $failure->alert->name, $reason));
++    34    15x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $failure->alert->value, $failure->alert->name, $reason));
      35             }
      36
-+    37     2x      public static function versionNegotiation(): Failure
++    37     3x      public static function versionNegotiation(): Failure
      38             {
-+    39     2x          return new Failure(NetworkFailure::Connect, 'the server does not speak QUIC version 1; connect to it over TCP instead.');
++    39     3x          return new Failure(NetworkFailure::Connect, 'the server does not speak QUIC version 1; connect to it over TCP instead.');
      40             }
      41
      42             /** @param (Closure(int): string)|null $applicationError */
-+    43    38x      public static function peerClosed(ConnectionClose $close, ?Closure $applicationError = null): Failure
++    43    40x      public static function peerClosed(ConnectionClose $close, ?Closure $applicationError = null): Failure
      44             {
-+    45    38x          return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($close->application, $close->code, $applicationError), self::reason($close->reason)));
++    45    40x          return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($close->application, $close->code, $applicationError), self::reason($close->reason)));
      46             }
      47
      48             /** @param (Closure(int): string)|null $applicationError */
-+    49    44x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
++    49    62x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
      50             {
-+    51    44x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
++    51    62x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
      52             }
      53
 +    54    13x      public static function idle(int $nanoseconds, bool $replied): Failure
@@ -90,14 +90,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66             }
      67
      68             /** @param (Closure(int): string)|null $applicationError */
-+    69    82x      private static function code(bool $application, int $code, ?Closure $applicationError): string
++    69   102x      private static function code(bool $application, int $code, ?Closure $applicationError): string
      70             {
-+    71    82x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
++    71   102x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
      72             }
      73
-+    74    82x      private static function reason(string $reason): string
++    74   102x      private static function reason(string $reason): string
      75             {
-+    76    82x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
++    76   102x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
      77             }
      78
 +    79    22x      private static function name(int $code): string

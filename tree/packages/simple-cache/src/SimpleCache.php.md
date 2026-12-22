@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/simple-cache/src/SimpleCache.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/simple-cache/src/SimpleCache.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -41,24 +41,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24         {
      25             private ?Cache $ours;
      26
-+    27  1174x      public function __construct(private CacheItemPoolInterface $pool = new MemoryPool())
++    27  1176x      public function __construct(private CacheItemPoolInterface $pool = new MemoryPool())
      28             {
-+    29  1174x          $this->ours = $pool instanceof Cache ? $pool : null;
++    29  1176x          $this->ours = $pool instanceof Cache ? $pool : null;
      30             }
      31
      32             /**
      33              * @throws InvalidKey
      34              */
      35             #[Override]
-+    36   261x      public function get(string $key, mixed $default = null): mixed
++    36   263x      public function get(string $key, mixed $default = null): mixed
      37             {
-+    38   261x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++    38   263x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +    39    61x              Keys::key($key);
      40                 }
      41
      42                 try {
-+    43   200x              if ($this->ours instanceof Cache) {
-+    44   151x                  return $this->ours->fetch($key, $default);
++    43   202x              if ($this->ours instanceof Cache) {
++    44   153x                  return $this->ours->fetch($key, $default);
      45                     }
      46
 +    47    49x              $item = $this->pool->getItem($key);
@@ -74,15 +74,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      57              * @throws ValueNotSerializable
      58              */
      59             #[Override]
-+    60   264x      public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
++    60   266x      public function set(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
      61             {
-+    62   264x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++    62   266x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +    63    62x              Keys::key($key);
      64                 }
      65
      66                 try {
-+    67   202x              if ($this->ours instanceof Cache && !$ttl instanceof DateInterval) {
-+    68   157x                  return $this->ours->put($key, $value, $ttl);
++    67   204x              if ($this->ours instanceof Cache && !$ttl instanceof DateInterval) {
++    68   159x                  return $this->ours->put($key, $value, $ttl);
      69                     }
      70
 +    71    52x              if (Ttl::past($ttl)) {
@@ -103,12 +103,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      86              * @throws InvalidKey
      87              */
      88             #[Override]
-+    89    88x      public function delete(string $key): bool
++    89    89x      public function delete(string $key): bool
      90             {
-+    91    88x          Keys::key($key);
++    91    89x          Keys::key($key);
      92
      93                 try {
-+    94    26x              return $this->pool->deleteItem($key);
++    94    27x              return $this->pool->deleteItem($key);
 +    95     1x          } catch (PoolInvalidArgument $failure) {
 +    96     1x              throw Failures::from([$key], $failure);
      97                 }

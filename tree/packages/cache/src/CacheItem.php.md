@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 28 of 28.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/CacheItem.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/CacheItem.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -50,12 +50,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private bool $explicit;
      35
-+    36  1842x      private function __construct(
++    36  1844x      private function __construct(
      37                 private readonly ClockInterface $clock,
      38                 private readonly ?int $defaultLifetime,
      39                 private readonly bool $hit,
      40             ) {
-+    41  1842x          $this->explicit = $hit;
++    41  1844x          $this->explicit = $hit;
      42             }
      43
      44             #[Override]

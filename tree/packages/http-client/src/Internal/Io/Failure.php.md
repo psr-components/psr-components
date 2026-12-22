@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Io/Failure.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Io/Failure.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -30,9 +30,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13          */
      14         final class Failure extends RuntimeException
      15         {
-+    16   250x      public function __construct(public readonly NetworkFailure $failure, string $detail, public readonly ?bool $sent = null, public readonly bool $stale = false, ?Throwable $previous = null)
++    16   281x      public function __construct(public readonly NetworkFailure $failure, string $detail, public readonly ?bool $sent = null, public readonly bool $stale = false, ?Throwable $previous = null)
      17             {
-+    18   250x          parent::__construct($detail, 0, $previous);
++    18   281x          parent::__construct($detail, 0, $previous);
      19             }
      20         }
 ```

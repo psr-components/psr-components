@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 322 of 322.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/cache/src/Internal/Core.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Core.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -74,7 +74,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      57              * @param (Closure(string, mixed, ?DateTimeImmutable, list<string>): void)|null $onSave
      58              * @param (Closure(list<string>): void)|null $onInvalidate
      59              */
-+    60  1838x      public function __construct(
++    60  1840x      public function __construct(
      61                 private readonly Store $store,
      62                 private readonly string $namespace,
      63                 private readonly ?int $defaultLifetime,
@@ -86,43 +86,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      69                 private readonly ?Closure $onInvalidate = null,
      70             ) {
      71                 try {
-+    72  1838x              Keys::namespace($namespace);
++    72  1840x              Keys::namespace($namespace);
 +    73     1x          } catch (InvalidKey $error) {
 +    74     1x              throw new InvalidOption('namespace', sprintf('"%s" %s; use letters, digits, dots and dashes, such as "my-sdk"', addcslashes($namespace, "\0..\37\177"), $error->reason));
      75                 }
      76
-+    77  1837x          if ($defaultLifetime !== null && $defaultLifetime < 1) {
++    77  1839x          if ($defaultLifetime !== null && $defaultLifetime < 1) {
 +    78     2x              throw new InvalidOption('defaultLifetime', sprintf('must be 1 or more seconds; got %d. Pass null for no expiry', $defaultLifetime));
      79                 }
      80
-+    81  1835x          if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {
++    81  1837x          if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {
 +    82     2x              throw new InvalidOption('lockTimeout', sprintf('must be a finite number of seconds greater than 0; got %s. Pass a number of seconds, such as 10', is_nan($lockTimeout) ? 'NAN' : (string) $lockTimeout));
      83                 }
      84
-+    85  1833x          $this->system = $clock instanceof SystemClock;
-+    86  1833x          [$this->miss, $this->hit, $this->expiry, $this->plain] = Items::factory($clock, $defaultLifetime);
-+    87  1833x          $this->exact = $store instanceof MemoryStore;
++    85  1835x          $this->system = $clock instanceof SystemClock;
++    86  1835x          [$this->miss, $this->hit, $this->expiry, $this->plain] = Items::factory($clock, $defaultLifetime);
++    87  1835x          $this->exact = $store instanceof MemoryStore;
      88             }
      89
-+    90   269x      public function __destruct()
++    90   271x      public function __destruct()
      91             {
-+    92   269x          $this->commit();
++    92   271x          $this->commit();
      93             }
      94
-+    95   184x      public function fetch(string $key, mixed $default = null): mixed
++    95   186x      public function fetch(string $key, mixed $default = null): mixed
      96             {
-+    97   184x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++    97   186x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +    98     8x              throw Keys::invalid($key);
      99                 }
     100
-+   101   176x          $value = null;
-+   102   176x          $entry = $this->lookup($key, $value);
++   101   178x          $value = null;
++   102   178x          $entry = $this->lookup($key, $value);
     103
-+   104   176x          if ($this->dispatcher instanceof EventDispatcherInterface) {
++   104   178x          if ($this->dispatcher instanceof EventDispatcherInterface) {
 +   105     6x              $this->observe($key, $entry !== null);
     106                 }
     107
-+   108   176x          return $entry === null ? $default : $value;
++   108   178x          return $entry === null ? $default : $value;
     109             }
     110
     111             /**
@@ -151,24 +151,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   134    61x          })();
     135             }
     136
-+   137   262x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
++   137   264x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     138             {
-+   139   262x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++   139   264x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +   140     8x              throw Keys::invalid($key);
     141                 }
     142
-+   143   258x          if (!$this->onSave instanceof Closure && !$ttl instanceof DateInterval) {
-+   144   184x              if ($ttl !== null && $ttl <= 0) {
++   143   260x          if (!$this->onSave instanceof Closure && !$ttl instanceof DateInterval) {
++   144   186x              if ($ttl !== null && $ttl <= 0) {
 +   145    12x                  return $this->deleteItems([$key]);
     146                     }
     147
-+   148   184x              $serialized = !Codec::plain($key, $value);
-+   149   184x              $payload = $serialized ? Codec::freeze($key, $value) : $value;
-+   150   180x              $now = $this->now();
-+   151   180x              $lifetime = $ttl ?? $this->defaultLifetime;
-+   152   180x              unset($this->deferred[$key]);
++   148   186x              $serialized = !Codec::plain($key, $value);
++   149   186x              $payload = $serialized ? Codec::freeze($key, $value) : $value;
++   150   182x              $now = $this->now();
++   151   182x              $lifetime = $ttl ?? $this->defaultLifetime;
++   152   182x              unset($this->deferred[$key]);
     153
-+   154   180x              return $this->persistOne($key, self::record($payload, $serialized, $lifetime === null ? null : $now + (float) $lifetime, 0.0, []), $now, Operation::Save);
++   154   182x              return $this->persistOne($key, self::record($payload, $serialized, $lifetime === null ? null : $now + (float) $lifetime, 0.0, []), $now, Operation::Save);
     155                 }
     156
 +   157    90x          if ($ttl === null) {
@@ -273,24 +273,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   256     2x          return false;
     257             }
     258
-+   259    95x      public function deleteItem(string $key): bool
++   259    96x      public function deleteItem(string $key): bool
     260             {
-+   261    95x          return $this->deleteItems([$key]);
++   261    96x          return $this->deleteItems([$key]);
     262             }
     263
     264             /**
     265              * @param array<array-key, string> $keys
     266              */
-+   267   229x      public function deleteItems(array $keys): bool
++   267   230x      public function deleteItems(array $keys): bool
     268             {
-+   269   229x          $keys = self::keys($keys);
++   269   230x          $keys = self::keys($keys);
     270
-+   271    93x          foreach ($keys as $key) {
-+   272    93x              unset($this->deferred[$key]);
++   271    94x          foreach ($keys as $key) {
++   272    94x              unset($this->deferred[$key]);
     273                 }
     274
-+   275    93x          if ($keys === [] || $this->store->delete($keys)) {
-+   276    91x              return true;
++   275    94x          if ($keys === [] || $this->store->delete($keys)) {
++   276    92x              return true;
     277                 }
     278
 +   279     2x          $this->failed($keys, Operation::Delete);
@@ -335,10 +335,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   318   112x          return true;
     319             }
     320
-+   321   321x      public function commit(): bool
++   321   323x      public function commit(): bool
     322             {
-+   323   321x          if ($this->deferred === []) {
-+   324   281x              return true;
++   323   323x          if ($this->deferred === []) {
++   324   283x              return true;
     325                 }
     326
 +   327    58x          $entries = $this->deferred;
@@ -444,25 +444,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     427              * @param array<array-key, mixed> $keys
     428              * @return list<string>
     429              */
-+   430   382x      private static function keys(array $keys): array
++   430   383x      private static function keys(array $keys): array
     431             {
-+   432   382x          $valid = [];
++   432   383x          $valid = [];
     433
-+   434   382x          foreach ($keys as $key) {
-+   435   378x              if (!is_string($key)) {
++   434   383x          foreach ($keys as $key) {
++   435   379x              if (!is_string($key)) {
 +   436    76x                  Keys::each($valid);
     437
 +   438    76x                  throw Keys::type($key);
     439                     }
     440
-+   441   378x              $valid[] = $key;
++   441   379x              $valid[] = $key;
     442                 }
     443
-+   444   310x          if (in_array('', $valid, true) || strpbrk(implode('', $valid), Keys::RESERVED) !== false) {
++   444   311x          if (in_array('', $valid, true) || strpbrk(implode('', $valid), Keys::RESERVED) !== false) {
 +   445   135x              Keys::each($valid);
     446                 }
     447
-+   448   178x          return $valid;
++   448   179x          return $valid;
     449             }
     450
     451             /**
@@ -562,28 +562,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     545              * @param-out mixed $value
     546              * @return Entry|null
     547              */
-+   548   380x      private function lookup(string $key, mixed &$value): ?array
++   548   382x      private function lookup(string $key, mixed &$value): ?array
     549             {
-+   550   380x          $entry = $this->deferred[$key] ?? $this->store->one($key);
++   550   382x          $entry = $this->deferred[$key] ?? $this->store->one($key);
     551
-+   552   380x          if (!is_array($entry)) {
-+   553   168x              return null;
++   552   382x          if (!is_array($entry)) {
++   553   170x              return null;
     554                 }
     555
-+   556   269x          $expiresAt = $entry[2] ?? null;
++   556   271x          $expiresAt = $entry[2] ?? null;
     557
-+   558   269x          if ($expiresAt !== null && $expiresAt <= $this->now()) {
++   558   271x          if ($expiresAt !== null && $expiresAt <= $this->now()) {
 +   559    40x              return null;
     560                 }
     561
-+   562   254x          if (($entry[4] ?? []) !== [] && !$this->tagged($entry)) {
++   562   256x          if (($entry[4] ?? []) !== [] && !$this->tagged($entry)) {
 +   563    39x              return null;
     564                 }
     565
-+   566   241x          if (!($entry[1] ?? false)) {
-+   567   181x              $value = $entry[0];
++   566   243x          if (!($entry[1] ?? false)) {
++   567   183x              $value = $entry[0];
     568
-+   569   181x              return $entry;
++   569   183x              return $entry;
     570                 }
     571
 +   572    61x          $ok = false;
@@ -608,9 +608,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   591    18x          return self::current($entry, $this->counters([$entry]));
     592             }
     593
-+   594   616x      private function now(): float
++   594   618x      private function now(): float
     595             {
-+   596   616x          return $this->system ? microtime(true) : (float) $this->clock->now()->format('U.u');
++   596   618x          return $this->system ? microtime(true) : (float) $this->clock->now()->format('U.u');
     597             }
     598
     599             /**
@@ -718,14 +718,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     701              * @param array<array-key, int> $tags
     702              * @return Entry
     703              */
-+   704   626x      private static function record(mixed $payload, bool $serialized, ?float $expiresAt, float $delta, array $tags): array
++   704   628x      private static function record(mixed $payload, bool $serialized, ?float $expiresAt, float $delta, array $tags): array
     705             {
-+   706   626x          if ($tags !== []) {
++   706   628x          if ($tags !== []) {
 +   707   103x              return [$payload, $serialized, $expiresAt, $delta, $tags];
     708                 }
     709
-+   710   557x          if ($serialized || $expiresAt !== null || $delta !== 0.0) {
-+   711   152x              return [$payload, $serialized, $expiresAt, $delta];
++   710   559x          if ($serialized || $expiresAt !== null || $delta !== 0.0) {
++   711   154x              return [$payload, $serialized, $expiresAt, $delta];
     712                 }
     713
 +   714   423x          return [$payload];
@@ -829,22 +829,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     812             /**
     813              * @param Entry $entry
     814              */
-+   815   562x      private function persistOne(string $key, array $entry, float $now, Operation $operation): bool
++   815   564x      private function persistOne(string $key, array $entry, float $now, Operation $operation): bool
     816             {
-+   817   562x          $expiresAt = $entry[2] ?? null;
-+   818   562x          $live = $expiresAt === null || $expiresAt > $now;
++   817   564x          $expiresAt = $entry[2] ?? null;
++   818   564x          $live = $expiresAt === null || $expiresAt > $now;
     819
-+   820   562x          if (!($live ? $this->store->store([$key => $entry], $now) : $this->store->delete([$key]))) {
++   820   564x          if (!($live ? $this->store->store([$key => $entry], $now) : $this->store->delete([$key]))) {
 +   821     3x              $this->failed([$key], $operation);
     822
 +   823     3x              return false;
     824                 }
     825
-+   826   560x          if ($live) {
-+   827   560x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, $key));
++   826   562x          if ($live) {
++   827   562x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, $key));
     828                 }
     829
-+   830   560x          return true;
++   830   562x          return true;
     831             }
     832
     833             /**

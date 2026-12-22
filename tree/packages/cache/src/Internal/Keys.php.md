@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Internal/Keys.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Keys.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -65,9 +65,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    48    62x          throw new InvalidTag($tag, self::problem($tag));
      49             }
      50
-+    51  1853x      public static function namespace(string $namespace): string
++    51  1855x      public static function namespace(string $namespace): string
      52             {
-+    53  1853x          return $namespace === '' ? '' : self::key($namespace);
++    53  1855x          return $namespace === '' ? '' : self::key($namespace);
      54             }
      55
 +    56    76x      public static function type(mixed $key): InvalidKey

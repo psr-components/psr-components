@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Quic/Php/Frames/ConnectionClose.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Quic/Php/Frames/ConnectionClose.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class ConnectionClose
      11         {
-+    12   113x      public function __construct(public bool $application, public int $code, public int $frameType, public string $reason) {}
++    12   139x      public function __construct(public bool $application, public int $code, public int $frameType, public string $reason) {}
      13         }
 ```
 

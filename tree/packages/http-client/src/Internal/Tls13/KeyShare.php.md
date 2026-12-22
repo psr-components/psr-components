@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 35 of 35.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Tls13/KeyShare.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Tls13/KeyShare.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -35,21 +35,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final readonly class KeyShare
      14         {
-+    15   483x      private function __construct(
++    15   526x      private function __construct(
      16                 public NamedGroup $group,
      17                 public string $public,
      18                 private OpenSSLAsymmetricKey $key,
-+    19   483x      ) {}
++    19   526x      ) {}
      20
-+    21   480x      public static function generate(NamedGroup $group): self
++    21   523x      public static function generate(NamedGroup $group): self
      22             {
-+    23   480x          $key = self::expect(openssl_pkey_new(match ($group) {
-+    24   480x              NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
-+    25   480x              NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
-+    26   480x          }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
-+    27   480x          OpenSslErrors::drain();
++    23   523x          $key = self::expect(openssl_pkey_new(match ($group) {
++    24   523x              NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
++    25   523x              NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
++    26   523x          }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
++    27   523x          OpenSslErrors::drain();
      28
-+    29   480x          return self::wrap($group, $key);
++    29   523x          return self::wrap($group, $key);
      30             }
      31
 +    32     8x      public static function fromPrivate(NamedGroup $group, string $private): self
@@ -63,26 +63,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    40     6x          return self::wrap($group, $key);
      41             }
      42
-+    43   458x      public function agree(string $peerPublic): string
++    43   488x      public function agree(string $peerPublic): string
      44             {
-+    45   458x          $peer = $this->importPeer($peerPublic);
-+    46   449x          $secret = openssl_pkey_derive($peer, $this->key);
-+    47   449x          OpenSslErrors::drain();
++    45   488x          $peer = $this->importPeer($peerPublic);
++    46   479x          $secret = openssl_pkey_derive($peer, $this->key);
++    47   479x          OpenSslErrors::drain();
      48
-+    49   449x          if (false === $secret || (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret))) {
++    49   479x          if (false === $secret || (NamedGroup::X25519 === $this->group && hash_equals(str_repeat("\0", 32), $secret))) {
 +    50     4x              throw new HandshakeFailure(Alert::IllegalParameter, false === $secret ? 'OpenSSL could not derive a shared secret from the peer key share; it is a low-order or otherwise unusable point.' : 'The peer key share is a low-order point: the shared secret is all zeros.');
      51                 }
      52
-+    53   445x          return $secret;
++    53   475x          return $secret;
      54             }
      55
-+    56   483x      private static function wrap(NamedGroup $group, OpenSSLAsymmetricKey $key): self
++    56   526x      private static function wrap(NamedGroup $group, OpenSSLAsymmetricKey $key): self
      57             {
-+    58   483x          $details = self::expect(openssl_pkey_get_details($key), 'OpenSSL cannot describe the generated key.');
++    58   526x          $details = self::expect(openssl_pkey_get_details($key), 'OpenSSL cannot describe the generated key.');
      59
-+    60   483x          if (NamedGroup::X25519 === $group) {
++    60   526x          if (NamedGroup::X25519 === $group) {
      61                     /** @var array{x25519: array{pub_key: string}} $details */
-+    62   473x              return new self($group, $details['x25519']['pub_key'], $key);
++    62   516x              return new self($group, $details['x25519']['pub_key'], $key);
      63                 }
      64
      65                 /** @var array{ec: array{x: string, y: string}} $details */
@@ -93,23 +93,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    70    17x          return new self($group, $public, $key);
      71             }
      72
-+    73   458x      private function importPeer(string $peerPublic): OpenSSLAsymmetricKey
++    73   488x      private function importPeer(string $peerPublic): OpenSSLAsymmetricKey
      74             {
-+    75   458x          $options = match ($this->group) {
-+    76   458x              NamedGroup::X25519 => 32 === \strlen($peerPublic) ? ['x25519' => ['pub_key' => $peerPublic]] : null,
++    75   488x          $options = match ($this->group) {
++    76   488x              NamedGroup::X25519 => 32 === \strlen($peerPublic) ? ['x25519' => ['pub_key' => $peerPublic]] : null,
 +    77    12x              NamedGroup::Secp256r1 => 65 === \strlen($peerPublic) && "\x04" === $peerPublic[0]
 +    78     8x                  ? ['ec' => ['curve_name' => 'prime256v1', 'x' => substr($peerPublic, 1, 32), 'y' => substr($peerPublic, 33, 32)]]
 +    79    12x                  : null,
      80                 };
      81
-+    82   458x          $peer = null === $options ? false : @openssl_pkey_new($options);
-+    83   458x          OpenSslErrors::drain();
++    82   488x          $peer = null === $options ? false : @openssl_pkey_new($options);
++    83   488x          OpenSslErrors::drain();
      84
-+    85   458x          if (false === $peer) {
++    85   488x          if (false === $peer) {
 +    86     9x              throw new HandshakeFailure(Alert::IllegalParameter, 'The peer key share is not a valid ' . $this->group->name . ' public value.');
      87                 }
      88
-+    89   449x          return $peer;
++    89   479x          return $peer;
      90             }
      91
      92             /**
@@ -119,9 +119,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      96              *
      97              * @return T
      98              */
-+    99   483x      private static function expect(object|array|false $value, string $message): object|array
++    99   526x      private static function expect(object|array|false $value, string $message): object|array
     100             {
-+   101   483x          return false === $value ? throw new LogicException($message) : $value;
++   101   526x          return false === $value ? throw new LogicException($message) : $value;
     102             }
     103         }
 ```

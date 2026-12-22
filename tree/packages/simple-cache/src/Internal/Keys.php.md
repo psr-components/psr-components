@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 30 of 30.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/simple-cache/src/Internal/Keys.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/simple-cache/src/Internal/Keys.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -30,10 +30,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             public const string RESERVED = '{}()/\\@:';
      15
-+    16   667x      public static function key(string $key): string
++    16   668x      public static function key(string $key): string
      17             {
-+    18   667x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
-+    19   441x              return $key;
++    18   668x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
++    19   442x              return $key;
      20                 }
      21
 +    22   401x          throw new InvalidKey($key, $key === '' ? 'is empty' : sprintf('contains the reserved character "%s"', substr((string) strpbrk($key, self::RESERVED), 0, 1)));

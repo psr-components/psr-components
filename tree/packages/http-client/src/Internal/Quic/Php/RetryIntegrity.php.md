@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -38,33 +38,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const int TAG_LENGTH = 16;
      17
-+    18    10x      public static function tag(string $originalDestinationConnectionId, string $retryWithoutTag): string
++    18    12x      public static function tag(string $originalDestinationConnectionId, string $retryWithoutTag): string
      19             {
-+    20    10x          $tag = '';
-+    21    10x          openssl_encrypt(
-+    22    10x              '',
-+    23    10x              'aes-128-gcm',
-+    24    10x              (string) hex2bin(self::KEY),
-+    25    10x              OPENSSL_RAW_DATA,
-+    26    10x              (string) hex2bin(self::NONCE),
-+    27    10x              $tag,
-+    28    10x              pack('C', \strlen($originalDestinationConnectionId)) . $originalDestinationConnectionId . $retryWithoutTag,
-+    29    10x              self::TAG_LENGTH,
-+    30    10x          );
++    20    12x          $tag = '';
++    21    12x          openssl_encrypt(
++    22    12x              '',
++    23    12x              'aes-128-gcm',
++    24    12x              (string) hex2bin(self::KEY),
++    25    12x              OPENSSL_RAW_DATA,
++    26    12x              (string) hex2bin(self::NONCE),
++    27    12x              $tag,
++    28    12x              pack('C', \strlen($originalDestinationConnectionId)) . $originalDestinationConnectionId . $retryWithoutTag,
++    29    12x              self::TAG_LENGTH,
++    30    12x          );
      31
-+    32    10x          return $tag;
++    32    12x          return $tag;
      33             }
      34
-+    35     8x      public static function verify(string $originalDestinationConnectionId, string $retryPacket): bool
++    35    10x      public static function verify(string $originalDestinationConnectionId, string $retryPacket): bool
      36             {
-+    37     8x          if (\strlen($retryPacket) < self::TAG_LENGTH) {
++    37    10x          if (\strlen($retryPacket) < self::TAG_LENGTH) {
 +    38     1x              return false;
      39                 }
      40
-+    41     8x          return hash_equals(
-+    42     8x              self::tag($originalDestinationConnectionId, substr($retryPacket, 0, -self::TAG_LENGTH)),
-+    43     8x              substr($retryPacket, -self::TAG_LENGTH),
-+    44     8x          );
++    41    10x          return hash_equals(
++    42    10x              self::tag($originalDestinationConnectionId, substr($retryPacket, 0, -self::TAG_LENGTH)),
++    43    10x              substr($retryPacket, -self::TAG_LENGTH),
++    44    10x          );
      45             }
      46         }
 ```

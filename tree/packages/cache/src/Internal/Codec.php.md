@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 31 of 31.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Internal/Codec.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Codec.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -33,24 +33,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16             /**
      17              * @throws ValueNotSerializable
      18              */
-+    19   648x      public static function plain(string $key, mixed $value): bool
++    19   650x      public static function plain(string $key, mixed $value): bool
      20             {
-+    21   648x          if (is_array($value)) {
-+    22    61x              $plain = true;
++    21   650x          if (is_array($value)) {
++    22    63x              $plain = true;
      23
-+    24    61x              foreach ($value as $index => $item) {
-+    25    57x                  if (ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference) {
++    24    63x              foreach ($value as $index => $item) {
++    25    59x                  if (ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference) {
 +    26     9x                      $plain = false;
      27
 +    28     9x                      continue;
      29                         }
      30
-+    31    53x                  if (!is_scalar($item) && $item !== null && !self::plain($key, $item)) {
++    31    55x                  if (!is_scalar($item) && $item !== null && !self::plain($key, $item)) {
 +    32     6x                      $plain = false;
      33                         }
      34                     }
      35
-+    36    57x              return $plain;
++    36    59x              return $plain;
      37                 }
      38
 +    39   612x          if (is_scalar($value) || $value === null) {

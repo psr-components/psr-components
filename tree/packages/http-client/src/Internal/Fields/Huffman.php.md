@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 81 of 81.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Fields/Huffman.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Fields/Huffman.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -96,88 +96,88 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      73             /** @var array<int, true>|null */
      74             private static ?array $accepting = null;
      75
-+    76   522x      public static function encode(string $bytes): string
++    76   543x      public static function encode(string $bytes): string
      77             {
-+    78   522x          $out = '';
-+    79   522x          $bits = 0;
-+    80   522x          $count = 0;
-+    81   522x          $length = strlen($bytes);
++    78   543x          $out = '';
++    79   543x          $bits = 0;
++    80   543x          $count = 0;
++    81   543x          $length = strlen($bytes);
      82
-+    83   522x          for ($i = 0; $i < $length; ++$i) {
-+    84   522x              $byte = ord($bytes[$i]);
-+    85   522x              $bits = ($bits << self::LENGTHS[$byte]) | self::CODES[$byte];
-+    86   522x              $count += self::LENGTHS[$byte];
++    83   543x          for ($i = 0; $i < $length; ++$i) {
++    84   543x              $byte = ord($bytes[$i]);
++    85   543x              $bits = ($bits << self::LENGTHS[$byte]) | self::CODES[$byte];
++    86   543x              $count += self::LENGTHS[$byte];
      87
-+    88   522x              while ($count >= 8) {
-+    89   522x                  $count -= 8;
-+    90   522x                  $out .= chr(($bits >> $count) & 0xff);
++    88   543x              while ($count >= 8) {
++    89   543x                  $count -= 8;
++    90   543x                  $out .= chr(($bits >> $count) & 0xff);
      91                     }
      92
-+    93   522x              $bits &= (1 << $count) - 1;
++    93   543x              $bits &= (1 << $count) - 1;
      94                 }
      95
-+    96   522x          if ($count > 0) {
-+    97   517x              $out .= chr((($bits << (8 - $count)) | ((1 << (8 - $count)) - 1)) & 0xff);
++    96   543x          if ($count > 0) {
++    97   538x              $out .= chr((($bits << (8 - $count)) | ((1 << (8 - $count)) - 1)) & 0xff);
      98                 }
      99
-+   100   522x          return $out;
++   100   543x          return $out;
     101             }
     102
-+   103   533x      public static function length(string $bytes): int
++   103   554x      public static function length(string $bytes): int
     104             {
-+   105   533x          $bits = 0;
-+   106   533x          $length = strlen($bytes);
++   105   554x          $bits = 0;
++   106   554x          $length = strlen($bytes);
     107
-+   108   533x          for ($i = 0; $i < $length; ++$i) {
-+   109   529x              $bits += self::LENGTHS[ord($bytes[$i])];
++   108   554x          for ($i = 0; $i < $length; ++$i) {
++   109   550x              $bits += self::LENGTHS[ord($bytes[$i])];
     110                 }
     111
-+   112   533x          return intdiv($bits + 7, 8);
++   112   554x          return intdiv($bits + 7, 8);
     113             }
     114
-+   115   273x      public static function decode(string $bytes, int $maxLength): string
++   115   281x      public static function decode(string $bytes, int $maxLength): string
     116             {
-+   117   273x          $steps = self::steps();
-+   118   273x          $out = '';
-+   119   273x          $produced = 0;
-+   120   273x          $state = 0;
-+   121   273x          $length = strlen($bytes);
++   117   281x          $steps = self::steps();
++   118   281x          $out = '';
++   119   281x          $produced = 0;
++   120   281x          $state = 0;
++   121   281x          $length = strlen($bytes);
     122
-+   123   273x          for ($i = 0; $i < $length; ++$i) {
-+   124   273x              $byte = ord($bytes[$i]);
++   123   281x          for ($i = 0; $i < $length; ++$i) {
++   124   281x              $byte = ord($bytes[$i]);
     125
-+   126   273x              foreach ([$byte >> 4, $byte & 0x0f] as $nibble) {
-+   127   273x                  $step = $steps[$state][$nibble];
++   126   281x              foreach ([$byte >> 4, $byte & 0x0f] as $nibble) {
++   127   281x                  $step = $steps[$state][$nibble];
     128
-+   129   273x                  if ($step < 0) {
++   129   281x                  if ($step < 0) {
 +   130     2x                      throw new EncodingError('a Huffman string contains the end-of-string symbol');
     131                         }
     132
-+   133   273x                  $state = $step & 0xffff;
-+   134   273x                  $symbol = $step >> 16;
++   133   281x                  $state = $step & 0xffff;
++   134   281x                  $symbol = $step >> 16;
     135
-+   136   273x                  if ($symbol > 0) {
-+   137   270x                      if (++$produced > $maxLength) {
++   136   281x                  if ($symbol > 0) {
++   137   278x                      if (++$produced > $maxLength) {
 +   138     3x                          throw new EncodingError(sprintf('a Huffman string is longer than %d bytes', $maxLength), true);
     139                             }
     140
-+   141   270x                      $out .= chr(($symbol - 1) & 0xff);
++   141   278x                      $out .= chr(($symbol - 1) & 0xff);
     142                         }
     143                     }
     144                 }
     145
-+   146   268x          if (!isset(self::$accepting[$state])) {
++   146   276x          if (!isset(self::$accepting[$state])) {
 +   147     4x              throw new EncodingError('a Huffman string has invalid padding');
     148                 }
     149
-+   150   264x          return $out;
++   150   272x          return $out;
     151             }
     152
     153             /** @return list<list<int>> */
-+   154   273x      private static function steps(): array
++   154   281x      private static function steps(): array
     155             {
-+   156   273x          if (self::$steps !== null) {
-+   157   273x              return self::$steps;
++   156   281x          if (self::$steps !== null) {
++   157   281x              return self::$steps;
     158                 }
     159
 +   160     1x          $child = [];

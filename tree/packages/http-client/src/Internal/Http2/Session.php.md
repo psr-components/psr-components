@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 315 of 315.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Http2/Session.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http2/Session.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -131,21 +131,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     108              */
     109             private array $parked = [];
     110
-+   111   229x      public function __construct(
++   111   243x      public function __construct(
     112                 private readonly Connection $connection,
     113                 private readonly HpackCodec $hpack = new Hpack(),
     114                 private readonly FrameCodec $frames = new Frames(),
     115                 private readonly ?Closure $onLimit = null,
     116             ) {
-+   117   229x          $this->outbox = self::PREFACE
-+   118   229x              . $this->frames->encode(Frames::settings([
-+   119   229x                  Setting::HeaderTableSize->value => 4096,
-+   120   229x                  Setting::EnablePush->value => 0,
-+   121   229x                  Setting::InitialWindowSize->value => self::STREAM_WINDOW,
-+   122   229x                  Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
-+   123   229x              ]))
-+   124   229x              . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
-+   125   229x          $this->queued = strlen($this->outbox);
++   117   243x          $this->outbox = self::PREFACE
++   118   243x              . $this->frames->encode(Frames::settings([
++   119   243x                  Setting::HeaderTableSize->value => 4096,
++   120   243x                  Setting::EnablePush->value => 0,
++   121   243x                  Setting::InitialWindowSize->value => self::STREAM_WINDOW,
++   122   243x                  Setting::MaxHeaderListSize->value => self::MAX_BLOCK,
++   123   243x              ]))
++   124   243x              . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
++   125   243x          $this->queued = strlen($this->outbox);
     126             }
     127
     128             /**
@@ -155,19 +155,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     132              * @return array{int, list<array{string, string}>, BodySink}
     133              */
     134             #[Override]
-+   135   221x      public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
++   135   235x      public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
     136             {
-+   137   221x          $stream = new Stream($head, $sinkFor);
++   137   235x          $stream = new Stream($head, $sinkFor);
     138
     139                 try {
-+   140   221x              $this->transmit($stream, $fields, $body, $deadline);
-+   141   211x              $this->await(static fn(): bool => $stream->ended || $stream->error instanceof Throwable, $deadline);
++   140   235x              $this->transmit($stream, $fields, $body, $deadline);
++   141   225x              $this->await(static fn(): bool => $stream->ended || $stream->error instanceof Throwable, $deadline);
     142
-+   143   190x              if ($stream->error instanceof Throwable) {
++   143   204x              if ($stream->error instanceof Throwable) {
 +   144    55x                  throw $stream->error;
     145                     }
     146
-+   147   174x              return [(int) $stream->status, $stream->fields, $stream->sink ?? throw new Malformed('the response ended without a body')];
++   147   188x              return [(int) $stream->status, $stream->fields, $stream->sink ?? throw new Malformed('the response ended without a body')];
 +   148    91x          } catch (ProtocolError $error) {
 +   149    20x              $this->fail($error);
     150
@@ -182,9 +182,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     159
 +   160    55x              throw $error;
     161                 } finally {
-+   162   221x              unset($this->streams[$stream->id]);
-+   163   221x              $this->closed[$stream->id] = $stream;
-+   164   221x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
++   162   235x              unset($this->streams[$stream->id]);
++   163   235x              $this->closed[$stream->id] = $stream;
++   164   235x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
     165                 }
     166             }
     167
@@ -195,28 +195,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     172             }
     173
     174             #[Override]
-+   175    54x      public function limit(): int
++   175    55x      public function limit(): int
     176             {
-+   177    54x          return $this->maxStreams;
++   177    55x          return $this->maxStreams;
     178             }
     179
     180             #[Override]
-+   181   189x      public function draining(): bool
++   181   203x      public function draining(): bool
     182             {
-+   183   189x          return $this->lastStream !== null;
++   183   203x          return $this->lastStream !== null;
     184             }
     185
     186             #[Override]
-+   187   195x      public function closed(): bool
++   187   209x      public function closed(): bool
     188             {
-+   189   195x          return !$this->open;
++   189   209x          return !$this->open;
     190             }
     191
     192             #[Override]
-+   193   213x      public function alive(): bool
++   193   227x      public function alive(): bool
     194             {
     195                 try {
-+   196   213x              for ($reads = 0; $this->open && $reads < self::IDLE_READS && ($data = $this->connection->available()) !== ''; ++$reads) {
++   196   227x              for ($reads = 0; $this->open && $reads < self::IDLE_READS && ($data = $this->connection->available()) !== ''; ++$reads) {
 +   197    14x                  if ($data === null) {
 +   198     4x                      $this->broken('the server closed the HTTP/2 connection');
     199
@@ -229,20 +229,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   206     1x              $this->fail($error);
     207                 }
     208
-+   209   213x          return $this->open && $this->lastStream === null;
++   209   227x          return $this->open && $this->lastStream === null;
     210             }
     211
     212             /**
     213              * @param list<array{string, string}> $fields
     214              * @param Closure(): ?string $body
     215              */
-+   216   221x      private function transmit(Stream $stream, array $fields, Closure $body, Deadline $deadline): void
++   216   235x      private function transmit(Stream $stream, array $fields, Closure $body, Deadline $deadline): void
     217             {
-+   218   221x          $pending = $body();
-+   219   217x          $this->open($stream, $fields, $pending === null, $deadline);
++   218   235x          $pending = $body();
++   219   231x          $this->open($stream, $fields, $pending === null, $deadline);
     220
-+   221   213x          if ($pending === null) {
-+   222   173x              return;
++   221   227x          if ($pending === null) {
++   222   187x              return;
     223                 }
     224
 +   225    48x          while (($chunk = $body()) !== null) {
@@ -257,35 +257,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     234             }
     235
     236             /** @param list<array{string, string}> $fields */
-+   237   217x      private function open(Stream $stream, array $fields, bool $end, Deadline $deadline): void
++   237   231x      private function open(Stream $stream, array $fields, bool $end, Deadline $deadline): void
     238             {
-+   239   217x          if (!$this->open) {
++   239   231x          if (!$this->open) {
 +   240     1x              throw new Failure(NetworkFailure::Closed, 'the HTTP/2 connection closed before the request was sent', false, true);
     241                 }
     242
-+   243   216x          if ($this->lastStream !== null) {
++   243   230x          if ($this->lastStream !== null) {
 +   244     1x              throw $this->unprocessed();
     245                 }
     246
-+   247   215x          Oversized::check($fields, $this->maxHeaderList, 'SETTINGS_MAX_HEADER_LIST_SIZE');
-+   248   214x          $stream->id = $this->nextId;
-+   249   214x          $stream->sendWindow = $this->initialWindow;
-+   250   214x          $stream->startsAt = $this->queued;
-+   251   214x          $this->nextId += 2;
-+   252   214x          $this->streams[$stream->id] = $stream;
-+   253   214x          $out = '';
++   247   229x          Oversized::check($fields, $this->maxHeaderList, 'SETTINGS_MAX_HEADER_LIST_SIZE');
++   248   228x          $stream->id = $this->nextId;
++   249   228x          $stream->sendWindow = $this->initialWindow;
++   250   228x          $stream->startsAt = $this->queued;
++   251   228x          $this->nextId += 2;
++   252   228x          $this->streams[$stream->id] = $stream;
++   253   228x          $out = '';
     254
-+   255   214x          foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
-+   256   214x              $out .= $this->frames->encode($frame);
++   255   228x          foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
++   256   228x              $out .= $this->frames->encode($frame);
     257                 }
     258
-+   259   214x          $this->queue($out);
++   259   228x          $this->queue($out);
     260
-+   261   214x          if ($end) {
-+   262   174x              Loop::active()?->share();
++   261   228x          if ($end) {
++   262   188x              Loop::active()?->share();
     263                 }
     264
-+   265   214x          $this->flush($deadline);
++   265   228x          $this->flush($deadline);
     266             }
     267
 +   268    47x      private function data(Stream $stream, string $bytes, bool $end, Deadline $deadline): bool
@@ -316,22 +316,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     293             }
     294
     295             /** @param Closure(): bool $done */
-+   296   212x      private function await(Closure $done, Deadline $deadline): void
++   296   226x      private function await(Closure $done, Deadline $deadline): void
     297             {
-+   298   212x          while (!$done()) {
-+   299   212x              if ($this->reader instanceof Fiber) {
++   298   226x          while (!$done()) {
++   299   226x              if ($this->reader instanceof Fiber) {
 +   300    18x                  $this->park($deadline);
     301
 +   302    17x                  continue;
     303                     }
     304
-+   305   212x              $this->reader = Fiber::getCurrent();
++   305   226x              $this->reader = Fiber::getCurrent();
     306
     307                     try {
-+   308   212x                  $this->pump($deadline);
++   308   226x                  $this->pump($deadline);
     309                     } finally {
-+   310   212x                  $this->reader = null;
-+   311   212x                  $this->wake();
++   310   226x                  $this->reader = null;
++   311   226x                  $this->wake();
     312                     }
     313                 }
     314             }
@@ -351,35 +351,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     328                 }
     329             }
     330
-+   331   212x      private function wake(): void
++   331   226x      private function wake(): void
     332             {
-+   333   212x          foreach ($this->parked as $fiber) {
++   333   226x          foreach ($this->parked as $fiber) {
 +   334    17x              Loop::running()->wake($fiber);
     335                 }
     336             }
     337
-+   338   217x      private function queue(string $bytes): void
++   338   231x      private function queue(string $bytes): void
     339             {
-+   340   217x          $this->outbox .= $bytes;
-+   341   217x          $this->queued += strlen($bytes);
++   340   231x          $this->outbox .= $bytes;
++   341   231x          $this->queued += strlen($bytes);
     342             }
     343
-+   344   215x      private function reply(Frame $frame): void
++   344   229x      private function reply(Frame $frame): void
     345             {
-+   346   215x          $this->queue($this->frames->encode($frame));
-+   347   215x          $this->nudge();
++   346   229x          $this->queue($this->frames->encode($frame));
++   347   229x          $this->nudge();
     348             }
     349
-+   350   214x      private function flush(Deadline $deadline): void
++   350   228x      private function flush(Deadline $deadline): void
     351             {
-+   352   214x          $until = $this->queued;
++   352   228x          $until = $this->queued;
     353
     354                 try {
-+   355   214x              while (true) {
-+   356   214x                  $this->connection->drain($this->outbox);
++   355   228x              while (true) {
++   356   228x                  $this->connection->drain($this->outbox);
     357
-+   358   213x                  if ($this->queued - strlen($this->outbox) >= $until) {
-+   359   213x                      return;
++   358   227x                  if ($this->queued - strlen($this->outbox) >= $until) {
++   359   227x                      return;
     360                         }
     361
 +   362     3x                  $this->connection->writable($deadline);
@@ -393,10 +393,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     370                 }
     371             }
     372
-+   373   216x      private function nudge(): void
++   373   230x      private function nudge(): void
     374             {
     375                 try {
-+   376   216x              $this->connection->drain($this->outbox);
++   376   230x              $this->connection->drain($this->outbox);
 +   377     1x          } catch (Failure) {
 +   378     1x              $this->broken('the HTTP/2 connection broke while a frame was being sent', true);
     379                 }
@@ -407,29 +407,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   384    30x          return $stream->id > 0 && $this->queued - strlen($this->outbox) > $stream->startsAt;
     385             }
     386
-+   387   212x      private function pump(Deadline $deadline): void
++   387   226x      private function pump(Deadline $deadline): void
     388             {
-+   389   212x          $this->nudge();
-+   390   212x          $data = $this->connection->read($deadline);
++   389   226x          $this->nudge();
++   390   226x          $data = $this->connection->read($deadline);
     391
-+   392   211x          if ($data === '') {
++   392   225x          if ($data === '') {
 +   393     4x              $this->broken('the server closed the HTTP/2 connection before the response was complete', true);
     394
 +   395     4x              return;
     396                 }
     397
-+   398   211x          $this->feed($data);
++   398   225x          $this->feed($data);
     399             }
     400
-+   401   215x      private function feed(string $data): void
++   401   229x      private function feed(string $data): void
     402             {
-+   403   215x          $this->buffer .= $data;
-+   404   215x          $offset = 0;
++   403   229x          $this->buffer .= $data;
++   404   229x          $offset = 0;
     405
     406                 try {
-+   407   215x              while (true) {
++   407   229x              while (true) {
     408                         try {
-+   409   215x                      $frame = $this->frames->decode($this->buffer, $offset, self::RECEIVE_FRAME_SIZE);
++   409   229x                      $frame = $this->frames->decode($this->buffer, $offset, self::RECEIVE_FRAME_SIZE);
 +   410     4x                  } catch (ProtocolError $error) {
 +   411     4x                      if ($error->stream === null) {
 +   412     2x                          throw $error;
@@ -440,29 +440,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   417     2x                      continue;
     418                         }
     419
-+   420   215x                  if (!$frame instanceof Frame) {
-+   421   204x                      return;
++   420   229x                  if (!$frame instanceof Frame) {
++   421   212x                      return;
     422                         }
     423
-+   424   215x                  $this->dispatch($frame);
++   424   229x                  $this->dispatch($frame);
     425                     }
     426                 } finally {
-+   427   215x              $this->buffer = substr($this->buffer, $offset);
++   427   229x              $this->buffer = substr($this->buffer, $offset);
     428                 }
     429             }
     430
-+   431   215x      private function dispatch(Frame $frame): void
++   431   229x      private function dispatch(Frame $frame): void
     432             {
-+   433   215x          if ($this->continuing !== null && ($frame->type !== FrameType::Continuation || $frame->stream !== $this->continuing)) {
++   433   229x          if ($this->continuing !== null && ($frame->type !== FrameType::Continuation || $frame->stream !== $this->continuing)) {
 +   434     1x              throw new ProtocolError(ErrorCode::ProtocolError, 'the server interrupted a header block with another frame');
     435                 }
     436
-+   437   215x          match ($frame->type) {
-+   438   215x              FrameType::Data => $this->onData($frame),
-+   439   215x              FrameType::Headers => $this->onHeaders($frame),
-+   440   215x              FrameType::Continuation => $this->onContinuation($frame),
-+   441   215x              FrameType::RstStream => $this->onReset($frame),
-+   442   215x              FrameType::Settings => $this->onSettings($frame),
++   437   229x          match ($frame->type) {
++   438   229x              FrameType::Data => $this->onData($frame),
++   439   229x              FrameType::Headers => $this->onHeaders($frame),
++   440   229x              FrameType::Continuation => $this->onContinuation($frame),
++   441   229x              FrameType::RstStream => $this->onReset($frame),
++   442   229x              FrameType::Settings => $this->onSettings($frame),
 +   443    30x              FrameType::Ping => $this->onPing($frame),
 +   444    26x              FrameType::Goaway => $this->onGoaway($frame),
 +   445    17x              FrameType::WindowUpdate => $this->onWindowUpdate($frame),
@@ -471,69 +471,69 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     448                 };
     449             }
     450
-+   451   131x      private function onData(Frame $frame): void
++   451   143x      private function onData(Frame $frame): void
     452             {
-+   453   131x          $this->opened($frame->stream);
-+   454   131x          $length = strlen($frame->payload);
-+   455   131x          $this->unacked += $length;
++   453   143x          $this->opened($frame->stream);
++   454   143x          $length = strlen($frame->payload);
++   455   143x          $this->unacked += $length;
     456
-+   457   131x          if ($this->unacked >= self::CONNECTION_WINDOW / 2) {
++   457   143x          if ($this->unacked >= self::CONNECTION_WINDOW / 2) {
 +   458     2x              $this->reply(Frames::windowUpdate(0, $this->unacked));
 +   459     2x              $this->unacked = 0;
     460                 }
     461
-+   462   131x          $known = $this->streams[$frame->stream] ?? $this->closed[$frame->stream] ?? null;
++   462   143x          $known = $this->streams[$frame->stream] ?? $this->closed[$frame->stream] ?? null;
     463
-+   464   131x          if ($known instanceof Stream && ($known->unacked += $length) > self::STREAM_WINDOW) {
++   464   143x          if ($known instanceof Stream && ($known->unacked += $length) > self::STREAM_WINDOW) {
 +   465     1x              throw new ProtocolError(ErrorCode::FlowControlError, sprintf('the server sent more DATA on stream %d than its window of %d bytes allows', $frame->stream, self::STREAM_WINDOW));
     466                 }
     467
-+   468   131x          $stream = $this->stream($frame->stream);
++   468   143x          $stream = $this->stream($frame->stream);
     469
-+   470   131x          if (!$stream instanceof Stream) {
++   470   143x          if (!$stream instanceof Stream) {
 +   471     3x              return;
     472                 }
     473
-+   474   130x          $stream->answered = true;
++   474   142x          $stream->answered = true;
     475
-+   476   130x          if (!$stream->sink instanceof BodySink) {
++   476   142x          if (!$stream->sink instanceof BodySink) {
 +   477     1x              $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed('the server sent DATA before the response headers'));
     478
 +   479     1x              return;
     480                 }
     481
-+   482   130x          $bytes = Frames::unpad($frame);
-+   483   130x          $stream->received += strlen($bytes);
++   482   142x          $bytes = Frames::unpad($frame);
++   483   142x          $stream->received += strlen($bytes);
     484
-+   485   130x          if ($bytes !== '' && self::bodiless($stream)) {
++   485   142x          if ($bytes !== '' && self::bodiless($stream)) {
 +   486     1x              $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the server sent DATA with a %d response, which has no body', (int) $stream->status)));
     487
 +   488     1x              return;
     489                 }
     490
     491                 try {
-+   492   130x              $stream->sink->push($bytes);
++   492   142x              $stream->sink->push($bytes);
 +   493     4x          } catch (Malformed $error) {
 +   494     4x              $this->streamError($stream->id, ErrorCode::Cancel, $error);
     495
 +   496     4x              return;
     497                 }
     498
-+   499   126x          if ($frame->has(Frame::END_STREAM)) {
-+   500   125x              $this->end($stream);
++   499   138x          if ($frame->has(Frame::END_STREAM)) {
++   500   137x              $this->end($stream);
 +   501     5x          } elseif ($stream->unacked >= self::STREAM_WINDOW / 2) {
 +   502     2x              $this->reply(Frames::windowUpdate($stream->id, $stream->unacked));
 +   503     2x              $stream->unacked = 0;
     504                 }
     505             }
     506
-+   507   186x      private function onHeaders(Frame $frame): void
++   507   200x      private function onHeaders(Frame $frame): void
     508             {
-+   509   186x          $this->opened($frame->stream);
-+   510   185x          $this->block = '';
-+   511   185x          $this->continuations = 0;
-+   512   185x          $this->blockEnds = $frame->has(Frame::END_STREAM);
-+   513   185x          $this->append($frame, Frames::unpad($frame));
++   509   200x          $this->opened($frame->stream);
++   510   199x          $this->block = '';
++   511   199x          $this->continuations = 0;
++   512   199x          $this->blockEnds = $frame->has(Frame::END_STREAM);
++   513   199x          $this->append($frame, Frames::unpad($frame));
     514             }
     515
 +   516     5x      private function onContinuation(Frame $frame): void
@@ -549,30 +549,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   526     4x          $this->append($frame, $frame->payload);
     527             }
     528
-+   529   185x      private function append(Frame $frame, string $piece): void
++   529   199x      private function append(Frame $frame, string $piece): void
     530             {
-+   531   185x          $this->block .= $piece;
++   531   199x          $this->block .= $piece;
     532
-+   533   185x          if (strlen($this->block) > self::MAX_BLOCK) {
++   533   199x          if (strlen($this->block) > self::MAX_BLOCK) {
 +   534     1x              throw new ProtocolError(ErrorCode::EnhanceYourCalm, sprintf('the server sent a header block larger than %d bytes', self::MAX_BLOCK));
     535                 }
     536
-+   537   185x          if (!$frame->has(Frame::END_HEADERS)) {
++   537   199x          if (!$frame->has(Frame::END_HEADERS)) {
 +   538     5x              $this->continuing = $frame->stream;
     539
 +   540     5x              return;
     541                 }
     542
-+   543   182x          $this->continuing = null;
-+   544   182x          $fields = $this->hpack->decode($this->block);
-+   545   181x          $this->block = '';
-+   546   181x          $stream = $this->stream($frame->stream);
++   543   196x          $this->continuing = null;
++   544   196x          $fields = $this->hpack->decode($this->block);
++   545   195x          $this->block = '';
++   546   195x          $stream = $this->stream($frame->stream);
     547
-+   548   181x          if ($stream instanceof Stream) {
-+   549   181x              $stream->answered = true;
++   548   195x          if ($stream instanceof Stream) {
++   549   195x              $stream->answered = true;
     550
     551                     try {
-+   552   181x                  $this->fields($stream, $fields);
++   552   195x                  $this->fields($stream, $fields);
 +   553    21x              } catch (Malformed $error) {
 +   554    21x                  $this->streamError($stream->id, ErrorCode::ProtocolError, $error);
     555                     }
@@ -580,17 +580,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     557             }
     558
     559             /** @param ?list<array{string, string}> $fields */
-+   560   181x      private function fields(Stream $stream, ?array $fields): void
++   560   195x      private function fields(Stream $stream, ?array $fields): void
     561             {
-+   562   181x          if ($fields === null) {
++   562   195x          if ($fields === null) {
 +   563     1x              throw new Malformed(sprintf('the response header fields are larger than %d bytes', self::MAX_BLOCK));
     564                 }
     565
-+   566   181x          if (count($fields) > self::MAX_FIELDS) {
++   566   195x          if (count($fields) > self::MAX_FIELDS) {
 +   567     1x              throw new Malformed(sprintf('the response has more than %d header fields', self::MAX_FIELDS));
     568                 }
     569
-+   570   181x          if ($stream->sink instanceof BodySink) {
++   570   195x          if ($stream->sink instanceof BodySink) {
 +   571     3x              if (!$this->blockEnds) {
 +   572     1x                  throw new Malformed('the response trailers do not end the stream');
     573                     }
@@ -601,9 +601,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   578     1x              return;
     579                 }
     580
-+   581   181x          [$status, $headers] = ResponseFields::check($fields);
++   581   195x          [$status, $headers] = ResponseFields::check($fields);
     582
-+   583   181x          if ($status < 200) {
++   583   195x          if ($status < 200) {
 +   584     2x              if ($this->blockEnds) {
 +   585     1x                  throw new Malformed(sprintf('the stream ended with the informational status %d', $status));
     586                     }
@@ -611,37 +611,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   588     1x              return;
     589                 }
     590
-+   591   181x          $stream->status = $status;
-+   592   181x          $stream->fields = $headers;
-+   593   181x          $stream->expected = ResponseFields::contentLength($headers);
++   591   195x          $stream->status = $status;
++   592   195x          $stream->fields = $headers;
++   593   195x          $stream->expected = ResponseFields::contentLength($headers);
     594
     595                 try {
-+   596   181x              $stream->sink = ($stream->sinkFor)($status, $headers);
++   596   195x              $stream->sink = ($stream->sinkFor)($status, $headers);
 +   597     1x          } catch (Malformed $error) {
 +   598     1x              $this->streamError($stream->id, ErrorCode::Cancel, $error);
     599
 +   600     1x              return;
     601                 }
     602
-+   603   180x          if ($this->blockEnds) {
-+   604    52x              $this->end($stream);
++   603   194x          if ($this->blockEnds) {
++   604    54x              $this->end($stream);
     605                 }
     606             }
     607
-+   608   178x      private static function bodiless(Stream $stream): bool
++   608   192x      private static function bodiless(Stream $stream): bool
     609             {
-+   610   178x          return $stream->head || $stream->status === 204 || $stream->status === 304;
++   610   192x          return $stream->head || $stream->status === 204 || $stream->status === 304;
     611             }
     612
-+   613   174x      private function end(Stream $stream): void
++   613   188x      private function end(Stream $stream): void
     614             {
-+   615   174x          if (!self::bodiless($stream) && $stream->expected !== null && $stream->expected !== $stream->received) {
++   615   188x          if (!self::bodiless($stream) && $stream->expected !== null && $stream->expected !== $stream->received) {
 +   616     1x              $this->streamError($stream->id, ErrorCode::ProtocolError, new Malformed(sprintf('the response body has %d bytes, not the %d its Content-Length declares', $stream->received, $stream->expected)));
     617
 +   618     1x              return;
     619                 }
     620
-+   621   174x          $stream->ended = true;
++   621   188x          $stream->ended = true;
     622             }
     623
 +   624    13x      private function onReset(Frame $frame): void
@@ -658,15 +658,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     635                 }
     636             }
     637
-+   638   212x      private function onSettings(Frame $frame): void
++   638   226x      private function onSettings(Frame $frame): void
     639             {
-+   640   212x          $this->control();
++   640   226x          $this->control();
     641
-+   642   212x          if ($frame->has(Frame::ACK)) {
++   642   226x          if ($frame->has(Frame::ACK)) {
 +   643     1x              return;
     644                 }
     645
-+   646   212x          foreach (Frames::parseSettings($frame) as $id => $value) {
++   646   226x          foreach (Frames::parseSettings($frame) as $id => $value) {
 +   647    26x              match (Setting::tryFrom($id)) {
 +   648    26x                  Setting::HeaderTableSize => $this->hpack->resize($value),
 +   649    26x                  Setting::EnablePush => $value > 1 ? throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent SETTINGS_ENABLE_PUSH %d, which is neither 0 nor 1', $value)) : null,
@@ -678,7 +678,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     655                     };
     656                 }
     657
-+   658   212x          $this->reply(Frames::settings([], true));
++   658   226x          $this->reply(Frames::settings([], true));
     659             }
     660
 +   661    11x      private function limitTo(int $value): void
@@ -715,16 +715,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     692                 }
     693             }
     694
-+   695   213x      private function control(): void
++   695   227x      private function control(): void
     696             {
-+   697   213x          $now = hrtime(true);
++   697   227x          $now = hrtime(true);
     698
-+   699   213x          if ($now - $this->controlSince > 1_000_000_000) {
-+   700   213x              $this->controlSince = $now;
-+   701   213x              $this->controlFrames = 0;
++   699   227x          if ($now - $this->controlSince > 1_000_000_000) {
++   700   227x              $this->controlSince = $now;
++   701   227x              $this->controlFrames = 0;
     702                 }
     703
-+   704   213x          if (++$this->controlFrames > self::MAX_CONTROL_FRAMES) {
++   704   227x          if (++$this->controlFrames > self::MAX_CONTROL_FRAMES) {
 +   705     2x              throw new ProtocolError(ErrorCode::EnhanceYourCalm, sprintf('the server sent more than %d PING, SETTINGS or invalid stream frames in one second', self::MAX_CONTROL_FRAMES));
     706                 }
     707             }
@@ -781,18 +781,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     758                 }
     759             }
     760
-+   761   195x      private function opened(int $id): void
++   761   209x      private function opened(int $id): void
     762             {
-+   763   195x          if ($id >= $this->nextId || $id % 2 === 0) {
++   763   209x          if ($id >= $this->nextId || $id % 2 === 0) {
 +   764     1x              throw new ProtocolError(ErrorCode::ProtocolError, sprintf('the server sent a frame on stream %d, which the client never opened', $id));
     765                 }
     766             }
     767
-+   768   191x      private function stream(int $id): ?Stream
++   768   205x      private function stream(int $id): ?Stream
     769             {
-+   770   191x          $stream = $this->streams[$id] ?? null;
++   770   205x          $stream = $this->streams[$id] ?? null;
     771
-+   772   191x          return $stream instanceof Stream && !$stream->ended && !$stream->error instanceof Throwable ? $stream : null;
++   772   205x          return $stream instanceof Stream && !$stream->ended && !$stream->error instanceof Throwable ? $stream : null;
     773             }
     774
 +   775    33x      private function streamError(int $id, ErrorCode $code, Throwable $error): void

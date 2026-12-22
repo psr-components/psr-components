@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Internal/Items.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Items.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -39,20 +39,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22             /**
      23              * @return array{Closure(string): CacheItem, Closure(string, mixed, ?float, array<array-key, int>): CacheItem, Closure(CacheItem): (float|false|null), Closure(string, mixed): CacheItem}
      24              */
-+    25  1842x      public static function factory(ClockInterface $clock, ?int $defaultLifetime): array
++    25  1844x      public static function factory(ClockInterface $clock, ?int $defaultLifetime): array
      26             {
-+    27  1842x          return Closure::bind(static function () use ($clock, $defaultLifetime): array {
-+    28  1842x              $miss = new CacheItem($clock, $defaultLifetime, false);
-+    29  1842x              $hit = new CacheItem($clock, $defaultLifetime, true);
++    27  1844x          return Closure::bind(static function () use ($clock, $defaultLifetime): array {
++    28  1844x              $miss = new CacheItem($clock, $defaultLifetime, false);
++    29  1844x              $hit = new CacheItem($clock, $defaultLifetime, true);
      30
-+    31  1842x              return [
-+    32  1842x                  static function (string $key) use ($miss): CacheItem {
++    31  1844x              return [
++    32  1844x                  static function (string $key) use ($miss): CacheItem {
 +    33   587x                      $item = clone $miss;
 +    34   587x                      $item->key = $key;
      35
 +    36   587x                      return $item;
-+    37  1842x                  },
-+    38  1842x                  static function (string $key, mixed $value, ?float $stamp, array $versions) use ($hit): CacheItem {
++    37  1844x                  },
++    38  1844x                  static function (string $key, mixed $value, ?float $stamp, array $versions) use ($hit): CacheItem {
 +    39   171x                      $item = clone $hit;
 +    40   171x                      $item->key = $key;
 +    41   171x                      $item->value = $value;
@@ -65,17 +65,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      48                             }
      49
 +    50   171x                      return $item;
-+    51  1842x                  },
-+    52  1842x                  static fn(CacheItem $item): float|false|null => $item->explicit ? $item->stamp ?? ($item->until instanceof DateTimeImmutable ? (float) $item->until->format('U.u') : null) : false,
-+    53  1842x                  static function (string $key, mixed $value) use ($hit): CacheItem {
++    51  1844x                  },
++    52  1844x                  static fn(CacheItem $item): float|false|null => $item->explicit ? $item->stamp ?? ($item->until instanceof DateTimeImmutable ? (float) $item->until->format('U.u') : null) : false,
++    53  1844x                  static function (string $key, mixed $value) use ($hit): CacheItem {
 +    54    73x                      $item = clone $hit;
 +    55    73x                      $item->key = $key;
 +    56    73x                      $item->value = $value;
      57
 +    58    73x                      return $item;
-+    59  1842x                  },
-+    60  1842x              ];
-+    61  1842x          }, null, CacheItem::class)();
++    59  1844x                  },
++    60  1844x              ];
++    61  1844x          }, null, CacheItem::class)();
      62             }
      63         }
 ```

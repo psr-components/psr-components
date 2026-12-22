@@ -2,16 +2,16 @@
 
 # `packages/http-client/src/`
 
-**100.0%** covered: 5,124 of 5,124.
+**100.0%** covered: 5,378 of 5,378.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Events/](Events/README.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 38 | 38 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 4,772 | 4,772 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 5,015 | 5,015 | 0 |
 | [Testing/](Testing/README.md) | 100.0% | ██████████ | 92 | 92 | 0 |
 | [CircuitBreakingClient.php](CircuitBreakingClient.php.md) | 100.0% | ██████████ | 55 | 55 | 0 |
-| [Client.php](Client.php.md) | 100.0% | ██████████ | 92 | 92 | 0 |
+| [Client.php](Client.php.md) | 100.0% | ██████████ | 103 | 103 | 0 |
 | [ObservedClient.php](ObservedClient.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
 | [Responses.php](Responses.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [RetryingClient.php](RetryingClient.php.md) | 100.0% | ██████████ | 50 | 50 | 0 |

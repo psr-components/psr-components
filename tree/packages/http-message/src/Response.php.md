@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-message/src/Response.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-message/src/Response.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -67,30 +67,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      50             private string $protocol;
      51
      52             /** @param array<array-key, mixed> $headers */
-+    53  1181x      public function __construct(
++    53  1203x      public function __construct(
      54                 int $status = 200,
      55                 array $headers = [],
      56                 StreamInterface|string $body = '',
      57                 string $protocolVersion = '1.1',
      58                 string $reason = '',
      59             ) {
-+    60  1181x          if ($reason === '' && isset(self::PHRASES[$status])) {
-+    61  1178x              $this->status = $status;
-+    62  1178x              $this->reason = self::PHRASES[$status];
++    60  1203x          if ($reason === '' && isset(self::PHRASES[$status])) {
++    61  1200x              $this->status = $status;
++    62  1200x              $this->reason = self::PHRASES[$status];
      63                 } else {
 +    64     8x              $this->status = self::status($status);
 +    65     6x              $this->reason = self::reason($status, $reason);
      66                 }
      67
-+    68  1181x          if ($headers === []) {
-+    69  1077x              $this->headers = [];
-+    70  1077x              $this->headerNames = [];
++    68  1203x          if ($headers === []) {
++    69  1099x              $this->headers = [];
++    70  1099x              $this->headerNames = [];
      71                 } else {
 +    72   117x              [$this->headers, $this->headerNames] = Headers::parse($headers);
      73                 }
      74
-+    75  1181x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
-+    76  1181x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
++    75  1203x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
++    76  1203x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
      77             }
      78
      79             /**
@@ -125,28 +125,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     108             }
     109
     110             #[Override]
-+   111   691x      public function getStatusCode(): int
++   111   712x      public function getStatusCode(): int
     112             {
-+   113   691x          return $this->status;
++   113   712x          return $this->status;
     114             }
     115
     116             #[Override]
     117             #[NoDiscard]
-+   118   483x      public function withStatus(int $code, string $reasonPhrase = ''): static
++   118   504x      public function withStatus(int $code, string $reasonPhrase = ''): static
     119             {
-+   120   483x          $new = clone $this;
++   120   504x          $new = clone $this;
     121
-+   122   483x          if ($reasonPhrase === '' && isset(self::PHRASES[$code])) {
-+   123   278x              $new->status = $code;
-+   124   278x              $new->reason = self::PHRASES[$code];
++   122   504x          if ($reasonPhrase === '' && isset(self::PHRASES[$code])) {
++   123   298x              $new->status = $code;
++   124   298x              $new->reason = self::PHRASES[$code];
     125
-+   126   278x              return $new;
++   126   298x              return $new;
     127                 }
     128
-+   129   208x          $new->status = self::status($code);
-+   130   201x          $new->reason = self::reason($code, $reasonPhrase);
++   129   211x          $new->status = self::status($code);
++   130   204x          $new->reason = self::reason($code, $reasonPhrase);
     131
-+   132   200x          return $new;
++   132   203x          return $new;
     133             }
     134
     135             #[Override]
@@ -155,26 +155,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   138    28x          return $this->reason;
     139             }
     140
-+   141   211x      private static function status(int $status): int
++   141   214x      private static function status(int $status): int
     142             {
-+   143   211x          if ($status < 100 || $status > 599) {
++   143   214x          if ($status < 100 || $status > 599) {
 +   144     9x              throw new InvalidStatusCode($status);
     145                 }
     146
-+   147   204x          return $status;
++   147   207x          return $status;
     148             }
     149
-+   150   204x      private static function reason(int $status, string $reason): string
++   150   207x      private static function reason(int $status, string $reason): string
     151             {
-+   152   204x          if ($reason === '') {
++   152   207x          if ($reason === '') {
 +   153     4x              return self::PHRASES[$status] ?? '';
     154                 }
     155
-+   156   202x          if (preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) !== 1) {
++   156   205x          if (preg_match('/^[\x20\x09\x21-\x7E\x80-\xFF]*$/D', $reason) !== 1) {
 +   157     3x              throw new InvalidReasonPhrase($reason);
     158                 }
     159
-+   160   201x          return $reason;
++   160   204x          return $reason;
     161             }
     162         }
 ```

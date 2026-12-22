@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Batch.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Batch.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -64,25 +64,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      47              */
      48             private static ?WeakMap $clients = null;
      49
-+    50    66x      private function __construct(private readonly ClientInterface $client, private readonly Loop $loop, private readonly int $limit) {}
++    50    68x      private function __construct(private readonly ClientInterface $client, private readonly Loop $loop, private readonly int $limit) {}
      51
      52             /** @param iterable<mixed, mixed> $requests */
-+    53    68x      public static function send(ClientInterface $client, iterable $requests, int $limit): Responses
++    53    70x      public static function send(ClientInterface $client, iterable $requests, int $limit): Responses
      54             {
-+    55    68x          if ($limit < 1 || $limit > 512) {
++    55    70x          if ($limit < 1 || $limit > 512) {
 +    56     2x              throw new InvalidOption('limit', sprintf('must be from 1 to 512; got %d. Pass how many requests may be in flight at once, such as 10', $limit));
      57                 }
      58
      59                 try {
-+    60    66x              $active = Loop::active();
++    60    68x              $active = Loop::active();
      61
-+    62    66x              if ($active instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
++    62    68x              if ($active instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
 +    63     7x                  return new self($client, $active, $limit)->drive($requests);
      64                     }
      65
-+    66    65x              $loop = new Loop();
++    66    67x              $loop = new Loop();
      67
-+    68    65x              return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
++    68    67x              return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
 +    69    14x          } catch (ForeignSuspension $suspension) {
 +    70     2x              throw self::refusal($suspension);
      71                 }
@@ -99,40 +99,40 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      82              * @psalm-return WeakMap<Fiber, string>
      83              * @phpstan-return WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>
      84              */
-+    85    66x      private static function clients(): WeakMap
++    85    68x      private static function clients(): WeakMap
      86             {
-+    87    66x          return self::$clients ??= new WeakMap();
++    87    68x          return self::$clients ??= new WeakMap();
      88             }
      89
      90             /** @param iterable<mixed, mixed> $requests */
-+    91    66x      private function drive(iterable $requests): Responses
++    91    68x      private function drive(iterable $requests): Responses
      92             {
-+    93    66x          $controller = Fiber::getCurrent() ?? throw new LogicException('A batch runs only inside Loop::run().');
-+    94    66x          $pending = null;
++    93    68x          $controller = Fiber::getCurrent() ?? throw new LogicException('A batch runs only inside Loop::run().');
++    94    68x          $pending = null;
      95
-+    96    66x          $source = (static fn(): Generator => yield from $requests)();
-+    97    66x          $started = false;
++    96    68x          $source = (static fn(): Generator => yield from $requests)();
++    97    68x          $started = false;
      98
      99                 try {
-+   100    66x              while (true) {
-+   101    66x                  while (count($this->inFlight) >= $this->limit && !$this->stop instanceof Throwable) {
-+   102     8x                      $this->await();
++   100    68x              while (true) {
++   101    68x                  while (count($this->inFlight) >= $this->limit && !$this->stop instanceof Throwable) {
++   102    10x                      $this->await();
     103                         }
     104
-+   105    66x                  if ($this->stop instanceof Throwable) {
++   105    68x                  if ($this->stop instanceof Throwable) {
 +   106     1x                      break;
     107                         }
     108
-+   109    66x                  $started ? $source->next() : $started = true;
++   109    68x                  $started ? $source->next() : $started = true;
     110
-+   111    66x                  if (!$source->valid()) {
-+   112    61x                      break;
++   111    68x                  if (!$source->valid()) {
++   112    63x                      break;
     113                         }
     114
-+   115    65x                  $key = self::key($source->key());
-+   116    65x                  $request = $source->current();
-+   117    65x                  $this->check($key, $request);
-+   118    65x                  $this->start($controller, $key, $request);
++   115    67x                  $key = self::key($source->key());
++   116    67x                  $request = $source->current();
++   117    67x                  $this->check($key, $request);
++   118    67x                  $this->start($controller, $key, $request);
     119                     }
 +   120     5x          } catch (Abandoned $abandoned) {
 +   121     1x              $this->stop ??= $abandoned;
@@ -140,94 +140,94 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   123     4x              $pending = $error;
     124                 }
     125
-+   126    66x          while ($this->inFlight !== [] && !$this->stop instanceof Throwable) {
++   126    68x          while ($this->inFlight !== [] && !$this->stop instanceof Throwable) {
 +   127    43x              $this->await();
     128                 }
     129
-+   130    66x          $stop = $this->stop;
++   130    68x          $stop = $this->stop;
     131
-+   132    66x          if ($stop instanceof Throwable) {
++   132    68x          if ($stop instanceof Throwable) {
 +   133    10x              $this->abandon();
     134
 +   135    10x              throw $stop;
     136                 }
     137
-+   138    57x          if ($pending instanceof Throwable) {
++   138    59x          if ($pending instanceof Throwable) {
 +   139     4x              throw $pending;
     140                 }
     141
-+   142    53x          $responses = [];
-+   143    53x          $failures = [];
++   142    55x          $responses = [];
++   143    55x          $failures = [];
     144
-+   145    53x          foreach (array_keys($this->keys) as $key) {
-+   146    52x              if (isset($this->responses[$key])) {
-+   147    41x                  $responses[$key] = $this->responses[$key];
++   145    55x          foreach (array_keys($this->keys) as $key) {
++   146    54x              if (isset($this->responses[$key])) {
++   147    43x                  $responses[$key] = $this->responses[$key];
     148                     } else {
 +   149    14x                  $failures[$key] = $this->failures[$key];
     150                     }
     151                 }
     152
-+   153    53x          return new Responses($responses, $failures);
++   153    55x          return new Responses($responses, $failures);
     154             }
     155
-+   156    65x      private static function key(mixed $key): int|string
++   156    67x      private static function key(mixed $key): int|string
     157             {
-+   158    65x          return is_int($key) || is_string($key) ? $key : throw new InvalidOption('requests', sprintf('must use integer or string keys; got a %s key. Key each request by an integer or a string', get_debug_type($key)));
++   158    67x          return is_int($key) || is_string($key) ? $key : throw new InvalidOption('requests', sprintf('must use integer or string keys; got a %s key. Key each request by an integer or a string', get_debug_type($key)));
     159             }
     160
     161             /** @phpstan-assert RequestInterface $request */
-+   162    65x      private function check(int|string $key, mixed $request): void
++   162    67x      private function check(int|string $key, mixed $request): void
     163             {
-+   164    65x          if (!$request instanceof RequestInterface) {
++   164    67x          if (!$request instanceof RequestInterface) {
 +   165     1x              throw new InvalidOption('requests', sprintf('must hold only requests; item %s is %s. Pass an iterable of RequestInterface objects', $key, get_debug_type($request)));
     166                 }
     167
-+   168    65x          if (isset($this->keys[$key])) {
++   168    67x          if (isset($this->keys[$key])) {
 +   169     1x              throw new InvalidOption('requests', sprintf('has the key %s twice. Give each request its own key', $key));
     170                 }
     171
-+   172    65x          $this->keys[$key] = true;
++   172    67x          $this->keys[$key] = true;
     173             }
     174
     175             /**
     176              * @psalm-param Fiber $controller
     177              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $controller
     178              */
-+   179    65x      private function start(Fiber $controller, int|string $key, RequestInterface $request): void
++   179    67x      private function start(Fiber $controller, int|string $key, RequestInterface $request): void
     180             {
-+   181    65x          $spawned = $this->loop->spawn(function () use ($controller, $key, $request): void {
-+   182    65x              $self = Fiber::getCurrent();
++   181    67x          $spawned = $this->loop->spawn(function () use ($controller, $key, $request): void {
++   182    67x              $self = Fiber::getCurrent();
     183
-+   184    65x              if ($self instanceof Fiber) {
-+   185    65x                  self::clients()->offsetSet($self, get_debug_type($this->client));
++   184    67x              if ($self instanceof Fiber) {
++   185    67x                  self::clients()->offsetSet($self, get_debug_type($this->client));
     186                     }
     187
     188                     try {
-+   189    65x                  $this->responses[$key] = $this->client->sendRequest($request);
++   189    67x                  $this->responses[$key] = $this->client->sendRequest($request);
 +   190    25x              } catch (ClientExceptionInterface $failure) {
 +   191    16x                  $this->failures[$key] = $failure;
 +   192    11x              } catch (Throwable $error) {
 +   193    10x                  $this->stop ??= $error;
     194                     } finally {
-+   195    65x                  $self = Fiber::getCurrent();
++   195    67x                  $self = Fiber::getCurrent();
     196
-+   197    65x                  if ($self instanceof Fiber) {
-+   198    65x                      unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
++   197    67x                  if ($self instanceof Fiber) {
++   198    67x                      unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
     199                         }
     200
-+   201    65x                  $this->loop->wake($controller);
++   201    67x                  $this->loop->wake($controller);
     202                     }
-+   203    65x          });
++   203    67x          });
     204
-+   205    64x          if (!$spawned->done) {
-+   206    46x              $this->inFlight[spl_object_id($spawned->fiber)] = $spawned->fiber;
++   205    66x          if (!$spawned->done) {
++   206    48x              $this->inFlight[spl_object_id($spawned->fiber)] = $spawned->fiber;
     207                 }
     208             }
     209
-+   210    46x      private function await(): void
++   210    48x      private function await(): void
     211             {
     212                 try {
-+   213    46x              $this->loop->park();
++   213    48x              $this->loop->park();
 +   214     3x          } catch (Abandoned $abandoned) {
 +   215     3x              $this->stop ??= $abandoned;
     216                 }

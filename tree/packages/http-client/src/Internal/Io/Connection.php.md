@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Io/Connection.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Io/Connection.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -49,43 +49,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             private bool $open = true;
      27
      28             /** @param resource $socket */
-+    29   582x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
++    29   614x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
      30
-+    31   554x      public function shared(): bool
++    31   575x      public function shared(): bool
      32             {
-+    33   554x          return $this->protocol === '2' || $this->protocol === '3';
++    33   575x          return $this->protocol === '2' || $this->protocol === '3';
      34             }
      35
-+    36   221x      public function write(string $bytes, Deadline $deadline): void
++    36   224x      public function write(string $bytes, Deadline $deadline): void
      37             {
-+    38   221x          while (true) {
-+    39   221x              $this->drain($bytes);
++    38   224x          while (true) {
++    39   224x              $this->drain($bytes);
      40
-+    41   221x              if ($bytes === '') {
-+    42   220x                  return;
++    41   224x              if ($bytes === '') {
++    42   223x                  return;
      43                     }
      44
 +    45     4x              $this->writable($deadline);
      46                 }
      47             }
      48
-+    49   438x      public function drain(string &$bytes): void
++    49   454x      public function drain(string &$bytes): void
      50             {
-+    51   438x          while ($bytes !== '') {
-+    52   438x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
++    51   454x          while ($bytes !== '') {
++    52   454x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
      53
-+    54   438x              if ($written === false) {
++    54   454x              if ($written === false) {
 +    55     3x                  $this->reusable = false;
      56
 +    57     3x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection while the request was being sent');
      58                     }
      59
-+    60   436x              if ($written === 0) {
++    60   452x              if ($written === 0) {
 +    61     7x                  return;
      62                     }
      63
-+    64   436x              $this->wrote = true;
-+    65   436x              $bytes = substr($bytes, $written);
++    64   452x              $this->wrote = true;
++    65   452x              $bytes = substr($bytes, $written);
      66                 }
      67             }
      68
@@ -94,82 +94,82 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    71     7x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
-+    74   428x      public function read(Deadline $deadline): string
++    74   444x      public function read(Deadline $deadline): string
      75             {
-+    76   428x          if ($deadline->passed()) {
++    76   444x          if ($deadline->passed()) {
 +    77     2x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
      78                 }
      79
-+    80   427x          while (true) {
-+    81   427x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
++    80   443x          while (true) {
++    81   443x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
      82
-+    83   427x              if ($data !== false && $data !== '') {
-+    84   423x                  $this->received = true;
++    83   443x              if ($data !== false && $data !== '') {
++    84   439x                  $this->received = true;
      85
-+    86   423x                  return $data;
++    86   439x                  return $data;
      87                     }
      88
-+    89   424x              if ($data === false || feof($this->socket)) {
-+    90    24x                  $this->reusable = false;
++    89   441x              if ($data === false || feof($this->socket)) {
++    90    25x                  $this->reusable = false;
      91
-+    92    24x                  return '';
++    92    25x                  return '';
      93                     }
      94
-+    95   424x              Loop::running()->readable($this->socket, $deadline);
++    95   441x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
-+    99   213x      public function available(): ?string
++    99   227x      public function available(): ?string
     100             {
-+   101   213x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
++   101   227x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
     102
-+   103   213x          if ($data === false || ($data === '' && feof($this->socket))) {
++   103   227x          if ($data === false || ($data === '' && feof($this->socket))) {
 +   104     4x              $this->reusable = false;
     105
 +   106     4x              return null;
     107                 }
     108
-+   109   212x          return $data;
++   109   226x          return $data;
     110             }
     111
-+   112   457x      public function idle(): void
++   112   478x      public function idle(): void
     113             {
-+   114   457x          $this->idleSince = hrtime(true);
-+   115   457x          $this->wrote = false;
-+   116   457x          $this->received = false;
++   114   478x          $this->idleSince = hrtime(true);
++   115   478x          $this->wrote = false;
++   116   478x          $this->received = false;
     117             }
     118
-+   119   113x      public function idleFor(): float
++   119   118x      public function idleFor(): float
     120             {
-+   121   113x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   118x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
-+   124    92x      public function alive(): bool
++   124    96x      public function alive(): bool
     125             {
-+   126    92x          if ($this->session instanceof Multiplexed) {
-+   127    54x              return $this->session->alive();
++   126    96x          if ($this->session instanceof Multiplexed) {
++   127    56x              return $this->session->alive();
     128                 }
     129
-+   130    38x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));
++   130    40x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));
     131
-+   132    38x          return $data === '' && !feof($this->socket);
++   132    40x          return $data === '' && !feof($this->socket);
     133             }
     134
-+   135   171x      public function close(): void
++   135   187x      public function close(): void
     136             {
-+   137   171x          $this->reusable = false;
++   137   187x          $this->reusable = false;
     138
-+   139   171x          if ($this->open) {
-+   140   171x              $this->open = false;
++   139   187x          if ($this->open) {
++   140   187x              $this->open = false;
     141
-+   142   171x              if ($this->quic instanceof QuicConnection) {
-+   143    16x                  $this->quic->close(ErrorCode::NoError->value);
++   142   187x              if ($this->quic instanceof QuicConnection) {
++   143    24x                  $this->quic->close(ErrorCode::NoError->value);
     144
-+   145    16x                  return;
++   145    24x                  return;
     146                     }
     147
-+   148   155x              $socket = $this->socket;
-+   149   155x              fclose($socket);
++   148   164x              $socket = $this->socket;
++   149   164x              fclose($socket);
     150                 }
     151             }
     152         }

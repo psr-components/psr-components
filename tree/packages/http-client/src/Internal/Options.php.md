@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Options.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Options.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -51,11 +51,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34              * @param array<mixed> $names
      35              * @return list<string>
      36              */
-+    37   590x      public static function credentialHeaders(array $names): array
++    37   612x      public static function credentialHeaders(array $names): array
      38             {
-+    39   590x          $headers = [];
++    39   612x          $headers = [];
      40
-+    41   590x          foreach (array_values($names) as $index => $name) {
++    41   612x          foreach (array_values($names) as $index => $name) {
 +    42     5x              if (!is_string($name)) {
 +    43     1x                  throw new InvalidOption('credentialHeaders', sprintf("must hold only header names; item %d is %s. Pass a list of strings, such as ['X-JFrog-Art-Api']", $index, get_debug_type($name)));
      44                     }
@@ -67,7 +67,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    50     3x              $headers[] = strtolower($name);
      51                 }
      52
-+    53   587x          return $headers;
++    53   609x          return $headers;
      54             }
      55         }
 ```

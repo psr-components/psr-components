@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Redirects.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Redirects.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -35,50 +35,50 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18         final readonly class Redirects
      19         {
      20             /** @param list<string> $credentials */
-+    21   636x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
++    21   658x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
      22
-+    23   261x      public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
++    23   282x      public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
      24             {
-+    25   261x          $status = $response->getStatusCode();
-+    26   261x          $location = $response->getHeaderLine('Location');
++    25   282x          $status = $response->getStatusCode();
++    26   282x          $location = $response->getHeaderLine('Location');
      27
-+    28   261x          if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
-+    29   207x              return null;
++    28   282x          if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
++    29   228x              return null;
      30                 }
      31
-+    32    63x          $uri = $this->resolve($current->getUri(), $location);
++    32    64x          $uri = $this->resolve($current->getUri(), $location);
      33
-+    34    63x          if (!$uri instanceof UriInterface || (strtolower($current->getUri()->getScheme()) === 'https' && $uri->getScheme() === 'http')) {
++    34    64x          if (!$uri instanceof UriInterface || (strtolower($current->getUri()->getScheme()) === 'https' && $uri->getScheme() === 'http')) {
 +    35     7x              return null;
      36                 }
      37
-+    38    57x          $method = strtoupper($current->getMethod());
-+    39    57x          $toGet = ($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST');
++    38    58x          $method = strtoupper($current->getMethod());
++    39    58x          $toGet = ($status === 303 && $method !== 'HEAD') || (in_array($status, [301, 302], true) && $method === 'POST');
      40
-+    41    57x          if (!$toGet && $method !== 'HEAD' && !Safety::resendable($current)) {
++    41    58x          if (!$toGet && $method !== 'HEAD' && !Safety::resendable($current)) {
 +    42     5x              return null;
      43                 }
      44
-+    45    52x          $sameOrigin = Connector::origin($uri) === Connector::origin($original->getUri());
-+    46    52x          $userInfo = explode(':', $current->getUri()->getUserInfo(), 2);
-+    47    52x          $next = $current->withUri(
-+    48    52x              $sameOrigin ? $uri->withUserInfo(rawurldecode($userInfo[0]), isset($userInfo[1]) ? rawurldecode($userInfo[1]) : null) : $uri,
-+    49    52x              $sameOrigin && Connector::origin($uri) === Connector::origin($current->getUri()),
-+    50    52x          );
++    45    53x          $sameOrigin = Connector::origin($uri) === Connector::origin($original->getUri());
++    46    53x          $userInfo = explode(':', $current->getUri()->getUserInfo(), 2);
++    47    53x          $next = $current->withUri(
++    48    53x              $sameOrigin ? $uri->withUserInfo(rawurldecode($userInfo[0]), isset($userInfo[1]) ? rawurldecode($userInfo[1]) : null) : $uri,
++    49    53x              $sameOrigin && Connector::origin($uri) === Connector::origin($current->getUri()),
++    50    53x          );
      51
-+    52    52x          if ($current->getRequestTarget() !== self::target($current->getUri())) {
++    52    53x          if ($current->getRequestTarget() !== self::target($current->getUri())) {
 +    53     1x              $next = $next->withRequestTarget(self::target($next->getUri()));
      54                 }
      55
-+    56    52x          if (!$sameOrigin) {
-+    57    17x              foreach (array_keys($next->getHeaders()) as $name) {
-+    58    17x                  if (Redaction::sensitive((string) $name) || in_array(strtolower((string) $name), $this->credentials, true)) {
++    56    53x          if (!$sameOrigin) {
++    57    18x              foreach (array_keys($next->getHeaders()) as $name) {
++    58    18x                  if (Redaction::sensitive((string) $name) || in_array(strtolower((string) $name), $this->credentials, true)) {
 +    59     8x                      $next = $next->withoutHeader((string) $name);
      60                         }
      61                     }
      62                 }
      63
-+    64    52x          if ($toGet) {
++    64    53x          if ($toGet) {
 +    65     5x              $next = $next->withMethod('GET')->withBody($this->streams->createStream(''))->withoutHeader('Transfer-Encoding');
      66
 +    67     5x              foreach (array_keys($next->getHeaders()) as $name) {
@@ -88,40 +88,40 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71                     }
      72                 }
      73
-+    74    52x          return $next;
++    74    53x          return $next;
      75             }
      76
-+    77    63x      private function resolve(UriInterface $current, string $location): ?UriInterface
++    77    64x      private function resolve(UriInterface $current, string $location): ?UriInterface
      78             {
-+    79    63x          $base = Uri::parse((string) $current->withUserInfo('')->withFragment(''));
-+    80    63x          $target = $base instanceof Uri ? Uri::parse($location, $base) : null;
-+    81    63x          $scheme = $target?->getScheme();
-+    82    63x          $host = $target?->getRawHost();
++    79    64x          $base = Uri::parse((string) $current->withUserInfo('')->withFragment(''));
++    80    64x          $target = $base instanceof Uri ? Uri::parse($location, $base) : null;
++    81    64x          $scheme = $target?->getScheme();
++    82    64x          $host = $target?->getRawHost();
      83
-+    84    63x          if (!$target instanceof Uri || ($scheme !== 'http' && $scheme !== 'https') || $host === null) {
++    84    64x          if (!$target instanceof Uri || ($scheme !== 'http' && $scheme !== 'https') || $host === null) {
 +    85     2x              return null;
      86                 }
      87
      88                 try {
-+    89    61x              return $current
-+    90    61x                  ->withFragment('')
-+    91    61x              ->withScheme($scheme)
-+    92    61x              ->withUserInfo('')
-+    93    61x              ->withHost($host)
-+    94    61x              ->withPort($target->getPort())
-+    95    61x              ->withPath($target->getRawPath())
-+    96    61x              ->withQuery($target->getRawQuery() ?? '');
++    89    62x              return $current
++    90    62x                  ->withFragment('')
++    91    62x              ->withScheme($scheme)
++    92    62x              ->withUserInfo('')
++    93    62x              ->withHost($host)
++    94    62x              ->withPort($target->getPort())
++    95    62x              ->withPath($target->getRawPath())
++    96    62x              ->withQuery($target->getRawQuery() ?? '');
 +    97     2x          } catch (InvalidArgumentException) {
 +    98     2x              return null;
      99                 }
     100             }
     101
-+   102    52x      private static function target(UriInterface $uri): string
++   102    53x      private static function target(UriInterface $uri): string
     103             {
-+   104    52x          $path = $uri->getPath();
-+   105    52x          $query = $uri->getQuery();
++   104    53x          $path = $uri->getPath();
++   105    53x          $query = $uri->getQuery();
     106
-+   107    52x          return ($path === '' ? '/' : $path) . ($query === '' ? '' : "?{$query}");
++   107    53x          return ($path === '' ? '/' : $path) . ($query === '' ? '' : "?{$query}");
     108             }
     109         }
 ```

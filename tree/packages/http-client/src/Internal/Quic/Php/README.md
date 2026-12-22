@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,739 of 1,739.
+**100.0%** covered: 1,744 of 1,744.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -11,7 +11,7 @@
 | [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 74 | 74 | 0 |
 | [Buffer.php](Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ConnectionIds.php](ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 204 | 204 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 208 | 208 | 0 |
 | [Failures.php](Failures.php.md) | 100.0% | ██████████ | 16 | 16 | 0 |
 | [FlowCredit.php](FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [FrameCodec.php](FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
@@ -23,7 +23,7 @@
 | [PacketNumber.php](PacketNumber.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [PacketSpace.php](PacketSpace.php.md) | 100.0% | ██████████ | 102 | 102 | 0 |
 | [Packets.php](Packets.php.md) | 100.0% | ██████████ | 118 | 118 | 0 |
-| [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
+| [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
 | [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 38 | 38 | 0 |

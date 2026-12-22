@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Internal/Delegates.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Delegates.php) at `9babd60`
 
 ## Uncovered lines
 
@@ -63,9 +63,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46             }
      47
      48             #[Override]
-+    49    94x      public function deleteItem(string $key): bool
++    49    95x      public function deleteItem(string $key): bool
      50             {
-+    51    94x          return $this->core->deleteItem($key);
++    51    95x          return $this->core->deleteItem($key);
      52             }
      53
      54             /**
@@ -102,9 +102,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      85             }
      86
      87             #[Override]
-+    88   184x      public function fetch(string $key, mixed $default = null): mixed
++    88   186x      public function fetch(string $key, mixed $default = null): mixed
      89             {
-+    90   184x          return $this->core->fetch($key, $default);
++    90   186x          return $this->core->fetch($key, $default);
      91             }
      92
      93             /**
@@ -118,9 +118,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     101             }
     102
     103             #[Override]
-+   104   262x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
++   104   264x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     105             {
-+   106   262x          return $this->core->put($key, $value, $ttl);
++   106   264x          return $this->core->put($key, $value, $ttl);
     107             }
     108
     109             #[Override]
