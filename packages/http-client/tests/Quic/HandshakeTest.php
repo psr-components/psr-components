@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\Assembler;
 use PsrComponents\Http\Client\Internal\Quic\Php\Failures;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
@@ -450,6 +451,36 @@ it('sends its unacknowledged request in a 1-RTT probe beside each Handshake prob
     expect($link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'GET /', $link->now + 10_000 * Link::MS))->toBeTrue()
         ->and($server->complete)->toBeTrue()
         ->and($client->failure())->toBeNull();
+});
+
+it('acknowledges the server\'s ACK-only Initial in its next probe, so a server whose ServerHello was lost learns it from the gap', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while ($server->transmit(10 * Link::MS) !== null) {
+    }
+
+    $timeout = (int) $client->timer();
+    $client->expire($timeout);
+    $probes = [(string) $client->transmit($timeout), (string) $client->transmit($timeout)];
+    $server->receive($probes[0], $timeout + 10 * Link::MS);
+    $answer = (string) $server->transmit($timeout + 10 * Link::MS);
+    $client->receive($answer, $timeout + 20 * Link::MS);
+    $quiet = $client->transmit($timeout + 20 * Link::MS);
+    $probeAt = (int) $client->timer();
+    $client->expire($probeAt);
+    $received = [];
+    $server->drop = static function (array $frames) use (&$received): bool {
+        $received = [...$received, ...$frames];
+
+        return false;
+    };
+    $server->receive((string) $client->transmit($probeAt), $probeAt + 10 * Link::MS);
+
+    expect(Link::carriesInitial($answer))->toBeTrue()
+        ->and($quiet)->toBeNull()
+        ->and(array_values(array_filter($received, static fn(object $frame): bool => $frame instanceof Ack)))->toHaveCount(1);
 });
 
 it('completes despite 30% loss in each direction', function (int $seed): void {

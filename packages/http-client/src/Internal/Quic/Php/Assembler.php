@@ -78,7 +78,7 @@ final readonly class Assembler
     private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
     {
         $due = $this->due($space);
-        $ack = $due === null ? null : $space->acks->frame($now, $this->ackDelayExponent);
+        $ack = $due === null && !$space->acks->unreported() ? null : $space->acks->frame($now, $this->ackDelayExponent);
         $payload = $ack instanceof Ack ? FrameCodec::encode($ack) : '';
 
         if (\strlen($payload) > $budget) {
@@ -109,12 +109,12 @@ final readonly class Assembler
 
         $eliciting = $frames !== [];
 
-        if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
+        if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
             $payload .= self::PING;
             $eliciting = true;
         }
 
-        if (!$eliciting && (!$ack instanceof Ack || $due > $now)) {
+        if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
             return null;
         }
 
