@@ -177,6 +177,11 @@ final class Recovery
         $this->ptoCount = 0;
     }
 
+    public function oldest(Space $space): ?SentPacket
+    {
+        return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
+    }
+
     public function tracked(): int
     {
         return array_sum(array_map(\count(...), $this->sent));

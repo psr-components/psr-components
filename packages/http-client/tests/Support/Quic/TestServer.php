@@ -92,6 +92,8 @@ final class TestServer
 
     public bool $confirm = true;
 
+    public bool $discardHandshake = false;
+
     /** @var array<int, int> */
     public array $ackLatency = [];
 
@@ -606,6 +608,12 @@ final class TestServer
         } elseif ($space === 'Handshake' && !$this->complete && $this->tls->verifyClientFinished($message)) {
             $this->complete = true;
             $this->handshakeDonePending = $this->confirm;
+
+            if ($this->discardHandshake) {
+                $this->read['Handshake'] = $this->write['Handshake'] = null;
+                $this->unacked['Handshake'] = [];
+            }
+
             $this->out['Application']->write(Tls13Server::ticket(), false);
         }
     }
