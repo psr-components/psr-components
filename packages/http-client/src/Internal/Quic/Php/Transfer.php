@@ -31,9 +31,6 @@ final class Transfer
     /** @var array<int, int> */
     private array $stops = [];
 
-    /** @var array<int, true> */
-    private array $observed = [];
-
     public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
     {
         $this->streams = new Streams(Role::Client, $local, new TransportParameters());
@@ -101,13 +98,7 @@ final class Transfer
 
     public function stopReceived(int $id): ?int
     {
-        $code = $this->stops[$id] ?? null;
-
-        if ($code !== null) {
-            $this->observed[$id] = true;
-        }
-
-        return $code;
+        return $this->stops[$id] ?? null;
     }
 
     public function reset(int $id, int $code): void
@@ -154,6 +145,8 @@ final class Transfer
     {
         if ($frame instanceof Stream) {
             $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+        } elseif ($frame instanceof ResetStream) {
+            $this->streams->send($frame->streamId)?->resetAcknowledged();
         } elseif ($frame instanceof RetireConnectionId) {
             $this->cids->retirementAcked($frame->sequence);
         }
@@ -198,9 +191,9 @@ final class Transfer
 
     private function forgetStops(): void
     {
-        foreach (array_keys($this->observed) as $id) {
+        foreach (array_keys($this->stops) as $id) {
             if (!$this->streams->holds($id)) {
-                unset($this->stops[$id], $this->observed[$id]);
+                unset($this->stops[$id]);
             }
         }
     }

@@ -24,7 +24,10 @@ it('keeps transport memory flat across 5,000 request streams on one connection',
     gc_collect_cycles();
     $late = memory_get_usage();
 
+    $stopped = array_map(static fn(int $index): int => $index << 2, range(0, 4_999, 7));
+
     expect($next)->toBe(5_000)
+        ->and(array_filter($stopped, static fn(int $id): bool => null !== $client->stopReceived($id)))->toBe([])
         ->and($late - $early)->toBeLessThan(256 * 1_024)
         ->and($client->failure())->toBeNull();
 });
@@ -75,52 +78,39 @@ it('accepts unidirectional streams past its initial 16 as the server finishes ea
         ->and($client->failure())->toBeNull();
 });
 
-it('forgets the STOP_SENDING code of a stream once the stream is released and the code was read', function (): void {
+it('holds a stream we reset after STOP_SENDING, and its code, until the RESET_STREAM is acknowledged', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
     $link = new Link($client, $server);
     $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
-    $id = (int) $client->openBidirectional();
-    $client->write($id, 'partial', false);
-    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$id] ?? ''), 1_000 * Link::MS);
-    $server->stopStream($id, 0x10c, $link->now);
-    $held = null;
-    $link->run(static function () use ($client, $id, &$held): bool {
-        $held ??= $client->stopReceived($id);
+    $ids = [(int) $client->openBidirectional(), (int) $client->openBidirectional()];
 
-        return null !== $held;
+    foreach ($ids as $id) {
+        $client->write($id, 'partial', false);
+    }
+
+    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$ids[0]] ?? '') && 'partial' === ($server->streams()->data[$ids[1]] ?? ''), 1_000 * Link::MS);
+
+    foreach ($ids as $id) {
+        $server->stopStream($id, 0x10c, $link->now);
+        $server->resetStream($id, 0x10d, $link->now);
+    }
+
+    $link->run(static function () use ($client, $ids): bool {
+        foreach ($ids as $id) {
+            $client->read($id);
+        }
+
+        return $client->finished($ids[0]) && $client->finished($ids[1]);
     }, $link->now + 1_000 * Link::MS);
-    $server->resetStream($id, 0x10d, $link->now);
-    $link->run(static function () use ($client, $id): bool {
-        $client->read($id);
+    $link->run(static fn(): bool => 2 === \count($server->streams()->received(ResetStream::class)), $link->now + 1_000 * Link::MS);
+    $client->read($ids[0]);
+    $unacknowledged = $client->stopReceived($ids[0]);
+    $link->run(static fn(): bool => false, $link->now + 500 * Link::MS);
+    $client->read($ids[0]);
+    $client->read($ids[1]);
 
-        return $client->finished($id);
-    }, $link->now + 1_000 * Link::MS);
-    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
-    $client->read($id);
-
-    expect($held)->toBe(0x10c)
-        ->and($client->stopReceived($id))->toBeNull();
-});
-
-it('keeps the STOP_SENDING code of a released stream until it is read', function (): void {
-    $client = TestServer::core();
-    $server = new TestServer();
-    $link = new Link($client, $server);
-    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
-    $id = (int) $client->openBidirectional();
-    $client->write($id, 'partial', false);
-    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$id] ?? ''), 1_000 * Link::MS);
-    $server->stopStream($id, 0x10c, $link->now);
-    $server->resetStream($id, 0x10d, $link->now);
-    $link->run(static function () use ($client, $id): bool {
-        $client->read($id);
-
-        return $client->finished($id);
-    }, $link->now + 1_000 * Link::MS);
-    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
-    $client->read($id);
-
-    expect($client->stopReceived($id))->toBe(0x10c)
-        ->and($client->stopReceived($id))->toBe(0x10c);
+    expect($unacknowledged)->toBe(0x10c)
+        ->and($client->stopReceived($ids[0]))->toBeNull()
+        ->and($client->stopReceived($ids[1]))->toBeNull();
 });
