@@ -581,10 +581,9 @@ final class Core
 
     private function hasten(): void
     {
-        if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS) {
+        if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $this->spaces['Handshake']->resendCrypto()) {
             ++$this->earlyResends;
             $this->hastened = true;
-            $this->spaces['Handshake']->resendCrypto();
         }
     }
 

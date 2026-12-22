@@ -550,6 +550,57 @@ it('ignores a server Initial once the handshake is confirmed', function (): void
         ->and($client->failure())->toBeNull();
 });
 
+it('spends none of its early Finished resends on a server repeat that arrives before it has a Finished to resend', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(handshakePackets: 3);
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+    $now = 10 * Link::MS;
+
+    for ($repeat = 0; $repeat <= 4; ++$repeat) {
+        if ($repeat > 0) {
+            $server->expire((int) $server->timer());
+            $now += Link::MS;
+        }
+
+        $datagrams = [];
+
+        while (($datagram = $server->transmit($now)) !== null) {
+            $datagrams[] = $datagram;
+        }
+
+        foreach (array_slice($datagrams, 0, -1) as $datagram) {
+            $client->receive($datagram, $now);
+        }
+
+        while ($client->transmit($now) !== null) {
+        }
+    }
+
+    $server->expire((int) $server->timer());
+    $now += Link::MS;
+
+    while (($datagram = $server->transmit($now)) !== null) {
+        $client->receive($datagram, $now);
+    }
+
+    while ($client->transmit($now) !== null) {
+    }
+
+    $server->expire((int) $server->timer());
+    $now += Link::MS;
+
+    while (($datagram = $server->transmit($now)) !== null) {
+        $client->receive($datagram, $now);
+    }
+
+    while (($datagram = $client->transmit($now)) !== null) {
+        $server->receive($datagram, $now);
+    }
+
+    expect($client->established())->toBeTrue()
+        ->and($server->complete)->toBeTrue();
+});
+
 it('resends its Finished early at most four times however often the server repeats its Handshake flight', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
