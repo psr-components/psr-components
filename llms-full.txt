@@ -1406,7 +1406,7 @@ namespace PsrComponents\Http\Client;
 
 final readonly class Client implements \Psr\Http\Client\ClientInterface
 {
-    public function __construct(float $connectTimeout = 10, float $timeout = 30, int $redirects = 5, Tls $tls = new Tls(), \Psr\Http\Message\ResponseFactoryInterface $responseFactory = new \PsrComponents\Http\Factory\HttpFactory(), \Psr\Http\Message\StreamFactoryInterface $streamFactory = new \PsrComponents\Http\Factory\HttpFactory(), ?int $maxBodySize = null, ?int $maxCompressionRatio = 100, ?\Closure $redirectPolicy = null, int $connectionsPerOrigin = 6, Http2 $http2 = Http2::Negotiate, array $credentialHeaders = [], Http3 $http3 = Http3::Off);
+    public function __construct(float $connectTimeout = 10, float $timeout = 30, int $redirects = 5, Tls $tls = new Tls(), \Psr\Http\Message\ResponseFactoryInterface $responseFactory = new \PsrComponents\Http\Factory\HttpFactory(), \Psr\Http\Message\StreamFactoryInterface $streamFactory = new \PsrComponents\Http\Factory\HttpFactory(), ?int $maxBodySize = null, ?int $maxCompressionRatio = 100, ?\Closure $redirectPolicy = null, int $connectionsPerOrigin = 6, Http2 $http2 = Http2::Negotiate, array $credentialHeaders = [], Http3 $http3 = Http3::Off, ?\Psr\SimpleCache\CacheInterface $altSvc = null);
     public static function resilient(?\Psr\Http\Client\ClientInterface $client = null, int $retries = 3, float $maxElapsed = 60, bool $circuitBreaker = false, \Psr\Clock\ClockInterface $clock = new \PsrComponents\Clock\SystemClock(), ?\Psr\EventDispatcher\EventDispatcherInterface $dispatcher = null, ?\Psr\Log\LoggerInterface $logger = null, array $redact = [], \Random\Randomizer $randomizer = new \Random\Randomizer()): \Psr\Http\Client\ClientInterface;
     public static function concurrently(\Psr\Http\Client\ClientInterface $client, iterable $requests, int $limit = 10): Responses;
     public function sendRequest(\Psr\Http\Message\RequestInterface $request): \Psr\Http\Message\ResponseInterface;
@@ -1430,6 +1430,7 @@ namespace PsrComponents\Http\Client;
 enum Http3
 {
     case Off;
+    case Negotiate;
     case Only;
 }
 ```
