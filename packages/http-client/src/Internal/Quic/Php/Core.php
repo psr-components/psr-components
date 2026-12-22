@@ -28,6 +28,8 @@ final class Core
 
     private const int UNREACHABLE_PROBES = 2;
 
+    private const int EARLY_CRYPTO_RESENDS = 4;
+
     private const int MAX_REASON_LENGTH = 256;
 
     private const int CRYPTO_FRAME_TYPE = 0x06;
@@ -70,6 +72,8 @@ final class Core
     private bool $unreachable = false;
 
     private int $silentProbes = 0;
+
+    private int $earlyResends = 0;
 
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
@@ -549,6 +553,11 @@ final class Core
 
     private function crypto(PacketSpace $space, Crypto $frame): void
     {
+        if ($space->space === Space::Handshake && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $space->repeated($frame)) {
+            ++$this->earlyResends;
+            $space->resendCrypto();
+        }
+
         $bytes = $space->receiveCrypto($frame);
 
         if ($bytes === '') {
