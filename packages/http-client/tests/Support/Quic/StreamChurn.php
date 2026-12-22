@@ -13,9 +13,6 @@ final class StreamChurn
 
     private const int STOP_EVERY = 7;
 
-    /**
-     * @return int the next stream index to start from
-     */
     public static function run(Core $client, TestServer $server, Link $link, int $from, int $to): int
     {
         $started = $from;
@@ -59,7 +56,7 @@ final class StreamChurn
         return $started;
     }
 
-    public static function clear(Link $link): void
+    private static function clear(Link $link): void
     {
         $link->sent = ['up' => [], 'down' => []];
         $link->server->sentAt = \array_slice($link->server->sentAt, -256, null, true);
