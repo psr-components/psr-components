@@ -18,7 +18,9 @@ final readonly class Plan
 
     private const string PER_CONNECTION = 'multiconnect';
 
-    private const array EXPECTED = [
+    private const array CLIENT_TESTCASES = ['handshake', 'transfer', 'retry', 'chacha20', 'keyupdate', 'http3', self::PER_CONNECTION];
+
+    private const array RUNNER_TESTS = [
         'handshake',
         'transfer',
         'multiplexing',
@@ -47,12 +49,12 @@ final readonly class Plan
     /** @return list<string> */
     public static function expected(): array
     {
-        return self::EXPECTED;
+        return self::RUNNER_TESTS;
     }
 
     public static function for(string $testcase): ?self
     {
-        if ($testcase !== self::PER_CONNECTION && !\in_array($testcase, self::EXPECTED, true)) {
+        if (!\in_array($testcase, self::CLIENT_TESTCASES, true)) {
             return null;
         }
 
