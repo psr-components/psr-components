@@ -211,6 +211,22 @@ it('keeps using HTTP/3 when the server refuses the first request on a new HTTP/3
         ->and($pair->tcp->accepted())->toBe(0);
 });
 
+it('keeps using HTTP/3 when a request on a new HTTP/3 connection runs out of its own time', function (): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'tcp'))]], [H3Reply::response(200, [], 'slow')->delayed(1_500_000), H3Reply::response(200, [], 'next')]);
+    $cache = new RecordingCache();
+    new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
+    $client = new Client(timeout: 0.5, tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $pair->uri('/slow'))))->toThrow(function (NetworkError $error): void {
+        expect($error->failure)->toBe(NetworkFailure::Timeout);
+    });
+
+    $next = new Client(tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache)->sendRequest(new Request('GET', $pair->uri('/next')));
+
+    expect([$next->getProtocolVersion(), (string) $next->getBody()])->toBe(['3', 'next'])
+        ->and($pair->tcp->accepted())->toBe(0);
+});
+
 it('stays on TCP and sends no UDP when ext-openssl lacks what QUIC needs', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'tcp'))]]);
     $cache = new RecordingCache();

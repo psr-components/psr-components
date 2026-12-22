@@ -276,7 +276,7 @@ final readonly class Client implements ClientInterface
         } catch (Throwable $error) {
             $failed = $error instanceof Retryable && !$error->unprocessed ? $error->error : $error;
 
-            if ($opened && $failed instanceof NetworkError && $connection->protocol === '3') {
+            if ($opened && $failed instanceof NetworkError && $connection->protocol === '3' && !$deadline->passed()) {
                 $this->registry?->broken($connection->origin);
             }
 
