@@ -51,12 +51,12 @@ final readonly class Exchange
         private array $credentials = [],
     ) {}
 
-    public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null): ResponseInterface
+    public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null, bool &$answered = false): ResponseInterface
     {
         $target ??= RequestWriter::target($request);
 
         if ($connection->shared()) {
-            return $this->stream($request, $target, $connection, $deadline);
+            return $this->stream($request, $target, $connection, $deadline, $answered);
         }
 
         try {
@@ -72,7 +72,7 @@ final readonly class Exchange
         }
     }
 
-    private function stream(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
+    private function stream(RequestInterface $request, string $target, Connection $connection, Deadline $deadline, bool &$answered): ResponseInterface
     {
         $session = $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials));
         $decompress = $this->decompress && !$request->hasHeader('Range');
@@ -89,8 +89,9 @@ final readonly class Exchange
 
             return $chunk;
         };
-        $sinkFor = function (int $status, array $fields) use ($decode): BodySink {
+        $sinkFor = function (int $status, array $fields) use ($decode, &$answered): BodySink {
             /** @var list<array{string, string}> $fields */
+            $answered = true;
             $codings = [];
 
             foreach ($fields as [$name, $value]) {

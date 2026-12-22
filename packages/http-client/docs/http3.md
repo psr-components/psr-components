@@ -5,7 +5,7 @@
 | Case | Behaviour |
 | --- | --- |
 | `Http3::Off` | Every request goes over TCP, as before. The default. |
-| `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP whenever QUIC fails. |
+| `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP when QUIC fails. |
 | `Http3::Only` | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`. |
 
 ```php
@@ -38,11 +38,13 @@ A request that finds a pooled connection to its origin reuses it, over whichever
 
 Concurrent requests to the same origin share one race and one connection.
 
-QUIC failing never fails the request: the request goes over TCP, and only TCP's own errors reach you. The client marks the origin as broken for 5 minutes, and new connections go straight to TCP without waiting, when:
+A failed QUIC handshake never fails the request: the request goes over TCP without a word, and only TCP's own errors reach you. A failure after the handshake is different. When the first request on a fresh HTTP/3 connection fails with a network error before its response headers arrive, that error reaches you once, the connection takes no more requests, and the next connections to the origin use TCP.
 
-- the QUIC handshake fails before the server answers: no reply, a TLS or certificate failure, version negotiation, or no `h3` in ALPN.
+The client marks the origin as broken for 5 minutes, and new connections go straight to TCP without waiting, when:
+
+- the QUIC handshake fails before the server answers: no reply, even when the request's own timeout ends the wait, a TLS or certificate failure, version negotiation, or no `h3` in ALPN.
 - TCP wins the race while QUIC has heard nothing from the server.
-- the first request on a fresh HTTP/3 connection fails with a network error. A request that fails because its own timeout passed does not mark the origin.
+- the first request on a fresh HTTP/3 connection fails with a network error before its response headers arrive, whatever the cause, its own timeout included. A failure after the headers arrive does not mark the origin, and neither does a server that refuses the request before processing it.
 
 Certificate checks are never relaxed: an HTTP/3 endpoint whose certificate the client rejects is marked broken, and the request goes over TCP.
 
@@ -56,7 +58,7 @@ $client = new Client(http3: Http3::Negotiate, altSvc: $cache);
 
 Each origin is stored under the key `psr_components.alt_svc.` followed by the SHA-1 of the origin, as a small array of two Unix timestamps with a time to live that matches them. The client writes only when whether HTTP/3 is usable changes, or when less than half of the advertised lifetime remains, so a busy origin does not write on every response.
 
-The cache is never trusted: a value another program wrote is treated as absent, and an exception from the cache is swallowed and the client carries on from memory. At worst a foreign value makes the client try HTTP/3 on the same host and port, where certificate checks still apply.
+The cache is never trusted: a value of any other shape, or with a time further ahead than the client ever writes, is treated as absent, and an exception from the cache is swallowed and the client carries on from memory. At worst a foreign value makes the client try HTTP/3 on the same host and port, where certificate checks still apply.
 
 `altSvc` with `Http3::Off` or `Http3::Only` is accepted and ignored.
 
@@ -69,7 +71,8 @@ The cache is never trusted: a value another program wrote is treated as absent, 
 - `NetworkError` with `NetworkFailure::Connect` under `Http3::Only`: the server did not answer on UDP, often because a firewall or network blocks UDP port 443, or because the server does not speak HTTP/3. Allow UDP on that port, or use `Http3::Negotiate` or `Http3::Off`.
 - `NetworkFailure::Tls` under `Http3::Only`: the server's certificate failed verification over QUIC. Fix the certificate, or pass a `Tls` that trusts it.
 - `InvalidOption` from the constructor under `Http3::Only`: this PHP cannot run QUIC. The message names the fix, either an OpenSSL 3 build of PHP or, on Windows, a CA bundle through `new Tls(caFile: ...)` or `openssl.cafile`.
-- Requests that are slower than expected under `Negotiate` on a network that drops UDP: the first new connection to an advertising origin waits 250 ms before TCP starts, and the next 5 minutes skip the wait.
+- `NetworkError` from the first request on a new HTTP/3 connection under `Negotiate`: the QUIC handshake worked, but the response headers never came, often because a network lets the handshake through and then drops UDP. Send the request again if it is safe to repeat; the client now uses TCP for that origin.
+- Requests that are slower than expected under `Negotiate` on a network that drops UDP: when QUIC to an origin that advertised `h3` is silent or slow, a new connection waits up to 250 ms before TCP starts. A silent attempt marks the origin, so for the next 5 minutes new connections skip the wait.
 
 Pass `Http3::Off` to turn HTTP/3 off altogether.
 

@@ -28,7 +28,7 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 - A 307 or 308 to another origin resends the body. When a body holds secrets, or you fetch URLs your users supply, check each hop with `redirectPolicy`.
 - Response bodies have no size limit. Set `maxBodySize` when someone else chooses the URL.
 - HTTP/2 is negotiated over TLS. Pass `http2: Http2::Off` for HTTP/1.1 only, or `Http2::PriorKnowledge` for HTTP/2 without TLS.
-- HTTP/3 is off by default. `http3: Http3::Negotiate` moves an origin to HTTP/3 once it advertises it, falling back to TCP whenever QUIC fails; pass a PSR-16 cache as `altSvc` to share what the client learns across processes. `Http3::Only` sends every https request over HTTP/3. See [HTTP/3](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/http3.md).
+- HTTP/3 is off by default. `http3: Http3::Negotiate` moves an origin to HTTP/3 once it advertises it, falling back to TCP when the QUIC handshake fails, or after a request on a fresh HTTP/3 connection fails before its response; pass a PSR-16 cache as `altSvc` to share what the client learns across processes. `Http3::Only` sends every https request over HTTP/3. See [HTTP/3](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/http3.md).
 - With ext-zlib loaded, the client asks for gzip and deflate and returns the decoded body, unless you set `Accept-Encoding` or `Range` yourself.
 - `Tls::insecure()` is the only way to turn off certificate verification.
 - There is no proxy support and no cookie jar.

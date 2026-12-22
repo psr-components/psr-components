@@ -23,7 +23,7 @@ $accept = static fn(): TestServer => new TestServer(
 );
 
 new Loop()->run(static function () use ($accept, $app, $config): void {
-    $udp = UdpServer::start($accept(), $app->serve(...), $accept, $config['port'], $config['handshakeDelayMs'], $config['stallHandshake']);
+    $udp = UdpServer::start($accept(), $app->serve(...), $accept, $config['port'], $config['handshakeDelayMs'], $config['stallHandshake'], $config['blackHole']);
     fwrite(STDOUT, $udp->port . "\n");
     fflush(STDOUT);
     Loop::running()->sleep(60);

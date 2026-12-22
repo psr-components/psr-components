@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Pair;
@@ -211,9 +212,10 @@ it('keeps using HTTP/3 when the server refuses the first request on a new HTTP/3
         ->and($pair->tcp->accepted())->toBe(0);
 });
 
-it('keeps using HTTP/3 when a request on a new HTTP/3 connection runs out of its own time', function (): void {
-    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'tcp'))]], [H3Reply::response(200, [], 'slow')->delayed(1_500_000), H3Reply::response(200, [], 'next')]);
+it('keeps using HTTP/3 when the response headers on a new HTTP/3 connection arrive but its body outlasts the request\'s own time', function (): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'tcp'))]], [H3Reply::raw(H3::headers([[':status', '200']]), false), H3Reply::response(200, [], 'next')]);
     $cache = new RecordingCache();
+    $key = Registry::KEY_PREFIX . sha1(Connector::origin(new Uri($pair->uri())));
     new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
     $client = new Client(timeout: 0.5, tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache);
 
@@ -221,10 +223,53 @@ it('keeps using HTTP/3 when a request on a new HTTP/3 connection runs out of its
         expect($error->failure)->toBe(NetworkFailure::Timeout);
     });
 
+    $broken = $cache->values[$key]['broken'] ?? null;
     $next = new Client(tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache)->sendRequest(new Request('GET', $pair->uri('/next')));
 
-    expect([$next->getProtocolVersion(), (string) $next->getBody()])->toBe(['3', 'next'])
+    expect($broken)->toBe(0)
+        ->and([$next->getProtocolVersion(), (string) $next->getBody()])->toBe(['3', 'next'])
         ->and($pair->tcp->accepted())->toBe(0);
+});
+
+it('marks the origin broken when the response headers on a new HTTP/3 connection do not arrive within the request\'s own time', function (): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'tcp'))]], [H3Reply::response(200, [], 'slow')->delayed(1_500_000)]);
+    $cache = new RecordingCache();
+    $key = Registry::KEY_PREFIX . sha1(Connector::origin(new Uri($pair->uri())));
+    new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
+    $client = new Client(timeout: 0.5, tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $pair->uri('/slow'))))->toThrow(function (NetworkError $error): void {
+        expect($error->failure)->toBe(NetworkFailure::Timeout);
+    });
+
+    $broken = $cache->values[$key]['broken'] ?? 0;
+    $next = new Client(tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache)->sendRequest(new Request('GET', $pair->uri('/next')));
+
+    expect($broken)->toBeGreaterThan(time())
+        ->and([$next->getProtocolVersion(), (string) $next->getBody()])->toBe(['2', 'tcp'])
+        ->and($pair->h3?->connections())->toBe(1);
+});
+
+it('marks the origin broken when an HTTP/3 server drops every datagram after the handshake, and sends the next requests over TCP', function (): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'same'))], [Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'other'))]], [H3Reply::response(200, [], 'quic')], blackHole: true);
+    $cache = new RecordingCache();
+    $key = Registry::KEY_PREFIX . sha1(Connector::origin(new Uri($pair->uri())));
+    new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
+    $client = new Client(timeout: 0.5, tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $pair->uri('/lost'))))->toThrow(function (NetworkError $error): void {
+        expect($error->failure)->toBe(NetworkFailure::Timeout);
+    });
+
+    $broken = $cache->values[$key]['broken'] ?? 0;
+    $same = $client->sendRequest(new Request('GET', $pair->uri('/same')));
+    $other = new Client(tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache)->sendRequest(new Request('GET', $pair->uri('/other')));
+
+    expect($broken)->toBeGreaterThan(time())
+        ->and([$same->getProtocolVersion(), (string) $same->getBody()])->toBe(['2', 'same'])
+        ->and([$other->getProtocolVersion(), (string) $other->getBody()])->toBe(['2', 'other'])
+        ->and($pair->h3?->requests())->toBe([])
+        ->and($pair->tcp->accepted())->toBe(2);
 });
 
 it('stays on TCP and sends no UDP when ext-openssl lacks what QUIC needs', function (): void {

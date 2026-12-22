@@ -22,10 +22,10 @@ final class Pair
      * @param Closure(int): list<list<Reply>> $tcp
      * @param list<H3Reply> $h3Replies
      */
-    public static function start(Closure $tcp, array $h3Replies, bool $h2 = true, bool $trusted = true, int $handshakeDelayMs = 0, bool $stallHandshake = false): self
+    public static function start(Closure $tcp, array $h3Replies, bool $h2 = true, bool $trusted = true, int $handshakeDelayMs = 0, bool $stallHandshake = false, bool $blackHole = false): self
     {
-        return self::attempt(static function () use ($tcp, $h3Replies, $h2, $trusted, $handshakeDelayMs, $stallHandshake): self {
-            $h3 = H3Server::start($h3Replies, trusted: $trusted, handshakeDelayMs: $handshakeDelayMs, stallHandshake: $stallHandshake);
+        return self::attempt(static function () use ($tcp, $h3Replies, $h2, $trusted, $handshakeDelayMs, $stallHandshake, $blackHole): self {
+            $h3 = H3Server::start($h3Replies, trusted: $trusted, handshakeDelayMs: $handshakeDelayMs, stallHandshake: $stallHandshake, blackHole: $blackHole);
 
             try {
                 return new self(self::tcp($tcp, $h3->port(), $h2), $h3, $h3->port());
