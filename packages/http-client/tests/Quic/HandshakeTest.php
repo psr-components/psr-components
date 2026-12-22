@@ -402,6 +402,25 @@ it('declares its first Initial lost once a later probe is acknowledged, and comp
         ->and($client->failure())->toBeNull();
 });
 
+it('carries its unacknowledged ClientHello in each Initial probe, so a server that receives only one of them can answer it', function (int $probe): void {
+    $client = TestServer::core();
+    $client->transmit(0);
+    $timeout = (int) $client->timer();
+    $client->expire($timeout);
+    $probes = [(string) $client->transmit($timeout), (string) $client->transmit($timeout)];
+    $server = new TestServer();
+    $received = [];
+    $server->drop = static function (array $frames) use (&$received): bool {
+        $received = [...$received, ...$frames];
+
+        return false;
+    };
+    $server->receive($probes[$probe], $timeout);
+
+    expect(array_values(array_filter($received, static fn(object $frame): bool => $frame instanceof Crypto && $frame->offset === 0)))->toHaveCount(1)
+        ->and($server->transmit($timeout))->not->toBeNull();
+})->with(['the first probe' => [0], 'the second probe' => [1]]);
+
 it('completes despite 30% loss in each direction', function (int $seed): void {
     $client = TestServer::core();
     $server = new TestServer();
