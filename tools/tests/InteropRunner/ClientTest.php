@@ -8,6 +8,8 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqApp;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
+use PsrComponents\Tools\InteropRunner\Hq;
+use PsrComponents\Tools\Tests\InteropRunner\ShortWriteStream;
 use PsrComponents\Tools\Tests\InteropRunner\Workspace;
 
 afterEach(function (): void {
@@ -51,6 +53,41 @@ it('downloads 2,000 small files when the server allows 100 streams at a time', f
         ->and($server->connections())->toBe(1)
         ->and($server->paths())->toHaveCount(2_000)
         ->and($server->mostInFlight())->toBeLessThanOrEqual(100);
+});
+
+it('holds open only the files of streams with data in flight', function (): void {
+    $workspace = Workspace::create();
+    $names = array_map(static fn(int $i): string => 'small-' . $i, range(0, 79));
+
+    foreach ($names as $i => $name) {
+        $workspace->serve($name, Pump::bytes(2_000 + $i, 8_000));
+    }
+
+    $server = HqServer::start($workspace->www, maxStreams: 100);
+    Hq::$mostOpenFiles = 0;
+    Hq::$mostActiveStreams = 0;
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', array_map(static fn(string $name): string => $server->url('/' . $name), $names))]);
+
+    expect($status)->toBe(0)
+        ->and($workspace->intact($names))->toBeTrue()
+        ->and(Hq::$mostActiveStreams)->toBe(80)
+        ->and(Hq::$mostOpenFiles)->toBeGreaterThan(0)->toBeLessThanOrEqual(5);
+});
+
+it('fails a file whose write comes up short and downloads the rest', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('whole', Pump::bytes(81, 2_000));
+    $workspace->serve('short', Pump::bytes(82, 2_000));
+    $server = HqServer::start($workspace->www);
+    $urls = [$server->url('/whole'), $server->url('/short')];
+    stream_wrapper_register('shortwrite', ShortWriteStream::class);
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls), 'DOWNLOADS' => 'shortwrite://' . $workspace->downloads]);
+    stream_wrapper_unregister('shortwrite');
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(2)
+        ->and($workspace->lines[0])->toStartWith($urls[0] . ': failed: wrote ')
+        ->and($workspace->lines[1])->toStartWith($urls[1] . ': failed: wrote ');
 });
 
 it('opens one connection per file for multiconnect', function (): void {
