@@ -75,18 +75,52 @@ it('accepts unidirectional streams past its initial 16 as the server finishes ea
         ->and($client->failure())->toBeNull();
 });
 
-it('keeps the STOP_SENDING code of a released stream for the session, and forgets the oldest past 256', function (): void {
+it('forgets the STOP_SENDING code of a stream once the stream is released and the code was read', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
     $link = new Link($client, $server);
     $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'partial', false);
+    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$id] ?? ''), 1_000 * Link::MS);
+    $server->stopStream($id, 0x10c, $link->now);
+    $held = null;
+    $link->run(static function () use ($client, $id, &$held): bool {
+        $held ??= $client->stopReceived($id);
 
-    StreamChurn::run($client, $server, $link, 0, 1);
+        return null !== $held;
+    }, $link->now + 1_000 * Link::MS);
+    $server->resetStream($id, 0x10d, $link->now);
+    $link->run(static function () use ($client, $id): bool {
+        $client->read($id);
 
-    expect($client->stopReceived(0))->toBe(0x10c);
+        return $client->finished($id);
+    }, $link->now + 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $client->read($id);
 
-    StreamChurn::run($client, $server, $link, 1, 2_000);
+    expect($held)->toBe(0x10c)
+        ->and($client->stopReceived($id))->toBeNull();
+});
 
-    expect($client->stopReceived(0))->toBeNull()
-        ->and($client->stopReceived(1_995 << 2))->toBe(0x10c);
+it('keeps the STOP_SENDING code of a released stream until it is read', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'partial', false);
+    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$id] ?? ''), 1_000 * Link::MS);
+    $server->stopStream($id, 0x10c, $link->now);
+    $server->resetStream($id, 0x10d, $link->now);
+    $link->run(static function () use ($client, $id): bool {
+        $client->read($id);
+
+        return $client->finished($id);
+    }, $link->now + 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+    $client->read($id);
+
+    expect($client->stopReceived($id))->toBe(0x10c)
+        ->and($client->stopReceived($id))->toBe(0x10c);
 });
