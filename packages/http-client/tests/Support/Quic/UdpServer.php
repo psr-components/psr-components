@@ -10,6 +10,8 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Io\Task;
+use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -47,7 +49,7 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0)
+    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0, private readonly bool $stallHandshake = false)
     {
         $this->socket = self::bind($port);
         $this->port = self::port($this->socket);
@@ -58,9 +60,9 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0): self
+    public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0, bool $stallHandshake = false): self
     {
-        $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs);
+        $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs, $stallHandshake);
         $udp->task = Loop::running()->spawn($udp->serve(...));
 
         return $udp;
@@ -238,7 +240,11 @@ final class UdpServer
     private function flush(TestServer $server, string $peer): void
     {
         while (($datagram = $server->transmit(hrtime(true))) !== null) {
-            stream_socket_sendto($this->socket, $datagram, 0, $peer);
+            $datagram = $this->stallHandshake ? implode('', array_filter(Packets::split($datagram, \strlen(TestServer::SCID)), static fn(string $packet): bool => (Packets::peek($packet, \strlen(TestServer::SCID))[0] ?? null) === PacketType::Initial)) : $datagram;
+
+            if ($datagram !== '') {
+                stream_socket_sendto($this->socket, $datagram, 0, $peer);
+            }
         }
     }
 

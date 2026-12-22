@@ -248,6 +248,11 @@ while (microtime(true) - $started < 60) {
 
         if ($socket !== false) {
             $script = $connections[$accepted] ?? [];
+
+            if (($script[0]['kind'] ?? '') === 'handshakeAfter') {
+                usleep($script[0]['delay']);
+                array_shift($script);
+            }
             $handshake = ($script[0]['kind'] ?? '') !== 'noHandshake';
 
             if ($certificate !== '' && $handshake) {

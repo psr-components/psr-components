@@ -11,8 +11,8 @@ use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
-use Throwable;
 
 /**
  * @internal
@@ -23,28 +23,43 @@ final class Race
 
     private ?QuicConnection $quic = null;
 
-    /** @var resource|closed-resource|null */
-    private mixed $socket = null;
+    private ?Task $quicAttempt = null;
+
+    private ?Task $tcpAttempt = null;
 
     private bool $racing = false;
 
-    private bool $quicFinished = false;
+    private bool $cancelled = false;
 
-    private ?Connection $winner = null;
+    /** @var list<Connection> */
+    private array $connections = [];
 
     /**
      * @psalm-param Fiber $caller
      * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $caller
      * @param Closure(): void $broken
      */
-    private function __construct(private readonly Loop $loop, private readonly Fiber $caller, private readonly Closure $broken) {}
+    private function __construct(private readonly Loop $loop, private readonly Fiber $caller, private readonly Closure $broken, private readonly Deadline $deadline) {}
 
     /** @param Closure(): void $broken */
     public static function connect(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
     {
-        $race = new self(Loop::running(), Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $broken);
-        $quic = $race->attempt(static fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $race->dialedQuic(...)), $race->quicDone(...));
-        $race->await(Deadline::in(self::DELAY), $quic);
+        $race = new self(Loop::running(), Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $broken, $deadline);
+        $kept = null;
+
+        try {
+            return $kept = $race->run($uri, $tls, $connectTimeout, $http2);
+        } finally {
+            $race->release($kept);
+        }
+    }
+
+    private function run(UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
+    {
+        $deadline = $this->deadline;
+        $quic = $this->attempt(fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
+        $this->quicAttempt = $quic;
+        $this->await(Deadline::in(self::DELAY), $quic);
 
         if ($quic->done) {
             $outcome = self::outcome($quic);
@@ -53,80 +68,107 @@ final class Race
                 return $outcome;
             }
 
-            $broken();
+            $this->blame();
 
             return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
         }
 
-        $race->racing = true;
-        $tcp = $race->attempt(static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2, $race->dialedTcp(...)), $race->tcpDone(...));
-        $race->await(null, $quic, $tcp);
+        $this->racing = true;
+        $tcp = $this->attempt(static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
+        $this->tcpAttempt = $tcp;
+        $this->await(null, $quic, $tcp);
 
-        return $race->winner ?? self::connection(self::outcome($tcp));
+        return $this->connections[0] ?? self::connection(self::outcome($tcp));
     }
 
-    private function dialedQuic(QuicConnection $quic): void
+    private function dialed(QuicConnection $quic): void
     {
         $this->quic = $quic;
     }
 
-    /** @param resource $socket */
-    private function dialedTcp(mixed $socket): void
+    private function quicDone(Connection|Failure $outcome): void
     {
-        $this->socket = $socket;
-    }
+        if ($outcome instanceof Connection) {
+            $this->connections[] = $outcome;
+        }
 
-    private function quicDone(Connection|Throwable $outcome): void
-    {
-        $this->quicFinished = true;
-
-        if (!$this->racing) {
+        if ($this->cancelled || !$this->racing || \count($this->connections) > 1) {
             return;
         }
 
         if ($outcome instanceof Connection) {
-            $this->winner = $outcome;
-
-            if (\is_resource($this->socket)) {
-                fclose($this->socket);
-            }
-
-            return;
-        }
-
-        if (!$this->winner instanceof Connection) {
-            ($this->broken)();
+            $this->stop($this->tcpAttempt);
+        } elseif ($this->connections === []) {
+            $this->blame();
         }
     }
 
-    private function tcpDone(Connection|Throwable $outcome): void
+    private function tcpDone(Connection|Failure $outcome): void
     {
         if (!$outcome instanceof Connection) {
             return;
         }
 
-        $this->winner = $outcome;
+        $this->connections[] = $outcome;
 
-        if (!$this->quicFinished) {
-            if ($this->quic?->answered() !== true) {
-                ($this->broken)();
-            }
-
-            $this->quic?->close(ErrorCode::NoError->value);
+        if ($this->cancelled || \count($this->connections) > 1 || $this->quicAttempt?->done !== false) {
+            return;
         }
+
+        if ($this->quic?->answered() !== true) {
+            $this->blame();
+        }
+
+        $this->quic?->close(ErrorCode::NoError->value);
+        $this->stop($this->quicAttempt);
+    }
+
+    private function blame(): void
+    {
+        if (!$this->deadline->passed()) {
+            ($this->broken)();
+        }
+    }
+
+    private function release(?Connection $kept): void
+    {
+        $this->cancelled = true;
+
+        if ($this->quicAttempt?->done === false) {
+            $this->quic?->close(ErrorCode::NoError->value);
+            $this->stop($this->quicAttempt);
+        }
+
+        $this->stop($this->tcpAttempt);
+
+        foreach ($this->connections as $connection) {
+            if ($connection !== $kept) {
+                $connection->close();
+            }
+        }
+    }
+
+    private function stop(?Task $attempt): void
+    {
+        if (!$attempt instanceof Task || $attempt->done || !$attempt->fiber->isSuspended()) {
+            return;
+        }
+
+        $this->loop->cancel($attempt->fiber);
+        $attempt->fiber->throw(new Failure(NetworkFailure::Connect, 'the connection race for this origin ended before this attempt finished'));
     }
 
     /**
      * @param Closure(): Connection $connect
-     * @param Closure(Connection|Throwable): void $done
+     * @param Closure(Connection|Failure): void $done
      */
     private function attempt(Closure $connect, Closure $done): Task
     {
-        return $this->loop->spawn(function () use ($connect, $done): Connection|Throwable {
+        return $this->loop->spawn(function () use ($connect, $done): Connection|Failure {
             try {
                 $outcome = $connect();
-            } catch (Throwable $error) {
-                $outcome = $error;
+            } catch (Failure $failure) {
+                $outcome = $failure;
             }
 
             $done($outcome);
@@ -147,15 +189,15 @@ final class Race
         }
     }
 
-    private static function outcome(Task $task): Connection|Throwable
+    private static function outcome(Task $task): Connection|Failure
     {
-        /** @var Connection|Throwable $outcome */
+        /** @var Connection|Failure $outcome */
         $outcome = $task->result;
 
         return $outcome;
     }
 
-    private static function connection(Connection|Throwable $outcome): Connection
+    private static function connection(Connection|Failure $outcome): Connection
     {
         return $outcome instanceof Connection ? $outcome : throw $outcome;
     }

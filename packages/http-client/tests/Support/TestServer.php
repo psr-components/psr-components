@@ -31,7 +31,7 @@ final class TestServer
      * @param list<list<Reply>> $connections
      * @param list<string> $alpn
      */
-    public static function start(array $connections, bool $tls = false, array $alpn = [], int $port = 0): self
+    public static function start(array $connections, bool $tls = false, array $alpn = [], int $port = 0, bool $ipAddress = false): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
         if (!is_dir($directory)) {
@@ -44,8 +44,8 @@ final class TestServer
 
         if ($tls) {
             $authority = Certificates::authority();
-            $command[] = $authority['ipCertFile'];
-            $command[] = $authority['ipKeyFile'];
+            $command[] = $ipAddress ? $authority['ipCertFile'] : $authority['certFile'];
+            $command[] = $ipAddress ? $authority['ipKeyFile'] : $authority['keyFile'];
             $command[] = $authority['defaultCertFile'];
             $command[] = $authority['defaultKeyFile'];
         }
