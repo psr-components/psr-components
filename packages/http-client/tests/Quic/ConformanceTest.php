@@ -430,7 +430,7 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
         ->and(\array_slice($failure, 1))->toBe([true, true]);
 })->with('implementations');
 
-it('fails as Closed at the next retransmission timeout when the server\'s UDP port reports unreachable after the handshake and nothing arrives', function (Closure $connect, bool $sendAgain): void {
+it('fails as Closed after two retransmission timeouts when the network reports the server unreachable after the handshake and nothing arrives', function (Closure $connect, bool $sendAgain): void {
     [$failure, $where, $later, $elapsed] = new Loop()->run(static function () use ($connect, $sendAgain): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
@@ -468,7 +468,7 @@ it('fails as Closed at the next retransmission timeout when the server\'s UDP po
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
-        ->and($failure?->getMessage())->toBe("the server's UDP port reported unreachable and nothing arrived from it before the retransmission timeout, for example because the server stopped. Retry the request on a new connection.")
+        ->and($failure?->getMessage())->toBe('the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.')
         ->and($where)->toBe('process')
         ->and($elapsed)->toBeLessThan(2.0)
         ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null]);
@@ -732,6 +732,28 @@ it('stays open past a retransmission timeout when the server answers after an IC
 
     expect($failure?->failure)->toBe(NetworkFailure::Timeout)
         ->and($failure?->getMessage())->toStartWith('the timeout passed while waiting for the server over QUIC')
+        ->and($closed)->toBeFalse();
+});
+
+it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (): void {
+    [$read, $closed] = new Loop()->run(static function (): array {
+        $udp = UdpServer::start();
+        $transport = null;
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        });
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'echo this', true);
+        Loop::running()->sleep(0.1);
+        $refusing->failingReceives = 1;
+        $connection->process();
+
+        return [$connection->read($id), $connection->closed()];
+    });
+
+    expect($read)->toBe('echo this')
         ->and($closed)->toBeFalse();
 });
 

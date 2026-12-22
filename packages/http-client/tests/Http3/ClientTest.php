@@ -143,7 +143,7 @@ it('fails the next GET within moments when the server behind a pooled connection
     $started = hrtime(true);
 
     expect($first)->toBe('first')
-        ->and(fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class)
+        ->and(fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(fn(NetworkError $error) => expect($error->failure)->toBe(NetworkFailure::Connect))
         ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
 });
 
