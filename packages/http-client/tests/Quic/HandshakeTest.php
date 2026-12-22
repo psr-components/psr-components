@@ -374,7 +374,7 @@ it('drops a packet it cannot decrypt and a packet it already processed', functio
         ++$replies;
     }
 
-    $client->receive($datagram, 0);
+    $client->receive(implode('', array_filter(Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)), static fn(string $packet): bool => (Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) !== PacketType::Initial)), 0);
 
     expect($replies)->toBeGreaterThan(0)
         ->and($client->transmit(0))->toBeNull()
@@ -498,6 +498,56 @@ it('resends its Finished as soon as the server repeats its Handshake flight, bef
     expect($client->established())->toBeTrue()
         ->and((int) $client->timer())->toBeGreaterThan(400 * Link::MS)
         ->and($server->complete)->toBeTrue();
+});
+
+it('resends its Finished as soon as the server repeats its Initial flight after the client discarded its Initial keys, before its own probe timer fires', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        $client->receive($datagram, 300 * Link::MS);
+    }
+
+    while ($client->transmit(300 * Link::MS) !== null) {
+    }
+
+    $server->expire((int) $server->timer());
+    $initials = 0;
+
+    while (($datagram = $server->transmit(110 * Link::MS)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
+                ++$initials;
+                $client->receive($packet, 400 * Link::MS);
+            }
+        }
+    }
+
+    while (($datagram = $client->transmit(400 * Link::MS)) !== null) {
+        $server->receive($datagram, 410 * Link::MS);
+    }
+
+    expect($initials)->toBeGreaterThan(0)
+        ->and($client->established())->toBeTrue()
+        ->and((int) $client->timer())->toBeGreaterThan(400 * Link::MS)
+        ->and($server->complete)->toBeTrue();
+});
+
+it('ignores a server Initial once the handshake is confirmed', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $initial = array_values(array_filter(Packets::split($link->sent['down'][0], \strlen(TestServer::CLIENT_SCID)), static fn(string $packet): bool => (Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial))[0];
+
+    while ($client->transmit($link->now) !== null) {
+    }
+
+    $client->receive($initial, $link->now);
+
+    expect($client->transmit($link->now))->toBeNull()
+        ->and($client->failure())->toBeNull();
 });
 
 it('resends its Finished early at most four times however often the server repeats its Handshake flight', function (): void {

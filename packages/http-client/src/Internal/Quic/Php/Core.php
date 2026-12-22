@@ -75,6 +75,8 @@ final class Core
 
     private int $earlyResends = 0;
 
+    private bool $hastened = false;
+
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -172,6 +174,7 @@ final class Core
 
         $elicited = $this->elicited();
         $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->transfer->nextStream(...));
+        $this->hastened = false;
 
         if ($this->elicited() > $elicited) {
             $this->lifecycle->sent($now);
@@ -430,6 +433,8 @@ final class Core
         if (!$space->readable()) {
             if (!$space->discarded()) {
                 $space->buffer($bytes);
+            } elseif ($type === PacketType::Initial) {
+                $this->hasten();
             }
 
             return false;
@@ -553,9 +558,8 @@ final class Core
 
     private function crypto(PacketSpace $space, Crypto $frame): void
     {
-        if ($space->space === Space::Handshake && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $space->repeated($frame)) {
-            ++$this->earlyResends;
-            $space->resendCrypto();
+        if ($space->space === Space::Handshake && $space->repeated($frame)) {
+            $this->hasten();
         }
 
         $bytes = $space->receiveCrypto($frame);
@@ -572,6 +576,15 @@ final class Core
             } else {
                 $this->complete($event);
             }
+        }
+    }
+
+    private function hasten(): void
+    {
+        if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS) {
+            ++$this->earlyResends;
+            $this->hastened = true;
+            $this->spaces['Handshake']->resendCrypto();
         }
     }
 
