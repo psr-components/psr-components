@@ -60,7 +60,7 @@ it('holds open only the files of streams with data in flight', function (): void
     $names = array_map(static fn(int $i): string => 'small-' . $i, range(0, 79));
 
     foreach ($names as $i => $name) {
-        $workspace->serve($name, Pump::bytes(2_000 + $i, 8_000));
+        $workspace->serve($name, Pump::bytes(2_000 + $i, 300 + $i));
     }
 
     $server = HqServer::start($workspace->www, maxStreams: 100);
@@ -71,7 +71,7 @@ it('holds open only the files of streams with data in flight', function (): void
     expect($status)->toBe(0)
         ->and($workspace->intact($names))->toBeTrue()
         ->and(Hq::$mostActiveStreams)->toBe(80)
-        ->and(Hq::$mostOpenFiles)->toBeGreaterThan(0)->toBeLessThanOrEqual(5);
+        ->and(Hq::$mostOpenFiles)->toBe(1);
 });
 
 it('fails a file whose write comes up short and downloads the rest', function (): void {
