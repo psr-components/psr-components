@@ -15,6 +15,7 @@
         <file name="tools/bin/docs" />
         <file name="tools/bin/bench" />
         <file name="tools/bin/fuzz" />
+        <file name="tools/bin/interop-runner" />
         <directory name="benchmarks" />
         <ignoreFiles allowMissingFiles="true">
             <directory name="vendor" />
