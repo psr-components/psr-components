@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/http-client
 
-A PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, without ext-curl. It follows redirects without leaking credentials, keeps connections alive, sends requests concurrently, retries only what is safe to retry, and ships a `FakeClient` that asserts on what your code sent.
+A PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, and opt-in HTTP/3 over QUIC written in PHP, without ext-curl. It follows redirects without leaking credentials, keeps connections alive, sends requests concurrently, retries only what is safe to retry, and ships a `FakeClient` that asserts on what your code sent.
 
 ### Quickstart
 
@@ -28,6 +28,7 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 - A 307 or 308 to another origin resends the body. When a body holds secrets, or you fetch URLs your users supply, check each hop with `redirectPolicy`.
 - Response bodies have no size limit. Set `maxBodySize` when someone else chooses the URL.
 - HTTP/2 is negotiated over TLS. Pass `http2: Http2::Off` for HTTP/1.1 only, or `Http2::PriorKnowledge` for HTTP/2 without TLS.
+- HTTP/3 is off by default. `http3: Http3::Negotiate` moves an origin to HTTP/3 once it advertises it, falling back to TCP whenever QUIC fails; pass a PSR-16 cache as `altSvc` to share what the client learns across processes. `Http3::Only` sends every https request over HTTP/3. See [HTTP/3](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/http3.md).
 - With ext-zlib loaded, the client asks for gzip and deflate and returns the decoded body, unless you set `Accept-Encoding` or `Range` yourself.
 - `Tls::insecure()` is the only way to turn off certificate verification.
 - There is no proxy support and no cookie jar.

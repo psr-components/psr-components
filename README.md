@@ -21,7 +21,7 @@ Or install one package, such as `composer require psr-components/http-client`. R
 | [`psr-components/clock`](packages/clock) | PSR-20 | a system clock and a fake for tests |
 | [`psr-components/container`](packages/container) | PSR-11 | autowiring, scopes, and lazy services |
 | [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 | typed and attribute listeners with priorities |
-| [`psr-components/http-client`](packages/http-client) | PSR-18 | HTTP/1.1 and HTTP/2 on native sockets, with retries |
+| [`psr-components/http-client`](packages/http-client) | PSR-18 | HTTP/1.1, HTTP/2 and opt-in HTTP/3 on native sockets, with retries |
 | [`psr-components/http-factory`](packages/http-factory) | PSR-17 | all six factories in one class |
 | [`psr-components/http-handlers`](packages/http-handlers) | PSR-15 | a lazy middleware pipeline and a response emitter |
 | [`psr-components/http-message`](packages/http-message) | PSR-7 | strictly validated, immutable messages |
