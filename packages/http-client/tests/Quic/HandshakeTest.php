@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
 use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
@@ -422,36 +423,25 @@ it('carries its unacknowledged ClientHello in each Initial probe, so a server th
         ->and($server->transmit($timeout))->not->toBeNull();
 })->with(['the first probe' => [0], 'the second probe' => [1]]);
 
-it('sends its unacknowledged request in a 1-RTT probe beside each Handshake probe, so a server that discarded its Handshake keys and whose HANDSHAKE_DONE never arrives still receives it', function (): void {
+it('resends its lost request in a 1-RTT probe of its own beside each Handshake probe, so a server that discarded its Handshake keys and whose HANDSHAKE_DONE never arrives still receives it', function (bool $dropsRestOfDatagram): void {
     $client = TestServer::core();
     $server = new TestServer();
     $server->confirm = false;
     $server->discardHandshake = true;
-    $finished = false;
-    $seen = 0;
-    $server->drop = static function (array $frames) use ($server, &$finished, &$seen): bool {
-        $oneRtt = $server->oneRttReceived > $seen;
-        $seen = $server->oneRttReceived;
-
-        if ($oneRtt) {
-            return !$server->complete;
-        }
-
-        if ($server->app === null || $finished || !array_any($frames, static fn(object $frame): bool => $frame instanceof Crypto)) {
-            return false;
-        }
-
-        return $finished = true;
-    };
+    $server->dropsRestOfDatagram = $dropsRestOfDatagram;
+    $server->drop = TestServer::dropFirst(Stream::class);
     $link = new Link($client, $server);
     $link->run(static fn(): bool => $client->established(), 1_000 * Link::MS);
     $id = (int) $client->openBidirectional();
     $client->write($id, 'GET /', true);
 
     expect($link->run(static fn(): bool => ($server->streams()->data[$id] ?? '') === 'GET /', $link->now + 10_000 * Link::MS))->toBeTrue()
-        ->and($server->complete)->toBeTrue()
+        ->and($server->dropped)->toBe(1)
         ->and($client->failure())->toBeNull();
-});
+})->with([
+    'a server that reads every coalesced packet' => [false],
+    'a server that drops the rest of a datagram after a packet it cannot open, as quiche does' => [true],
+]);
 
 it('acknowledges the server\'s ACK-only Initial in its next probe, so a server whose ServerHello was lost learns it from the gap', function (): void {
     $client = TestServer::core();

@@ -94,6 +94,8 @@ final class TestServer
 
     public bool $discardHandshake = false;
 
+    public bool $dropsRestOfDatagram = false;
+
     /** @var array<int, int> */
     public array $ackLatency = [];
 
@@ -264,7 +266,9 @@ final class TestServer
         }
 
         foreach (Packets::split($datagram, \strlen(self::SCID)) as $packet) {
-            $this->packet($packet, $now);
+            if (!$this->packet($packet, $now) && $this->dropsRestOfDatagram) {
+                break;
+            }
 
             if ($this->close !== null) {
                 return;
@@ -381,7 +385,7 @@ final class TestServer
         $this->flush($now);
     }
 
-    private function packet(string $packet, int $now): void
+    private function packet(string $packet, int $now): bool
     {
         [$type, $dcid] = Packets::peek($packet, \strlen(self::SCID)) ?? [null, ''];
         $space = match ($type) {
@@ -392,13 +396,13 @@ final class TestServer
         };
 
         if ($space === null) {
-            return;
+            return false;
         }
 
         $opened = $space === 'Initial' ? $this->initial($packet, $dcid) : $this->open($space, $packet);
 
         if ($opened === null) {
-            return;
+            return false;
         }
 
         if ($space === 'Handshake' && $this->read['Initial'] !== null && !$this->lateInitialPing) {
@@ -421,12 +425,12 @@ final class TestServer
         if ($this->drop !== null && ($this->drop)($frames)) {
             ++$this->dropped;
 
-            return;
+            return true;
         }
         $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding && !$frame instanceof ConnectionClose);
 
         if (!$this->acks[$space]->received($opened->packetNumber, $eliciting, $now)) {
-            return;
+            return true;
         }
 
         foreach ($frames as $frame) {
@@ -442,6 +446,8 @@ final class TestServer
                 $this->app?->frame($frame);
             }
         }
+
+        return true;
     }
 
     private function initial(string $packet, string $dcid): ?Packet

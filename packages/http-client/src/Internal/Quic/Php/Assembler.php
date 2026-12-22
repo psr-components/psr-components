@@ -42,18 +42,21 @@ final readonly class Assembler
         $open = $this->cc->canSend(self::MAX_DATAGRAM);
         $drafts = [];
         $room = self::MAX_DATAGRAM;
+        $handshakeProbe = false;
 
         foreach ($spaces as $space) {
-            if (!$space->write() instanceof Keys) {
+            if (!$space->write() instanceof Keys || ($handshakeProbe && $space->space === Space::Application)) {
                 continue;
             }
 
+            $probing = $space->probes > 0;
             $overhead = self::header($space->space, $dcid, $scid, $token) + self::MAX_PACKET_NUMBER_LENGTH + self::TAG_LENGTH;
-            $draft = $this->draft($space, $room - $overhead, $open || $space->probes > 0, $now, $streams);
+            $draft = $this->draft($space, $room - $overhead, $open || $probing, $now, $streams);
 
             if ($draft !== null) {
                 $drafts[] = $draft;
                 $room -= $overhead + \strlen($draft[2]);
+                $handshakeProbe = $probing && $space->space === Space::Handshake;
             }
         }
 
