@@ -357,7 +357,7 @@ it('drops a packet whose connection IDs differ from the first packet of the data
     'every packet after a first packet with another destination connection ID' => ['first', 1],
 ]);
 
-it('drops a packet it cannot decrypt and a packet it already processed', function (): void {
+it('drops a packet it cannot decrypt and a Handshake packet it already processed', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
     $server->receive((string) $client->transmit(0), 0);
