@@ -343,13 +343,14 @@ it('writes the four NSS key log lines as the secrets become available', function
         ->and($lines[3])->toBe('SERVER_TRAFFIC_SECRET_0 ' . bin2hex($random) . ' ' . bin2hex($server->applicationSecrets[1]) . "\n");
 });
 
-it('offers only the cipher suites it is given, in that order', function (array $requested, array $offered): void {
+it('offers only the cipher suites it is given, each once, in that order', function (array $requested, array $offered): void {
     $hello = Tls13Server::clientHello(Tls13Server::client(suites: $requested)->start());
 
     expect($hello['suites'])->toBe($offered);
 })->with([
     'ChaCha20 only' => [[CipherSuite::ChaCha20Poly1305Sha256], [0x1303]],
     'reordered' => [[CipherSuite::ChaCha20Poly1305Sha256, CipherSuite::Aes128GcmSha256], [0x1303, 0x1301]],
+    'a repeated suite' => [[CipherSuite::ChaCha20Poly1305Sha256, CipherSuite::Aes128GcmSha256, CipherSuite::ChaCha20Poly1305Sha256, CipherSuite::Aes128GcmSha256], [0x1303, 0x1301]],
 ]);
 
 it('offers only the requested suites this PHP supports', function (): void {
