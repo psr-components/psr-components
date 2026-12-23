@@ -8,4 +8,20 @@ RUN apt-get update -qq \
     && pecl install apcu > /dev/null \
     && docker-php-ext-enable apcu
 
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends libssl-dev > /dev/null \
+    && rm -rf /var/lib/apt/lists/* \
+    && pecl install excimer > /dev/null
+
+COPY . /usr/src/psr_http
+
+RUN cd /usr/src/psr_http \
+    && phpize > /dev/null \
+    && ./configure > /dev/null \
+    && make -j"$(nproc)" > /dev/null \
+    && make install > /dev/null \
+    && docker-php-ext-enable psr_http \
+    && mkdir /usr/local/etc/php/php-path.d \
+    && cp /usr/local/etc/php/conf.d/docker-php-ext-apcu.ini /usr/local/etc/php/php-path.d/
+
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy

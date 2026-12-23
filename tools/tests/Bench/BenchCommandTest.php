@@ -49,11 +49,12 @@ it('prints its usage and exits 2 without a command and a report', function (arra
 
     expect($status)->toBe(2)
         ->and($stdout)->toBe('')
-        ->and($stderr)->toBe('Usage: tools/bin/bench compare <phpbench-xml> [--limit=1.10]' . PHP_EOL);
+        ->and($stderr)->toBe('Usage: tools/bin/bench compare <phpbench-xml> [--limit=1.10] [--http3=gated|reported]' . PHP_EOL);
 })->with([
     'nothing' => [[]],
     'no report' => [['compare']],
     'another command' => [['run', 'report.xml']],
+    'an unknown HTTP/3 mode' => [['compare', 'report.xml', '--http3=sometimes']],
 ]);
 
 it('exits 2 when the report cannot be read', function (): void {
@@ -190,16 +191,13 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
     'fake now' => ['Clock\\ClockBench', 'benchFakeNow', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake sleep' => ['Clock\\ClockBench', 'benchFakeSleep', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake advance' => ['Clock\\ClockBench', 'benchFakeAdvance', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
-    'a small HTTP/3 GET' => ['HttpClient\\Http3Bench', 'benchSmallGetH3', 'symfony', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
-    'a 1 MiB HTTP/3 GET' => ['HttpClient\\Http3Bench', 'benchGet1mH3', 'guzzle', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
-    'twenty HTTP/3 GETs at once' => ['HttpClient\\Http3Bench', 'benchConcurrent20H3', 'symfony', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
     'sleeping zero seconds' => ['Clock\\ClockBench', 'benchSleepZero', 'symfony', 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio'],
 ]);
 
 it('keeps its columns apart when an implementation has a long name', function (): void {
     [$status, $stdout] = runBench(benchXml(
         benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', 'benchSmallGetH3', ...['psr-components-php' => '2', 'symfony' => '1']),
-    ));
+    ), '--http3=reported');
 
     expect($status)->toBe(0)
         ->and($stdout)->toContain('HttpClient\\Http3Bench::benchSmallGetH3' . PHP_EOL . '  psr-components-php     2.000μs  2.00x' . PHP_EOL . '  symfony                1.000μs  1.00x' . PHP_EOL);
@@ -230,3 +228,37 @@ it('gates the other benchmarks of a class that has a reported one', function (st
     'over the limit' => ['1.2', 1],
     'within the limit' => ['1.05', 0],
 ]);
+
+it('gates HTTP/3 with the extension and reports it without', function (string $subject, string $competitor): void {
+    $xml = benchXml(benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', $subject, ...['psr-components' => '1.20', 'guzzle' => $competitor === 'guzzle' ? '1' : '2', 'symfony' => $competitor === 'symfony' ? '1' : '2']));
+
+    [$gatedStatus, $gated, $gatedErrors] = runBench($xml, '--http3=gated');
+    [$reportedStatus, $reported, $reportedErrors] = runBench($xml, '--http3=reported');
+
+    expect($gatedStatus)->toBe(1)
+        ->and($gatedErrors)->toBe('')
+        ->and($gated)->not->toContain('reported, not gated')
+        ->and($gated)->toEndWith("HttpClient\\Http3Bench::{$subject}: psr-components takes 1.20x {$competitor}'s time (limit 1.10x)." . PHP_EOL)
+        ->and($reportedStatus)->toBe(0)
+        ->and($reportedErrors)->toBe('')
+        ->and($reported)->not->toContain("{$subject}: psr-components takes")
+        ->and($reported)->toEndWith(
+            "HttpClient\\Http3Bench::{$subject} is reported, not gated: HTTP/3 is gated with the psr_http extension loaded; this run used the PHP transport." . PHP_EOL
+            . 'psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL,
+        );
+})->with([
+    'a small HTTP/3 GET' => ['benchSmallGetH3', 'symfony'],
+    'a 1 MiB HTTP/3 GET' => ['benchGet1mH3', 'guzzle'],
+    'twenty HTTP/3 GETs at once' => ['benchConcurrent20H3', 'symfony'],
+]);
+
+it('gates HTTP/3 by default exactly when the psr_http extension is loaded', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', 'benchGet1mH3', ...['psr-components' => '1.20', 'guzzle' => '1', 'symfony' => '2']),
+    ));
+
+    $loaded = trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('echo extension_loaded("psr_http") ? "yes" : "no";'))) === 'yes';
+
+    expect($status)->toBe($loaded ? 1 : 0)
+        ->and(str_contains($stdout, 'is reported, not gated: HTTP/3 is gated with the psr_http extension loaded'))->toBe(!$loaded);
+});
