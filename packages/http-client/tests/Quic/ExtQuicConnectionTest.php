@@ -29,7 +29,9 @@ function extStrict(): Tls
 }
 
 afterEach(function (): void {
-    Connection::$connecting = null;
+    if (!extension_loaded('psr_http')) {
+        Connection::$connecting = null;
+    }
 });
 
 it('opens the extension connection with the PHP path\'s parameters and a bare host', function (): void {

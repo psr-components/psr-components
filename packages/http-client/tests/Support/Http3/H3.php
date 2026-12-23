@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -40,7 +41,9 @@ final class H3
     /** @param (Closure(string, int): Datagrams)|null $datagrams */
     public static function connect(H3Server $server, ?Closure $datagrams = null): QuicConnection
     {
-        $quic = PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], $datagrams, ErrorCode::describe(...));
+        $quic = $datagrams === null
+            ? Engine::connect(Engine::loaded(), '127.0.0.1', $server->port(), $server->tls(), ['h3'], ErrorCode::describe(...))
+            : PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], $datagrams, ErrorCode::describe(...));
         Driver::until($quic, $quic->established(...), Deadline::in(5));
 
         return $quic;

@@ -10,6 +10,7 @@ use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
+use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -163,7 +164,11 @@ final class Containers
      */
     public function connect(array $alpn, ?Closure $datagrams = null): QuicConnection
     {
-        return PhpQuicConnection::connect(self::HOST, $this->port, new Tls(caFile: Certificates::authority()['caFile']), $alpn, $datagrams);
+        $tls = new Tls(caFile: Certificates::authority()['caFile']);
+
+        return $datagrams === null
+            ? Engine::connect(Engine::loaded(), self::HOST, $this->port, $tls, $alpn)
+            : PhpQuicConnection::connect(self::HOST, $this->port, $tls, $alpn, $datagrams);
     }
 
     public function client(): Client

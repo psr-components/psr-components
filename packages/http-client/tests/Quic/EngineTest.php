@@ -13,7 +13,9 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    Connection::$connecting = null;
+    if (!extension_loaded('psr_http')) {
+        Connection::$connecting = null;
+    }
 });
 
 it('uses the PHP path when the extension is not loaded', function (): void {
