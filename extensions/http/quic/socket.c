@@ -31,9 +31,9 @@ static void psr_http_quic_socket_throw(int event, const char *reason)
     zend_string_release(failure.reason);
 }
 
-static bool psr_http_quic_socket_unroutable(int error)
+static bool psr_http_quic_socket_drained(int error)
 {
-    return error == EHOSTUNREACH || error == ENETUNREACH;
+    return error == EAGAIN || error == EWOULDBLOCK;
 }
 
 static bool psr_http_quic_socket_refuse(int fd, int error)
@@ -186,13 +186,7 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
             continue;
         }
 
-        if (count < 0 && psr_http_quic_socket_unroutable(errno)) {
-            received++;
-
-            continue;
-        }
-
-        if (count < 0 && errno == ECONNREFUSED) {
+        if (count < 0 && !psr_http_quic_socket_drained(errno)) {
             psr_http_quic_network_refused(connection);
             received++;
 
@@ -225,13 +219,7 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
             continue;
         }
 
-        if (length < 0 && psr_http_quic_socket_unroutable(errno)) {
-            received++;
-
-            continue;
-        }
-
-        if (length < 0 && errno == ECONNREFUSED) {
+        if (length < 0 && !psr_http_quic_socket_drained(errno)) {
             psr_http_quic_network_refused(connection);
             received++;
 
