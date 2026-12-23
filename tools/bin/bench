@@ -55,6 +55,7 @@ const REPORTED_ONLY = [
 $arguments = array_slice($argv ?? [], 1);
 $limit = 1.10;
 $http3 = extension_loaded('psr_http') ? 'gated' : 'reported';
+$http3Required = false;
 $positional = [];
 
 foreach ($arguments as $argument) {
@@ -62,6 +63,7 @@ foreach ($arguments as $argument) {
         $limit = (float) substr($argument, 8);
     } elseif (str_starts_with($argument, '--http3=')) {
         $http3 = substr($argument, 8);
+        $http3Required = $http3 === 'gated';
     } else {
         $positional[] = $argument;
     }
@@ -89,7 +91,19 @@ try {
     $comparison = Comparison::fromXml($report);
     echo $comparison->table('nyholm', 'monolog', 'symfony', 'guzzle', 'relay');
     $gated = $comparison->covers(array_keys(GATES));
-    $failures = $comparison->failures(GATES, 'psr-components', $limit, array_keys($reportedOnly));
+    $absent = [];
+
+    foreach ($http3Required ? HTTP3_SUBJECTS : [] as $subject) {
+        $name = $comparison->name($subject);
+
+        if ($name === null) {
+            $absent[$subject] = sprintf('%s is not in the report, so the HTTP/3 gate has nothing to check; check that caddy is on PATH and that libcurl has HTTP/3 where phpbench ran.', str_replace('PsrComponents\\Benchmarks\\', '', $subject));
+        } elseif (!$comparison->has($subject, 'psr-components')) {
+            $absent[$subject] = sprintf('%s has no "psr-components" results, so the psr_http extension was not loaded where phpbench ran; check that the benchmark image enables it (php --ri psr_http).', $name);
+        }
+    }
+
+    $failures = [...array_values($absent), ...$comparison->failures(GATES, 'psr-components', $limit, [...array_keys($reportedOnly), ...array_keys($absent)])];
 } catch (RuntimeException $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
     exit(2);
@@ -103,7 +117,7 @@ foreach ($reportedOnly as $subject => $reason) {
     }
 }
 
-if (!$gated) {
+if (!$gated && $absent === []) {
     echo 'The report has no benchmarks in a gated namespace, so nothing is gated.', PHP_EOL;
 
     exit(0);

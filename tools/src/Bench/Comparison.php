@@ -151,6 +151,11 @@ final readonly class Comparison
         return $table;
     }
 
+    public function has(string $subject, string $implementation): bool
+    {
+        return array_key_exists($implementation, $this->fastest[$subject] ?? []);
+    }
+
     public function name(string $subject): ?string
     {
         return $this->names[$subject] ?? null;
