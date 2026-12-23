@@ -67,7 +67,7 @@ final class Huffman
         26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26,
     ];
 
-    /** @var list<list<int>>|null */
+    /** @var list<int>|null */
     private static ?array $steps = null;
 
     /** @var array<int, true>|null */
@@ -122,24 +122,36 @@ final class Huffman
 
         for ($i = 0; $i < $length; ++$i) {
             $byte = ord($bytes[$i]);
+            $step = $steps[$state | ($byte >> 4)];
 
-            foreach ([$byte >> 4, $byte & 0x0f] as $nibble) {
-                $step = $steps[$state][$nibble];
+            if ($step < 0) {
+                throw self::endOfString();
+            }
 
-                if ($step < 0) {
-                    throw new EncodingError('a Huffman string contains the end-of-string symbol');
+            $state = $step & 0xffff;
+
+            if ($step > 0xffff) {
+                if (++$produced > $maxLength) {
+                    throw self::tooLong($maxLength);
                 }
 
-                $state = $step & 0xffff;
-                $symbol = $step >> 16;
+                $out .= chr((($step >> 16) - 1) & 0xff);
+            }
 
-                if ($symbol > 0) {
-                    if (++$produced > $maxLength) {
-                        throw new EncodingError(sprintf('a Huffman string is longer than %d bytes', $maxLength), true);
-                    }
+            $step = $steps[$state | ($byte & 0x0f)];
 
-                    $out .= chr(($symbol - 1) & 0xff);
+            if ($step < 0) {
+                throw self::endOfString();
+            }
+
+            $state = $step & 0xffff;
+
+            if ($step > 0xffff) {
+                if (++$produced > $maxLength) {
+                    throw self::tooLong($maxLength);
                 }
+
+                $out .= chr((($step >> 16) - 1) & 0xff);
             }
         }
 
@@ -150,7 +162,17 @@ final class Huffman
         return $out;
     }
 
-    /** @return list<list<int>> */
+    private static function endOfString(): EncodingError
+    {
+        return new EncodingError('a Huffman string contains the end-of-string symbol');
+    }
+
+    private static function tooLong(int $maxLength): EncodingError
+    {
+        return new EncodingError(sprintf('a Huffman string is longer than %d bytes', $maxLength), true);
+    }
+
+    /** @return list<int> */
     private static function steps(): array
     {
         if (self::$steps !== null) {
@@ -183,21 +205,19 @@ final class Huffman
 
         for ($depth = 1; $depth <= 7; ++$depth) {
             $node = $child[$node * 2 + 1] ?? 0;
-            $accepting[$node] = true;
+            $accepting[$node << 4] = true;
         }
 
         $steps = [];
 
         foreach ($leaf as $index => $symbolAt) {
-            if ($symbolAt !== -1) {
-                $steps[] = [];
-
-                continue;
-            }
-
-            $row = [];
-
             for ($nibble = 0; $nibble < 16; ++$nibble) {
+                if ($symbolAt !== -1) {
+                    $steps[] = -1;
+
+                    continue;
+                }
+
                 $node = $index;
                 $emitted = 0;
 
@@ -217,10 +237,8 @@ final class Huffman
                     }
                 }
 
-                $row[] = $emitted < 0 ? -1 : ($emitted << 16) | $node;
+                $steps[] = $emitted < 0 ? -1 : ($emitted << 16) | ($node << 4);
             }
-
-            $steps[] = $row;
         }
 
         self::$accepting = $accepting;
