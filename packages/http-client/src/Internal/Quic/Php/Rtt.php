@@ -61,6 +61,11 @@ final class Rtt
         return $this->min;
     }
 
+    public function sampled(): bool
+    {
+        return $this->sampled;
+    }
+
     public function latest(): int
     {
         return $this->latest;

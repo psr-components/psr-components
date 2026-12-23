@@ -25,6 +25,7 @@ use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Quic\LateInitials;
 use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
@@ -534,41 +535,34 @@ it('resends its Finished as soon as the server repeats its Initial flight after 
         ->and($server->complete)->toBeTrue();
 });
 
-it('resends its Finished early at most once per smoothed RTT however many copies of a server Initial arrive after it discarded its Initial keys', function (): void {
-    $client = TestServer::core();
-    $server = new TestServer();
-    $server->receive((string) $client->transmit(0), 10 * Link::MS);
-    $initial = null;
+it('spends no early Finished resend on copies of a server Initial it has already seen, however far apart they arrive', function (): void {
+    $late = LateInitials::afterHandshake();
+    $copies = array_map(static fn(int $at): int => $late->resends($late->initial, $at * Link::MS), [21, 100, 200, 300]);
+    $repeat = $late->variant(1);
 
-    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
-        $client->receive($datagram, 20 * Link::MS);
+    expect($copies)->toBe([0, 0, 0, 0])
+        ->and($late->resends($repeat, 400 * Link::MS))->toBe(1)
+        ->and($late->resends($repeat, 500 * Link::MS))->toBe(0)
+        ->and($late->resends($repeat, 600 * Link::MS))->toBe(0)
+        ->and($late->client->failure())->toBeNull();
+});
 
-        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
-            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
-                $initial ??= $packet;
-            }
-        }
-    }
+it('resends its Finished early for distinct server Initials at most once per minimum RTT and at most four times', function (): void {
+    $late = LateInitials::afterHandshake();
+    $resends = array_map(static fn(int $n, int $at): int => $late->resends($late->variant($n), $at * Link::MS), range(1, 6), [21, 40, 41, 61, 81, 101]);
 
-    while ($client->transmit(20 * Link::MS) !== null) {
-    }
+    expect($resends)->toBe([1, 0, 1, 1, 1, 0])
+        ->and($late->client->failure())->toBeNull();
+});
 
-    $resends = static function (int $at) use ($client, $initial): int {
-        $client->receive((string) $initial, $at);
-        $sent = 0;
-
-        while ($client->transmit($at) !== null) {
-            ++$sent;
-        }
-
-        return $sent;
-    };
-    $burst = array_sum(array_map($resends, range(21 * Link::MS, 26 * Link::MS, Link::MS)));
+it('forgets the oldest of the 16 server Initials it remembers', function (): void {
+    $late = LateInitials::afterHandshake();
+    $burst = array_sum(array_map(static fn(int $n): int => $late->resends($late->variant($n), 21 * Link::MS), range(1, 16)));
 
     expect($burst)->toBe(1)
-        ->and($resends(40 * Link::MS))->toBe(0)
-        ->and($resends(41 * Link::MS))->toBe(1)
-        ->and($client->failure())->toBeNull();
+        ->and($late->resends($late->variant(16), 100 * Link::MS))->toBe(0)
+        ->and($late->resends($late->initial, 200 * Link::MS))->toBe(1)
+        ->and($late->client->failure())->toBeNull();
 });
 
 it('ignores a server Initial once the handshake is confirmed', function (): void {

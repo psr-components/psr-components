@@ -30,6 +30,8 @@ final class Core
 
     private const int EARLY_CRYPTO_RESENDS = 4;
 
+    private const int REMEMBERED_INITIALS = 16;
+
     private const int MAX_REASON_LENGTH = 256;
 
     private const int CRYPTO_FRAME_TYPE = 0x06;
@@ -80,6 +82,9 @@ final class Core
     private bool $hastened = false;
 
     private ?int $initialHastenedAt = null;
+
+    /** @var array<string, true> */
+    private array $serverInitials = [];
 
     private bool $keyUpdated = false;
 
@@ -449,11 +454,12 @@ final class Core
     private function packet(PacketType $type, string $bytes, int $now): bool
     {
         $space = $this->space($type);
+        $repeated = $type === PacketType::Initial && $this->remember($bytes);
 
         if (!$space->readable()) {
             if (!$space->discarded()) {
                 $space->buffer($bytes);
-            } elseif ($type === PacketType::Initial && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= $this->rtt->smoothed()) && $this->hasten()) {
+            } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
                 $this->initialHastenedAt = $now;
             }
 
@@ -591,6 +597,23 @@ final class Core
                 $this->complete($event);
             }
         }
+    }
+
+    private function remember(string $initial): bool
+    {
+        $hash = hash('xxh128', $initial);
+
+        if (isset($this->serverInitials[$hash])) {
+            return true;
+        }
+
+        if (\count($this->serverInitials) >= self::REMEMBERED_INITIALS) {
+            array_shift($this->serverInitials);
+        }
+
+        $this->serverInitials[$hash] = true;
+
+        return false;
     }
 
     private function hasten(): bool

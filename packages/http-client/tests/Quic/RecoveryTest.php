@@ -17,6 +17,7 @@ it('starts the RTT estimate at 333 ms', function (): void {
     expect($rtt->smoothed())->toBe(333_000_000)
         ->and($rtt->variance())->toBe(166_500_000)
         ->and($rtt->min())->toBe(0)
+        ->and($rtt->sampled())->toBeFalse()
         ->and($rtt->latest())->toBe(0);
 });
 
@@ -27,6 +28,7 @@ it('takes the first RTT sample whole and ignores its ack delay', function (): vo
     expect($rtt->smoothed())->toBe(100_000_000)
         ->and($rtt->variance())->toBe(50_000_000)
         ->and($rtt->min())->toBe(100_000_000)
+        ->and($rtt->sampled())->toBeTrue()
         ->and($rtt->latest())->toBe(100_000_000);
 });
 
