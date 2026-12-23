@@ -127,7 +127,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Http2/Frame.php](tree/packages/http-client/src/Internal/Http2/Frame.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [packages/http-client/src/Internal/Http2/FrameType.php](tree/packages/http-client/src/Internal/Http2/FrameType.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
 | [packages/http-client/src/Internal/Http2/Frames.php](tree/packages/http-client/src/Internal/Http2/Frames.php.md) | 100.0% | ██████████ | 71 | 71 | 0 |
-| [packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php](tree/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
+| [packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php](tree/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php.md) | 100.0% | ██████████ | 36 | 36 | 0 |
 | [packages/http-client/src/Internal/Http2/Hpack/Hpack.php](tree/packages/http-client/src/Internal/Http2/Hpack/Hpack.php.md) | 100.0% | ██████████ | 77 | 77 | 0 |
 | [packages/http-client/src/Internal/Http2/Hpack/StaticTable.php](tree/packages/http-client/src/Internal/Http2/Hpack/StaticTable.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
 | [packages/http-client/src/Internal/Http2/ProtocolError.php](tree/packages/http-client/src/Internal/Http2/ProtocolError.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |

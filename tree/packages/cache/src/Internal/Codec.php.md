@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 31 of 31.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Codec.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Codec.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -33,44 +33,44 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16             /**
      17              * @throws ValueNotSerializable
      18              */
-+    19   650x      public static function plain(string $key, mixed $value): bool
++    19   662x      public static function plain(string $key, mixed $value): bool
      20             {
-+    21   650x          if (is_array($value)) {
-+    22    63x              $plain = true;
++    21   662x          if (is_array($value)) {
++    22    75x              $plain = true;
      23
-+    24    63x              foreach ($value as $index => $item) {
-+    25    59x                  if (ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference) {
-+    26     9x                      $plain = false;
++    24    75x              foreach ($value as $index => $item) {
++    25    71x                  if (ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference) {
++    26    13x                      $plain = false;
      27
-+    28     9x                      continue;
++    28    13x                      continue;
      29                         }
      30
-+    31    55x                  if (!is_scalar($item) && $item !== null && !self::plain($key, $item)) {
-+    32     6x                      $plain = false;
++    31    67x                  if (!is_scalar($item) && $item !== null && !self::plain($key, $item)) {
++    32    18x                      $plain = false;
      33                         }
      34                     }
      35
-+    36    59x              return $plain;
++    36    67x              return $plain;
      37                 }
      38
-+    39   612x          if (is_scalar($value) || $value === null) {
++    39   620x          if (is_scalar($value) || $value === null) {
 +    40   548x              return true;
      41                 }
      42
-+    43    67x          if (is_object($value)) {
-+    44    59x              return false;
++    43    75x          if (is_object($value)) {
++    44    67x              return false;
      45                 }
      46
-+    47     8x          throw new ValueNotSerializable($key, get_debug_type($value));
++    47    16x          throw new ValueNotSerializable($key, get_debug_type($value));
      48             }
      49
      50             /**
      51              * @throws ValueNotSerializable
      52              */
-+    53    68x      public static function freeze(string $key, mixed $value): string
++    53    72x      public static function freeze(string $key, mixed $value): string
      54             {
      55                 try {
-+    56    68x              return serialize($value);
++    56    72x              return serialize($value);
 +    57    14x          } catch (Throwable $error) {
 +    58    14x              throw new ValueNotSerializable($key, self::culprit($error) ?? get_debug_type($value), $error);
      59                 }
@@ -79,33 +79,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62             /**
      63              * @param-out bool $ok
      64              */
-+    65   156x      public static function thaw(mixed $payload, ?bool &$ok): mixed
++    65   160x      public static function thaw(mixed $payload, ?bool &$ok): mixed
      66             {
-+    67   156x          $ok = false;
++    67   160x          $ok = false;
      68
-+    69   156x          if (!is_string($payload)) {
++    69   160x          if (!is_string($payload)) {
 +    70     1x              return null;
      71                 }
      72
-+    73   156x          if ($payload === 'b:0;') {
++    73   160x          if ($payload === 'b:0;') {
 +    74     4x              $ok = true;
      75
 +    76     4x              return false;
      77                 }
      78
-+    79   152x          set_error_handler(static fn(): bool => true);
++    79   156x          set_error_handler(static fn(): bool => true);
      80
      81                 try {
-+    82   152x              $value = unserialize($payload);
++    82   156x              $value = unserialize($payload);
 +    83     1x          } catch (Throwable) {
 +    84     1x              return null;
      85                 } finally {
-+    86   152x              restore_error_handler();
++    86   156x              restore_error_handler();
      87                 }
      88
-+    89   152x          $ok = $value !== false;
++    89   156x          $ok = $value !== false;
      90
-+    91   152x          return $value;
++    91   156x          return $value;
      92             }
      93
 +    94    14x      private static function culprit(Throwable $error): ?string

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 75 of 75.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Testing/FakeCache.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Testing/FakeCache.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -42,23 +42,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25             /** @var list<string> */
      26             private array $invalidated = [];
      27
-+    28   449x      public function __construct(ClockInterface $clock = new SystemClock(), Randomizer $randomizer = new Randomizer())
++    28   452x      public function __construct(ClockInterface $clock = new SystemClock(), Randomizer $randomizer = new Randomizer())
      29             {
-+    30   449x          $this->core = new Core(
-+    31   449x              new MemoryStore(),
-+    32   449x              '',
-+    33   449x              null,
-+    34   449x              10.0,
-+    35   449x              $clock,
-+    36   449x              null,
-+    37   449x              $randomizer,
-+    38   449x              function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
-+    39   153x                  $this->cached[] = new Cached($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
-+    40   449x              },
-+    41   449x              function (array $tags): void {
++    30   452x          $this->core = new Core(
++    31   452x              new MemoryStore(),
++    32   452x              '',
++    33   452x              null,
++    34   452x              10.0,
++    35   452x              $clock,
++    36   452x              null,
++    37   452x              $randomizer,
++    38   452x              function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
++    39   154x                  $this->cached[] = new Cached($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
++    40   452x              },
++    41   452x              function (array $tags): void {
 +    42    18x                  array_push($this->invalidated, ...$tags);
-+    43   449x              },
-+    44   449x          );
++    43   452x              },
++    44   452x          );
      45             }
      46
      47             /**

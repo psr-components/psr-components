@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Delegates.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Delegates.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             private readonly Core $core;
      19
      20             #[Override]
-+    21   504x      public function getItem(string $key): CacheItem
++    21   516x      public function getItem(string $key): CacheItem
      22             {
-+    23   504x          return $this->core->getItem($key);
++    23   516x          return $this->core->getItem($key);
      24             }
      25
      26             /**
@@ -51,15 +51,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34             }
      35
      36             #[Override]
-+    37   230x      public function hasItem(string $key): bool
++    37   238x      public function hasItem(string $key): bool
      38             {
-+    39   230x          return $this->core->hasItem($key);
++    39   238x          return $this->core->hasItem($key);
      40             }
      41
      42             #[Override]
-+    43  1561x      public function clear(): bool
++    43  1564x      public function clear(): bool
      44             {
-+    45  1561x          return $this->core->clear();
++    45  1564x          return $this->core->clear();
      46             }
      47
      48             #[Override]
@@ -78,15 +78,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      61             }
      62
      63             #[Override]
-+    64   301x      public function save(CacheItemInterface $item): bool
++    64   313x      public function save(CacheItemInterface $item): bool
      65             {
-+    66   301x          return $this->core->save($item);
++    66   313x          return $this->core->save($item);
      67             }
      68
      69             #[Override]
-+    70   134x      public function saveDeferred(CacheItemInterface $item): bool
++    70   142x      public function saveDeferred(CacheItemInterface $item): bool
      71             {
-+    72   134x          return $this->core->saveDeferred($item);
++    72   142x          return $this->core->saveDeferred($item);
      73             }
      74
      75             #[Override]

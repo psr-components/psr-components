@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 156 of 156.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Http3/Session.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Http3/Session.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -305,12 +305,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   281    22x              return;
     282                 }
     283
-+   284     7x          if ($deadline->passed()) {
++   284     8x          if ($deadline->passed()) {
 +   285     4x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     286                 }
     287
-+   288     4x          if ($due !== null && $this->passed >= $due) {
-+   289     2x              return;
++   288     5x          if ($due !== null && $this->passed >= $due) {
++   289     3x              return;
     290                 }
     291
 +   292     2x          $this->drive();

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Internal/Directory.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Directory.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -37,61 +37,61 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20              * @throws UnsafeDirectory
      21              * @throws UnsupportedPlatform
      22              */
-+    23   452x      public static function prepare(?string $directory, bool $trustGroup, string $os = PHP_OS_FAMILY, ?int $uid = null, bool $posix = true): string
++    23   455x      public static function prepare(?string $directory, bool $trustGroup, string $os = PHP_OS_FAMILY, ?int $uid = null, bool $posix = true): string
      24             {
-+    25   452x          if ($os === 'Windows') {
++    25   455x          if ($os === 'Windows') {
 +    26     1x              throw new UnsupportedPlatform($os);
      27                 }
      28
-+    29   451x          $posix = $posix && extension_loaded('posix');
++    29   454x          $posix = $posix && extension_loaded('posix');
      30
-+    31   451x          if ($trustGroup && !$posix) {
++    31   454x          if ($trustGroup && !$posix) {
 +    32     1x              throw new PosixUnavailable();
      33                 }
      34
-+    35   450x          $uid ??= self::uid($posix);
-+    36   450x          $path = $directory ?? sys_get_temp_dir() . '/psr-components-cache-' . $uid;
++    35   453x          $uid ??= self::uid($posix);
++    36   453x          $path = $directory ?? sys_get_temp_dir() . '/psr-components-cache-' . $uid;
      37
-+    38   450x          if (!self::create($path)) {
++    38   453x          if (!self::create($path)) {
 +    39     1x              throw new DirectoryNotWritable($path);
      40                 }
      41
-+    42   449x          $real = $directory === null ? $path : realpath($path);
-+    43   449x          $stat = is_string($real) ? ($directory === null ? lstat($real) : stat($real)) : false;
++    42   452x          $real = $directory === null ? $path : realpath($path);
++    43   452x          $stat = is_string($real) ? ($directory === null ? lstat($real) : stat($real)) : false;
      44
-+    45   449x          if ($stat !== false && ($stat['mode'] & 0o170000) === 0o120000) {
++    45   452x          if ($stat !== false && ($stat['mode'] & 0o170000) === 0o120000) {
 +    46     1x              throw new UnsafeDirectory($path, 'is a symbolic link');
      47                 }
      48
-+    49   448x          if (!is_string($real) || $stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
++    49   451x          if (!is_string($real) || $stat === false || ($stat['mode'] & 0o170000) !== 0o040000) {
 +    50     1x              throw new UnsafeDirectory($path, 'is not a directory');
      51                 }
      52
-+    53   447x          if (($stat['mode'] & 0o002) !== 0) {
++    53   450x          if (($stat['mode'] & 0o002) !== 0) {
 +    54     2x              throw new UnsafeDirectory($real, 'can be written by every user');
      55                 }
      56
-+    57   445x          $ours = $trustGroup && $directory !== null && in_array($stat['gid'], [posix_getegid(), ...self::groups()], true);
++    57   448x          $ours = $trustGroup && $directory !== null && in_array($stat['gid'], [posix_getegid(), ...self::groups()], true);
      58
-+    59   445x          if ($stat['uid'] !== $uid && !$ours) {
++    59   448x          if ($stat['uid'] !== $uid && !$ours) {
 +    60     2x              throw new UnsafeDirectory($real, 'belongs to another user');
      61                 }
      62
-+    63   443x          if (($stat['mode'] & 0o020) !== 0 && !$ours) {
++    63   446x          if (($stat['mode'] & 0o020) !== 0 && !$ours) {
 +    64     1x              throw new UnsafeDirectory($real, 'can be written by its group');
      65                 }
      66
-+    67   443x          if (!is_writable($real)) {
++    67   446x          if (!is_writable($real)) {
 +    68     1x              throw new DirectoryNotWritable($real);
      69                 }
      70
-+    71   442x          return $real;
++    71   445x          return $real;
      72             }
      73
-+    74   447x      public static function uid(bool $posix = true): int
++    74   450x      public static function uid(bool $posix = true): int
      75             {
-+    76   447x          if ($posix && function_exists('posix_geteuid')) {
-+    77   446x              return posix_geteuid();
++    76   450x          if ($posix && function_exists('posix_geteuid')) {
++    77   449x              return posix_geteuid();
      78                 }
      79
 +    80     1x          $file = tempnam(sys_get_temp_dir(), 'psrc');
@@ -113,10 +113,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    96     3x          return is_array($groups) ? $groups : [];
      97             }
      98
-+    99   450x      private static function create(string $path): bool
++    99   453x      private static function create(string $path): bool
     100             {
-+   101   450x          if (file_exists($path) || is_link($path)) {
-+   102   445x              return true;
++   101   453x          if (file_exists($path) || is_link($path)) {
++   102   448x              return true;
     103                 }
     104
 +   105     5x          set_error_handler(static fn(): bool => true);

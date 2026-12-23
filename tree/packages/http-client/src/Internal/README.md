@@ -2,14 +2,14 @@
 
 # `packages/http-client/src/Internal/`
 
-**100.0%** covered: 5,209 of 5,209.
+**100.0%** covered: 5,221 of 5,221.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [AltSvc/](AltSvc/README.md) | 100.0% | ██████████ | 169 | 169 | 0 |
 | [Fields/](Fields/README.md) | 100.0% | ██████████ | 161 | 161 | 0 |
 | [Http1/](Http1/README.md) | 100.0% | ██████████ | 186 | 186 | 0 |
-| [Http2/](Http2/README.md) | 100.0% | ██████████ | 517 | 517 | 0 |
+| [Http2/](Http2/README.md) | 100.0% | ██████████ | 529 | 529 | 0 |
 | [Http3/](Http3/README.md) | 100.0% | ██████████ | 446 | 446 | 0 |
 | [Io/](Io/README.md) | 100.0% | ██████████ | 523 | 523 | 0 |
 | [Quic/](Quic/README.md) | 100.0% | ██████████ | 1,994 | 1,994 | 0 |

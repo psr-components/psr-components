@@ -2,11 +2,11 @@
 
 # `packages/http-client/src/Internal/Http2/Hpack/`
 
-**100.0%** covered: 113 of 113.
+**100.0%** covered: 125 of 125.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [DynamicTable.php](DynamicTable.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
+| [DynamicTable.php](DynamicTable.php.md) | 100.0% | ██████████ | 36 | 36 | 0 |
 | [Hpack.php](Hpack.php.md) | 100.0% | ██████████ | 77 | 77 | 0 |
 | [StaticTable.php](StaticTable.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
 

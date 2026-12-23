@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/FilesystemPool.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/FilesystemPool.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -48,7 +48,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31              * @throws UnsafeDirectory
      32              * @throws UnsupportedPlatform
      33              */
-+    34   437x      public function __construct(
++    34   440x      public function __construct(
      35                 ?string $directory = null,
      36                 string $namespace = '',
      37                 bool $trustGroup = false,
@@ -58,8 +58,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      41                 ?EventDispatcherInterface $dispatcher = null,
      42                 Randomizer $randomizer = new Randomizer(),
      43             ) {
-+    44   437x          $this->store = new FilesystemStore(Directory::prepare($directory, $trustGroup), $namespace, $trustGroup);
-+    45   437x          $this->core = new Core($this->store, $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
++    44   440x          $this->store = new FilesystemStore(Directory::prepare($directory, $trustGroup), $namespace, $trustGroup);
++    45   440x          $this->core = new Core($this->store, $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
      46             }
      47
 +    48     3x      public function prune(): int

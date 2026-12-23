@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Io/Loop.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Io/Loop.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -168,9 +168,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   806x      public function readable($socket, Deadline $deadline): void
++   148   805x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   806x          $this->await($socket, false, $deadline);
++   150   805x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -309,7 +309,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     286                     }
     287
 +   288   154x              if ($timeout > 0.0) {
-+   289    65x                  usleep((int) ceil($timeout * 1e6));
++   289    67x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
 +   292   154x              $readable = [];
@@ -340,8 +340,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     317
 +   318   877x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   319   118x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    30x                  unset($this->parked[$id]);
-+   321    30x                  $resume[] = [$fiber, false];
++   320    31x                  unset($this->parked[$id]);
++   321    31x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 28 of 28.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/CacheItem.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/CacheItem.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -50,24 +50,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private bool $explicit;
      35
-+    36  1844x      private function __construct(
++    36  1856x      private function __construct(
      37                 private readonly ClockInterface $clock,
      38                 private readonly ?int $defaultLifetime,
      39                 private readonly bool $hit,
      40             ) {
-+    41  1844x          $this->explicit = $hit;
++    41  1856x          $this->explicit = $hit;
      42             }
      43
      44             #[Override]
-+    45   498x      public function getKey(): string
++    45   510x      public function getKey(): string
      46             {
-+    47   498x          return $this->key;
++    47   510x          return $this->key;
      48             }
      49
      50             #[Override]
-+    51   572x      public function get(): mixed
++    51   584x      public function get(): mixed
      52             {
-+    53   572x          return $this->value;
++    53   584x          return $this->value;
      54             }
      55
      56             #[Override]
@@ -77,11 +77,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      60             }
      61
      62             #[Override]
-+    63   497x      public function set(mixed $value): static
++    63   509x      public function set(mixed $value): static
      64             {
-+    65   497x          $this->value = $value;
++    65   509x          $this->value = $value;
      66
-+    67   497x          return $this;
++    67   509x          return $this;
      68             }
      69
      70             #[Override]
@@ -139,9 +139,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   122    16x          return $this->until = $time === false ? null : $time->setTimezone($this->clock->now()->getTimezone());
     123             }
     124
-+   125   273x      private function defaultExpiration(): ?DateTimeImmutable
++   125   274x      private function defaultExpiration(): ?DateTimeImmutable
     126             {
-+   127   273x          return $this->defaultLifetime === null ? null : $this->clock->now()->modify(sprintf('%+d seconds', $this->defaultLifetime));
++   127   274x          return $this->defaultLifetime === null ? null : $this->clock->now()->modify(sprintf('%+d seconds', $this->defaultLifetime));
     128             }
     129         }
 ```

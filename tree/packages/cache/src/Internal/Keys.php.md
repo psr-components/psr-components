@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/Keys.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Keys.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -31,10 +31,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         {
      15             public const string RESERVED = '{}()/\\@:';
      16
-+    17   788x      public static function key(string $key): string
++    17   796x      public static function key(string $key): string
      18             {
-+    19   788x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
-+    20   717x              return $key;
++    19   796x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
++    20   725x              return $key;
      21                 }
      22
 +    23   186x          throw self::invalid($key);
@@ -65,9 +65,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    48    62x          throw new InvalidTag($tag, self::problem($tag));
      49             }
      50
-+    51  1855x      public static function namespace(string $namespace): string
++    51  1867x      public static function namespace(string $namespace): string
      52             {
-+    53  1855x          return $namespace === '' ? '' : self::key($namespace);
++    53  1867x          return $namespace === '' ? '' : self::key($namespace);
      54             }
      55
 +    56    76x      public static function type(mixed $key): InvalidKey

@@ -2,11 +2,11 @@
 
 # `packages/http-client/src/Internal/Http2/`
 
-**100.0%** covered: 517 of 517.
+**100.0%** covered: 529 of 529.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [Hpack/](Hpack/README.md) | 100.0% | ██████████ | 113 | 113 | 0 |
+| [Hpack/](Hpack/README.md) | 100.0% | ██████████ | 125 | 125 | 0 |
 | [ErrorCode.php](ErrorCode.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Frame.php](Frame.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [FrameType.php](FrameType.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -69,17 +69,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    45   383x          return $grown;
      46             }
      47
-+    48    58x      public function reset(ResetStream $frame): int
++    48    59x      public function reset(ResetStream $frame): int
      49             {
-+    50    58x          $finished = $this->finished();
-+    51    58x          $grown = $this->account($frame->finalSize, true);
++    50    59x          $finished = $this->finished();
++    51    59x          $grown = $this->account($frame->finalSize, true);
      52
-+    53    55x          if (!$finished) {
++    53    56x          if (!$finished) {
 +    54    54x              $this->resetCode = $frame->errorCode;
 +    55    54x              $this->reassembly = null;
      56                 }
      57
-+    58    55x          return $grown;
++    58    56x          return $grown;
      59             }
      60
 +    61   364x      public function read(): string
@@ -140,9 +140,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   382x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     117             }
     118
-+   119     3x      public function maximum(): ?MaxStreamData
++   119     2x      public function maximum(): ?MaxStreamData
     120             {
-+   121     3x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   121     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     122             }
     123
 +   124   397x      public function consumed(): int

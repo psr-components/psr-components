@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 48 of 48.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/cache/src/Internal/MemoryStore.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/MemoryStore.php) at `63462f3`
 
 ## Uncovered lines
 
@@ -39,7 +39,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22
      23             private ?string $last = null;
      24
-+    25   980x      public function __construct(private readonly ?int $maxItems = null) {}
++    25   986x      public function __construct(private readonly ?int $maxItems = null) {}
      26
      27             #[Override]
 +    28     8x      public function scope(): string
@@ -48,21 +48,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31             }
      32
      33             #[Override]
-+    34   384x      public function one(string $key): array|int|null
++    34   390x      public function one(string $key): array|int|null
      35             {
-+    36   384x          $entry = $this->items[$key] ?? null;
++    36   390x          $entry = $this->items[$key] ?? null;
      37
-+    38   384x          if ($entry === null) {
-+    39   306x              return $this->counters[$key] ?? null;
++    38   390x          if ($entry === null) {
++    39   312x              return $this->counters[$key] ?? null;
      40                 }
      41
-+    42   239x          if ($this->maxItems !== null && $this->last !== $key) {
++    42   241x          if ($this->maxItems !== null && $this->last !== $key) {
 +    43    21x              unset($this->items[$key]);
 +    44    21x              $this->items[$key] = $entry;
 +    45    21x              $this->last = $key;
      46                 }
      47
-+    48   239x          return $entry;
++    48   241x          return $entry;
      49             }
      50
      51             #[Override]
@@ -94,24 +94,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      77             }
      78
      79             #[Override]
-+    80   343x      public function store(array $entries, float $now): bool
++    80   345x      public function store(array $entries, float $now): bool
      81             {
-+    82   343x          foreach ($entries as $key => $entry) {
-+    83   343x              unset($this->items[$key]);
-+    84   343x              $this->items[$key] = $entry;
-+    85   343x              $this->last = (string) $key;
++    82   345x          foreach ($entries as $key => $entry) {
++    83   345x              unset($this->items[$key]);
++    84   345x              $this->items[$key] = $entry;
++    85   345x              $this->last = (string) $key;
      86                 }
      87
-+    88   343x          while ($this->maxItems !== null && count($this->items) > $this->maxItems) {
++    88   345x          while ($this->maxItems !== null && count($this->items) > $this->maxItems) {
 +    89     5x              unset($this->items[(string) array_key_first($this->items)]);
      90                 }
      91
-+    92   343x          if (count($this->items) > $this->sweepAt) {
++    92   345x          if (count($this->items) > $this->sweepAt) {
 +    93     4x              $this->items = array_filter($this->items, static fn(array $entry): bool => ($entry[2] ?? null) === null || $entry[2] > $now);
 +    94     4x              $this->sweepAt = max(64, 2 * count($this->items));
      95                 }
      96
-+    97   343x          return true;
++    97   345x          return true;
      98             }
      99
     100             #[Override]
