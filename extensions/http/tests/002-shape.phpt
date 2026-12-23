@@ -21,7 +21,7 @@ try {
 
 try {
     Connection::connect('localhost', 443, 'localhost', ['h3'], []);
-} catch (Error $e) {
+} catch (ValueError $e) {
     echo $e::class, ': ', $e->getMessage(), "\n";
 }
 
@@ -59,7 +59,7 @@ var_dump($names === $expected, array_values(array_diff($expected, $names)), arra
 Error: Call to private PsrComponents\Http\Ext\Quic\Connection::__construct() from global scope
 bool(false)
 Exception: Unserialization of 'PsrComponents\Http\Ext\Quic\Connection' is not allowed
-Error: psr_http: connect is not built yet
+ValueError: PsrComponents\Http\Ext\Quic\Connection::connect(): Argument #5 ($parameters) must have the key "maxIdleTimeout" with an int from 0 to 4611686018427
 bool(true)
 array(0) {
 }
