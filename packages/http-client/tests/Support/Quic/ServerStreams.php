@@ -81,7 +81,11 @@ final class ServerStreams
 
     public function stop(int $id, int $code): void
     {
-        $this->outbox[] = ($this->streams->receive($id) ?? throw new RuntimeException('The stream is closed.'))->stop($code);
+        $frame = ($this->streams->receive($id) ?? throw new RuntimeException('The stream is closed.'))->stop($code);
+
+        if ($frame !== null) {
+            $this->outbox[] = $frame;
+        }
     }
 
     public function frame(object $frame): void
