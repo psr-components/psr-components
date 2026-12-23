@@ -28,6 +28,8 @@ final class AckTracker
 
     private bool $unreported = false;
 
+    private int $largestEliciting = -1;
+
     public function received(int $packetNumber, bool $ackEliciting, int $now): bool
     {
         if ($packetNumber <= $this->floor || $this->contains($packetNumber)) {
@@ -45,6 +47,7 @@ final class AckTracker
         }
 
         if ($ackEliciting) {
+            $this->largestEliciting = max($this->largestEliciting, $packetNumber);
             ++$this->pending;
             $this->firstPendingTime ??= $now;
 
@@ -76,9 +79,9 @@ final class AckTracker
         return $this->immediateAt ?? $this->firstPendingTime + $maxAckDelayNs;
     }
 
-    public function unreported(): bool
+    public function unreported(int $now, int $maxAckDelayNs): bool
     {
-        return $this->unreported;
+        return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
     }
 
     public function sent(): void

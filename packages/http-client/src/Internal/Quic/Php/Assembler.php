@@ -65,7 +65,7 @@ final readonly class Assembler
 
     public function due(PacketSpace $space): ?int
     {
-        return $space->acks->due($space->space === Space::Application ? $this->maxAckDelayNs : 0);
+        return $space->acks->due($this->delay($space));
     }
 
     public function close(PacketSpace $space, ConnectionClose $frame, string $dcid, string $scid, string $token, int $now): string
@@ -81,7 +81,7 @@ final readonly class Assembler
     private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
     {
         $due = $this->due($space);
-        $ack = $due === null && !$space->acks->unreported() ? null : $space->acks->frame($now, $this->ackDelayExponent);
+        $ack = $due === null && !$space->acks->unreported($now, $this->delay($space)) ? null : $space->acks->frame($now, $this->ackDelayExponent);
         $payload = $ack instanceof Ack ? FrameCodec::encode($ack) : '';
 
         if (\strlen($payload) > $budget) {
@@ -184,6 +184,11 @@ final readonly class Assembler
         $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
 
         return $packet;
+    }
+
+    private function delay(PacketSpace $space): int
+    {
+        return $space->space === Space::Application ? $this->maxAckDelayNs : 0;
     }
 
     private static function header(Space $space, string $dcid, string $scid, string $token): int

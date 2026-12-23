@@ -117,6 +117,32 @@ it('is no longer due once an ACK is sent', function (): void {
     expect($tracker->due(25_000_000))->toBe(500 + 25_000_000);
 });
 
+it('reports a packet that elicited no ACK only while the reported largest is at most max_ack_delay old or every ack-eliciting packet it covers is known acknowledged', function (): void {
+    $tracker = new AckTracker();
+    $tracker->received(0, true, 0);
+    $tracker->sent();
+    $tracker->received(1, false, 10_000_000);
+
+    expect($tracker->unreported(35_000_000, 25_000_000))->toBeTrue()
+        ->and($tracker->unreported(35_000_001, 25_000_000))->toBeFalse();
+
+    $tracker->acknowledged(0);
+
+    expect($tracker->unreported(1_000_000_000, 25_000_000))->toBeTrue();
+
+    $tracker->sent();
+
+    expect($tracker->unreported(1_000_000_000, 25_000_000))->toBeFalse();
+});
+
+it('reports packets that elicited no ACK however old they are when it has received no ack-eliciting packet', function (): void {
+    $tracker = new AckTracker();
+    $tracker->received(0, false, 0);
+    $tracker->received(1, false, 1_000_000);
+
+    expect($tracker->unreported(5_000_000_000, 0))->toBeTrue();
+});
+
 it('keeps at most 64 ranges and drops the oldest', function (): void {
     $tracker = new AckTracker();
     for ($i = 0; $i < 64; ++$i) {
