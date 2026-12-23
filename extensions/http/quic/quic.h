@@ -96,7 +96,8 @@ typedef struct {
     bool serving;
     bool stateless_reset;
     bool keep_alive;
-    ngtcp2_tstamp unreachable_at;
+    bool unreachable;
+    uint8_t silent_probes;
     psr_http_quic_failure failure;
     psr_http_quic_verdict verdict;
     psr_http_quic_certificate *chain;

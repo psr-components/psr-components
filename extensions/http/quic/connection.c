@@ -16,6 +16,9 @@
 #include "quic.h"
 
 #define PSR_HTTP_QUIC_DATAGRAMS_PER_PROCESS 64
+#define PSR_HTTP_QUIC_UNREACHABLE_PROBES 2
+
+ZEND_TLS uint64_t psr_http_quic_opened;
 #define PSR_HTTP_QUIC_CONNECTION_ID_LENGTH 8
 #define PSR_HTTP_QUIC_NO_VERDICT "There is no certificate chain waiting for a verdict; call verdict() only after pendingCertificates() returned one."
 
@@ -165,19 +168,23 @@ void psr_http_quic_network_refused(psr_http_quic_connection *connection)
         return;
     }
 
-    if (connection->unreachable_at == UINT64_MAX) {
-        connection->unreachable_at = psr_http_quic_now() + 2 * ngtcp2_conn_get_pto2(connection->conn);
-    }
+    connection->unreachable = true;
 }
 
-static void psr_http_quic_unreachable(psr_http_quic_connection *connection)
+static void psr_http_quic_silent_probe(psr_http_quic_connection *connection, const ngtcp2_conn_info *before)
 {
-    if (connection->failed || connection->unreachable_at == UINT64_MAX || psr_http_quic_now() < connection->unreachable_at) {
+    ngtcp2_conn_info after;
+
+    ngtcp2_conn_get_conn_info2(connection->conn, &after);
+
+    if (after.pkt_sent <= before->pkt_sent || after.bytes_in_flight <= before->bytes_in_flight) {
         return;
     }
 
-    psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_UNREACHABLE});
-    connection->serving = true;
+    if (++connection->silent_probes >= PSR_HTTP_QUIC_UNREACHABLE_PROBES) {
+        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_UNREACHABLE});
+        connection->serving = true;
+    }
 }
 
 static void psr_http_quic_keep_alive(psr_http_quic_connection *connection)
@@ -299,17 +306,45 @@ static ngtcp2_path psr_http_quic_path(psr_http_quic_connection *connection)
     return path;
 }
 
+static bool psr_http_quic_version_negotiation(const uint8_t *data, size_t length)
+{
+    if (length < 7 || (data[0] & 0x80) == 0 || data[1] != 0 || data[2] != 0 || data[3] != 0 || data[4] != 0) {
+        return false;
+    }
+
+    size_t offset = 6 + (size_t) data[5];
+
+    if (offset >= length) {
+        return false;
+    }
+
+    offset += 1 + (size_t) data[offset];
+
+    return offset < length && (length - offset) % 4 == 0;
+}
+
 static void psr_http_quic_receive(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
 {
-    connection->answered = true;
-    connection->unreachable_at = UINT64_MAX;
-
     if (connection->failed) {
         return;
     }
 
+    ngtcp2_conn_info info;
+
+    ngtcp2_conn_get_conn_info2(connection->conn, &info);
+
+    bool negotiation = info.pkt_recv == 0 && psr_http_quic_version_negotiation(data, length);
+    uint64_t opened = psr_http_quic_opened;
     ngtcp2_path path = psr_http_quic_path(connection);
     int read = ngtcp2_conn_read_pkt(connection->conn, &path, NULL, data, length, psr_http_quic_now());
+
+    if (psr_http_quic_opened != opened) {
+        connection->answered = true;
+        connection->unreachable = false;
+        connection->silent_probes = 0;
+    } else if (negotiation || read == NGTCP2_ERR_RECV_VERSION_NEGOTIATION) {
+        connection->answered = true;
+    }
 
     if (read != 0) {
         psr_http_quic_engine_error(connection, read);
@@ -368,6 +403,28 @@ static int psr_http_quic_new_connection_id(ngtcp2_conn *conn, ngtcp2_cid *cid, n
     return 0;
 }
 
+static int psr_http_quic_decrypt(uint8_t *dest, const ngtcp2_crypto_aead *aead, const ngtcp2_crypto_aead_ctx *aead_ctx, const uint8_t *ciphertext, size_t ciphertextlen, const uint8_t *nonce, size_t noncelen, const uint8_t *aad, size_t aadlen)
+{
+    int decrypted = ngtcp2_crypto_decrypt_cb(dest, aead, aead_ctx, ciphertext, ciphertextlen, nonce, noncelen, aad, aadlen);
+
+    if (decrypted == 0) {
+        psr_http_quic_opened++;
+    }
+
+    return decrypted;
+}
+
+static int psr_http_quic_recv_retry(ngtcp2_conn *conn, const ngtcp2_pkt_hd *hd, void *user_data)
+{
+    int accepted = ngtcp2_crypto_recv_retry_cb(conn, hd, user_data);
+
+    if (accepted == 0) {
+        ((psr_http_quic_connection *) user_data)->answered = true;
+    }
+
+    return accepted;
+}
+
 static int psr_http_quic_stateless_reset(ngtcp2_conn *conn, const ngtcp2_pkt_stateless_reset2 *reset, void *user_data)
 {
     (void) conn;
@@ -418,9 +475,9 @@ static bool psr_http_quic_engine_open(psr_http_quic_connection *connection, cons
         .recv_crypto_data = psr_http_quic_tls_recv_crypto_data,
         .handshake_completed = psr_http_quic_tls_handshake_completed,
         .encrypt = ngtcp2_crypto_encrypt_cb,
-        .decrypt = ngtcp2_crypto_decrypt_cb,
+        .decrypt = psr_http_quic_decrypt,
         .hp_mask = ngtcp2_crypto_hp_mask_cb,
-        .recv_retry = ngtcp2_crypto_recv_retry_cb,
+        .recv_retry = psr_http_quic_recv_retry,
         .rand = psr_http_quic_rand,
         .update_key = ngtcp2_crypto_update_key_cb,
         .delete_crypto_aead_ctx = ngtcp2_crypto_delete_crypto_aead_ctx_cb,
@@ -507,7 +564,6 @@ static zend_object *psr_http_quic_connection_create(zend_class_entry *ce)
 
     memset(connection, 0, offsetof(psr_http_quic_connection, std));
     connection->fd = -1;
-    connection->unreachable_at = UINT64_MAX;
     ZVAL_UNDEF(&connection->socket);
     connection->conn_ref.get_conn = psr_http_quic_get_conn;
     connection->conn_ref.user_data = connection;
@@ -625,7 +681,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, nextTimer)
         RETURN_THROWS();
     }
 
-    ngtcp2_tstamp expiry = MIN(ngtcp2_conn_get_expiry(connection->conn), connection->unreachable_at);
+    ngtcp2_tstamp expiry = ngtcp2_conn_get_expiry(connection->conn);
 
     if (expiry == UINT64_MAX) {
         RETURN_NULL();
@@ -647,10 +703,22 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, process)
     }
 
     psr_http_quic_socket_receive(connection, PSR_HTTP_QUIC_DATAGRAMS_PER_PROCESS, psr_http_quic_receive);
-    psr_http_quic_unreachable(connection);
     psr_http_quic_keep_alive(connection);
+
+    ngtcp2_conn_info before;
+    bool probing = !connection->failed && connection->unreachable && ngtcp2_conn_get_expiry(connection->conn) <= psr_http_quic_now();
+
+    if (probing) {
+        ngtcp2_conn_get_conn_info2(connection->conn, &before);
+        probing = before.bytes_in_flight > 0;
+    }
+
     psr_http_quic_expire(connection);
     psr_http_quic_flush(connection);
+
+    if (probing && !connection->failed) {
+        psr_http_quic_silent_probe(connection, &before);
+    }
     ERR_clear_error();
 
     if (psr_http_quic_rethrow(connection)) {
