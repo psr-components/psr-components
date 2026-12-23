@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace PsrComponents\Http\Client\Internal\Quic\Php;
+namespace PsrComponents\Http\Client\Internal\Quic;
 
 use Closure;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
-use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\NetworkFailure;
 
 /**
@@ -18,20 +17,21 @@ final class Failures
 {
     private const int MAX_REASON_LENGTH = 256;
 
-    public static function local(ProtocolError $error): Failure
+    public static function local(int $code, string $message): Failure
     {
-        return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($error->getCode()), $error->getCode(), $error->getMessage()));
+        return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
     }
 
-    public static function handshake(HandshakeFailure $failure): Failure
+    public static function handshake(int $alert, string $message): Failure
     {
-        $reason = $failure->getMessage();
+        $known = Alert::tryFrom($alert);
+        $reason = $message;
 
-        if ($failure->alert === Alert::NoApplicationProtocol) {
+        if ($alert === Alert::NoApplicationProtocol->value) {
             $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
         }
 
-        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $failure->alert->value, $failure->alert->name, $reason));
+        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason));
     }
 
     public static function versionNegotiation(): Failure
@@ -40,9 +40,9 @@ final class Failures
     }
 
     /** @param (Closure(int): string)|null $applicationError */
-    public static function peerClosed(ConnectionClose $close, ?Closure $applicationError = null): Failure
+    public static function peerClosed(bool $application, int $code, string $reason, ?Closure $applicationError = null): Failure
     {
-        return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($close->application, $close->code, $applicationError), self::reason($close->reason)));
+        return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($application, $code, $applicationError), self::reason($reason)));
     }
 
     /** @param (Closure(int): string)|null $applicationError */
@@ -68,6 +68,21 @@ final class Failures
     public static function unreachable(): Failure
     {
         return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
+    }
+
+    public static function refused(int $port): Failure
+    {
+        return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
+    }
+
+    public static function resolve(string $host, string $detail): Failure
+    {
+        return new Failure(NetworkFailure::Resolve, sprintf('getaddrinfo for %s failed: %s', $host, $detail));
+    }
+
+    public static function dial(string $host, int $port, string $detail): Failure
+    {
+        return new Failure(NetworkFailure::Connect, sprintf('Unable to connect to udp://%s:%d (%s)', $host, $port, $detail));
     }
 
     /** @param (Closure(int): string)|null $applicationError */

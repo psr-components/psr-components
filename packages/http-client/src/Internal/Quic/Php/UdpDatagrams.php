@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
 use Override;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\NetworkFailure;
 
 /**
@@ -49,7 +50,7 @@ final class UdpDatagrams implements Datagrams
         [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
 
         if (str_contains((string) $warning, 'refused')) {
-            throw $this->unreachable();
+            throw Failures::refused($this->port);
         }
     }
 
@@ -70,7 +71,7 @@ final class UdpDatagrams implements Datagrams
         $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
 
         if ($datagram === false) {
-            throw $this->unreachable();
+            throw Failures::refused($this->port);
         }
 
         return $datagram;
@@ -84,10 +85,5 @@ final class UdpDatagrams implements Datagrams
             $socket = $this->socket;
             fclose($socket);
         }
-    }
-
-    private function unreachable(): Failure
-    {
-        return new Failure(NetworkFailure::Connect, \sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $this->port));
     }
 }
