@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/`
 
-**100.0%** covered: 5,031 of 5,031.
+**100.0%** covered: 5,080 of 5,080.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -12,8 +12,8 @@
 | [Http2/](Http2/README.md) | 100.0% | ██████████ | 515 | 515 | 0 |
 | [Http3/](Http3/README.md) | 100.0% | ██████████ | 450 | 450 | 0 |
 | [Io/](Io/README.md) | 100.0% | ██████████ | 523 | 523 | 0 |
-| [Quic/](Quic/README.md) | 100.0% | ██████████ | 1,794 | 1,794 | 0 |
-| [Tls13/](Tls13/README.md) | 100.0% | ██████████ | 676 | 676 | 0 |
+| [Quic/](Quic/README.md) | 100.0% | ██████████ | 1,834 | 1,834 | 0 |
+| [Tls13/](Tls13/README.md) | 100.0% | ██████████ | 685 | 685 | 0 |
 | [Batch.php](Batch.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [BodySink.php](BodySink.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |

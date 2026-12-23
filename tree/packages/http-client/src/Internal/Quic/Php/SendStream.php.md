@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Php/SendStream.php`
 
-**100.0%** of lines covered: 101 of 101.
+**100.0%** of lines covered: 103 of 103.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-22 | no change | 100.0% | [#59 feat: run the PHP QUIC client in the QUIC Interop Runner](https://github.com/psr-components/psr-components/pull/59) |
 | 2026-12-21 | added | 100.0% | [#55 feat\(http-client\): QUIC v1 transport in PHP for HTTP/3](https://github.com/psr-components/psr-components/pull/55) |
 
 ## Source
@@ -65,241 +66,250 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42
      43             private ?ResetStream $reset = null;
      44
-+    45   485x      public function __construct(public readonly int $id, int $maxStreamData, private readonly FlowCredit $connection)
-     46             {
-+    47   485x          $this->credit = new FlowCredit($maxStreamData);
-     48             }
-     49
-+    50   470x      public function write(string $bytes, bool $fin): int
-     51             {
-+    52   470x          if ($this->reset instanceof ResetStream) {
-+    53     3x              return 0;
-     54                 }
-     55
-+    56   470x          if (null !== $this->finalSize) {
-+    57     1x              throw new LogicException(\sprintf('Stream %d is already finished; write to a new stream.', $this->id));
-     58                 }
-     59
-+    60   470x          $length = \strlen($bytes);
-+    61   470x          $accepted = min($this->credit->want($length), $this->connection->want($length));
-+    62   470x          $this->credit->consume($accepted);
-+    63   470x          $this->connection->consume($accepted);
-+    64   470x          $this->buffer .= $accepted === $length ? $bytes : substr($bytes, 0, $accepted);
-+    65   470x          $this->written += $accepted;
-     66
-+    67   470x          if ($fin && $accepted === $length) {
-+    68   279x              $this->finalSize = $this->written;
-     69                 }
-     70
-+    71   470x          return $accepted;
-     72             }
-     73
-+    74   466x      public function next(int $maxBytes): ?Stream
-     75             {
-+    76   466x          if ($this->reset instanceof ResetStream) {
-+    77     9x              return null;
-     78                 }
-     79
-+    80   466x          if ([] !== $this->lost && $maxBytes > 0) {
-+    81    46x              [$start, $end] = $this->lost[0];
-+    82    46x              $length = min($end - $start, $maxBytes);
-     83
-+    84    46x              if ($start + $length === $end) {
-+    85    46x                  array_shift($this->lost);
-     86                     } else {
-+    87    10x                  $this->lost[0] = [$start + $length, $end];
-     88                     }
-     89
-+    90    46x              return $this->frame($start, $length);
-     91                 }
-     92
-+    93   466x          $length = min($this->written - $this->sent, $maxBytes);
+     45             private bool $resetAcked = false;
+     46
++    47   516x      public function __construct(public readonly int $id, int $maxStreamData, private readonly FlowCredit $connection)
+     48             {
++    49   516x          $this->credit = new FlowCredit($maxStreamData);
+     50             }
+     51
++    52   501x      public function write(string $bytes, bool $fin): int
+     53             {
++    54   501x          if ($this->reset instanceof ResetStream) {
++    55     3x              return 0;
+     56                 }
+     57
++    58   501x          if (null !== $this->finalSize) {
++    59     1x              throw new LogicException(\sprintf('Stream %d is already finished; write to a new stream.', $this->id));
+     60                 }
+     61
++    62   501x          $length = \strlen($bytes);
++    63   501x          $accepted = min($this->credit->want($length), $this->connection->want($length));
++    64   501x          $this->credit->consume($accepted);
++    65   501x          $this->connection->consume($accepted);
++    66   501x          $this->buffer .= $accepted === $length ? $bytes : substr($bytes, 0, $accepted);
++    67   501x          $this->written += $accepted;
+     68
++    69   501x          if ($fin && $accepted === $length) {
++    70   299x              $this->finalSize = $this->written;
+     71                 }
+     72
++    73   501x          return $accepted;
+     74             }
+     75
++    76   497x      public function next(int $maxBytes): ?Stream
+     77             {
++    78   497x          if ($this->reset instanceof ResetStream) {
++    79    10x              return null;
+     80                 }
+     81
++    82   497x          if ([] !== $this->lost && $maxBytes > 0) {
++    83    63x              [$start, $end] = $this->lost[0];
++    84    63x              $length = min($end - $start, $maxBytes);
+     85
++    86    63x              if ($start + $length === $end) {
++    87    63x                  array_shift($this->lost);
+     88                     } else {
++    89    11x                  $this->lost[0] = [$start + $length, $end];
+     90                     }
+     91
++    92    63x              return $this->frame($start, $length);
+     93                 }
      94
-+    95   466x          if (0 === $length && ($this->finalSize !== $this->sent || ($this->finSent && !$this->finLost))) {
-+    96   463x              return null;
-     97                 }
-     98
-+    99   466x          $start = $this->sent;
-+   100   466x          $this->sent += $length;
-    101
-+   102   466x          return $this->frame($start, $length);
-    103             }
-    104
-+   105   431x      public function acked(int $offset, int $length, bool $fin): void
-    106             {
-+   107   431x          if ($this->reset instanceof ResetStream) {
-+   108     7x              return;
-    109                 }
-    110
-+   111   430x          $end = $offset + $length;
-+   112   430x          $this->lost = self::subtract($this->lost, $offset, $end);
-    113
-+   114   430x          if ($fin) {
-+   115   268x              $this->finAcked = true;
-+   116   268x              $this->finLost = false;
-    117                 }
-    118
-+   119   430x          $start = max($offset, $this->acked);
++    95   497x          $length = min($this->written - $this->sent, $maxBytes);
+     96
++    97   497x          if (0 === $length && ($this->finalSize !== $this->sent || ($this->finSent && !$this->finLost))) {
++    98   494x              return null;
+     99                 }
+    100
++   101   497x          $start = $this->sent;
++   102   497x          $this->sent += $length;
+    103
++   104   497x          return $this->frame($start, $length);
+    105             }
+    106
++   107   461x      public function acked(int $offset, int $length, bool $fin): void
+    108             {
++   109   461x          if ($this->reset instanceof ResetStream) {
++   110    15x              return;
+    111                 }
+    112
++   113   460x          $end = $offset + $length;
++   114   460x          $this->lost = self::subtract($this->lost, $offset, $end);
+    115
++   116   460x          if ($fin) {
++   117   284x              $this->finAcked = true;
++   118   284x              $this->finLost = false;
+    119                 }
     120
-+   121   430x          if ($start >= $end) {
-+   122     3x              return;
-    123                 }
-    124
-+   125   430x          $this->ackedAbove = self::merge($this->ackedAbove, $start, $end);
++   121   460x          $start = max($offset, $this->acked);
+    122
++   123   460x          if ($start >= $end) {
++   124    19x              return;
+    125                 }
     126
-+   127   430x          if ($this->ackedAbove[0][0] === $this->acked) {
-+   128   430x              $this->acked = $this->ackedAbove[0][1];
-+   129   430x              array_shift($this->ackedAbove);
-    130                 }
-    131
-+   132   430x          if (2 * ($this->acked - $this->base) >= \strlen($this->buffer)) {
-+   133   429x              $this->buffer = substr($this->buffer, $this->acked - $this->base);
-+   134   429x              $this->base = $this->acked;
-    135                 }
-    136             }
-    137
-+   138    64x      public function lost(int $offset, int $length, bool $fin): void
-    139             {
-+   140    64x          if ($this->reset instanceof ResetStream) {
-+   141     1x              return;
-    142                 }
-    143
-+   144    64x          if ($fin && !$this->finAcked) {
-+   145     9x              $this->finLost = true;
-    146                 }
-    147
-+   148    64x          $start = max($offset, $this->acked);
-+   149    64x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
-    150
-+   151    64x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
-+   152    10x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
-    153                 }
-    154
-+   155    64x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
-+   156    48x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
-    157                 }
-    158             }
-    159
-+   160    45x      public function reset(int $code): ResetStream
-    161             {
-+   162    45x          if (!$this->reset instanceof ResetStream) {
-+   163    45x              $this->reset = new ResetStream($this->id, $code, $this->written);
-+   164    45x              $this->buffer = '';
-+   165    45x              $this->lost = [];
-+   166    45x              $this->ackedAbove = [];
-    167                 }
-    168
-+   169    45x          return $this->reset;
-    170             }
-    171
-+   172    15x      public function stopped(int $code): ?ResetStream
-    173             {
-+   174    15x          return $this->done() ? null : $this->reset($code);
-    175             }
-    176
-+   177    13x      public function writable(): int
-    178             {
-+   179    13x          if ($this->reset instanceof ResetStream || null !== $this->finalSize) {
-+   180     1x              return 0;
-    181                 }
-    182
-+   183    12x          return min($this->credit->available(), $this->connection->available());
++   127   460x          $this->ackedAbove = self::merge($this->ackedAbove, $start, $end);
+    128
++   129   460x          if ($this->ackedAbove[0][0] === $this->acked) {
++   130   460x              $this->acked = $this->ackedAbove[0][1];
++   131   460x              array_shift($this->ackedAbove);
+    132                 }
+    133
++   134   460x          if (2 * ($this->acked - $this->base) >= \strlen($this->buffer)) {
++   135   459x              $this->buffer = substr($this->buffer, $this->acked - $this->base);
++   136   459x              $this->base = $this->acked;
+    137                 }
+    138             }
+    139
++   140    78x      public function lost(int $offset, int $length, bool $fin): bool
+    141             {
++   142    78x          if ($this->reset instanceof ResetStream) {
++   143     1x              return false;
+    144                 }
+    145
++   146    78x          if ($fin && !$this->finAcked) {
++   147    14x              $this->finLost = true;
+    148                 }
+    149
++   150    78x          $start = max($offset, $this->acked);
++   151    78x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
+    152
++   153    78x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
++   154    10x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
+    155                 }
+    156
++   157    78x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
++   158    66x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
+    159                 }
+    160
++   161    78x          return $pieces !== [];
+    162             }
+    163
++   164    48x      public function reset(int $code): ResetStream
+    165             {
++   166    48x          if (!$this->reset instanceof ResetStream) {
++   167    48x              $this->reset = new ResetStream($this->id, $code, $this->written);
++   168    48x              $this->buffer = '';
++   169    48x              $this->lost = [];
++   170    48x              $this->ackedAbove = [];
+    171                 }
+    172
++   173    48x          return $this->reset;
+    174             }
+    175
++   176    18x      public function stopped(int $code): ?ResetStream
+    177             {
++   178    18x          return $this->done() || $this->reset instanceof ResetStream ? null : $this->reset($code);
+    179             }
+    180
++   181    34x      public function resetAcknowledged(): void
+    182             {
++   183    34x          $this->resetAcked = $this->reset instanceof ResetStream;
     184             }
     185
-+   186    26x      public function credit(int $maxStreamData): void
++   186    13x      public function writable(): int
     187             {
-+   188    26x          $this->credit->raise($maxStreamData);
-    189             }
-    190
-+   191   312x      public function blocked(): ?StreamDataBlocked
-    192             {
-+   193   312x          $limit = $this->reset instanceof ResetStream ? null : $this->credit->blocked();
++   188    13x          if ($this->reset instanceof ResetStream || null !== $this->finalSize) {
++   189     1x              return 0;
+    190                 }
+    191
++   192    12x          return min($this->credit->available(), $this->connection->available());
+    193             }
     194
-+   195   312x          return null === $limit ? null : new StreamDataBlocked($this->id, $limit);
-    196             }
-    197
-+   198   319x      public function done(): bool
-    199             {
-+   200   319x          return $this->reset instanceof ResetStream || ($this->finAcked && $this->acked === $this->finalSize);
-    201             }
-    202
-+   203    10x      public function buffered(): int
-    204             {
-+   205    10x          return \strlen($this->buffer);
-    206             }
-    207
-+   208   466x      private function frame(int $start, int $length): Stream
-    209             {
-+   210   466x          $fin = $this->finalSize === $start + $length;
++   195    27x      public function credit(int $maxStreamData): void
+    196             {
++   197    27x          $this->credit->raise($maxStreamData);
+    198             }
+    199
++   200   334x      public function blocked(): ?StreamDataBlocked
+    201             {
++   202   334x          $limit = $this->reset instanceof ResetStream ? null : $this->credit->blocked();
+    203
++   204   334x          return null === $limit ? null : new StreamDataBlocked($this->id, $limit);
+    205             }
+    206
++   207   341x      public function done(): bool
+    208             {
++   209   341x          return $this->reset instanceof ResetStream ? $this->resetAcked : $this->finAcked && $this->acked === $this->finalSize;
+    210             }
     211
-+   212   466x          if ($fin) {
-+   213   277x              $this->finSent = true;
-+   214   277x              $this->finLost = false;
-    215                 }
++   212    10x      public function buffered(): int
+    213             {
++   214    10x          return \strlen($this->buffer);
+    215             }
     216
-+   217   466x          return new Stream($this->id, $start, substr($this->buffer, $start - $this->base, $length), $fin);
-    218             }
-    219
-    220             /**
-    221              * @param list<array{int, int}> $ranges
-    222              *
-    223              * @return list<array{int, int}>
-    224              */
-+   225   435x      private static function merge(array $ranges, int $start, int $end): array
-    226             {
-+   227   435x          $merged = [];
-+   228   435x          $placed = false;
-    229
-+   230   435x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
-+   231    11x              if ($rangeEnd < $start) {
-+   232    10x                  $merged[] = [$rangeStart, $rangeEnd];
-+   233    11x              } elseif ($rangeStart > $end) {
-+   234    11x                  if (!$placed) {
-+   235    11x                      $merged[] = [$start, $end];
-+   236    11x                      $placed = true;
-    237                         }
-+   238    11x                  $merged[] = [$rangeStart, $rangeEnd];
-    239                     } else {
-+   240    10x                  $start = min($start, $rangeStart);
-+   241    10x                  $end = max($end, $rangeEnd);
-    242                     }
-    243                 }
-    244
-+   245   435x          if (!$placed) {
-+   246   435x              $merged[] = [$start, $end];
-    247                 }
-    248
-+   249   435x          return $merged;
-    250             }
-    251
-    252             /**
-    253              * @param list<array{int, int}> $ranges
-    254              *
-    255              * @return list<array{int, int}>
-    256              */
-+   257   430x      private static function subtract(array $ranges, int $start, int $end): array
-    258             {
-+   259   430x          $kept = [];
++   217   497x      private function frame(int $start, int $length): Stream
+    218             {
++   219   497x          $fin = $this->finalSize === $start + $length;
+    220
++   221   497x          if ($fin) {
++   222   297x              $this->finSent = true;
++   223   297x              $this->finLost = false;
+    224                 }
+    225
++   226   497x          return new Stream($this->id, $start, substr($this->buffer, $start - $this->base, $length), $fin);
+    227             }
+    228
+    229             /**
+    230              * @param list<array{int, int}> $ranges
+    231              *
+    232              * @return list<array{int, int}>
+    233              */
++   234   466x      private static function merge(array $ranges, int $start, int $end): array
+    235             {
++   236   466x          $merged = [];
++   237   466x          $placed = false;
+    238
++   239   466x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
++   240    37x              if ($rangeEnd < $start) {
++   241    10x                  $merged[] = [$rangeStart, $rangeEnd];
++   242    37x              } elseif ($rangeStart > $end) {
++   243    11x                  if (!$placed) {
++   244    11x                      $merged[] = [$start, $end];
++   245    11x                      $placed = true;
+    246                         }
++   247    11x                  $merged[] = [$rangeStart, $rangeEnd];
+    248                     } else {
++   249    36x                  $start = min($start, $rangeStart);
++   250    36x                  $end = max($end, $rangeEnd);
+    251                     }
+    252                 }
+    253
++   254   466x          if (!$placed) {
++   255   466x              $merged[] = [$start, $end];
+    256                 }
+    257
++   258   466x          return $merged;
+    259             }
     260
-+   261   430x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
-+   262    11x              if ($rangeEnd <= $start || $rangeStart >= $end) {
-+   263    11x                  $kept[] = [$rangeStart, $rangeEnd];
-    264
-+   265    11x                  continue;
-    266                     }
-    267
-+   268     1x              if ($rangeStart < $start) {
-+   269     1x                  $kept[] = [$rangeStart, $start];
-    270                     }
-    271
-+   272     1x              if ($rangeEnd > $end) {
-+   273     1x                  $kept[] = [$end, $rangeEnd];
-    274                     }
-    275                 }
+    261             /**
+    262              * @param list<array{int, int}> $ranges
+    263              *
+    264              * @return list<array{int, int}>
+    265              */
++   266   460x      private static function subtract(array $ranges, int $start, int $end): array
+    267             {
++   268   460x          $kept = [];
+    269
++   270   460x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
++   271    12x              if ($rangeEnd <= $start || $rangeStart >= $end) {
++   272    11x                  $kept[] = [$rangeStart, $rangeEnd];
+    273
++   274    11x                  continue;
+    275                     }
     276
-+   277   430x          return $kept;
-    278             }
-    279         }
++   277     5x              if ($rangeStart < $start) {
++   278     1x                  $kept[] = [$rangeStart, $start];
+    279                     }
+    280
++   281     5x              if ($rangeEnd > $end) {
++   282     2x                  $kept[] = [$end, $rangeEnd];
+    283                     }
+    284                 }
+    285
++   286   460x          return $kept;
+    287             }
+    288         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

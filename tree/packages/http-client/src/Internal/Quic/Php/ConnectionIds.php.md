@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -56,26 +56,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   475x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   506x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   475x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   475x          $this->zeroLength = $initialPeerCid === '';
++    38   506x          $this->active = [0 => [$initialPeerCid, null]];
++    39   506x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   458x      public function current(): string
++    42   489x      public function current(): string
      43             {
-+    44   458x          return $this->active[$this->current][0];
++    44   489x          return $this->active[$this->current][0];
      45             }
      46
-+    47   424x      public function replaceInitial(string $cid): void
++    47   453x      public function replaceInitial(string $cid): void
      48             {
-+    49   424x          $this->active[0][0] = $cid;
-+    50   424x          $this->zeroLength = $cid === '';
++    49   453x          $this->active[0] = [$cid, $this->active[0][1]];
++    50   453x          $this->zeroLength = $cid === '';
      51             }
      52
-+    53   403x      public function setInitialResetToken(string $token): void
++    53   431x      public function setInitialResetToken(string $token): void
      54             {
-+    55   403x          $this->active[0][1] = $token;
++    55   431x          $this->active[0] = [$this->active[0][0], $token];
      56             }
      57
 +    58     3x      public function resetToken(int $sequence): ?string
@@ -94,7 +94,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71
 +    72    21x          foreach ($this->active as $sequence => [$cid, $token]) {
 +    73    21x              if ($sequence === $frame->sequence) {
-+    74     4x                  if ($cid !== $frame->connectionId || $token !== null && $token !== $frame->resetToken) {
++    74     3x                  if ($cid !== $frame->connectionId || $token !== null && $token !== $frame->resetToken) {
 +    75     2x                      throw new ProtocolError(TransportError::ProtocolViolation, sprintf('NEW_CONNECTION_ID repeated sequence %d with a different connection ID or reset token; close the connection.', $sequence));
      76                         }
 +    77    21x              } elseif ($cid === $frame->connectionId) {
@@ -127,41 +127,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   104    21x          return $retired;
     105             }
     106
-+   107     7x      public function retirementAcked(int $sequence): void
++   107     8x      public function retirementAcked(int $sequence): void
     108             {
-+   109     7x          if (!isset($this->outstanding[$sequence])) {
-+   110     1x              return;
++   109     8x          if (!isset($this->outstanding[$sequence])) {
++   110     2x              return;
     111                 }
     112
-+   113     7x          unset($this->outstanding[$sequence]);
++   113     8x          unset($this->outstanding[$sequence]);
     114
-+   115     7x          if ($sequence < $this->retiredBelow) {
++   115     8x          if ($sequence < $this->retiredBelow) {
 +   116     1x              return;
     117                 }
     118
-+   119     7x          $this->acknowledged[$sequence] = true;
++   119     8x          $this->acknowledged[$sequence] = true;
     120
-+   121     7x          if (count($this->acknowledged) > 2 * $this->limit) {
++   121     8x          if (count($this->acknowledged) > 2 * $this->limit) {
 +   122     2x              $lowest = min(array_keys($this->acknowledged));
 +   123     2x              unset($this->acknowledged[$lowest]);
 +   124     2x              $this->retiredBelow = max($this->retiredBelow, $lowest + 1);
     125                 }
     126
-+   127     7x          while (isset($this->acknowledged[$this->retiredBelow])) {
-+   128     6x              unset($this->acknowledged[$this->retiredBelow]);
-+   129     6x              ++$this->retiredBelow;
++   127     8x          while (isset($this->acknowledged[$this->retiredBelow])) {
++   128     7x              unset($this->acknowledged[$this->retiredBelow]);
++   129     7x              ++$this->retiredBelow;
     130                 }
     131             }
     132
-+   133    43x      public function isStatelessReset(string $datagram): bool
++   133    46x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    43x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    46x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    11x              return false;
     137                 }
     138
-+   139    39x          $token = $this->active[$this->current][1];
++   139    42x          $token = $this->active[$this->current][1];
     140
-+   141    39x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    42x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

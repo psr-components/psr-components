@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Quic/Php/Frames/MaxStreamData.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Quic/Php/Frames/MaxStreamData.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class MaxStreamData
      11         {
-+    12    32x      public function __construct(public int $streamId, public int $maximum) {}
++    12    35x      public function __construct(public int $streamId, public int $maximum) {}
      13         }
 ```
 

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Http3/Frames.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Http3/Frames.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -34,23 +34,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class Frames
      13         {
-+    14   283x      public static function encode(int $type, string $payload): string
++    14   285x      public static function encode(int $type, string $payload): string
      15             {
-+    16   283x          return VarInt::encode($type) . VarInt::encode(strlen($payload)) . $payload;
++    16   285x          return VarInt::encode($type) . VarInt::encode(strlen($payload)) . $payload;
      17             }
      18
      19             /**
      20              * @param array<int, int> $settings
      21              */
-+    22   269x      public static function settings(array $settings): string
++    22   271x      public static function settings(array $settings): string
      23             {
-+    24   269x          $payload = '';
++    24   271x          $payload = '';
      25
-+    26   269x          foreach ($settings as $identifier => $value) {
-+    27   269x              $payload .= VarInt::encode($identifier) . VarInt::encode($value);
++    26   271x          foreach ($settings as $identifier => $value) {
++    27   271x              $payload .= VarInt::encode($identifier) . VarInt::encode($value);
      28                 }
      29
-+    30   269x          return self::encode(FrameType::SETTINGS, $payload);
++    30   271x          return self::encode(FrameType::SETTINGS, $payload);
      31             }
      32
      33             /**

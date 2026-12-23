@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-message/src/Response.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-message/src/Response.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -67,30 +67,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      50             private string $protocol;
      51
      52             /** @param array<array-key, mixed> $headers */
-+    53  1205x      public function __construct(
++    53  1209x      public function __construct(
      54                 int $status = 200,
      55                 array $headers = [],
      56                 StreamInterface|string $body = '',
      57                 string $protocolVersion = '1.1',
      58                 string $reason = '',
      59             ) {
-+    60  1205x          if ($reason === '' && isset(self::PHRASES[$status])) {
-+    61  1202x              $this->status = $status;
-+    62  1202x              $this->reason = self::PHRASES[$status];
++    60  1209x          if ($reason === '' && isset(self::PHRASES[$status])) {
++    61  1206x              $this->status = $status;
++    62  1206x              $this->reason = self::PHRASES[$status];
      63                 } else {
 +    64     8x              $this->status = self::status($status);
 +    65     6x              $this->reason = self::reason($status, $reason);
      66                 }
      67
-+    68  1205x          if ($headers === []) {
-+    69  1101x              $this->headers = [];
-+    70  1101x              $this->headerNames = [];
++    68  1209x          if ($headers === []) {
++    69  1105x              $this->headers = [];
++    70  1105x              $this->headerNames = [];
      71                 } else {
 +    72   117x              [$this->headers, $this->headerNames] = Headers::parse($headers);
      73                 }
      74
-+    75  1205x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
-+    76  1205x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
++    75  1209x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
++    76  1209x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
      77             }
      78
      79             /**

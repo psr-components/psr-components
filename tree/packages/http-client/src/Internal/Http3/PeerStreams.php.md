@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 56 of 56.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Http3/PeerStreams.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Http3/PeerStreams.php) at `b4a5ccf`
 
 ## Uncovered lines
 
@@ -69,25 +69,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46
      47             private readonly DecoderInstructions $decoder;
      48
-+    49   230x      public function __construct(private readonly QuicConnection $quic)
++    49   232x      public function __construct(private readonly QuicConnection $quic)
      50             {
-+    51   230x          $this->frames = new FrameReader(self::MAX_CONTROL_FRAME);
-+    52   230x          $this->encoder = new EncoderInstructions();
-+    53   230x          $this->decoder = new DecoderInstructions();
++    51   232x          $this->frames = new FrameReader(self::MAX_CONTROL_FRAME);
++    52   232x          $this->encoder = new EncoderInstructions();
++    53   232x          $this->decoder = new DecoderInstructions();
      54             }
      55
-+    56   229x      public function goaway(): ?int
++    56   231x      public function goaway(): ?int
      57             {
-+    58   229x          return $this->goaway;
++    58   231x          return $this->goaway;
      59             }
      60
-+    61   229x      public function read(): void
++    61   231x      public function read(): void
      62             {
-+    63   229x          foreach ($this->quic->incoming() as $id) {
++    63   231x          foreach ($this->quic->incoming() as $id) {
 +    64   213x              $this->untyped[$id] = '';
      65                 }
      66
-+    67   229x          foreach ($this->untyped as $id => $buffer) {
++    67   231x          foreach ($this->untyped as $id => $buffer) {
 +    68   213x              $this->untyped[$id] = $buffer .= $this->quic->read($id);
 +    69   213x              $offset = 0;
 +    70   213x              $type = VarInt::read($buffer, $offset);
@@ -101,7 +101,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78                     }
      79                 }
      80
-+    81   229x          foreach ($this->critical as $id => $type) {
++    81   231x          foreach ($this->critical as $id => $type) {
 +    82   195x              $closed = $this->quic->resetReceived($id) !== null;
 +    83   195x              $this->deliver($type, $this->quic->read($id));
      84

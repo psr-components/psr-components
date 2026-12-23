@@ -1,0 +1,110 @@
+[psr-components/psr-components](../../../../README.md) / [tools](../../README.md) / [src](../README.md) / [InteropRunner](README.md) / `Matrix.php`
+
+# `tools/src/InteropRunner/Matrix.php`
+
+**100.0%** of lines covered: 29 of 29.
+
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/tools/src/InteropRunner/Matrix.php) at `b4a5ccf`
+
+## Uncovered lines
+
+None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-22 | added | 100.0% | [#59 feat: run the PHP QUIC client in the QUIC Interop Runner](https://github.com/psr-components/psr-components/pull/59) |
+
+## Source
+
+Lines starting with + (green) ran during the tests, lines starting with - (red) never ran, and unmarked lines are not executable. The column after the line number is how many times the line ran.
+
+```diff
+      1         <?php
+      2
+      3         declare(strict_types=1);
+      4
+      5         namespace PsrComponents\Tools\InteropRunner;
+      6
+      7         use UnexpectedValueException;
+      8
+      9         final readonly class Matrix
+     10         {
+     11             private const string SUCCEEDED = 'succeeded';
+     12
+     13             /**
+     14              * @param array<array-key, mixed> $results
+     15              * @param list<string> $expected
+     16              * @return list<string>
+     17              */
++    18    14x      public static function failures(array $results, array $expected): array
+     19             {
++    20    14x          $servers = self::names($results, 'servers');
++    21    13x          $clients = self::names($results, 'clients');
++    22    12x          $pairs = $results['results'] ?? null;
+     23
++    24    12x          if ($servers === [] || $clients === [] || !\is_array($pairs) || !array_is_list($pairs) || \count($pairs) !== \count($clients) * \count($servers)) {
++    25     2x              throw new UnexpectedValueException("The results are not the Runner's --json output: it needs servers, clients and one list of tests per client and server.");
+     26                 }
+     27
++    28    10x          $failures = [];
+     29
++    30    10x          foreach (array_keys($pairs) as $index) {
++    31    10x              $server = $servers[$index % \count($servers)];
++    32    10x              $outcomes = [];
+     33
++    34    10x              $tests = $pairs[$index];
+     35
++    36    10x              if (!\is_array($tests) || !array_is_list($tests)) {
++    37     1x                  throw new UnexpectedValueException('A client and server pair in the results has no list of tests; pass the file the Runner wrote with --json.');
+     38                     }
+     39
++    40     9x              foreach (array_map(self::outcome(...), $tests) as [$name, $result]) {
++    41     6x                  $outcomes[$name] = $result;
+     42                     }
+     43
++    44     6x              foreach ($expected as $case) {
++    45     6x                  $outcome = \array_key_exists($case, $outcomes) ? $outcomes[$case] ?? 'not run' : 'missing';
+     46
++    47     6x                  if ($outcome !== self::SUCCEEDED) {
++    48     5x                      $failures[] = \sprintf('%s/%s: %s', $server, $case, $outcome);
+     49                         }
+     50                     }
+     51                 }
+     52
++    53     6x          return $failures;
+     54             }
+     55
+     56             /**
+     57              * @param array<array-key, mixed> $results
+     58              * @return list<string>
+     59              */
++    60    14x      private static function names(array $results, string $key): array
+     61             {
++    62    14x          $names = $results[$key] ?? null;
++    63    14x          $invalid = new UnexpectedValueException(\sprintf('The results name no list of %s; pass the file the Runner wrote with --json.', $key));
+     64
++    65    14x          if (!\is_array($names) || !array_is_list($names)) {
++    66     2x              throw $invalid;
+     67                 }
+     68
++    69    13x          return array_map(static fn(mixed $name): string => \is_string($name) ? $name : throw $invalid, $names);
+     70             }
+     71
+     72             /** @return array{string, ?string} */
++    73     9x      private static function outcome(mixed $test): array
+     74             {
++    75     9x          $name = \is_array($test) ? $test['name'] ?? null : null;
++    76     9x          $result = \is_array($test) ? $test['result'] ?? null : null;
+     77
++    78     9x          if (!\is_string($name) || $result !== null && !\is_string($result)) {
++    79     3x              throw new UnexpectedValueException('A test in the results has no name or a result that is not text; pass the file the Runner wrote with --json.');
+     80                 }
+     81
++    82     6x          return [$name, $result];
+     83             }
+     84         }
+```
+
+<sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>
