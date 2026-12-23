@@ -84,7 +84,9 @@ final class ReceiveStream
             return null;
         }
 
-        return $this->stop = new StopSending($this->id, $code);
+        $this->stop = new StopSending($this->id, $code);
+
+        return null === $this->resetCode ? $this->stop : null;
     }
 
     public function lostStop(): ?StopSending

@@ -75,8 +75,12 @@ final class ServerStreams
 
     public function reset(int $id, int $code): void
     {
-        $this->outbox[] = ($this->streams->send($id) ?? throw new RuntimeException('The stream is closed.'))->reset($code);
+        $frame = ($this->streams->send($id) ?? throw new RuntimeException('The stream is closed.'))->reset($code);
         unset($this->writes[$id]);
+
+        if ($frame !== null) {
+            $this->outbox[] = $frame;
+        }
     }
 
     public function stop(int $id, int $code): void

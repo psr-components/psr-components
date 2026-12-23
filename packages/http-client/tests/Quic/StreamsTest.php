@@ -375,6 +375,29 @@ it('resets a stream we send on and drops its buffer', function (): void {
         ->and($stream->done())->toBeTrue();
 });
 
+it('sends no RESET_STREAM for a stream the peer has acknowledged every byte and the FIN of', function (): void {
+    $stream = new SendStream(4, 100, new FlowCredit(10_000));
+    $stream->write('abc', true);
+    $stream->next(100);
+    $stream->acked(0, 3, true);
+
+    expect($stream->reset(7))->toBeNull()
+        ->and($stream->stopped(7))->toBeNull()
+        ->and($stream->lostReset())->toBeNull()
+        ->and($stream->done())->toBeTrue();
+});
+
+it('stops a stream the peer reset without sending STOP_SENDING, and releases it', function (): void {
+    $client = StreamPeers::client(StreamPeers::params());
+    $stream = $client->receive(3) ?? throw new LogicException();
+    $client->connectionData($stream->data(new Stream(3, 0, 'abc', false)) + $stream->reset(new ResetStream(3, 0x10d, 6)));
+
+    expect($stream->stop(0x10c))->toBeNull()
+        ->and($stream->lostStop())->toBeNull()
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBeNull();
+});
+
 it('answers STOP_SENDING with a RESET_STREAM carrying its code', function (): void {
     $client = StreamPeers::client(StreamPeers::params());
     $id = $client->openBidirectional() ?? -1;
