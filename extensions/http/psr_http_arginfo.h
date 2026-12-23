@@ -1,5 +1,5 @@
 /* This is a generated file, edit the .stub.php file instead.
- * Stub hash: 872ecbd035d64e56b09d100e3276bc7728451621 */
+ * Stub hash: 1a0d0b210b211909cc58416f352e4be800544420 */
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_class_PsrComponents_Http_Ext_Quic_Connection___construct, 0, 0, 0)
 ZEND_END_ARG_INFO()
