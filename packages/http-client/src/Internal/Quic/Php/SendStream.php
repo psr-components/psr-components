@@ -168,7 +168,6 @@ final class SendStream
                 return null;
             }
 
-
             $this->reset = new ResetStream($this->id, $code, $this->written);
             $this->buffer = '';
             $this->lost = [];
