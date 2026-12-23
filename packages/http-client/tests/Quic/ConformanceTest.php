@@ -363,6 +363,66 @@ it('reports a real timer after each call that sends, never one due at once', fun
         ->and(array_filter($timers[1], static fn(?float $timer): bool => $timer !== null && $timer < 0.001))->toBe([]);
 })->with('implementations');
 
+it('retains no more receive memory than the connection window however many streams once filled theirs', function (Closure $connect): void {
+    $window = 4_194_304;
+    $payload = Pump::bytes(91, $window);
+    [$intact, $grown] = new Loop()->run(static function () use ($connect, $payload, $window): array {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false));
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $streams = $udp->server->streams();
+        $fill = static function (int $id) use ($connection, $udp, $streams, $payload, $window): bool {
+            $delivered = true;
+
+            foreach (str_split($payload, 262_144) as $index => $chunk) {
+                $udp->act(static fn(TestServer $server, int $now) => $server->write($id, $chunk, false, $now));
+                $delivered = $delivered && UdpServer::eventually(static function () use ($connection, $streams, $id, $index): bool {
+                    $connection->process();
+
+                    return ($streams->sentTo[$id] ?? 0) === ($index + 1) * 262_144 && $streams->streams->send($id)?->buffered() === 0;
+                }, 10);
+            }
+
+            $received = '';
+
+            while (\strlen($received) < $window && ($bytes = $connection->read($id)) !== '') {
+                $received .= $bytes;
+            }
+
+            $udp->server->sentAt = \array_slice($udp->server->sentAt, -256, null, true);
+            $udp->server->datagramTypes = [];
+            $udp->server->ackLatency = [];
+            $udp->server->applicationDcids = [];
+            $udp->server->acked['Application'] = [];
+            $streams->controls = [];
+
+            return $delivered && $received === $payload;
+        };
+        $peak = static fn(): int => getrusage()['ru_maxrss'] * (PHP_OS_FAMILY === 'Darwin' ? 1 : 1_024);
+        $ids = [];
+
+        for ($stream = 0; $stream < 33; ++$stream) {
+            $ids[] = $id = (int) $connection->openBidirectional();
+            $connection->write($id, 'go');
+        }
+
+        $intact = [$fill(array_shift($ids))];
+        gc_collect_cycles();
+        $before = $peak();
+
+        foreach ($ids as $id) {
+            $intact[] = $fill($id);
+        }
+
+        gc_collect_cycles();
+
+        return [$intact, $peak() - $before];
+    });
+
+    expect($intact)->toBe(array_fill(0, 33, true))
+        ->and($grown)->toBeLessThan(32 * 1_048_576);
+})->with('implementations');
+
 it('accepts 64 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
     [$first, $opened, $listed, $intact] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
