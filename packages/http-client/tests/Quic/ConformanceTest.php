@@ -29,8 +29,8 @@ use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 
 dataset('implementations', [
-    'php' => static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn),
-    ...(extension_loaded('psr_http') ? ['psr_http' => static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => ExtQuicConnection::connect($host, $port, $tls, $alpn)] : []),
+    'php' => static fn(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn, applicationError: $applicationError),
+    ...(extension_loaded('psr_http') ? ['psr_http' => static fn(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => ExtQuicConnection::connect($host, $port, $tls, $alpn, $applicationError)] : []),
 ]);
 
 it('completes the handshake and agrees on the application protocol', function (Closure $connect): void {
@@ -322,7 +322,7 @@ it('keeps no state for finished streams over a long connection', function (Closu
 
     expect($echoed)->toBe(20_000)
         ->and($grown)->toBeLessThan(16 * 1_048_576);
-})->with('implementations');
+})->with('implementations')->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
 
 it('reports a real timer after each call that sends, never one due at once', function (Closure $connect): void {
     $timers = new Loop()->run(static function () use ($connect): array {
@@ -422,7 +422,7 @@ it('retains no more receive memory than the connection window however many strea
 
     expect($intact)->toBe(array_fill(0, 9, true))
         ->and($grown)->toBeLessThan(8 * 1_048_576);
-})->with('implementations');
+})->with('implementations')->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
 
 it('accepts 24 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
     [$first, $opened, $listed, $intact] = new Loop()->run(static function () use ($connect): array {
@@ -1669,10 +1669,10 @@ it('reports how many bidirectional streams the server lets it open', function (C
         ->and($result[6])->toBeInstanceOf(Failure::class);
 })->with('implementations');
 
-it('names an application error code the server closes with', function (?Closure $namer, string $expected): void {
-    $failure = new Loop()->run(static function () use ($namer): ?Failure {
+it('names an application error code the server closes with', function (Closure $connect, ?Closure $namer, string $expected): void {
+    $failure = new Loop()->run(static function () use ($connect, $namer): ?Failure {
         $udp = UdpServer::start();
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], null, $namer);
+        $connection = $connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], $namer);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $udp->act(static fn(TestServer $server, int $now) => $server->shutdown(new ConnectionClose(true, 0x10b, 0, 'nope'), $now));
 
@@ -1686,15 +1686,15 @@ it('names an application error code the server closes with', function (?Closure 
     });
 
     expect($failure?->getMessage())->toStartWith('the server closed the QUIC connection with ' . $expected . ': nope');
-})->with([
+})->with('implementations')->with([
     'with a namer' => [static fn(int $code): string => $code === 0x10b ? 'H3_REQUEST_REJECTED (0x10b)' : 'other', 'H3_REQUEST_REJECTED (0x10b)'],
     'without a namer' => [null, 'application error 0x10b'],
 ]);
 
-it('names an application error code this client closes with', function (): void {
-    $failure = new Loop()->run(static function (): ?Failure {
+it('names an application error code this client closes with', function (Closure $connect): void {
+    $failure = new Loop()->run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], null, static fn(int $code): string => 'NAMED (0x' . dechex($code) . ')');
+        $connection = $connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static fn(int $code): string => 'NAMED (0x' . dechex($code) . ')');
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $connection->close(0x101, 'leaving');
 
@@ -1708,7 +1708,7 @@ it('names an application error code this client closes with', function (): void 
     });
 
     expect($failure?->getMessage())->toStartWith('this client closed the QUIC connection with NAMED (0x101): leaving');
-});
+})->with('implementations');
 
 it('tells the user to fall back to TCP when the server selects no application protocol, before it checks the certificate', function (Closure $connect, string $authority): void {
     [$failure, $again, $close, $complete] = new Loop()->run(static function () use ($connect, $authority): array {
@@ -1788,10 +1788,10 @@ it('fails as Tls when the server selects an application protocol the client did 
         ][$row]);
 })->with('implementations');
 
-it('says how long it waited when the deadline passes over QUIC', function (): void {
-    $failure = new Loop()->run(static function (): ?Failure {
+it('says how long it waited when the deadline passes over QUIC', function (Closure $connect): void {
+    $failure = new Loop()->run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();
-        $connection = $udp->connect(static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn));
+        $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
 
         try {
@@ -1805,7 +1805,7 @@ it('says how long it waited when the deadline passes over QUIC', function (): vo
 
     expect($failure?->failure)->toBe(NetworkFailure::Timeout)
         ->and($failure?->getMessage())->toBe("the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
-});
+})->with('implementations');
 
 it('reports an answer only once a datagram from the server opens, and keeps it after the connection fails without throwing', function (Closure $connect, bool $trusted): void {
     $result = new Loop()->run(static function () use ($connect, $trusted): array {

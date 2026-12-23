@@ -160,9 +160,13 @@ jobs:
       - run: vendor/bin/pest --group=interop --fail-on-skipped
 
   quic-interop:
-    name: QUIC interop
+    name: QUIC interop (${{ matrix.transport }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [php, psr_http]
     env:
       QUIC_INTEROP: 1
     steps:
@@ -175,7 +179,13 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: composer update --no-interaction --no-progress
-      - run: vendor/bin/pest --group=interop-quic --fail-on-skipped
+      - uses: ./.github/actions/build-extension
+        if: matrix.transport == 'psr_http'
+      - name: Require the psr_http extension to be loaded
+        if: matrix.transport == 'psr_http'
+        run: |
+          php -r 'exit(extension_loaded("psr_http") ? 0 : 1);'
+      - run: php -d memory_limit=512M vendor/bin/pest --group=interop-quic --fail-on-skipped
 
   quic-interop-runner:
     name: QUIC Interop Runner
@@ -242,6 +252,8 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
+          extensions: apcu
+          ini-values: apc.enable_cli=1
         env:
           phpts: ${{ matrix.phpts || 'nts' }}
       - name: Check that the committed arginfo matches the stub
@@ -266,6 +278,18 @@ jobs:
       - uses: ./.github/actions/build-extension
         with:
           cflags: ${{ matrix.cflags }}
+      - name: Install dependencies
+        if: ${{ !matrix.cflags }}
+        run: composer update --no-interaction --no-progress
+      - name: Run the whole suite with psr_http
+        if: ${{ !matrix.cflags }}
+        run: php -d memory_limit=512M vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
+      - name: Run the QUIC conformance and HTTP/3 suites with psr_http under the sanitizers
+        if: matrix.cflags
+        run: |
+          LD_PRELOAD="$(gcc -print-file-name=libasan.so)" USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 \
+            ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            php -d memory_limit=512M vendor/bin/pest packages/http-client/tests/Quic/ConformanceTest.php packages/http-client/tests/Http3 --fail-on-risky --fail-on-warning --fail-on-deprecation
 
   required:
     name: Required
