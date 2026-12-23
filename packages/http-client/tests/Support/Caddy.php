@@ -115,6 +115,16 @@ final class Caddy
     {
         if (is_resource($this->process)) {
             proc_terminate($this->process);
+            $deadline = microtime(true) + 0.2;
+
+            while (microtime(true) < $deadline && proc_get_status($this->process)['running']) {
+                usleep(10_000);
+            }
+
+            if (proc_get_status($this->process)['running']) {
+                proc_terminate($this->process, 9);
+            }
+
             proc_close($this->process);
         }
 
