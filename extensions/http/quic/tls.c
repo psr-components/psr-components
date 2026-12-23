@@ -6,6 +6,7 @@
 #include "zend_smart_str.h"
 
 #include <arpa/inet.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <openssl/err.h>
@@ -65,70 +66,122 @@ static int psr_http_quic_tls_x509_error(zend_long alert)
     }
 }
 
-static zend_array *psr_http_quic_tls_chain(X509_STORE_CTX *store)
+static void psr_http_quic_tls_release_chain(psr_http_quic_certificate *chain, size_t length)
 {
-    STACK_OF(X509) *untrusted = X509_STORE_CTX_get0_untrusted(store);
-    X509 *leaf = X509_STORE_CTX_get0_cert(store);
-    int count = untrusted == NULL ? 0 : sk_X509_num(untrusted);
-    zend_array *chain = zend_new_array(count > 0 ? (uint32_t) count : 1);
-
-    for (int index = 0; index < (count > 0 ? count : 1); index++) {
-        X509 *certificate = count > 0 ? sk_X509_value(untrusted, index) : leaf;
-        int length = certificate == NULL ? 0 : i2d_X509(certificate, NULL);
-
-        if (length <= 0) {
-            zend_array_destroy(chain);
-
-            return NULL;
-        }
-
-        zend_string *der = zend_string_alloc((size_t) length, false);
-        unsigned char *cursor = (unsigned char *) ZSTR_VAL(der);
-
-        if (i2d_X509(certificate, &cursor) != length) {
-            zend_string_efree(der);
-            zend_array_destroy(chain);
-
-            return NULL;
-        }
-
-        ZSTR_VAL(der)[length] = '\0';
-
-        zval entry;
-        ZVAL_STR(&entry, der);
-        zend_hash_next_index_insert_new(chain, &entry);
+    for (size_t index = 0; index < length; index++) {
+        free(chain[index].data);
     }
 
-    return chain;
+    free(chain);
 }
 
-static bool psr_http_quic_tls_same_chain(const zend_array *saved, X509_STORE_CTX *store)
+static bool psr_http_quic_tls_der(X509 *certificate, psr_http_quic_certificate *der)
 {
-    zend_array *presented = psr_http_quic_tls_chain(store);
+    int length = certificate == NULL ? 0 : i2d_X509(certificate, NULL);
 
-    if (presented == NULL) {
+    if (length <= 0) {
         return false;
     }
 
-    bool same = zend_hash_num_elements(saved) == zend_hash_num_elements(presented);
+    der->data = malloc((size_t) length);
 
-    for (uint32_t index = 0; same && index < zend_hash_num_elements(saved); index++) {
-        zval *left = zend_hash_index_find(saved, index);
-        zval *right = zend_hash_index_find(presented, index);
-
-        same = left != NULL && right != NULL && zend_string_equals(Z_STR_P(left), Z_STR_P(right));
+    if (der->data == NULL) {
+        return false;
     }
 
-    zend_array_destroy(presented);
+    unsigned char *cursor = der->data;
 
-    return same;
+    if (i2d_X509(certificate, &cursor) != length) {
+        free(der->data);
+        der->data = NULL;
+
+        return false;
+    }
+
+    der->length = (size_t) length;
+
+    return true;
+}
+
+static X509 *psr_http_quic_tls_presented(X509_STORE_CTX *store, int index)
+{
+    STACK_OF(X509) *untrusted = X509_STORE_CTX_get0_untrusted(store);
+
+    return untrusted != NULL && sk_X509_num(untrusted) > 0 ? sk_X509_value(untrusted, index) : X509_STORE_CTX_get0_cert(store);
+}
+
+static int psr_http_quic_tls_presented_count(X509_STORE_CTX *store)
+{
+    STACK_OF(X509) *untrusted = X509_STORE_CTX_get0_untrusted(store);
+    int count = untrusted == NULL ? 0 : sk_X509_num(untrusted);
+
+    return count > 0 ? count : 1;
+}
+
+static bool psr_http_quic_tls_chain(X509_STORE_CTX *store, psr_http_quic_connection *connection)
+{
+    int count = psr_http_quic_tls_presented_count(store);
+    psr_http_quic_certificate *chain = calloc((size_t) count, sizeof(*chain));
+
+    if (chain == NULL) {
+        return false;
+    }
+
+    for (int index = 0; index < count; index++) {
+        if (!psr_http_quic_tls_der(psr_http_quic_tls_presented(store, index), &chain[index])) {
+            psr_http_quic_tls_release_chain(chain, (size_t) count);
+
+            return false;
+        }
+    }
+
+    connection->chain = chain;
+    connection->chain_length = (size_t) count;
+
+    return true;
+}
+
+static bool psr_http_quic_tls_same_chain(const psr_http_quic_connection *connection, X509_STORE_CTX *store)
+{
+    int count = psr_http_quic_tls_presented_count(store);
+
+    if (connection->chain == NULL || (size_t) count != connection->chain_length) {
+        return false;
+    }
+
+    for (int index = 0; index < count; index++) {
+        psr_http_quic_certificate presented = {0};
+
+        if (!psr_http_quic_tls_der(psr_http_quic_tls_presented(store, index), &presented)) {
+            return false;
+        }
+
+        bool same = presented.length == connection->chain[index].length && memcmp(presented.data, connection->chain[index].data, presented.length) == 0;
+        free(presented.data);
+
+        if (!same) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 static void psr_http_quic_tls_forget_chain(psr_http_quic_connection *connection)
 {
     if (connection->chain != NULL) {
-        zend_array_release(connection->chain);
+        psr_http_quic_tls_release_chain(connection->chain, connection->chain_length);
         connection->chain = NULL;
+        connection->chain_length = 0;
+    }
+}
+
+void psr_http_quic_tls_chain_array(const psr_http_quic_connection *connection, zval *array)
+{
+    array_init_size(array, (uint32_t) connection->chain_length);
+
+    for (size_t index = 0; index < connection->chain_length; index++) {
+        add_next_index_stringl(array, (const char *) connection->chain[index].data, connection->chain[index].length);
     }
 }
 
@@ -152,7 +205,7 @@ static bool psr_http_quic_tls_alpn_selected(psr_http_quic_connection *connection
 
     psr_http_quic_record(connection, (psr_http_quic_failure) {
         .event = PSR_HTTP_QUIC_HANDSHAKE,
-        .reason = zend_strpprintf(0, "the server selected no application protocol; the client offered %s", ZSTR_VAL(connection->offered_alpn)),
+        .reason = zend_string_copy(connection->no_alpn_reason),
         .alert = 120,
         .has_alert = true,
     });
@@ -186,9 +239,7 @@ static int psr_http_quic_tls_verify(X509_STORE_CTX *store, void *argument)
                 return psr_http_quic_tls_refuse(store, X509_V_ERR_APPLICATION_VERIFICATION);
             }
 
-            connection->chain = psr_http_quic_tls_chain(store);
-
-            if (connection->chain == NULL) {
+            if (!psr_http_quic_tls_chain(store, connection)) {
                 return psr_http_quic_tls_refuse(store, X509_V_ERR_UNSPECIFIED);
             }
 
@@ -196,13 +247,13 @@ static int psr_http_quic_tls_verify(X509_STORE_CTX *store, void *argument)
 
             return SSL_set_retry_verify(ssl) == 1 ? 1 : psr_http_quic_tls_refuse(store, X509_V_ERR_UNSPECIFIED);
         case PSR_HTTP_QUIC_VERDICT_PENDING:
-            if (!psr_http_quic_tls_same_chain(connection->chain, store)) {
+            if (!psr_http_quic_tls_same_chain(connection, store)) {
                 return psr_http_quic_tls_refuse(store, X509_V_ERR_UNSPECIFIED);
             }
 
             return SSL_set_retry_verify(ssl) == 1 ? 1 : psr_http_quic_tls_refuse(store, X509_V_ERR_UNSPECIFIED);
         case PSR_HTTP_QUIC_VERDICT_ACCEPTED: {
-            bool same = psr_http_quic_tls_same_chain(connection->chain, store);
+            bool same = psr_http_quic_tls_same_chain(connection, store);
 
             connection->verdict = PSR_HTTP_QUIC_VERDICT_SPENT;
             psr_http_quic_tls_forget_chain(connection);
@@ -278,7 +329,8 @@ static bool psr_http_quic_tls_alpn(psr_http_quic_connection *connection, SSL *ss
     } ZEND_HASH_FOREACH_END();
 
     smart_str_0(&offered);
-    connection->offered_alpn = offered.s;
+    connection->no_alpn_reason = zend_strpprintf(0, "the server selected no application protocol; the client offered %s", ZSTR_VAL(offered.s));
+    smart_str_free(&offered);
 
     if (length > UINT16_MAX) {
         return false;
@@ -387,8 +439,8 @@ void psr_http_quic_tls_free(psr_http_quic_connection *connection)
 
     psr_http_quic_tls_forget_chain(connection);
 
-    if (connection->offered_alpn != NULL) {
-        zend_string_release(connection->offered_alpn);
-        connection->offered_alpn = NULL;
+    if (connection->no_alpn_reason != NULL) {
+        zend_string_release(connection->no_alpn_reason);
+        connection->no_alpn_reason = NULL;
     }
 }

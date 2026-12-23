@@ -37,9 +37,9 @@ function lifetimeConnect(int $port): Connection
     ]);
 }
 
-function lifetimeDrive(Connection $connection, Closure $done): void
+function lifetimeDrive(Connection $connection, Closure $done, float $seconds = 5): void
 {
-    $deadline = microtime(true) + 5;
+    $deadline = microtime(true) + $seconds;
 
     while (true) {
         try {
@@ -78,6 +78,30 @@ function lifetimeEstablished(Connection $connection): Connection
     lifetimeDrive($connection, static fn(Connection $connection): bool => $connection->established());
 
     return $connection;
+}
+
+function lifetimeEcho(Connection $connection, array $payloads): array
+{
+    $received = [];
+
+    foreach ($payloads as $payload) {
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, $payload, true);
+        $received[$id] = '';
+    }
+
+    lifetimeDrive($connection, static function (Connection $connection) use (&$received): bool {
+        $finished = true;
+
+        foreach ($received as $id => $bytes) {
+            $received[$id] .= $connection->read($id);
+            $finished = $connection->finished($id) && $finished;
+        }
+
+        return $finished;
+    });
+
+    return array_values($received);
 }
 
 $scenarios = [
@@ -162,6 +186,81 @@ $scenarios = [
 
         return $connection->pendingCertificates() !== null ? 'still pending' : 'not pending';
     }],
+    'dropped with unread data on a stream' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $unread = (int) $connection->openBidirectional();
+        $connection->write($unread, str_repeat('u', 10_000), true);
+
+        return 'echoed ' . implode(', ', lifetimeEcho($connection, ['ping']));
+    }],
+    'dropped with written data not yet sent' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+
+        return 'accepted ' . $connection->write((int) $connection->openBidirectional(), str_repeat('s', 200_000), true);
+    }],
+    'dropped with sent data not yet acknowledged' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+
+        return 'accepted ' . $connection->write((int) $connection->openBidirectional(), str_repeat('a', 1_000));
+    }],
+    'dropped with an incoming stream never listed' => ['pushing', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+
+        return 'echoed ' . implode(', ', lifetimeEcho($connection, ['ping']));
+    }],
+    'dropped with an incoming stream listed and unread' => ['pushing', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $incoming = [];
+        lifetimeDrive($connection, static function (Connection $connection) use (&$incoming): bool {
+            array_push($incoming, ...$connection->incoming());
+
+            return $incoming !== [];
+        });
+
+        return 'listed ' . implode(', ', $incoming);
+    }],
+    'dropped after reset()' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'abc');
+        $connection->reset($id, 0x10);
+        lifetimeDrive($connection, static fn(): bool => false, 0.2);
+
+        return 'writable ' . $connection->writable($id) . ' after reset()';
+    }],
+    'dropped after stop()' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'abc');
+        $echoed = '';
+        lifetimeDrive($connection, static function (Connection $connection) use ($id, &$echoed): bool {
+            $echoed .= $connection->read($id);
+
+            return $echoed === 'abc';
+        });
+        $connection->stop($id, 0x11);
+        lifetimeDrive($connection, static fn(Connection $connection): bool => $connection->resetReceived($id) !== null);
+
+        return 'echoed ' . $echoed . ', then reset with 0x' . dechex((int) $connection->resetReceived($id));
+    }],
+    'a stream fully read and finished' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $echoed = lifetimeEcho($connection, ['ping']);
+        lifetimeDrive($connection, static fn(): bool => false, 0.2);
+
+        return 'echoed ' . implode(', ', $echoed) . ', finished ' . json_encode($connection->finished(0));
+    }],
+    'many streams opened and finished on one connection' => ['trusted', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $echoed = 0;
+
+        for ($batch = 0; $batch < 15; ++$batch) {
+            $payloads = array_map(static fn(int $stream): string => 'stream ' . $stream, range($batch * 20, $batch * 20 + 19));
+            $echoed += count(array_intersect_assoc(lifetimeEcho($connection, $payloads), $payloads));
+        }
+
+        return $echoed . ' echoed';
+    }],
 ];
 
 foreach ($scenarios as $name => [$server, $scenario]) {
@@ -190,4 +289,13 @@ rejected verdict: failed with alert 48
 no application protocol: refused with alert 120
 socket() outlives its connection: socket usable
 socket fclose()d while a chain is pending: still pending
+dropped with unread data on a stream: echoed ping
+dropped with written data not yet sent: accepted 200000
+dropped with sent data not yet acknowledged: accepted 1000
+dropped with an incoming stream never listed: echoed ping
+dropped with an incoming stream listed and unread: listed 3
+dropped after reset(): writable 0 after reset()
+dropped after stop(): echoed abc, then reset with 0x11
+a stream fully read and finished: echoed ping, finished true
+many streams opened and finished on one connection: 300 echoed
 server exited with 0
