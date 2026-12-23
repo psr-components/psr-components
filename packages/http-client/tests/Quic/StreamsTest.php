@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\ProtocolError;
+use PsrComponents\Http\Client\Internal\Quic\Php\Reassembly;
 use PsrComponents\Http\Client\Internal\Quic\Php\ReceiveStream;
 use PsrComponents\Http\Client\Internal\Quic\Php\Role;
 use PsrComponents\Http\Client\Internal\Quic\Php\SendStream;
@@ -438,6 +439,43 @@ it('sends STOP_SENDING once however often the application stops the stream', fun
     expect($stream->stop(0x10b))->toEqual(new StopSending(3, 0x10b))
         ->and($stream->stop(0x10c))->toBeNull()
         ->and($stream->read())->toBe('');
+});
+
+it('keeps a stopped stream, and resends its STOP_SENDING, until every byte below its final size has arrived', function (): void {
+    $stream = new ReceiveStream(3, 1000);
+    $stream->data(new Stream(3, 0, 'ab', false));
+    $stream->data(new Stream(3, 6, 'gh', false));
+    $stop = $stream->stop(0x10b);
+    $stream->data(new Stream(3, 9, 'j', true));
+    $stream->data(new Stream(3, 4, 'ef', false));
+
+    expect($stop)->toEqual(new StopSending(3, 0x10b))
+        ->and($stream->finished())->toBeFalse()
+        ->and($stream->done())->toBeFalse()
+        ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
+
+    $stream->data(new Stream(3, 1, 'bcd', false));
+
+    expect($stream->finished())->toBeFalse()
+        ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
+
+    $stream->data(new Stream(3, 8, 'i', false));
+
+    expect($stream->finished())->toBeTrue()
+        ->and($stream->done())->toBeTrue()
+        ->and($stream->lostStop())->toBeNull();
+});
+
+it('rejects a peer that sends a stopped stream more separate fragments than it would buffer', function (): void {
+    $stream = new ReceiveStream(3, 20_000);
+    $stream->stop(0x10b);
+
+    for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
+        $stream->data(new Stream(3, 2 * $i + 1, 'x', false));
+    }
+
+    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS + 1, 'x', false)))->toThrow(ProtocolError::class);
+    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS - 1, 'x', false)))->not->toThrow(ProtocolError::class);
 });
 
 it('surfaces a RESET_STREAM and releases the stream once the application has read it', function (): void {

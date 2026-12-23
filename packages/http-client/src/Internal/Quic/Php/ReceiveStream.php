@@ -28,6 +28,8 @@ final class ReceiveStream
 
     private ?StopSending $stop = null;
 
+    private ?ReceivedRanges $received = null;
+
     public function __construct(public readonly int $id, private readonly int $window)
     {
         $this->credit = new FlowCredit($window);
@@ -38,6 +40,7 @@ final class ReceiveStream
     {
         $grown = $this->account($frame->offset + \strlen($frame->data), $frame->fin);
         $this->reassembly?->add($frame->offset, $frame->data);
+        $this->received?->add($frame->offset, $frame->offset + \strlen($frame->data));
 
         return $grown;
     }
@@ -68,7 +71,11 @@ final class ReceiveStream
 
     public function finished(): bool
     {
-        return null !== $this->resetCode || $this->consumed() === $this->finalSize;
+        if (null !== $this->resetCode) {
+            return true;
+        }
+
+        return $this->received instanceof ReceivedRanges ? null !== $this->finalSize && $this->received->covers($this->finalSize) : $this->consumed() === $this->finalSize;
     }
 
     public function resetCode(): ?int
@@ -78,6 +85,14 @@ final class ReceiveStream
 
     public function stop(int $code): ?StopSending
     {
+        if ($this->reassembly instanceof Reassembly) {
+            $this->received = new ReceivedRanges();
+
+            foreach ($this->reassembly->ranges() as [$start, $end]) {
+                $this->received->add($start, $end);
+            }
+        }
+
         $this->reassembly = null;
 
         if ($this->stop instanceof StopSending) {
