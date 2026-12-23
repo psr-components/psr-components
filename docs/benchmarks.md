@@ -48,13 +48,21 @@ When nothing fails, the decorators cost less than the run-to-run noise. The batc
 
 ### HTTP/3
 
-The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components-php` column is `Client` with `Http3::Only` on its PHP QUIC transport. It is reported, not gated; the gate starts once the `psr_http` extension is in the benchmark image. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-23:
+The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-23:
 
-| Operation | psr-components-php | Guzzle | Symfony |
+| Operation | psr-components | Guzzle | Symfony |
 |---|---|---|---|
-| GET with a 1 KiB response | 263 μs | 207 μs | 221 μs |
-| GET with a 1 MiB response | 8203 μs | 1511 μs | 1810 μs |
-| 20 GETs at once, 1 KiB each | 2502 μs | 1681 μs | 1367 μs |
+| GET with a 1 KiB response | 194 μs | 208 μs | 216 μs |
+| GET with a 1 MiB response | 1339 μs | 1525 μs | 1830 μs |
+| 20 GETs at once, 1 KiB each | 1117 μs | 1690 μs | 1362 μs |
+
+Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer bench:linux` measures the HTTP/3 rows again on that transport and reports them without gating. The same run gave:
+
+| Operation | psr-components, PHP transport | Guzzle | Symfony |
+|---|---|---|---|
+| GET with a 1 KiB response | 278 μs | 209 μs | 221 μs |
+| GET with a 1 MiB response | 8680 μs | 1528 μs | 1835 μs |
+| 20 GETs at once, 1 KiB each | 2454 μs | 1672 μs | 1391 μs |
 
 ## `http-handlers`
 
