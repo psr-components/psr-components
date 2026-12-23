@@ -66,14 +66,23 @@ $closing = static function () use ($once): UdpServer {
     return $udp;
 };
 
-new Loop()->run(static function () use ($servers, $hooks, $closing): void {
+$taken = [];
+$distinct = static function (Closure $start) use (&$taken): int {
+    while (\in_array(($udp = $start())->port, $taken, true)) {
+        $udp->stop();
+    }
+
+    return $taken[] = $udp->port;
+};
+
+new Loop()->run(static function () use ($servers, $hooks, $closing, $distinct): void {
     $ports = [];
 
     foreach ($servers as $name => $accept) {
-        $ports[$name] = UdpServer::start($accept(), $hooks[$name] ?? null, $accept)->port;
+        $ports[$name] = $distinct(static fn(): UdpServer => UdpServer::start($accept(), $hooks[$name] ?? null, $accept));
     }
 
-    $ports['unreachable'] = array_map(static fn(): int => $closing()->port, range(1, 4));
+    $ports['unreachable'] = array_map(static fn(): int => $distinct($closing), range(1, 4));
 
     fwrite(STDOUT, json_encode($ports, JSON_THROW_ON_ERROR) . "\n");
     fflush(STDOUT);
