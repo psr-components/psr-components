@@ -293,6 +293,16 @@ it('keeps saved arrays apart from references into them', function (Closure $make
     expect($pool->getItem('k')->get())->toBe(['n' => 1]);
 })->with('pools');
 
+it('keeps saved arrays apart from references nested inside them', function (Closure $make): void {
+    $pool = $make(poolClock());
+    $value = ['plain' => 1, 'inner' => ['n' => 1, 'list' => [1, 2]]];
+    $reference = &$value['inner']['list'][1];
+    $pool->save($pool->getItem('k')->set($value));
+    $reference = 3;
+
+    expect($pool->getItem('k')->get())->toBe(['plain' => 1, 'inner' => ['n' => 1, 'list' => [1, 2]]]);
+})->with('pools');
+
 it('keeps saved objects apart from later changes', function (Closure $make): void {
     $pool = $make(poolClock());
     $value = new ArrayObject(['a' => 1]);
@@ -323,6 +333,8 @@ it('rejects values it cannot serialize', function (Closure $make, mixed $value, 
     'a nested closure' => [['a' => [static fn(): null => null]], 'Closure'],
     'a resource' => [STDOUT, 'resource (stream)'],
     'a nested resource' => [['a' => STDOUT], 'resource (stream)'],
+    'a resource after an object' => [[new stdClass(), STDOUT], 'resource (stream)'],
+    'a resource after a nested object' => [['a' => [1, [new stdClass()]], 'b' => [STDOUT]], 'resource (stream)'],
 ]);
 
 it('defers saves until commit and commits on destruct', function (Closure $make): void {
