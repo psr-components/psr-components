@@ -204,7 +204,7 @@ it('stops a unidirectional stream of an unknown type with H3_STREAM_CREATION_ERR
     });
 
     expect($results)->toBe([[200, [], 'one'], [200, [], 'two']])
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
+        ->and(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
 });
 
 it('reads the type of a unidirectional stream that arrives split across reads', function (): void {
@@ -217,7 +217,7 @@ it('reads the type of a unidirectional stream that arrives split across reads', 
     });
 
     expect($results)->toBe([[200, [], 'one'], [200, [], 'two']])
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
+        ->and(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 7, 0x103]]);
 });
 
 it('reads QPACK encoder and decoder streams that touch no dynamic table and stays alive', function (): void {
@@ -278,7 +278,7 @@ it('fails a malformed response with Malformed and H3_MESSAGE_ERROR, and serves t
         ->and($closed)->toBeFalse();
 
     if ($open) {
-        expect(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10e]]);
+        expect(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10e]]);
     }
 })->with([
     'a body longer than its Content-Length' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '3']]) . H3::data('too long'), false), false, true],
@@ -307,7 +307,7 @@ it('sends only STOP_SENDING, not RESET_STREAM, for a malformed response that arr
 
     expect($failed)->toBeInstanceOf(Malformed::class)
         ->and($next)->toBe([200, [], 'next'])
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10e]]);
+        ->and(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10e]]);
 });
 
 it('advertises and enforces the field section limits of the decoder it is given', function (): void {
@@ -341,7 +341,7 @@ it('cancels a response its sink refuses with H3_REQUEST_CANCELLED and serves the
 
     expect($failed)->toBeInstanceOf(Malformed::class)
         ->and($next)->toBe([200, [], 'next'])
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
+        ->and(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
 })->with([
     'the sink cannot open' => [static fn(): BodySink => throw new Malformed('the sink refused')],
     'the body is over the limit' => [H3Session::sink(3)],
@@ -364,7 +364,7 @@ it('times out waiting requests, cancels their streams with H3_REQUEST_CANCELLED 
         ->and($results[1] instanceof Failure ? $results[1]->getMessage() : null)->toBe('the timeout passed')
         ->and(array_map(static fn(mixed $result): mixed => $result instanceof Throwable && $result->getPrevious() instanceof Failure ? $result->getPrevious()->failure : null, $results))->toBe([NetworkFailure::Timeout, NetworkFailure::Timeout])
         ->and($closed)->toBeFalse()
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['STOP_SENDING', 0, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
+        ->and(H3Session::settled($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['STOP_SENDING', 0, 0x10c], ['STOP_SENDING', 4, 0x10c]]);
 });
 
 it('times out a request still waiting for stream credit without touching any stream', function (): void {

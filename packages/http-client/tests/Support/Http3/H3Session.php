@@ -133,4 +133,21 @@ final class H3Session
 
         return $probe();
     }
+
+    /**
+     * @template T
+     * @param Closure(): T $probe
+     * @param Closure(T): bool $done
+     * @return T
+     */
+    public static function settled(Closure $probe, Closure $done, int $probes = 10): mixed
+    {
+        $value = self::eventually($probe, $done);
+
+        for (; $probes > 0; --$probes) {
+            $value = $probe();
+        }
+
+        return $value;
+    }
 }
