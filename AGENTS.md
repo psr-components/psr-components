@@ -18,7 +18,7 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 - `composer docs` - documentation checks: the Vale prose linter (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt`, `llms-full.txt` and the Laravel Boost guidelines are current
 - `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`) and each package's Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`, from its README); commit them after any change to a README, a docs file, or a public signature
 - `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
-- `composer test` - Pest, failing on risky tests, warnings, and deprecations
+- `composer test` - Pest, failing on risky tests, warnings, and deprecations; a php.ini that sets `openssl.cafile` or `openssl.capath` (Homebrew's does) makes the trust tests fail unless Pest runs with both set to empty (`php -d openssl.cafile= -d openssl.capath= vendor/bin/pest`)
 - `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug) and writes a Clover report to `build/coverage/clover.xml`
 - `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
 - `composer lint:composer` - `composer validate --strict` and `composer normalize --dry-run` on the root and every package and extension manifest
