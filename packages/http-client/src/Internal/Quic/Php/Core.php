@@ -38,6 +38,8 @@ final class Core
 
     private const int RETIRE_CONNECTION_ID_FRAME_TYPE = 0x19;
 
+    private readonly Rtt $rtt;
+
     private readonly Recovery $recovery;
 
     private readonly Assembler $assembler;
@@ -77,6 +79,8 @@ final class Core
 
     private bool $hastened = false;
 
+    private ?int $initialHastenedAt = null;
+
     private bool $keyUpdated = false;
 
     /** @param (Closure(int): string)|null $applicationError */
@@ -90,7 +94,8 @@ final class Core
         private readonly bool $keyUpdateOnce = false,
     ) {
         $cc = new NewReno();
-        $this->recovery = new Recovery(new Rtt(), $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
+        $this->rtt = new Rtt();
+        $this->recovery = new Recovery($this->rtt, $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
         $this->assembler = new Assembler($this->recovery, $cc, $local->ackDelayExponent, $local->maxAckDelay * 1_000_000);
         $this->cids = new ConnectionIds($originalDcid, $local->activeConnectionIdLimit);
         $this->spaces = ['Initial' => new PacketSpace(Space::Initial), 'Handshake' => new PacketSpace(Space::Handshake), 'Application' => new PacketSpace(Space::Application)];
@@ -448,8 +453,8 @@ final class Core
         if (!$space->readable()) {
             if (!$space->discarded()) {
                 $space->buffer($bytes);
-            } elseif ($type === PacketType::Initial) {
-                $this->hasten();
+            } elseif ($type === PacketType::Initial && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= $this->rtt->smoothed()) && $this->hasten()) {
+                $this->initialHastenedAt = $now;
             }
 
             return false;
@@ -588,12 +593,15 @@ final class Core
         }
     }
 
-    private function hasten(): void
+    private function hasten(): bool
     {
-        if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $this->spaces['Handshake']->resendCrypto()) {
-            ++$this->earlyResends;
-            $this->hastened = true;
+        if ($this->hastened || $this->earlyResends >= self::EARLY_CRYPTO_RESENDS || !$this->spaces['Handshake']->resendCrypto()) {
+            return false;
         }
+
+        ++$this->earlyResends;
+
+        return $this->hastened = true;
     }
 
     private static function epoch(Space $space): Epoch
