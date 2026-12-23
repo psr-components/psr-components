@@ -148,3 +148,96 @@ it('clears a staging directory a failed run left behind', function (): void {
     expect(file_exists($parent . '/ngtcp2/leftover.c'))->toBeFalse()
         ->and(is_dir($parent . '/ngtcp2.new') || is_dir($parent . '/ngtcp2.old'))->toBeFalse();
 });
+
+it('refuses a symlinked source file and leaves the target untouched', function (): void {
+    $source = ngtcp2Directory();
+    $parent = ngtcp2Directory();
+    $outside = ngtcp2Directory();
+    $this->directories = [$source, $parent, $outside];
+    ngtcp2Release($source);
+    ngtcp2Write($outside, 'secret.c', 'secret');
+    symlink($outside . '/secret.c', $source . '/lib/evil.c');
+    ngtcp2Write($parent, 'ngtcp2/kept.c');
+
+    expect(fn() => Vendor::install($source, $parent . '/ngtcp2', '1.27.0', str_repeat('ab', 32)))->toThrow(RuntimeException::class, 'lib/evil.c')
+        ->and(ngtcp2Files($parent . '/ngtcp2'))->toBe(['kept.c'])
+        ->and(file_exists($parent . '/ngtcp2.new'))->toBeFalse();
+});
+
+it('refuses a source directory that is a symlink', function (): void {
+    $source = ngtcp2Directory();
+    $parent = ngtcp2Directory();
+    $outside = ngtcp2Directory();
+    $this->directories = [$source, $parent, $outside];
+    ngtcp2Release($source);
+    ngtcp2Write($outside, 'ngtcp2/ngtcp2.h', 'outside');
+    ngtcp2Write($outside, 'ngtcp2/version.h.in', '@PACKAGE_VERSION@');
+    ngtcp2Remove($source . '/lib/includes');
+    symlink($outside, $source . '/lib/includes');
+    ngtcp2Write($parent, 'ngtcp2/kept.c');
+
+    expect(fn() => Vendor::install($source, $parent . '/ngtcp2', '1.27.0', str_repeat('ab', 32)))->toThrow(RuntimeException::class, 'lib/includes')
+        ->and(ngtcp2Files($parent . '/ngtcp2'))->toBe(['kept.c']);
+    unlink($source . '/lib/includes');
+});
+
+it('refuses a symlinked version template', function (): void {
+    $source = ngtcp2Directory();
+    $parent = ngtcp2Directory();
+    $outside = ngtcp2Directory();
+    $this->directories = [$source, $parent, $outside];
+    ngtcp2Release($source);
+    ngtcp2Write($outside, 'version.h.in', 'outside');
+    unlink($source . '/lib/includes/ngtcp2/version.h.in');
+    symlink($outside . '/version.h.in', $source . '/lib/includes/ngtcp2/version.h.in');
+
+    expect(fn() => Vendor::install($source, $parent . '/ngtcp2', '1.27.0', str_repeat('ab', 32)))->toThrow(RuntimeException::class, 'version.h.in')
+        ->and(file_exists($parent . '/ngtcp2'))->toBeFalse();
+});
+
+it('accepts a source reached through a symlinked parent', function (): void {
+    $real = ngtcp2Directory();
+    $parent = ngtcp2Directory();
+    $this->directories = [$real, $parent];
+    ngtcp2Release($real);
+    symlink($real, $parent . '/link');
+
+    Vendor::install($parent . '/link', $parent . '/ngtcp2', '1.27.0', str_repeat('ab', 32));
+
+    expect(file_exists($parent . '/ngtcp2/COPYING'))->toBeTrue();
+    unlink($parent . '/link');
+});
+
+it('reads what a vendored copy records', function (): void {
+    $directory = ngtcp2Directory();
+    $this->directories = [$directory];
+    ngtcp2Write($directory, 'VERSION', "1.27.0\nsha256:" . str_repeat('ab', 32) . "\n");
+
+    expect(Vendor::recorded($directory))->toBe(['version' => '1.27.0', 'sha256' => str_repeat('ab', 32)])
+        ->and(Vendor::recorded($directory . '/missing'))->toBeNull();
+});
+
+it('treats a malformed VERSION as nothing recorded', function (string $content): void {
+    $directory = ngtcp2Directory();
+    $this->directories = [$directory];
+    ngtcp2Write($directory, 'VERSION', $content);
+
+    expect(Vendor::recorded($directory))->toBeNull();
+})->with(['empty' => '', 'version only' => "1.27.0\n", 'bad version' => "main\nsha256:" . '' . "\n", 'bad hash' => "1.27.0\nsha256:zz\n"]);
+
+it('accepts an archive that matches what was asked for and what is recorded', function (): void {
+    $hash = str_repeat('ab', 32);
+    $recorded = ['version' => '1.27.0', 'sha256' => $hash];
+
+    expect(Vendor::mismatch('1.27.0', $hash, null, null))->toBeNull()
+        ->and(Vendor::mismatch('1.27.0', $hash, $hash, $recorded))->toBeNull()
+        ->and(Vendor::mismatch('1.28.0', str_repeat('cd', 32), null, $recorded))->toBeNull();
+});
+
+it('rejects an archive whose hash differs from the one given', function (): void {
+    expect(Vendor::mismatch('1.27.0', str_repeat('ab', 32), str_repeat('cd', 32), null))->toBe('The ngtcp2 1.27.0 archive hashes to sha256:' . str_repeat('ab', 32) . ' but sha256:' . str_repeat('cd', 32) . ' was expected. Nothing was vendored. Find out where the expected hash came from before trying again.');
+});
+
+it('rejects a re-downloaded release whose hash differs from the recorded one', function (): void {
+    expect(Vendor::mismatch('1.27.0', str_repeat('ab', 32), null, ['version' => '1.27.0', 'sha256' => str_repeat('cd', 32)]))->toBe('The ngtcp2 1.27.0 archive now hashes to sha256:' . str_repeat('ab', 32) . ' but sha256:' . str_repeat('cd', 32) . ' is recorded in VERSION. A release asset was replaced. Nothing was vendored; investigate before updating.');
+});

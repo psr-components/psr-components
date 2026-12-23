@@ -5,13 +5,14 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\Ngtcp2;
 
+use RuntimeException;
 use Throwable;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 $repository = 'ngtcp2/ngtcp2';
 $vendored = dirname(__DIR__, 2) . '/extensions/http/vendor/ngtcp2';
-$usage = 'Usage: tools/bin/ngtcp2 update <major.minor.patch> | check' . PHP_EOL;
+$usage = 'Usage: tools/bin/ngtcp2 update <major.minor.patch> [<sha256>] | check' . PHP_EOL;
 
 $capture = static function (string ...$command): ?string {
     $process = @proc_open(array_values($command), [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
@@ -40,7 +41,7 @@ $arguments = $argv ?? [];
 $command = $arguments[1] ?? '';
 
 $valid = match ($command) {
-    'update' => count($arguments) === 3 && preg_match('/^\d+\.\d+\.\d+$/', $arguments[2]) === 1,
+    'update' => in_array(count($arguments), [3, 4], true) && preg_match('/^\d+\.\d+\.\d+$/', $arguments[2]) === 1 && (count($arguments) === 3 || preg_match('/^[0-9a-f]{64}$/', $arguments[3]) === 1),
     'check' => count($arguments) === 2,
     default => false,
 };
@@ -55,6 +56,7 @@ if ($capture('gh', '--version') === null) {
 
 if ($command === 'update') {
     $version = $arguments[2];
+    $expected = $arguments[3] ?? null;
     $work = sys_get_temp_dir() . '/psr-components-ngtcp2-' . bin2hex(random_bytes(6));
     $archive = 'ngtcp2-' . $version . '.tar.xz';
 
@@ -66,11 +68,16 @@ if ($command === 'update') {
         $fail('ngtcp2 release v' . $version . ' could not be downloaded as ' . $archive . '. Check the version exists and that gh is signed in.');
     }
 
+    $sha256 = (string) hash_file('sha256', $work . '/' . $archive);
+    $mismatch = Vendor::mismatch($version, $sha256, $expected, Vendor::recorded($vendored));
+
+    if ($mismatch !== null) {
+        $fail($mismatch, 1);
+    }
+
     if (!$run($work, 'tar', '-xJf', $archive)) {
         $fail('The archive ' . $work . '/' . $archive . ' could not be extracted. Check that tar can read .tar.xz files.');
     }
-
-    $sha256 = (string) hash_file('sha256', $work . '/' . $archive);
 
     try {
         Vendor::install($work . '/ngtcp2-' . $version, $vendored, $version, $sha256);
@@ -82,35 +89,26 @@ if ($command === 'update') {
     exit(0);
 }
 
-$pinned = is_file($vendored . '/VERSION') ? explode("\n", (string) file_get_contents($vendored . '/VERSION'))[0] : '';
+$pinned = Vendor::recorded($vendored)['version'] ?? null;
 
-if (preg_match('/^\d+\.\d+\.\d+$/', $pinned) !== 1) {
+if ($pinned === null) {
     $fail('There is no vendored ngtcp2 version in ' . $vendored . '/VERSION. Run php tools/bin/ngtcp2 update <version>.');
 }
 
 $tags = $capture('gh', 'api', '--paginate', 'repos/' . $repository . '/releases', '--jq', '.[].tag_name');
-$published = $capture('gh', 'api', 'repos/' . $repository . '/security-advisories');
-$decoded = $published === null ? null : json_decode($published, true);
+$published = $capture('gh', 'api', '--paginate', '--slurp', 'repos/' . $repository . '/security-advisories');
 
-if ($tags === null || !is_array($decoded)) {
+if ($tags === null || $published === null) {
     $fail('The ngtcp2 releases or security advisories could not be fetched. Check the network and that gh is signed in or GH_TOKEN is set.');
 }
 
-$advisories = [];
-
-foreach ($decoded as $advisory) {
-    if (!is_array($advisory) || !is_string($advisory['ghsa_id'] ?? null) || !is_array($advisory['vulnerabilities'] ?? null)) {
-        continue;
-    }
-
-    foreach ($advisory['vulnerabilities'] as $vulnerability) {
-        if (is_array($vulnerability) && is_string($vulnerability['patched_versions'] ?? null)) {
-            $advisories[] = ['id' => $advisory['ghsa_id'], 'patched' => trim($vulnerability['patched_versions'])];
-        }
-    }
+try {
+    $advisories = Freshness::advisories(json_decode($published, true));
+} catch (RuntimeException $exception) {
+    $fail($exception->getMessage());
 }
 
-$problems = Freshness::problems($pinned, array_values(array_filter(explode("\n", $tags), static fn(string $tag): bool => $tag !== '')), $advisories);
+$problems = Freshness::problems($pinned, Freshness::tags($tags), $advisories);
 
 if ($problems !== []) {
     fwrite(STDOUT, implode(PHP_EOL, $problems) . PHP_EOL);
