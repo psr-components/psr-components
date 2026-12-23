@@ -104,7 +104,7 @@ it('cancels a response whose sink refuses it mid-body while a concurrent request
         ->and($later)->toBe([200, [], 'later'])
         ->and($closed)->toBeFalse()
         ->and($server->connections())->toBe(1)
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c]]);
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
 });
 
 it('raises Timeout when the deadline passes mid-body, cancels the stream and reuses the session', function (): void {
@@ -121,7 +121,7 @@ it('raises Timeout when the deadline passes mid-body, cancels the stream and reu
         ->and($later)->toBe([200, [], 'later'])
         ->and($closed)->toBeFalse()
         ->and($server->connections())->toBe(1)
-        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c]]);
+        ->and(H3Session::eventually($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
 });
 
 it('finishes the streams below a GOAWAY ID, fails those at or above it as Unprocessed and opens no stream once draining', function (): void {

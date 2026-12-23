@@ -161,9 +161,14 @@ final class SendStream
         return $pieces !== [];
     }
 
-    public function reset(int $code): ResetStream
+    public function reset(int $code): ?ResetStream
     {
         if (!$this->reset instanceof ResetStream) {
+            if ($this->done()) {
+                return null;
+            }
+
+
             $this->reset = new ResetStream($this->id, $code, $this->written);
             $this->buffer = '';
             $this->lost = [];
@@ -175,7 +180,7 @@ final class SendStream
 
     public function stopped(int $code): ?ResetStream
     {
-        return $this->done() || $this->reset instanceof ResetStream ? null : $this->reset($code);
+        return $this->reset instanceof ResetStream ? null : $this->reset($code);
     }
 
     public function lostReset(): ?ResetStream
