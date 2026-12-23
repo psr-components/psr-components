@@ -8,6 +8,10 @@ Include the package and version, what an attacker controls, what they can achiev
 
 We'll confirm we've received the report, work on a fix with you in the private advisory, agree on a disclosure date, and credit you in the advisory unless you'd rather not be named.
 
+## Scope
+
+Every package in `packages/` is in scope, and so is the `psr_http` extension in `extensions/http`, including the copy of ngtcp2 it bundles. Report a vulnerability in ngtcp2 itself both to [the ngtcp2 project](https://github.com/ngtcp2/ngtcp2/blob/main/SECURITY.md) and to us, so that a fixed extension follows the fixed ngtcp2. A weekly CI job checks for ngtcp2 releases and for advisories that affect the bundled version.
+
 ## Supported versions
 
 Security fixes go into the latest release. See [VERSIONING.md](VERSIONING.md) for what each release promises.

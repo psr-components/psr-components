@@ -29,6 +29,8 @@ Or install one package, such as `composer require psr-components/http-client`. R
 | [`psr-components/log`](packages/log) | PSR-3 | line and JSON output |
 | [`psr-components/simple-cache`](packages/simple-cache) | PSR-16 | a simple cache over any PSR-6 pool |
 
+The optional PHP extension [`psr-components/ext-http`](extensions/http), installed with PIE, runs `http-client`'s HTTP/3 transport in C.
+
 ## Principles
 
 - **True to the PSRs.** PSR methods behave exactly as the standard says, including the exceptions they throw. Extras sit beside the PSR surface.

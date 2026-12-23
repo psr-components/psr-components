@@ -76,12 +76,39 @@ The cache is never trusted: a value of any other shape is treated as absent, a t
 
 Pass `Http3::Off` to turn HTTP/3 off altogether.
 
+## Faster HTTP/3 with the psr_http extension
+
+The optional `psr_http` extension runs the QUIC transport in C, on a bundled copy of [ngtcp2](https://github.com/ngtcp2/ngtcp2) and the OpenSSL that PHP links. HTTP/3, QPACK, certificate checks and the exceptions stay the library's, so code that uses `Client` doesn't change.
+
+Install it with [PIE](https://github.com/php/pie) on Linux or macOS, with OpenSSL 3.5 or newer:
+
+```bash
+pie install psr-components/ext-http
+```
+
+The [extension's README](https://github.com/psr-components/psr-components/blob/main/extensions/http/README.md) lists what the build needs. There is nothing to configure: `php --ri psr_http` shows whether PHP loaded it, and while it is loaded every HTTP/3 connection uses it. To go back to the PHP transport, remove the `extension=psr_http` line from PHP's configuration.
+
+Each release of the client works with one version of the extension's QUIC API, which `php --ri psr_http` shows as `QUIC API version`. When the two differ, the first QUIC connection in each process raises one `E_USER_WARNING`, and HTTP/3 keeps working on the PHP transport:
+
+```text
+The psr_http extension speaks QUIC API version 2 and this psr-components/http-client needs version 1, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".
+```
+
+In the benchmark image on 2026-12-23, against Caddy 2.11.9 over loopback, a GET with a 1 MiB response took 1,339 μs with the extension and 8,680 μs on the PHP transport, a GET with a 1 KiB response 194 μs and 278 μs, and 20 GETs at once 1,117 μs and 2,454 μs. [Benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http3) has the setup and Guzzle's and Symfony's times.
+
+A few things differ with the extension loaded:
+
+- It notices a server whose UDP port has closed within two retransmission timeouts, even on an idle connection, and fails the connection as unreachable. The PHP transport notices on the connection's next use or at its idle timeout.
+- A server that selects an ALPN protocol the client didn't offer fails the handshake with TLS alert `DecodeError` and OpenSSL's reason, instead of `NoApplicationProtocol` and the advice to set `Http3::Off`.
+- When a server breaks the protocol, the message gives ngtcp2's short reason instead of the PHP transport's detail.
+
 ## Limits of this version
 
 - QUIC uses the first address the host name resolves to.
 - Datagrams are 1,200 bytes.
 - There is no 0-RTT and no connection migration.
 - There are no proxies.
+- Packets aren't paced, with or without the extension: each send writes up to a congestion window at once.
 - Alternatives on another host or port are ignored.
 - Windows needs a CA bundle, through `Tls::caFile` or `openssl.cafile`, because the QUIC handshake cannot read the Windows certificate store.
 - A PHP whose OpenSSL lacks what QUIC needs keeps `Negotiate` on TCP without an error, and makes `Only` throw `InvalidOption`.
