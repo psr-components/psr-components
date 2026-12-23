@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 118 of 118.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Quic/Php/Packets.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/Packets.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -45,109 +45,109 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22             private const int TAG_LENGTH = 16;
      23
      24             /** @return list<string> */
-+    25   751x      public static function split(string $datagram, int $shortDcidLength): array
++    25   758x      public static function split(string $datagram, int $shortDcidLength): array
      26             {
-+    27   751x          $packets = [];
++    27   758x          $packets = [];
      28
-+    29   751x          while ($datagram !== '') {
-+    30   750x              $header = self::parse($datagram, $shortDcidLength);
++    29   758x          while ($datagram !== '') {
++    30   757x              $header = self::parse($datagram, $shortDcidLength);
      31
-+    32   750x              if ($header === null) {
-+    33   163x                  break;
++    32   757x              if ($header === null) {
++    33   164x                  break;
      34                     }
      35
-+    36   592x              $packets[] = substr($datagram, 0, $header['end']);
-+    37   592x              $datagram = substr($datagram, $header['end']);
++    36   599x              $packets[] = substr($datagram, 0, $header['end']);
++    37   599x              $datagram = substr($datagram, $header['end']);
      38                 }
      39
-+    40   751x          return $packets;
++    40   758x          return $packets;
      41             }
      42
      43             /** @return array{PacketType, string}|null */
-+    44   628x      public static function peek(string $packet, int $shortDcidLength): ?array
++    44   635x      public static function peek(string $packet, int $shortDcidLength): ?array
      45             {
-+    46   628x          $header = self::parse($packet, $shortDcidLength);
++    46   635x          $header = self::parse($packet, $shortDcidLength);
      47
-+    48   628x          return $header === null ? null : [$header['type'], $header['dcid']];
++    48   635x          return $header === null ? null : [$header['type'], $header['dcid']];
      49             }
      50
      51             /**
      52              * @param (Closure(bool, int): ?Keys)|null $phases
      53              */
-+    54   632x      public static function open(string $packet, Keys $keys, int $largestReceived, int $shortDcidLength, ?Closure $phases = null): ?Packet
++    54   639x      public static function open(string $packet, Keys $keys, int $largestReceived, int $shortDcidLength, ?Closure $phases = null): ?Packet
      55             {
-+    56   632x          $header = self::parse($packet, $shortDcidLength);
++    56   639x          $header = self::parse($packet, $shortDcidLength);
      57
-+    58   632x          if ($header === null || $header['type'] === PacketType::Retry || $header['type'] === PacketType::VersionNegotiation) {
++    58   639x          if ($header === null || $header['type'] === PacketType::Retry || $header['type'] === PacketType::VersionNegotiation) {
 +    59    18x              return null;
      60                 }
      61
-+    62   615x          $pnOffset = $header['offset'];
-+    63   615x          $end = $header['end'];
++    62   622x          $pnOffset = $header['offset'];
++    63   622x          $end = $header['end'];
      64
-+    65   615x          if ($pnOffset + 4 + self::SAMPLE_LENGTH > $end) {
++    65   622x          if ($pnOffset + 4 + self::SAMPLE_LENGTH > $end) {
 +    66    48x              return null;
      67                 }
      68
-+    69   572x          $long = $header['type'] !== PacketType::OneRtt;
-+    70   572x          $mask = $keys->mask(substr($packet, $pnOffset + 4, self::SAMPLE_LENGTH));
-+    71   572x          $first = \ord($packet[0]) ^ (\ord($mask[0]) & ($long ? 0x0f : 0x1f));
-+    72   572x          $pnLength = ($first & 0x03) + 1;
-+    73   572x          $truncated = 0;
++    69   579x          $long = $header['type'] !== PacketType::OneRtt;
++    70   579x          $mask = $keys->mask(substr($packet, $pnOffset + 4, self::SAMPLE_LENGTH));
++    71   579x          $first = \ord($packet[0]) ^ (\ord($mask[0]) & ($long ? 0x0f : 0x1f));
++    72   579x          $pnLength = ($first & 0x03) + 1;
++    73   579x          $truncated = 0;
      74
-+    75   572x          for ($i = 0; $i < $pnLength; ++$i) {
-+    76   572x              $truncated = ($truncated << 8) | (\ord($packet[$pnOffset + $i]) ^ \ord($mask[1 + $i]));
++    75   579x          for ($i = 0; $i < $pnLength; ++$i) {
++    76   579x              $truncated = ($truncated << 8) | (\ord($packet[$pnOffset + $i]) ^ \ord($mask[1 + $i]));
      77                 }
      78
-+    79   572x          $packetNumber = PacketNumber::decode($truncated, 8 * $pnLength, $largestReceived + 1);
-+    80   572x          $unprotected = \chr($first & 0xff) . substr($packet, 1, $pnOffset - 1) . self::unmaskPacketNumber($packet, $pnOffset, $pnLength, $mask);
-+    81   572x          $aead = $long || !$phases instanceof Closure ? $keys : $phases(($first & 0x04) !== 0, $packetNumber);
-+    82   572x          $payload = $aead?->open($packetNumber, $unprotected, substr($packet, $pnOffset + $pnLength, $end - $pnOffset - $pnLength));
++    79   579x          $packetNumber = PacketNumber::decode($truncated, 8 * $pnLength, $largestReceived + 1);
++    80   579x          $unprotected = \chr($first & 0xff) . substr($packet, 1, $pnOffset - 1) . self::unmaskPacketNumber($packet, $pnOffset, $pnLength, $mask);
++    81   579x          $aead = $long || !$phases instanceof Closure ? $keys : $phases(($first & 0x04) !== 0, $packetNumber);
++    82   579x          $payload = $aead?->open($packetNumber, $unprotected, substr($packet, $pnOffset + $pnLength, $end - $pnOffset - $pnLength));
      83
-+    84   572x          if ($payload === null) {
++    84   579x          if ($payload === null) {
 +    85    80x              return null;
      86                 }
      87
-+    88   502x          if (($first & ($long ? 0x0c : 0x18)) !== 0) {
++    88   509x          if (($first & ($long ? 0x0c : 0x18)) !== 0) {
 +    89     3x              throw new ProtocolError(TransportError::ProtocolViolation, 'The peer set reserved header bits in a packet it protected; close the connection and report the peer.');
      90                 }
      91
-+    92   499x          return new Packet(
-+    93   499x              $header['type'],
-+    94   499x              self::VERSION,
-+    95   499x              $header['dcid'],
-+    96   499x              $header['scid'],
-+    97   499x              $header['token'],
-+    98   499x              $packetNumber,
-+    99   499x              !$long && ($first & 0x04) !== 0,
-+   100   499x              $payload,
-+   101   499x          );
++    92   506x          return new Packet(
++    93   506x              $header['type'],
++    94   506x              self::VERSION,
++    95   506x              $header['dcid'],
++    96   506x              $header['scid'],
++    97   506x              $header['token'],
++    98   506x              $packetNumber,
++    99   506x              !$long && ($first & 0x04) !== 0,
++   100   506x              $payload,
++   101   506x          );
     102             }
     103
-+   104   523x      public static function seal(PacketType $type, string $dcid, string $scid, string $token, int $packetNumber, int $largestAcked, string $payload, Keys $keys, bool $keyPhase = false): string
++   104   530x      public static function seal(PacketType $type, string $dcid, string $scid, string $token, int $packetNumber, int $largestAcked, string $payload, Keys $keys, bool $keyPhase = false): string
     105             {
-+   106   523x          $encoded = PacketNumber::encode($packetNumber, $largestAcked);
-+   107   523x          $pnLength = \strlen($encoded);
-+   108   523x          $payload = str_pad($payload, 4 - $pnLength, "\0");
-+   109   523x          $protectedLength = $pnLength + \strlen($payload) + self::TAG_LENGTH;
++   106   530x          $encoded = PacketNumber::encode($packetNumber, $largestAcked);
++   107   530x          $pnLength = \strlen($encoded);
++   108   530x          $payload = str_pad($payload, 4 - $pnLength, "\0");
++   109   530x          $protectedLength = $pnLength + \strlen($payload) + self::TAG_LENGTH;
     110
-+   111   520x          $header = match ($type) {
-+   112   523x              PacketType::Initial => \chr(0xc0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . Wire::vector($token) . VarInt::encode($protectedLength),
-+   113   490x              PacketType::Handshake => \chr(0xe0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . VarInt::encode($protectedLength),
-+   114   440x              PacketType::OneRtt => \chr((0x40 | ($keyPhase ? 0x04 : 0) | ($pnLength - 1)) & 0xff) . $dcid,
++   111   527x          $header = match ($type) {
++   112   530x              PacketType::Initial => \chr(0xc0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . Wire::vector($token) . VarInt::encode($protectedLength),
++   113   497x              PacketType::Handshake => \chr(0xe0 | ($pnLength - 1) & 0xff) . pack('N', self::VERSION) . self::connectionIds($dcid, $scid) . VarInt::encode($protectedLength),
++   114   445x              PacketType::OneRtt => \chr((0x40 | ($keyPhase ? 0x04 : 0) | ($pnLength - 1)) & 0xff) . $dcid,
 +   115     3x              default => throw new LogicException(sprintf('A client cannot seal a %s packet; seal Initial, Handshake or 1-RTT packets only.', $type->name)),
     116                 };
-+   117   520x          $pnOffset = \strlen($header);
-+   118   520x          $header .= $encoded;
-+   119   520x          $sealed = $keys->seal($packetNumber, $header, $payload);
-+   120   520x          $mask = $keys->mask(substr($sealed, 4 - $pnLength, self::SAMPLE_LENGTH));
-+   121   520x          $header[0] = \chr((\ord($header[0]) ^ (\ord($mask[0]) & ($type === PacketType::OneRtt ? 0x1f : 0x0f))) & 0xff);
++   117   527x          $pnOffset = \strlen($header);
++   118   527x          $header .= $encoded;
++   119   527x          $sealed = $keys->seal($packetNumber, $header, $payload);
++   120   527x          $mask = $keys->mask(substr($sealed, 4 - $pnLength, self::SAMPLE_LENGTH));
++   121   527x          $header[0] = \chr((\ord($header[0]) ^ (\ord($mask[0]) & ($type === PacketType::OneRtt ? 0x1f : 0x0f))) & 0xff);
     122
-+   123   520x          for ($i = 0; $i < $pnLength; ++$i) {
-+   124   520x              $header[$pnOffset + $i] = \chr((\ord($header[$pnOffset + $i]) ^ \ord($mask[1 + $i])) & 0xff);
++   123   527x          for ($i = 0; $i < $pnLength; ++$i) {
++   124   527x              $header[$pnOffset + $i] = \chr((\ord($header[$pnOffset + $i]) ^ \ord($mask[1 + $i])) & 0xff);
     125                 }
     126
-+   127   520x          return $header . $sealed;
++   127   527x          return $header . $sealed;
     128             }
     129
     130             /** @return array{scid: string, token: string, tag: string}|null */
@@ -191,89 +191,89 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   168     7x          return $versions;
     169             }
     170
-+   171   572x      private static function unmaskPacketNumber(string $packet, int $pnOffset, int $pnLength, string $mask): string
++   171   579x      private static function unmaskPacketNumber(string $packet, int $pnOffset, int $pnLength, string $mask): string
     172             {
-+   173   572x          $bytes = '';
++   173   579x          $bytes = '';
     174
-+   175   572x          for ($i = 0; $i < $pnLength; ++$i) {
-+   176   572x              $bytes .= \chr((\ord($packet[$pnOffset + $i]) ^ \ord($mask[1 + $i])) & 0xff);
++   175   579x          for ($i = 0; $i < $pnLength; ++$i) {
++   176   579x              $bytes .= \chr((\ord($packet[$pnOffset + $i]) ^ \ord($mask[1 + $i])) & 0xff);
     177                 }
     178
-+   179   572x          return $bytes;
++   179   579x          return $bytes;
     180             }
     181
-+   182   512x      private static function connectionIds(string $dcid, string $scid): string
++   182   519x      private static function connectionIds(string $dcid, string $scid): string
     183             {
-+   184   512x          return \chr(\strlen($dcid) & 0xff) . $dcid . \chr(\strlen($scid) & 0xff) . $scid;
++   184   519x          return \chr(\strlen($dcid) & 0xff) . $dcid . \chr(\strlen($scid) & 0xff) . $scid;
     185             }
     186
     187             /** @return array{type: PacketType, dcid: string, scid: string, token: string, offset: int, end: int}|null */
-+   188   782x      private static function parse(string $packet, int $shortDcidLength): ?array
++   188   789x      private static function parse(string $packet, int $shortDcidLength): ?array
     189             {
-+   190   782x          if ($packet === '') {
++   190   789x          if ($packet === '') {
 +   191     3x              return null;
     192                 }
     193
-+   194   781x          $first = \ord($packet[0]);
++   194   788x          $first = \ord($packet[0]);
     195
-+   196   781x          if (($first & 0x80) === 0) {
-+   197   559x              if (($first & 0x40) === 0 || \strlen($packet) < 1 + $shortDcidLength) {
++   196   788x          if (($first & 0x80) === 0) {
++   197   563x              if (($first & 0x40) === 0 || \strlen($packet) < 1 + $shortDcidLength) {
 +   198    24x                  return null;
     199                     }
     200
-+   201   540x              return ['type' => PacketType::OneRtt, 'dcid' => substr($packet, 1, $shortDcidLength), 'scid' => '', 'token' => '', 'offset' => 1 + $shortDcidLength, 'end' => \strlen($packet)];
++   201   544x              return ['type' => PacketType::OneRtt, 'dcid' => substr($packet, 1, $shortDcidLength), 'scid' => '', 'token' => '', 'offset' => 1 + $shortDcidLength, 'end' => \strlen($packet)];
     202                 }
     203
     204                 try {
-+   205   636x              return self::parseLong($packet, $first);
++   205   643x              return self::parseLong($packet, $first);
 +   206    16x          } catch (ProtocolError) {
 +   207    16x              return null;
     208                 }
     209             }
     210
     211             /** @return array{type: PacketType, dcid: string, scid: string, token: string, offset: int, end: int}|null */
-+   212   636x      private static function parseLong(string $packet, int $first): ?array
++   212   643x      private static function parseLong(string $packet, int $first): ?array
     213             {
-+   214   636x          $buffer = new Buffer($packet);
-+   215   636x          $buffer->u8();
-+   216   636x          $version = $buffer->u32();
++   214   643x          $buffer = new Buffer($packet);
++   215   643x          $buffer->u8();
++   216   643x          $version = $buffer->u32();
     217
-+   218   630x          if ($version !== 0 && $version !== self::VERSION) {
-+   219   127x              return null;
++   218   637x          if ($version !== 0 && $version !== self::VERSION) {
++   219   128x              return null;
     220                 }
     221
-+   222   507x          $dcid = $buffer->bytes($buffer->u8());
-+   223   506x          $scid = $buffer->bytes($buffer->u8());
++   222   514x          $dcid = $buffer->bytes($buffer->u8());
++   223   513x          $scid = $buffer->bytes($buffer->u8());
     224
-+   225   505x          if ($version === 0) {
++   225   512x          if ($version === 0) {
 +   226     9x              return ['type' => PacketType::VersionNegotiation, 'dcid' => $dcid, 'scid' => $scid, 'token' => '', 'offset' => $buffer->offset(), 'end' => \strlen($packet)];
     227                 }
     228
-+   229   504x          if (($first & 0x40) === 0 || \strlen($dcid) > self::MAX_CONNECTION_ID_LENGTH || \strlen($scid) > self::MAX_CONNECTION_ID_LENGTH) {
++   229   511x          if (($first & 0x40) === 0 || \strlen($dcid) > self::MAX_CONNECTION_ID_LENGTH || \strlen($scid) > self::MAX_CONNECTION_ID_LENGTH) {
 +   230     3x              return null;
     231                 }
     232
-+   233   501x          $type = match (($first >> 4) & 0x03) {
-+   234   490x              0 => PacketType::Initial,
++   233   508x          $type = match (($first >> 4) & 0x03) {
++   234   497x              0 => PacketType::Initial,
 +   235     1x              1 => PacketType::ZeroRtt,
-+   236   473x              2 => PacketType::Handshake,
++   236   480x              2 => PacketType::Handshake,
 +   237    13x              default => PacketType::Retry,
     238                 };
     239
-+   240   501x          if ($type === PacketType::ZeroRtt) {
++   240   508x          if ($type === PacketType::ZeroRtt) {
 +   241     1x              return null;
     242                 }
     243
-+   244   500x          if ($type === PacketType::Retry) {
++   244   507x          if ($type === PacketType::Retry) {
 +   245    13x              return ['type' => $type, 'dcid' => $dcid, 'scid' => $scid, 'token' => '', 'offset' => $buffer->offset(), 'end' => \strlen($packet)];
     246                 }
     247
-+   248   499x          $token = $type === PacketType::Initial ? $buffer->bytes($buffer->varint()) : '';
-+   249   497x          $length = $buffer->varint();
-+   250   496x          $offset = $buffer->offset();
-+   251   496x          $buffer->bytes($length);
++   248   506x          $token = $type === PacketType::Initial ? $buffer->bytes($buffer->varint()) : '';
++   249   504x          $length = $buffer->varint();
++   250   503x          $offset = $buffer->offset();
++   251   503x          $buffer->bytes($length);
     252
-+   253   495x          return ['type' => $type, 'dcid' => $dcid, 'scid' => $scid, 'token' => $token, 'offset' => $offset, 'end' => $offset + $length];
++   253   502x          return ['type' => $type, 'dcid' => $dcid, 'scid' => $scid, 'token' => $token, 'offset' => $offset, 'end' => $offset + $length];
     254             }
     255         }
 ```

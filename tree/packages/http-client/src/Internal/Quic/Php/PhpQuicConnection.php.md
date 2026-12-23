@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 75 of 75.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -51,55 +51,55 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25
      26             private ?Failure $failure = null;
      27
-+    28   344x      private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
++    28   345x      private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
      29
      30             /**
      31              * @param list<string> $alpn
      32              * @param (Closure(string, int): Datagrams)|null $datagrams
      33              * @param (Closure(int): string)|null $applicationError
      34              */
-+    35   345x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
++    35   346x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
      36             {
-+    37   345x          $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
++    37   346x          $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
      38
      39                 try {
-+    40   344x              $scid = random_bytes(self::CONNECTION_ID_LENGTH);
-+    41   344x              $local = TransportParameters::client($scid);
-+    42   344x              $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
-+    43   344x              $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError, $interop?->keyUpdateAfter !== null), $transport);
-+    44   344x              $connection->flush();
++    40   345x              $scid = random_bytes(self::CONNECTION_ID_LENGTH);
++    41   345x              $local = TransportParameters::client($scid);
++    42   345x              $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
++    43   345x              $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError, $interop?->keyUpdateAfter !== null), $transport);
++    44   345x              $connection->flush();
 +    45     1x          } catch (Throwable $error) {
 +    46     1x              $transport->close();
      47
 +    48     1x              throw $error;
      49                 }
      50
-+    51   343x          return $connection;
++    51   344x          return $connection;
      52             }
      53
      54             #[Override]
-+    55   335x      public function socket()
++    55   336x      public function socket()
      56             {
-+    57   335x          return $this->datagrams->socket();
++    57   336x          return $this->datagrams->socket();
      58             }
      59
      60             #[Override]
-+    61   335x      public function nextTimer(): ?float
++    61   336x      public function nextTimer(): ?float
      62             {
-+    63   335x          $timer = $this->live()->timer();
++    63   336x          $timer = $this->live()->timer();
      64
-+    65   334x          return $timer === null ? null : (float) max(0, $timer - hrtime(true)) / 1e9;
++    65   335x          return $timer === null ? null : (float) max(0, $timer - hrtime(true)) / 1e9;
      66             }
      67
      68             #[Override]
-+    69   343x      public function process(): void
++    69   344x      public function process(): void
      70             {
-+    71   343x          $core = $this->live();
-+    72   343x          $now = hrtime(true);
++    71   344x          $core = $this->live();
++    72   344x          $now = hrtime(true);
      73
-+    74   343x          for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
++    74   344x          for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
      75                     try {
-+    76   343x                  $datagram = $this->datagrams->receive();
++    76   344x                  $datagram = $this->datagrams->receive();
 +    77    13x              } catch (Failure $unreachable) {
 +    78    13x                  $this->unreachable($unreachable);
 +    79    13x                  $this->live();
@@ -107,27 +107,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81     5x                  continue;
      82                     }
      83
-+    84   335x              if ($datagram === null) {
-+    85   334x                  break;
++    84   336x              if ($datagram === null) {
++    85   335x                  break;
      86                     }
      87
-+    88   324x              $core->receive($datagram, $now);
++    88   325x              $core->receive($datagram, $now);
      89                 }
      90
-+    91   335x          $timer = $core->timer();
++    91   336x          $timer = $core->timer();
      92
-+    93   335x          if ($timer !== null && $timer <= $now) {
-+    94   316x              $core->expire($now);
++    93   336x          if ($timer !== null && $timer <= $now) {
++    94   317x              $core->expire($now);
      95                 }
      96
-+    97   335x          $this->flush();
-+    98   335x          $this->live();
++    97   336x          $this->flush();
++    98   336x          $this->live();
      99             }
     100
     101             #[Override]
-+   102   343x      public function established(): bool
++   102   344x      public function established(): bool
     103             {
-+   104   343x          return $this->live()->established();
++   104   344x          return $this->live()->established();
     105             }
     106
     107             #[Override]
@@ -143,27 +143,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     117             }
     118
     119             #[Override]
-+   120   286x      public function openBidirectional(): ?int
++   120   287x      public function openBidirectional(): ?int
     121             {
-+   122   286x          return $this->flushed($this->live()->openBidirectional());
++   122   287x          return $this->flushed($this->live()->openBidirectional());
     123             }
     124
     125             #[Override]
-+   126   242x      public function availableBidirectional(): int
++   126   243x      public function availableBidirectional(): int
     127             {
-+   128   242x          return $this->live()->availableBidirectional();
++   128   243x          return $this->live()->availableBidirectional();
     129             }
     130
     131             #[Override]
-+   132   246x      public function openUnidirectional(): ?int
++   132   247x      public function openUnidirectional(): ?int
     133             {
-+   134   246x          return $this->flushed($this->live()->openUnidirectional());
++   134   247x          return $this->flushed($this->live()->openUnidirectional());
     135             }
     136
     137             #[Override]
-+   138   286x      public function write(int $stream, string $bytes, bool $fin = false): int
++   138   287x      public function write(int $stream, string $bytes, bool $fin = false): int
     139             {
-+   140   286x          return $this->flushed($this->live()->write($stream, $bytes, $fin));
++   140   287x          return $this->flushed($this->live()->write($stream, $bytes, $fin));
     141             }
     142
     143             #[Override]
@@ -173,93 +173,93 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     147             }
     148
     149             #[Override]
-+   150   283x      public function read(int $stream): string
++   150   284x      public function read(int $stream): string
     151             {
-+   152   283x          $bytes = $this->receiving()->read($stream);
-+   153   278x          $this->flush();
++   152   284x          $bytes = $this->receiving()->read($stream);
++   153   279x          $this->flush();
     154
-+   155   278x          return $bytes;
++   155   279x          return $bytes;
     156             }
     157
     158             #[Override]
-+   159   278x      public function finished(int $stream): bool
++   159   279x      public function finished(int $stream): bool
     160             {
-+   161   278x          return $this->receiving()->finished($stream);
++   161   279x          return $this->receiving()->finished($stream);
     162             }
     163
     164             #[Override]
-+   165   250x      public function incoming(): array
++   165   251x      public function incoming(): array
     166             {
-+   167   250x          return $this->receiving()->incoming();
++   167   251x          return $this->receiving()->incoming();
     168             }
     169
     170             #[Override]
-+   171   263x      public function resetReceived(int $stream): ?int
++   171   264x      public function resetReceived(int $stream): ?int
     172             {
-+   173   263x          return $this->receiving()->resetReceived($stream);
++   173   264x          return $this->receiving()->resetReceived($stream);
     174             }
     175
     176             #[Override]
-+   177   247x      public function stopReceived(int $stream): ?int
++   177   248x      public function stopReceived(int $stream): ?int
     178             {
-+   179   247x          return $this->live()->stopReceived($stream);
++   179   248x          return $this->live()->stopReceived($stream);
     180             }
     181
     182             #[Override]
-+   183    45x      public function reset(int $stream, int $code): void
++   183    46x      public function reset(int $stream, int $code): void
     184             {
-+   185    45x          $this->live()->reset($stream, $code);
-+   186    39x          $this->flushed(null);
++   185    46x          $this->live()->reset($stream, $code);
++   186    40x          $this->flushed(null);
     187             }
     188
     189             #[Override]
-+   190    50x      public function stop(int $stream, int $code): void
++   190    51x      public function stop(int $stream, int $code): void
     191             {
-+   192    50x          $this->live()->stop($stream, $code);
-+   193    44x          $this->flushed(null);
++   192    51x          $this->live()->stop($stream, $code);
++   193    45x          $this->flushed(null);
     194             }
     195
     196             #[Override]
-+   197   237x      public function keepAlive(bool $on): void
++   197   238x      public function keepAlive(bool $on): void
     198             {
-+   199   237x          $this->core->keepAlive($on);
++   199   238x          $this->core->keepAlive($on);
     200             }
     201
     202             #[Override]
-+   203   117x      public function close(int $code, string $reason = ''): void
++   203   120x      public function close(int $code, string $reason = ''): void
     204             {
-+   205   117x          if (!$this->closed()) {
-+   206    84x              $this->core->close($code, $reason);
-+   207    84x              $this->flush();
++   205   120x          if (!$this->closed()) {
++   206    87x              $this->core->close($code, $reason);
++   207    87x              $this->flush();
     208                 }
     209
-+   210   117x          $this->datagrams->close();
++   210   120x          $this->datagrams->close();
     211             }
     212
     213             #[Override]
-+   214   306x      public function closed(): bool
++   214   310x      public function closed(): bool
     215             {
-+   216   306x          return ($this->failure ?? $this->core->failure()) instanceof Failure;
++   216   310x          return ($this->failure ?? $this->core->failure()) instanceof Failure;
     217             }
     218
-+   219   286x      private function receiving(): Core
++   219   287x      private function receiving(): Core
     220             {
-+   221   286x          if ($this->failure instanceof Failure) {
++   221   287x          if ($this->failure instanceof Failure) {
 +   222     1x              throw $this->failure;
     223                 }
     224
-+   225   285x          return $this->core;
++   225   286x          return $this->core;
     226             }
     227
-+   228   343x      private function live(): Core
++   228   344x      private function live(): Core
     229             {
-+   230   343x          $failure = $this->failure ?? $this->core->failure();
++   230   344x          $failure = $this->failure ?? $this->core->failure();
     231
-+   232   343x          if ($failure instanceof Failure) {
++   232   344x          if ($failure instanceof Failure) {
 +   233    72x              throw $failure;
     234                 }
     235
-+   236   343x          return $this->core;
++   236   344x          return $this->core;
     237             }
     238
     239             /**
@@ -269,21 +269,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     243              *
     244              * @return T
     245              */
-+   246   288x      private function flushed(mixed $result): mixed
++   246   289x      private function flushed(mixed $result): mixed
     247             {
-+   248   288x          $this->flush();
-+   249   288x          $this->live();
++   248   289x          $this->flush();
++   249   289x          $this->live();
     250
-+   251   288x          return $result;
++   251   289x          return $result;
     252             }
     253
-+   254   344x      private function flush(): void
++   254   345x      private function flush(): void
     255             {
-+   256   344x          $now = hrtime(true);
++   256   345x          $now = hrtime(true);
     257
     258                 try {
-+   259   344x              while (($datagram = $this->core->transmit($now)) !== null) {
-+   260   344x                  $this->datagrams->send($datagram);
++   259   345x              while (($datagram = $this->core->transmit($now)) !== null) {
++   260   345x                  $this->datagrams->send($datagram);
     261                     }
 +   262     8x          } catch (Failure $unreachable) {
 +   263     7x              $this->unreachable($unreachable);

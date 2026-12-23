@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Quic/Php/Failures.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/Failures.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -71,9 +71,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46             }
      47
      48             /** @param (Closure(int): string)|null $applicationError */
-+    49    87x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
++    49    90x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
      50             {
-+    51    87x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
++    51    90x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
      52             }
      53
 +    54    11x      public static function idle(int $nanoseconds, bool $replied): Failure
@@ -96,14 +96,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71             }
      72
      73             /** @param (Closure(int): string)|null $applicationError */
-+    74   127x      private static function code(bool $application, int $code, ?Closure $applicationError): string
++    74   130x      private static function code(bool $application, int $code, ?Closure $applicationError): string
      75             {
-+    76   127x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
++    76   130x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
      77             }
      78
-+    79   127x      private static function reason(string $reason): string
++    79   130x      private static function reason(string $reason): string
      80             {
-+    81   127x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
++    81   130x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
      82             }
      83
 +    84    22x      private static function name(int $code): string

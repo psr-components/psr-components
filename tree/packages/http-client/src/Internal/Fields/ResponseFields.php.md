@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Fields/ResponseFields.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Fields/ResponseFields.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -40,14 +40,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17              * @param list<array{string, string}> $fields
      18              * @return array{int, list<array{string, string}>}
      19              */
-+    20   390x      public static function check(array $fields): array
++    20   391x      public static function check(array $fields): array
      21             {
-+    22   390x          $status = null;
-+    23   390x          $regular = false;
-+    24   390x          $headers = [];
++    22   391x          $status = null;
++    23   391x          $regular = false;
++    24   391x          $headers = [];
      25
-+    26   390x          foreach ($fields as [$name, $value]) {
-+    27   390x              if (!str_starts_with($name, ':')) {
++    26   391x          foreach ($fields as [$name, $value]) {
++    27   391x              if (!str_starts_with($name, ':')) {
 +    28   171x                  $regular = true;
 +    29   171x                  self::field($name, $value);
 +    30   160x                  $headers[] = [$name, $value];
@@ -55,34 +55,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    32   160x                  continue;
      33                     }
      34
-+    35   390x              if ($regular) {
++    35   391x              if ($regular) {
 +    36     1x                  throw new Malformed(sprintf('the response has the pseudo-header %s after a regular field', $name));
      37                     }
      38
-+    39   390x              if ($name !== ':status') {
++    39   391x              if ($name !== ':status') {
 +    40     1x                  throw new Malformed(sprintf('the response has the pseudo-header %s, which responses may not carry', $name));
      41                     }
      42
-+    43   390x              if ($status !== null) {
++    43   391x              if ($status !== null) {
 +    44     1x                  throw new Malformed('the response has more than one :status pseudo-header');
      45                     }
      46
-+    47   390x              if (preg_match('/^[1-5][0-9]{2}$/', $value) !== 1) {
++    47   391x              if (preg_match('/^[1-5][0-9]{2}$/', $value) !== 1) {
 +    48     1x                  throw new Malformed(sprintf('the response has the invalid status %s', $value));
      49                     }
      50
-+    51   390x              $status = (int) $value;
++    51   391x              $status = (int) $value;
      52                 }
      53
-+    54   389x          if ($status === null) {
++    54   390x          if ($status === null) {
 +    55     1x              throw new Malformed('the response has no :status pseudo-header');
      56                 }
      57
-+    58   389x          if ($status === 101) {
++    58   390x          if ($status === 101) {
 +    59     3x              throw new Malformed('the server answered 101, which HTTP/2 and HTTP/3 do not allow');
      60                 }
      61
-+    62   388x          return [$status, $headers];
++    62   389x          return [$status, $headers];
      63             }
      64
      65             /** @param list<array{string, string}> $fields */
@@ -113,18 +113,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      90             }
      91
      92             /** @param list<array{string, string}> $headers */
-+    93   390x      public static function contentLength(array $headers): ?int
++    93   391x      public static function contentLength(array $headers): ?int
      94             {
-+    95   390x          $values = [];
++    95   391x          $values = [];
      96
-+    97   390x          foreach ($headers as [$name, $value]) {
++    97   391x          foreach ($headers as [$name, $value]) {
 +    98   160x              if ($name === 'content-length') {
 +    99    19x                  $values[] = $value;
     100                     }
     101                 }
     102
-+   103   390x          if ($values === []) {
-+   104   376x              return null;
++   103   391x          if ($values === []) {
++   104   377x              return null;
     105                 }
     106
 +   107    19x          if (count(array_unique($values)) !== 1 || preg_match('/^[0-9]{1,18}$/', $values[0]) !== 1) {

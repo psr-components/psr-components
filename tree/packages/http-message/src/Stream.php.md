@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 113 of 113.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-message/src/Stream.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-message/src/Stream.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -47,30 +47,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30
      31             private ?bool $sized = false;
      32
-+    33  1103x      public function __construct(mixed $body = '')
++    33  1104x      public function __construct(mixed $body = '')
      34             {
-+    35  1103x          if (is_string($body)) {
++    35  1104x          if (is_string($body)) {
 +    36   903x              $this->string = $body;
      37
 +    38   903x              return;
      39                 }
      40
-+    41   686x          if (!is_resource($body) || get_resource_type($body) !== 'stream') {
++    41   687x          if (!is_resource($body) || get_resource_type($body) !== 'stream') {
 +    42     1x              throw new InvalidStream(get_debug_type($body));
      43                 }
      44
-+    45   685x          $this->adopt($body);
++    45   686x          $this->adopt($body);
      46             }
      47
      48             #[Override]
-+    49   525x      public function __toString(): string
++    49   526x      public function __toString(): string
      50             {
      51                 try {
-+    52   525x              if ($this->seekable) {
-+    53   523x                  $this->rewind();
++    52   526x              if ($this->seekable) {
++    53   524x                  $this->rewind();
      54                     }
      55
-+    56   524x              return $this->getContents();
++    56   525x              return $this->getContents();
 +    57     3x          } catch (Throwable) {
 +    58     3x              return '';
      59                 }
@@ -145,20 +145,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     128             }
     129
     130             #[Override]
-+   131   844x      public function seek(int $offset, int $whence = SEEK_SET): void
++   131   845x      public function seek(int $offset, int $whence = SEEK_SET): void
     132             {
-+   133   844x          if ($this->string === null) {
-+   134   586x              $resource = $this->usable('seek');
++   133   845x          if ($this->string === null) {
++   134   587x              $resource = $this->usable('seek');
     135
-+   136   584x              if (!$this->seekable) {
++   136   585x              if (!$this->seekable) {
 +   137     2x                  throw new StreamFailed('seek', 'it is not seekable');
     138                     }
     139
-+   140   582x              if ($this->attempt('seek', static fn(): int => fseek($resource, $offset, $whence)) === -1) {
++   140   583x              if ($this->attempt('seek', static fn(): int => fseek($resource, $offset, $whence)) === -1) {
 +   141     1x                  throw new StreamFailed('seek', 'PHP reported a failure');
     142                     }
     143
-+   144   581x              return;
++   144   582x              return;
     145                 }
     146
 +   147   440x          $position = match ($whence) {
@@ -176,9 +176,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     159             }
     160
     161             #[Override]
-+   162   836x      public function rewind(): void
++   162   837x      public function rewind(): void
     163             {
-+   164   836x          $this->seek(0);
++   164   837x          $this->seek(0);
     165             }
     166
     167             #[Override]
@@ -188,16 +188,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     171             }
     172
     173             #[Override]
-+   174   462x      public function write(string $string): int
++   174   463x      public function write(string $string): int
     175             {
-+   176   462x          $this->materialize();
-+   177   462x          $resource = $this->usable('write');
++   176   463x          $this->materialize();
++   177   463x          $resource = $this->usable('write');
     178
-+   179   460x          if (!$this->writable) {
++   179   461x          if (!$this->writable) {
 +   180     3x              throw new StreamFailed('write', 'it is not writable');
     181                 }
     182
-+   183   457x          return $this->attempt('write', static fn(): int|false => fwrite($resource, $string));
++   183   458x          return $this->attempt('write', static fn(): int|false => fwrite($resource, $string));
     184             }
     185
     186             #[Override]
@@ -226,18 +226,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     209             }
     210
     211             #[Override]
-+   212   536x      public function getContents(): string
++   212   537x      public function getContents(): string
     213             {
-+   214   536x          if ($this->string !== null) {
++   214   537x          if ($this->string !== null) {
 +   215   120x              $contents = substr($this->string, $this->position);
 +   216   120x              $this->position = strlen($this->string);
     217
 +   218   120x              return $contents;
     219                 }
     220
-+   221   417x          $resource = $this->readableResource();
++   221   418x          $resource = $this->readableResource();
     222
-+   223   413x          return $this->attempt('read', static fn(): string|false => stream_get_contents($resource));
++   223   414x          return $this->attempt('read', static fn(): string|false => stream_get_contents($resource));
     224             }
     225
     226             #[Override]
@@ -251,16 +251,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     234             }
     235
     236             /** @param resource $resource */
-+   237   699x      private function adopt(mixed $resource): void
++   237   700x      private function adopt(mixed $resource): void
     238             {
-+   239   699x          $metadata = stream_get_meta_data($resource);
-+   240   699x          $mode = $metadata['mode'];
-+   241   699x          $this->resource = $resource;
-+   242   699x          $this->readable = str_contains($mode, 'r') || str_contains($mode, '+');
-+   243   699x          $this->writable = strpbrk($mode, 'waxc+') !== false;
-+   244   699x          $this->seekable = $metadata['seekable'];
-+   245   699x          $this->sized = match ($metadata['stream_type']) {
-+   246   623x              'MEMORY', 'TEMP' => true,
++   239   700x          $metadata = stream_get_meta_data($resource);
++   240   700x          $mode = $metadata['mode'];
++   241   700x          $this->resource = $resource;
++   242   700x          $this->readable = str_contains($mode, 'r') || str_contains($mode, '+');
++   243   700x          $this->writable = strpbrk($mode, 'waxc+') !== false;
++   244   700x          $this->seekable = $metadata['seekable'];
++   245   700x          $this->sized = match ($metadata['stream_type']) {
++   246   624x              'MEMORY', 'TEMP' => true,
 +   247    48x              'STDIO', 'user-space' => null,
 +   248    31x              default => false,
     249                 };
@@ -271,10 +271,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   254   844x          return $this->string !== null || is_resource($this->resource);
     255             }
     256
-+   257   492x      private function materialize(): void
++   257   493x      private function materialize(): void
     258             {
-+   259   492x          if ($this->string === null) {
-+   260   482x              return;
++   259   493x          if ($this->string === null) {
++   260   483x              return;
     261                 }
     262
 +   263    14x          $resource = $this->attempt('open', static fn(): mixed => fopen(self::TEMP, 'w+b'));
@@ -285,29 +285,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     268             }
     269
     270             /** @return resource */
-+   271   623x      private function usable(string $operation): mixed
++   271   624x      private function usable(string $operation): mixed
     272             {
-+   273   623x          if ($this->resource === null) {
++   273   624x          if ($this->resource === null) {
 +   274     9x              throw new StreamFailed($operation, 'it has been detached');
     275                 }
     276
-+   277   614x          if (get_resource_type($this->resource) !== 'stream') {
++   277   615x          if (get_resource_type($this->resource) !== 'stream') {
 +   278     2x              throw new StreamFailed($operation, 'it has been closed');
     279                 }
     280
-+   281   612x          return $this->resource;
++   281   613x          return $this->resource;
     282             }
     283
     284             /** @return resource */
-+   285   426x      private function readableResource(): mixed
++   285   427x      private function readableResource(): mixed
     286             {
-+   287   426x          $resource = $this->usable('read');
++   287   427x          $resource = $this->usable('read');
     288
-+   289   420x          if (!$this->readable) {
++   289   421x          if (!$this->readable) {
 +   290     2x              throw new StreamFailed('read', 'it is not readable');
     291                 }
     292
-+   293   418x          return $resource;
++   293   419x          return $resource;
     294             }
     295
     296             /**
@@ -315,26 +315,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     298              * @param Closure(): (T|false) $call
     299              * @return T
     300              */
-+   301   616x      private function attempt(string $operation, Closure $call): mixed
++   301   617x      private function attempt(string $operation, Closure $call): mixed
     302             {
-+   303   616x          $error = null;
-+   304   616x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
++   303   617x          $error = null;
++   304   617x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
 +   305     1x              $error = $message;
     306
 +   307     1x              return true;
-+   308   616x          });
++   308   617x          });
     309
     310                 try {
-+   311   616x              $result = $call();
++   311   617x              $result = $call();
     312                 } finally {
-+   313   616x              restore_error_handler();
++   313   617x              restore_error_handler();
     314                 }
     315
-+   316   616x          if ($result === false) {
++   316   617x          if ($result === false) {
 +   317     1x              throw new StreamFailed($operation, $error ?? 'PHP reported a failure');
     318                 }
     319
-+   320   615x          return $result;
++   320   616x          return $result;
     321             }
     322         }
 ```

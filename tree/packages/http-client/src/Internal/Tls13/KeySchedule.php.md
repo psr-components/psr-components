@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 24 of 24.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Tls13/KeySchedule.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Tls13/KeySchedule.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -36,54 +36,54 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             private ?string $handshakeSecret = null;
      15
-+    16   562x      public function __construct(private readonly CipherSuite $suite) {}
++    16   570x      public function __construct(private readonly CipherSuite $suite) {}
      17
      18             /**
      19              * @return array{string, string}
      20              */
-+    21   522x      public function handshakeSecrets(string $sharedSecret, string $helloHash): array
++    21   529x      public function handshakeSecrets(string $sharedSecret, string $helloHash): array
      22             {
-+    23   522x          if ($this->handshakeSecret !== null) {
++    23   529x          if ($this->handshakeSecret !== null) {
 +    24     1x              throw new LogicException('Derive the handshake secrets once per key schedule.');
      25                 }
      26
-+    27   522x          $hash = $this->suite->hash();
-+    28   522x          $zeros = pack('x' . $this->suite->hashLength());
-+    29   522x          $early = Hkdf::extract($hash, $zeros, $zeros);
-+    30   522x          $derived = Hkdf::deriveSecret($hash, $early, 'derived', hash($hash, '', true));
-+    31   522x          $this->handshakeSecret = Hkdf::extract($hash, $derived, $sharedSecret);
++    27   529x          $hash = $this->suite->hash();
++    28   529x          $zeros = pack('x' . $this->suite->hashLength());
++    29   529x          $early = Hkdf::extract($hash, $zeros, $zeros);
++    30   529x          $derived = Hkdf::deriveSecret($hash, $early, 'derived', hash($hash, '', true));
++    31   529x          $this->handshakeSecret = Hkdf::extract($hash, $derived, $sharedSecret);
      32
-+    33   522x          return [
-+    34   522x              Hkdf::deriveSecret($hash, $this->handshakeSecret, 'c hs traffic', $helloHash),
-+    35   522x              Hkdf::deriveSecret($hash, $this->handshakeSecret, 's hs traffic', $helloHash),
-+    36   522x          ];
++    33   529x          return [
++    34   529x              Hkdf::deriveSecret($hash, $this->handshakeSecret, 'c hs traffic', $helloHash),
++    35   529x              Hkdf::deriveSecret($hash, $this->handshakeSecret, 's hs traffic', $helloHash),
++    36   529x          ];
      37             }
      38
      39             /**
      40              * @return array{string, string}
      41              */
-+    42   498x      public function applicationSecrets(string $serverFinishedHash): array
++    42   505x      public function applicationSecrets(string $serverFinishedHash): array
      43             {
-+    44   498x          if ($this->handshakeSecret === null) {
++    44   505x          if ($this->handshakeSecret === null) {
 +    45     1x              throw new LogicException('Derive the handshake secrets before the application secrets.');
      46                 }
      47
-+    48   497x          $hash = $this->suite->hash();
-+    49   497x          $derived = Hkdf::deriveSecret($hash, $this->handshakeSecret, 'derived', hash($hash, '', true));
-+    50   497x          $master = Hkdf::extract($hash, $derived, pack('x' . $this->suite->hashLength()));
++    48   504x          $hash = $this->suite->hash();
++    49   504x          $derived = Hkdf::deriveSecret($hash, $this->handshakeSecret, 'derived', hash($hash, '', true));
++    50   504x          $master = Hkdf::extract($hash, $derived, pack('x' . $this->suite->hashLength()));
      51
-+    52   497x          return [
-+    53   497x              Hkdf::deriveSecret($hash, $master, 'c ap traffic', $serverFinishedHash),
-+    54   497x              Hkdf::deriveSecret($hash, $master, 's ap traffic', $serverFinishedHash),
-+    55   497x          ];
++    52   504x          return [
++    53   504x              Hkdf::deriveSecret($hash, $master, 'c ap traffic', $serverFinishedHash),
++    54   504x              Hkdf::deriveSecret($hash, $master, 's ap traffic', $serverFinishedHash),
++    55   504x          ];
      56             }
      57
-+    58   471x      public function finished(string $trafficSecret, string $transcriptHash): string
++    58   478x      public function finished(string $trafficSecret, string $transcriptHash): string
      59             {
-+    60   471x          $hash = $this->suite->hash();
-+    61   471x          $key = Hkdf::expandLabel($hash, $trafficSecret, 'finished', '', $this->suite->hashLength());
++    60   478x          $hash = $this->suite->hash();
++    61   478x          $key = Hkdf::expandLabel($hash, $trafficSecret, 'finished', '', $this->suite->hashLength());
      62
-+    63   471x          return hash_hmac($hash, $transcriptHash, $key, true);
++    63   478x          return hash_hmac($hash, $transcriptHash, $key, true);
      64             }
      65         }
 ```

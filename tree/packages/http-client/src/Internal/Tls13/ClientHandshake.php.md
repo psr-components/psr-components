@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Tls13/ClientHandshake.php`
 
-**100.0%** of lines covered: 132 of 132.
+**100.0%** of lines covered: 136 of 136.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Tls13/ClientHandshake.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Tls13/ClientHandshake.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-23 | no change | 100.0% | [#62 fix\(http-client\): tighten QUIC stream resets, probes and ACKs, and the TLS suite list](https://github.com/psr-components/psr-components/pull/62) |
 | 2026-12-22 | no change | 100.0% | [#59 feat: run the PHP QUIC client in the QUIC Interop Runner](https://github.com/psr-components/psr-components/pull/59) |
 | 2026-12-21 | added | 100.0% | [#54 feat\(http-client\): TLS 1.3 client handshake engine for HTTP/3](https://github.com/psr-components/psr-components/pull/54) |
 
@@ -91,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67              * @param list<CipherSuite>|null $suites
      68              * @param (Closure(string): void)|null $keyLog
      69              */
-+    70   563x      public function __construct(
++    70   571x      public function __construct(
      71                 private readonly string $serverName,
      72                 private readonly array $alpn,
      73                 private readonly string $transportParameters,
@@ -102,278 +103,286 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78                 ?array $suites = null,
      79                 private readonly ?Closure $keyLog = null,
      80             ) {
-+    81   563x          if ($alpn === []) {
++    81   571x          if ($alpn === []) {
 +    82     1x              throw new LogicException('Offer at least one application protocol.');
      83                 }
      84
-+    85   562x          $available = $capabilities->suites();
-+    86   562x          $this->suites = $suites === null ? $available : array_values(array_filter($suites, static fn(CipherSuite $suite): bool => \in_array($suite, $available, true)));
++    85   570x          $available = $capabilities->suites();
++    86   570x          $offered = [];
      87
-+    88   562x          if ($suites !== null && $this->suites === []) {
-+    89     1x              throw new LogicException(\sprintf('None of the requested cipher suites (%s) is available in this PHP; Capabilities::missing() names what it lacks.', implode(', ', array_map(static fn(CipherSuite $suite): string => $suite->name, $suites))));
-     90                 }
-     91
-+    92   561x          $this->groups = $capabilities->groups();
-+    93   561x          $this->schemes = $capabilities->schemes();
-+    94   561x          $this->suite = $this->suites[0] ?? throw new LogicException('This PHP has no TLS 1.3 cipher suite to offer; Capabilities::missing() names what it lacks.');
-+    95   560x          $group = \in_array(NamedGroup::X25519, $this->groups, true) ? NamedGroup::X25519 : ($this->groups[0] ?? throw new LogicException('This PHP has no TLS 1.3 key exchange group to offer; Capabilities::missing() names what it lacks.'));
-+    96   559x          $this->keyShare = $keyShare ?? KeyShare::generate(...);
-+    97   559x          $this->share = ($this->keyShare)($group);
-+    98   559x          $this->random = ($random ?? random_bytes(...))(32);
-+    99   559x          $this->schedule = new KeySchedule($this->suite);
-+   100   559x          $this->sni = strtolower(str_ends_with($serverName, '.') ? substr($serverName, 0, -1) : $serverName);
-    101             }
-    102
-+   103   508x      private function log(string $label, string $secret): void
-    104             {
-+   105   508x          if ($this->keyLog instanceof Closure) {
-+   106     3x              ($this->keyLog)($label . ' ' . bin2hex($this->random) . ' ' . bin2hex($secret) . "\n");
-    107                 }
-    108             }
-    109
-+   110   558x      public function start(): string
-    111             {
-+   112   558x          if ($this->failure instanceof HandshakeFailure) {
-+   113     1x              throw $this->failure;
-    114                 }
-    115
-+   116   557x          if ($this->transcript !== '') {
-+   117     1x              throw new LogicException('The handshake has already started.');
-    118                 }
-    119
-+   120   557x          $this->expected = [HandshakeType::ServerHello];
-    121
-+   122   557x          return $this->hello(null);
-    123             }
-    124
-    125             /** @return list<Completed|SecretsReady|Send> */
-+   126   519x      public function receive(Epoch $epoch, string $bytes): array
-    127             {
-+   128   519x          if ($this->failure instanceof HandshakeFailure) {
-+   129     1x              throw $this->failure;
-    130                 }
-    131
-    132                 try {
-+   133   519x              return $this->consume($epoch, $bytes);
-+   134    54x          } catch (HandshakeFailure $failure) {
-+   135    54x              throw $this->failure = $failure;
-    136                 }
-    137             }
-    138
-    139             /** @return list<Completed|SecretsReady|Send> */
-+   140   519x      private function consume(Epoch $epoch, string $bytes): array
-    141             {
-+   142   519x          if ($bytes !== '' && self::level($epoch) < self::level($this->epoch)) {
-+   143     4x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent bytes at the %s level after the handshake moved to the %s level', $epoch->name, $this->epoch->name));
-    144                 }
-    145
-+   146   519x          $buffer = ($this->buffers[$epoch->name] ?? '') . $bytes;
-+   147   519x          $messages = Messages::split($buffer);
-+   148   518x          $this->buffers[$epoch->name] = $buffer;
-+   149   518x          $events = [];
-    150
-+   151   518x          foreach ($messages as [$type, $body]) {
-+   152   518x              $events = [...$events, ...$this->handle($epoch, $type, $body)];
-    153                 }
-    154
-+   155   510x          if ($buffer !== '' && self::level($epoch) < self::level($this->epoch)) {
-+   156     3x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server left %d %s unread at the %s level after the handshake moved to the %s level', \strlen($buffer), \strlen($buffer) === 1 ? 'byte' : 'bytes', $epoch->name, $this->epoch->name));
-    157                 }
-    158
-+   159   508x          return $events;
-    160             }
-    161
-+   162   519x      private static function level(Epoch $epoch): int
-    163             {
-    164                 return match ($epoch) {
-+   165   519x              Epoch::Initial => 0,
-+   166   504x              Epoch::Handshake => 1,
-+   167   519x              Epoch::Application => 2,
-    168                 };
-    169             }
-    170
-    171             /** @return list<Completed|SecretsReady|Send> */
-+   172   518x      private function handle(Epoch $epoch, HandshakeType $type, string $body): array
-    173             {
-+   174   518x          if ($epoch !== $this->epoch || !\in_array($type, $this->expected, true)) {
-+   175    12x              $expected = $this->expected === [] ? 'nothing' : implode(' or ', array_map(static fn(HandshakeType $type): string => $type->name, $this->expected));
-    176
-+   177    12x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent %s at the %s level, where the client expects %s at the %s level', $type->name, $epoch->name, $expected, $this->epoch->name));
-    178                 }
-    179
-+   180   514x          $message = Encoder::message($type, $body);
-    181
-    182                 return match ($type) {
-+   183   514x              HandshakeType::ServerHello => $this->serverHello($body, $message),
-+   184   492x              HandshakeType::EncryptedExtensions => $this->encryptedExtensions($body, $message),
-+   185   487x              HandshakeType::CertificateRequest => $this->certificateRequest($body, $message),
-+   186   482x              HandshakeType::Certificate => $this->certificate($body, $message),
-+   187   471x              HandshakeType::CertificateVerify => $this->certificateVerify($body, $message),
-+   188   470x              HandshakeType::Finished => $this->finished($body, $message),
-+   189   510x              default => self::ticket($body),
-    190                 };
-    191             }
-    192
-    193             /** @return list<SecretsReady|Send> */
-+   194   514x      private function serverHello(string $body, string $message): array
-    195             {
-+   196   514x          $hello = ServerHello::parse($body, $this->suites);
-    197
-+   198   513x          if ($hello->retry) {
-+   199     8x              return $this->retry($hello, $message);
-    200                 }
-    201
-+   202   510x          if ($this->retrySuite instanceof CipherSuite && $hello->suite !== $this->retrySuite) {
-+   203     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server chose %s in its ServerHello after choosing %s in its HelloRetryRequest', $hello->suite->name, $this->retrySuite->name));
-    204                 }
-    205
-+   206   509x          [$group, $public] = $hello->share ?? [null, ''];
-    207
-+   208   509x          if ($group !== $this->share->group) {
-+   209     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server answered with a key share for %s, but the client sent one only for %s', $group->name ?? 'no group', $this->share->group->name));
-    210                 }
-    211
-+   212   508x          $this->suite = $hello->suite;
-+   213   508x          $this->schedule = new KeySchedule($hello->suite);
-+   214   508x          $this->transcript .= $message;
-+   215   508x          [$this->clientSecret, $this->serverSecret] = $this->schedule->handshakeSecrets($this->share->agree($public), $this->hash());
-+   216   508x          $this->epoch = Epoch::Handshake;
-+   217   508x          $this->expected = [HandshakeType::EncryptedExtensions];
-    218
-+   219   508x          $this->log('CLIENT_HANDSHAKE_TRAFFIC_SECRET', $this->clientSecret);
-+   220   508x          $this->log('SERVER_HANDSHAKE_TRAFFIC_SECRET', $this->serverSecret);
-    221
-+   222   508x          return [new SecretsReady(Epoch::Handshake, $hello->suite, $this->clientSecret, $this->serverSecret)];
-    223             }
-    224
-    225             /** @return list<Send> */
-+   226     8x      private function retry(ServerHello $retry, string $message): array
-    227             {
-+   228     8x          if ($this->retrySuite instanceof CipherSuite) {
-+   229     1x              throw new HandshakeFailure(Alert::UnexpectedMessage, 'the server sent a second HelloRetryRequest; TLS 1.3 allows one per handshake');
-    230                 }
-    231
-+   232     8x          $group = $retry->selectedGroup;
-    233
-+   234     8x          if ($group === $this->share->group) {
-+   235     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server asked for a key share for %s in its HelloRetryRequest, but the client already sent one', $group->name));
-    236                 }
-    237
-+   238     7x          if ($group instanceof NamedGroup && !\in_array($group, $this->groups, true)) {
-+   239     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server asked for a key share for %s in its HelloRetryRequest, but the client did not offer that group', $group->name));
-    240                 }
-    241
-+   242     6x          $this->retrySuite = $retry->suite;
-+   243     6x          $this->transcript = Encoder::message(HandshakeType::MessageHash, hash($retry->suite->hash(), $this->transcript, true)) . $message;
-    244
-+   245     6x          if ($group instanceof NamedGroup) {
-+   246     5x              $this->share = ($this->keyShare)($group);
-    247                 }
-    248
-+   249     6x          return [new Send(Epoch::Initial, $this->hello($retry->cookie))];
-    250             }
-    251
-    252             /** @return list<never> */
-+   253   492x      private function encryptedExtensions(string $body, string $message): array
-    254             {
-+   255   492x          $extensions = EncryptedExtensions::parse($body, $this->alpn, ClientHello::namesServer($this->sni));
-+   256   487x          $this->protocol = $extensions->alpn;
-+   257   487x          $this->peerParameters = $extensions->transportParameters;
-+   258   487x          $this->transcript .= $message;
-+   259   487x          $this->expected = [HandshakeType::CertificateRequest, HandshakeType::Certificate];
-    260
-+   261   487x          return [];
-    262             }
-    263
-    264             /** @return list<never> */
-+   265     8x      private function certificateRequest(string $body, string $message): array
-    266             {
-+   267     8x          CertificateRequest::parse($body);
-+   268     3x          $this->certificateRequested = true;
-+   269     3x          $this->transcript .= $message;
-+   270     3x          $this->expected = [HandshakeType::Certificate];
-    271
-+   272     3x          return [];
-    273             }
-    274
-    275             /** @return list<never> */
-+   276   482x      private function certificate(string $body, string $message): array
-    277             {
-+   278   482x          $chain = Certificate::parse($body);
-+   279   482x          $this->validator->validate($chain, $this->serverName);
-+   280   471x          $this->leaf = $chain[0];
-+   281   471x          $this->transcript .= $message;
-+   282   471x          $this->expected = [HandshakeType::CertificateVerify];
-    283
-+   284   471x          return [];
-    285             }
-    286
-    287             /** @return list<never> */
-+   288   471x      private function certificateVerify(string $body, string $message): array
-    289             {
-+   290   471x          [$scheme, $signature] = CertificateVerify::parse($body, $this->schemes);
-+   291   471x          SignatureVerifier::verify($scheme, $this->leaf, $this->hash(), $signature);
-+   292   470x          $this->transcript .= $message;
-+   293   470x          $this->expected = [HandshakeType::Finished];
-    294
-+   295   470x          return [];
-    296             }
-    297
-    298             /** @return list<Completed|SecretsReady|Send> */
-+   299   470x      private function finished(string $body, string $message): array
-    300             {
-+   301   470x          if (!hash_equals($this->schedule->finished($this->serverSecret, $this->hash()), $body)) {
-+   302     1x              throw new HandshakeFailure(Alert::DecryptError, 'the server Finished message does not match the handshake transcript');
-    303                 }
-    304
-+   305   469x          $this->transcript .= $message;
-+   306   469x          [$client, $server] = $this->schedule->applicationSecrets($this->hash());
-+   307   469x          $flight = $this->certificateRequested ? Encoder::message(HandshakeType::Certificate, Encoder::vector(1, '') . Encoder::vector(3, '')) : '';
-+   308   469x          $this->transcript .= $flight;
-+   309   469x          $flight .= Encoder::message(HandshakeType::Finished, $this->schedule->finished($this->clientSecret, $this->hash()));
-+   310   469x          $this->epoch = Epoch::Application;
-+   311   469x          $this->expected = [HandshakeType::NewSessionTicket];
-    312
-+   313   469x          $this->log('CLIENT_TRAFFIC_SECRET_0', $client);
-+   314   469x          $this->log('SERVER_TRAFFIC_SECRET_0', $server);
-    315
-+   316   469x          return [
-+   317   469x              new SecretsReady(Epoch::Application, $this->suite, $client, $server),
-+   318   469x              new Send(Epoch::Handshake, $flight),
-+   319   469x              new Completed($this->protocol, $this->peerParameters),
-+   320   469x          ];
-    321             }
-    322
-    323             /** @return list<never> */
-+   324   396x      private static function ticket(string $body): array
-    325             {
-+   326   396x          $reader = new Reader($body);
-+   327   396x          $reader->bytes(8);
-+   328   395x          $reader->vector8();
-    329
-+   330   395x          if ($reader->vector16() === '') {
-+   331     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server sent a NewSessionTicket with an empty ticket');
-    332                 }
-    333
-+   334   394x          $reader->extensions();
-+   335   394x          $reader->end();
-    336
-+   337   394x          return [];
-    338             }
-    339
-+   340   557x      private function hello(?string $cookie): string
-    341             {
-+   342   557x          $hello = ClientHello::encode($this->random, $this->sni, $this->suites, $this->groups, [[$this->share->group, $this->share->public]], $this->schemes, $this->alpn, $this->transportParameters, $cookie);
-+   343   557x          $this->transcript .= $hello;
-    344
-+   345   557x          return $hello;
-    346             }
-    347
-+   348   508x      private function hash(): string
-    349             {
-+   350   508x          return hash($this->suite->hash(), $this->transcript, true);
-    351             }
-    352         }
++    88   570x          foreach ($suites ?? $available as $suite) {
++    89   569x              if (\in_array($suite, $available, true) && !\in_array($suite, $offered, true)) {
++    90   568x                  $offered[] = $suite;
+     91                     }
+     92                 }
+     93
++    94   570x          $this->suites = $offered;
+     95
++    96   570x          if ($suites !== null && $this->suites === []) {
++    97     1x              throw new LogicException(\sprintf('None of the requested cipher suites (%s) is available in this PHP; Capabilities::missing() names what it lacks.', implode(', ', array_map(static fn(CipherSuite $suite): string => $suite->name, $suites))));
+     98                 }
+     99
++   100   569x          $this->groups = $capabilities->groups();
++   101   569x          $this->schemes = $capabilities->schemes();
++   102   569x          $this->suite = $this->suites[0] ?? throw new LogicException('This PHP has no TLS 1.3 cipher suite to offer; Capabilities::missing() names what it lacks.');
++   103   568x          $group = \in_array(NamedGroup::X25519, $this->groups, true) ? NamedGroup::X25519 : ($this->groups[0] ?? throw new LogicException('This PHP has no TLS 1.3 key exchange group to offer; Capabilities::missing() names what it lacks.'));
++   104   567x          $this->keyShare = $keyShare ?? KeyShare::generate(...);
++   105   567x          $this->share = ($this->keyShare)($group);
++   106   567x          $this->random = ($random ?? random_bytes(...))(32);
++   107   567x          $this->schedule = new KeySchedule($this->suite);
++   108   567x          $this->sni = strtolower(str_ends_with($serverName, '.') ? substr($serverName, 0, -1) : $serverName);
+    109             }
+    110
++   111   566x      public function start(): string
+    112             {
++   113   566x          if ($this->failure instanceof HandshakeFailure) {
++   114     1x              throw $this->failure;
+    115                 }
+    116
++   117   565x          if ($this->transcript !== '') {
++   118     1x              throw new LogicException('The handshake has already started.');
+    119                 }
+    120
++   121   565x          $this->expected = [HandshakeType::ServerHello];
+    122
++   123   565x          return $this->hello(null);
+    124             }
+    125
+    126             /** @return list<Completed|SecretsReady|Send> */
++   127   526x      public function receive(Epoch $epoch, string $bytes): array
+    128             {
++   129   526x          if ($this->failure instanceof HandshakeFailure) {
++   130     1x              throw $this->failure;
+    131                 }
+    132
+    133                 try {
++   134   526x              return $this->consume($epoch, $bytes);
++   135    54x          } catch (HandshakeFailure $failure) {
++   136    54x              throw $this->failure = $failure;
+    137                 }
+    138             }
+    139
+    140             /** @return list<Completed|SecretsReady|Send> */
++   141   526x      private function consume(Epoch $epoch, string $bytes): array
+    142             {
++   143   526x          if ($bytes !== '' && self::level($epoch) < self::level($this->epoch)) {
++   144     4x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent bytes at the %s level after the handshake moved to the %s level', $epoch->name, $this->epoch->name));
+    145                 }
+    146
++   147   526x          $buffer = ($this->buffers[$epoch->name] ?? '') . $bytes;
++   148   526x          $messages = Messages::split($buffer);
++   149   525x          $this->buffers[$epoch->name] = $buffer;
++   150   525x          $events = [];
+    151
++   152   525x          foreach ($messages as [$type, $body]) {
++   153   525x              $events = [...$events, ...$this->handle($epoch, $type, $body)];
+    154                 }
+    155
++   156   517x          if ($buffer !== '' && self::level($epoch) < self::level($this->epoch)) {
++   157     3x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server left %d %s unread at the %s level after the handshake moved to the %s level', \strlen($buffer), \strlen($buffer) === 1 ? 'byte' : 'bytes', $epoch->name, $this->epoch->name));
+    158                 }
+    159
++   160   515x          return $events;
+    161             }
+    162
++   163   526x      private static function level(Epoch $epoch): int
+    164             {
+    165                 return match ($epoch) {
++   166   526x              Epoch::Initial => 0,
++   167   511x              Epoch::Handshake => 1,
++   168   526x              Epoch::Application => 2,
+    169                 };
+    170             }
+    171
+    172             /** @return list<Completed|SecretsReady|Send> */
++   173   525x      private function handle(Epoch $epoch, HandshakeType $type, string $body): array
+    174             {
++   175   525x          if ($epoch !== $this->epoch || !\in_array($type, $this->expected, true)) {
++   176    12x              $expected = $this->expected === [] ? 'nothing' : implode(' or ', array_map(static fn(HandshakeType $type): string => $type->name, $this->expected));
+    177
++   178    12x              throw new HandshakeFailure(Alert::UnexpectedMessage, \sprintf('the server sent %s at the %s level, where the client expects %s at the %s level', $type->name, $epoch->name, $expected, $this->epoch->name));
+    179                 }
+    180
++   181   521x          $message = Encoder::message($type, $body);
+    182
+    183                 return match ($type) {
++   184   521x              HandshakeType::ServerHello => $this->serverHello($body, $message),
++   185   499x              HandshakeType::EncryptedExtensions => $this->encryptedExtensions($body, $message),
++   186   494x              HandshakeType::CertificateRequest => $this->certificateRequest($body, $message),
++   187   489x              HandshakeType::Certificate => $this->certificate($body, $message),
++   188   478x              HandshakeType::CertificateVerify => $this->certificateVerify($body, $message),
++   189   477x              HandshakeType::Finished => $this->finished($body, $message),
++   190   517x              default => self::ticket($body),
+    191                 };
+    192             }
+    193
+    194             /** @return list<SecretsReady|Send> */
++   195   521x      private function serverHello(string $body, string $message): array
+    196             {
++   197   521x          $hello = ServerHello::parse($body, $this->suites);
+    198
++   199   520x          if ($hello->retry) {
++   200     8x              return $this->retry($hello, $message);
+    201                 }
+    202
++   203   517x          if ($this->retrySuite instanceof CipherSuite && $hello->suite !== $this->retrySuite) {
++   204     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server chose %s in its ServerHello after choosing %s in its HelloRetryRequest', $hello->suite->name, $this->retrySuite->name));
+    205                 }
+    206
++   207   516x          [$group, $public] = $hello->share ?? [null, ''];
+    208
++   209   516x          if ($group !== $this->share->group) {
++   210     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server answered with a key share for %s, but the client sent one only for %s', $group->name ?? 'no group', $this->share->group->name));
+    211                 }
+    212
++   213   515x          $this->suite = $hello->suite;
++   214   515x          $this->schedule = new KeySchedule($hello->suite);
++   215   515x          $this->transcript .= $message;
++   216   515x          [$this->clientSecret, $this->serverSecret] = $this->schedule->handshakeSecrets($this->share->agree($public), $this->hash());
++   217   515x          $this->epoch = Epoch::Handshake;
++   218   515x          $this->expected = [HandshakeType::EncryptedExtensions];
+    219
++   220   515x          $this->log('CLIENT_HANDSHAKE_TRAFFIC_SECRET', $this->clientSecret);
++   221   515x          $this->log('SERVER_HANDSHAKE_TRAFFIC_SECRET', $this->serverSecret);
+    222
++   223   515x          return [new SecretsReady(Epoch::Handshake, $hello->suite, $this->clientSecret, $this->serverSecret)];
+    224             }
+    225
+    226             /** @return list<Send> */
++   227     8x      private function retry(ServerHello $retry, string $message): array
+    228             {
++   229     8x          if ($this->retrySuite instanceof CipherSuite) {
++   230     1x              throw new HandshakeFailure(Alert::UnexpectedMessage, 'the server sent a second HelloRetryRequest; TLS 1.3 allows one per handshake');
+    231                 }
+    232
++   233     8x          $group = $retry->selectedGroup;
+    234
++   235     8x          if ($group === $this->share->group) {
++   236     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server asked for a key share for %s in its HelloRetryRequest, but the client already sent one', $group->name));
+    237                 }
+    238
++   239     7x          if ($group instanceof NamedGroup && !\in_array($group, $this->groups, true)) {
++   240     1x              throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server asked for a key share for %s in its HelloRetryRequest, but the client did not offer that group', $group->name));
+    241                 }
+    242
++   243     6x          $this->retrySuite = $retry->suite;
++   244     6x          $this->transcript = Encoder::message(HandshakeType::MessageHash, hash($retry->suite->hash(), $this->transcript, true)) . $message;
+    245
++   246     6x          if ($group instanceof NamedGroup) {
++   247     5x              $this->share = ($this->keyShare)($group);
+    248                 }
+    249
++   250     6x          return [new Send(Epoch::Initial, $this->hello($retry->cookie))];
+    251             }
+    252
+    253             /** @return list<never> */
++   254   499x      private function encryptedExtensions(string $body, string $message): array
+    255             {
++   256   499x          $extensions = EncryptedExtensions::parse($body, $this->alpn, ClientHello::namesServer($this->sni));
++   257   494x          $this->protocol = $extensions->alpn;
++   258   494x          $this->peerParameters = $extensions->transportParameters;
++   259   494x          $this->transcript .= $message;
++   260   494x          $this->expected = [HandshakeType::CertificateRequest, HandshakeType::Certificate];
+    261
++   262   494x          return [];
+    263             }
+    264
+    265             /** @return list<never> */
++   266     8x      private function certificateRequest(string $body, string $message): array
+    267             {
++   268     8x          CertificateRequest::parse($body);
++   269     3x          $this->certificateRequested = true;
++   270     3x          $this->transcript .= $message;
++   271     3x          $this->expected = [HandshakeType::Certificate];
+    272
++   273     3x          return [];
+    274             }
+    275
+    276             /** @return list<never> */
++   277   489x      private function certificate(string $body, string $message): array
+    278             {
++   279   489x          $chain = Certificate::parse($body);
++   280   489x          $this->validator->validate($chain, $this->serverName);
++   281   478x          $this->leaf = $chain[0];
++   282   478x          $this->transcript .= $message;
++   283   478x          $this->expected = [HandshakeType::CertificateVerify];
+    284
++   285   478x          return [];
+    286             }
+    287
+    288             /** @return list<never> */
++   289   478x      private function certificateVerify(string $body, string $message): array
+    290             {
++   291   478x          [$scheme, $signature] = CertificateVerify::parse($body, $this->schemes);
++   292   478x          SignatureVerifier::verify($scheme, $this->leaf, $this->hash(), $signature);
++   293   477x          $this->transcript .= $message;
++   294   477x          $this->expected = [HandshakeType::Finished];
+    295
++   296   477x          return [];
+    297             }
+    298
+    299             /** @return list<Completed|SecretsReady|Send> */
++   300   477x      private function finished(string $body, string $message): array
+    301             {
++   302   477x          if (!hash_equals($this->schedule->finished($this->serverSecret, $this->hash()), $body)) {
++   303     1x              throw new HandshakeFailure(Alert::DecryptError, 'the server Finished message does not match the handshake transcript');
+    304                 }
+    305
++   306   476x          $this->transcript .= $message;
++   307   476x          [$client, $server] = $this->schedule->applicationSecrets($this->hash());
++   308   476x          $flight = $this->certificateRequested ? Encoder::message(HandshakeType::Certificate, Encoder::vector(1, '') . Encoder::vector(3, '')) : '';
++   309   476x          $this->transcript .= $flight;
++   310   476x          $flight .= Encoder::message(HandshakeType::Finished, $this->schedule->finished($this->clientSecret, $this->hash()));
++   311   476x          $this->epoch = Epoch::Application;
++   312   476x          $this->expected = [HandshakeType::NewSessionTicket];
+    313
++   314   476x          $this->log('CLIENT_TRAFFIC_SECRET_0', $client);
++   315   476x          $this->log('SERVER_TRAFFIC_SECRET_0', $server);
+    316
++   317   476x          return [
++   318   476x              new SecretsReady(Epoch::Application, $this->suite, $client, $server),
++   319   476x              new Send(Epoch::Handshake, $flight),
++   320   476x              new Completed($this->protocol, $this->peerParameters),
++   321   476x          ];
+    322             }
+    323
+    324             /** @return list<never> */
++   325   400x      private static function ticket(string $body): array
+    326             {
++   327   400x          $reader = new Reader($body);
++   328   400x          $reader->bytes(8);
++   329   399x          $reader->vector8();
+    330
++   331   399x          if ($reader->vector16() === '') {
++   332     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server sent a NewSessionTicket with an empty ticket');
+    333                 }
+    334
++   335   398x          $reader->extensions();
++   336   398x          $reader->end();
+    337
++   338   398x          return [];
+    339             }
+    340
++   341   565x      private function hello(?string $cookie): string
+    342             {
++   343   565x          $hello = ClientHello::encode($this->random, $this->sni, $this->suites, $this->groups, [[$this->share->group, $this->share->public]], $this->schemes, $this->alpn, $this->transportParameters, $cookie);
++   344   565x          $this->transcript .= $hello;
+    345
++   346   565x          return $hello;
+    347             }
+    348
++   349   515x      private function hash(): string
+    350             {
++   351   515x          return hash($this->suite->hash(), $this->transcript, true);
+    352             }
+    353
++   354   515x      private function log(string $label, string $secret): void
+    355             {
++   356   515x          if ($this->keyLog instanceof Closure) {
++   357     3x              ($this->keyLog)($label . ' ' . bin2hex($this->random) . ' ' . bin2hex($secret) . "\n");
+    358                 }
+    359             }
+    360         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

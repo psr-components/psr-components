@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-factory/src/HttpFactory.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-factory/src/HttpFactory.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -53,9 +53,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36
      37             private Response $response;
      38
-+    39   889x      public function __construct()
++    39   890x      public function __construct()
      40             {
-+    41   889x          $this->response = new Response();
++    41   890x          $this->response = new Response();
      42             }
      43
      44             #[Override]
@@ -84,41 +84,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67             }
      68
      69             #[Override]
-+    70   621x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
++    70   622x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
      71             {
-+    72   621x          if (!isset(self::MODES[$mode]) && preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
++    72   622x          if (!isset(self::MODES[$mode]) && preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
 +    73     8x              throw new InvalidFileMode($mode);
      74                 }
      75
-+    76   613x          if ($filename === '') {
++    76   614x          if ($filename === '') {
 +    77     2x              throw new FileNotOpened($filename, $mode, 'the filename is empty');
      78                 }
      79
-+    80   611x          $error = null;
-+    81   611x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
++    80   612x          $error = null;
++    81   612x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
 +    82     6x              $error ??= $message;
      83
 +    84     6x              return true;
-+    85   611x          });
++    85   612x          });
      86
      87                 try {
-+    88   611x              if (is_dir($filename)) {
++    88   612x              if (is_dir($filename)) {
 +    89     1x                  throw new FileNotOpened($filename, $mode, 'it is a directory');
      90                     }
      91
-+    92   610x              $resource = fopen($filename, $mode);
++    92   611x              $resource = fopen($filename, $mode);
 +    93     2x          } catch (ValueError $exception) {
 +    94     1x              $error ??= $exception->getMessage();
 +    95     1x              $resource = false;
      96                 } finally {
-+    97   611x              restore_error_handler();
++    97   612x              restore_error_handler();
      98                 }
      99
-+   100   610x          if ($resource === false) {
++   100   611x          if ($resource === false) {
 +   101     7x              throw new FileNotOpened($filename, $mode, self::reason($filename, $error ?? 'fopen() failed'));
     102                 }
     103
-+   104   603x          return new Stream($resource);
++   104   604x          return new Stream($resource);
     105             }
     106
     107             /** @psalm-param mixed $resource */

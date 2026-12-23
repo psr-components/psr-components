@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Http3/FrameReader.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Http3/FrameReader.php) at `c382d73`
 
 ## Uncovered lines
 
@@ -44,25 +44,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21
      22             private int $position = 0;
      23
-+    24   262x      public function __construct(private readonly int $maxPayload) {}
++    24   263x      public function __construct(private readonly int $maxPayload) {}
      25
-+    26   260x      public function push(string $bytes): void
++    26   261x      public function push(string $bytes): void
      27             {
-+    28   260x          if ($this->position > 0) {
-+    29   211x              $this->buffer = substr($this->buffer, $this->position);
-+    30   211x              $this->position = 0;
++    28   261x          if ($this->position > 0) {
++    29   209x              $this->buffer = substr($this->buffer, $this->position);
++    30   209x              $this->position = 0;
      31                 }
      32
-+    33   260x          $this->buffer .= $bytes;
++    33   261x          $this->buffer .= $bytes;
      34             }
      35
-+    36   260x      public function next(): ?Frame
++    36   261x      public function next(): ?Frame
      37             {
-+    38   260x          while (true) {
-+    39   260x              $type = $this->type ?? $this->readHeader();
++    38   261x          while (true) {
++    39   261x              $type = $this->type ?? $this->readHeader();
      40
-+    41   256x              if ($type === null) {
-+    42   255x                  return null;
++    41   257x              if ($type === null) {
++    42   256x                  return null;
      43                     }
      44
 +    45   247x              if ($type === FrameType::DATA && $this->remaining === 0) {
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62                     }
      63
 +    64   247x              if ($type === FrameType::DATA) {
-+    65   164x                  return $this->takeData();
++    65   165x                  return $this->takeData();
      66                     }
      67
 +    68   245x              if (strlen($this->buffer) - $this->position < $this->remaining) {
@@ -101,19 +101,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78                 }
      79             }
      80
-+    81   192x      public function midFrame(): bool
++    81   193x      public function midFrame(): bool
      82             {
-+    83   192x          return strlen($this->buffer) > $this->position || $this->type !== null;
++    83   193x          return strlen($this->buffer) > $this->position || $this->type !== null;
      84             }
      85
-+    86   260x      private function readHeader(): ?int
++    86   261x      private function readHeader(): ?int
      87             {
-+    88   260x          $offset = $this->position;
-+    89   260x          $type = VarInt::read($this->buffer, $offset);
-+    90   260x          $length = $type === null ? null : VarInt::read($this->buffer, $offset);
++    88   261x          $offset = $this->position;
++    89   261x          $type = VarInt::read($this->buffer, $offset);
++    90   261x          $length = $type === null ? null : VarInt::read($this->buffer, $offset);
      91
-+    92   260x          if ($type === null || $length === null) {
-+    93   255x              return null;
++    92   261x          if ($type === null || $length === null) {
++    93   256x              return null;
      94                 }
      95
 +    96   252x          if (FrameType::http2Only($type)) {
@@ -134,24 +134,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   111   247x          return $type;
     112             }
     113
-+   114   164x      private function takeData(): ?Frame
++   114   165x      private function takeData(): ?Frame
     115             {
-+   116   164x          $available = strlen($this->buffer) - $this->position;
++   116   165x          $available = strlen($this->buffer) - $this->position;
     117
-+   118   164x          if ($available === 0) {
++   118   165x          if ($available === 0) {
 +   119    11x              return null;
     120                 }
     121
-+   122   164x          $length = min($available, $this->remaining);
-+   123   164x          $piece = substr($this->buffer, $this->position, $length);
-+   124   164x          $this->position += $length;
-+   125   164x          $this->remaining -= $length;
++   122   165x          $length = min($available, $this->remaining);
++   123   165x          $piece = substr($this->buffer, $this->position, $length);
++   124   165x          $this->position += $length;
++   125   165x          $this->remaining -= $length;
     126
-+   127   164x          if ($this->remaining === 0) {
-+   128   164x              $this->type = null;
++   127   165x          if ($this->remaining === 0) {
++   128   165x              $this->type = null;
     129                 }
     130
-+   131   164x          return new Frame(FrameType::DATA, $piece);
++   131   165x          return new Frame(FrameType::DATA, $piece);
     132             }
     133
 +   134     8x      private function discard(): void
