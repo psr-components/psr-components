@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
 use WeakMap;
 
 final class HqApp
@@ -26,6 +27,9 @@ final class HqApp
     /** @var array<int, int> */
     private array $keyUpdates = [];
 
+    /** @var array<int, int> */
+    private array $controlsSeen = [];
+
     public function __construct(private readonly string $directory, private readonly string $log)
     {
         $this->connections = new WeakMap();
@@ -44,6 +48,15 @@ final class HqApp
 
         $connection = $this->connections[$server];
         $streams = $server->streams();
+
+        foreach (\array_slice($streams->controls, $this->controlsSeen[$connection] ?? 0) as $frame) {
+            if ($frame instanceof StopSending) {
+                unset($this->sending[$connection][$frame->streamId]);
+                $this->record(['connection' => $connection, 'stopSending' => $frame->streamId, 'code' => $frame->errorCode]);
+            }
+        }
+
+        $this->controlsSeen[$connection] = \count($streams->controls);
 
         foreach ($streams->finished as $id => $_) {
             if (($id & 3) === 0 && !isset($this->answered[$connection][$id])) {

@@ -50,17 +50,17 @@ final readonly class Client
         }
 
         try {
-            $keyLog = ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
-        } catch (RuntimeException|LogicException $error) {
-            ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
+            $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
+        } catch (InvalidArgumentException $error) {
+            ($this->log)('invalid URL in REQUESTS: ' . $error->getMessage());
 
             return self::FAILED;
         }
 
         try {
-            $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
-        } catch (InvalidArgumentException $error) {
-            ($this->log)('invalid URL in REQUESTS: ' . $error->getMessage());
+            $keyLog = ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
+        } catch (RuntimeException|LogicException $error) {
+            ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
 
             return self::FAILED;
         }

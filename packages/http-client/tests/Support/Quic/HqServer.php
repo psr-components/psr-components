@@ -141,6 +141,12 @@ final class HqServer
         return array_values(array_column(array_filter($this->entries(), static fn(array $entry): bool => isset($entry['request'])), 'path'));
     }
 
+    /** @return list<int> */
+    public function stopped(): array
+    {
+        return array_values(array_column(array_filter($this->entries(), static fn(array $entry): bool => isset($entry['stopSending'])), 'stopSending'));
+    }
+
     public function mostInFlight(): int
     {
         $inFlight = [];

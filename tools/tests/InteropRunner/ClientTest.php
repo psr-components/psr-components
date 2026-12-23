@@ -317,23 +317,34 @@ it('exits 1 with one explanatory line when SSLKEYLOGFILE cannot be opened', func
 
 it('logs each file as soon as it settles rather than when the connection finishes', function (): void {
     $workspace = Workspace::create();
-    $workspace->serve('quick', Pump::bytes(101, 2_000));
+    $workspace->serve('slow', Pump::bytes(101, 3 << 20));
+    $workspace->serve('quick', Pump::bytes(102, 2_000));
     $server = HqServer::start($workspace->www);
-    $urls = [$server->url('/stall-first'), $server->url('/quick')];
-    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)], 3.0);
+    $urls = [$server->url('/slow'), $server->url('/quick')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)]);
 
-    expect($status)->toBe(1)
-        ->and($workspace->lines)->toHaveCount(2)
-        ->and($workspace->lines[0])->toBe($urls[1] . ': downloaded')
-        ->and($workspace->lines[1])->toStartWith($urls[0] . ': failed: the timeout passed');
+    expect($status)->toBe(0)
+        ->and($workspace->lines)->toBe([$urls[1] . ': downloaded', $urls[0] . ': downloaded']);
 });
 
 it('logs each HTTP/3 file as soon as it settles rather than when the connection finishes', function (): void {
     $workspace = Workspace::create();
-    $workspace->serve('quick', Pump::bytes(102, 2_000));
-    $server = H3Server::start([H3Reply::silent(), H3Reply::response(200, [], Pump::bytes(102, 2_000))]);
+    $workspace->serve('slow', Pump::bytes(103, 3 << 20));
+    $workspace->serve('quick', Pump::bytes(104, 2_000));
+    $server = H3Server::start([], documents: $workspace->www);
+    $urls = [$server->uri('/slow'), $server->uri('/quick')];
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)]);
+
+    expect($status)->toBe(0)
+        ->and($workspace->lines)->toBe([$urls[1] . ': downloaded', $urls[0] . ': downloaded']);
+});
+
+it('serves an HTTP/3 path that stalls without answering, and fails only that file at the timeout', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('quick', Pump::bytes(105, 2_000));
+    $server = H3Server::start([], documents: $workspace->www);
     $urls = [$server->uri('/stall'), $server->uri('/quick')];
-    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)], 3.0);
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)], 2.0);
 
     expect($status)->toBe(1)
         ->and($workspace->lines)->toHaveCount(2)
@@ -415,4 +426,33 @@ it('counts a reset stream as no longer in flight', function (): void {
     expect($status)->toBe(1)
         ->and($workspace->intact(['present']))->toBeTrue()
         ->and($server->mostInFlight())->toBe(1);
+});
+
+it('stops the stream of a file it cannot write, so the server stops sending and the other files complete', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('dir', Pump::bytes(141, 8 << 20));
+    $workspace->serve('good', Pump::bytes(142, 3 << 20));
+    mkdir($workspace->downloads . '/dir');
+    $server = HqServer::start($workspace->www);
+    $urls = [$server->url('/dir'), $server->url('/good')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)]);
+    $stopped = $server->await(static fn(array $entries): bool => array_any($entries, static fn(array $entry): bool => isset($entry['stopSending'])));
+
+    expect($status)->toBe(1)
+        ->and($stopped)->toBeTrue()
+        ->and($server->stopped())->toBe([0])
+        ->and($workspace->intact(['good']))->toBeTrue()
+        ->and($workspace->outcome($urls[0]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[1]))->toBe('downloaded');
+});
+
+it('does not open SSLKEYLOGFILE when REQUESTS is invalid', function (): void {
+    $workspace = Workspace::create();
+    $keyLog = $workspace->root . '/keys.log';
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => 'not-a-url', 'SSLKEYLOGFILE' => $keyLog]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(1)
+        ->and($workspace->lines[0])->toStartWith('invalid URL in REQUESTS: ')
+        ->and(file_exists($keyLog))->toBeFalse();
 });
