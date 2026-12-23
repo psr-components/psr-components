@@ -156,7 +156,7 @@ it('sends the alert of each rejecting verdict as CRYPTO_ERROR', function (int $a
     });
 
     expect([$close?->application, $close?->code])->toBe([false, 0x100 + $alert]);
-})->with([40, 42, 43, 44, 45, 46, 48, 51, 80])->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
+})->with([40, 42, 43, 44, 45, 46, 47, 48, 49, 51, 80, 116])->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('refuses a second verdict', function (): void {
     $message = new Loop()->run(static function (): string {

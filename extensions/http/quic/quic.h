@@ -93,7 +93,10 @@ typedef struct {
     socklen_t remote_length;
     bool answered;
     bool failed;
-    bool draining;
+    bool serving;
+    bool stateless_reset;
+    bool keep_alive;
+    ngtcp2_tstamp unreachable_at;
     psr_http_quic_failure failure;
     psr_http_quic_verdict verdict;
     psr_http_quic_certificate *chain;
@@ -126,6 +129,7 @@ bool psr_http_quic_rethrow(psr_http_quic_connection *connection);
 void psr_http_quic_flush(psr_http_quic_connection *connection);
 void psr_http_quic_send_close(psr_http_quic_connection *connection, const ngtcp2_ccerr *ccerr);
 void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error);
+void psr_http_quic_network_refused(psr_http_quic_connection *connection);
 bool psr_http_quic_established(const psr_http_quic_connection *connection);
 
 void psr_http_quic_streams_init(psr_http_quic_connection *connection, const ngtcp2_transport_params *parameters);
@@ -136,7 +140,7 @@ void psr_http_quic_streams_free(psr_http_quic_connection *connection);
 
 bool psr_http_quic_socket_open(psr_http_quic_connection *connection, const char *host, zend_long port);
 bool psr_http_quic_socket_live(const psr_http_quic_connection *connection);
-void psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length);
+bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length);
 size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t limit, void (*each)(psr_http_quic_connection *connection, const uint8_t *data, size_t length));
 void psr_http_quic_socket_close(psr_http_quic_connection *connection);
 

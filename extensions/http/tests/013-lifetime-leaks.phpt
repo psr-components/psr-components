@@ -1,5 +1,5 @@
 --TEST--
-Connections against a real server, in a process where no Fiber runs, are freed in every lifetime state without a leak
+Connections against a real server, in a process where no Fiber runs, are freed in every lifetime and failure state without a leak
 --SKIPIF--
 <?php
 $root = dirname(__DIR__, 3);
@@ -20,6 +20,10 @@ foreach (['LD_PRELOAD', 'ASAN_OPTIONS', 'UBSAN_OPTIONS', 'LSAN_OPTIONS', 'USE_ZE
 
 $process = proc_open([PHP_BINARY, dirname(__DIR__, 3) . '/packages/http-client/tests/Support/Quic/ext-lifetime-server.php'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes, null, $environment);
 $ports = json_decode((string) fgets($pipes[1]), true, flags: JSON_THROW_ON_ERROR);
+$closed = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+$name = (string) stream_socket_get_name($closed, false);
+$ports['closed'] = (int) substr($name, (int) strrpos($name, ':') + 1);
+fclose($closed);
 
 function lifetimeConnect(int $port): Connection
 {
@@ -63,6 +67,37 @@ function lifetimeDrive(Connection $connection, Closure $done, float $seconds = 5
         $except = null;
         @stream_select($read, $write, $except, 0, 20_000);
     }
+}
+
+function lifetimeFailure(Connection $connection, float $seconds = 5): ?Exception
+{
+    $deadline = microtime(true) + $seconds;
+
+    while (microtime(true) <= $deadline) {
+        try {
+            $connection->process();
+        } catch (Exception $failure) {
+            return $failure;
+        }
+
+        $read = [$connection->socket()];
+        $write = null;
+        $except = null;
+        @stream_select($read, $write, $except, 0, 20_000);
+    }
+
+    return null;
+}
+
+function lifetimeEvent(?Exception $failure): string
+{
+    $names = [Exception::REFUSED => 'REFUSED', Exception::UNREACHABLE => 'UNREACHABLE', Exception::PROTOCOL => 'PROTOCOL', Exception::PEER_CLOSED => 'PEER_CLOSED', Exception::IDLE => 'IDLE', Exception::STATELESS_RESET => 'STATELESS_RESET'];
+
+    if ($failure === null) {
+        return 'no failure';
+    }
+
+    return ($names[$failure->event] ?? 'event ' . $failure->event) . ($failure->event === Exception::PROTOCOL ? ' 0x' . dechex((int) $failure->error) : '');
 }
 
 function lifetimePending(Connection $connection): Connection
@@ -250,6 +285,36 @@ $scenarios = [
 
         return 'echoed ' . implode(', ', $echoed) . ', finished ' . json_encode($connection->finished(0));
     }],
+    'a peer close with data still buffered, read, then dropped' => ['closing', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $failure = lifetimeFailure($connection);
+
+        return lifetimeEvent($failure) . ', read ' . $connection->read(3);
+    }],
+    'a peer close with data still buffered, dropped unread' => ['closing', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
+    }],
+    'a stateless reset with data still buffered, read, then dropped' => ['resetting', static function (Closure $connect): string {
+        $connection = lifetimeEstablished($connect());
+        $failure = lifetimeFailure($connection);
+
+        return lifetimeEvent($failure) . ', read ' . $connection->read(3);
+    }],
+    'a stateless reset with data still buffered, dropped unread' => ['resetting', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
+    }],
+    'a refusal, dropped' => ['closed', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure($connect(), 2));
+    }],
+    'an idle timeout with data still buffered, dropped unread' => ['idle', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
+    }],
+    'data past the stream window with data still buffered, dropped unread' => ['window', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
+    }],
+    'a 17th unidirectional stream with data still buffered, dropped unread' => ['limit', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
+    }],
     'many streams opened and finished on one connection' => ['trusted', static function (Closure $connect): string {
         $connection = lifetimeEstablished($connect());
         $echoed = 0;
@@ -297,5 +362,13 @@ dropped with an incoming stream listed and unread: listed 3
 dropped after reset(): writable 0 after reset()
 dropped after stop(): echoed abc, then reset with 0x11
 a stream fully read and finished: echoed ping, finished true
+a peer close with data still buffered, read, then dropped: PEER_CLOSED, read buffered before the failure
+a peer close with data still buffered, dropped unread: PEER_CLOSED
+a stateless reset with data still buffered, read, then dropped: STATELESS_RESET, read buffered before the failure
+a stateless reset with data still buffered, dropped unread: STATELESS_RESET
+a refusal, dropped: REFUSED
+an idle timeout with data still buffered, dropped unread: IDLE
+data past the stream window with data still buffered, dropped unread: PROTOCOL 0x3
+a 17th unidirectional stream with data still buffered, dropped unread: PROTOCOL 0x4
 many streams opened and finished on one connection: 300 echoed
 server exited with 0

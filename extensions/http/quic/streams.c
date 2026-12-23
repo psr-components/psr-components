@@ -804,7 +804,7 @@ static bool psr_http_quic_receive_side(psr_http_quic_connection *connection, zen
 
 static bool psr_http_quic_receiving_failed(psr_http_quic_connection *connection)
 {
-    return connection->failed && !connection->draining && psr_http_quic_rethrow(connection);
+    return connection->failed && !connection->serving && psr_http_quic_rethrow(connection);
 }
 
 static void psr_http_quic_open(INTERNAL_FUNCTION_PARAMETERS, int type)
