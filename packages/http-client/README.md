@@ -1,6 +1,6 @@
 # psr-components/http-client
 
-A PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, and opt-in HTTP/3 over QUIC written in PHP, without ext-curl. It follows redirects without leaking credentials, keeps connections alive, sends requests concurrently, retries only what is safe to retry, and ships a `FakeClient` that asserts on what your code sent. It is faster than Guzzle and Symfony HttpClient on every benchmarked request ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-client)).
+A PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1 and HTTP/2 over PHP's own sockets and TLS, and opt-in HTTP/3 over QUIC written in PHP, without ext-curl. It follows redirects without leaking credentials, keeps connections alive, sends requests concurrently, retries only what is safe to retry, and ships a `FakeClient` that asserts on what your code sent. It is faster than Guzzle and Symfony HttpClient on every benchmarked HTTP/1.1 and HTTP/2 request, and over HTTP/3 with the optional `psr_http` extension ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-client)).
 
 ## Installation
 
