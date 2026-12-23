@@ -80,7 +80,7 @@ Pass `Http3::Off` to turn HTTP/3 off altogether.
 
 The optional `psr_http` extension runs the QUIC transport in C, on a bundled copy of [ngtcp2](https://github.com/ngtcp2/ngtcp2) and the OpenSSL that PHP links. HTTP/3, QPACK, certificate checks and the exceptions stay the library's, so code that uses `Client` doesn't change.
 
-Install it with [PIE](https://github.com/php/pie) on Linux or macOS, with OpenSSL 3.5 or newer:
+Install it with [PIE](https://github.com/php/pie) on 64-bit Linux or macOS, with OpenSSL 3.5 or newer:
 
 ```bash
 pie install psr-components/ext-http
