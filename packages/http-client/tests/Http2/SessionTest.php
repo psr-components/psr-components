@@ -131,6 +131,21 @@ it('reads a response and answers a PING while another stream waits for the socke
         ->and($results['reader'][1])->toBeFalse();
 });
 
+it('keeps no response body once a stream has finished', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings() . H2::response(1, 200, [], str_repeat('b', 1000)));
+    $sink = new Loop()->run(static function () use ($session): ?WeakReference {
+        $result = sessionSend($session, 1);
+
+        return is_array($result) ? WeakReference::create($result[2]) : null;
+    });
+    gc_collect_cycles();
+
+    expect($sink)->toBeInstanceOf(WeakReference::class)
+        ->and($sink?->get())->toBeNull()
+        ->and($session->closed())->toBeFalse();
+});
+
 it('refuses a stream on a session that has broken, as not sent', function (): void {
     [$session, , $peer] = socketSession();
     fclose($peer);
