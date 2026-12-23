@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use Closure;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
@@ -167,9 +168,9 @@ final class Core
 
             $this->transfer->flow();
         } catch (ProtocolError $error) {
-            $this->fail(Failures::local($error), $error);
+            $this->fail(Failures::local($error->getCode(), $error->getMessage()), $error);
         } catch (HandshakeFailure $failure) {
-            $this->fail(Failures::handshake($failure), new ProtocolError(0x0100 + $failure->alert->value, $failure->getMessage(), self::CRYPTO_FRAME_TYPE));
+            $this->fail(Failures::handshake($failure->alert->value, $failure->getMessage()), new ProtocolError(0x0100 + $failure->alert->value, $failure->getMessage(), self::CRYPTO_FRAME_TYPE));
         }
     }
 
@@ -511,7 +512,7 @@ final class Core
                 throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
             } elseif ($frame instanceof ConnectionClose) {
                 $this->draining = true;
-                $this->lifecycle->fail(Failures::peerClosed($frame, $this->applicationError));
+                $this->lifecycle->fail(Failures::peerClosed($frame->application, $frame->code, $frame->reason, $this->applicationError));
 
                 return true;
             } else {

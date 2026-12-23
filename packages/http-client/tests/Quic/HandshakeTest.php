@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Assembler;
-use PsrComponents\Http\Client\Internal\Quic\Php\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
@@ -23,7 +23,6 @@ use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
-use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Quic\LateInitials;
 use PsrComponents\Http\Client\Tests\Support\Quic\Link;
@@ -688,9 +687,11 @@ it('completes despite reordering, duplication and corruption', function (int $se
 })->with([1, 2, 3, 4]);
 
 it('maps failures to network failures that name the QUIC error', function (): void {
-    $local = Failures::local(new ProtocolError(TransportError::FlowControlError, 'The server sent too much.'));
-    $crypto = Failures::local(ProtocolError::crypto(Alert::BadCertificate, 'Rejected.'));
-    $handshake = Failures::handshake(new HandshakeFailure(Alert::DecryptError, 'the server Finished message does not match'));
+    $flow = new ProtocolError(TransportError::FlowControlError, 'The server sent too much.');
+    $local = Failures::local($flow->getCode(), $flow->getMessage());
+    $rejected = ProtocolError::crypto(Alert::BadCertificate, 'Rejected.');
+    $crypto = Failures::local($rejected->getCode(), $rejected->getMessage());
+    $handshake = Failures::handshake(Alert::DecryptError->value, 'the server Finished message does not match');
     $version = Failures::versionNegotiation();
 
     expect($local->failure)->toBe(NetworkFailure::Closed)
@@ -703,7 +704,7 @@ it('maps failures to network failures that name the QUIC error', function (): vo
 });
 
 it('adds the fall-back advice to a no-ALPN failure with one period between the sentences', function (string $reason): void {
-    $failure = Failures::handshake(new HandshakeFailure(Alert::NoApplicationProtocol, $reason));
+    $failure = Failures::handshake(Alert::NoApplicationProtocol->value, $reason);
 
     expect($failure->getMessage())->toEndWith('(0x178, TLS alert NoApplicationProtocol): the server selected no application protocol. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.');
 })->with(['without a period' => ['the server selected no application protocol'], 'with a period' => ['the server selected no application protocol.']]);

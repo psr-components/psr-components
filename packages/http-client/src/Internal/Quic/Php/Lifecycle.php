@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 
 /**
