@@ -1,0 +1,52 @@
+{
+  "name": "psr-components/ext-http",
+  "description": "The optional psr_http extension for PHP 8.5: accelerates psr-components/http-client, starting with HTTP/3 over QUIC through a bundled ngtcp2 and the system OpenSSL.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "php-ext",
+  "keywords": [
+    "psr-components",
+    "extension",
+    "http",
+    "http3",
+    "quic",
+    "ngtcp2"
+  ],
+  "authors": [
+    {
+      "name": "Evan Sims",
+      "email": "hello@evansims.com",
+      "role": "Maintainer"
+    }
+  ],
+  "homepage": "https://github.com/psr-components/ext-http",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components",
+    "docs": "https://github.com/psr-components/psr-components/blob/main/extensions/http/README.md",
+    "security": "https://github.com/psr-components/psr-components/security/policy"
+  },
+  "require": {
+    "php": "^8.5"
+  },
+  "php-ext": {
+    "extension-name": "psr_http",
+    "os-families-exclude": [
+      "windows"
+    ],
+    "configure-options": [
+      {
+        "name": "enable-psr-http-interop",
+        "needs-value": false,
+        "description": "Build what the QUIC Interop Runner needs, such as the TLS key log; never for production"
+      }
+    ]
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.11.x-dev"
+    }
+  }
+}
