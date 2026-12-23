@@ -64,6 +64,8 @@ typedef struct {
     psr_http_quic_failure failure;
     psr_http_quic_verdict verdict;
     zend_array *chain;
+    zend_string *offered_alpn;
+    uint8_t pending_alert;
     bool paused;
     bool resuming;
     ngtcp2_encryption_level paused_level;

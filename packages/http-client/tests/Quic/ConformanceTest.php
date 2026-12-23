@@ -970,23 +970,38 @@ it('names an application error code this client closes with', function (): void 
     expect($failure?->getMessage())->toStartWith('this client closed the QUIC connection with NAMED (0x101): leaving');
 });
 
-it('tells the user to fall back to TCP when the server selects no application protocol', function (): void {
-    $failure = new Loop()->run(static function (): ?Failure {
+it('tells the user to fall back to TCP when the server selects no application protocol, before it checks the certificate', function (Closure $connect, string $authority): void {
+    [$failure, $again, $close, $complete] = new Loop()->run(static function () use ($connect, $authority): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: null)));
-        $connection = $udp->connect(static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn));
+        $connection = $udp->connect($connect, new Tls(caFile: Certificates::authority()[$authority]), ['h3', 'h3-29']);
 
         try {
             Driver::until($connection, $connection->established(...), Deadline::in(5));
+            $failure = null;
         } catch (Failure $caught) {
-            return $caught;
+            $failure = $caught;
         }
 
-        return null;
+        try {
+            $again = $connection->established() ? 'established' : 'not established';
+        } catch (Failure $caught) {
+            $again = $caught;
+        }
+
+        UdpServer::eventually(static fn(): bool => $udp->server->close !== null);
+
+        return [$failure, $again, $udp->server->close, $udp->server->complete];
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
-        ->and($failure?->getMessage())->toEndWith('The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.');
-});
+        ->and($failure?->getMessage())->toBe('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x178, TLS alert NoApplicationProtocol): the server selected no application protocol; the client offered h3, h3-29. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.')
+        ->and($again)->toBe($failure)
+        ->and([$close?->application, $close?->code])->toBe([false, 0x178])
+        ->and($complete)->toBeFalse();
+})->with('implementations')->with([
+    'a trusted chain' => ['caFile'],
+    'a chain no trusted authority issued' => ['defaultCertFile'],
+]);
 
 it('says how long it waited when the deadline passes over QUIC', function (): void {
     $failure = new Loop()->run(static function (): ?Failure {

@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Ext\Quic\Connection;
 use PsrComponents\Http\Ext\Quic\Exception;
 
@@ -16,9 +17,10 @@ function extLifetimeServer(): UdpServer
     return UdpServer::start(accept: static fn(): TestServer => UdpServer::testServer());
 }
 
-function extLifetimeConnect(UdpServer $udp): Connection
+/** @param list<string> $alpn */
+function extLifetimeConnect(UdpServer $udp, array $alpn = ['h3']): Connection
 {
-    return Connection::connect(UdpServer::HOST, $udp->port, UdpServer::HOST, ['h3'], [
+    return Connection::connect(UdpServer::HOST, $udp->port, UdpServer::HOST, $alpn, [
         'maxIdleTimeout' => 30_000,
         'initialMaxData' => 16_777_216,
         'initialMaxStreamDataBidiLocal' => 4_194_304,
@@ -207,4 +209,53 @@ it('holds the handshake while a chain waits for a verdict, however long the serv
         ->and($seconds)->toBeGreaterThanOrEqual(1.0)
         ->and($states)->toBe([serialize([false, true, false, 0, []])])
         ->and($established)->toBe([true, 'h3']);
+})->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
+
+it('fails a server that selects no application protocol before it shows any certificate', function (): void {
+    [$chains, $thrown, $again, $closed, $close, $complete] = new Loop()->run(static function (): array {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: null)));
+        $connection = extLifetimeConnect($udp, ['h3', 'h3-29']);
+        $chains = [];
+        $thrown = null;
+        $deadline = Deadline::in(5);
+
+        while ($thrown === null && !$deadline->passed()) {
+            $chains[] = $connection->pendingCertificates();
+
+            try {
+                Loop::running()->readable($connection->socket(), Deadline::in(0.05));
+            } catch (Failure) {
+            }
+
+            try {
+                $connection->process();
+                $chains[] = $connection->established() ? 'established' : $connection->pendingCertificates();
+            } catch (Exception $caught) {
+                $thrown = $caught;
+            }
+        }
+
+        $chains[] = $connection->pendingCertificates();
+        $again = null;
+
+        try {
+            $connection->established();
+        } catch (Exception $caught) {
+            $again = $caught;
+        }
+
+        $closed = $connection->closed();
+        UdpServer::eventually(static fn(): bool => $udp->server->close !== null);
+
+        return [array_values(array_unique($chains, SORT_REGULAR)), $thrown, $again, $closed, $udp->server->close, $udp->server->complete];
+    });
+
+    $reason = 'the server selected no application protocol; the client offered h3, h3-29';
+
+    expect($chains)->toBe([null])
+        ->and([$thrown?->event, $thrown?->alert, $thrown?->reason, $thrown?->getMessage()])->toBe([Exception::HANDSHAKE, 120, $reason, $reason])
+        ->and([$again?->event, $again?->alert, $again?->reason])->toBe([Exception::HANDSHAKE, 120, $reason])
+        ->and($closed)->toBeTrue()
+        ->and([$close?->application, $close?->code])->toBe([false, 0x178])
+        ->and($complete)->toBeFalse();
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');

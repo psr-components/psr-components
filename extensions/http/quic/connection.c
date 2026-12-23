@@ -114,6 +114,16 @@ void psr_http_quic_send_close(psr_http_quic_connection *connection, const ngtcp2
 static void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error)
 {
     if (connection->failed) {
+        if (connection->pending_alert != 0 && error != NGTCP2_ERR_DRAINING && error != NGTCP2_ERR_CLOSING && error != NGTCP2_ERR_DROP_CONN && error != NGTCP2_ERR_IDLE_CLOSE) {
+            ngtcp2_ccerr ccerr;
+
+            ngtcp2_ccerr_default(&ccerr);
+            ngtcp2_ccerr_set_tls_alert(&ccerr, connection->pending_alert, NULL, 0);
+            psr_http_quic_send_close(connection, &ccerr);
+        }
+
+        connection->pending_alert = 0;
+
         return;
     }
 
