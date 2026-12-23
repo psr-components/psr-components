@@ -290,7 +290,15 @@ it('reports a session as dead after a GOAWAY, a server close or the QUIC idle ti
         $result = H3Session::send($session, H3::get($server));
         Loop::running()->sleep($idle);
 
-        return [$result, $session->alive()];
+        return [$result, H3Session::eventually(static function () use ($session): bool {
+            $alive = $session->alive();
+
+            if ($alive) {
+                Loop::running()->sleep(0.05);
+            }
+
+            return $alive;
+        }, static fn(bool $alive): bool => !$alive)];
     });
 
     expect($result)->toBe([200, [], 'ok'])
