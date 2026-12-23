@@ -180,8 +180,6 @@ void psr_http_quic_flush(psr_http_quic_connection *connection)
 
         psr_http_quic_socket_send(connection, buffer, (size_t) written);
     }
-
-    ngtcp2_conn_update_pkt_tx_time(connection->conn, now);
 }
 
 static ngtcp2_path psr_http_quic_path(psr_http_quic_connection *connection)
@@ -534,8 +532,6 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, process)
     }
 
     psr_http_quic_socket_receive(connection, PSR_HTTP_QUIC_DATAGRAMS_PER_PROCESS, psr_http_quic_receive);
-    psr_http_quic_expire(connection);
-    psr_http_quic_flush(connection);
     psr_http_quic_expire(connection);
     psr_http_quic_flush(connection);
     ERR_clear_error();
