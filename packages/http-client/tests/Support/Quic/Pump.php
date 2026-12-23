@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
 use Closure;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\Core;
+use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -22,6 +25,21 @@ final class Pump
     public static function bytes(int $seed, int $length): string
     {
         return new Randomizer(new Mt19937($seed))->getBytes($length);
+    }
+
+    public static function echo(QuicConnection $connection, string $payload): string
+    {
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, $payload, true);
+        $received = '';
+        Driver::until($connection, static function () use ($connection, $id, &$received): bool {
+            $received .= $connection->read($id);
+
+            return $connection->finished($id);
+        }, Deadline::in(10));
+
+        return $received;
     }
 
     /**
