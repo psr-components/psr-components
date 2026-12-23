@@ -289,6 +289,10 @@ final class H3App
             $this->stop($server, $id, $reply['stopAfter'], $now);
         }
 
+        if ($reply['later'] !== null) {
+            $this->pending[] = [$server, $connection, $id, $reply['later'], $now + (int) $reply['laterAfter'] * 1_000];
+        }
+
         if ($reply['goaway'] !== null) {
             $server->write($control, Frames::encode(FrameType::GOAWAY, VarInt::encode($reply['goaway'])), false, $now);
         }

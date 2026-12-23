@@ -30,6 +30,8 @@ final readonly class H3Reply
         private ?int $stopControl = null,
         private array $pieces = [],
         private ?string $forget = null,
+        private ?H3Reply $later = null,
+        private int $laterAfter = 0,
     ) {}
 
     /** @param array<string, string> $headers */
@@ -81,6 +83,11 @@ final readonly class H3Reply
     public function thenClose(int $code, int $afterMicros = 0): self
     {
         return $this->with(['close' => $code, 'closeAfter' => $afterMicros]);
+    }
+
+    public function thenLater(H3Reply $reply, int $afterMicros): self
+    {
+        return $this->with(['later' => $reply, 'laterAfter' => $afterMicros]);
     }
 
     public function thenForgetOnceAcked(): self
@@ -150,6 +157,8 @@ final readonly class H3Reply
             'stopControl' => $this->stopControl,
             'pieces' => array_map(static fn(array $piece): array => [base64_encode($piece[0]), base64_encode($piece[1]), $piece[2]], $this->pieces),
             'forget' => $this->forget,
+            'later' => $this->later?->toArray(),
+            'laterAfter' => $this->laterAfter,
         ];
     }
 
