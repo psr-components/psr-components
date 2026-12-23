@@ -159,6 +159,10 @@ final class Transfer
             $this->active[$frame->streamId] = true;
         } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
             $this->queue($this->streams->current($frame));
+        } elseif ($frame instanceof ResetStream) {
+            $this->queue($this->streams->send($frame->streamId)?->lostReset());
+        } elseif ($frame instanceof StopSending) {
+            $this->queue($this->streams->receive($frame->streamId)?->lostStop());
         } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
             $this->queue($frame);
         }

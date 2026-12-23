@@ -87,6 +87,11 @@ final class ReceiveStream
         return $this->stop = new StopSending($this->id, $code);
     }
 
+    public function lostStop(): ?StopSending
+    {
+        return $this->finished() ? null : $this->stop;
+    }
+
     public function update(): ?MaxStreamData
     {
         if (null !== $this->finalSize) {
