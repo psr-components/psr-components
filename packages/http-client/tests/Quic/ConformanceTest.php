@@ -323,6 +323,46 @@ it('keeps no state for finished streams over a long connection', function (Closu
         ->and($grown)->toBeLessThan(16 * 1_048_576);
 })->with('implementations');
 
+it('reports a real timer after each call that sends, never one due at once', function (Closure $connect): void {
+    $timers = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+        $streams = $udp->server->streams();
+        $timers = [];
+        $echoed = (int) $connection->openBidirectional();
+        $connection->write($echoed, 'abc');
+        $timers['write'] = $connection->nextTimer();
+        UdpServer::eventually(static function () use ($connection, $streams, $echoed): bool {
+            $connection->process();
+
+            return ($streams->sentTo[$echoed] ?? 0) === 3 && $streams->streams->send($echoed)?->buffered() === 0;
+        });
+        $read = $connection->read($echoed);
+        $timers['read'] = $connection->nextTimer();
+        $reset = (int) $connection->openBidirectional();
+        $connection->write($reset, 'x');
+        $connection->reset($reset, 0x10);
+        $timers['reset'] = $connection->nextTimer();
+        $stopped = (int) $connection->openBidirectional();
+        $connection->write($stopped, 'y');
+        $connection->stop($stopped, 0x11);
+        $timers['stop'] = $connection->nextTimer();
+        $connection->process();
+        $timers['process'] = $connection->nextTimer();
+
+        return [$read, $timers];
+    });
+
+    expect($timers[0])->toBe('abc')
+        ->and(array_filter($timers[1], static fn(?float $timer): bool => $timer !== null && $timer < 0.001))->toBe([]);
+})->with('implementations');
+
 it('accepts 64 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
     [$first, $opened, $listed, $intact] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
