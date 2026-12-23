@@ -11,6 +11,7 @@ parameters:
     - tools/bin/bench
     - tools/bin/fuzz
     - tools/bin/interop-runner
+    - tools/bin/ngtcp2
     - benchmarks
   excludePaths:
     analyseAndScan:

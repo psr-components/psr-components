@@ -1,4 +1,5 @@
 * text=auto eol=lf
 tools/fuzz/corpus/** -text
+extensions/http/vendor/** -text
 llms.txt linguist-generated
 llms-full.txt linguist-generated

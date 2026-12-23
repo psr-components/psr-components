@@ -16,6 +16,7 @@
         <file name="tools/bin/bench" />
         <file name="tools/bin/fuzz" />
         <file name="tools/bin/interop-runner" />
+        <file name="tools/bin/ngtcp2" />
         <directory name="benchmarks" />
         <ignoreFiles allowMissingFiles="true">
             <directory name="vendor" />
@@ -61,6 +62,8 @@
         </MixedMethodCall>
         <MixedAssignment>
             <errorLevel type="suppress">
+                <file name="tools/bin/ngtcp2" />
+                <file name="tools/src/Ngtcp2/Vendor.php" />
                 <file name="packages/container/src/Internal/Compiler.php" />
                 <file name="packages/container/src/Internal/Definitions.php" />
                 <file name="packages/container/src/Internal/Resolver.php" />
@@ -115,6 +118,11 @@
                 <file name="packages/http-handlers/src/Emitter.php" />
             </errorLevel>
         </TaintedHeader>
+        <TaintedShell>
+            <errorLevel type="suppress">
+                <file name="tools/bin/ngtcp2" />
+            </errorLevel>
+        </TaintedShell>
         <TaintedHtml>
             <errorLevel type="suppress">
                 <directory name="tools" />
