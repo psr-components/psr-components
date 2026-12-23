@@ -108,13 +108,6 @@ final class ClientHandshake
         $this->sni = strtolower(str_ends_with($serverName, '.') ? substr($serverName, 0, -1) : $serverName);
     }
 
-    private function log(string $label, string $secret): void
-    {
-        if ($this->keyLog instanceof Closure) {
-            ($this->keyLog)($label . ' ' . bin2hex($this->random) . ' ' . bin2hex($secret) . "\n");
-        }
-    }
-
     public function start(): string
     {
         if ($this->failure instanceof HandshakeFailure) {
@@ -356,5 +349,12 @@ final class ClientHandshake
     private function hash(): string
     {
         return hash($this->suite->hash(), $this->transcript, true);
+    }
+
+    private function log(string $label, string $secret): void
+    {
+        if ($this->keyLog instanceof Closure) {
+            ($this->keyLog)($label . ' ' . bin2hex($this->random) . ' ' . bin2hex($secret) . "\n");
+        }
     }
 }
