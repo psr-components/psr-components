@@ -90,6 +90,8 @@ it('refuses malformed integers, strings and Huffman codes', function (Closure $c
     'Huffman padding that is not all ones' => [fn() => Huffman::decode("\x18", 10), 'a Huffman string has invalid padding'],
     'the EOS symbol' => [fn() => Huffman::decode("\xff\xff\xff\xff", 10), 'a Huffman string contains the end-of-string symbol'],
     'Huffman output past the limit' => [fn() => Huffman::decode(Huffman::encode('hello'), 3), 'a Huffman string is longer than 3 bytes'],
+    'the EOS symbol ending in the first half of a byte' => [fn() => Huffman::decode("\x07\xff\xff\xff\xff", 10), 'a Huffman string contains the end-of-string symbol'],
+    'Huffman output past the limit in the first half of a byte' => [fn() => Huffman::decode(Huffman::encode('aa'), 1), 'a Huffman string is longer than 1 bytes'],
 ]);
 
 it('writes and reads a string behind a 3-bit length prefix, as in RFC 9204 section 4.5.6', function (): void {
