@@ -29,6 +29,8 @@ final class DownloadFile implements StreamFactoryInterface
     #[Override]
     public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
     {
+        unset($filename);
+
         $reason = 'Failed to open stream';
         set_error_handler(static function (int $level, string $message) use (&$reason): bool {
             $reason = $message;

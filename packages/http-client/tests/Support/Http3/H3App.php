@@ -178,6 +178,10 @@ final class H3App
             }
         }
 
+        if (str_starts_with($path, '/stall')) {
+            return H3Reply::silent()->toArray();
+        }
+
         $file = (string) $this->directory . $path;
         return ($path === '' || str_contains($path, '..') || !is_file($file) ? H3Reply::response(404, [], 'not here') : H3Reply::response(200, [], (string) file_get_contents($file)))->toArray();
     }

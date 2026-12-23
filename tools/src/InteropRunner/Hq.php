@@ -15,6 +15,8 @@ use SplFileObject;
 
 final class Hq
 {
+    private const int LOCAL_ERROR = 0;
+
     public static int $mostOpenFiles = 0;
 
     public static int $mostActiveStreams = 0;
@@ -28,7 +30,8 @@ final class Hq
     /** @var array<int, SplFileObject> */
     private array $files = [];
 
-    /** @param list<array{string, string, string}> $files
+    /**
+     * @param list<array{string, string, string}> $files
      * @param Closure(string, ?string): void $settle
      */
     private function __construct(private readonly QuicConnection $quic, array $files, private readonly Closure $settle)
@@ -90,13 +93,19 @@ final class Hq
             if ($data !== '') {
                 $written = $this->file($id, $target)->fwrite($data);
 
-                return $written === \strlen($data) ? null : \sprintf('wrote %d of %d bytes to %s', (int) $written, \strlen($data), $target);
+                if ($written !== \strlen($data)) {
+                    throw new RuntimeException(\sprintf('wrote %d of %d bytes to %s', (int) $written, \strlen($data), $target));
+                }
             }
 
             if ($this->quic->finished($id)) {
                 $this->file($id, $target);
             }
         } catch (RuntimeException|LogicException $error) {
+            if (!$this->quic->finished($id)) {
+                $this->quic->stop($id, self::LOCAL_ERROR);
+            }
+
             return $error->getMessage();
         }
 
