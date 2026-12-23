@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Http3/RequestStream.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Http3/RequestStream.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -95,14 +95,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    72     6x          $this->stopped = true;
      73             }
      74
-+    75    74x      public function fail(Throwable $error): void
++    75    75x      public function fail(Throwable $error): void
      76             {
-+    77    74x          $this->error = $error;
++    77    75x          $this->error = $error;
      78             }
      79
-+    80    15x      public function answered(): bool
++    80    16x      public function answered(): bool
      81             {
-+    82    15x          return $this->status !== 0;
++    82    16x          return $this->status !== 0;
      83             }
      84
 +    85   238x      public function open(): bool
@@ -140,7 +140,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   117   231x      public function result(): array
     118             {
 +   119   231x          if ($this->error instanceof Throwable) {
-+   120    80x              throw $this->error;
++   120    81x              throw $this->error;
     121                 }
     122
 +   123   184x          return [$this->status, $this->fields, $this->sink ?? throw new LogicException('The response has no body yet.')];

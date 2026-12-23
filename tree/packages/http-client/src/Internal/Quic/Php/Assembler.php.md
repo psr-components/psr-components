@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -122,8 +122,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97                 }
      98
 +    99   503x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
-+   100    95x              $frames[] = $control;
-+   101    95x              $payload .= FrameCodec::encode($control);
++   100    96x              $frames[] = $control;
++   101    96x              $payload .= FrameCodec::encode($control);
     102                 }
     103
 +   104   503x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
@@ -134,8 +134,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   503x          $eliciting = $frames !== [];
     110
 +   111   503x          if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   112    16x              $payload .= self::PING;
-+   113    16x              $eliciting = true;
++   112    17x              $payload .= self::PING;
++   113    17x              $eliciting = true;
     114                 }
     115
 +   116   503x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {

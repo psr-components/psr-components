@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 247 of 247.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/Core.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Quic/Php/Core.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -142,11 +142,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   114   479x      public function receive(string $datagram, int $now): void
     115             {
 +   116   479x          if ($this->lifecycle->ended($now)) {
-+   117    15x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
++   117    16x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
 +   118    15x                  $this->lifecycle->answer($now);
     119                     }
     120
-+   121    15x              return;
++   121    16x              return;
     122                 }
     123
 +   124   479x          $this->spaces['Application']->discardPrevious($now);
@@ -421,7 +421,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   393   441x          $failure = $this->lifecycle->failure();
     394
 +   395   441x          if ($failure instanceof Failure) {
-+   396    27x              throw $failure;
++   396    28x              throw $failure;
     397                 }
     398
 +   399   432x          return $this;
@@ -485,13 +485,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   457   472x          $repeated = $type === PacketType::Initial && $this->remember($bytes);
     458
 +   459   472x          if (!$space->readable()) {
-+   460    24x              if (!$space->discarded()) {
++   460    22x              if (!$space->discarded()) {
 +   461     7x                  $space->buffer($bytes);
-+   462    18x              } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
++   462    17x              } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
 +   463     9x                  $this->initialHastenedAt = $now;
     464                     }
     465
-+   466    24x              return false;
++   466    22x              return false;
     467                 }
     468
 +   469   472x          $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
@@ -596,10 +596,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   568    59x      private function resend(SentPacket $packet): void
     569             {
 +   570    59x          foreach ($packet->frames as $frame) {
-+   571    56x              if ($frame instanceof Crypto) {
++   571    55x              if ($frame instanceof Crypto) {
 +   572    29x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
     573                     } else {
-+   574    38x                  $this->transfer->lost($frame);
++   574    37x                  $this->transfer->lost($frame);
     575                     }
     576                 }
     577             }

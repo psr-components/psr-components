@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Io/Loop.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Io/Loop.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -90,14 +90,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67              */
      68             private WeakMap $fibers;
      69
-+    70   933x      public function __construct(private readonly Poller $poller = new SelectPoller())
++    70   934x      public function __construct(private readonly Poller $poller = new SelectPoller())
      71             {
-+    72   933x          $this->fibers = new WeakMap();
++    72   934x          $this->fibers = new WeakMap();
      73             }
      74
-+    75   621x      public static function active(): ?self
++    75   622x      public static function active(): ?self
      76             {
-+    77   621x          return self::$active;
++    77   622x          return self::$active;
      78             }
      79
 +    80   824x      public static function running(): self
@@ -110,9 +110,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      87              * @param Closure(): T $task
      88              * @return T
      89              */
-+    90   895x      public function run(Closure $task): mixed
++    90   896x      public function run(Closure $task): mixed
      91             {
-+    92   895x          return Waiting::within($this, fn(): mixed => $this->drive($task));
++    92   896x          return Waiting::within($this, fn(): mixed => $this->drive($task));
      93             }
      94
      95             /**
@@ -120,41 +120,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97              * @param Closure(): T $task
      98              * @return T
      99              */
-+   100   895x      private function drive(Closure $task): mixed
++   100   896x      private function drive(Closure $task): mixed
     101             {
-+   102   895x          $previous = self::$active;
-+   103   895x          self::$active = $this;
++   102   896x          $previous = self::$active;
++   103   896x          self::$active = $this;
     104
     105                 try {
-+   106   895x              $main = $this->spawn($task);
++   106   896x              $main = $this->spawn($task);
     107
-+   108   881x              while (!$main->done) {
++   108   882x              while (!$main->done) {
 +   109   844x                  $this->tick();
     110                     }
     111
     112                     /** @var T $result */
-+   113   775x              $result = $main->result;
++   113   776x              $result = $main->result;
     114
-+   115   775x              return $result;
++   115   776x              return $result;
 +   116   174x          } catch (Throwable $error) {
 +   117   174x              $this->abandonAll();
     118
 +   119   174x              throw $error;
     120                 } finally {
-+   121   895x              self::$active = $previous;
++   121   896x              self::$active = $previous;
     122                 }
     123             }
     124
-+   125   895x      public function spawn(Closure $task): Task
++   125   896x      public function spawn(Closure $task): Task
     126             {
-+   127   895x          $fiber = array_pop(self::$spare);
-+   128   895x          $fiber = $fiber instanceof Fiber && $fiber->isSuspended() ? $fiber : self::worker();
-+   129   895x          $spawned = new Task($fiber, $task);
-+   130   895x          $this->fibers[$fiber] = true;
-+   131   895x          $this->tasks[spl_object_id($fiber)] = $spawned;
-+   132   895x          $this->step($fiber, $fiber->isStarted() ? static fn(): mixed => $fiber->resume($spawned) : static fn(): mixed => $fiber->start($spawned));
++   127   896x          $fiber = array_pop(self::$spare);
++   128   896x          $fiber = $fiber instanceof Fiber && $fiber->isSuspended() ? $fiber : self::worker();
++   129   896x          $spawned = new Task($fiber, $task);
++   130   896x          $this->fibers[$fiber] = true;
++   131   896x          $this->tasks[spl_object_id($fiber)] = $spawned;
++   132   896x          $this->step($fiber, $fiber->isStarted() ? static fn(): mixed => $fiber->resume($spawned) : static fn(): mixed => $fiber->start($spawned));
     133
-+   134   887x          return $spawned;
++   134   888x          return $spawned;
     135             }
     136
     137             /**
@@ -168,9 +168,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   776x      public function readable($socket, Deadline $deadline): void
++   148   775x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   776x          $this->await($socket, false, $deadline);
++   150   775x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -187,11 +187,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   164    79x          Fiber::suspend();
     165             }
     166
-+   167   191x      public function share(): void
++   167   192x      public function share(): void
     168             {
-+   169   191x          $fiber = Fiber::getCurrent();
++   169   192x          $fiber = Fiber::getCurrent();
     170
-+   171   191x          if ($fiber instanceof Fiber && count($this->tasks) > 1 && isset($this->tasks[spl_object_id($fiber)])) {
++   171   192x          if ($fiber instanceof Fiber && count($this->tasks) > 1 && isset($this->tasks[spl_object_id($fiber)])) {
 +   172    24x              $this->ready[spl_object_id($fiber)] = $fiber;
 +   173    24x              Fiber::suspend();
     174                 }
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   844x          if ($read === [] && $write === []) {
-+   284   146x              if ($timeout === null) {
++   284   144x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   145x              if ($timeout > 0.0) {
-+   289    53x                  usleep((int) ceil($timeout * 1e6));
++   288   143x              if ($timeout > 0.0) {
++   289    54x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   145x              $readable = [];
-+   293   145x              $writable = [];
++   292   143x              $readable = [];
++   293   143x              $writable = [];
     294                 } else {
 +   295   813x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }
@@ -340,8 +340,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     317
 +   318   843x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   319   118x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    32x                  unset($this->parked[$id]);
-+   321    32x                  $resume[] = [$fiber, false];
++   320    31x                  unset($this->parked[$id]);
++   321    31x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324
@@ -366,12 +366,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     343              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     344              * @param Closure(): mixed $go
     345              */
-+   346   895x      private function step(Fiber $fiber, Closure $go): void
++   346   896x      private function step(Fiber $fiber, Closure $go): void
     347             {
-+   348   895x          if ($go() === Signal::Finished) {
-+   349   782x              $this->retire($fiber);
++   348   896x          if ($go() === Signal::Finished) {
++   349   783x              $this->retire($fiber);
     350
-+   351   782x              return;
++   351   783x              return;
     352                 }
     353
 +   354   853x          if (!$fiber->isSuspended()) {
@@ -391,37 +391,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     368              * @psalm-return Fiber
     369              * @phpstan-return Fiber<mixed, mixed, mixed, mixed>
     370              */
-+   371   895x      private static function worker(): Fiber
++   371   896x      private static function worker(): Fiber
     372             {
 +   373   149x          return new Fiber(static function (Task $task): void {
     374                     for (;;) {
-+   375   895x                  $task->run();
-+   376   783x                  unset($task);
++   375   896x                  $task->run();
++   376   784x                  unset($task);
     377
     378                         try {
-+   379   838x                      $task = self::next(Fiber::suspend(Signal::Finished));
++   379   839x                      $task = self::next(Fiber::suspend(Signal::Finished));
 +   380    19x                  } catch (FiberError) {
-+   381   895x                      return;
++   381   896x                      return;
     382                         }
     383                     }
 +   384   149x          });
     385             }
     386
-+   387   819x      private static function next(mixed $resumed): Task
++   387   820x      private static function next(mixed $resumed): Task
     388             {
-+   389   819x          return $resumed instanceof Task ? $resumed : throw new LogicException('A Fiber the loop keeps for reuse was resumed from outside the loop. Do not resume a Fiber taken from Fiber::getCurrent() inside a request.');
++   389   820x          return $resumed instanceof Task ? $resumed : throw new LogicException('A Fiber the loop keeps for reuse was resumed from outside the loop. Do not resume a Fiber taken from Fiber::getCurrent() inside a request.');
     390             }
     391
     392             /**
     393              * @psalm-param Fiber $fiber
     394              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     395              */
-+   396   782x      private function retire(Fiber $fiber): void
++   396   783x      private function retire(Fiber $fiber): void
     397             {
-+   398   782x          unset($this->tasks[spl_object_id($fiber)], $this->fibers[$fiber]);
++   398   783x          unset($this->tasks[spl_object_id($fiber)], $this->fibers[$fiber]);
     399
-+   400   782x          if (count(self::$spare) < self::SPARE) {
-+   401   782x              self::$spare[] = $fiber;
++   400   783x          if (count(self::$spare) < self::SPARE) {
++   401   783x              self::$spare[] = $fiber;
     402                 }
     403             }
     404

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Io/Deadline.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Io/Deadline.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -26,11 +26,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Deadline
      11         {
-+    12   846x      private function __construct(private int $at) {}
++    12   847x      private function __construct(private int $at) {}
      13
-+    14   846x      public static function in(float $seconds): self
++    14   847x      public static function in(float $seconds): self
      15             {
-+    16   846x          return new self(hrtime(true) + (int) ($seconds * 1e9));
++    16   847x          return new self(hrtime(true) + (int) ($seconds * 1e9));
      17             }
      18
 +    19   821x      public function remaining(): float
@@ -38,9 +38,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    21   821x          return (float) max(0, $this->at - hrtime(true)) / 1e9;
      22             }
      23
-+    24   788x      public function passed(): bool
++    24   789x      public function passed(): bool
      25             {
-+    26   788x          return hrtime(true) >= $this->at;
++    26   789x          return hrtime(true) >= $this->at;
      27             }
      28
 +    29   807x      public function earlier(self $other): self

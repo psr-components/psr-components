@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 24 of 24.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -31,13 +31,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14
      15             private int $size = 0;
      16
-+    17   273x      public function __construct(private int $capacity) {}
++    17   274x      public function __construct(private int $capacity) {}
      18
-+    19   242x      public function add(string $name, string $value): void
++    19   243x      public function add(string $name, string $value): void
      20             {
-+    21   242x          $this->entries[] = [$name, $value];
-+    22   242x          $this->size += strlen($name) + strlen($value) + 32;
-+    23   242x          $this->evict();
++    21   243x          $this->entries[] = [$name, $value];
++    22   243x          $this->size += strlen($name) + strlen($value) + 32;
++    23   243x          $this->evict();
      24             }
      25
 +    26     4x      public function resize(int $capacity): void
@@ -58,12 +58,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      41             }
      42
      43             /** @return array{int, bool} */
-+    44   240x      public function find(string $name, string $value): array
++    44   241x      public function find(string $name, string $value): array
      45             {
-+    46   240x          $named = 0;
-+    47   240x          $count = count($this->entries);
++    46   241x          $named = 0;
++    47   241x          $count = count($this->entries);
      48
-+    49   240x          for ($i = $count - 1; $i >= 0; --$i) {
++    49   241x          for ($i = $count - 1; $i >= 0; --$i) {
 +    50   236x              [$entryName, $entryValue] = $this->entries[$i];
      51
 +    52   236x              if ($entryName !== $name) {
@@ -79,7 +79,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62                     }
      63                 }
      64
-+    65   240x          return [$named, false];
++    65   241x          return [$named, false];
      66             }
      67
      68             /** @return list<array{string, string}> */
@@ -93,9 +93,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    76     1x          return $this->size;
      77             }
      78
-+    79   242x      private function evict(): void
++    79   243x      private function evict(): void
      80             {
-+    81   242x          while ($this->size > $this->capacity && $this->entries !== []) {
++    81   243x          while ($this->size > $this->capacity && $this->entries !== []) {
 +    82     7x              [$name, $value] = array_shift($this->entries);
 +    83     7x              $this->size -= strlen($name) + strlen($value) + 32;
      84                 }

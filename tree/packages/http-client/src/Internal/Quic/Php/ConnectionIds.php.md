@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -153,15 +153,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     130                 }
     131             }
     132
-+   133    50x      public function isStatelessReset(string $datagram): bool
++   133    48x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    50x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    48x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    11x              return false;
     137                 }
     138
-+   139    46x          $token = $this->active[$this->current][1];
++   139    44x          $token = $this->active[$this->current][1];
     140
-+   141    46x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    44x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

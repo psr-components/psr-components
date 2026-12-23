@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 84 of 84.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -171,25 +171,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             {
 +   146   323x          if ($frame instanceof Stream) {
 +   147   305x              $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
-+   148    79x          } elseif ($frame instanceof ResetStream) {
++   148    81x          } elseif ($frame instanceof ResetStream) {
 +   149    17x              $this->streams->send($frame->streamId)?->resetAcknowledged();
-+   150    73x          } elseif ($frame instanceof RetireConnectionId) {
++   150    75x          } elseif ($frame instanceof RetireConnectionId) {
 +   151     3x              $this->cids->retirementAcked($frame->sequence);
     152                 }
     153             }
     154
-+   155    48x      public function lost(object $frame): void
++   155    47x      public function lost(object $frame): void
     156             {
-+   157    48x          if ($frame instanceof Stream) {
++   157    47x          if ($frame instanceof Stream) {
 +   158    25x              $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
 +   159    25x              $this->active = [$frame->streamId => true] + $this->active;
-+   160    38x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
-+   161     6x              $this->queue($this->streams->current($frame));
-+   162    32x          } elseif ($frame instanceof ResetStream) {
++   160    36x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
++   161     5x              $this->queue($this->streams->current($frame));
++   162    31x          } elseif ($frame instanceof ResetStream) {
 +   163     4x              $this->queue($this->streams->send($frame->streamId)?->lostReset());
-+   164    28x          } elseif ($frame instanceof StopSending) {
++   164    27x          } elseif ($frame instanceof StopSending) {
 +   165     9x              $this->queue($this->streams->receive($frame->streamId)?->lostStop());
-+   166    20x          } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
++   166    19x          } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
 +   167     5x              $this->queue($frame);
     168                 }
     169             }
@@ -213,7 +213,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   187   466x      public function flow(): void
     188             {
 +   189   466x          foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
-+   190    45x              $this->queue($frame);
++   190    46x              $this->queue($frame);
     191                 }
     192
 +   193   466x          $this->forgetStops();
@@ -256,11 +256,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   230   342x          return $id;
     231             }
     232
-+   233   113x      private function queue(?object ...$frames): void
++   233   114x      private function queue(?object ...$frames): void
     234             {
-+   235   113x          foreach ($frames as $frame) {
-+   236   113x              if ($frame !== null) {
-+   237   105x                  $this->space->queue($frame);
++   235   114x          foreach ($frames as $frame) {
++   236   114x              if ($frame !== null) {
++   237   106x                  $this->space->queue($frame);
     238                     }
     239                 }
     240             }

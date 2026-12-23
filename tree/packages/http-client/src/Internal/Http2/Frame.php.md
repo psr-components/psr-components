@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Http2/Frame.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Http2/Frame.php) at `32115b2`
 
 ## Uncovered lines
 
@@ -36,11 +36,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19
      20             public const int PRIORITY = 0x20;
      21
-+    22   289x      public function __construct(public ?FrameType $type, public int $flags, public int $stream, public string $payload) {}
++    22   290x      public function __construct(public ?FrameType $type, public int $flags, public int $stream, public string $payload) {}
      23
-+    24   244x      public function has(int $flag): bool
++    24   245x      public function has(int $flag): bool
      25             {
-+    26   244x          return ($this->flags & $flag) === $flag;
++    26   245x          return ($this->flags & $flag) === $flag;
      27             }
      28         }
 ```
