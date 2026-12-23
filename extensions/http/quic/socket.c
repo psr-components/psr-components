@@ -31,6 +31,11 @@ static void psr_http_quic_socket_throw(int event, const char *reason)
     zend_string_release(failure.reason);
 }
 
+static bool psr_http_quic_socket_unreachable(int error)
+{
+    return error == ECONNREFUSED || error == EHOSTUNREACH || error == ENETUNREACH;
+}
+
 static bool psr_http_quic_socket_refuse(int fd, int error)
 {
     close(fd);
@@ -125,10 +130,10 @@ bool psr_http_quic_socket_live(const psr_http_quic_connection *connection)
         && Z_RES(connection->socket)->ptr != NULL;
 }
 
-void psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
+bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
 {
     if (!psr_http_quic_socket_live(connection)) {
-        return;
+        return true;
     }
 
     ssize_t sent;
@@ -136,6 +141,8 @@ void psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8
     do {
         sent = send(connection->fd, data, length, MSG_DONTWAIT);
     } while (sent < 0 && errno == EINTR);
+
+    return sent >= 0 || !psr_http_quic_socket_unreachable(errno);
 }
 
 static unsigned char *psr_http_quic_socket_arena(void)
@@ -179,6 +186,17 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
             continue;
         }
 
+        if (count < 0 && psr_http_quic_socket_unreachable(errno)) {
+            psr_http_quic_network_refused(connection);
+            received++;
+
+            if (connection->failed || !psr_http_quic_socket_live(connection)) {
+                break;
+            }
+
+            continue;
+        }
+
         if (count <= 0) {
             break;
         }
@@ -198,6 +216,17 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
         ssize_t length = recv(connection->fd, arena, PSR_HTTP_QUIC_SLOT, MSG_DONTWAIT);
 
         if (length < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (length < 0 && psr_http_quic_socket_unreachable(errno)) {
+            psr_http_quic_network_refused(connection);
+            received++;
+
+            if (connection->failed || !psr_http_quic_socket_live(connection)) {
+                break;
+            }
+
             continue;
         }
 

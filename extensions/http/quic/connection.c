@@ -51,11 +51,6 @@ ngtcp2_tstamp psr_http_quic_now(void)
     return (ngtcp2_tstamp) now.tv_sec * NGTCP2_SECONDS + (ngtcp2_tstamp) now.tv_nsec;
 }
 
-static zend_string *psr_http_quic_string(const char *text)
-{
-    return zend_string_init(text, strlen(text), false);
-}
-
 bool psr_http_quic_record(psr_http_quic_connection *connection, psr_http_quic_failure failure)
 {
     if (connection->failed) {
@@ -104,6 +99,94 @@ void psr_http_quic_send_close(psr_http_quic_connection *connection, const ngtcp2
     }
 }
 
+static ngtcp2_duration psr_http_quic_idle_timeout(const psr_http_quic_connection *connection)
+{
+    const ngtcp2_transport_params *local = ngtcp2_conn_get_local_transport_params2(connection->conn);
+    const ngtcp2_transport_params *remote = ngtcp2_conn_get_remote_transport_params2(connection->conn);
+    ngtcp2_duration idle = local->max_idle_timeout;
+
+    if (ngtcp2_conn_get_handshake_completed2(connection->conn) && remote != NULL && remote->max_idle_timeout != 0 && (idle == 0 || remote->max_idle_timeout < idle)) {
+        idle = remote->max_idle_timeout;
+    }
+
+    return idle == 0 ? 0 : MAX(idle, 3 * ngtcp2_conn_get_pto2(connection->conn));
+}
+
+static void psr_http_quic_drained(psr_http_quic_connection *connection)
+{
+    if (connection->stateless_reset) {
+        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_STATELESS_RESET});
+    } else {
+        const ngtcp2_ccerr *ccerr = ngtcp2_conn_get_ccerr2(connection->conn);
+
+        psr_http_quic_record(connection, (psr_http_quic_failure) {
+            .event = PSR_HTTP_QUIC_PEER_CLOSED,
+            .error = (zend_long) ccerr->error_code,
+            .has_error = true,
+            .application = ccerr->type == NGTCP2_CCERR_TYPE_APPLICATION,
+            .reason = ccerr->reasonlen == 0 ? ZSTR_EMPTY_ALLOC() : zend_string_init((const char *) ccerr->reason, ccerr->reasonlen, false),
+        });
+    }
+
+    connection->serving = true;
+}
+
+static void psr_http_quic_crypto_failed(psr_http_quic_connection *connection)
+{
+    uint8_t alert = ngtcp2_conn_get_tls_alert2(connection->conn);
+    ngtcp2_ccerr ccerr;
+
+    if (alert == 0) {
+        alert = 80;
+    }
+
+    zend_string *reason = psr_http_quic_tls_error("complete the TLS handshake");
+
+    ngtcp2_ccerr_default(&ccerr);
+    ngtcp2_ccerr_set_tls_alert(&ccerr, alert, NULL, 0);
+    psr_http_quic_send_close(connection, &ccerr);
+    psr_http_quic_record(connection, (psr_http_quic_failure) {
+        .event = PSR_HTTP_QUIC_HANDSHAKE,
+        .reason = reason,
+        .alert = alert,
+        .has_alert = true,
+    });
+}
+
+void psr_http_quic_network_refused(psr_http_quic_connection *connection)
+{
+    if (connection->failed) {
+        return;
+    }
+
+    if (!ngtcp2_conn_get_handshake_completed2(connection->conn)) {
+        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_REFUSED});
+
+        return;
+    }
+
+    if (connection->unreachable_at == UINT64_MAX) {
+        connection->unreachable_at = psr_http_quic_now() + 2 * ngtcp2_conn_get_pto2(connection->conn);
+    }
+}
+
+static void psr_http_quic_unreachable(psr_http_quic_connection *connection)
+{
+    if (connection->failed || connection->unreachable_at == UINT64_MAX || psr_http_quic_now() < connection->unreachable_at) {
+        return;
+    }
+
+    psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_UNREACHABLE});
+    connection->serving = true;
+}
+
+static void psr_http_quic_keep_alive(psr_http_quic_connection *connection)
+{
+    ngtcp2_duration idle = psr_http_quic_idle_timeout(connection);
+
+    ngtcp2_conn_set_keep_alive_timeout(connection->conn, connection->keep_alive && idle > 0 ? idle / 2 : UINT64_MAX);
+}
+
 void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error)
 {
     if (connection->failed) {
@@ -120,26 +203,45 @@ void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error)
         return;
     }
 
-    if (error != NGTCP2_ERR_DRAINING && error != NGTCP2_ERR_CLOSING && error != NGTCP2_ERR_DROP_CONN && error != NGTCP2_ERR_IDLE_CLOSE) {
+    switch (error) {
+        case NGTCP2_ERR_DRAINING:
+            psr_http_quic_drained(connection);
+
+            return;
+        case NGTCP2_ERR_RECV_VERSION_NEGOTIATION:
+            psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_VERSION_NEGOTIATION});
+
+            return;
+        case NGTCP2_ERR_CRYPTO:
+            psr_http_quic_crypto_failed(connection);
+
+            return;
+        case NGTCP2_ERR_IDLE_CLOSE:
+        case NGTCP2_ERR_HANDSHAKE_TIMEOUT:
+            psr_http_quic_record(connection, (psr_http_quic_failure) {
+                .event = PSR_HTTP_QUIC_IDLE,
+                .nanoseconds = (zend_long) psr_http_quic_idle_timeout(connection),
+                .has_nanoseconds = true,
+            });
+
+            return;
+        default:
+            break;
+    }
+
+    if (error != NGTCP2_ERR_CLOSING && error != NGTCP2_ERR_DROP_CONN) {
         ngtcp2_ccerr ccerr;
 
         ngtcp2_ccerr_default(&ccerr);
-
-        if (error == NGTCP2_ERR_CRYPTO) {
-            ngtcp2_ccerr_set_tls_alert(&ccerr, ngtcp2_conn_get_tls_alert2(connection->conn), NULL, 0);
-        } else {
-            ngtcp2_ccerr_set_liberr(&ccerr, error, NULL, 0);
-        }
-
+        ngtcp2_ccerr_set_liberr(&ccerr, error, NULL, 0);
         psr_http_quic_send_close(connection, &ccerr);
     }
 
-    connection->draining = error == NGTCP2_ERR_DRAINING;
     psr_http_quic_record(connection, (psr_http_quic_failure) {
         .event = PSR_HTTP_QUIC_PROTOCOL,
         .error = (zend_long) ngtcp2_err_infer_quic_transport_error_code(error),
         .has_error = true,
-        .reason = psr_http_quic_string(ngtcp2_strerror(error)),
+        .reason = zend_strpprintf(0, "%s.", ngtcp2_strerror(error)),
     });
 }
 
@@ -178,7 +280,11 @@ void psr_http_quic_flush(psr_http_quic_connection *connection)
             break;
         }
 
-        psr_http_quic_socket_send(connection, buffer, (size_t) written);
+        if (!psr_http_quic_socket_send(connection, buffer, (size_t) written)) {
+            psr_http_quic_network_refused(connection);
+
+            return;
+        }
     }
 }
 
@@ -196,6 +302,7 @@ static ngtcp2_path psr_http_quic_path(psr_http_quic_connection *connection)
 static void psr_http_quic_receive(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
 {
     connection->answered = true;
+    connection->unreachable_at = UINT64_MAX;
 
     if (connection->failed) {
         return;
@@ -261,6 +368,16 @@ static int psr_http_quic_new_connection_id(ngtcp2_conn *conn, ngtcp2_cid *cid, n
     return 0;
 }
 
+static int psr_http_quic_stateless_reset(ngtcp2_conn *conn, const ngtcp2_pkt_stateless_reset2 *reset, void *user_data)
+{
+    (void) conn;
+    (void) reset;
+
+    ((psr_http_quic_connection *) user_data)->stateless_reset = true;
+
+    return 0;
+}
+
 static ngtcp2_conn *psr_http_quic_get_conn(ngtcp2_crypto_conn_ref *reference)
 {
     return ((psr_http_quic_connection *) reference->user_data)->conn;
@@ -311,6 +428,7 @@ static bool psr_http_quic_engine_open(psr_http_quic_connection *connection, cons
         .version_negotiation = ngtcp2_crypto_version_negotiation_cb,
         .get_new_connection_id2 = psr_http_quic_new_connection_id,
         .get_path_challenge_data2 = ngtcp2_crypto_get_path_challenge_data2_cb,
+        .recv_stateless_reset2 = psr_http_quic_stateless_reset,
     };
     psr_http_quic_streams_callbacks(&callbacks);
     ngtcp2_path path = psr_http_quic_path(connection);
@@ -389,6 +507,7 @@ static zend_object *psr_http_quic_connection_create(zend_class_entry *ce)
 
     memset(connection, 0, offsetof(psr_http_quic_connection, std));
     connection->fd = -1;
+    connection->unreachable_at = UINT64_MAX;
     ZVAL_UNDEF(&connection->socket);
     connection->conn_ref.get_conn = psr_http_quic_get_conn;
     connection->conn_ref.user_data = connection;
@@ -433,11 +552,6 @@ void psr_http_quic_connection_init(zend_class_entry *ce)
     psr_http_quic_connection_handlers.offset = offsetof(psr_http_quic_connection, std);
     psr_http_quic_connection_handlers.free_obj = psr_http_quic_connection_free;
     psr_http_quic_connection_handlers.clone_obj = NULL;
-}
-
-static void psr_http_quic_not_built(const char *method)
-{
-    zend_throw_error(NULL, "psr_http: %s is not built yet", method);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, __construct)
@@ -486,7 +600,8 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, connect)
     psr_http_quic_flush(connection);
     ERR_clear_error();
 
-    if (psr_http_quic_rethrow(connection)) {
+    if (connection->failed && connection->failure.event != PSR_HTTP_QUIC_REFUSED) {
+        psr_http_quic_rethrow(connection);
         zval_ptr_dtor(return_value);
         ZVAL_NULL(return_value);
         RETURN_THROWS();
@@ -510,7 +625,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, nextTimer)
         RETURN_THROWS();
     }
 
-    ngtcp2_tstamp expiry = ngtcp2_conn_get_expiry(connection->conn);
+    ngtcp2_tstamp expiry = MIN(ngtcp2_conn_get_expiry(connection->conn), connection->unreachable_at);
 
     if (expiry == UINT64_MAX) {
         RETURN_NULL();
@@ -532,6 +647,8 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, process)
     }
 
     psr_http_quic_socket_receive(connection, PSR_HTTP_QUIC_DATAGRAMS_PER_PROCESS, psr_http_quic_receive);
+    psr_http_quic_unreachable(connection);
+    psr_http_quic_keep_alive(connection);
     psr_http_quic_expire(connection);
     psr_http_quic_flush(connection);
     ERR_clear_error();
@@ -590,7 +707,10 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, keepAlive)
         Z_PARAM_BOOL(on)
     ZEND_PARSE_PARAMETERS_END();
 
-    psr_http_quic_not_built("keepAlive");
+    psr_http_quic_connection *connection = PSR_HTTP_QUIC_THIS();
+
+    connection->keep_alive = on;
+    psr_http_quic_keep_alive(connection);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, close)
@@ -704,10 +824,9 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, verdict)
     psr_http_quic_resume(connection);
 
     ngtcp2_ccerr ccerr;
-    uint8_t raised = ngtcp2_conn_get_tls_alert2(connection->conn);
 
     ngtcp2_ccerr_default(&ccerr);
-    ngtcp2_ccerr_set_tls_alert(&ccerr, raised != 0 ? raised : (uint8_t) alert, NULL, 0);
+    ngtcp2_ccerr_set_tls_alert(&ccerr, (uint8_t) alert, NULL, 0);
     psr_http_quic_send_close(connection, &ccerr);
     ERR_clear_error();
 }
