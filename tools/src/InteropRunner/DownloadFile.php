@@ -45,7 +45,7 @@ final class DownloadFile implements StreamFactoryInterface
         }
 
         if ($resource === false) {
-            throw new RuntimeException($reason);
+            throw new RuntimeException(\sprintf('Cannot open %s: %s', $this->path, $reason));
         }
 
         return $this->opened[] = $this->factory->createStreamFromResource($resource);
