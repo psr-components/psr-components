@@ -91,10 +91,6 @@ final readonly class Assembler
 
         $frames = [];
 
-        if ($space->probes > 0) {
-            $space->resendCrypto();
-        }
-
         while ($elicit && ($crypto = $space->nextCrypto($budget - \strlen($payload) - self::CRYPTO_FRAME_OVERHEAD)) instanceof Crypto) {
             $frames[] = $crypto;
             $payload .= FrameCodec::encode($crypto);

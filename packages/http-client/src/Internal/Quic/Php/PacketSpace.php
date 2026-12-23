@@ -321,7 +321,6 @@ final class PacketSpace
     public function probe(int $count): void
     {
         $this->probes = $count;
-        $this->resendCrypto();
     }
 
     public function ping(): void

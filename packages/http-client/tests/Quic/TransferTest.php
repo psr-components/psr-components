@@ -403,6 +403,41 @@ it('carries the stream data of its oldest unacknowledged packet in both probes o
         ->and($after[0] ?? [])->toContainEqual(new Stream($id, 0, 'GET /', true));
 });
 
+it('carries the stream data of its oldest unacknowledged packet in both probes while other streams have new data to send', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 200 * Link::MS);
+    $now = $link->now;
+    $request = (int) $client->openBidirectional();
+    $client->write($request, 'GET /', true);
+    $client->transmit($now);
+    $uploads = [(int) $client->openUnidirectional(), (int) $client->openBidirectional(), (int) $client->openBidirectional()];
+
+    foreach ($uploads as $id) {
+        $client->write($id, str_repeat('u', 50_000), false);
+    }
+
+    while ($client->transmit($now) !== null) {
+    }
+
+    $timeout = (int) $client->timer();
+    $client->expire($timeout);
+    $probes = [];
+    $server->drop = static function (array $frames) use (&$probes): bool {
+        $probes[] = $frames;
+
+        return true;
+    };
+    $server->receive((string) $client->transmit($timeout), $timeout);
+    $server->receive((string) $client->transmit($timeout), $timeout);
+
+    expect($probes)->toHaveCount(2)
+        ->and($probes[0])->toContainEqual(new Stream($request, 0, 'GET /', true))
+        ->and($probes[1])->toContainEqual(new Stream($request, 0, 'GET /', true));
+});
+
 it('retransmits a lost frame', function (string $class, Closure $scenario, ?TransportParameters $local = null, ?Closure $parameters = null): void {
     $client = TestServer::core(local: $local);
     $server = new TestServer(parameters: $parameters);

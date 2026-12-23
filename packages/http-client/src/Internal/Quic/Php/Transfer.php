@@ -156,7 +156,7 @@ final class Transfer
     {
         if ($frame instanceof Stream) {
             $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
-            $this->active[$frame->streamId] = true;
+            $this->active = [$frame->streamId => true] + $this->active;
         } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
             $this->queue($this->streams->current($frame));
         } elseif ($frame instanceof ResetStream) {
