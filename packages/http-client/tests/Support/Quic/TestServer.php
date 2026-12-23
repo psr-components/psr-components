@@ -201,6 +201,7 @@ final class TestServer
         private readonly bool $lateInitialPing = false,
         private readonly array $extras = [],
         private readonly bool $echo = true,
+        private readonly int $streamPayload = self::STREAM_PAYLOAD,
     ) {
         foreach (self::SPACES as $space) {
             $this->acks[$space] = new AckTracker();
@@ -791,7 +792,7 @@ final class TestServer
 
         $this->control[$space] = [];
 
-        while ($space === 'Application' && ($room = self::STREAM_PAYLOAD - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $this->app?->next($room)) instanceof Stream) {
+        while ($space === 'Application' && ($room = $this->streamPayload - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $this->app?->next($room)) instanceof Stream) {
             $frames[] = $stream;
             $payload .= FrameCodec::encode($stream);
             $eliciting = true;
