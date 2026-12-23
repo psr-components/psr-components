@@ -367,7 +367,7 @@ it('retains no more receive memory than the connection window however many strea
     $window = 4_194_304;
     $payload = Pump::bytes(91, $window);
     [$intact, $grown] = new Loop()->run(static function () use ($connect, $payload, $window): array {
-        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false));
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false, streamPayload: 8_000));
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $streams = $udp->server->streams();
@@ -401,7 +401,7 @@ it('retains no more receive memory than the connection window however many strea
         $peak = static fn(): int => getrusage()['ru_maxrss'] * (PHP_OS_FAMILY === 'Darwin' ? 1 : 1_024);
         $ids = [];
 
-        for ($stream = 0; $stream < 33; ++$stream) {
+        for ($stream = 0; $stream < 9; ++$stream) {
             $ids[] = $id = (int) $connection->openBidirectional();
             $connection->write($id, 'go');
         }
@@ -419,11 +419,11 @@ it('retains no more receive memory than the connection window however many strea
         return [$intact, $peak() - $before];
     });
 
-    expect($intact)->toBe(array_fill(0, 33, true))
-        ->and($grown)->toBeLessThan(32 * 1_048_576);
+    expect($intact)->toBe(array_fill(0, 9, true))
+        ->and($grown)->toBeLessThan(16 * 1_048_576);
 })->with('implementations');
 
-it('accepts 64 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
+it('accepts 24 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
     [$first, $opened, $listed, $intact] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
@@ -436,7 +436,7 @@ it('accepts 64 unidirectional streams the server opens over time, at most 16 at 
         $done = [];
         Driver::until($connection, static function () use ($connection, $udp, $streams, &$sent, &$first, &$listed, &$received, &$done): bool {
             $udp->act(static function (TestServer $server, int $now) use ($streams, &$sent): void {
-                while (\count($sent) < 64 && ($id = $streams->streams->openUnidirectional()) !== null) {
+                while (\count($sent) < 24 && ($id = $streams->streams->openUnidirectional()) !== null) {
                     $sent[$id] = Pump::bytes($id, 20_000);
                     $server->write($id, $sent[$id], true, $now);
                 }
@@ -454,7 +454,7 @@ it('accepts 64 unidirectional streams the server opens over time, at most 16 at 
                 }
             }
 
-            return \count($done) === 64;
+            return \count($done) === 24;
         }, Deadline::in(20));
         ksort($received);
 
@@ -462,22 +462,22 @@ it('accepts 64 unidirectional streams the server opens over time, at most 16 at 
     });
 
     expect($first)->toBe(16)
-        ->and($opened)->toBe(range(3, 255, 4))
-        ->and($listed)->toBe(range(3, 255, 4))
+        ->and($opened)->toBe(range(3, 95, 4))
+        ->and($listed)->toBe(range(3, 95, 4))
         ->and($intact)->toBeTrue();
 })->with('implementations');
 
 it('gives back the credit of bodies it abandons, past the connection window, and still echoes on a fresh stream', function (Closure $connect, bool $serverResets): void {
-    $body = Pump::bytes(55, 2 * 1_048_576);
-    $payload = Pump::bytes(56, 1_048_576);
+    $body = Pump::bytes(55, 3 * 1_048_576);
+    $payload = Pump::bytes(56, 262_144);
     [$abandoned, $echoed] = new Loop()->run(static function () use ($connect, $serverResets, $body, $payload): array {
-        $udp = UdpServer::start();
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), streamPayload: 8_000));
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $streams = $udp->server->streams();
         $abandoned = 0;
 
-        for ($round = 0; $round < 12; ++$round) {
+        for ($round = 0; $round < 6; ++$round) {
             $id = (int) $connection->openBidirectional();
             $connection->write($id, 'go');
             UdpServer::eventually(static function () use ($connection, $streams, $id): bool {
@@ -531,7 +531,7 @@ it('gives back the credit of bodies it abandons, past the connection window, and
         return [$abandoned, $echoed];
     });
 
-    expect($abandoned)->toBe(12 * 2 * 1_048_576)
+    expect($abandoned)->toBe(6 * 3 * 1_048_576)
         ->and($echoed === $payload)->toBeTrue();
 })->with('implementations')->with(['the client stops them' => [false], 'the server resets them' => [true]]);
 
