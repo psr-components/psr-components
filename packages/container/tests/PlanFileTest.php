@@ -529,7 +529,7 @@ it('refuses a relative plan path in both directions when PHP cannot tell the cur
         ->and($write)->toBeInstanceOf(PlanFileNotWritable::class)
         ->and($write->path)->toBe('relative-plans.php')
         ->and($write->reason)->toBe($reason);
-});
+})->skip(PHP_ZTS, 'a thread-safe PHP keeps its own record of the current directory, so getcwd() cannot fail and the condition cannot be produced');
 
 it('writes the plan file with no more permissions than the umask allows', function (int $umask, int $mode): void {
     $path = Containers::temporary();
