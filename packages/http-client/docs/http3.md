@@ -96,9 +96,9 @@ The psr_http extension speaks QUIC API version 2 and this psr-components/http-cl
 
 In the benchmark image on 2026-12-23, against Caddy 2.11.9 over loopback, a GET with a 1 MiB response took 1,339 μs with the extension and 8,680 μs on the PHP transport, a GET with a 1 KiB response 194 μs and 278 μs, and 20 GETs at once 1,117 μs and 2,454 μs. [Benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http3) has the setup and Guzzle's and Symfony's times.
 
-A few things differ with the extension loaded:
+With the extension loaded, a caller can observe these differences:
 
-- It notices a server whose UDP port has closed within two retransmission timeouts, even on an idle connection, and fails the connection as unreachable. The PHP transport notices on the connection's next use or at its idle timeout.
+- It notices a server whose UDP port has closed within two retransmission timeouts, even on an idle connection, and fails the connection as unreachable. The PHP transport notices on the connection's next use or at its idle timeout. Once the network has reported the port unreachable, an acknowledgement the extension sends with a PING counts as an unanswered probe, so after one lost reply it can fail the connection after one retransmission timeout of silence, where the PHP transport probes once more.
 - A server that selects an ALPN protocol the client didn't offer fails the handshake with TLS alert `DecodeError` and OpenSSL's reason, instead of `NoApplicationProtocol` and the advice to set `Http3::Off`.
 - When a server breaks the protocol, the message gives ngtcp2's short reason instead of the PHP transport's detail.
 
