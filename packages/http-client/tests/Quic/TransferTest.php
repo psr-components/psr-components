@@ -438,6 +438,36 @@ it('carries the stream data of its oldest unacknowledged packet in both probes w
         ->and($probes[1])->toContainEqual(new Stream($request, 0, 'GET /', true));
 });
 
+it('leaves a stale ACK-only packet out of its next ack-eliciting packet while its acknowledgement of an ack-eliciting packet may have been lost', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $link->run(static fn(): bool => false, $link->now + 200 * Link::MS);
+    $now = $link->now;
+    $server->openUnidirectional('push', $now);
+    $client->receive((string) $server->transmit($now), $now);
+    $lost = $client->transmit($now + 25 * Link::MS);
+    $id = (int) $client->openUnidirectional();
+    $client->write($id, 'a', false);
+    $server->receive((string) $client->transmit($now + 30 * Link::MS), $now + 30 * Link::MS);
+    $client->receive((string) $server->transmit($now + 30 * Link::MS), $now + 40 * Link::MS);
+    $quiet = $client->transmit($now + 40 * Link::MS);
+    $client->write($id, 'b', false);
+    $frames = [];
+    $server->drop = static function (array $received) use (&$frames): bool {
+        $frames = $received;
+
+        return false;
+    };
+    $server->receive((string) $client->transmit($now + 1_000 * Link::MS), $now + 1_000 * Link::MS);
+
+    expect($lost)->not->toBeNull()
+        ->and($quiet)->toBeNull()
+        ->and($frames)->toContainEqual(new Stream($id, 1, 'b', false))
+        ->and(array_values(array_filter($frames, static fn(object $frame): bool => $frame instanceof Ack)))->toBe([]);
+});
+
 it('retransmits a lost frame', function (string $class, Closure $scenario, ?TransportParameters $local = null, ?Closure $parameters = null): void {
     $client = TestServer::core(local: $local);
     $server = new TestServer(parameters: $parameters);
