@@ -63,7 +63,7 @@ final class H3App
     /**
      * @param list<array<string, mixed>> $replies
      */
-    public function __construct(private array $replies, private readonly string $log, private readonly string $preface)
+    public function __construct(private array $replies, private readonly string $log, private readonly string $preface, private readonly ?string $directory = null)
     {
         $this->connections = new WeakMap();
     }
@@ -137,7 +137,7 @@ final class H3App
             } elseif ($frame->type === FrameType::HEADERS && !isset($this->assigned[$connection][$id])) {
                 $fields = new Decoder(self::MAX_PAYLOAD, self::MAX_PAYLOAD)->decode($frame->payload) ?? [];
                 $this->record(['connection' => $connection, 'stream' => $id, 'fields' => array_map(static fn(array $field): array => [base64_encode($field[0]), base64_encode($field[1])], $fields)]);
-                $reply = array_shift($this->replies) ?? ['kind' => 'none'];
+                $reply = $this->directory === null ? array_shift($this->replies) ?? ['kind' => 'none'] : $this->file($fields);
                 $this->assigned[$connection][$id] = $reply;
 
                 if ($reply['early'] ?? false) {
@@ -162,6 +162,24 @@ final class H3App
         if ($reply !== null && !($reply['early'] ?? false)) {
             $this->schedule($server, $connection, $id, $reply, $now);
         }
+    }
+
+    /**
+     * @param list<array{string, string}> $fields
+     * @return array<string, mixed>
+     */
+    private function file(array $fields): array
+    {
+        $path = '';
+
+        foreach ($fields as [$name, $value]) {
+            if ($name === ':path') {
+                $path = $value;
+            }
+        }
+
+        $file = (string) $this->directory . $path;
+        return ($path === '' || str_contains($path, '..') || !is_file($file) ? H3Reply::response(404, [], 'not here') : H3Reply::response(200, [], (string) file_get_contents($file)))->toArray();
     }
 
     private function uni(int $connection, int $id, string $bytes): void
