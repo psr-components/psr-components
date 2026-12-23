@@ -283,13 +283,13 @@ jobs:
         run: composer update --no-interaction --no-progress
       - name: Run the whole suite with psr_http
         if: ${{ !matrix.cflags }}
-        run: php -d memory_limit=512M vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
+        run: php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
       - name: Run the QUIC conformance and HTTP/3 suites with psr_http under the sanitizers
         if: matrix.cflags
         run: |
           LD_PRELOAD="$(gcc -print-file-name=libasan.so)" USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 \
             ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
-            php -d memory_limit=512M vendor/bin/pest packages/http-client/tests/Quic/ConformanceTest.php packages/http-client/tests/Http3 --fail-on-risky --fail-on-warning --fail-on-deprecation
+            php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest packages/http-client/tests/Quic/ConformanceTest.php packages/http-client/tests/Http3 --fail-on-risky --fail-on-warning --fail-on-deprecation
 
   required:
     name: Required
