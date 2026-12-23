@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/999cced9e4574403523e93006c90cf758bb79ce6/packages/http-client/src/Internal/Quic/Php/TransportError.php) at `999cced`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/TransportError.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -50,14 +50,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      27             case AeadLimitReached = 0x0f;
      28             case NoViablePath = 0x10;
      29
-+    30    21x      public function label(): string
++    30    36x      public function label(): string
      31             {
-+    32    21x          return match ($this) {
-+    33    21x              self::NoError => 'NO_ERROR',
-+    34    20x              self::InternalError => 'INTERNAL_ERROR',
-+    35    20x              self::ConnectionRefused => 'CONNECTION_REFUSED',
-+    36    20x              self::FlowControlError => 'FLOW_CONTROL_ERROR',
-+    37    16x              self::StreamLimitError => 'STREAM_LIMIT_ERROR',
++    32    36x          return match ($this) {
++    33    36x              self::NoError => 'NO_ERROR',
++    34    35x              self::InternalError => 'INTERNAL_ERROR',
++    35    35x              self::ConnectionRefused => 'CONNECTION_REFUSED',
++    36    35x              self::FlowControlError => 'FLOW_CONTROL_ERROR',
++    37    17x              self::StreamLimitError => 'STREAM_LIMIT_ERROR',
 +    38    16x              self::StreamStateError => 'STREAM_STATE_ERROR',
 +    39    16x              self::FinalSizeError => 'FINAL_SIZE_ERROR',
 +    40    16x              self::FrameEncodingError => 'FRAME_ENCODING_ERROR',
@@ -69,7 +69,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    46     3x              self::CryptoBufferExceeded => 'CRYPTO_BUFFER_EXCEEDED',
 +    47     2x              self::KeyUpdateError => 'KEY_UPDATE_ERROR',
 +    48     1x              self::AeadLimitReached => 'AEAD_LIMIT_REACHED',
-+    49    21x              self::NoViablePath => 'NO_VIABLE_PATH',
++    49    36x              self::NoViablePath => 'NO_VIABLE_PATH',
      50                 };
      51             }
      52         }

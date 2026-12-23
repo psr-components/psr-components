@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Monorepo/Violation.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Monorepo/Violation.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -26,16 +26,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9
      10         final readonly class Violation implements Stringable
      11         {
-+    12    48x      public function __construct(
++    12    69x      public function __construct(
      13                 public string $package,
      14                 public string $rule,
      15                 public string $message,
-+    16    48x      ) {}
++    16    69x      ) {}
      17
      18             #[Override]
-+    19    48x      public function __toString(): string
++    19    69x      public function __toString(): string
      20             {
-+    21    48x          return "{$this->package}: [{$this->rule}] {$this->message}";
++    21    69x          return "{$this->package}: [{$this->rule}] {$this->message}";
      22             }
      23         }
 ```

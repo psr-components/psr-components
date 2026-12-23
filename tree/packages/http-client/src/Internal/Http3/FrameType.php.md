@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Http3/FrameType.php) at `cf5e771`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Http3/FrameType.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -48,14 +48,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25
      26             private const array KNOWN = [self::DATA, self::HEADERS, self::CANCEL_PUSH, self::SETTINGS, self::PUSH_PROMISE, self::GOAWAY, self::MAX_PUSH_ID];
      27
-+    28   250x      public static function known(int $type): bool
++    28   255x      public static function known(int $type): bool
      29             {
-+    30   250x          return in_array($type, self::KNOWN, true);
++    30   255x          return in_array($type, self::KNOWN, true);
      31             }
      32
-+    33   254x      public static function http2Only(int $type): bool
++    33   259x      public static function http2Only(int $type): bool
      34             {
-+    35   254x          return in_array($type, [0x02, 0x06, 0x08, 0x09], true);
++    35   259x          return in_array($type, [0x02, 0x06, 0x08, 0x09], true);
      36             }
      37         }
 ```

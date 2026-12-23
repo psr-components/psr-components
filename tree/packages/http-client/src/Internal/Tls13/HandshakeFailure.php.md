@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Tls13/HandshakeFailure.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Tls13/HandshakeFailure.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -34,9 +34,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class HandshakeFailure extends RuntimeException
      13         {
-+    14   244x      public function __construct(public readonly Alert $alert, string $message)
++    14   247x      public function __construct(public readonly Alert $alert, string $message)
      15             {
-+    16   244x          parent::__construct($message);
++    16   247x          parent::__construct($message);
      17             }
      18         }
 ```

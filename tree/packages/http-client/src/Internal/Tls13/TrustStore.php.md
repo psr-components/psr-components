@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Tls13/TrustStore.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Tls13/TrustStore.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -35,29 +35,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class TrustStore
      13         {
      14             /** @return array{files: list<string>, dirs: list<string>}|null */
-+    15   578x      public static function for(Tls $tls): ?array
++    15   609x      public static function for(Tls $tls): ?array
      16             {
-+    17   578x          if ($tls->caFile !== null && !is_file($tls->caFile)) {
++    17   609x          if ($tls->caFile !== null && !is_file($tls->caFile)) {
 +    18     2x              throw self::unusable('caFile', $tls->caFile, is_dir($tls->caFile) ? 'is now a directory, not a file' : 'no longer exists', 'a PEM file of trusted certificates');
      19                 }
      20
-+    21   576x          if ($tls->caPath !== null && !is_dir($tls->caPath)) {
++    21   607x          if ($tls->caPath !== null && !is_dir($tls->caPath)) {
 +    22     2x              throw self::unusable('caPath', $tls->caPath, file_exists($tls->caPath) ? 'is now a file, not a directory' : 'no longer exists', 'a directory of trusted certificates');
      23                 }
      24
-+    25   574x          $file = $tls->caFile ?? self::setting('openssl.cafile');
-+    26   574x          $directories = $tls->caPath ?? self::setting('openssl.capath');
++    25   605x          $file = $tls->caFile ?? self::setting('openssl.cafile');
++    26   605x          $directories = $tls->caPath ?? self::setting('openssl.capath');
      27
-+    28   574x          if ($file === null && $directories === null) {
++    28   605x          if ($file === null && $directories === null) {
 +    29     9x              $locations = openssl_get_cert_locations();
 +    30     9x              $file = self::environment(self::location($locations, 'default_cert_file_env')) ?? self::location($locations, 'default_cert_file');
 +    31     9x              $directories = self::environment(self::location($locations, 'default_cert_dir_env')) ?? self::location($locations, 'default_cert_dir');
      32                 }
      33
-+    34   574x          $files = $file !== null && is_file($file) ? [$file] : [];
-+    35   574x          $dirs = array_values(array_filter(explode(PATH_SEPARATOR, $directories ?? ''), is_dir(...)));
++    34   605x          $files = $file !== null && is_file($file) ? [$file] : [];
++    35   605x          $dirs = array_values(array_filter(explode(PATH_SEPARATOR, $directories ?? ''), is_dir(...)));
      36
-+    37   574x          return $files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs];
++    37   605x          return $files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs];
      38             }
      39
 +    40     4x      private static function unusable(string $option, string $path, string $problem, string $what): HandshakeFailure
@@ -65,11 +65,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42     4x          return new HandshakeFailure(Alert::UnknownCa, sprintf('the %s option points to %s, which %s, so the server certificate cannot be checked. Pass the path of %s', $option, $path, $problem, $what));
      43             }
      44
-+    45   574x      private static function setting(string $name): ?string
++    45   605x      private static function setting(string $name): ?string
      46             {
-+    47   574x          $value = \ini_get($name);
++    47   605x          $value = \ini_get($name);
      48
-+    49   574x          return $value === false || $value === '' ? null : $value;
++    49   605x          return $value === false || $value === '' ? null : $value;
      50             }
      51
      52             /** @param array<array-key, mixed> $locations */

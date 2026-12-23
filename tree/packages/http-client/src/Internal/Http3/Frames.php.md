@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Http3/Frames.php) at `32115b2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Http3/Frames.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -34,53 +34,53 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class Frames
      13         {
-+    14   293x      public static function encode(int $type, string $payload): string
++    14   298x      public static function encode(int $type, string $payload): string
      15             {
-+    16   293x          return VarInt::encode($type) . VarInt::encode(strlen($payload)) . $payload;
++    16   298x          return VarInt::encode($type) . VarInt::encode(strlen($payload)) . $payload;
      17             }
      18
      19             /**
      20              * @param array<int, int> $settings
      21              */
-+    22   279x      public static function settings(array $settings): string
++    22   284x      public static function settings(array $settings): string
      23             {
-+    24   279x          $payload = '';
++    24   284x          $payload = '';
      25
-+    26   279x          foreach ($settings as $identifier => $value) {
-+    27   279x              $payload .= VarInt::encode($identifier) . VarInt::encode($value);
++    26   284x          foreach ($settings as $identifier => $value) {
++    27   284x              $payload .= VarInt::encode($identifier) . VarInt::encode($value);
      28                 }
      29
-+    30   279x          return self::encode(FrameType::SETTINGS, $payload);
++    30   284x          return self::encode(FrameType::SETTINGS, $payload);
      31             }
      32
      33             /**
      34              * @return array<int, int>
      35              */
-+    36   229x      public static function parseSettings(string $payload): array
++    36   234x      public static function parseSettings(string $payload): array
      37             {
-+    38   229x          $settings = [];
-+    39   229x          $offset = 0;
++    38   234x          $settings = [];
++    39   234x          $offset = 0;
      40
-+    41   229x          while ($offset < strlen($payload)) {
-+    42   229x              $identifier = VarInt::read($payload, $offset);
-+    43   229x              $value = VarInt::read($payload, $offset);
++    41   234x          while ($offset < strlen($payload)) {
++    42   234x              $identifier = VarInt::read($payload, $offset);
++    43   234x              $value = VarInt::read($payload, $offset);
      44
-+    45   229x              if ($identifier === null || $value === null) {
++    45   234x              if ($identifier === null || $value === null) {
 +    46     2x                  throw new ProtocolError(ErrorCode::FrameError, 'The server sent a SETTINGS frame that ends in the middle of a setting; it must carry whole identifier and value pairs.');
      47                     }
      48
-+    49   227x              if (in_array($identifier, Setting::HTTP2_ONLY, true)) {
++    49   232x              if (in_array($identifier, Setting::HTTP2_ONLY, true)) {
 +    50     6x                  throw new ProtocolError(ErrorCode::SettingsError, sprintf('The server sent the HTTP/2 setting 0x%x in SETTINGS, which HTTP/3 forbids; a server must not send it.', $identifier));
      51                     }
      52
-+    53   221x              if (isset($settings[$identifier])) {
++    53   226x              if (isset($settings[$identifier])) {
 +    54     1x                  throw new ProtocolError(ErrorCode::SettingsError, sprintf('The server sent setting 0x%x twice in SETTINGS; each identifier may appear once.', $identifier));
      55                     }
      56
-+    57   221x              $settings[$identifier] = $value;
++    57   226x              $settings[$identifier] = $value;
      58                 }
      59
-+    60   220x          return $settings;
++    60   225x          return $settings;
      61             }
      62
 +    63    11x      public static function parseGoaway(string $payload): int

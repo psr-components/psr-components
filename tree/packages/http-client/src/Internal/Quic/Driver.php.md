@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 13 of 13.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/32115b2c8fe3ea067918e52286d43bf55a425069/packages/http-client/src/Internal/Quic/Driver.php) at `32115b2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Driver.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -40,38 +40,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17         final class Driver
      18         {
      19             /** @param Closure(): bool $done */
-+    20   343x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
++    20   377x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
      21             {
-+    22   343x          while (self::processed($connection, $done) && !$done()) {
-+    23   335x              if ($deadline->passed()) {
-+    24    21x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
++    22   377x          while (self::processed($connection, $done) && !$done()) {
++    23   365x              if ($deadline->passed()) {
++    24    26x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
      25                     }
      26
-+    27   335x              $timer = $connection->nextTimer();
++    27   365x              $timer = $connection->nextTimer();
      28
      29                     try {
-+    30   335x                  Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-+    31    48x              } catch (Failure) {
++    30   365x                  Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
++    31    55x              } catch (Failure) {
      32                     }
      33                 }
      34             }
      35
      36             /** @param Closure(): bool $done */
-+    37   343x      private static function processed(QuicConnection $connection, Closure $done): bool
++    37   377x      private static function processed(QuicConnection $connection, Closure $done): bool
      38             {
      39                 try {
-+    40   343x              $connection->process();
-+    41    62x          } catch (Failure $failure) {
++    40   377x              $connection->process();
++    41    74x          } catch (Failure $failure) {
      42                     try {
-+    43    62x                  $satisfied = $done();
-+    44    52x              } catch (Throwable) {
-+    45    52x                  throw $failure;
++    43    74x                  $satisfied = $done();
++    44    60x              } catch (Throwable) {
++    45    60x                  throw $failure;
      46                     }
      47
-+    48    11x              return $satisfied ? false : throw $failure;
++    48    15x              return $satisfied ? false : throw $failure;
      49                 }
      50
-+    51   335x          return true;
++    51   365x          return true;
      52             }
      53         }
 ```

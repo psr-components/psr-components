@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Batch.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Batch.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -99,9 +99,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      82              * @psalm-return WeakMap<Fiber, string>
      83              * @phpstan-return WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>
      84              */
-+    85    68x      private static function clients(): WeakMap
++    85    67x      private static function clients(): WeakMap
      86             {
-+    87    68x          return self::$clients ??= new WeakMap();
++    87    67x          return self::$clients ??= new WeakMap();
      88             }
      89
      90             /** @param iterable<mixed, mixed> $requests */
@@ -204,18 +204,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     187
     188                     try {
 +   189    67x                  $this->responses[$key] = $this->client->sendRequest($request);
-+   190    25x              } catch (ClientExceptionInterface $failure) {
++   190    24x              } catch (ClientExceptionInterface $failure) {
 +   191    16x                  $this->failures[$key] = $failure;
-+   192    11x              } catch (Throwable $error) {
++   192    10x              } catch (Throwable $error) {
 +   193    10x                  $this->stop ??= $error;
     194                     } finally {
-+   195    67x                  $self = Fiber::getCurrent();
++   195    66x                  $self = Fiber::getCurrent();
     196
-+   197    67x                  if ($self instanceof Fiber) {
-+   198    67x                      unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
++   197    66x                  if ($self instanceof Fiber) {
++   198    66x                      unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
     199                         }
     200
-+   201    67x                  $this->loop->wake($controller);
++   201    66x                  $this->loop->wake($controller);
     202                     }
 +   203    67x          });
     204

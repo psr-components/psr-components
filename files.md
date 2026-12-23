@@ -1,6 +1,6 @@
 [psr-components/psr-components](README.md) / All files
 
-# All 350 files
+# All 354 files
 
 Most uncovered first.
 
@@ -114,7 +114,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Decoder.php](tree/packages/http-client/src/Internal/Decoder.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
 | [packages/http-client/src/Internal/Exchange.php](tree/packages/http-client/src/Internal/Exchange.php.md) | 100.0% | ██████████ | 175 | 175 | 0 |
 | [packages/http-client/src/Internal/Fields/EncodingError.php](tree/packages/http-client/src/Internal/Fields/EncodingError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
-| [packages/http-client/src/Internal/Fields/Huffman.php](tree/packages/http-client/src/Internal/Fields/Huffman.php.md) | 100.0% | ██████████ | 81 | 81 | 0 |
+| [packages/http-client/src/Internal/Fields/Huffman.php](tree/packages/http-client/src/Internal/Fields/Huffman.php.md) | 100.0% | ██████████ | 48 | 48 | 0 |
 | [packages/http-client/src/Internal/Fields/Primitives.php](tree/packages/http-client/src/Internal/Fields/Primitives.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
 | [packages/http-client/src/Internal/Fields/RequestFields.php](tree/packages/http-client/src/Internal/Fields/RequestFields.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
 | [packages/http-client/src/Internal/Fields/ResponseFields.php](tree/packages/http-client/src/Internal/Fields/ResponseFields.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
@@ -147,7 +147,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Http3/Qpack/StaticTable.php](tree/packages/http-client/src/Internal/Http3/Qpack/StaticTable.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [packages/http-client/src/Internal/Http3/RequestStream.php](tree/packages/http-client/src/Internal/Http3/RequestStream.php.md) | 100.0% | ██████████ | 61 | 61 | 0 |
 | [packages/http-client/src/Internal/Http3/Requirements.php](tree/packages/http-client/src/Internal/Http3/Requirements.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
-| [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) | 100.0% | ██████████ | 160 | 160 | 0 |
+| [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) | 100.0% | ██████████ | 156 | 156 | 0 |
 | [packages/http-client/src/Internal/Io/Connection.php](tree/packages/http-client/src/Internal/Io/Connection.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
 | [packages/http-client/src/Internal/Io/Connector.php](tree/packages/http-client/src/Internal/Io/Connector.php.md) | 100.0% | ██████████ | 51 | 51 | 0 |
 | [packages/http-client/src/Internal/Io/Deadline.php](tree/packages/http-client/src/Internal/Io/Deadline.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
@@ -163,12 +163,14 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Options.php](tree/packages/http-client/src/Internal/Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [packages/http-client/src/Internal/Oversized.php](tree/packages/http-client/src/Internal/Oversized.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/http-client/src/Internal/Quic/Driver.php](tree/packages/http-client/src/Internal/Quic/Driver.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
+| [packages/http-client/src/Internal/Quic/Ext/Engine.php](tree/packages/http-client/src/Internal/Quic/Ext/Engine.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
+| [packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php.md) | 100.0% | ██████████ | 72 | 72 | 0 |
+| [packages/http-client/src/Internal/Quic/Failures.php](tree/packages/http-client/src/Internal/Quic/Failures.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/AckTracker.php](tree/packages/http-client/src/Internal/Quic/Php/AckTracker.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Assembler.php](tree/packages/http-client/src/Internal/Quic/Php/Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Buffer.php](tree/packages/http-client/src/Internal/Quic/Php/Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ConnectionIds.php](tree/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Core.php](tree/packages/http-client/src/Internal/Quic/Php/Core.php.md) | 100.0% | ██████████ | 247 | 247 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Failures.php](tree/packages/http-client/src/Internal/Quic/Php/Failures.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/FlowCredit.php](tree/packages/http-client/src/Internal/Quic/Php/FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/FrameCodec.php](tree/packages/http-client/src/Internal/Quic/Php/FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Frames/Ack.php](tree/packages/http-client/src/Internal/Quic/Php/Frames/Ack.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -212,7 +214,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 84 | 84 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportError.php](tree/packages/http-client/src/Internal/Quic/Php/TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportParameters.php](tree/packages/http-client/src/Internal/Quic/Php/TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Wire.php](tree/packages/http-client/src/Internal/Quic/Php/Wire.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/VarInt.php](tree/packages/http-client/src/Internal/Quic/VarInt.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [packages/http-client/src/Internal/Redaction.php](tree/packages/http-client/src/Internal/Redaction.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
@@ -335,7 +337,7 @@ Most uncovered first.
 | [packages/simple-cache/src/Testing/Internal/Assertions.php](tree/packages/simple-cache/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/simple-cache/src/Testing/InvalidExpectation.php](tree/packages/simple-cache/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/simple-cache/src/Testing/Written.php](tree/packages/simple-cache/src/Testing/Written.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [tools/src/Bench/Comparison.php](tree/tools/src/Bench/Comparison.php.md) | 100.0% | ██████████ | 77 | 77 | 0 |
+| [tools/src/Bench/Comparison.php](tree/tools/src/Bench/Comparison.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [tools/src/Docs/Anchors.php](tree/tools/src/Docs/Anchors.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [tools/src/Docs/ApiReference.php](tree/tools/src/Docs/ApiReference.php.md) | 100.0% | ██████████ | 60 | 60 | 0 |
 | [tools/src/Docs/BoostGuidelines.php](tree/tools/src/Docs/BoostGuidelines.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
@@ -348,13 +350,15 @@ Most uncovered first.
 | [tools/src/Docs/ValeReport.php](tree/tools/src/Docs/ValeReport.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [tools/src/Fuzz/MutatorWarnings.php](tree/tools/src/Fuzz/MutatorWarnings.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
 | [tools/src/Fuzz/Tls13Client.php](tree/tools/src/Fuzz/Tls13Client.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
-| [tools/src/InteropRunner/Client.php](tree/tools/src/InteropRunner/Client.php.md) | 100.0% | ██████████ | 62 | 62 | 0 |
+| [tools/src/InteropRunner/Client.php](tree/tools/src/InteropRunner/Client.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
 | [tools/src/InteropRunner/DownloadFile.php](tree/tools/src/InteropRunner/DownloadFile.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [tools/src/InteropRunner/H3.php](tree/tools/src/InteropRunner/H3.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [tools/src/InteropRunner/Hq.php](tree/tools/src/InteropRunner/Hq.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [tools/src/InteropRunner/Matrix.php](tree/tools/src/InteropRunner/Matrix.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
 | [tools/src/InteropRunner/Plan.php](tree/tools/src/InteropRunner/Plan.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
-| [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 196 | 196 | 0 |
+| [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 278 | 278 | 0 |
 | [tools/src/Monorepo/Violation.php](tree/tools/src/Monorepo/Violation.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
+| [tools/src/Ngtcp2/Freshness.php](tree/tools/src/Ngtcp2/Freshness.php.md) | 100.0% | ██████████ | 44 | 44 | 0 |
+| [tools/src/Ngtcp2/Vendor.php](tree/tools/src/Ngtcp2/Vendor.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

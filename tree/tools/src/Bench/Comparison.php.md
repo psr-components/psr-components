@@ -2,13 +2,19 @@
 
 # `tools/src/Bench/Comparison.php`
 
-**100.0%** of lines covered: 77 of 77.
+**100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Bench/Comparison.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Bench/Comparison.php) at `bc864b6`
 
 ## Uncovered lines
 
 None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-23 | no change | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
 
 ## Source
 
@@ -32,62 +38,62 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15              * @param array<string, string> $names
      16              * @param array<string, string> $namespaces
      17              */
-+    18    15x      private function __construct(private array $fastest, private array $names, private array $namespaces) {}
++    18    16x      private function __construct(private array $fastest, private array $names, private array $namespaces) {}
      19
-+    20    20x      public static function fromXml(string $xml): self
++    20    21x      public static function fromXml(string $xml): self
      21             {
-+    22    20x          $document = new DOMDocument();
-+    23    20x          $previous = libxml_use_internal_errors(true);
-+    24    20x          $loaded = $xml !== '' && $document->loadXML($xml);
-+    25    20x          libxml_clear_errors();
-+    26    20x          libxml_use_internal_errors($previous);
++    22    21x          $document = new DOMDocument();
++    23    21x          $previous = libxml_use_internal_errors(true);
++    24    21x          $loaded = $xml !== '' && $document->loadXML($xml);
++    25    21x          libxml_clear_errors();
++    26    21x          libxml_use_internal_errors($previous);
      27
-+    28    20x          if (!$loaded) {
++    28    21x          if (!$loaded) {
 +    29     2x              throw new RuntimeException('The benchmark report is not valid XML.');
      30                 }
      31
-+    32    18x          $results = [];
-+    33    18x          $names = [];
-+    34    18x          $namespaces = [];
++    32    19x          $results = [];
++    33    19x          $names = [];
++    34    19x          $namespaces = [];
      35
-+    36    18x          foreach ($document->getElementsByTagName('variant') as $variant) {
-+    37    17x              $subject = $variant->parentNode;
-+    38    17x              $benchmark = $subject?->parentNode;
-+    39    17x              $class = ltrim($benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '', '\\');
-+    40    17x              $method = $subject instanceof DOMElement ? $subject->getAttribute('name') : '';
-+    41    17x              $key = "{$class}::{$method}";
-+    42    17x              $segments = explode('\\', $class);
-+    43    17x              $short = array_pop($segments);
-+    44    17x              $root = array_search('Benchmarks', $segments, true);
-+    45    17x              $namespace = $root === false ? '' : implode('\\', array_slice($segments, $root + 1));
-+    46    17x              $name = ($namespace === '' ? '' : $namespace . '\\') . "{$short}::{$method}";
-+    47    17x              $names[$key] = $name;
-+    48    17x              $namespaces[$key] = $namespace;
-+    49    17x              $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
-+    50    17x              $times = [];
++    36    19x          foreach ($document->getElementsByTagName('variant') as $variant) {
++    37    18x              $subject = $variant->parentNode;
++    38    18x              $benchmark = $subject?->parentNode;
++    39    18x              $class = ltrim($benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '', '\\');
++    40    18x              $method = $subject instanceof DOMElement ? $subject->getAttribute('name') : '';
++    41    18x              $key = "{$class}::{$method}";
++    42    18x              $segments = explode('\\', $class);
++    43    18x              $short = array_pop($segments);
++    44    18x              $root = array_search('Benchmarks', $segments, true);
++    45    18x              $namespace = $root === false ? '' : implode('\\', array_slice($segments, $root + 1));
++    46    18x              $name = ($namespace === '' ? '' : $namespace . '\\') . "{$short}::{$method}";
++    47    18x              $names[$key] = $name;
++    48    18x              $namespaces[$key] = $namespace;
++    49    18x              $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
++    50    18x              $times = [];
      51
-+    52    17x              foreach ($variant->getElementsByTagName('iteration') as $iteration) {
-+    53    16x                  $times[] = (float) $iteration->getAttribute('time-avg');
++    52    18x              foreach ($variant->getElementsByTagName('iteration') as $iteration) {
++    53    17x                  $times[] = (float) $iteration->getAttribute('time-avg');
      54                     }
      55
-+    56    17x              if ($times === []) {
++    56    18x              if ($times === []) {
 +    57     1x                  throw new RuntimeException("{$name} ({$set}) has no iterations.");
      58                     }
      59
-+    60    16x              $best = min($times);
++    60    17x              $best = min($times);
      61
-+    62    16x              if ($best <= 0.0) {
++    62    17x              if ($best <= 0.0) {
 +    63     1x                  throw new RuntimeException("{$name} ({$set}) has a time that is not positive.");
      64                     }
      65
-+    66    15x              $results[$key][$set] = $best;
++    66    16x              $results[$key][$set] = $best;
      67                 }
      68
-+    69    16x          if ($results === []) {
++    69    17x          if ($results === []) {
 +    70     1x              throw new RuntimeException('The benchmark report has no results; check that phpbench found the benchmarks.');
      71                 }
      72
-+    73    15x          return new self($results, $names, $namespaces);
++    73    16x          return new self($results, $names, $namespaces);
      74             }
      75
      76             /**
@@ -158,38 +164,44 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     141                     }
     142
 +   143     3x              $table .= $this->names[$subject] . PHP_EOL;
-    144
-+   145     3x              foreach ($implementations as $implementation => $time) {
-+   146     3x                  $table .= sprintf('  %-16s%8.3fμs  %.2fx', $implementation, $time, $time / $base) . PHP_EOL;
-    147                     }
-    148                 }
-    149
-+   150     3x          return $table;
-    151             }
-    152
-+   153     1x      public function name(string $subject): ?string
-    154             {
-+   155     1x          return $this->names[$subject] ?? null;
-    156             }
-    157
-+   158    11x      private function segment(string $subject): string
-    159             {
-+   160    11x          return explode('\\', $this->namespaces[$subject] ?? '')[0];
-    161             }
-    162
-    163             /** @param list<string> $names */
-+   164     2x      private static function either(array $names): string
++   144     3x              $width = array_reduce(array_keys($implementations), static fn(int $widest, string $name): int => max($widest, strlen($name) + 2), 16);
+    145
++   146     3x              foreach ($implementations as $implementation => $time) {
++   147     3x                  $table .= sprintf("  %-{$width}s%8.3fμs  %.2fx", $implementation, $time, $time / $base) . PHP_EOL;
+    148                     }
+    149                 }
+    150
++   151     3x          return $table;
+    152             }
+    153
++   154     1x      public function has(string $subject, string $implementation): bool
+    155             {
++   156     1x          return array_key_exists($implementation, $this->fastest[$subject] ?? []);
+    157             }
+    158
++   159     1x      public function name(string $subject): ?string
+    160             {
++   161     1x          return $this->names[$subject] ?? null;
+    162             }
+    163
++   164    11x      private function segment(string $subject): string
     165             {
-+   166     2x          $quoted = array_map(static fn(string $name): string => "\"{$name}\"", $names);
-+   167     2x          $last = array_pop($quoted);
++   166    11x          return explode('\\', $this->namespaces[$subject] ?? '')[0];
+    167             }
     168
-+   169     2x          return match (count($quoted)) {
-+   170     2x              0 => (string) $last,
-+   171     2x              1 => "{$quoted[0]} or {$last}",
-+   172     2x              default => implode(', ', $quoted) . ", or {$last}",
-    173                 };
-    174             }
-    175         }
+    169             /** @param list<string> $names */
++   170     2x      private static function either(array $names): string
+    171             {
++   172     2x          $quoted = array_map(static fn(string $name): string => "\"{$name}\"", $names);
++   173     2x          $last = array_pop($quoted);
+    174
++   175     2x          return match (count($quoted)) {
++   176     2x              0 => (string) $last,
++   177     2x              1 => "{$quoted[0]} or {$last}",
++   178     2x              default => implode(', ', $quoted) . ", or {$last}",
+    179                 };
+    180             }
+    181         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

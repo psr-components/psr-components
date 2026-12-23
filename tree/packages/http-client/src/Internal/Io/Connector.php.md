@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 51 of 51.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/41f66074262d33cb4528052ed64af98d2387a96e/packages/http-client/src/Internal/Io/Connector.php) at `41f6607`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Io/Connector.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -33,7 +33,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         use PsrComponents\Http\Client\Http2;
      10         use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
      11         use PsrComponents\Http\Client\Internal\Quic\Driver;
-     12         use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
+     12         use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
      13         use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
      14         use PsrComponents\Http\Client\Internal\TlsContext;
      15         use PsrComponents\Http\Client\NetworkFailure;
@@ -79,7 +79,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      55             {
 +    56   149x          $host = $uri->getHost();
 +    57   149x          $port = $uri->getPort() ?? 443;
-+    58   149x          $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
++    58   149x          $quic = Engine::connect(Engine::loaded(), $host, $port, $tls, ['h3'], ErrorCode::describe(...));
 +    59   149x          $dialed?->__invoke($quic);
      60
      61                 try {

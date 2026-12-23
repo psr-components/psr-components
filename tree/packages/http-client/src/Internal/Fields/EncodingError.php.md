@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Fields/EncodingError.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Fields/EncodingError.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -34,9 +34,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class EncodingError extends RuntimeException
      13         {
-+    14    29x      public function __construct(string $message, public readonly bool $tooLong = false)
++    14    31x      public function __construct(string $message, public readonly bool $tooLong = false)
      15             {
-+    16    29x          parent::__construct($message);
++    16    31x          parent::__construct($message);
      17             }
      18
 +    19    15x      public function of(string $subject): string

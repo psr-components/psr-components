@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Docs/Markdown.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Docs/Markdown.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -26,50 +26,50 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9             /**
      10              * @return array<int, string>
      11              */
-+    12    87x      public static function lines(string $markdown): array
++    12   114x      public static function lines(string $markdown): array
      13             {
-+    14    87x          $lines = [];
-+    15    87x          $fence = null;
++    14   114x          $lines = [];
++    15   114x          $fence = null;
      16
-+    17    87x          foreach (explode("\n", $markdown) as $index => $line) {
-+    18    87x              if (null === $fence) {
-+    19    87x                  if (1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/', $line, $matches)) {
-+    20    75x                      $fence = $matches[1];
++    17   114x          foreach (explode("\n", $markdown) as $index => $line) {
++    18   114x              if (null === $fence) {
++    19   114x                  if (1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/', $line, $matches)) {
++    20   101x                      $fence = $matches[1];
      21
-+    22    75x                      continue;
++    22   101x                      continue;
      23                         }
      24
-+    25    87x                  $lines[$index + 1] = $line;
++    25   114x                  $lines[$index + 1] = $line;
      26
-+    27    87x                  continue;
++    27   114x                  continue;
      28                     }
      29
      30                     if (
-+    31    75x                  1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})\s*$/', $line, $matches)
-+    32    75x                  && $matches[1][0] === $fence[0]
-+    33    75x                  && strlen($matches[1]) >= strlen($fence)
++    31   101x                  1 === preg_match('/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})\s*$/', $line, $matches)
++    32   101x                  && $matches[1][0] === $fence[0]
++    33   101x                  && strlen($matches[1]) >= strlen($fence)
      34                     ) {
-+    35    74x                  $fence = null;
++    35   100x                  $fence = null;
      36                     }
      37                 }
      38
-+    39    87x          return $lines;
++    39   114x          return $lines;
      40             }
      41
      42             /**
      43              * @return list<string>
      44              */
-+    45    58x      public static function headings(string $markdown, int $level): array
++    45    84x      public static function headings(string $markdown, int $level): array
      46             {
-+    47    58x          $headings = [];
++    47    84x          $headings = [];
      48
-+    49    58x          foreach (self::lines($markdown) as $line) {
-+    50    58x              if (1 === preg_match('/^ {0,3}#{' . $level . '}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/', $line, $matches)) {
-+    51    58x                  $headings[] = $matches[1];
++    49    84x          foreach (self::lines($markdown) as $line) {
++    50    84x              if (1 === preg_match('/^ {0,3}#{' . $level . '}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/', $line, $matches)) {
++    51    84x                  $headings[] = $matches[1];
      52                     }
      53                 }
      54
-+    55    58x          return $headings;
++    55    84x          return $headings;
      56             }
      57         }
 ```

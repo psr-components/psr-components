@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Docs/Link.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Docs/Link.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -23,11 +23,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       6
       7         final readonly class Link
       8         {
-+     9     8x      public function __construct(
++     9     9x      public function __construct(
      10                 public string $file,
      11                 public int $line,
      12                 public string $target,
-+    13     8x      ) {}
++    13     9x      ) {}
      14         }
 ```
 

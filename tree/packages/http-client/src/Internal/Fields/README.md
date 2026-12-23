@@ -2,12 +2,12 @@
 
 # `packages/http-client/src/Internal/Fields/`
 
-**100.0%** covered: 194 of 194.
+**100.0%** covered: 161 of 161.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [EncodingError.php](EncodingError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
-| [Huffman.php](Huffman.php.md) | 100.0% | ██████████ | 81 | 81 | 0 |
+| [Huffman.php](Huffman.php.md) | 100.0% | ██████████ | 48 | 48 | 0 |
 | [Primitives.php](Primitives.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
 | [RequestFields.php](RequestFields.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
 | [ResponseFields.php](ResponseFields.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |

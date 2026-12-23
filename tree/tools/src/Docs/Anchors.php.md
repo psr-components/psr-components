@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Docs/Anchors.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Docs/Anchors.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -26,36 +26,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9             /**
      10              * @return list<string>
      11              */
-+    12     4x      public static function of(string $markdown): array
++    12     5x      public static function of(string $markdown): array
      13             {
-+    14     4x          $anchors = [];
-+    15     4x          $seen = [];
++    14     5x          $anchors = [];
++    15     5x          $seen = [];
      16
-+    17     4x          foreach (Markdown::lines($markdown) as $line) {
-+    18     4x              if (1 !== preg_match('/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/', $line, $matches)) {
-+    19     3x                  continue;
++    17     5x          foreach (Markdown::lines($markdown) as $line) {
++    18     5x              if (1 !== preg_match('/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/', $line, $matches)) {
++    19     4x                  continue;
      20                     }
      21
-+    22     4x              $text = (string) preg_replace('/!?\[([^\]]*)\]\([^)]*\)/', '$1', $matches[1]);
-+    23     4x              $text = (string) preg_replace_callback(
-+    24     4x                  '/(`+)(.*?)\1|([^`]+)/',
-+    25     4x                  static fn(array $parts): string => '' === ($parts[3] ?? '')
++    22     5x              $text = (string) preg_replace('/!?\[([^\]]*)\]\([^)]*\)/', '$1', $matches[1]);
++    23     5x              $text = (string) preg_replace_callback(
++    24     5x                  '/(`+)(.*?)\1|([^`]+)/',
++    25     5x                  static fn(array $parts): string => '' === ($parts[3] ?? '')
 +    26     2x                      ? $parts[2]
-+    27     4x                      : (string) preg_replace('/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/u', '', str_replace('*', '', $parts[3])),
-+    28     4x                  $text,
-+    29     4x              );
-+    30     4x              $slug = str_replace(' ', '-', (string) preg_replace('/[^\p{L}\p{N} _-]/u', '', mb_strtolower($text)));
-+    31     4x              $anchor = $slug;
++    27     5x                      : (string) preg_replace('/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/u', '', str_replace('*', '', $parts[3])),
++    28     5x                  $text,
++    29     5x              );
++    30     5x              $slug = str_replace(' ', '-', (string) preg_replace('/[^\p{L}\p{N} _-]/u', '', mb_strtolower($text)));
++    31     5x              $anchor = $slug;
      32
-+    33     4x              for ($count = 1; isset($seen[$anchor]); ++$count) {
++    33     5x              for ($count = 1; isset($seen[$anchor]); ++$count) {
 +    34     2x                  $anchor = "{$slug}-{$count}";
      35                     }
      36
-+    37     4x              $seen[$anchor] = true;
-+    38     4x              $anchors[] = $anchor;
++    37     5x              $seen[$anchor] = true;
++    38     5x              $anchors[] = $anchor;
      39                 }
      40
-+    41     4x          return $anchors;
++    41     5x          return $anchors;
      42             }
      43         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/TransportParameters.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/TransportParameters.php) at `bc864b6`
 
 ## Uncovered lines
 
@@ -36,7 +36,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             private const int MAX_STREAMS = 1 << 60;
      15
-+    16   563x      public function __construct(
++    16   649x      public function __construct(
      17                 public ?string $originalDestinationConnectionId = null,
      18                 public int $maxIdleTimeout = 0,
      19                 public ?string $statelessResetToken = null,
@@ -54,123 +54,123 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31                 public int $activeConnectionIdLimit = 2,
      32                 public ?string $initialSourceConnectionId = null,
      33                 public ?string $retrySourceConnectionId = null,
-+    34   563x      ) {}
++    34   649x      ) {}
      35
-+    36   529x      public static function client(string $sourceConnectionId): self
++    36   615x      public static function client(string $sourceConnectionId): self
      37             {
-+    38   529x          return new self(
-+    39   529x              maxIdleTimeout: 30_000,
-+    40   529x              initialMaxData: 16_777_216,
-+    41   529x              initialMaxStreamDataBidiLocal: 4_194_304,
-+    42   529x              initialMaxStreamDataBidiRemote: 0,
-+    43   529x              initialMaxStreamDataUni: 1_048_576,
-+    44   529x              initialMaxStreamsBidi: 0,
-+    45   529x              initialMaxStreamsUni: 16,
-+    46   529x              ackDelayExponent: 3,
-+    47   529x              maxAckDelay: 25,
-+    48   529x              activeConnectionIdLimit: 4,
-+    49   529x              initialSourceConnectionId: $sourceConnectionId,
-+    50   529x          );
++    38   615x          return new self(
++    39   615x              maxIdleTimeout: 30_000,
++    40   615x              initialMaxData: 16_777_216,
++    41   615x              initialMaxStreamDataBidiLocal: 4_194_304,
++    42   615x              initialMaxStreamDataBidiRemote: 0,
++    43   615x              initialMaxStreamDataUni: 1_048_576,
++    44   615x              initialMaxStreamsBidi: 0,
++    45   615x              initialMaxStreamsUni: 16,
++    46   615x              ackDelayExponent: 3,
++    47   615x              maxAckDelay: 25,
++    48   615x              activeConnectionIdLimit: 4,
++    49   615x              initialSourceConnectionId: $sourceConnectionId,
++    50   615x          );
      51             }
      52
-+    53   508x      public static function parseFromServer(string $bytes): self
++    53   537x      public static function parseFromServer(string $bytes): self
      54             {
-+    55   508x          $buffer = new Buffer($bytes, TransportError::TransportParameterError);
-+    56   508x          $originalDestinationConnectionId = null;
-+    57   508x          $maxIdleTimeout = 0;
-+    58   508x          $statelessResetToken = null;
-+    59   508x          $maxUdpPayloadSize = 65_527;
-+    60   508x          $initialMaxData = 0;
-+    61   508x          $initialMaxStreamDataBidiLocal = 0;
-+    62   508x          $initialMaxStreamDataBidiRemote = 0;
-+    63   508x          $initialMaxStreamDataUni = 0;
-+    64   508x          $initialMaxStreamsBidi = 0;
-+    65   508x          $initialMaxStreamsUni = 0;
-+    66   508x          $ackDelayExponent = 3;
-+    67   508x          $maxAckDelay = 25;
-+    68   508x          $disableActiveMigration = false;
-+    69   508x          $preferredAddress = null;
-+    70   508x          $activeConnectionIdLimit = 2;
-+    71   508x          $initialSourceConnectionId = null;
-+    72   508x          $retrySourceConnectionId = null;
-+    73   508x          $seen = [];
++    55   537x          $buffer = new Buffer($bytes, TransportError::TransportParameterError);
++    56   537x          $originalDestinationConnectionId = null;
++    57   537x          $maxIdleTimeout = 0;
++    58   537x          $statelessResetToken = null;
++    59   537x          $maxUdpPayloadSize = 65_527;
++    60   537x          $initialMaxData = 0;
++    61   537x          $initialMaxStreamDataBidiLocal = 0;
++    62   537x          $initialMaxStreamDataBidiRemote = 0;
++    63   537x          $initialMaxStreamDataUni = 0;
++    64   537x          $initialMaxStreamsBidi = 0;
++    65   537x          $initialMaxStreamsUni = 0;
++    66   537x          $ackDelayExponent = 3;
++    67   537x          $maxAckDelay = 25;
++    68   537x          $disableActiveMigration = false;
++    69   537x          $preferredAddress = null;
++    70   537x          $activeConnectionIdLimit = 2;
++    71   537x          $initialSourceConnectionId = null;
++    72   537x          $retrySourceConnectionId = null;
++    73   537x          $seen = [];
      74
-+    75   508x          while (!$buffer->done()) {
-+    76   507x              $id = $buffer->varint();
-+    77   507x              $value = $buffer->bytes($buffer->varint());
++    75   537x          while (!$buffer->done()) {
++    76   536x              $id = $buffer->varint();
++    77   536x              $value = $buffer->bytes($buffer->varint());
      78
-+    79   505x              if (isset($seen[$id])) {
++    79   534x              if (isset($seen[$id])) {
 +    80     4x                  throw self::invalid(sprintf('Transport parameter 0x%x appears twice; close the connection.', $id));
      81                     }
      82
-+    83   505x              $seen[$id] = true;
++    83   534x              $seen[$id] = true;
      84
      85                     switch ($id) {
-+    86   505x                  case 0x00:
-+    87   465x                      $originalDestinationConnectionId = self::connectionId($id, $value);
++    86   534x                  case 0x00:
++    87   491x                      $originalDestinationConnectionId = self::connectionId($id, $value);
      88
-+    89   464x                      break;
++    89   490x                      break;
      90
-+    91   502x                  case 0x01:
-+    92   471x                      $maxIdleTimeout = self::integer($id, $value);
++    91   531x                  case 0x01:
++    92   500x                      $maxIdleTimeout = self::integer($id, $value);
      93
-+    94   471x                      break;
++    94   500x                      break;
      95
-+    96   502x                  case 0x02:
-+    97   459x                      if (strlen($value) !== 16) {
++    96   531x                  case 0x02:
++    97   485x                      if (strlen($value) !== 16) {
 +    98     4x                          throw self::invalid(sprintf('stateless_reset_token is %d bytes, not 16; close the connection.', strlen($value)));
      99                             }
     100
-+   101   457x                      $statelessResetToken = $value;
++   101   483x                      $statelessResetToken = $value;
     102
-+   103   457x                      break;
++   103   483x                      break;
     104
-+   105   500x                  case 0x03:
++   105   529x                  case 0x03:
 +   106     6x                      $maxUdpPayloadSize = self::bounded($id, $value, 1_200, VarInt::MAX, 'max_udp_payload_size');
     107
 +   108     5x                      break;
     109
-+   110   498x                  case 0x04:
-+   111   476x                      $initialMaxData = self::integer($id, $value);
++   110   527x                  case 0x04:
++   111   505x                      $initialMaxData = self::integer($id, $value);
     112
-+   113   474x                      break;
++   113   503x                      break;
     114
-+   115   495x                  case 0x05:
-+   116   472x                      $initialMaxStreamDataBidiLocal = self::integer($id, $value);
++   115   524x                  case 0x05:
++   116   501x                      $initialMaxStreamDataBidiLocal = self::integer($id, $value);
     117
-+   118   472x                      break;
++   118   501x                      break;
     119
-+   120   495x                  case 0x06:
-+   121   457x                      $initialMaxStreamDataBidiRemote = self::integer($id, $value);
++   120   524x                  case 0x06:
++   121   483x                      $initialMaxStreamDataBidiRemote = self::integer($id, $value);
     122
-+   123   457x                      break;
++   123   483x                      break;
     124
-+   125   495x                  case 0x07:
-+   126   472x                      $initialMaxStreamDataUni = self::integer($id, $value);
++   125   524x                  case 0x07:
++   126   501x                      $initialMaxStreamDataUni = self::integer($id, $value);
     127
-+   128   472x                      break;
++   128   501x                      break;
     129
-+   130   495x                  case 0x08:
-+   131   459x                      $initialMaxStreamsBidi = self::bounded($id, $value, 0, self::MAX_STREAMS, 'initial_max_streams_bidi');
++   130   524x                  case 0x08:
++   131   485x                      $initialMaxStreamsBidi = self::bounded($id, $value, 0, self::MAX_STREAMS, 'initial_max_streams_bidi');
     132
-+   133   458x                      break;
++   133   484x                      break;
     134
-+   135   493x                  case 0x09:
-+   136   474x                      $initialMaxStreamsUni = self::bounded($id, $value, 0, self::MAX_STREAMS, 'initial_max_streams_uni');
++   135   522x                  case 0x09:
++   136   503x                      $initialMaxStreamsUni = self::bounded($id, $value, 0, self::MAX_STREAMS, 'initial_max_streams_uni');
     137
-+   138   473x                      break;
++   138   502x                      break;
     139
-+   140   491x                  case 0x0a:
++   140   520x                  case 0x0a:
 +   141     6x                      $ackDelayExponent = self::bounded($id, $value, 0, 20, 'ack_delay_exponent');
     142
 +   143     5x                      break;
     144
-+   145   489x                  case 0x0b:
-+   146   459x                      $maxAckDelay = self::bounded($id, $value, 0, 16_383, 'max_ack_delay');
++   145   518x                  case 0x0b:
++   146   485x                      $maxAckDelay = self::bounded($id, $value, 0, 16_383, 'max_ack_delay');
     147
-+   148   458x                      break;
++   148   484x                      break;
     149
-+   150   487x                  case 0x0c:
++   150   516x                  case 0x0c:
 +   151     5x                      if ($value !== '') {
 +   152     3x                          throw self::invalid('disable_active_migration carries a value; close the connection.');
     153                             }
@@ -179,20 +179,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     156
 +   157     4x                      break;
     158
-+   159   486x                  case 0x0d:
++   159   515x                  case 0x0d:
 +   160     5x                      $preferredAddress = $value;
     161
 +   162     5x                      break;
     163
-+   164   486x                  case 0x0e:
-+   165   197x                      $activeConnectionIdLimit = self::bounded($id, $value, 2, VarInt::MAX, 'active_connection_id_limit');
++   164   515x                  case 0x0e:
++   165   221x                      $activeConnectionIdLimit = self::bounded($id, $value, 2, VarInt::MAX, 'active_connection_id_limit');
     166
-+   167   196x                      break;
++   167   220x                      break;
     168
-+   169   484x                  case 0x0f:
-+   170   481x                      $initialSourceConnectionId = self::connectionId($id, $value);
++   169   513x                  case 0x0f:
++   170   510x                      $initialSourceConnectionId = self::connectionId($id, $value);
     171
-+   172   480x                      break;
++   172   509x                      break;
     173
 +   174    15x                  case 0x10:
 +   175    13x                      $retrySourceConnectionId = self::connectionId($id, $value);
@@ -204,110 +204,110 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     181                     }
     182                 }
     183
-+   184   490x          return new self(originalDestinationConnectionId: $originalDestinationConnectionId, maxIdleTimeout: $maxIdleTimeout, statelessResetToken: $statelessResetToken, maxUdpPayloadSize: $maxUdpPayloadSize, initialMaxData: $initialMaxData, initialMaxStreamDataBidiLocal: $initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote: $initialMaxStreamDataBidiRemote, initialMaxStreamDataUni: $initialMaxStreamDataUni, initialMaxStreamsBidi: $initialMaxStreamsBidi, initialMaxStreamsUni: $initialMaxStreamsUni, ackDelayExponent: $ackDelayExponent, maxAckDelay: $maxAckDelay, disableActiveMigration: $disableActiveMigration, preferredAddress: $preferredAddress, activeConnectionIdLimit: $activeConnectionIdLimit, initialSourceConnectionId: $initialSourceConnectionId, retrySourceConnectionId: $retrySourceConnectionId);
++   184   519x          return new self(originalDestinationConnectionId: $originalDestinationConnectionId, maxIdleTimeout: $maxIdleTimeout, statelessResetToken: $statelessResetToken, maxUdpPayloadSize: $maxUdpPayloadSize, initialMaxData: $initialMaxData, initialMaxStreamDataBidiLocal: $initialMaxStreamDataBidiLocal, initialMaxStreamDataBidiRemote: $initialMaxStreamDataBidiRemote, initialMaxStreamDataUni: $initialMaxStreamDataUni, initialMaxStreamsBidi: $initialMaxStreamsBidi, initialMaxStreamsUni: $initialMaxStreamsUni, ackDelayExponent: $ackDelayExponent, maxAckDelay: $maxAckDelay, disableActiveMigration: $disableActiveMigration, preferredAddress: $preferredAddress, activeConnectionIdLimit: $activeConnectionIdLimit, initialSourceConnectionId: $initialSourceConnectionId, retrySourceConnectionId: $retrySourceConnectionId);
     185             }
     186
-+   187   507x      public function encode(): string
++   187   545x      public function encode(): string
     188             {
-+   189   507x          $defaults = new self();
-+   190   507x          $out = '';
++   189   545x          $defaults = new self();
++   190   545x          $out = '';
     191
-+   192   507x          if ($this->originalDestinationConnectionId !== null) {
-+   193   192x              $out .= self::entry(0x00, $this->originalDestinationConnectionId);
++   192   545x          if ($this->originalDestinationConnectionId !== null) {
++   193   216x              $out .= self::entry(0x00, $this->originalDestinationConnectionId);
     194                 }
     195
-+   196   507x          $out .= self::integerEntry(0x01, $this->maxIdleTimeout, $defaults->maxIdleTimeout);
++   196   545x          $out .= self::integerEntry(0x01, $this->maxIdleTimeout, $defaults->maxIdleTimeout);
     197
-+   198   507x          if ($this->statelessResetToken !== null) {
-+   199   193x              $out .= self::entry(0x02, $this->statelessResetToken);
++   198   545x          if ($this->statelessResetToken !== null) {
++   199   217x              $out .= self::entry(0x02, $this->statelessResetToken);
     200                 }
     201
-+   202   507x          $out .= self::integerEntry(0x03, $this->maxUdpPayloadSize, $defaults->maxUdpPayloadSize);
-+   203   507x          $out .= self::integerEntry(0x04, $this->initialMaxData, $defaults->initialMaxData);
-+   204   507x          $out .= self::integerEntry(0x05, $this->initialMaxStreamDataBidiLocal, $defaults->initialMaxStreamDataBidiLocal);
-+   205   507x          $out .= self::integerEntry(0x06, $this->initialMaxStreamDataBidiRemote, $defaults->initialMaxStreamDataBidiRemote);
-+   206   507x          $out .= self::integerEntry(0x07, $this->initialMaxStreamDataUni, $defaults->initialMaxStreamDataUni);
-+   207   507x          $out .= self::integerEntry(0x08, $this->initialMaxStreamsBidi, $defaults->initialMaxStreamsBidi);
-+   208   507x          $out .= self::integerEntry(0x09, $this->initialMaxStreamsUni, $defaults->initialMaxStreamsUni);
-+   209   507x          $out .= self::integerEntry(0x0a, $this->ackDelayExponent, $defaults->ackDelayExponent);
-+   210   507x          $out .= self::integerEntry(0x0b, $this->maxAckDelay, $defaults->maxAckDelay);
++   202   545x          $out .= self::integerEntry(0x03, $this->maxUdpPayloadSize, $defaults->maxUdpPayloadSize);
++   203   545x          $out .= self::integerEntry(0x04, $this->initialMaxData, $defaults->initialMaxData);
++   204   545x          $out .= self::integerEntry(0x05, $this->initialMaxStreamDataBidiLocal, $defaults->initialMaxStreamDataBidiLocal);
++   205   545x          $out .= self::integerEntry(0x06, $this->initialMaxStreamDataBidiRemote, $defaults->initialMaxStreamDataBidiRemote);
++   206   545x          $out .= self::integerEntry(0x07, $this->initialMaxStreamDataUni, $defaults->initialMaxStreamDataUni);
++   207   545x          $out .= self::integerEntry(0x08, $this->initialMaxStreamsBidi, $defaults->initialMaxStreamsBidi);
++   208   545x          $out .= self::integerEntry(0x09, $this->initialMaxStreamsUni, $defaults->initialMaxStreamsUni);
++   209   545x          $out .= self::integerEntry(0x0a, $this->ackDelayExponent, $defaults->ackDelayExponent);
++   210   545x          $out .= self::integerEntry(0x0b, $this->maxAckDelay, $defaults->maxAckDelay);
     211
-+   212   507x          if ($this->disableActiveMigration) {
++   212   545x          if ($this->disableActiveMigration) {
 +   213     3x              $out .= self::entry(0x0c, '');
     214                 }
     215
-+   216   507x          if ($this->preferredAddress !== null) {
++   216   545x          if ($this->preferredAddress !== null) {
 +   217     3x              $out .= self::entry(0x0d, $this->preferredAddress);
     218                 }
     219
-+   220   507x          $out .= self::integerEntry(0x0e, $this->activeConnectionIdLimit, $defaults->activeConnectionIdLimit);
++   220   545x          $out .= self::integerEntry(0x0e, $this->activeConnectionIdLimit, $defaults->activeConnectionIdLimit);
     221
-+   222   507x          if ($this->initialSourceConnectionId !== null) {
-+   223   507x              $out .= self::entry(0x0f, $this->initialSourceConnectionId);
++   222   545x          if ($this->initialSourceConnectionId !== null) {
++   223   545x              $out .= self::entry(0x0f, $this->initialSourceConnectionId);
     224                 }
     225
-+   226   507x          if ($this->retrySourceConnectionId !== null) {
++   226   545x          if ($this->retrySourceConnectionId !== null) {
 +   227     8x              $out .= self::entry(0x10, $this->retrySourceConnectionId);
     228                 }
     229
-+   230   507x          return $out;
++   230   545x          return $out;
     231             }
     232
-+   233   461x      public function validateServer(string $originalDcid, string $serverScid, ?string $retryScid): void
++   233   487x      public function validateServer(string $originalDcid, string $serverScid, ?string $retryScid): void
     234             {
-+   235   461x          if ($this->originalDestinationConnectionId !== $originalDcid) {
++   235   487x          if ($this->originalDestinationConnectionId !== $originalDcid) {
 +   236     4x              throw self::invalid("The server's original_destination_connection_id is missing or differs from the destination connection ID of our first Initial; close the connection.");
     237                 }
     238
-+   239   457x          if ($this->initialSourceConnectionId !== $serverScid) {
++   239   483x          if ($this->initialSourceConnectionId !== $serverScid) {
 +   240     3x              throw self::invalid("The server's initial_source_connection_id is missing or differs from the source connection ID of its first Initial; close the connection.");
     241                 }
     242
-+   243   454x          if ($this->retrySourceConnectionId !== $retryScid) {
++   243   480x          if ($this->retrySourceConnectionId !== $retryScid) {
 +   244     6x              throw self::invalid("The server's retry_source_connection_id is missing, unexpected or differs from the source connection ID of its Retry; close the connection.");
     245                 }
     246             }
     247
-+   248   507x      private static function entry(int $id, string $value): string
++   248   545x      private static function entry(int $id, string $value): string
     249             {
-+   250   507x          return VarInt::encode($id) . Wire::vector($value);
++   250   545x          return VarInt::encode($id) . Wire::vector($value);
     251             }
     252
-+   253   507x      private static function integerEntry(int $id, int $value, int $default): string
++   253   545x      private static function integerEntry(int $id, int $value, int $default): string
     254             {
-+   255   507x          return $value === $default ? '' : self::entry($id, VarInt::encode($value));
++   255   545x          return $value === $default ? '' : self::entry($id, VarInt::encode($value));
     256             }
     257
-+   258   488x      private static function integer(int $id, string $value): int
++   258   517x      private static function integer(int $id, string $value): int
     259             {
-+   260   488x          $buffer = new Buffer($value, TransportError::TransportParameterError);
-+   261   488x          $number = $buffer->varint();
++   260   517x          $buffer = new Buffer($value, TransportError::TransportParameterError);
++   261   517x          $number = $buffer->varint();
     262
-+   263   487x          if (!$buffer->done()) {
++   263   516x          if (!$buffer->done()) {
 +   264     1x              throw self::invalid(sprintf('Transport parameter 0x%x has bytes after its integer; close the connection.', $id));
     265                 }
     266
-+   267   486x          return $number;
++   267   515x          return $number;
     268             }
     269
-+   270   484x      private static function bounded(int $id, string $value, int $min, int $max, string $name): int
++   270   513x      private static function bounded(int $id, string $value, int $min, int $max, string $name): int
     271             {
-+   272   484x          $number = self::integer($id, $value);
++   272   513x          $number = self::integer($id, $value);
     273
-+   274   484x          if ($number < $min || $number > $max) {
++   274   513x          if ($number < $min || $number > $max) {
 +   275     6x              throw self::invalid(sprintf('%s is %d, outside %d to %d; close the connection.', $name, $number, $min, $max));
     276                 }
     277
-+   278   478x          return $number;
++   278   507x          return $number;
     279             }
     280
-+   281   485x      private static function connectionId(int $id, string $value): string
++   281   514x      private static function connectionId(int $id, string $value): string
     282             {
-+   283   485x          if (strlen($value) > 20) {
++   283   514x          if (strlen($value) > 20) {
 +   284     3x              throw self::invalid(sprintf('Transport parameter 0x%x is a %d-byte connection ID, over 20; close the connection.', $id, strlen($value)));
     285                 }
     286
-+   287   482x          return $value;
++   287   511x          return $value;
     288             }
     289
 +   290    30x      private static function invalid(string $reason): ProtocolError
