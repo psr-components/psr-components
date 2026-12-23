@@ -21,7 +21,11 @@ PHP_MINIT_FUNCTION(psr_http)
         return FAILURE;
     }
 
-    ngtcp2_crypto_ossl_init();
+    if (ngtcp2_crypto_ossl_init() != 0) {
+        ngtcp2_crypto_ossl_free();
+        zend_error(E_CORE_WARNING, "psr_http could not start because OpenSSL %s could not provide an algorithm QUIC needs; check the OpenSSL provider configuration or remove the extension.", OpenSSL_version(OPENSSL_VERSION));
+        return FAILURE;
+    }
 
     register_psr_http_symbols(module_number);
 
