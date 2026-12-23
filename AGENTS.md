@@ -36,7 +36,7 @@ Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins 
 
 - `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md` for topics too long for the README, the generated `resources/boost/guidelines/core.blade.php` in a package with code, licences and the workflow that closes pull requests on the split repository
 - `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README and the standard files; no code or tests
-- `extensions/<dir>/` - a PHP extension package (`"type": "php-ext"`): `composer.json` named `psr-components/ext-<dir>`, `config.m4`, `php_psr_<dir>.h`, `README.md`, `tests/*.phpt`, licences and any vendored library under `vendor/`; `extensions/http/` is `psr_http`
+- `extensions/<dir>/` - a PHP extension package (`"type": "php-ext"`): `composer.json` named `psr-components/ext-<dir>`, `config.m4`, `php_psr_<dir>.h`, `README.md`, `tests/*.phpt`, licences and any vendored library under `vendor/`; `extensions/http/` is `psr_http`. LeakSanitizer reports nothing once a PHP Fiber has run, so Pest runs cannot catch the extension's leaks: they are checked by `extensions/http/tests/013-lifetime-leaks.phpt`, which drives connections from a process without Fibers against the QUIC test server in another process, and skips without the root `vendor/` (CI's sanitizer row installs it)
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
 - `docs/benchmarks.md` - benchmark results the READMEs link to
 - `docs/superpowers/` - design specs and plans, git-ignored and local to the maintainer's working copy
