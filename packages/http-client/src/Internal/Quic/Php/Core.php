@@ -177,8 +177,13 @@ final class Core
         }
 
         foreach ($this->spaces as $space) {
-            if ($space->probes > 0 && ($oldest = $this->recovery->oldest($space->space)) instanceof SentPacket) {
-                $this->resend($oldest);
+            if ($space->probes > 0) {
+                $space->resendCrypto();
+                $oldest = $this->recovery->oldest($space->space);
+
+                if ($oldest instanceof SentPacket) {
+                    $this->resend($oldest);
+                }
             }
         }
 
