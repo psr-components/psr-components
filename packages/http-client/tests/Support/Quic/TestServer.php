@@ -269,10 +269,10 @@ final class TestServer
             if (!$this->packet($packet, $now) && $this->dropsRestOfDatagram) {
                 break;
             }
+        }
 
-            if ($this->close !== null) {
-                return;
-            }
+        if ($this->close !== null) {
+            return;
         }
 
         if ($this->forgetAfter !== null && !array_any(array_keys($this->unacked['Application']), fn(int $number): bool => $number <= $this->forgetAfter)) {

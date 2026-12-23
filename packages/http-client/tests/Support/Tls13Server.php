@@ -135,7 +135,7 @@ final class Tls13Server
         $this->clientRandom = $offered['random'];
         $this->offeredSuites = $offered['suites'];
         $shares = $offered['shares'];
-        $group ??= NamedGroup::from((int) array_key_first($shares));
+        $group ??= array_find(array_map(NamedGroup::tryFrom(...), array_keys($shares)), static fn(?NamedGroup $known): bool => $known !== null) ?? NamedGroup::from((int) array_key_first($shares));
         $share = KeyShare::generate($group);
         $hello = self::message(HandshakeType::ServerHello, $this->helloBody(random_bytes(32), self::extension(0x2b, "\x03\x04") . self::extension(0x33, pack('n', $group->value) . self::vector(2, $share->public))));
         $this->transcript .= $clientHello . $hello;
