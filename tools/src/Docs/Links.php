@@ -23,7 +23,7 @@ final readonly class Links
             }
         }
 
-        foreach (['docs/*.md', 'packages/*/README.md', 'packages/*/docs/*.md'] as $pattern) {
+        foreach (['docs/*.md', 'extensions/*/README.md', 'packages/*/README.md', 'packages/*/docs/*.md'] as $pattern) {
             $paths = glob($this->root . '/' . $pattern);
 
             foreach (false === $paths ? [] : $paths as $path) {
@@ -102,7 +102,7 @@ final readonly class Links
             return "\"{$link->target}\" does not exist.";
         }
 
-        if (1 === preg_match('#^packages/[^/]+/#', $link->file, $package) && !str_starts_with($resolved . '/', $package[0])) {
+        if (1 === preg_match('#^(?:extensions|packages)/[^/]+/#', $link->file, $package) && !str_starts_with($resolved . '/', $package[0])) {
             $suggestion = self::REPOSITORY . $resolved . ('' === $fragment ? '' : "#{$fragment}");
 
             return "\"{$link->target}\" leaves the package, so it breaks in the split repository. Use {$suggestion} instead.";
