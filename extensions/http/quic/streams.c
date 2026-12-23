@@ -16,7 +16,8 @@
 #define PSR_HTTP_QUIC_UNI 1
 #define PSR_HTTP_QUIC_VECTORS 16
 #define PSR_HTTP_QUIC_MINIMUM_SLOTS 16
-#define PSR_HTTP_QUIC_MINIMUM_BUFFER 4096
+#define PSR_HTTP_QUIC_PIECE_BYTES (16384 - sizeof(void *) - sizeof(size_t))
+#define PSR_HTTP_QUIC_SPARE_PIECES 64
 #define PSR_HTTP_QUIC_FINISHED "Stream " ZEND_LONG_FMT " is already finished; write to a new stream."
 #define PSR_HTTP_QUIC_NOT_SENDABLE "Stream " ZEND_LONG_FMT " is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned."
 #define PSR_HTTP_QUIC_NOT_RECEIVABLE "Stream " ZEND_LONG_FMT " is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned."
@@ -29,6 +30,12 @@ struct psr_http_quic_chunk {
     uint64_t offset;
     size_t length;
     uint8_t data[];
+};
+
+struct psr_http_quic_piece {
+    psr_http_quic_piece *next;
+    size_t length;
+    uint8_t data[PSR_HTTP_QUIC_PIECE_BYTES];
 };
 
 struct psr_http_quic_stream {
@@ -48,9 +55,9 @@ struct psr_http_quic_stream {
     bool send_reset;
     bool stop_received;
     uint64_t stop_code;
-    uint8_t *buffer;
+    psr_http_quic_piece *first;
+    psr_http_quic_piece *last;
     size_t buffered;
-    size_t capacity;
     uint64_t window;
     uint64_t received;
     bool fin_received;
@@ -239,13 +246,61 @@ static void psr_http_quic_drop_unsent(psr_http_quic_streams *streams, psr_http_q
     psr_http_quic_unqueue(streams, stream);
 }
 
+static psr_http_quic_piece *psr_http_quic_take_piece(psr_http_quic_streams *streams)
+{
+    psr_http_quic_piece *piece = streams->spare;
+
+    if (piece != NULL) {
+        streams->spare = piece->next;
+        streams->spare_count--;
+    } else {
+        piece = malloc(sizeof(*piece));
+
+        if (piece == NULL) {
+            return NULL;
+        }
+    }
+
+    piece->next = NULL;
+    piece->length = 0;
+
+    return piece;
+}
+
+static void psr_http_quic_give_back_pieces(psr_http_quic_streams *streams, psr_http_quic_stream *stream)
+{
+    while (stream->first != NULL) {
+        psr_http_quic_piece *next = stream->first->next;
+
+        if (streams->spare_count < PSR_HTTP_QUIC_SPARE_PIECES) {
+            stream->first->next = streams->spare;
+            streams->spare = stream->first;
+            streams->spare_count++;
+        } else {
+            free(stream->first);
+        }
+
+        stream->first = next;
+    }
+
+    stream->last = NULL;
+    stream->buffered = 0;
+}
+
+static void psr_http_quic_free_pieces(psr_http_quic_piece *piece)
+{
+    while (piece != NULL) {
+        psr_http_quic_piece *next = piece->next;
+
+        free(piece);
+        piece = next;
+    }
+}
+
 static void psr_http_quic_discard(psr_http_quic_streams *streams, psr_http_quic_stream *stream)
 {
     streams->owed_credit += stream->buffered;
-    stream->buffered = 0;
-    free(stream->buffer);
-    stream->buffer = NULL;
-    stream->capacity = 0;
+    psr_http_quic_give_back_pieces(streams, stream);
 }
 
 static bool psr_http_quic_receive_finished(const psr_http_quic_stream *stream)
@@ -269,7 +324,7 @@ static bool psr_http_quic_receive_done(const psr_http_quic_stream *stream)
 static void psr_http_quic_destroy(psr_http_quic_stream *stream)
 {
     psr_http_quic_release_chunks(stream);
-    free(stream->buffer);
+    psr_http_quic_free_pieces(stream->first);
     free(stream);
 }
 
@@ -343,6 +398,7 @@ void psr_http_quic_streams_free(psr_http_quic_connection *connection)
 
     free(streams->slots);
     free(streams->incoming);
+    psr_http_quic_free_pieces(streams->spare);
     memset(streams, 0, sizeof(*streams));
 }
 
@@ -421,30 +477,34 @@ static int psr_http_quic_recv_stream_data(ngtcp2_conn *conn, uint32_t flags, int
             return NGTCP2_ERR_CALLBACK_FAILURE;
         }
 
-        size_t needed = stream->buffered + length;
+        const uint8_t *cursor = data;
+        size_t left = length;
 
-        if (needed > stream->capacity) {
-            size_t capacity = MAX(needed, MAX(stream->capacity * 2, (size_t) PSR_HTTP_QUIC_MINIMUM_BUFFER));
+        while (left > 0) {
+            if (stream->last == NULL || stream->last->length == PSR_HTTP_QUIC_PIECE_BYTES) {
+                psr_http_quic_piece *piece = psr_http_quic_take_piece(streams);
 
-            if ((uint64_t) capacity > stream->window) {
-                capacity = (size_t) stream->window;
+                if (piece == NULL) {
+                    return NGTCP2_ERR_CALLBACK_FAILURE;
+                }
+
+                if (stream->last != NULL) {
+                    stream->last->next = piece;
+                } else {
+                    stream->first = piece;
+                }
+
+                stream->last = piece;
             }
 
-            uint8_t *buffer = realloc(stream->buffer, capacity);
+            size_t copied = MIN(left, PSR_HTTP_QUIC_PIECE_BYTES - stream->last->length);
 
-            if (buffer == NULL) {
-                return NGTCP2_ERR_CALLBACK_FAILURE;
-            }
-
-            stream->buffer = buffer;
-            stream->capacity = capacity;
+            memcpy(stream->last->data + stream->last->length, cursor, copied);
+            stream->last->length += copied;
+            stream->buffered += copied;
+            cursor += copied;
+            left -= copied;
         }
-
-        if (length > 0) {
-            memcpy(stream->buffer + stream->buffered, data, length);
-        }
-
-        stream->buffered = needed;
     }
 
     stream->received = offset + length;
@@ -959,9 +1019,18 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, read)
             stream->reset_seen = true;
         } else if (!stream->stopped && stream->buffered > 0) {
             size_t length = stream->buffered;
+            char *out;
 
-            bytes = zend_string_init((const char *) stream->buffer, length, false);
-            stream->buffered = 0;
+            bytes = zend_string_alloc(length, false);
+            out = ZSTR_VAL(bytes);
+
+            for (const psr_http_quic_piece *piece = stream->first; piece != NULL; piece = piece->next) {
+                memcpy(out, piece->data, piece->length);
+                out += piece->length;
+            }
+
+            *out = '\0';
+            psr_http_quic_give_back_pieces(streams, stream);
 
             if (!connection->failed) {
                 if (!stream->closed) {

@@ -55,6 +55,7 @@ typedef struct {
 } psr_http_quic_certificate;
 
 typedef struct psr_http_quic_stream psr_http_quic_stream;
+typedef struct psr_http_quic_piece psr_http_quic_piece;
 
 typedef struct {
     psr_http_quic_stream **slots;
@@ -74,6 +75,8 @@ typedef struct {
     uint64_t local_window;
     uint64_t remote_window[2];
     uint64_t generation;
+    psr_http_quic_piece *spare;
+    size_t spare_count;
 } psr_http_quic_streams;
 
 typedef struct {
