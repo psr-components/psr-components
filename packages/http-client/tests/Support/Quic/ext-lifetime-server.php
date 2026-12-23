@@ -23,6 +23,8 @@ $servers = [
     'idle' => static fn(): TestServer => UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['maxIdleTimeout' => 200])),
     'window' => static fn(): TestServer => UdpServer::testServer(),
     'limit' => static fn(): TestServer => UdpServer::testServer(),
+    'versions' => static fn(): TestServer => new TestServer(versions: [0x0a0a0a0a, 0xff00001d]),
+    'h2' => static fn(): TestServer => new TestServer(new Tls13Server(ipAddress: true, alpn: 'h2')),
 ];
 $pushed = new WeakMap();
 $once = static function (Closure $then) use ($pushed): Closure {
@@ -52,12 +54,26 @@ $hooks = [
     'limit' => $once(static fn(TestServer $server, int $now) => $server->send('Application', new Stream(67, 0, 'x', false), $now)),
 ];
 
-new Loop()->run(static function () use ($servers, $hooks): void {
+$closing = static function () use ($once): UdpServer {
+    $udp = null;
+    $udp = UdpServer::start(UdpServer::testServer(), $once(static function () use (&$udp): void {
+        Loop::running()->spawn(static function () use (&$udp): void {
+            Loop::running()->sleep(0.01);
+            $udp?->stop();
+        });
+    }));
+
+    return $udp;
+};
+
+new Loop()->run(static function () use ($servers, $hooks, $closing): void {
     $ports = [];
 
     foreach ($servers as $name => $accept) {
         $ports[$name] = UdpServer::start($accept(), $hooks[$name] ?? null, $accept)->port;
     }
+
+    $ports['unreachable'] = array_map(static fn(): int => $closing()->port, range(1, 4));
 
     fwrite(STDOUT, json_encode($ports, JSON_THROW_ON_ERROR) . "\n");
     fflush(STDOUT);

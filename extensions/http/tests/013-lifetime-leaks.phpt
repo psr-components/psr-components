@@ -91,13 +91,26 @@ function lifetimeFailure(Connection $connection, float $seconds = 5): ?Exception
 
 function lifetimeEvent(?Exception $failure): string
 {
-    $names = [Exception::REFUSED => 'REFUSED', Exception::UNREACHABLE => 'UNREACHABLE', Exception::PROTOCOL => 'PROTOCOL', Exception::PEER_CLOSED => 'PEER_CLOSED', Exception::IDLE => 'IDLE', Exception::STATELESS_RESET => 'STATELESS_RESET'];
+    $names = [Exception::REFUSED => 'REFUSED', Exception::UNREACHABLE => 'UNREACHABLE', Exception::VERSION_NEGOTIATION => 'VERSION_NEGOTIATION', Exception::HANDSHAKE => 'HANDSHAKE', Exception::PROTOCOL => 'PROTOCOL', Exception::PEER_CLOSED => 'PEER_CLOSED', Exception::IDLE => 'IDLE', Exception::STATELESS_RESET => 'STATELESS_RESET'];
 
     if ($failure === null) {
         return 'no failure';
     }
 
-    return ($names[$failure->event] ?? 'event ' . $failure->event) . ($failure->event === Exception::PROTOCOL ? ' 0x' . dechex((int) $failure->error) : '');
+    return ($names[$failure->event] ?? 'event ' . $failure->event) . match ($failure->event) {
+        Exception::PROTOCOL => ' 0x' . dechex((int) $failure->error),
+        Exception::HANDSHAKE => ' with alert ' . $failure->alert,
+        default => '',
+    };
+}
+
+function lifetimeUnreachable(Connection $connection): ?Exception
+{
+    lifetimeDrive(lifetimeEstablished($connection), static fn(Connection $connection): bool => in_array(3, $connection->incoming(), true));
+    usleep(50_000);
+    $connection->write((int) $connection->openBidirectional(), 'anyone there?');
+
+    return lifetimeFailure($connection);
 }
 
 function lifetimePending(Connection $connection): Connection
@@ -315,6 +328,21 @@ $scenarios = [
     'a 17th unidirectional stream with data still buffered, dropped unread' => ['limit', static function (Closure $connect): string {
         return lifetimeEvent(lifetimeFailure(lifetimeEstablished($connect())));
     }],
+    'unreachable after the handshake with data still buffered, read, then dropped' => ['unreachable', static function (Closure $connect): string {
+        $connection = $connect();
+        $failure = lifetimeUnreachable($connection);
+
+        return lifetimeEvent($failure) . ', read ' . $connection->read(3);
+    }],
+    'unreachable after the handshake with data still buffered, dropped unread' => ['unreachable', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeUnreachable($connect()));
+    }],
+    'a Version Negotiation without version 1, dropped' => ['versions', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure($connect(), 2));
+    }],
+    'an application protocol the client did not offer, dropped' => ['h2', static function (Closure $connect): string {
+        return lifetimeEvent(lifetimeFailure($connect(), 2));
+    }],
     'many streams opened and finished on one connection' => ['trusted', static function (Closure $connect): string {
         $connection = lifetimeEstablished($connect());
         $echoed = 0;
@@ -332,7 +360,9 @@ foreach ($scenarios as $name => [$server, $scenario]) {
     $results = [];
 
     for ($round = 0; $round < 2; ++$round) {
-        $results[] = $scenario(static fn(): Connection => lifetimeConnect($ports[$server]));
+        $results[] = $scenario(static function () use (&$ports, $server): Connection {
+            return lifetimeConnect(is_array($ports[$server]) ? (int) array_shift($ports[$server]) : $ports[$server]);
+        });
         gc_collect_cycles();
     }
 
@@ -370,5 +400,9 @@ a refusal, dropped: REFUSED
 an idle timeout with data still buffered, dropped unread: IDLE
 data past the stream window with data still buffered, dropped unread: PROTOCOL 0x3
 a 17th unidirectional stream with data still buffered, dropped unread: PROTOCOL 0x4
+unreachable after the handshake with data still buffered, read, then dropped: UNREACHABLE, read buffered before the failure
+unreachable after the handshake with data still buffered, dropped unread: UNREACHABLE
+a Version Negotiation without version 1, dropped: VERSION_NEGOTIATION
+an application protocol the client did not offer, dropped: HANDSHAKE with alert 50
 many streams opened and finished on one connection: 300 echoed
 server exited with 0
