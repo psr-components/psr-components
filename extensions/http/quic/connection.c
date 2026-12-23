@@ -42,13 +42,6 @@ zend_class_entry *psr_http_quic_connection_ce;
 
 static zend_object_handlers psr_http_quic_connection_handlers;
 
-static inline psr_http_quic_connection *psr_http_quic_from(zend_object *object)
-{
-    return (psr_http_quic_connection *) ((char *) object - offsetof(psr_http_quic_connection, std));
-}
-
-#define PSR_HTTP_QUIC_THIS() psr_http_quic_from(Z_OBJ_P(ZEND_THIS))
-
 ngtcp2_tstamp psr_http_quic_now(void)
 {
     struct timespec now;
@@ -111,7 +104,7 @@ void psr_http_quic_send_close(psr_http_quic_connection *connection, const ngtcp2
     }
 }
 
-static void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error)
+void psr_http_quic_engine_error(psr_http_quic_connection *connection, int error)
 {
     if (connection->failed) {
         if (connection->pending_alert != 0 && error != NGTCP2_ERR_DRAINING && error != NGTCP2_ERR_CLOSING && error != NGTCP2_ERR_DROP_CONN && error != NGTCP2_ERR_IDLE_CLOSE) {
@@ -141,6 +134,7 @@ static void psr_http_quic_engine_error(psr_http_quic_connection *connection, int
         psr_http_quic_send_close(connection, &ccerr);
     }
 
+    connection->draining = error == NGTCP2_ERR_DRAINING;
     psr_http_quic_record(connection, (psr_http_quic_failure) {
         .event = PSR_HTTP_QUIC_PROTOCOL,
         .error = (zend_long) ngtcp2_err_infer_quic_transport_error_code(error),
@@ -149,11 +143,18 @@ static void psr_http_quic_engine_error(psr_http_quic_connection *connection, int
     });
 }
 
+bool psr_http_quic_established(const psr_http_quic_connection *connection)
+{
+    return connection->verdict == PSR_HTTP_QUIC_VERDICT_SPENT && ngtcp2_conn_get_handshake_completed2(connection->conn);
+}
+
 void psr_http_quic_flush(psr_http_quic_connection *connection)
 {
     if (connection->failed) {
         return;
     }
+
+    psr_http_quic_streams_settle(connection);
 
     uint8_t buffer[NGTCP2_MAX_PMTUD_UDP_PAYLOAD_SIZE];
     ngtcp2_tstamp now = psr_http_quic_now();
@@ -165,7 +166,7 @@ void psr_http_quic_flush(psr_http_quic_connection *connection)
 
         ngtcp2_path_storage_zero(&path);
 
-        ngtcp2_ssize written = ngtcp2_conn_write_pkt(connection->conn, &path.path, &info, buffer, limit, now);
+        ngtcp2_ssize written = psr_http_quic_streams_write(connection, &path.path, &info, buffer, limit, now);
 
         if (written < 0) {
             psr_http_quic_engine_error(connection, (int) written);
@@ -207,6 +208,23 @@ static void psr_http_quic_receive(psr_http_quic_connection *connection, const ui
 
     if (read != 0) {
         psr_http_quic_engine_error(connection, read);
+    }
+}
+
+static void psr_http_quic_expire(psr_http_quic_connection *connection)
+{
+    if (connection->failed) {
+        return;
+    }
+
+    ngtcp2_tstamp now = psr_http_quic_now();
+
+    if (ngtcp2_conn_get_expiry(connection->conn) <= now) {
+        int expired = ngtcp2_conn_handle_expiry(connection->conn, now);
+
+        if (expired != 0) {
+            psr_http_quic_engine_error(connection, expired);
+        }
     }
 }
 
@@ -296,6 +314,7 @@ static bool psr_http_quic_engine_open(psr_http_quic_connection *connection, cons
         .get_new_connection_id2 = psr_http_quic_new_connection_id,
         .get_path_challenge_data2 = ngtcp2_crypto_get_path_challenge_data2_cb,
     };
+    psr_http_quic_streams_callbacks(&callbacks);
     ngtcp2_path path = psr_http_quic_path(connection);
 
     int created = ngtcp2_conn_client_new(&connection->conn, &destination, &source, &path, NGTCP2_PROTO_VER_V1, &callbacks, &settings, parameters, NULL, connection);
@@ -394,6 +413,8 @@ static void psr_http_quic_connection_free(zend_object *object)
         connection->conn = NULL;
     }
 
+    psr_http_quic_streams_free(connection);
+
     zval_ptr_dtor(&connection->socket);
     ZVAL_UNDEF(&connection->socket);
 
@@ -454,6 +475,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, connect)
 
     object_init_ex(return_value, psr_http_quic_connection_ce);
     psr_http_quic_connection *connection = psr_http_quic_from(Z_OBJ_P(return_value));
+    psr_http_quic_streams_init(connection, &parameters);
 
     if (!psr_http_quic_socket_open(connection, ZSTR_VAL(host), port)
         || !psr_http_quic_tls_open(connection, server_name, alpn)
@@ -512,19 +534,9 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, process)
     }
 
     psr_http_quic_socket_receive(connection, PSR_HTTP_QUIC_DATAGRAMS_PER_PROCESS, psr_http_quic_receive);
-
-    if (!connection->failed) {
-        ngtcp2_tstamp now = psr_http_quic_now();
-
-        if (ngtcp2_conn_get_expiry(connection->conn) <= now) {
-            int expired = ngtcp2_conn_handle_expiry(connection->conn, now);
-
-            if (expired != 0) {
-                psr_http_quic_engine_error(connection, expired);
-            }
-        }
-    }
-
+    psr_http_quic_expire(connection);
+    psr_http_quic_flush(connection);
+    psr_http_quic_expire(connection);
     psr_http_quic_flush(connection);
     ERR_clear_error();
 
@@ -543,7 +555,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, established)
         RETURN_THROWS();
     }
 
-    RETURN_BOOL(connection->verdict == PSR_HTTP_QUIC_VERDICT_SPENT && ngtcp2_conn_get_handshake_completed2(connection->conn));
+    RETURN_BOOL(psr_http_quic_established(connection));
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, answered)
@@ -572,131 +584,6 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, alpn)
     }
 
     RETURN_STRINGL((const char *) selected, length);
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, openBidirectional)
-{
-    ZEND_PARSE_PARAMETERS_NONE();
-
-    psr_http_quic_not_built("openBidirectional");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, availableBidirectional)
-{
-    ZEND_PARSE_PARAMETERS_NONE();
-
-    psr_http_quic_not_built("availableBidirectional");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, openUnidirectional)
-{
-    ZEND_PARSE_PARAMETERS_NONE();
-
-    psr_http_quic_not_built("openUnidirectional");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, write)
-{
-    zend_long stream;
-    zend_string *bytes;
-    bool fin = false;
-
-    ZEND_PARSE_PARAMETERS_START(2, 3)
-        Z_PARAM_LONG(stream)
-        Z_PARAM_STR(bytes)
-        Z_PARAM_OPTIONAL
-        Z_PARAM_BOOL(fin)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("write");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, writable)
-{
-    zend_long stream;
-
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-        Z_PARAM_LONG(stream)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("writable");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, read)
-{
-    zend_long stream;
-
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-        Z_PARAM_LONG(stream)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("read");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, finished)
-{
-    zend_long stream;
-
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-        Z_PARAM_LONG(stream)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("finished");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, incoming)
-{
-    ZEND_PARSE_PARAMETERS_NONE();
-
-    psr_http_quic_not_built("incoming");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, resetReceived)
-{
-    zend_long stream;
-
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-        Z_PARAM_LONG(stream)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("resetReceived");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, stopReceived)
-{
-    zend_long stream;
-
-    ZEND_PARSE_PARAMETERS_START(1, 1)
-        Z_PARAM_LONG(stream)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("stopReceived");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, reset)
-{
-    zend_long stream;
-    zend_long code;
-
-    ZEND_PARSE_PARAMETERS_START(2, 2)
-        Z_PARAM_LONG(stream)
-        Z_PARAM_LONG(code)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("reset");
-}
-
-ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, stop)
-{
-    zend_long stream;
-    zend_long code;
-
-    ZEND_PARSE_PARAMETERS_START(2, 2)
-        Z_PARAM_LONG(stream)
-        Z_PARAM_LONG(code)
-    ZEND_PARSE_PARAMETERS_END();
-
-    psr_http_quic_not_built("stop");
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, keepAlive)
@@ -765,8 +652,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, pendingCertificates)
         RETURN_NULL();
     }
 
-    GC_ADDREF(connection->chain);
-    RETURN_ARR(connection->chain);
+    psr_http_quic_tls_chain_array(connection, return_value);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, verdict)

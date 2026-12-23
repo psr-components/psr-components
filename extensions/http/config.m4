@@ -37,7 +37,7 @@ if test "$PHP_PSR_HTTP" != "no"; then
 ]])
   AC_C_BIGENDIAN
 
-  PSR_HTTP_SOURCES="psr_http.c quic/connection.c quic/exception.c quic/socket.c quic/tls.c"
+  PSR_HTTP_SOURCES="psr_http.c quic/connection.c quic/exception.c quic/socket.c quic/streams.c quic/tls.c"
   for source in $(cat "$srcdir/vendor/ngtcp2/SOURCES"); do
     PSR_HTTP_SOURCES="$PSR_HTTP_SOURCES $source"
   done

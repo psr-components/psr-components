@@ -158,6 +158,171 @@ it('resets and stops streams in both directions', function (Closure $connect): v
     expect($result)->toBe([[0, 0x10], [0, 0x11], 0x20, 0x21, null]);
 })->with('implementations');
 
+it('throws LogicException with the PHP path\'s texts when a call names a stream it cannot use', function (Closure $connect): void {
+    $messages = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'last', true);
+        $messages = [];
+
+        foreach ([
+            'write after FIN' => static fn(): int => $connection->write($id, 'more'),
+            'write to a stream the server has not opened' => static fn(): int => $connection->write(3, 'x'),
+            'read from our unidirectional stream' => static fn(): string => $connection->read(2),
+            'read from a stream not opened yet' => static fn(): string => $connection->read(4),
+        ] as $name => $call) {
+            try {
+                $call();
+                $messages[$name] = null;
+            } catch (LogicException $caught) {
+                $messages[$name] = $caught->getMessage();
+            }
+        }
+
+        return $messages;
+    });
+
+    expect($messages)->toBe([
+        'write after FIN' => 'Stream 0 is already finished; write to a new stream.',
+        'write to a stream the server has not opened' => 'Stream 3 is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.',
+        'read from our unidirectional stream' => 'Stream 2 is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.',
+        'read from a stream not opened yet' => 'Stream 4 is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.',
+    ]);
+})->with('implementations');
+
+it('holds no more than the stream window when the reader is slow, and loses nothing', function (Closure $connect): void {
+    $payload = Pump::bytes(7, 8 * 1_048_576);
+    [$sentBeforeRead, $received] = new Loop()->run(static function () use ($connect, $payload): array {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false));
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'go', true);
+        $udp->act(static fn(TestServer $server, int $now) => $server->write($id, $payload, true, $now));
+
+        try {
+            Driver::until($connection, static fn(): bool => false, Deadline::in(1.0));
+        } catch (Failure) {
+        }
+
+        $sentBeforeRead = $udp->act(static fn(TestServer $server): int => $server->streams()->sentTo[$id] ?? 0);
+        $received = '';
+        Driver::until($connection, static function () use ($connection, $id, &$received): bool {
+            $received .= $connection->read($id);
+
+            return $connection->finished($id);
+        }, Deadline::in(20));
+
+        return [$sentBeforeRead, $received];
+    });
+
+    expect($sentBeforeRead)->toBeLessThanOrEqual(4_194_304)
+        ->and($received === $payload)->toBeTrue();
+})->with('implementations');
+
+it('frees a connection that still holds unread data', function (Closure $connect): void {
+    $payload = Pump::bytes(72, 1_024);
+    $echoed = new Loop()->run(static function () use ($connect, $payload): array {
+        $udp = UdpServer::start(accept: static fn(): TestServer => UdpServer::testServer());
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $chunks = str_split(Pump::bytes(71, 1_048_576), 65_536);
+        $first = (string) array_shift($chunks);
+        $id = $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional($first, $now, false));
+        $streams = $udp->server->streams();
+
+        $acked = static function () use ($connection, $streams, $id): bool {
+            $connection->process();
+
+            return $streams->streams->send($id)?->buffered() === 0;
+        };
+
+        foreach ($chunks as $chunk) {
+            UdpServer::eventually($acked);
+            $udp->act(static fn(TestServer $server, int $now) => $server->write($id, $chunk, false, $now));
+        }
+
+        $held = UdpServer::eventually($acked) ? $streams->sentTo[$id] ?? 0 : 0;
+        $connection = null;
+        $acked = null;
+        gc_collect_cycles();
+
+        return [$held, Pump::echo($udp->connect($connect), $payload)];
+    });
+
+    expect($echoed[0])->toBe(1_048_576)
+        ->and($echoed[1] === $payload)->toBeTrue();
+})->with('implementations');
+
+it('keeps no state for finished streams over a long connection', function (Closure $connect): void {
+    $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 30_000]));
+    $payload = Pump::bytes(73, 1_024);
+    [$echoed, $grown] = new Loop()->run(static function () use ($connect, $server, $payload): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+
+        $churn = static function (int $count) use ($connection, $udp, $payload): int {
+            $streams = $udp->server->streams();
+            $pending = [];
+            $started = 0;
+            $echoed = 0;
+
+            while ($echoed < $count) {
+                while ($started < $count && \count($pending) < 50 && ($id = $connection->openBidirectional()) !== null) {
+                    $pending[$id] = [substr($payload, $connection->write($id, $payload, true)), ''];
+                    ++$started;
+                }
+
+                Driver::until($connection, static function () use ($connection, $streams, $payload, $count, $started, &$pending, &$echoed): bool {
+                    foreach ($pending as $id => [$unsent, $received]) {
+                        if ($unsent !== '') {
+                            $unsent = substr($unsent, $connection->write($id, $unsent, true));
+                        }
+
+                        $received .= $connection->read($id);
+                        $pending[$id] = [$unsent, $received];
+
+                        if ($connection->finished($id)) {
+                            if ($received !== $payload) {
+                                throw new RuntimeException(\sprintf('Stream %d echoed %d bytes that differ from the 1,024 it sent.', $id, \strlen($received)));
+                            }
+
+                            unset($pending[$id], $streams->data[$id], $streams->finished[$id], $streams->sentTo[$id]);
+                            ++$echoed;
+                        }
+                    }
+
+                    return $pending === [] || $started < $count && \count($pending) < 50 && $connection->availableBidirectional() > 0;
+                }, Deadline::in(30));
+
+                $udp->server->sentAt = \array_slice($udp->server->sentAt, -256, null, true);
+                $udp->server->datagramTypes = [];
+                $udp->server->ackLatency = [];
+                $udp->server->applicationDcids = [];
+                $udp->server->acked['Application'] = [];
+                $streams->controls = [];
+            }
+
+            return $echoed;
+        };
+        $peak = static fn(): int => getrusage()['ru_maxrss'] * (PHP_OS_FAMILY === 'Darwin' ? 1 : 1_024);
+
+        $churn(2_000);
+        gc_collect_cycles();
+        $before = $peak();
+        $echoed = $churn(20_000);
+        gc_collect_cycles();
+
+        return [$echoed, $peak() - $before];
+    });
+
+    expect($echoed)->toBe(20_000)
+        ->and($grown)->toBeLessThan(16 * 1_048_576);
+})->with('implementations');
+
 it('closes with a CONNECTION_CLOSE the server sees', function (Closure $connect): void {
     [$close, $closed, $failure] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
