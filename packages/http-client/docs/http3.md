@@ -88,7 +88,7 @@ pie install psr-components/ext-http
 
 The [extension's README](https://github.com/psr-components/psr-components/blob/main/extensions/http/README.md) lists what the build needs. There is nothing to configure: `php --ri psr_http` shows whether PHP loaded it, and while it is loaded every HTTP/3 connection uses it. To go back to the PHP transport, remove the `extension=psr_http` line from PHP's configuration.
 
-Each release of the client works with one version of the extension's QUIC API, which `php --ri psr_http` shows as `QUIC API version`. When the two differ, the first QUIC connection in each process raises one `E_USER_WARNING`, and HTTP/3 keeps working on the PHP transport:
+Each release of the client works with one version of the extension's QUIC API, which `php --ri psr_http` shows as `QUIC API version`. When the two differ, the first QUIC connection in each process raises one `E_USER_WARNING`, and HTTP/3 keeps working on the PHP transport. If an error handler throws that warning as an exception, the client catches it and writes the same line to PHP's error log instead:
 
 ```text
 The psr_http extension speaks QUIC API version 2 and this psr-components/http-client needs version 1, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".
