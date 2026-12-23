@@ -31,9 +31,9 @@ static void psr_http_quic_socket_throw(int event, const char *reason)
     zend_string_release(failure.reason);
 }
 
-static bool psr_http_quic_socket_unreachable(int error)
+static bool psr_http_quic_socket_unroutable(int error)
 {
-    return error == ECONNREFUSED || error == EHOSTUNREACH || error == ENETUNREACH;
+    return error == EHOSTUNREACH || error == ENETUNREACH;
 }
 
 static bool psr_http_quic_socket_refuse(int fd, int error)
@@ -142,7 +142,7 @@ bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8
         sent = send(connection->fd, data, length, MSG_DONTWAIT);
     } while (sent < 0 && errno == EINTR);
 
-    return sent >= 0 || !psr_http_quic_socket_unreachable(errno);
+    return sent >= 0 || errno != ECONNREFUSED;
 }
 
 static unsigned char *psr_http_quic_socket_arena(void)
@@ -186,7 +186,13 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
             continue;
         }
 
-        if (count < 0 && psr_http_quic_socket_unreachable(errno)) {
+        if (count < 0 && psr_http_quic_socket_unroutable(errno)) {
+            received++;
+
+            continue;
+        }
+
+        if (count < 0 && errno == ECONNREFUSED) {
             psr_http_quic_network_refused(connection);
             received++;
 
@@ -219,7 +225,13 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
             continue;
         }
 
-        if (length < 0 && psr_http_quic_socket_unreachable(errno)) {
+        if (length < 0 && psr_http_quic_socket_unroutable(errno)) {
+            received++;
+
+            continue;
+        }
+
+        if (length < 0 && errno == ECONNREFUSED) {
             psr_http_quic_network_refused(connection);
             received++;
 
