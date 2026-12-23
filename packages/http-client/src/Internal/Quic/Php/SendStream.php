@@ -178,6 +178,11 @@ final class SendStream
         return $this->done() || $this->reset instanceof ResetStream ? null : $this->reset($code);
     }
 
+    public function lostReset(): ?ResetStream
+    {
+        return $this->resetAcked ? null : $this->reset;
+    }
+
     public function resetAcknowledged(): void
     {
         $this->resetAcked = $this->reset instanceof ResetStream;

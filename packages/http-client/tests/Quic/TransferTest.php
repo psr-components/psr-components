@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Php\ConnectionIds;
 use PsrComponents\Http\Client\Internal\Quic\Php\Core;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\DataBlocked;
@@ -24,6 +25,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamsBlocked;
 use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketSpace;
 use PsrComponents\Http\Client\Internal\Quic\Php\Space;
+use PsrComponents\Http\Client\Internal\Quic\Php\Transfer;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -470,6 +472,69 @@ it('retransmits a lost frame', function (string $class, Closure $scenario, ?Tran
 
         return static fn(): null => null;
     }],
+]);
+
+it('resends a lost RESET_STREAM or STOP_SENDING only while the stream still needs it', function (Closure $scenario, bool $resent): void {
+    $space = new PacketSpace(Space::Application);
+    $transfer = new Transfer(TransportParameters::client(TestServer::CLIENT_SCID), $space, new ConnectionIds(TestServer::CLIENT_DCID, 2));
+    $transfer->establish(new TransportParameters(initialMaxData: 1 << 20, initialMaxStreamDataBidiLocal: 1 << 18, initialMaxStreamDataBidiRemote: 1 << 18, initialMaxStreamsBidi: 10));
+    $id = (int) $transfer->openBidirectional();
+    $transfer->write($id, 'partial', false);
+    $frame = $scenario($transfer, $id);
+
+    while ($space->nextControl(1_000) !== null) {
+    }
+
+    $transfer->lost($frame);
+
+    expect($space->nextControl(1_000))->toEqual($resent ? $frame : null);
+})->with([
+    'a RESET_STREAM not yet acknowledged' => [static function (Transfer $transfer, int $id): ResetStream {
+        $transfer->reset($id, 0x10c);
+
+        return new ResetStream($id, 0x10c, 7);
+    }, true],
+    'a RESET_STREAM already acknowledged' => [static function (Transfer $transfer, int $id): ResetStream {
+        $transfer->reset($id, 0x10c);
+        $transfer->acked(new ResetStream($id, 0x10c, 7));
+
+        return new ResetStream($id, 0x10c, 7);
+    }, false],
+    'a RESET_STREAM of a released stream' => [static function (Transfer $transfer, int $id): ResetStream {
+        $transfer->reset($id, 0x10c);
+        $transfer->acked(new ResetStream($id, 0x10c, 7));
+        $transfer->frame(new Stream($id, 0, 'reply', true));
+        $transfer->read($id);
+        $transfer->flow();
+
+        return new ResetStream($id, 0x10c, 7);
+    }, false],
+    'a STOP_SENDING the stream still needs' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->stop($id, 0x10c);
+
+        return new StopSending($id, 0x10c);
+    }, true],
+    'a STOP_SENDING after the server reset the stream' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->stop($id, 0x10c);
+        $transfer->frame(new ResetStream($id, 0x10d, 3));
+
+        return new StopSending($id, 0x10c);
+    }, false],
+    'a STOP_SENDING after the server sent all its data' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->stop($id, 0x10c);
+        $transfer->frame(new Stream($id, 0, 'reply', true));
+
+        return new StopSending($id, 0x10c);
+    }, false],
+    'a STOP_SENDING of a released stream' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->reset($id, 0x10c);
+        $transfer->acked(new ResetStream($id, 0x10c, 7));
+        $transfer->stop($id, 0x10d);
+        $transfer->frame(new Stream($id, 0, 'reply', true));
+        $transfer->flow();
+
+        return new StopSending($id, 0x10d);
+    }, false],
 ]);
 
 it('resends a lost MAX_DATA or MAX_STREAM_DATA with the current limit, never a stale one', function (string $class, TransportParameters $local, int $window): void {
