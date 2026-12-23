@@ -26,6 +26,7 @@ final class Connection
     public function writable(int $stream): int {}
     public function read(int $stream): string {}
     public function finished(int $stream): bool {}
+    /** @return list<int> */
     public function incoming(): array {}
     public function resetReceived(int $stream): ?int {}
     public function stopReceived(int $stream): ?int {}
@@ -34,6 +35,7 @@ final class Connection
     public function keepAlive(bool $on): void {}
     public function close(int $code, string $reason = ''): void {}
     public function closed(): bool {}
+    /** @return list<string>|null */
     public function pendingCertificates(): ?array {}
     public function verdict(?int $alert, string $message = ''): void {}
 }

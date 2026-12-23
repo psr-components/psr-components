@@ -9,7 +9,7 @@ use Psr\Http\Message\UriInterface;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
-use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
+use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -55,7 +55,7 @@ final readonly class Connector
     {
         $host = $uri->getHost();
         $port = $uri->getPort() ?? 443;
-        $quic = PhpQuicConnection::connect($host, $port, $tls, ['h3'], applicationError: ErrorCode::describe(...));
+        $quic = Engine::connect(Engine::loaded(), $host, $port, $tls, ['h3'], ErrorCode::describe(...));
         $dialed?->__invoke($quic);
 
         try {

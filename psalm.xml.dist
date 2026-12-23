@@ -23,6 +23,9 @@
             <directory name="packages/*/tests" />
         </ignoreFiles>
     </projectFiles>
+    <stubs>
+        <file name="extensions/http/psr_http.stub.php" />
+    </stubs>
     <issueHandlers>
         <WeakHash>
             <errorLevel type="suppress">
