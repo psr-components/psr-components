@@ -61,25 +61,68 @@ it('stops uploading when the server answers early and stops the stream, returns 
     'H3_REQUEST_REJECTED once the response has begun' => [0x10b],
 ]);
 
-it('fails a request the server stops before any response, and resets its sending side with the same code', function (int $code, string $class, ?array $expected): void {
-    $server = H3Server::start([H3Reply::stop($code)->early(), H3Reply::response(200, [], 'next')]);
+it('returns the complete response when the server stops the request stream before its response arrives, and serves the next request', function (int $code): void {
+    $server = H3Server::start([H3Reply::stop($code)->early()->thenLater(H3Reply::response(405, [], 'no uploads here'), 200_000), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
-    [$failed, $next] = new Loop()->run(static function () use ($server, $post): array {
+    $body = str_repeat('x', 2 << 20);
+    [$stopped, $next, $closed] = new Loop()->run(static function () use ($server, $post, $body): array {
         $session = new Session(H3::connect($server));
-        $failed = H3Session::send($session, $post, str_repeat('x', 1 << 20));
+        $stopped = H3Session::send($session, $post, $body);
 
-        return [$failed, H3Session::send($session, H3::get($server))];
+        return [$stopped, H3Session::send($session, H3::get($server)), $session->closed()];
     });
-    $events = H3Session::eventually($server->events(...), static fn(array $events): bool => \count($events) >= 2);
+    $events = H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []);
+
+    expect($stopped)->toBe([405, [], 'no uploads here'])
+        ->and($next)->toBe([200, [], 'next'])
+        ->and($closed)->toBeFalse()
+        ->and(strlen($server->requests()[0]['body']))->toBeLessThan(2 << 20)
+        ->and($events)->toBe([['RESET_STREAM', 0, $code]])
+        ->and($server->connections())->toBe(1);
+})->with([
+    '0x0, which is no HTTP/3 code' => [0x0],
+    'H3_NO_ERROR' => [0x100],
+    'H3_INTERNAL_ERROR' => [0x102],
+]);
+
+it('fails promptly with the reset when the server stops the request stream and then resets it, and serves the next request', function (int $code, string $class, string|array $expected): void {
+    $server = H3Server::start([H3Reply::stop($code)->early()->thenLater(H3Reply::reset($code), 200_000), H3Reply::response(200, [], 'next')]);
+    $post = H3Session::post($server);
+    [$failed, $seconds, $next] = new Loop()->run(static function () use ($server, $post): array {
+        $session = new Session(H3::connect($server));
+        $started = hrtime(true);
+        $failed = H3Session::send($session, $post, str_repeat('x', 1 << 20));
+        $seconds = (hrtime(true) - $started) / 1e9;
+
+        return [$failed, $seconds, H3Session::send($session, H3::get($server))];
+    });
 
     expect($failed)->toBeInstanceOf($class)
-        ->and($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed->getMessage())->toBe($expected ?? 'the server refused the request with H3_REQUEST_REJECTED (0x10b) before processing it')
+        ->and($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed->getMessage())->toBe($expected)
+        ->and($seconds)->toBeLessThan(2.0)
+        ->and($next)->toBe([200, [], 'next']);
+})->with([
+    'H3_REQUEST_REJECTED' => [0x10b, Unprocessed::class, 'the server refused the request with H3_REQUEST_REJECTED (0x10b) before processing it'],
+    'H3_INTERNAL_ERROR' => [0x102, Failure::class, [NetworkFailure::Closed, true, 'the server reset the request stream with H3_INTERNAL_ERROR (0x102). Retry the request; if it keeps happening, report it to the server operator.']],
+]);
+
+it('fails a request the server stops and never answers at its deadline, and serves the next request', function (int $code): void {
+    $server = H3Server::start([H3Reply::stop($code)->early(), H3Reply::response(200, [], 'next')]);
+    $post = H3Session::post($server);
+    [$failed, $next, $closed] = new Loop()->run(static function () use ($server, $post): array {
+        $session = new Session(H3::connect($server));
+        $failed = H3Session::send($session, $post, str_repeat('x', 1 << 20), timeout: 0.5);
+
+        return [$failed, H3Session::send($session, H3::get($server)), $session->closed()];
+    });
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Timeout, true, 'the timeout passed'])
         ->and($next)->toBe([200, [], 'next'])
-        ->and($events)->toEqualCanonicalizing([['RESET_STREAM', 0, $code], ['STOP_SENDING', 0, 0x10c]])
+        ->and($closed)->toBeFalse()
         ->and(strlen($server->requests()[0]['body']))->toBeLessThan(1 << 20);
 })->with([
-    'H3_REQUEST_REJECTED' => [0x10b, Unprocessed::class, null],
-    'H3_INTERNAL_ERROR' => [0x102, Failure::class, [NetworkFailure::Closed, true, 'the server stopped the request stream with H3_INTERNAL_ERROR (0x102) before responding. Retry the request; if it keeps happening, report it to the server operator.']],
+    '0x0, which is no HTTP/3 code' => [0x0],
+    'H3_INTERNAL_ERROR' => [0x102],
 ]);
 
 it('cancels a response whose sink refuses it mid-body while a concurrent request completes, and reuses the session', function (): void {
@@ -190,10 +233,10 @@ it('treats a request answered only with an interim response as not yet answered'
 
     expect($outcome($failed))->toBe($expected);
 })->with([
-    'STOP_SENDING H3_REQUEST_REJECTED after a 103' => [
-        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenStop(0x10b),
+    'STOP_SENDING H3_REQUEST_REJECTED after a 103, then the final response' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenStop(0x10b)->thenLater(H3Reply::raw(H3::headers([[':status', '200']])), 200_000),
         static fn(mixed $failed): mixed => $failed instanceof Throwable ? [$failed::class, $failed->getMessage()] : $failed,
-        [Unprocessed::class, 'the server refused the request with H3_REQUEST_REJECTED (0x10b) before processing it'],
+        [200, [], ''],
     ],
     'CONNECTION_CLOSE after a 103' => [
         fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenClose(0x100),

@@ -352,14 +352,12 @@ final class Session implements Multiplexed
         $reset = $this->quic->resetReceived($stream->id);
 
         if ($reset !== null) {
-            $stream->fail(self::refused($reset, 'reset'));
+            $stream->fail(self::refused($reset));
 
             return;
         }
 
-        $stop = $this->quic->stopReceived($stream->id);
-
-        if ($stop !== null) {
+        if ($this->quic->stopReceived($stream->id) !== null) {
             $stream->stoppedByServer();
         }
 
@@ -367,19 +365,16 @@ final class Session implements Multiplexed
 
         if ($code instanceof ErrorCode) {
             $this->abandon($stream, $code);
-        } elseif ($stop !== null && $stop !== ErrorCode::NoError->value && $stream->open() && !$stream->answered()) {
-            $stream->fail(self::refused($stop, 'stopped', ' before responding'));
-            $this->quic->stop($stream->id, ErrorCode::RequestCancelled->value);
         }
     }
 
-    private static function refused(int $code, string $verb, string $when = ''): Unprocessed|Failure
+    private static function refused(int $code): Unprocessed|Failure
     {
         if ($code === ErrorCode::RequestRejected->value) {
             return new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe($code)));
         }
 
-        return new Failure(NetworkFailure::Closed, sprintf('the server %s the request stream with %s%s. Retry the request; if it keeps happening, report it to the server operator.', $verb, ErrorCode::describe($code), $when), true);
+        return new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($code)), true);
     }
 
     private static function goingAway(): Unprocessed
