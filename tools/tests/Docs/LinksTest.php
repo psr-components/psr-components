@@ -138,6 +138,21 @@ it('skips footnote definitions', function (): void {
         ->and(new Links($root)->check())->toBe([]);
 });
 
+it('checks extension READMEs and reports links that leave an extension', function (): void {
+    $root = linkRoot([
+        'SECURITY.md' => "# Security\n",
+        'extensions/gadget/README.md' => "[Policy](../../SECURITY.md#security) and [tests](tests/missing.phpt)\n",
+        'extensions/gadget/notes.md' => "[Missing](missing.md)\n",
+    ]);
+    $links = new Links($root);
+
+    expect($links->files())->toBe(['SECURITY.md', 'extensions/gadget/README.md'])
+        ->and($links->check())->toBe([
+            'extensions/gadget/README.md:1: "../../SECURITY.md#security" leaves the package, so it breaks in the split repository. Use https://github.com/psr-components/psr-components/blob/main/SECURITY.md#security instead.',
+            'extensions/gadget/README.md:1: "tests/missing.phpt" does not exist.',
+        ]);
+});
+
 it('reports a package link above the repository root as missing', function (): void {
     $root = linkRoot(['packages/gadget/README.md' => "[Outside](../../../outside.md)\n"]);
 
