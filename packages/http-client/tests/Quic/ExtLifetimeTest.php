@@ -173,3 +173,38 @@ it('refuses a second verdict', function (): void {
 
     expect($message)->toBe('There is no certificate chain waiting for a verdict; call verdict() only after pendingCertificates() returned one.');
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
+
+it('holds the handshake while a chain waits for a verdict, however long the server keeps answering', function (): void {
+    [$rounds, $seconds, $states, $established] = new Loop()->run(static function (): array {
+        $udp = extLifetimeServer();
+        $connection = extLifetimePaused($udp);
+        $chain = $connection->pendingCertificates();
+        $started = hrtime(true);
+        $rounds = 0;
+        $states = [];
+
+        while ($rounds < 100 || hrtime(true) - $started < 1_000_000_000) {
+            try {
+                Loop::running()->readable($connection->socket(), Deadline::in(0.01));
+            } catch (Failure) {
+            }
+
+            $connection->process();
+            ++$rounds;
+            $states[] = [$connection->established(), $connection->pendingCertificates() === $chain, $udp->server->complete, $udp->server->oneRttReceived, $udp->server->app?->data ?? []];
+        }
+
+        $seconds = (hrtime(true) - $started) / 1e9;
+        $connection->verdict(null);
+        extLifetimeDrive($connection, static fn(Connection $connection): bool => $connection->established());
+        $established = [$connection->established(), $connection->alpn()];
+        $connection->close(0x100);
+
+        return [$rounds, $seconds, array_values(array_unique(array_map(serialize(...), $states))), $established];
+    });
+
+    expect($rounds)->toBeGreaterThanOrEqual(100)
+        ->and($seconds)->toBeGreaterThanOrEqual(1.0)
+        ->and($states)->toBe([serialize([false, true, false, 0, []])])
+        ->and($established)->toBe([true, 'h3']);
+})->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
