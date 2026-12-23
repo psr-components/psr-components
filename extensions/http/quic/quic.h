@@ -108,6 +108,9 @@ typedef struct {
     bool resuming;
     ngtcp2_encryption_level paused_level;
     psr_http_quic_streams streams;
+#ifdef PSR_HTTP_INTEROP
+    int key_log;
+#endif
     zend_object std;
 } psr_http_quic_connection;
 

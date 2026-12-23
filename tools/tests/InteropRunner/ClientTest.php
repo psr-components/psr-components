@@ -2,12 +2,17 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqApp;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
+use PsrComponents\Http\Ext\Quic\Connection;
+use PsrComponents\Http\Ext\Quic\Exception;
+use PsrComponents\Tools\InteropRunner\Client;
 use PsrComponents\Tools\InteropRunner\Hq;
 use PsrComponents\Tools\Tests\InteropRunner\ShortWriteStream;
 use PsrComponents\Tools\Tests\InteropRunner\TrackedStream;
@@ -17,6 +22,10 @@ afterEach(function (): void {
     HqServer::stopAll();
     H3Server::stopAll();
     Workspace::removeAll();
+
+    if (!extension_loaded('psr_http')) {
+        Connection::$connecting = null;
+    }
 });
 
 it('downloads every requested file over hq-interop on one connection, concurrently, byte for byte', function (): void {
@@ -456,3 +465,36 @@ it('does not open SSLKEYLOGFILE when REQUESTS is invalid', function (): void {
         ->and($workspace->lines[0])->toStartWith('invalid URL in REQUESTS: ')
         ->and(file_exists($keyLog))->toBeFalse();
 });
+
+it('runs only http3 on the extension', function (): void {
+    $log = [];
+    $client = new Client(static function (string $line) use (&$log): void {
+        $log[] = $line;
+    }, extension: Engine::API_VERSION);
+
+    expect($client->run(['TESTCASE' => 'handshake', 'REQUESTS' => 'https://server:443/a']))->toBe(Client::UNSUPPORTED)
+        ->and($log)->toBe(['the extension image runs only the http3 case']);
+})->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
+
+it('downloads over the extension\'s connection for http3', function (): void {
+    $workspace = Workspace::create();
+    $keyLog = $workspace->root . '/keys.log';
+    $seen = [];
+    Connection::$connecting = static function (mixed ...$arguments) use (&$seen): never {
+        $seen = $arguments;
+
+        throw new Exception(Exception::REFUSED);
+    };
+    $log = [];
+    $client = new Client(static function (string $line) use (&$log): void {
+        $log[] = $line;
+    }, extension: Engine::API_VERSION);
+    $status = $client->run(['TESTCASE' => 'http3', 'REQUESTS' => 'https://server:443/a', 'DOWNLOADS' => $workspace->downloads, 'SSLKEYLOGFILE' => $keyLog]);
+
+    expect($status)->toBe(Client::FAILED)
+        ->and($log)->toBe(['https://server:443/a: failed: ' . Failures::refused(443)->getMessage()])
+        ->and($log[0])->toContain('nothing answered on UDP port 443')
+        ->and($seen)->toHaveCount(5)
+        ->and(\array_slice($seen, 0, 4))->toBe(['server', 443, 'server', ['h3']])
+        ->and(file_exists($keyLog))->toBeFalse();
+})->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');

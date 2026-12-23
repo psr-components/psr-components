@@ -14,6 +14,13 @@
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
 
+#ifdef PSR_HTTP_INTEROP
+#  include <fcntl.h>
+#  include <sys/stat.h>
+#  include <sys/uio.h>
+#  include <unistd.h>
+#endif
+
 #include "quic.h"
 
 #define PSR_HTTP_QUIC_CIPHERSUITES "TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
@@ -352,6 +359,58 @@ static bool psr_http_quic_tls_alpn(psr_http_quic_connection *connection, SSL *ss
     return set;
 }
 
+#ifdef PSR_HTTP_INTEROP
+static void psr_http_quic_tls_key_log_line(const SSL *ssl, const char *line)
+{
+    psr_http_quic_connection *connection = psr_http_quic_tls_owner(ssl);
+
+    if (connection == NULL || connection->key_log < 0) {
+        return;
+    }
+
+    struct iovec parts[2] = {
+        {.iov_base = (void *) line, .iov_len = strlen(line)},
+        {.iov_base = (void *) "\n", .iov_len = 1},
+    };
+    ssize_t written = writev(connection->key_log, parts, 2);
+    (void) written;
+}
+
+static void psr_http_quic_tls_key_log_open(psr_http_quic_connection *connection)
+{
+    const char *path = getenv("SSLKEYLOGFILE");
+
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+
+    int descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
+
+    if (descriptor < 0) {
+        return;
+    }
+
+    struct stat status;
+
+    if (fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode)) {
+        close(descriptor);
+
+        return;
+    }
+
+    connection->key_log = descriptor;
+    SSL_CTX_set_keylog_callback(connection->ssl_ctx, psr_http_quic_tls_key_log_line);
+}
+
+static void psr_http_quic_tls_key_log_close(psr_http_quic_connection *connection)
+{
+    if (connection->key_log >= 0) {
+        close(connection->key_log);
+        connection->key_log = -1;
+    }
+}
+#endif
+
 static bool psr_http_quic_tls_refuse_setup(const char *what)
 {
     psr_http_quic_failure failure = {
@@ -382,6 +441,9 @@ bool psr_http_quic_tls_open(psr_http_quic_connection *connection, zend_string *s
     SSL_CTX_set_session_cache_mode(connection->ssl_ctx, SSL_SESS_CACHE_OFF);
     SSL_CTX_set_verify(connection->ssl_ctx, SSL_VERIFY_PEER, NULL);
     SSL_CTX_set_cert_verify_callback(connection->ssl_ctx, psr_http_quic_tls_verify, NULL);
+#ifdef PSR_HTTP_INTEROP
+    psr_http_quic_tls_key_log_open(connection);
+#endif
 
     connection->ssl = SSL_new(connection->ssl_ctx);
 
@@ -436,6 +498,10 @@ void psr_http_quic_tls_free(psr_http_quic_connection *connection)
         SSL_CTX_free(connection->ssl_ctx);
         connection->ssl_ctx = NULL;
     }
+
+#ifdef PSR_HTTP_INTEROP
+    psr_http_quic_tls_key_log_close(connection);
+#endif
 
     psr_http_quic_tls_forget_chain(connection);
 
