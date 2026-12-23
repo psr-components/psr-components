@@ -3,6 +3,7 @@
 #endif
 
 #include "php.h"
+#include "zend_smart_str.h"
 
 #include <arpa/inet.h>
 #include <string.h>
@@ -138,6 +139,28 @@ static int psr_http_quic_tls_refuse(X509_STORE_CTX *store, int error)
     return 0;
 }
 
+static bool psr_http_quic_tls_alpn_selected(psr_http_quic_connection *connection, const SSL *ssl)
+{
+    const unsigned char *selected = NULL;
+    unsigned int length = 0;
+
+    SSL_get0_alpn_selected(ssl, &selected, &length);
+
+    if (selected != NULL && length > 0) {
+        return true;
+    }
+
+    psr_http_quic_record(connection, (psr_http_quic_failure) {
+        .event = PSR_HTTP_QUIC_HANDSHAKE,
+        .reason = zend_strpprintf(0, "the server selected no application protocol; the client offered %s", ZSTR_VAL(connection->offered_alpn)),
+        .alert = 120,
+        .has_alert = true,
+    });
+    connection->pending_alert = 120;
+
+    return false;
+}
+
 static int psr_http_quic_tls_verify(X509_STORE_CTX *store, void *argument)
 {
     (void) argument;
@@ -159,6 +182,10 @@ static int psr_http_quic_tls_verify(X509_STORE_CTX *store, void *argument)
 
     switch (connection->verdict) {
         case PSR_HTTP_QUIC_VERDICT_NONE:
+            if (!psr_http_quic_tls_alpn_selected(connection, ssl)) {
+                return psr_http_quic_tls_refuse(store, X509_V_ERR_APPLICATION_VERIFICATION);
+            }
+
             connection->chain = psr_http_quic_tls_chain(store);
 
             if (connection->chain == NULL) {
@@ -233,15 +260,25 @@ static bool psr_http_quic_tls_is_address(const char *name)
     return inet_pton(AF_INET, name, address) == 1 || inet_pton(AF_INET6, name, address) == 1;
 }
 
-static bool psr_http_quic_tls_alpn(SSL *ssl, HashTable *alpn)
+static bool psr_http_quic_tls_alpn(psr_http_quic_connection *connection, SSL *ssl, HashTable *alpn)
 {
     size_t length = 0;
     zval *entry;
+    smart_str offered = {0};
 
     ZEND_HASH_FOREACH_VAL(alpn, entry) {
         ZVAL_DEREF(entry);
         length += 1 + Z_STRLEN_P(entry);
+
+        if (offered.s != NULL) {
+            smart_str_appendl(&offered, ", ", 2);
+        }
+
+        smart_str_append(&offered, Z_STR_P(entry));
     } ZEND_HASH_FOREACH_END();
+
+    smart_str_0(&offered);
+    connection->offered_alpn = offered.s;
 
     if (length > UINT16_MAX) {
         return false;
@@ -319,7 +356,7 @@ bool psr_http_quic_tls_open(psr_http_quic_connection *connection, zend_string *s
         return psr_http_quic_tls_refuse_setup("offer the signature algorithms");
     }
 
-    if (!psr_http_quic_tls_alpn(connection->ssl, alpn)) {
+    if (!psr_http_quic_tls_alpn(connection, connection->ssl, alpn)) {
         return psr_http_quic_tls_refuse_setup("offer the application protocols");
     }
 
@@ -349,4 +386,9 @@ void psr_http_quic_tls_free(psr_http_quic_connection *connection)
     }
 
     psr_http_quic_tls_forget_chain(connection);
+
+    if (connection->offered_alpn != NULL) {
+        zend_string_release(connection->offered_alpn);
+        connection->offered_alpn = NULL;
+    }
 }
