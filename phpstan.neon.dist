@@ -3,6 +3,8 @@ includes:
 
 parameters:
   level: max
+  scanFiles:
+    - extensions/http/psr_http.stub.php
   paths:
     - packages
     - tools/src

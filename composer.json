@@ -85,6 +85,7 @@
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
     },
     "files": [
+      "packages/http-client/tests/Support/Ext/fakes.php",
       "packages/http-message/tests/Integration/Factories.php"
     ]
   },

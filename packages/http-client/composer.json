@@ -51,6 +51,7 @@
     "psr/http-client-implementation": "1.0"
   },
   "suggest": {
+    "ext-psr_http": "Runs the QUIC transport in C for faster HTTP/3: pie install psr-components/ext-http",
     "ext-zlib": "Decodes gzip and deflate responses"
   },
   "autoload": {
