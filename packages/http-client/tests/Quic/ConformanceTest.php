@@ -1763,6 +1763,83 @@ it('fails as Connect when the server answers with a Version Negotiation that lac
         ->and($after)->toBe([true, true]);
 })->with('implementations');
 
+it('ignores a Version Negotiation whose connection IDs are not this connection\'s, and fails as Connect on one that names them', function (Closure $connect, Closure $forge): void {
+    [$ignored, $failure, $after] = new Loop()->run(static function () use ($connect, $forge): array {
+        $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND);
+        $name = (string) stream_socket_get_name($server, false);
+        $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
+        $read = [$server];
+        $none = [];
+        stream_select($read, $none, $none, 2);
+        $initial = (string) stream_socket_recvfrom($server, 65_535, 0, $peer);
+        $dcid = substr($initial, 6, \ord($initial[5]));
+        $scid = substr($initial, 7 + \ord($initial[5]), \ord($initial[6 + \ord($initial[5])]));
+        $negotiation = static fn(string $destination, string $source): string => \chr(0xc0) . "\0\0\0\0" . \chr(\strlen($destination)) . $destination . \chr(\strlen($source)) . $source . pack('N2', 0x0a0a0a0a, 0xff00001d);
+
+        stream_socket_sendto($server, $negotiation(...$forge($dcid, $scid)), 0, (string) $peer);
+        $until = microtime(true) + 0.2;
+
+        while (microtime(true) < $until) {
+            $connection->process();
+            Loop::running()->sleep(0.01);
+        }
+
+        $ignored = [$connection->answered(), $connection->closed()];
+        stream_socket_sendto($server, $negotiation($scid, $dcid), 0, (string) $peer);
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(2));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        $after = [$connection->answered(), $connection->closed()];
+        fclose($server);
+
+        return [$ignored, $failure, $after];
+    });
+
+    expect($ignored)->toBe([false, false])
+        ->and($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toBe('the server does not speak QUIC version 1; connect to it over TCP instead.')
+        ->and($after)->toBe([true, true]);
+})->with('implementations')->with([
+    'another Destination Connection ID' => [static fn(string $dcid, string $scid): array => [str_repeat("\x5a", \strlen($scid)), $dcid]],
+    'an empty Destination Connection ID' => [static fn(string $dcid, string $scid): array => ['', $dcid]],
+    'the connection IDs swapped' => [static fn(string $dcid, string $scid): array => [$dcid, $scid]],
+]);
+
+it('fails as Connect on a Version Negotiation that names this connection\'s Source Connection ID whatever Source Connection ID it carries', function (Closure $connect): void {
+    [$failure, $after] = new Loop()->run(static function () use ($connect): array {
+        $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND);
+        $name = (string) stream_socket_get_name($server, false);
+        $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
+        $read = [$server];
+        $none = [];
+        stream_select($read, $none, $none, 2);
+        $initial = (string) stream_socket_recvfrom($server, 65_535, 0, $peer);
+        $scid = substr($initial, 7 + \ord($initial[5]), \ord($initial[6 + \ord($initial[5])]));
+        stream_socket_sendto($server, \chr(0xc0) . "\0\0\0\0" . \chr(\strlen($scid)) . $scid . \chr(4) . 'else' . pack('N2', 0x0a0a0a0a, 0xff00001d), 0, (string) $peer);
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(2));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        $after = [$connection->answered(), $connection->closed()];
+        fclose($server);
+
+        return [$failure, $after];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toBe('the server does not speak QUIC version 1; connect to it over TCP instead.')
+        ->and($after)->toBe([true, true]);
+})->with('implementations');
+
 it('fails as Tls when the server selects an application protocol the client did not offer', function (Closure $connect): void {
     [$row, $failure, $close] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: 'h2')));

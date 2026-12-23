@@ -85,6 +85,7 @@ typedef struct {
     ngtcp2_crypto_ossl_ctx *ossl;
     SSL_CTX *ssl_ctx;
     SSL *ssl;
+    ngtcp2_cid source;
     int fd;
     zval socket;
     struct sockaddr_storage local;
