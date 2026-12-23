@@ -83,7 +83,15 @@ final class ClientHandshake
         }
 
         $available = $capabilities->suites();
-        $this->suites = $suites === null ? $available : array_values(array_filter($suites, static fn(CipherSuite $suite): bool => \in_array($suite, $available, true)));
+        $offered = [];
+
+        foreach ($suites ?? $available as $suite) {
+            if (\in_array($suite, $available, true) && !\in_array($suite, $offered, true)) {
+                $offered[] = $suite;
+            }
+        }
+
+        $this->suites = $offered;
 
         if ($suites !== null && $this->suites === []) {
             throw new LogicException(\sprintf('None of the requested cipher suites (%s) is available in this PHP; Capabilities::missing() names what it lacks.', implode(', ', array_map(static fn(CipherSuite $suite): string => $suite->name, $suites))));
