@@ -564,6 +564,9 @@ static zend_object *psr_http_quic_connection_create(zend_class_entry *ce)
 
     memset(connection, 0, offsetof(psr_http_quic_connection, std));
     connection->fd = -1;
+#ifdef PSR_HTTP_INTEROP
+    connection->key_log = -1;
+#endif
     ZVAL_UNDEF(&connection->socket);
     connection->conn_ref.get_conn = psr_http_quic_get_conn;
     connection->conn_ref.user_data = connection;

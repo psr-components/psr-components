@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -34,13 +35,22 @@ final readonly class Client
 
     private const string UNFINISHED = 'the download never finished';
 
+    private const string EXTENSION_TESTCASE = 'http3';
+
     /** @param Closure(string): void $log */
-    public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS) {}
+    public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS, private ?int $extension = null) {}
 
     /** @param array<string, string> $environment */
     public function run(array $environment): int
     {
         $testcase = $environment['TESTCASE'] ?? '';
+
+        if ($this->extension !== null && $testcase !== self::EXTENSION_TESTCASE) {
+            ($this->log)('the extension image runs only the http3 case');
+
+            return self::UNSUPPORTED;
+        }
+
         $plan = Plan::for($testcase);
 
         if (!$plan instanceof Plan) {
@@ -58,7 +68,7 @@ final readonly class Client
         }
 
         try {
-            $keyLog = ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
+            $keyLog = $this->extension !== null || ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
         } catch (RuntimeException|LogicException $error) {
             ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
 
@@ -126,7 +136,9 @@ final readonly class Client
         $reason = self::UNFINISHED;
 
         try {
-            $quic = PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop);
+            $quic = $this->extension === null
+                ? PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop)
+                : Engine::connect($this->extension, $host, $port, Tls::insecure(), [$plan->alpn], ErrorCode::describe(...));
             Driver::until($quic, $quic->established(...), $deadline);
 
             if ($plan->h3()) {

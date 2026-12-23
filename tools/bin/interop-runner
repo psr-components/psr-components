@@ -17,34 +17,50 @@ $images = [
     'quiche' => 'cloudflare/quiche-qns@sha256:9d649ad903cb1cb22796096183b5a1a4873bb33f380d36c8f6bfa2296120e60a',
     'ngtcp2' => 'ghcr.io/ngtcp2/ngtcp2-interop@sha256:734bc5067b877033e300d091d0b42d093226558ef4354d0cfccd17fa49fb84bf',
 ];
-$client = 'psr-components';
-$image = 'psr-components-interop:local';
+$clients = [
+    'php' => ['implementation' => 'psr-components', 'image' => 'psr-components-interop:local', 'build' => [], 'cases' => Plan::expected()],
+    'psr_http' => ['implementation' => 'psr-components-ext', 'image' => 'psr-components-interop-ext:local', 'build' => ['--build-arg', 'EXTENSION=1'], 'cases' => ['http3']],
+];
 
-$usage = 'Usage: tools/bin/interop-runner [--servers=' . implode(',', array_keys($images)) . '] [--cases=' . implode(',', Plan::expected()) . ']' . PHP_EOL;
+$usage = 'Usage: tools/bin/interop-runner [--client=' . implode('|', array_keys($clients)) . '] [--servers=' . implode(',', array_keys($images)) . '] [--cases=' . implode(',', Plan::expected()) . ']' . PHP_EOL;
+$chosen = 'php';
 $servers = ['quic-go'];
-$cases = Plan::expected();
+$cases = null;
 
 foreach (array_slice($argv ?? [], 1) as $argument) {
     $option = explode('=', $argument, 2);
     $requested = array_filter(explode(',', $option[1] ?? ''), static fn(string $value): bool => $value !== '');
     $known = match ($option[0]) {
+        '--client' => array_keys($clients),
         '--servers' => array_keys($images),
         '--cases' => Plan::expected(),
         default => [],
     };
     $values = array_values(array_filter($known, static fn(string $value): bool => \in_array($value, $requested, true)));
 
-    if ($values === [] || array_diff($requested, $known) !== []) {
+    if ($values === [] || array_diff($requested, $known) !== [] || $option[0] === '--client' && count($requested) !== 1) {
         fwrite(STDERR, $usage);
         exit(2);
     }
 
-    if ($option[0] === '--servers') {
+    if ($option[0] === '--client') {
+        $chosen = $values[0];
+    } elseif ($option[0] === '--servers') {
         $servers = $values;
     } else {
         $cases = $values;
     }
 }
+
+$cases ??= $clients[$chosen]['cases'];
+
+if (array_diff($cases, $clients[$chosen]['cases']) !== []) {
+    fwrite(STDERR, 'The ' . $chosen . ' client runs only the ' . implode(', ', $clients[$chosen]['cases']) . ' case.' . PHP_EOL . $usage);
+    exit(2);
+}
+
+$client = $clients[$chosen]['implementation'];
+$image = $clients[$chosen]['image'];
 
 $capture = static function (string ...$command): ?string {
     $process = @proc_open(array_values($command), [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
@@ -94,7 +110,7 @@ $venv = $work . '/venv';
 $logs = $work . '/logs';
 $results = $work . '/results.json';
 
-if (!$run($root, 'docker', 'build', '--file', 'tools/interop-runner/Dockerfile', '--tag', $image, '.')) {
+if (!$run($root, 'docker', 'build', '--file', 'tools/interop-runner/Dockerfile', ...$clients[$chosen]['build'], ...['--tag', $image, '.'])) {
     $fail('The client image did not build.');
 }
 

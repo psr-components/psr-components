@@ -35,13 +35,6 @@
     "extension-name": "psr_http",
     "os-families-exclude": [
       "windows"
-    ],
-    "configure-options": [
-      {
-        "name": "enable-psr-http-interop",
-        "needs-value": false,
-        "description": "Build what the QUIC Interop Runner needs, such as the TLS key log; never for production"
-      }
     ]
   },
   "extra": {
