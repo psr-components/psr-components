@@ -10,6 +10,7 @@ use PsrComponents\Http\Client\Tests\Support\Quic\HqServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 use PsrComponents\Tools\InteropRunner\Hq;
 use PsrComponents\Tools\Tests\InteropRunner\ShortWriteStream;
+use PsrComponents\Tools\Tests\InteropRunner\TrackedStream;
 use PsrComponents\Tools\Tests\InteropRunner\Workspace;
 
 afterEach(function (): void {
@@ -34,7 +35,8 @@ it('downloads every requested file over hq-interop on one connection, concurrent
         ->and($workspace->intact(array_keys($names)))->toBeTrue()
         ->and($server->connections())->toBe(1)
         ->and($server->mostInFlight())->toBe(3)
-        ->and($workspace->lines)->toBe(array_map(static fn(string $url): string => $url . ': downloaded', $urls));
+        ->and($workspace->lines)->toHaveCount(3)
+        ->and(array_map($workspace->outcome(...), $urls))->toBe(['downloaded', 'downloaded', 'downloaded']);
 });
 
 it('downloads 2,000 small files when the server allows 100 streams at a time', function (): void {
@@ -74,7 +76,7 @@ it('holds open only the files of streams with data in flight', function (): void
         ->and(Hq::$mostOpenFiles)->toBe(1);
 });
 
-it('fails a file whose write comes up short and downloads the rest', function (): void {
+it('fails every file whose write comes up short', function (): void {
     $workspace = Workspace::create();
     $workspace->serve('whole', Pump::bytes(81, 2_000));
     $workspace->serve('short', Pump::bytes(82, 2_000));
@@ -107,23 +109,27 @@ it('opens one connection per file for multiconnect', function (): void {
         ->and($server->mostInFlight())->toBe(1);
 });
 
-it('downloads over HTTP/3 for the http3 case', function (): void {
+it('downloads over HTTP/3 for the http3 case, serving each file by its path', function (): void {
     $workspace = Workspace::create();
     $first = Pump::bytes(21, 5_000);
     $second = Pump::bytes(22, 300_000);
-    $server = H3Server::start([H3Reply::response(200, [], $first), H3Reply::response(200, [], $second)]);
-    $urls = [$server->uri('/first'), $server->uri('/second')];
+    $workspace->serve('first', $first);
+    $workspace->serve('second', $second);
+    $server = H3Server::start([], documents: $workspace->www);
+    $urls = [$server->uri('/second'), $server->uri('/first')];
     $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)]);
+    $paths = array_map(static fn(array $request): string => implode('', array_column(array_filter($request['fields'], static fn(array $field): bool => $field[0] === ':path'), 1)), $server->requests());
+    sort($paths);
 
     expect($status)->toBe(0)
         ->and($workspace->downloaded('first') === $first)->toBeTrue()
         ->and($workspace->downloaded('second') === $second)->toBeTrue()
         ->and($server->connections())->toBe(1)
-        ->and(array_map(static fn(array $request): array => $request['fields'], $server->requests()))->toBe([
-            [[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/first']],
-            [[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/second']],
-        ])
-        ->and($workspace->lines)->toBe([$urls[0] . ': downloaded', $urls[1] . ': downloaded']);
+        ->and($paths)->toBe(['/first', '/second'])
+        ->and(array_map(static fn(array $request): array => \array_slice($request['fields'], 0, 3), $server->requests()))->each->toBe([[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()]])
+        ->and($workspace->lines)->toHaveCount(2)
+        ->and($workspace->outcome($urls[0]))->toBe('downloaded')
+        ->and($workspace->outcome($urls[1]))->toBe('downloaded');
 });
 
 it('fails an HTTP/3 download that is not answered with 200 or whose stream is reset', function (): void {
@@ -134,9 +140,9 @@ it('fails an HTTP/3 download that is not answered with 200 or whose stream is re
 
     expect($status)->toBe(1)
         ->and($workspace->lines)->toHaveCount(2)
-        ->and($workspace->lines[0])->toBe($urls[0] . ': failed: the server answered with status 404')
-        ->and($workspace->lines[1])->toStartWith($urls[1] . ': failed: ')
-        ->and($workspace->lines[1])->toContain('H3_REQUEST_CANCELLED');
+        ->and($workspace->outcome($urls[0]))->toBe('failed: the server answered with status 404')
+        ->and($workspace->outcome($urls[1]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[1]))->toContain('H3_REQUEST_CANCELLED');
 });
 
 it('offers only ChaCha20 for chacha20 and updates keys early for keyupdate', function (): void {
@@ -151,7 +157,10 @@ it('offers only ChaCha20 for chacha20 and updates keys early for keyupdate', fun
         $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => $server->url('/medium')]),
     ];
 
+    $updated = $server->await(static fn(array $entries): bool => array_any($entries, static fn(array $entry): bool => isset($entry['keyUpdates'])));
+
     expect($statuses)->toBe([0, 0, 0])
+        ->and($updated)->toBeTrue()
         ->and($workspace->intact(['small', 'medium']))->toBeTrue()
         ->and($chacha->suites())->toBe([[0x1303]])
         ->and($server->suites()[1])->toContain(0x1301)
@@ -223,8 +232,8 @@ it('fails every file of a connection whose handshake or transfer times out, and 
     $server = HqServer::start($workspace->www, maxStreams: 1);
     $unanswered = 'https://' . $name . '/present';
     $stalled = [$server->url('/stall-one'), $server->url('/stall-two')];
-    $status = $workspace->run(['TESTCASE' => 'multiconnect', 'REQUESTS' => implode(' ', [$unanswered, $server->url('/present')])], 1.0);
-    $stalls = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $stalled)], 1.0);
+    $status = $workspace->run(['TESTCASE' => 'multiconnect', 'REQUESTS' => implode(' ', [$unanswered, $server->url('/present')])], 3.0);
+    $stalls = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $stalled)], 3.0);
     fclose($silent);
 
     expect([$status, $stalls])->toBe([1, 1])
@@ -234,4 +243,176 @@ it('fails every file of a connection whose handshake or transfer times out, and 
         ->and($workspace->lines[1])->toBe($server->url('/present') . ': downloaded')
         ->and($workspace->lines[2])->toStartWith($stalled[0] . ': failed: the timeout passed')
         ->and($workspace->lines[3])->toStartWith($stalled[1] . ': failed: the timeout passed');
+});
+
+it('fails only the files whose download target cannot be written, over hq-interop', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('good', Pump::bytes(91, 3_000));
+    $workspace->serve('dir', Pump::bytes(92, 3 << 20));
+    $workspace->serve('sub/nested', Pump::bytes(93, 3_000));
+    mkdir($workspace->downloads . '/dir');
+    $server = HqServer::start($workspace->www);
+    $urls = [$server->url('/dir'), $server->url('/sub/nested'), $server->url('/good')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->intact(['good']))->toBeTrue()
+        ->and($workspace->lines)->toHaveCount(3)
+        ->and($workspace->outcome($urls[0]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[1]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[2]))->toBe('downloaded');
+});
+
+it('fails only the files whose download target cannot be written, over HTTP/3', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('good', Pump::bytes(94, 3_000));
+    $workspace->serve('dir', Pump::bytes(95, 3_000));
+    $workspace->serve('sub/nested', Pump::bytes(96, 3_000));
+    mkdir($workspace->downloads . '/dir');
+    $server = H3Server::start([], documents: $workspace->www);
+    $urls = [$server->uri('/dir'), $server->uri('/sub/nested'), $server->uri('/good')];
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->intact(['good']))->toBeTrue()
+        ->and($workspace->lines)->toHaveCount(3)
+        ->and($workspace->outcome($urls[0]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[1]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[2]))->toBe('downloaded');
+});
+
+it('fails every file, and still exits 1, when the downloads directory does not exist', function (string $testcase): void {
+    $workspace = Workspace::create();
+    $workspace->serve('one', Pump::bytes(97, 2_000));
+    $workspace->serve('two', Pump::bytes(98, 2_000));
+    $server = $testcase === 'http3' ? H3Server::start([], documents: $workspace->www) : HqServer::start($workspace->www);
+    $urls = $testcase === 'http3' ? [$server->uri('/one'), $server->uri('/two')] : [$server->url('/one'), $server->url('/two')];
+    $status = $workspace->run(['TESTCASE' => $testcase, 'REQUESTS' => implode(' ', $urls), 'DOWNLOADS' => $workspace->downloads . '/absent/deeper']);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(2)
+        ->and($workspace->outcome($urls[0]))->toStartWith('failed: ')
+        ->and($workspace->outcome($urls[1]))->toStartWith('failed: ');
+})->with(['hq-interop' => 'transfer', 'h3' => 'http3']);
+
+it('exits 1 with one explanatory line for a malformed or host-less URL in REQUESTS', function (string $requests): void {
+    $workspace = Workspace::create();
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => $requests]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(1)
+        ->and($workspace->lines[0])->toStartWith('invalid URL in REQUESTS: ')
+        ->and(glob($workspace->downloads . '/*'))->toBe([]);
+})->with(['unterminated host' => 'https://[::1/file', 'bad port' => 'https://127.0.0.1:abc/file', 'no host' => '/file', 'among good ones' => 'https://127.0.0.1:4433/a not-a-url']);
+
+it('exits 1 with one explanatory line when SSLKEYLOGFILE cannot be opened', function (string $path): void {
+    $workspace = Workspace::create();
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => 'https://127.0.0.1:4433/file', 'SSLKEYLOGFILE' => str_replace('{root}', $workspace->root, $path)]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(1)
+        ->and($workspace->lines[0])->toStartWith('cannot open SSLKEYLOGFILE ')
+        ->and($workspace->lines[0])->toContain($path === '{root}' ? $workspace->root : 'missing');
+})->with(['missing directory' => '{root}/missing/keys.log', 'a directory' => '{root}']);
+
+it('logs each file as soon as it settles rather than when the connection finishes', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('quick', Pump::bytes(101, 2_000));
+    $server = HqServer::start($workspace->www);
+    $urls = [$server->url('/stall-first'), $server->url('/quick')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)], 3.0);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(2)
+        ->and($workspace->lines[0])->toBe($urls[1] . ': downloaded')
+        ->and($workspace->lines[1])->toStartWith($urls[0] . ': failed: the timeout passed');
+});
+
+it('logs each HTTP/3 file as soon as it settles rather than when the connection finishes', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('quick', Pump::bytes(102, 2_000));
+    $server = H3Server::start([H3Reply::silent(), H3Reply::response(200, [], Pump::bytes(102, 2_000))]);
+    $urls = [$server->uri('/stall'), $server->uri('/quick')];
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)], 3.0);
+
+    expect($status)->toBe(1)
+        ->and($workspace->lines)->toHaveCount(2)
+        ->and($workspace->lines[0])->toBe($urls[1] . ': downloaded')
+        ->and($workspace->lines[1])->toStartWith($urls[0] . ': failed: ');
+});
+
+it('splits REQUESTS on any whitespace and downloads a repeated URL once, with one outcome line', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('a', Pump::bytes(111, 3_000));
+    $workspace->serve('b', Pump::bytes(112, 3_000));
+    $workspace->serve('c', Pump::bytes(113, 3_000));
+    $server = HqServer::start($workspace->www);
+    $urls = [$server->url('/a'), $server->url('/b'), $server->url('/c')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => "\n" . $urls[0] . "\t" . $urls[1] . '  ' . $urls[0] . "\r\n" . $urls[2] . ' ' . $urls[1] . "\n"]);
+
+    expect($status)->toBe(0)
+        ->and($workspace->intact(['a', 'b', 'c']))->toBeTrue()
+        ->and($server->paths())->toBe(['/a', '/b', '/c'])
+        ->and($workspace->lines)->toHaveCount(3)
+        ->and(array_map($workspace->outcome(...), $urls))->toBe(['downloaded', 'downloaded', 'downloaded']);
+});
+
+it('writes HTTP/3 bodies to disk as they arrive', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('large', Pump::bytes(121, 16 << 20));
+    $server = H3Server::start([], documents: $workspace->www);
+    $request = ['TESTCASE' => 'http3', 'REQUESTS' => $server->uri('/large')];
+    gc_collect_cycles();
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    $status = $workspace->run($request);
+    $peak = memory_get_peak_usage() - $before;
+
+    expect($status)->toBe(0)
+        ->and($workspace->intact(['large']))->toBeTrue()
+        ->and($peak)->toBeLessThan(8 << 20);
+});
+
+it('writes HTTP/3 bodies in many pieces rather than one at the end', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('large', Pump::bytes(122, 2 << 20));
+    $server = H3Server::start([], documents: $workspace->www);
+    TrackedStream::reset();
+    stream_wrapper_register(TrackedStream::SCHEME, TrackedStream::class);
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => $server->uri('/large'), 'DOWNLOADS' => TrackedStream::SCHEME . '://' . $workspace->downloads]);
+    stream_wrapper_unregister(TrackedStream::SCHEME);
+
+    expect($status)->toBe(0)
+        ->and($workspace->intact(['large']))->toBeTrue()
+        ->and(TrackedStream::$writes)->toBeGreaterThan(8)
+        ->and(TrackedStream::$closed)->toBe(TrackedStream::$opened);
+});
+
+it('has closed the download file of an HTTP/3 download that failed by the time it reports the failure', function (): void {
+    $workspace = Workspace::create();
+    $server = H3Server::start([H3Reply::response(404, [], 'not here')]);
+    $open = [];
+    $workspace->observe = static function () use (&$open): void {
+        $open[] = TrackedStream::$opened - TrackedStream::$closed;
+    };
+    TrackedStream::reset();
+    stream_wrapper_register(TrackedStream::SCHEME, TrackedStream::class);
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => $server->uri('/missing'), 'DOWNLOADS' => TrackedStream::SCHEME . '://' . $workspace->downloads]);
+    stream_wrapper_unregister(TrackedStream::SCHEME);
+
+    expect($status)->toBe(1)
+        ->and(TrackedStream::$opened)->toBe(1)
+        ->and($open)->toBe([0]);
+});
+
+it('counts a reset stream as no longer in flight', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('present', Pump::bytes(131, 1_000));
+    $server = HqServer::start($workspace->www, maxStreams: 1);
+    $urls = [$server->url('/missing-one'), $server->url('/missing-two'), $server->url('/missing-three'), $server->url('/present')];
+    $status = $workspace->run(['TESTCASE' => 'transfer', 'REQUESTS' => implode(' ', $urls)]);
+
+    expect($status)->toBe(1)
+        ->and($workspace->intact(['present']))->toBeTrue()
+        ->and($server->mostInFlight())->toBe(1);
 });

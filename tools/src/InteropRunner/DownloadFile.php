@@ -8,15 +8,19 @@ use Override;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 use PsrComponents\Http\Factory\HttpFactory;
+use RuntimeException;
 
-final readonly class DownloadFile implements StreamFactoryInterface
+final class DownloadFile implements StreamFactoryInterface
 {
-    public function __construct(private string $path, private HttpFactory $factory = new HttpFactory()) {}
+    /** @var list<StreamInterface> */
+    private array $opened = [];
+
+    public function __construct(private readonly string $path, private readonly HttpFactory $factory = new HttpFactory()) {}
 
     #[Override]
     public function createStream(string $content = ''): StreamInterface
     {
-        $stream = $this->createStreamFromFile($this->path);
+        $stream = $this->createStreamFromFile($this->path, 'w+b');
         $stream->write($content);
 
         return $stream;
@@ -25,7 +29,33 @@ final readonly class DownloadFile implements StreamFactoryInterface
     #[Override]
     public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
     {
-        return $this->factory->createStreamFromResource(fopen($this->path, 'w+b'));
+        $reason = 'Failed to open stream';
+        set_error_handler(static function (int $level, string $message) use (&$reason): bool {
+            $reason = $message;
+
+            return true;
+        });
+
+        try {
+            $resource = fopen($this->path, $mode);
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($resource === false) {
+            throw new RuntimeException($reason);
+        }
+
+        return $this->opened[] = $this->factory->createStreamFromResource($resource);
+    }
+
+    public function close(): void
+    {
+        foreach ($this->opened as $stream) {
+            $stream->close();
+        }
+
+        $this->opened = [];
     }
 
     #[Override]

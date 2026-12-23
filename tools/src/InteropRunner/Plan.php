@@ -67,6 +67,11 @@ final readonly class Plan
         };
     }
 
+    public function h3(): bool
+    {
+        return $this->alpn === self::H3;
+    }
+
     /** @param (Closure(string): void)|null $keyLog */
     public function interop(?Closure $keyLog): Interop
     {
