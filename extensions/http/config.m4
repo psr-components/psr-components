@@ -12,6 +12,14 @@ PHP_ARG_ENABLE([psr-http-interop],
   [no])
 
 if test "$PHP_PSR_HTTP" != "no"; then
+  AC_MSG_CHECKING([whether pointers are 64 bits wide])
+  AC_COMPUTE_INT([PSR_HTTP_POINTER_SIZE], [sizeof(void *)], [], [PSR_HTTP_POINTER_SIZE=0])
+  if test "$PSR_HTTP_POINTER_SIZE" != "8"; then
+    AC_MSG_RESULT([no])
+    AC_MSG_ERROR([psr_http needs a 64-bit build of PHP, where int and pointers are 64 bits wide; this target's pointers are $PSR_HTTP_POINTER_SIZE bytes. Use the PHP transport that psr-components/http-client ships on this platform.])
+  fi
+  AC_MSG_RESULT([yes])
+
   PKG_CHECK_MODULES([OPENSSL], [openssl >= 3.5.0], [], [
     AC_MSG_ERROR([psr_http needs OpenSSL 3.5 or newer, found through pkg-config. Install it, or set PKG_CONFIG_PATH to the directory that holds its openssl.pc.])
   ])

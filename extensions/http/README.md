@@ -10,7 +10,7 @@ Install it with [PIE](https://github.com/php/pie):
 pie install psr-components/ext-http
 ```
 
-It builds on Linux and macOS, for PHP 8.5 and 8.6, thread-safe or not. There is no Windows build.
+It builds on 64-bit Linux and macOS, for PHP 8.5 and 8.6, thread-safe or not. There is no Windows build, and configuration stops on a 32-bit target, such as the 386 and arm/v7 PHP images.
 
 The build needs OpenSSL 3.5 or newer, found through `pkg-config`, and it must be the same OpenSSL that your PHP links, because two copies of OpenSSL in one process can clash: `php -i | grep 'OpenSSL Library'` shows which one that is. When `pkg-config` finds another copy, set `PKG_CONFIG_PATH` to the `lib/pkgconfig` directory of the right one, for example `PKG_CONFIG_PATH="$(brew --prefix openssl@4)/lib/pkgconfig" pie install psr-components/ext-http` for a Homebrew PHP that links `openssl@4`. The extension refuses to load, with a warning, when the OpenSSL it finds at run time is older than 3.5.
 
