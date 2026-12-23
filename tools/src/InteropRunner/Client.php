@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Tools\InteropRunner;
 
 use Closure;
+use InvalidArgumentException;
+use LogicException;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -15,6 +17,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Uri;
+use RuntimeException;
 use SplFileObject;
 
 final readonly class Client
@@ -46,13 +49,38 @@ final readonly class Client
             return self::UNSUPPORTED;
         }
 
-        $keyLog = ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
+        try {
+            $keyLog = ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
+        } catch (RuntimeException|LogicException $error) {
+            ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
+
+            return self::FAILED;
+        }
+
+        try {
+            $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
+        } catch (InvalidArgumentException $error) {
+            ($this->log)('invalid URL in REQUESTS: ' . $error->getMessage());
+
+            return self::FAILED;
+        }
+
         $interop = $plan->interop($keyLog instanceof SplFileObject ? static function (string $line) use ($keyLog): void {
             $keyLog->fwrite($line);
             $keyLog->fflush();
         } : null);
-        $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
-        $succeeded = new Loop()->run(fn(): bool => array_reduce($connections, fn(bool $succeeded, array $connection): bool => $this->report($this->fetch($plan, $interop, ...$connection)) && $succeeded, true));
+
+        $succeeded = new Loop()->run(function () use ($connections, $plan, $interop): bool {
+            $succeeded = true;
+
+            foreach ($connections as $connection) {
+                if (!$this->fetch($plan, $interop, ...$connection)) {
+                    $succeeded = false;
+                }
+            }
+
+            return $succeeded;
+        });
 
         return $succeeded ? self::SUCCEEDED : self::FAILED;
     }
@@ -62,9 +90,17 @@ final readonly class Client
     {
         $connections = [];
 
-        foreach (array_filter(explode(' ', $requests), static fn(string $url): bool => $url !== '') as $index => $url) {
+        $parts = preg_split('/\s+/', trim($requests), -1, PREG_SPLIT_NO_EMPTY);
+        $urls = $parts === false ? [] : array_values(array_unique($parts));
+
+        foreach ($urls as $index => $url) {
             $uri = new Uri($url);
             $host = $uri->getHost();
+
+            if ($host === '') {
+                throw new InvalidArgumentException(\sprintf('"%s" has no host; give each request as an absolute https URL.', $url));
+            }
+
             $port = $uri->getPort() ?? self::HTTPS_PORT;
             $path = $uri->getPath() === '' ? '/' : $uri->getPath();
             $key = $perConnection ? (string) $index : $host . ':' . $port;
@@ -75,38 +111,41 @@ final readonly class Client
         return array_values($connections);
     }
 
-    /** @param array<string, ?string> $outcomes */
-    private function report(array $outcomes): bool
+    /** @param list<array{string, string, string}> $files */
+    private function fetch(Plan $plan, Interop $interop, string $host, int $port, array $files): bool
     {
-        foreach ($outcomes as $url => $error) {
+        $succeeded = true;
+        $unsettled = array_fill_keys(array_column($files, 0), true);
+        $settle = function (string $url, ?string $error) use (&$succeeded, &$unsettled): void {
+            unset($unsettled[$url]);
+            $succeeded = $succeeded && $error === null;
             ($this->log)($url . ': ' . ($error === null ? 'downloaded' : 'failed: ' . $error));
-        }
-
-        return !\in_array(false, array_map(is_null(...), $outcomes), true);
-    }
-
-    /**
-     * @param list<array{string, string, string}> $files
-     * @return array<string, ?string>
-     */
-    private function fetch(Plan $plan, Interop $interop, string $host, int $port, array $files): array
-    {
+        };
         $deadline = Deadline::in($this->timeout);
         $quic = null;
+        $reason = self::UNFINISHED;
 
         try {
-            $quic = PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->alpn === Plan::H3 ? ErrorCode::describe(...) : null, $interop);
+            $quic = PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop);
             Driver::until($quic, $quic->established(...), $deadline);
 
-            $outcomes = $plan->alpn === Plan::H3 ? H3::download($quic, $host . ':' . $port, $files, $deadline) : Hq::download($quic, $files, $deadline);
-
-            return array_replace(array_fill_keys(array_column($files, 0), self::UNFINISHED), $outcomes);
+            if ($plan->h3()) {
+                H3::download($quic, $host . ':' . $port, $files, $deadline, $settle);
+            } else {
+                Hq::download($quic, $files, $deadline, $settle);
+            }
         } catch (Failure $failure) {
-            return array_fill_keys(array_column($files, 0), $failure->getMessage());
+            $reason = $failure->getMessage();
         } finally {
             if ($quic instanceof QuicConnection) {
-                $quic->close($plan->alpn === Plan::H3 ? ErrorCode::NoError->value : 0);
+                $quic->close($plan->h3() ? ErrorCode::NoError->value : 0);
             }
         }
+
+        foreach (array_keys($unsettled) as $url) {
+            $settle($url, $reason);
+        }
+
+        return $succeeded;
     }
 }

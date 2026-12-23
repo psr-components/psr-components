@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\InteropRunner;
 
+use Closure;
+use LogicException;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use RuntimeException;
 use SplFileObject;
 
 final class Hq
@@ -25,30 +28,27 @@ final class Hq
     /** @var array<int, SplFileObject> */
     private array $files = [];
 
-    /** @var array<string, ?string> */
-    private array $outcomes = [];
-
-    /** @param list<array{string, string, string}> $files */
-    private function __construct(private readonly QuicConnection $quic, array $files)
+    /** @param list<array{string, string, string}> $files
+     * @param Closure(string, ?string): void $settle
+     */
+    private function __construct(private readonly QuicConnection $quic, array $files, private readonly Closure $settle)
     {
         $this->pending = $files;
     }
 
     /**
      * @param list<array{string, string, string}> $files
-     * @return array<string, ?string>
+     * @param Closure(string, ?string): void $settle
      */
-    public static function download(QuicConnection $quic, array $files, Deadline $deadline): array
+    public static function download(QuicConnection $quic, array $files, Deadline $deadline, Closure $settle): void
     {
-        $download = new self($quic, $files);
+        $download = new self($quic, $files, $settle);
 
         try {
             Driver::until($quic, $download->advance(...), $deadline);
         } catch (Failure $failure) {
             $download->fail($failure);
         }
-
-        return $download->outcomes;
     }
 
     private function advance(): bool
@@ -65,32 +65,42 @@ final class Hq
                 $this->active[$id][1] = substr($request, $this->quic->write($id, $request, true));
             }
 
-            $reset = $this->quic->resetReceived($id);
-
-            $error = $reset === null ? $this->store($id, $target, $this->quic->read($id)) : \sprintf('the server reset the stream with error code 0x%x', $reset);
-
-            if ($error === null && $this->quic->finished($id)) {
-                $this->file($id, $target);
-            }
+            $error = $this->receive($id, $target);
 
             if ($error !== null || $this->quic->finished($id)) {
                 unset($this->active[$id], $this->files[$id]);
-                $this->outcomes[$url] = $error;
+                ($this->settle)($url, $error);
             }
         }
 
         return $this->pending === [] && $this->active === [];
     }
 
-    private function store(int $id, string $target, string $data): ?string
+    private function receive(int $id, string $target): ?string
     {
-        if ($data === '') {
-            return null;
+        $reset = $this->quic->resetReceived($id);
+
+        if ($reset !== null) {
+            return \sprintf('the server reset the stream with error code 0x%x', $reset);
         }
 
-        $written = $this->file($id, $target)->fwrite($data);
+        try {
+            $data = $this->quic->read($id);
 
-        return $written === \strlen($data) ? null : \sprintf('wrote %d of %d bytes to %s', (int) $written, \strlen($data), $target);
+            if ($data !== '') {
+                $written = $this->file($id, $target)->fwrite($data);
+
+                return $written === \strlen($data) ? null : \sprintf('wrote %d of %d bytes to %s', (int) $written, \strlen($data), $target);
+            }
+
+            if ($this->quic->finished($id)) {
+                $this->file($id, $target);
+            }
+        } catch (RuntimeException|LogicException $error) {
+            return $error->getMessage();
+        }
+
+        return null;
     }
 
     private function file(int $id, string $target): SplFileObject
@@ -103,16 +113,13 @@ final class Hq
 
     private function fail(Failure $failure): void
     {
-        foreach ($this->active as [$url]) {
-            $this->outcomes[$url] = $failure->getMessage();
-        }
-
-        foreach ($this->pending as [$url]) {
-            $this->outcomes[$url] = $failure->getMessage();
-        }
-
+        $unsettled = [...array_values($this->active), ...$this->pending];
         $this->active = [];
         $this->files = [];
         $this->pending = [];
+
+        foreach ($unsettled as [$url]) {
+            ($this->settle)($url, $failure->getMessage());
+        }
     }
 }

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\Tests\InteropRunner;
 
+use Closure;
+use FilesystemIterator;
 use PsrComponents\Tools\InteropRunner\Client;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 final class Workspace
 {
@@ -13,6 +17,8 @@ final class Workspace
 
     /** @var list<string> */
     public array $lines = [];
+
+    public ?Closure $observe = null;
 
     private function __construct(public readonly string $root, public readonly string $www, public readonly string $downloads) {}
 
@@ -38,7 +44,9 @@ final class Workspace
 
     public function serve(string $name, string $content): void
     {
-        file_put_contents($this->www . '/' . $name, $content);
+        $path = $this->www . '/' . $name;
+        is_dir(\dirname($path)) || mkdir(\dirname($path), 0o700, true);
+        file_put_contents($path, $content);
     }
 
     /** @param array<string, string> $environment */
@@ -46,9 +54,21 @@ final class Workspace
     {
         $log = function (string $line): void {
             $this->lines[] = $line;
+            ($this->observe)?->__invoke($line);
         };
 
         return ($timeout === null ? new Client($log) : new Client($log, $timeout))->run($environment + ['DOWNLOADS' => $this->downloads]);
+    }
+
+    public function outcome(string $url): ?string
+    {
+        foreach ($this->lines as $line) {
+            if (str_starts_with($line, $url . ': ')) {
+                return substr($line, \strlen($url) + 2);
+            }
+        }
+
+        return null;
     }
 
     public function downloaded(string $name): ?string
@@ -74,12 +94,12 @@ final class Workspace
 
     private function remove(): void
     {
-        foreach (['www', 'downloads'] as $directory) {
-            array_map(unlink(...), glob($this->root . '/' . $directory . '/*') ?: []);
-            rmdir($this->root . '/' . $directory);
+        $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+
+        foreach ($items as $item) {
+            $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
         }
 
-        array_map(unlink(...), glob($this->root . '/*') ?: []);
         rmdir($this->root);
     }
 }

@@ -57,3 +57,8 @@ it('builds the internal interop hooks from the plan and the key log sink', funct
         ->and($interop?->keyUpdateAfter)->toBeNull()
         ->and($interop?->keyLog)->toBe($sink);
 });
+
+it('says whether it speaks HTTP/3', function (): void {
+    expect(Plan::for('http3')?->h3())->toBeTrue()
+        ->and(Plan::for('transfer')?->h3())->toBeFalse();
+});
