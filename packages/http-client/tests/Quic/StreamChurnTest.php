@@ -53,6 +53,29 @@ it('keeps one STOP_SENDING and one RESET_STREAM queued per stream however often 
         ->and($server->streams()->received(ResetStream::class))->toHaveCount(1);
 });
 
+it('sends no second STOP_SENDING when the application stops a stream again after the first was sent', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'partial', false);
+    $link->run(static fn(): bool => 'partial' === ($server->streams()->data[$id] ?? ''), $link->now + 1_000 * Link::MS);
+    $server->streams()->controls = [];
+
+    $client->stop($id, 0x10c);
+    $first = $client->transmit($link->now);
+    $client->stop($id, 0x10c);
+    $second = $client->transmit($link->now);
+    $server->receive((string) $first, $link->now);
+    $link->run(static fn(): bool => false, $link->now + 1_000 * Link::MS);
+
+    expect($first)->not->toBeNull()
+        ->and($second)->toBeNull()
+        ->and($server->streams()->received(StopSending::class))->toHaveCount(1)
+        ->and($client->failure())->toBeNull();
+});
+
 it('accepts unidirectional streams past its initial 16 as the server finishes earlier ones', function (): void {
     $client = TestServer::core();
     $server = new TestServer();

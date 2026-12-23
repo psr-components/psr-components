@@ -408,6 +408,15 @@ it('sends STOP_SENDING, then discards and credits whatever the peer still sends'
         ->and($client->receive(3))->toBeNull();
 });
 
+it('sends STOP_SENDING once however often the application stops the stream', function (): void {
+    $stream = new ReceiveStream(3, 1000);
+    $stream->data(new Stream(3, 0, 'abc', false));
+
+    expect($stream->stop(0x10b))->toEqual(new StopSending(3, 0x10b))
+        ->and($stream->stop(0x10c))->toBeNull()
+        ->and($stream->read())->toBe('');
+});
+
 it('surfaces a RESET_STREAM and releases the stream once the application has read it', function (): void {
     $client = StreamPeers::client(StreamPeers::params());
     $stream = $client->receive(3) ?? throw new LogicException();

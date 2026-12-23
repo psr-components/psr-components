@@ -26,7 +26,7 @@ final class ReceiveStream
 
     private bool $resetRead = false;
 
-    private bool $stopped = false;
+    private ?StopSending $stop = null;
 
     public function __construct(public readonly int $id, private readonly int $window)
     {
@@ -76,12 +76,15 @@ final class ReceiveStream
         return $this->resetCode;
     }
 
-    public function stop(int $code): StopSending
+    public function stop(int $code): ?StopSending
     {
-        $this->stopped = true;
         $this->reassembly = null;
 
-        return new StopSending($this->id, $code);
+        if ($this->stop instanceof StopSending) {
+            return null;
+        }
+
+        return $this->stop = new StopSending($this->id, $code);
     }
 
     public function update(): ?MaxStreamData
@@ -107,7 +110,7 @@ final class ReceiveStream
 
     public function done(): bool
     {
-        return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stopped);
+        return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
     }
 
     private function account(int $end, bool $fin): int
