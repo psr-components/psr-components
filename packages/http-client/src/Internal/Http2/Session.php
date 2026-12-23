@@ -75,7 +75,7 @@ final class Session implements Multiplexed
 
     private int $continuations = 0;
 
-    /** @var array<int, Stream> */
+    /** @var array<int, int> */
     private array $closed = [];
 
     private string $outbox;
@@ -160,7 +160,7 @@ final class Session implements Multiplexed
             throw $error;
         } finally {
             unset($this->streams[$stream->id]);
-            $this->closed[$stream->id] = $stream;
+            $this->closed[$stream->id] = $stream->unacked;
             $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
         }
     }
@@ -459,9 +459,7 @@ final class Session implements Multiplexed
             $this->unacked = 0;
         }
 
-        $known = $this->streams[$frame->stream] ?? $this->closed[$frame->stream] ?? null;
-
-        if ($known instanceof Stream && ($known->unacked += $length) > self::STREAM_WINDOW) {
+        if ($this->unackedOn($frame->stream, $length) > self::STREAM_WINDOW) {
             throw new ProtocolError(ErrorCode::FlowControlError, sprintf('the server sent more DATA on stream %d than its window of %d bytes allows', $frame->stream, self::STREAM_WINDOW));
         }
 
@@ -756,6 +754,15 @@ final class Session implements Multiplexed
         } elseif ($stream->sendWindow > self::MAX_WINDOW) {
             $this->streamError($stream->id, ErrorCode::FlowControlError, new Malformed(sprintf('the server raised the window of stream %d above 2^31 - 1', $stream->id)));
         }
+    }
+
+    private function unackedOn(int $id, int $length): int
+    {
+        if (isset($this->streams[$id])) {
+            return $this->streams[$id]->unacked += $length;
+        }
+
+        return isset($this->closed[$id]) ? $this->closed[$id] += $length : 0;
     }
 
     private function opened(int $id): void
