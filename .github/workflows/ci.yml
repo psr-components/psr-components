@@ -204,10 +204,69 @@ jobs:
           path: build/interop-runner/logs
           if-no-files-found: ignore
 
+  extension:
+    name: Extension (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, PHP 8.5
+            os: ubuntu-latest
+            php: '8.5'
+            export: true
+          - name: Linux, PHP 8.6
+            os: ubuntu-latest
+            php: '8.6'
+          - name: Linux, PHP 8.5 ZTS
+            os: ubuntu-latest
+            php: '8.5'
+            phpts: zts
+          - name: macOS, PHP 8.5
+            os: macos-latest
+            php: '8.5'
+          - name: macOS, PHP 8.6
+            os: macos-latest
+            php: '8.6'
+          - name: Linux, PHP 8.5, sanitizers
+            os: ubuntu-latest
+            php: '8.5'
+            cflags: -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+        env:
+          phpts: ${{ matrix.phpts || 'nts' }}
+      - name: Check that the committed arginfo matches the stub
+        working-directory: extensions/http
+        run: |
+          phpize
+          php build/gen_stub.php psr_http.stub.php
+          git diff --exit-code psr_http_arginfo.h
+      - name: Build from what PIE downloads
+        if: matrix.export
+        run: |
+          mkdir "$RUNNER_TEMP/export"
+          git archive HEAD:extensions/http | tar -x -C "$RUNNER_TEMP/export"
+          cd "$RUNNER_TEMP/export"
+          phpize
+          ./configure --with-php-config="$(command -v php-config)"
+          make -j4
+          NO_INTERACTION=1 REPORT_EXIT_STATUS=1 TEST_PHP_ARGS=--show-diff make test
+      - uses: ./.github/actions/build-extension
+        with:
+          cflags: ${{ matrix.cflags }}
+
   required:
     name: Required
     if: always()
-    needs: [tests, coverage, static, benchmarks, fuzz, interop, quic-interop, quic-interop-runner]
+    needs: [tests, coverage, static, benchmarks, fuzz, interop, quic-interop, quic-interop-runner, extension]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to succeed
