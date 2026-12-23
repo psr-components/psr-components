@@ -321,10 +321,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Split packages/${{ matrix.package }}
+      - name: Split ${{ matrix.path || format('packages/{0}', matrix.package) }}
         env:
-          PACKAGE: ${{ matrix.package }}
-        run: git subtree split --prefix="packages/$PACKAGE" -b split
+          PREFIX: ${{ matrix.path || format('packages/{0}', matrix.package) }}
+        run: git subtree split --prefix="${PREFIX}" -b split
       - name: Configure the deploy key
         env:
           SPLIT_KEY: ${{ secrets[matrix.key] }}
