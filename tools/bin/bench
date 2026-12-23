@@ -8,6 +8,7 @@ namespace PsrComponents\Tools\Bench;
 use PsrComponents\Benchmarks\Cache\ApcuBench;
 use PsrComponents\Benchmarks\Clock\ClockBench;
 use PsrComponents\Benchmarks\Container\ContainerBench;
+use PsrComponents\Benchmarks\HttpClient\Http3Bench;
 use PsrComponents\Benchmarks\HttpFactory\FactoryBench;
 use PsrComponents\Benchmarks\Link\BuildBench;
 use RuntimeException;
@@ -31,6 +32,8 @@ const GATES = [
 const COMPILED_CONTAINERS = 'Symfony and PHP-DI compile one container class for the whole app, so';
 const TEST_DOUBLES = 'FakeClock and MockClock are test doubles, so their speed matters only in tests';
 
+const HTTP3_UNTIL_EXTENSION = 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported';
+
 const REPORTED_ONLY = [
     ApcuBench::class . '::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
     FactoryBench::class . '::benchCreateStreamFromFile' => 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read',
@@ -40,6 +43,9 @@ const REPORTED_ONLY = [
     ClockBench::class . '::benchFakeNow' => TEST_DOUBLES,
     ClockBench::class . '::benchFakeSleep' => TEST_DOUBLES,
     ClockBench::class . '::benchFakeAdvance' => TEST_DOUBLES,
+    Http3Bench::class . '::benchSmallGetH3' => HTTP3_UNTIL_EXTENSION,
+    Http3Bench::class . '::benchGet1mH3' => HTTP3_UNTIL_EXTENSION,
+    Http3Bench::class . '::benchConcurrent20H3' => HTTP3_UNTIL_EXTENSION,
     ClockBench::class . '::benchSleepZero' => 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio',
 ];
 

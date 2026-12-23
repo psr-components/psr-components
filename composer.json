@@ -106,8 +106,14 @@
       "phpbench run --dump-file=build/bench.xml --report=aggregate",
       "@php tools/bin/bench compare build/bench.xml"
     ],
-    "bench:linux": "docker run --rm -v \"$PWD\":/app -w /app php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 sh -c 'apt-get update -qq && apt-get install -y -qq nghttp2-server > /dev/null && pecl install apcu > /dev/null && docker-php-ext-enable apcu && mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml'",
-    "bench:linux:jit": "docker run --rm -v \"$PWD\":/app -w /app php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 sh -c 'apt-get update -qq && apt-get install -y -qq nghttp2-server > /dev/null && pecl install apcu > /dev/null && docker-php-ext-enable apcu && mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --config=phpbench.jit.json --dump-file=build/bench-linux-jit.xml --report=aggregate && php tools/bin/bench compare build/bench-linux-jit.xml'",
+    "bench:linux": [
+      "Composer\\Config::disableProcessTimeout",
+      "docker build --quiet --file tools/bench/Dockerfile --tag psr-components-bench:local tools/bench && docker run --rm -v \"$PWD\":/app -w /app psr-components-bench:local sh -c 'mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml'"
+    ],
+    "bench:linux:jit": [
+      "Composer\\Config::disableProcessTimeout",
+      "docker build --quiet --file tools/bench/Dockerfile --tag psr-components-bench:local tools/bench && docker run --rm -v \"$PWD\":/app -w /app psr-components-bench:local sh -c 'mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --config=phpbench.jit.json --dump-file=build/bench-linux-jit.xml --report=aggregate && php tools/bin/bench compare build/bench-linux-jit.xml'"
+    ],
     "check": [
       "@lint:composer",
       "@monorepo:validate",

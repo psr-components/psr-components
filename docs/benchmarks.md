@@ -46,6 +46,16 @@ The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Gu
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
+### HTTP/3
+
+The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components-php` column is `Client` with `Http3::Only` on its PHP QUIC transport. It is reported, not gated; the gate starts once the `psr_http` extension is in the benchmark image. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-23:
+
+| Operation | psr-components-php | Guzzle | Symfony |
+|---|---|---|---|
+| GET with a 1 KiB response | 263 μs | 207 μs | 221 μs |
+| GET with a 1 MiB response | 8203 μs | 1511 μs | 1810 μs |
+| 20 GETs at once, 1 KiB each | 2502 μs | 1681 μs | 1367 μs |
+
 ## `http-handlers`
 
 The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
