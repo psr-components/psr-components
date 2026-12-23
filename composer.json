@@ -109,7 +109,7 @@
     ],
     "bench:linux": [
       "Composer\\Config::disableProcessTimeout",
-      "docker build --quiet --file tools/bench/Dockerfile --tag psr-components-bench:local extensions/http && docker run --rm -v \"$PWD\":/app -w /app psr-components-bench:local sh -c 'mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml && PHP_INI_SCAN_DIR=/usr/local/etc/php/php-path.d php vendor/bin/phpbench run --filter=Http3Bench --report=aggregate'"
+      "docker build --quiet --file tools/bench/Dockerfile --tag psr-components-bench:local extensions/http && docker run --rm -v \"$PWD\":/app -w /app psr-components-bench:local sh -c 'mkdir -p build && php -d apc.enable_cli=1 vendor/bin/phpbench run --dump-file=build/bench-linux.xml --report=aggregate && php tools/bin/bench compare build/bench-linux.xml --http3=gated && PHP_INI_SCAN_DIR=/usr/local/etc/php/php-path.d php vendor/bin/phpbench run --filter=Http3Bench --report=aggregate'"
     ],
     "bench:linux:jit": [
       "Composer\\Config::disableProcessTimeout",

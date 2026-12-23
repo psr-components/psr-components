@@ -161,6 +161,14 @@ it('names a subject by its path under Benchmarks, or nothing when the report lac
         ->and(packagedReport()->name('PsrComponents\\Benchmarks\\Cache\\ApcuBench::benchApcuMiss'))->toBeNull();
 });
 
+it('says whether a subject has results from an implementation', function (): void {
+    $report = subjects(namedSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', 'benchGet1mH3', ...['psr-components-php' => '2', 'guzzle' => '1']));
+
+    expect($report->has('PsrComponents\\Benchmarks\\HttpClient\\Http3Bench::benchGet1mH3', 'psr-components-php'))->toBeTrue()
+        ->and($report->has('PsrComponents\\Benchmarks\\HttpClient\\Http3Bench::benchGet1mH3', 'psr-components'))->toBeFalse()
+        ->and($report->has('PsrComponents\\Benchmarks\\HttpClient\\Http3Bench::benchSmallGetH3', 'guzzle'))->toBeFalse();
+});
+
 it('keys subjects by class and prints them by their path under Benchmarks', function (): void {
     $report = subjects(
         namedSubject('\\PsrComponents\\Benchmarks\\Cache\\SameBench', 'benchA', ...['psr-components' => '3', 'symfony' => '1']),

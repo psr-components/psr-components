@@ -229,8 +229,19 @@ it('gates the other benchmarks of a class that has a reported one', function (st
     'within the limit' => ['1.05', 0],
 ]);
 
-it('gates HTTP/3 with the extension and reports it without', function (string $subject, string $competitor): void {
-    $xml = benchXml(benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', $subject, ...['psr-components' => '1.20', 'guzzle' => $competitor === 'guzzle' ? '1' : '2', 'symfony' => $competitor === 'symfony' ? '1' : '2']));
+function http3Xml(string $slow = '', string $ours = 'psr-components'): string
+{
+    $subjects = [];
+
+    foreach (['benchSmallGetH3', 'benchGet1mH3', 'benchConcurrent20H3'] as $subject) {
+        $subjects[] = benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', $subject, ...[$ours => $subject === $slow ? '1.20' : '1', 'guzzle' => '1', 'symfony' => '2']);
+    }
+
+    return benchXml(...$subjects);
+}
+
+it('gates HTTP/3 with the extension and reports it without', function (string $subject): void {
+    $xml = http3Xml($subject);
 
     [$gatedStatus, $gated, $gatedErrors] = runBench($xml, '--http3=gated');
     [$reportedStatus, $reported, $reportedErrors] = runBench($xml, '--http3=reported');
@@ -238,18 +249,74 @@ it('gates HTTP/3 with the extension and reports it without', function (string $s
     expect($gatedStatus)->toBe(1)
         ->and($gatedErrors)->toBe('')
         ->and($gated)->not->toContain('reported, not gated')
-        ->and($gated)->toEndWith("HttpClient\\Http3Bench::{$subject}: psr-components takes 1.20x {$competitor}'s time (limit 1.10x)." . PHP_EOL)
+        ->and($gated)->toEndWith("HttpClient\\Http3Bench::{$subject}: psr-components takes 1.20x guzzle's time (limit 1.10x)." . PHP_EOL)
         ->and($reportedStatus)->toBe(0)
         ->and($reportedErrors)->toBe('')
         ->and($reported)->not->toContain("{$subject}: psr-components takes")
-        ->and($reported)->toEndWith(
-            "HttpClient\\Http3Bench::{$subject} is reported, not gated: HTTP/3 is gated with the psr_http extension loaded; this run used the PHP transport." . PHP_EOL
-            . 'psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL,
-        );
+        ->and($reported)->toContain("HttpClient\\Http3Bench::{$subject} is reported, not gated: HTTP/3 is gated with the psr_http extension loaded; this run used the PHP transport." . PHP_EOL)
+        ->and($reported)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
 })->with([
-    'a small HTTP/3 GET' => ['benchSmallGetH3', 'symfony'],
-    'a 1 MiB HTTP/3 GET' => ['benchGet1mH3', 'guzzle'],
-    'twenty HTTP/3 GETs at once' => ['benchConcurrent20H3', 'symfony'],
+    'a small HTTP/3 GET' => ['benchSmallGetH3'],
+    'a 1 MiB HTTP/3 GET' => ['benchGet1mH3'],
+    'twenty HTTP/3 GETs at once' => ['benchConcurrent20H3'],
+]);
+
+it('passes an explicit HTTP/3 gate when every HTTP/3 subject is within the limit', function (): void {
+    [$status, $stdout, $stderr] = runBench(http3Xml(), '--http3=gated');
+
+    expect($status)->toBe(0)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
+});
+
+it('fails an explicit HTTP/3 gate when the HTTP/3 subjects ran without the extension', function (): void {
+    [$status, $stdout, $stderr] = runBench(http3Xml('', 'psr-components-php'), '--http3=gated');
+
+    expect($status)->toBe(1)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->not->toContain('within 1.10x')
+        ->and($stdout)->not->toContain('a gated subject needs')
+        ->and($stdout)->toEndWith(implode('', array_map(
+            static fn(string $subject): string => "HttpClient\\Http3Bench::{$subject} has no \"psr-components\" results, so the psr_http extension was not loaded where phpbench ran; check that the benchmark image enables it (php --ri psr_http)." . PHP_EOL,
+            ['benchSmallGetH3', 'benchGet1mH3', 'benchConcurrent20H3'],
+        )));
+});
+
+it('fails an explicit HTTP/3 gate when the HTTP/3 subjects did not run', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', 'benchGet1mH3', ...['psr-components' => '1', 'guzzle' => '1', 'symfony' => '2']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1', 'monolog' => '1']),
+    ), '--http3=gated');
+
+    expect($status)->toBe(1)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->not->toContain('within 1.10x')
+        ->and($stdout)->toEndWith(
+            'HttpClient\\Http3Bench::benchSmallGetH3 is not in the report, so the HTTP/3 gate has nothing to check; check that caddy is on PATH and that libcurl has HTTP/3 where phpbench ran.' . PHP_EOL
+            . 'HttpClient\\Http3Bench::benchConcurrent20H3 is not in the report, so the HTTP/3 gate has nothing to check; check that caddy is on PATH and that libcurl has HTTP/3 where phpbench ran.' . PHP_EOL,
+        );
+});
+
+it('fails an explicit HTTP/3 gate on a report with no gated namespace at all', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '1', 'nyholm' => '1']),
+    ), '--http3=gated');
+
+    expect($status)->toBe(1)
+        ->and($stdout)->not->toContain('nothing is gated')
+        ->and($stdout)->toEndWith('HttpClient\\Http3Bench::benchConcurrent20H3 is not in the report, so the HTTP/3 gate has nothing to check; check that caddy is on PATH and that libcurl has HTTP/3 where phpbench ran.' . PHP_EOL);
+});
+
+it('stays lenient about missing HTTP/3 subjects unless the gate is asked for', function (array $options): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1', 'monolog' => '1']),
+    ), ...$options);
+
+    expect($status)->toBe(0)
+        ->and($stdout)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
+})->with([
+    'by default' => [[]],
+    'reported' => [['--http3=reported']],
 ]);
 
 it('gates HTTP/3 by default exactly when the psr_http extension is loaded', function (): void {
