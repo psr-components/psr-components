@@ -14,6 +14,24 @@
 #include "quic/quic.h"
 #include "psr_http_arginfo.h"
 
+ZEND_DECLARE_MODULE_GLOBALS(psr_http)
+
+static PHP_GINIT_FUNCTION(psr_http)
+{
+#if defined(ZTS) && defined(COMPILE_DL_PSR_HTTP)
+    ZEND_TSRMLS_CACHE_UPDATE();
+#endif
+    psr_http_globals->arena = NULL;
+}
+
+static PHP_GSHUTDOWN_FUNCTION(psr_http)
+{
+    if (psr_http_globals->arena != NULL) {
+        pefree(psr_http_globals->arena, true);
+        psr_http_globals->arena = NULL;
+    }
+}
+
 PHP_MINIT_FUNCTION(psr_http)
 {
     if (OpenSSL_version_num() < 0x30500000L) {
@@ -74,9 +92,16 @@ zend_module_entry psr_http_module_entry = {
     NULL,
     PHP_MINFO(psr_http),
     PHP_PSR_HTTP_VERSION,
-    STANDARD_MODULE_PROPERTIES
+    PHP_MODULE_GLOBALS(psr_http),
+    PHP_GINIT(psr_http),
+    PHP_GSHUTDOWN(psr_http),
+    NULL,
+    STANDARD_MODULE_PROPERTIES_EX
 };
 
 #ifdef COMPILE_DL_PSR_HTTP
+#ifdef ZTS
+ZEND_TSRMLS_CACHE_DEFINE()
+#endif
 ZEND_GET_MODULE(psr_http)
 #endif

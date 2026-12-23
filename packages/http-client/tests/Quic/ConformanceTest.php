@@ -6,6 +6,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Ext\ExtQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\MaxStreams;
@@ -28,6 +29,7 @@ use PsrComponents\Http\Client\Tls;
 
 dataset('implementations', [
     'php' => static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn),
+    ...(extension_loaded('psr_http') ? ['psr_http' => static fn(string $host, int $port, Tls $tls, array $alpn): QuicConnection => ExtQuicConnection::connect($host, $port, $tls, $alpn)] : []),
 ]);
 
 it('completes the handshake and agrees on the application protocol', function (Closure $connect): void {
@@ -407,6 +409,38 @@ it('throws Tls when the server presents a certificate it cannot verify', functio
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
         ->and($failure?->getMessage())->toContain('CRYPTO_ERROR');
+})->with('implementations');
+
+it('refuses a server whose certificate no trusted authority issued, before any stream opens', function (Closure $connect): void {
+    [$failure, $again, $data, $close] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect, new Tls(caFile: Certificates::authority()['defaultCertFile']));
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        try {
+            $connection->established();
+            $again = null;
+        } catch (Failure $caught) {
+            $again = $caught;
+        }
+
+        UdpServer::eventually(static fn(): bool => $udp->server->close !== null);
+
+        return [$failure, $again, $udp->server->app?->data ?? [], $udp->server->close];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Tls)
+        ->and($failure?->getMessage())->toStartWith('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x12a, TLS alert BadCertificate): the server certificate chain did not verify against the trusted certificate authorities')
+        ->and($again)->toBe($failure)
+        ->and($data)->toBe([])
+        ->and($close?->application)->toBeFalse()
+        ->and($close?->code)->toBe(0x12a);
 })->with('implementations');
 
 it('throws Connect when nothing listens on the UDP port', function (Closure $connect): void {

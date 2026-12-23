@@ -18,20 +18,21 @@ static void psr_http_quic_set_long_or_null(zend_object *exception, const char *n
     }
 }
 
-void psr_http_quic_throw(int event, zend_long error, bool has_error, bool application, const char *reason, zend_long alert, bool has_alert, zend_long nanoseconds, bool has_nanoseconds)
+void psr_http_quic_throw(const psr_http_quic_failure *failure)
 {
     zval exception;
+    zend_string *reason = failure->reason != NULL ? failure->reason : ZSTR_EMPTY_ALLOC();
 
     object_init_ex(&exception, psr_http_quic_exception_ce);
     zend_object *object = Z_OBJ(exception);
 
-    zend_update_property_string(zend_ce_exception, object, ZEND_STRL("message"), reason);
-    zend_update_property_long(psr_http_quic_exception_ce, object, ZEND_STRL("event"), event);
-    psr_http_quic_set_long_or_null(object, ZEND_STRL("error"), error, has_error);
-    zend_update_property_bool(psr_http_quic_exception_ce, object, ZEND_STRL("application"), application);
-    zend_update_property_string(psr_http_quic_exception_ce, object, ZEND_STRL("reason"), reason);
-    psr_http_quic_set_long_or_null(object, ZEND_STRL("alert"), alert, has_alert);
-    psr_http_quic_set_long_or_null(object, ZEND_STRL("nanoseconds"), nanoseconds, has_nanoseconds);
+    zend_update_property_str(zend_ce_exception, object, ZEND_STRL("message"), reason);
+    zend_update_property_long(psr_http_quic_exception_ce, object, ZEND_STRL("event"), failure->event);
+    psr_http_quic_set_long_or_null(object, ZEND_STRL("error"), failure->error, failure->has_error);
+    zend_update_property_bool(psr_http_quic_exception_ce, object, ZEND_STRL("application"), failure->application);
+    zend_update_property_str(psr_http_quic_exception_ce, object, ZEND_STRL("reason"), reason);
+    psr_http_quic_set_long_or_null(object, ZEND_STRL("alert"), failure->alert, failure->has_alert);
+    psr_http_quic_set_long_or_null(object, ZEND_STRL("nanoseconds"), failure->nanoseconds, failure->has_nanoseconds);
 
     zend_throw_exception_object(&exception);
 }
