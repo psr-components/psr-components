@@ -1303,6 +1303,164 @@ it('stays open after the network reports the server unreachable once the handsha
         ->and($closed)->toBeFalse();
 })->with('implementations');
 
+it('counts retransmission timeouts toward unreachable through datagrams that are not QUIC packets after the network reports the server unreachable', function (Closure $connect): void {
+    [$failure, $elapsed] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+        $udp->stop();
+        $connection->write((int) $connection->openBidirectional(), 'anyone there?');
+        Loop::running()->sleep(0.02);
+        $connection->process();
+        $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
+        $client = (string) stream_socket_get_name($connection->socket(), false);
+        $started = hrtime(true);
+        $sent = 0;
+
+        try {
+            Driver::until($connection, static function () use ($impostor, $client, &$sent): bool {
+                if (hrtime(true) - $sent >= 10_000_000) {
+                    stream_socket_sendto($impostor, 'not a packet', 0, $client);
+                    $sent = hrtime(true);
+                }
+
+                return false;
+            }, Deadline::in(3));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        fclose($impostor);
+
+        return [$failure, (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe('the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.')
+        ->and($elapsed)->toBeLessThan(2.0);
+})->with('implementations');
+
+it('returns what read() took and stays usable when the acknowledgement it sends meets an ICMP error from a closed port', function (Closure $connect): void {
+    [$read, $later] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $chunks = str_split(Pump::bytes(51, 600_000), 50_000);
+        $first = (string) array_shift($chunks);
+        $id = $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional($first, $now, false));
+        $streams = $udp->server->streams();
+
+        $acked = static function () use ($connection, $streams, $id): bool {
+            $connection->process();
+
+            return $streams->streams->send($id)?->buffered() === 0;
+        };
+
+        foreach ($chunks as $chunk) {
+            UdpServer::eventually($acked);
+            $udp->act(static fn(TestServer $server, int $now) => $server->write($id, $chunk, false, $now));
+        }
+
+        UdpServer::eventually($acked);
+        $udp->stop();
+        $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
+        Loop::running()->sleep(0.05);
+        $read = $connection->read($id);
+
+        return [\strlen($read), UdpServer::outcomes(['read' => static fn() => $connection->read($id), 'process' => $connection->process(...), 'closed' => $connection->closed(...)])];
+    });
+
+    expect($read)->toBe(600_000)
+        ->and($later)->toBe(['read' => '', 'process' => null, 'closed' => false]);
+})->with('implementations');
+
+it('keeps every response readable and the connection open when reading them meets an ICMP error from a closed port', function (Closure $connect): void {
+    [$bodies, $outcomes] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $ids = $udp->act(static function (TestServer $server, int $now): array {
+            $ids = [];
+
+            for ($stream = 0; $stream < 8; ++$stream) {
+                $ids[] = $server->openUnidirectional('response ' . $stream, $now);
+            }
+
+            $ids[] = $server->openUnidirectional('partial', $now, false);
+
+            return $ids;
+        });
+        $streams = $udp->server->streams();
+        Driver::until($connection, static fn(): bool => \count($streams->sentTo) === 9, Deadline::in(5));
+        Loop::running()->sleep(0.05);
+        $connection->process();
+        $udp->stop();
+        $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
+        Loop::running()->sleep(0.05);
+        $bodies = [];
+
+        foreach (\array_slice($ids, 0, 8) as $id) {
+            $bodies[] = $connection->read($id);
+        }
+
+        return [$bodies, UdpServer::outcomes([
+            'finished' => static fn() => $connection->finished($ids[7]),
+            'read finished' => static fn() => $connection->read($ids[7]),
+            'incoming' => $connection->incoming(...),
+            'read partial' => static fn() => $connection->read($ids[8]),
+            'read partial again' => static fn() => $connection->read($ids[8]),
+            'process' => $connection->process(...),
+            'write' => static fn() => $connection->openUnidirectional(),
+            'closed' => $connection->closed(...),
+        ])];
+    });
+
+    expect($bodies)->toBe(array_map(static fn(int $stream): string => 'response ' . $stream, range(0, 7)))
+        ->and($outcomes)->toBe(['finished' => true, 'read finished' => '', 'incoming' => [3, 7, 11, 15, 19, 23, 27, 31, 35], 'read partial' => 'partial', 'read partial again' => '', 'process' => null, 'write' => 2, 'closed' => false]);
+})->with('implementations');
+
+it('keeps exchanging data after an ICMP error from a closed port surfaces on send or on receive once the handshake is done', function (Closure $connect, bool $onSend): void {
+    [$echoed, $closed] = new Loop()->run(static function () use ($connect, $onSend): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+        $udp->stop();
+        $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
+        Loop::running()->sleep(0.03);
+        UdpServer::start($udp->server, port: $udp->port);
+        Loop::running()->sleep(0.01);
+
+        if (!$onSend) {
+            $connection->process();
+        }
+
+        $id = (int) $connection->openBidirectional();
+        $connection->write($id, 'still there?', true);
+        $echoed = '';
+        Driver::until($connection, static function () use ($connection, $id, &$echoed): bool {
+            $echoed .= $connection->read($id);
+
+            return $connection->finished($id);
+        }, Deadline::in(5));
+
+        return [$echoed, $connection->closed()];
+    });
+
+    expect($echoed)->toBe('still there?')
+        ->and($closed)->toBeFalse();
+})->with('implementations')->with(['on send' => [true], 'on receive' => [false]]);
+
 it('sends its first flight through the datagram transport a caller injects', function (): void {
     $transport = new class implements Datagrams {
         /** @var list<string> */
@@ -1379,7 +1537,7 @@ it('sends its first flight in datagrams of at least 1,200 bytes and reads past d
         $read = [$connection->socket()];
         $write = null;
         $except = null;
-        $state = [$connection->established(), $connection->closed(), stream_select($read, $write, $except, 0)];
+        $state = [$connection->established(), $connection->closed(), $connection->answered(), stream_select($read, $write, $except, 0)];
         $connection->close(0);
         fclose($server);
 
@@ -1388,7 +1546,7 @@ it('sends its first flight in datagrams of at least 1,200 bytes and reads past d
 
     expect($sizes)->not->toBeEmpty()
         ->and(min($sizes))->toBeGreaterThanOrEqual(1_200)
-        ->and($state)->toBe([false, false, 0]);
+        ->and($state)->toBe([false, false, false, 0]);
 })->with('implementations');
 
 it('handles a bounded batch of datagrams per process() so a flood cannot hold off the deadline', function (): void {
