@@ -91,6 +91,7 @@ final class HqApp
 
         if ($path === '' || str_contains($path, '..') || !is_file($file)) {
             $server->resetStream($id, self::NOT_FOUND, $now);
+            $this->record(['connection' => $connection, 'reset' => $id]);
 
             return;
         }

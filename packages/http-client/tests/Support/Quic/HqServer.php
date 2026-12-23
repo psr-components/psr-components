@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
+use Closure;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use RuntimeException;
@@ -149,12 +150,28 @@ final class HqServer
             if (isset($entry['request'])) {
                 $inFlight[$entry['connection']] = ($inFlight[$entry['connection']] ?? 0) + 1;
                 $most = max($most, $inFlight[$entry['connection']]);
-            } elseif (isset($entry['sent'])) {
+            } elseif (isset($entry['sent']) || isset($entry['reset'])) {
                 --$inFlight[$entry['connection']];
             }
         }
 
         return $most;
+    }
+
+    /** @param Closure(list<array<string, mixed>>): bool $found */
+    public function await(Closure $found, float $seconds = 5.0): bool
+    {
+        $until = hrtime(true) + (int) ($seconds * 1e9);
+
+        while (!$found($this->entries())) {
+            if (hrtime(true) >= $until) {
+                return false;
+            }
+
+            usleep(5_000);
+        }
+
+        return true;
     }
 
     public function stop(): void
@@ -173,7 +190,6 @@ final class HqServer
     /** @return list<array<string, mixed>> */
     private function entries(): array
     {
-        usleep(20_000);
         $lines = explode("\n", (string) file_get_contents($this->log));
         array_pop($lines);
 

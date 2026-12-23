@@ -32,7 +32,7 @@ final class H3Server
     }
 
     /** @param list<H3Reply> $replies */
-    public static function start(array $replies, int $maxStreams = 100, ?string $control = null, int $idleTimeoutMs = 0, float $startSeconds = self::START_SECONDS, string $program = __DIR__ . '/server.php', int $port = 0, bool $trusted = true, int $handshakeDelayMs = 0, bool $stallHandshake = false, bool $blackHole = false): self
+    public static function start(array $replies, int $maxStreams = 100, ?string $control = null, int $idleTimeoutMs = 0, float $startSeconds = self::START_SECONDS, string $program = __DIR__ . '/server.php', int $port = 0, bool $trusted = true, int $handshakeDelayMs = 0, bool $stallHandshake = false, bool $blackHole = false, ?string $documents = null): self
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client';
 
@@ -53,6 +53,7 @@ final class H3Server
             'handshakeDelayMs' => $handshakeDelayMs,
             'stallHandshake' => $stallHandshake,
             'blackHole' => $blackHole,
+            'documents' => $documents,
         ], JSON_THROW_ON_ERROR));
         $process = proc_open([PHP_BINARY, $program, $script, $log], [1 => ['pipe', 'w'], 2 => ['file', $directory . '/h3-server-errors.log', 'a']], $pipes);
 
