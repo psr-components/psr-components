@@ -10,6 +10,12 @@ use PsrComponents\Http\Client\Internal\Tls13\TrustStore;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tls;
 
+/** @return list<string> */
+function certificateChildPhp(): array
+{
+    return [PHP_BINARY, '-d', 'openssl.cafile=' . ini_get('openssl.cafile'), '-d', 'openssl.capath=' . ini_get('openssl.capath')];
+}
+
 /**
  * @param list<string> $command
  * @param array<string, string> $env
@@ -86,7 +92,7 @@ function certificateValidationInChild(array $chain, ?string $caFile, ?string $ca
         }
         echo openssl_error_string() === false ? ' (queue clean)' : ' (queue dirty)';
         PHP;
-    $command = [PHP_BINARY, '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input];
+    $command = [...certificateChildPhp(), '-d', 'display_errors=stdout', '-r', 'require ' . var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true) . ';' . $script, $input];
     $output = certificateChildOutput($command, $env);
     unlink($input);
 
@@ -518,7 +524,7 @@ it('falls back to the locations OpenSSL was built with', function (): void {
 it('reads openssl.cafile and openssl.capath when the Tls options leave them out', function (array $ini, string $tls, string $expected): void {
     $autoload = dirname(__DIR__, 4) . '/vendor/autoload.php';
     $script = sprintf('require %s; echo json_encode(%s::for(%s));', var_export($autoload, true), TrustStore::class, $tls);
-    $command = [PHP_BINARY];
+    $command = certificateChildPhp();
 
     foreach ($ini as $name => $value) {
         $command = [...$command, '-d', $name . '=' . $value];
