@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Io/Connection.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Io/Connection.php) at `cf5e771`
 
 ## Uncovered lines
 
@@ -109,13 +109,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86   439x                  return $data;
      87                     }
      88
-+    89   440x              if ($data === false || feof($this->socket)) {
++    89   441x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   440x              Loop::running()->readable($this->socket, $deadline);
++    95   441x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
@@ -139,15 +139,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   480x          $this->received = false;
     117             }
     118
-+   119   119x      public function idleFor(): float
++   119   118x      public function idleFor(): float
     120             {
-+   121   119x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   118x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
-+   124    97x      public function alive(): bool
++   124    96x      public function alive(): bool
     125             {
-+   126    97x          if ($this->session instanceof Multiplexed) {
-+   127    57x              return $this->session->alive();
++   126    96x          if ($this->session instanceof Multiplexed) {
++   127    56x              return $this->session->alive();
     128                 }
     129
 +   130    40x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));

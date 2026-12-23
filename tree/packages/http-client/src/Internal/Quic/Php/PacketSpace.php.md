@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 104 of 104.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `cf5e771`
 
 ## Uncovered lines
 
@@ -251,9 +251,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225   502x          return $this->elicited;
     226             }
     227
-+   228   369x      public function ackOnly(): int
++   228   371x      public function ackOnly(): int
     229             {
-+   230   369x          return $this->ackOnly;
++   230   371x          return $this->ackOnly;
     231             }
     232
 +   233   502x      public function sentAny(): bool
@@ -306,17 +306,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   280   469x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
     281             }
     282
-+   283    30x      public function cryptoLost(Crypto $frame): void
++   283    29x      public function cryptoLost(Crypto $frame): void
     284             {
-+   285    30x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
++   285    29x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
     286             }
     287
-+   288   107x      public function queue(object $frame): void
++   288   106x      public function queue(object $frame): void
     289             {
-+   290   107x          $key = match (true) {
-+   291   107x              $frame instanceof MaxData => 'data',
-+   292   105x              $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
-+   293   102x              $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
++   290   106x          $key = match (true) {
++   291   106x              $frame instanceof MaxData => 'data',
++   292   104x              $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
++   293   101x              $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
 +   294    91x              $frame instanceof PathResponse => 'path',
 +   295    88x              $frame instanceof RetireConnectionId => 'retire ' . $frame->sequence,
 +   296    84x              $frame instanceof ResetStream => 'reset ' . $frame->streamId,
@@ -324,29 +324,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   298    28x              default => null,
     299                 };
     300
-+   301   107x          if ($key === null) {
++   301   106x          if ($key === null) {
 +   302    28x              $this->control[] = $frame;
     303                 } else {
-+   304    87x              $this->control[$key] = $frame;
++   304    86x              $this->control[$key] = $frame;
     305                 }
     306             }
     307
 +   308   514x      public function nextControl(int $room): ?object
     309             {
 +   310   514x          foreach ($this->control as $key => $frame) {
-+   311   107x              if (\strlen(FrameCodec::encode($frame)) <= $room) {
-+   312   107x                  unset($this->control[$key]);
++   311   106x              if (\strlen(FrameCodec::encode($frame)) <= $room) {
++   312   106x                  unset($this->control[$key]);
     313
-+   314   107x                  return $frame;
++   314   106x                  return $frame;
     315                     }
     316                 }
     317
 +   318   514x          return null;
     319             }
     320
-+   321    59x      public function probe(int $count): void
++   321    58x      public function probe(int $count): void
     322             {
-+   323    59x          $this->probes = $count;
++   323    58x          $this->probes = $count;
     324             }
     325
 +   326     1x      public function ping(): void
@@ -354,9 +354,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   328     1x          $this->probes = max($this->probes, 1);
     329             }
     330
-+   331    80x      public function resendCrypto(): bool
++   331    74x      public function resendCrypto(): bool
     332             {
-+   333    80x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   333    74x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     334             }
     335
 +   336   408x      private function keys(bool $phase, int $number): ?Keys

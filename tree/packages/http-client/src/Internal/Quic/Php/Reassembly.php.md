@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `cf5e771`
 
 ## Uncovered lines
 
@@ -56,23 +56,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   545x          if ($offset < $this->readOffset) {
-+    35    55x              $data = substr($data, $this->readOffset - $offset);
-+    36    55x              $offset = $this->readOffset;
++    35    52x              $data = substr($data, $this->readOffset - $offset);
++    36    52x              $offset = $this->readOffset;
      37                 }
      38
 +    39   545x          if ('' === $data) {
-+    40    56x              return;
++    40    53x              return;
      41                 }
      42
 +    43   545x          $cursor = $offset;
 +    44   545x          $pieces = [];
 +    45   545x          $count = \count($this->starts);
 +    46   545x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
-+    47    41x              $start = $this->starts[$k];
-+    48    41x              if ($start > $cursor) {
++    47    42x              $start = $this->starts[$k];
++    48    42x              if ($start > $cursor) {
 +    49    32x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
      50                     }
-+    51    41x              $cursor = $start + \strlen($this->segments[$start]);
++    51    42x              $cursor = $start + \strlen($this->segments[$start]);
      52                 }
 +    53   545x          if ($cursor < $end) {
 +    54   545x              $pieces[$cursor] = substr($data, $cursor - $offset);
@@ -133,7 +133,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   545x          $previous = $index - 1;
     110
 +   111   545x          if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
-+   112   109x              $this->segments[$this->starts[$previous]] .= $piece;
++   112   108x              $this->segments[$this->starts[$previous]] .= $piece;
     113                 } else {
 +   114   545x              if (\count($this->starts) >= self::MAX_SEGMENTS) {
 +   115     5x                  throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
@@ -153,9 +153,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   129   120x              $mid = ($low + $high) >> 1;
 +   130   120x              $start = $this->starts[$mid];
 +   131   120x              if ($start + \strlen($this->segments[$start]) > $offset) {
-+   132    52x                  $high = $mid;
++   132    53x                  $high = $mid;
     133                     } else {
-+   134   112x                  $low = $mid + 1;
++   134   111x                  $low = $mid + 1;
     135                     }
     136                 }
     137

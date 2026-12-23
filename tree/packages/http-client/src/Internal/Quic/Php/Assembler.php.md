@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `cf5e771`
 
 ## Uncovered lines
 
@@ -122,8 +122,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97                 }
      98
 +    99   503x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
-+   100    96x              $frames[] = $control;
-+   101    96x              $payload .= FrameCodec::encode($control);
++   100    95x              $frames[] = $control;
++   101    95x              $payload .= FrameCodec::encode($control);
     102                 }
     103
 +   104   503x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
@@ -148,7 +148,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     123                 }
     124
 +   125   503x          if ($eliciting && $space->probes > 0) {
-+   126    60x              --$space->probes;
++   126    59x              --$space->probes;
     127                 }
     128
 +   129   503x          return [$space, $frames, $payload, $eliciting];

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 160 of 160.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c382d730027afbdace70f115dc3eaf8d9b6b3a78/packages/http-client/src/Internal/Http3/Session.php) at `c382d73`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/cf5e771d2c6c8cd896e11f14e4b8984d75cd52f0/packages/http-client/src/Internal/Http3/Session.php) at `cf5e771`
 
 ## Uncovered lines
 
@@ -109,20 +109,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86   184x              $this->quietly(fn() => $this->conclude($stream, ErrorCode::NoError));
      87
 +    88   184x              return $result;
-+    89    94x          } catch (Throwable $error) {
-+    90    94x              $this->quietly(function () use ($stream): void {
-+    91    94x                  if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
++    89    93x          } catch (Throwable $error) {
++    90    93x              $this->quietly(function () use ($stream): void {
++    91    93x                  if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
 +    92    11x                      $this->abandon($stream, ErrorCode::RequestCancelled);
      93                         }
      94
-+    95    93x                  $this->conclude($stream, ErrorCode::RequestCancelled);
-+    96    94x              });
++    95    92x                  $this->conclude($stream, ErrorCode::RequestCancelled);
++    96    93x              });
      97
-+    98    94x              if ($error instanceof Failure && $error->sent === null) {
++    98    93x              if ($error instanceof Failure && $error->sent === null) {
 +    99    11x                  $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error);
     100                     }
     101
-+   102    94x              throw $error;
++   102    93x              throw $error;
     103                 } finally {
 +   104   238x              unset($this->requests[$stream->id]);
 +   105   238x              $this->quic->keepAlive($this->requests !== []);
@@ -141,9 +141,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     118             }
     119
     120             #[Override]
-+   121    24x      public function limit(): int
++   121    23x      public function limit(): int
     122             {
-+   123    24x          return $this->closed() ? 0 : count($this->requests) + $this->quic->availableBidirectional();
++   123    23x          return $this->closed() ? 0 : count($this->requests) + $this->quic->availableBidirectional();
     124             }
     125
     126             #[Override]
@@ -304,12 +304,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   281    22x              return;
     282                 }
     283
-+   284     8x          if ($deadline->passed()) {
++   284     9x          if ($deadline->passed()) {
 +   285     4x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     286                 }
     287
-+   288     5x          if ($due !== null && $this->passed >= $due) {
-+   289     3x              return;
++   288     6x          if ($due !== null && $this->passed >= $due) {
++   289     4x              return;
     290                 }
     291
 +   292     2x          $this->drive();
@@ -444,21 +444,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   421    33x          $this->open = false;
     422
 +   423    33x          foreach ($this->requests as $stream) {
-+   424    27x              $this->salvage($stream);
++   424    26x              $this->salvage($stream);
     425
-+   426    27x              if ($stream->open()) {
-+   427    13x                  $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered(), $failure));
++   426    26x              if ($stream->open()) {
++   427    12x                  $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered(), $failure));
     428                     }
     429                 }
     430             }
     431
-+   432    27x      private function salvage(RequestStream $stream): void
++   432    26x      private function salvage(RequestStream $stream): void
     433             {
     434                 try {
-+   435    27x              if ($stream->open()) {
-+   436    27x                  $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
++   435    26x              if ($stream->open()) {
++   436    26x                  $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
     437                     }
-+   438     9x          } catch (Failure|ProtocolError) {
++   438     8x          } catch (Failure|ProtocolError) {
     439                 }
     440             }
     441         }
