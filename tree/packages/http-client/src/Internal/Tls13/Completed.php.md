@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Tls13/Completed.php) at `b4a5ccf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Tls13/Completed.php) at `76e303a`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Completed
      11         {
-+    12   456x      public function __construct(public string $alpn, public string $transportParameters) {}
++    12   469x      public function __construct(public string $alpn, public string $transportParameters) {}
      13         }
 ```
 

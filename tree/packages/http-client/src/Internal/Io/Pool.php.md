@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 181 of 181.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Io/Pool.php) at `b4a5ccf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Io/Pool.php) at `76e303a`
 
 ## Uncovered lines
 
@@ -85,9 +85,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62   596x              $available = $this->stream($origin, $avoid) ?? $this->take($origin);
      63
 +    64   596x              if ($available instanceof Connection) {
-+    65    79x                  return $available;
++    65    80x                  return $available;
      66                     }
-+    67    21x          } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
++    67    22x          } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
 +    68     4x              $this->spare($origin);
      69                 }
      70
@@ -286,25 +286,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   263   596x          $this->sweep();
     264
 +   265   596x          foreach ($this->shared[$origin] ?? [] as $id => $connection) {
-+   266    71x              if ($connection === $avoid) {
++   266    72x              if ($connection === $avoid) {
 +   267    12x                  continue;
     268                     }
     269
-+   270    62x              if ($this->streams[$id] === 0 && !$connection->alive()) {
++   270    63x              if ($this->streams[$id] === 0 && !$connection->alive()) {
 +   271     5x                  $this->discard($connection);
     272
 +   273     5x                  continue;
     274                     }
     275
-+   276    57x              $session = $this->session($connection);
++   276    58x              $session = $this->session($connection);
     277
-+   278    57x              if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
++   278    58x              if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
 +   279     8x                  continue;
     280                     }
     281
-+   282    51x              ++$this->streams[$id];
++   282    52x              ++$this->streams[$id];
     283
-+   284    51x              return $connection;
++   284    52x              return $connection;
     285                 }
     286
 +   287   596x          return null;
@@ -456,8 +456,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   433   605x          $this->idle = $kept;
     434
 +   435   605x          foreach ($this->shared as $connections) {
-+   436    75x              foreach ($connections as $id => $connection) {
-+   437    75x                  if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
++   436    76x              foreach ($connections as $id => $connection) {
++   437    76x                  if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
 +   438     1x                      $this->discard($connection);
     439                         }
     440                     }

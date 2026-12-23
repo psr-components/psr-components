@@ -347,12 +347,12 @@ Most uncovered first.
 | [tools/src/Docs/ValeReport.php](tree/tools/src/Docs/ValeReport.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [tools/src/Fuzz/MutatorWarnings.php](tree/tools/src/Fuzz/MutatorWarnings.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
 | [tools/src/Fuzz/Tls13Client.php](tree/tools/src/Fuzz/Tls13Client.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
-| [tools/src/InteropRunner/Client.php](tree/tools/src/InteropRunner/Client.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |
-| [tools/src/InteropRunner/DownloadFile.php](tree/tools/src/InteropRunner/DownloadFile.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [tools/src/InteropRunner/Client.php](tree/tools/src/InteropRunner/Client.php.md) | 100.0% | ██████████ | 62 | 62 | 0 |
+| [tools/src/InteropRunner/DownloadFile.php](tree/tools/src/InteropRunner/DownloadFile.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [tools/src/InteropRunner/H3.php](tree/tools/src/InteropRunner/H3.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
-| [tools/src/InteropRunner/Hq.php](tree/tools/src/InteropRunner/Hq.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
+| [tools/src/InteropRunner/Hq.php](tree/tools/src/InteropRunner/Hq.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [tools/src/InteropRunner/Matrix.php](tree/tools/src/InteropRunner/Matrix.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
-| [tools/src/InteropRunner/Plan.php](tree/tools/src/InteropRunner/Plan.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
+| [tools/src/InteropRunner/Plan.php](tree/tools/src/InteropRunner/Plan.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
 | [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 196 | 196 | 0 |
 | [tools/src/Monorepo/Violation.php](tree/tools/src/Monorepo/Violation.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 

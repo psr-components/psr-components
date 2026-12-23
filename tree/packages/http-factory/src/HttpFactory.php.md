@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-factory/src/HttpFactory.php) at `b4a5ccf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-factory/src/HttpFactory.php) at `76e303a`
 
 ## Uncovered lines
 
@@ -53,9 +53,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36
      37             private Response $response;
      38
-+    39   879x      public function __construct()
++    39   889x      public function __construct()
      40             {
-+    41   879x          $this->response = new Response();
++    41   889x          $this->response = new Response();
      42             }
      43
      44             #[Override]
@@ -123,13 +123,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     106
     107             /** @psalm-param mixed $resource */
     108             #[Override]
-+   109     9x      public function createStreamFromResource(mixed $resource): StreamInterface
++   109    17x      public function createStreamFromResource(mixed $resource): StreamInterface
     110             {
-+   111     9x          if (!is_resource($resource) || get_resource_type($resource) !== 'stream') {
++   111    17x          if (!is_resource($resource) || get_resource_type($resource) !== 'stream') {
 +   112     2x              throw new InvalidResource(get_debug_type($resource));
     113                 }
     114
-+   115     8x          return new Stream($resource);
++   115    16x          return new Stream($resource);
     116             }
     117
     118             #[Override]

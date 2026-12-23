@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 7 of 7.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-message/src/Exceptions/InvalidUri.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-message/src/Exceptions/InvalidUri.php) at `76e303a`
 
 ## Uncovered lines
 
@@ -26,24 +26,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class InvalidUri extends InvalidArgumentException
      10         {
      11             /** @internal */
-+    12    50x      public function __construct(
++    12    52x      public function __construct(
      13                 public readonly string $value,
      14                 public readonly string $component = 'URI',
      15                 public readonly string $reason = '',
      16             ) {
-+    17    50x          $shown = addcslashes($component === 'URI' ? self::redact($value) : $value, "\0..\37\177");
++    17    52x          $shown = addcslashes($component === 'URI' ? self::redact($value) : $value, "\0..\37\177");
      18
-+    19    50x          parent::__construct($component === 'URI'
-+    20    18x              ? "Cannot parse \"{$shown}\" as a URI; check its scheme, host and port against RFC 3986."
-+    21    50x              : "\"{$shown}\" is not a valid {$component}: " . addcslashes($reason, "\0..\37\177") . '.');
++    19    52x          parent::__construct($component === 'URI'
++    20    20x              ? "Cannot parse \"{$shown}\" as a URI; check its scheme, host and port against RFC 3986."
++    21    52x              : "\"{$shown}\" is not a valid {$component}: " . addcslashes($reason, "\0..\37\177") . '.');
      22             }
      23
-+    24    18x      private static function redact(string $uri): string
++    24    20x      private static function redact(string $uri): string
      25             {
-+    26    18x          $start = strpos($uri, '//');
-+    27    18x          $end = strrpos($uri, '@');
++    26    20x          $start = strpos($uri, '//');
++    27    20x          $end = strrpos($uri, '@');
      28
-+    29    18x          return $start === false || $end === false || $end < $start ? $uri : substr($uri, 0, $start + 2) . '***' . substr($uri, $end);
++    29    20x          return $start === false || $end === false || $end < $start ? $uri : substr($uri, 0, $start + 2) . '***' . substr($uri, $end);
      30             }
      31         }
 ```

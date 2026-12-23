@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 234 of 234.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/b4a5ccf33526c5fcd42569773039d4b91c673ebe/packages/http-client/src/Internal/Quic/Php/Core.php) at `b4a5ccf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/packages/http-client/src/Internal/Quic/Php/Core.php) at `76e303a`
 
 ## Uncovered lines
 
@@ -107,7 +107,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      80             private bool $keyUpdated = false;
      81
      82             /** @param (Closure(int): string)|null $applicationError */
-+    83   483x      public function __construct(
++    83   496x      public function __construct(
      84                 private readonly ClientHandshake $tls,
      85                 TransportParameters $local,
      86                 private readonly string $originalDcid,
@@ -116,57 +116,57 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      89                 private readonly ?Closure $applicationError = null,
      90                 private readonly bool $keyUpdateOnce = false,
      91             ) {
-+    92   483x          $cc = new NewReno();
-+    93   483x          $this->recovery = new Recovery(new Rtt(), $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
-+    94   483x          $this->assembler = new Assembler($this->recovery, $cc, $local->ackDelayExponent, $local->maxAckDelay * 1_000_000);
-+    95   483x          $this->cids = new ConnectionIds($originalDcid, $local->activeConnectionIdLimit);
-+    96   483x          $this->spaces = ['Initial' => new PacketSpace(Space::Initial), 'Handshake' => new PacketSpace(Space::Handshake), 'Application' => new PacketSpace(Space::Application)];
-+    97   483x          $this->transfer = new Transfer($local, $this->spaces['Application'], $this->cids);
-+    98   483x          $this->lifecycle = new Lifecycle($this->recovery, $local->maxIdleTimeout);
-+    99   483x          [$client, $server] = InitialSecrets::for($originalDcid);
-+   100   483x          $this->spaces['Initial']->install($server, $client);
-+   101   483x          $this->spaces['Initial']->sendCrypto($this->tls->start());
++    92   496x          $cc = new NewReno();
++    93   496x          $this->recovery = new Recovery(new Rtt(), $cc, self::DEFAULT_MAX_ACK_DELAY_NS);
++    94   496x          $this->assembler = new Assembler($this->recovery, $cc, $local->ackDelayExponent, $local->maxAckDelay * 1_000_000);
++    95   496x          $this->cids = new ConnectionIds($originalDcid, $local->activeConnectionIdLimit);
++    96   496x          $this->spaces = ['Initial' => new PacketSpace(Space::Initial), 'Handshake' => new PacketSpace(Space::Handshake), 'Application' => new PacketSpace(Space::Application)];
++    97   496x          $this->transfer = new Transfer($local, $this->spaces['Application'], $this->cids);
++    98   496x          $this->lifecycle = new Lifecycle($this->recovery, $local->maxIdleTimeout);
++    99   496x          [$client, $server] = InitialSecrets::for($originalDcid);
++   100   496x          $this->spaces['Initial']->install($server, $client);
++   101   496x          $this->spaces['Initial']->sendCrypto($this->tls->start());
     102             }
     103
-+   104   459x      public function receive(string $datagram, int $now): void
++   104   472x      public function receive(string $datagram, int $now): void
     105             {
-+   106   459x          if ($this->lifecycle->ended($now)) {
-+   107    15x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
++   106   472x          if ($this->lifecycle->ended($now)) {
++   107    17x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
 +   108    15x                  $this->lifecycle->answer($now);
     109                     }
     110
-+   111    15x              return;
++   111    17x              return;
     112                 }
     113
-+   114   459x          $this->spaces['Application']->discardPrevious($now);
++   114   472x          $this->spaces['Application']->discardPrevious($now);
     115
     116                 try {
-+   117   459x              $first = null;
-+   118   459x              $opened = false;
++   117   472x              $first = null;
++   118   472x              $opened = false;
     119
-+   120   459x              foreach (Packets::split($datagram, \strlen($this->scid)) as $packet) {
-+   121   459x                  [$type, $dcid] = Packets::peek($packet, \strlen($this->scid)) ?? [PacketType::VersionNegotiation, ''];
-+   122   459x                  $first ??= $dcid;
++   120   472x              foreach (Packets::split($datagram, \strlen($this->scid)) as $packet) {
++   121   472x                  [$type, $dcid] = Packets::peek($packet, \strlen($this->scid)) ?? [PacketType::VersionNegotiation, ''];
++   122   472x                  $first ??= $dcid;
     123
-+   124   459x                  if ($dcid !== $this->scid || $dcid !== $first) {
++   124   472x                  if ($dcid !== $this->scid || $dcid !== $first) {
 +   125    19x                      continue;
     126                         }
     127
-+   128   457x                  if ($type === PacketType::VersionNegotiation) {
++   128   470x                  if ($type === PacketType::VersionNegotiation) {
 +   129     5x                      $this->versionNegotiation($packet);
-+   130   454x                  } elseif ($type === PacketType::Retry) {
++   130   467x                  } elseif ($type === PacketType::Retry) {
 +   131    10x                      $this->retry($packet);
     132                         } else {
-+   133   452x                      $opened = $this->packet($type, $packet, $now) || $opened;
++   133   465x                      $opened = $this->packet($type, $packet, $now) || $opened;
     134                         }
     135
-+   136   455x                  if ($this->lifecycle->failure() instanceof Failure) {
++   136   468x                  if ($this->lifecycle->failure() instanceof Failure) {
 +   137    41x                      return;
     138                         }
     139                     }
     140
-+   141   436x              foreach ([PacketType::Handshake, PacketType::OneRtt] as $type) {
-+   142   436x                  foreach ($this->space($type)->ready() as $packet) {
++   141   449x              foreach ([PacketType::Handshake, PacketType::OneRtt] as $type) {
++   142   449x                  foreach ($this->space($type)->ready() as $packet) {
 +   143     7x                      $opened = $this->packet($type, $packet, $now) || $opened;
     144
 +   145     7x                      if ($this->lifecycle->failure() instanceof Failure) {
@@ -175,14 +175,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     148                         }
     149                     }
     150
-+   151   436x              if (!$opened && $this->cids->isStatelessReset($datagram)) {
++   151   449x              if (!$opened && $this->cids->isStatelessReset($datagram)) {
 +   152     6x                  $this->draining = true;
 +   153     6x                  $this->lifecycle->fail(Failures::statelessReset());
     154
 +   155     6x                  return;
     156                     }
     157
-+   158   436x              $this->transfer->flow();
++   158   449x              $this->transfer->flow();
 +   159    27x          } catch (ProtocolError $error) {
 +   160    15x              $this->fail(Failures::local($error), $error);
 +   161    12x          } catch (HandshakeFailure $failure) {
@@ -190,110 +190,110 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     163                 }
     164             }
     165
-+   166   483x      public function transmit(int $now): ?string
++   166   496x      public function transmit(int $now): ?string
     167             {
-+   168   483x          if ($this->lifecycle->ended($now)) {
-+   169   163x              $close = $this->lifecycle->closing($now);
++   168   496x          if ($this->lifecycle->ended($now)) {
++   169   176x              $close = $this->lifecycle->closing($now);
     170
-+   171   163x              return $close === null ? null : $this->assembler->close($close[0], $close[1], $this->cids->current(), $this->scid, $this->token, $now);
++   171   176x              return $close === null ? null : $this->assembler->close($close[0], $close[1], $this->cids->current(), $this->scid, $this->token, $now);
     172                 }
     173
-+   174   482x          if ((!$this->keyUpdateOnce || !$this->keyUpdated) && $this->spaces['Application']->updateDue($this->keyUpdateAfter, $this->confirmed)) {
++   174   495x          if ((!$this->keyUpdateOnce || !$this->keyUpdated) && $this->spaces['Application']->updateDue($this->keyUpdateAfter, $this->confirmed)) {
 +   175     4x              $this->spaces['Application']->update();
 +   176     4x              $this->keyUpdated = true;
     177                 }
     178
-+   179   482x          foreach ($this->spaces as $space) {
-+   180   482x              if ($space->probes > 0 && ($oldest = $this->recovery->oldest($space->space)) instanceof SentPacket) {
-+   181    52x                  $this->resend($oldest);
++   179   495x          foreach ($this->spaces as $space) {
++   180   495x              if ($space->probes > 0 && ($oldest = $this->recovery->oldest($space->space)) instanceof SentPacket) {
++   181    57x                  $this->resend($oldest);
     182                     }
     183                 }
     184
-+   185   482x          $elicited = $this->elicited();
-+   186   482x          $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->transfer->nextStream(...));
-+   187   482x          $this->hastened = false;
++   185   495x          $elicited = $this->elicited();
++   186   495x          $datagram = $this->assembler->datagram(array_values($this->spaces), $this->cids->current(), $this->scid, $this->token, $now, $this->transfer->nextStream(...));
++   187   495x          $this->hastened = false;
     188
-+   189   482x          if ($this->elicited() > $elicited) {
-+   190   482x              $this->lifecycle->sent($now);
++   189   495x          if ($this->elicited() > $elicited) {
++   190   495x              $this->lifecycle->sent($now);
     191                 }
     192
-+   193   482x          if (!$this->spaces['Initial']->discarded() && $this->spaces['Handshake']->sentAny()) {
-+   194   426x              $this->discard($this->spaces['Initial']);
++   193   495x          if (!$this->spaces['Initial']->discarded() && $this->spaces['Handshake']->sentAny()) {
++   194   439x              $this->discard($this->spaces['Initial']);
     195                 }
     196
-+   197   482x          return $datagram;
++   197   495x          return $datagram;
     198             }
     199
-+   200   466x      public function timer(): ?int
++   200   479x      public function timer(): ?int
     201             {
-+   202   466x          if ($this->lifecycle->failure() instanceof Failure) {
++   202   479x          if ($this->lifecycle->failure() instanceof Failure) {
 +   203    83x              return $this->lifecycle->timer();
     204                 }
     205
-+   206   465x          $times = [$this->recovery->timer($this->confirmed), $this->spaces['Application']->keyDiscard(), $this->lifecycle->timer()];
++   206   478x          $times = [$this->recovery->timer($this->confirmed), $this->spaces['Application']->keyDiscard(), $this->lifecycle->timer()];
     207
-+   208   465x          foreach ($this->spaces as $space) {
-+   209   465x              if ($space->write() instanceof Keys) {
-+   210   465x                  $times[] = $this->assembler->due($space);
++   208   478x          foreach ($this->spaces as $space) {
++   209   478x              if ($space->write() instanceof Keys) {
++   210   478x                  $times[] = $this->assembler->due($space);
     211                     }
     212                 }
     213
-+   214   465x          $times = array_filter($times, static fn(?int $time): bool => $time !== null);
++   214   478x          $times = array_filter($times, static fn(?int $time): bool => $time !== null);
     215
-+   216   465x          return $times === [] ? null : min($times);
++   216   478x          return $times === [] ? null : min($times);
     217             }
     218
-+   219   429x      public function expire(int $now): void
++   219   442x      public function expire(int $now): void
     220             {
-+   221   429x          if ($this->lifecycle->ended($now)) {
++   221   442x          if ($this->lifecycle->ended($now)) {
 +   222    16x              return;
     223                 }
     224
-+   225   428x          [$lost, $probes, $space] = $this->recovery->timeout($now, $this->confirmed, $this->spaces['Handshake']->write() instanceof Keys);
-+   226   428x          $this->lost($lost);
++   225   441x          [$lost, $probes, $space] = $this->recovery->timeout($now, $this->confirmed, $this->spaces['Handshake']->write() instanceof Keys);
++   226   441x          $this->lost($lost);
     227
-+   228   428x          if ($this->unreachable && $probes > 0 && ++$this->silentProbes >= self::UNREACHABLE_PROBES) {
++   228   441x          if ($this->unreachable && $probes > 0 && ++$this->silentProbes >= self::UNREACHABLE_PROBES) {
 +   229     4x              $this->draining = true;
 +   230     4x              $this->lifecycle->fail(Failures::unreachable());
     231
 +   232     4x              return;
     233                 }
     234
-+   235   428x          if ($space instanceof Space) {
-+   236    53x              $this->probe($space, $probes);
++   235   441x          if ($space instanceof Space) {
++   236    58x              $this->probe($space, $probes);
     237                 }
     238
-+   239   428x          if ($this->lifecycle->pingDue($now)) {
++   239   441x          if ($this->lifecycle->pingDue($now)) {
 +   240     1x              $this->spaces['Application']->ping();
     241                 }
     242
-+   243   428x          $this->spaces['Application']->discardPrevious($now);
++   243   441x          $this->spaces['Application']->discardPrevious($now);
     244             }
     245
-+   246   230x      public function keepAlive(bool $on): void
++   246   237x      public function keepAlive(bool $on): void
     247             {
-+   248   230x          $this->lifecycle->keepAlive($on);
++   248   237x          $this->lifecycle->keepAlive($on);
     249             }
     250
-+   251    74x      public function close(int $applicationCode, string $reason): void
++   251    87x      public function close(int $applicationCode, string $reason): void
     252             {
-+   253    74x          if ($this->lifecycle->failure() instanceof Failure) {
++   253    87x          if ($this->lifecycle->failure() instanceof Failure) {
 +   254     2x              return;
     255                 }
     256
-+   257    74x          $established = $this->peer instanceof TransportParameters;
-+   258    74x          $this->lifecycle->close(
-+   259    74x              Failures::closed($applicationCode, $reason, $this->applicationError),
-+   260    74x              $established ? $this->spaces['Application'] : $this->closeSpace(),
-+   261    74x              $established
-+   262    60x                  ? new ConnectionClose(true, $applicationCode, self::APPLICATION_CLOSE_FRAME_TYPE, substr($reason, 0, self::MAX_REASON_LENGTH))
-+   263    74x                  : new ConnectionClose(false, TransportError::ApplicationError->value, self::APPLICATION_CLOSE_FRAME_TYPE, ''),
-+   264    74x          );
++   257    87x          $established = $this->peer instanceof TransportParameters;
++   258    87x          $this->lifecycle->close(
++   259    87x              Failures::closed($applicationCode, $reason, $this->applicationError),
++   260    87x              $established ? $this->spaces['Application'] : $this->closeSpace(),
++   261    87x              $established
++   262    73x                  ? new ConnectionClose(true, $applicationCode, self::APPLICATION_CLOSE_FRAME_TYPE, substr($reason, 0, self::MAX_REASON_LENGTH))
++   263    87x                  : new ConnectionClose(false, TransportError::ApplicationError->value, self::APPLICATION_CLOSE_FRAME_TYPE, ''),
++   264    87x          );
     265             }
     266
-+   267   405x      public function established(): bool
++   267   418x      public function established(): bool
     268             {
-+   269   405x          return $this->connected()->peer instanceof TransportParameters;
++   269   418x          return $this->connected()->peer instanceof TransportParameters;
     270             }
     271
 +   272     5x      public function alpn(): string
@@ -306,9 +306,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   279     9x          return $this->connected()->peer;
     280             }
     281
-+   282   417x      public function failure(): ?Failure
++   282   430x      public function failure(): ?Failure
     283             {
-+   284   417x          return $this->lifecycle->failure();
++   284   430x          return $this->lifecycle->failure();
     285             }
     286
 +   287    10x      public function unreachable(): void
@@ -331,24 +331,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   304     1x          return $this->recovery->tracked();
     305             }
     306
-+   307   311x      public function openBidirectional(): ?int
++   307   324x      public function openBidirectional(): ?int
     308             {
-+   309   311x          return $this->established() ? $this->transfer->openBidirectional() : null;
++   309   324x          return $this->established() ? $this->transfer->openBidirectional() : null;
     310             }
     311
-+   312   236x      public function availableBidirectional(): int
++   312   243x      public function availableBidirectional(): int
     313             {
-+   314   236x          return $this->established() ? $this->transfer->availableBidirectional() : 0;
++   314   243x          return $this->established() ? $this->transfer->availableBidirectional() : 0;
     315             }
     316
-+   317   236x      public function openUnidirectional(): ?int
++   317   243x      public function openUnidirectional(): ?int
     318             {
-+   319   236x          return $this->established() ? $this->transfer->openUnidirectional() : null;
++   319   243x          return $this->established() ? $this->transfer->openUnidirectional() : null;
     320             }
     321
-+   322   312x      public function write(int $id, string $bytes, bool $fin): int
++   322   325x      public function write(int $id, string $bytes, bool $fin): int
     323             {
-+   324   312x          return $this->connected()->transfer->write($id, $bytes, $fin);
++   324   325x          return $this->connected()->transfer->write($id, $bytes, $fin);
     325             }
     326
 +   327    14x      public function writable(int $id): int
@@ -356,77 +356,77 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   329    14x          return $this->connected()->transfer->writable($id);
     330             }
     331
-+   332   306x      public function read(int $id): string
++   332   319x      public function read(int $id): string
     333             {
-+   334   306x          $bytes = $this->buffered()->transfer->read($id);
++   334   319x          $bytes = $this->buffered()->transfer->read($id);
     335
-+   336   302x          if ($bytes === '' && !$this->transfer->finished($id)) {
-+   337   296x              $this->connected();
++   336   315x          if ($bytes === '' && !$this->transfer->finished($id)) {
++   337   309x              $this->connected();
     338                 }
     339
-+   340   294x          return $bytes;
++   340   307x          return $bytes;
     341             }
     342
-+   343   288x      public function finished(int $id): bool
++   343   301x      public function finished(int $id): bool
     344             {
-+   345   288x          return $this->buffered()->transfer->finished($id);
++   345   301x          return $this->buffered()->transfer->finished($id);
     346             }
     347
     348             /**
     349              * @return list<int>
     350              */
-+   351   246x      public function incoming(): array
++   351   253x      public function incoming(): array
     352             {
-+   353   246x          return $this->buffered()->transfer->incoming();
++   353   253x          return $this->buffered()->transfer->incoming();
     354             }
     355
-+   356   252x      public function resetReceived(int $id): ?int
++   356   265x      public function resetReceived(int $id): ?int
     357             {
-+   358   252x          return $this->buffered()->transfer->resetReceived($id);
++   358   265x          return $this->buffered()->transfer->resetReceived($id);
     359             }
     360
-+   361   239x      public function stopReceived(int $id): ?int
++   361   246x      public function stopReceived(int $id): ?int
     362             {
-+   363   239x          return $this->connected()->transfer->stopReceived($id);
++   363   246x          return $this->connected()->transfer->stopReceived($id);
     364             }
     365
-+   366    39x      public function reset(int $id, int $code): void
++   366    42x      public function reset(int $id, int $code): void
     367             {
-+   368    39x          $this->connected()->transfer->reset($id, $code);
++   368    42x          $this->connected()->transfer->reset($id, $code);
     369             }
     370
-+   371    42x      public function stop(int $id, int $code): void
++   371    47x      public function stop(int $id, int $code): void
     372             {
-+   373    42x          $this->connected()->transfer->stop($id, $code);
++   373    47x          $this->connected()->transfer->stop($id, $code);
     374             }
     375
-+   376   424x      private function connected(): self
++   376   437x      private function connected(): self
     377             {
-+   378   424x          $failure = $this->lifecycle->failure();
++   378   437x          $failure = $this->lifecycle->failure();
     379
-+   380   424x          if ($failure instanceof Failure) {
-+   381    27x              throw $failure;
++   380   437x          if ($failure instanceof Failure) {
++   381    28x              throw $failure;
     382                 }
     383
-+   384   415x          return $this;
++   384   428x          return $this;
     385             }
     386
-+   387   309x      private function buffered(): self
++   387   322x      private function buffered(): self
     388             {
-+   389   309x          return $this->draining ? $this : $this->connected();
++   389   322x          return $this->draining ? $this : $this->connected();
     390             }
     391
-+   392   482x      private function elicited(): int
++   392   495x      private function elicited(): int
     393             {
-+   394   482x          return array_sum(array_map(static fn(PacketSpace $space): int => $space->elicited(), $this->spaces));
++   394   495x          return array_sum(array_map(static fn(PacketSpace $space): int => $space->elicited(), $this->spaces));
     395             }
     396
-+   397   457x      private function space(PacketType $type): PacketSpace
++   397   470x      private function space(PacketType $type): PacketSpace
     398             {
     399                 return match ($type) {
-+   400   457x              PacketType::Initial => $this->spaces['Initial'],
-+   401   455x              PacketType::Handshake => $this->spaces['Handshake'],
-+   402   457x              default => $this->spaces['Application'],
++   400   470x              PacketType::Initial => $this->spaces['Initial'],
++   401   468x              PacketType::Handshake => $this->spaces['Handshake'],
++   402   470x              default => $this->spaces['Application'],
     403                 };
     404             }
     405
@@ -463,190 +463,190 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   436    15x          return $this->serverScid !== null || $this->retryScid !== null;
     437             }
     438
-+   439   452x      private function packet(PacketType $type, string $bytes, int $now): bool
++   439   465x      private function packet(PacketType $type, string $bytes, int $now): bool
     440             {
-+   441   452x          $space = $this->space($type);
++   441   465x          $space = $this->space($type);
     442
-+   443   452x          if (!$space->readable()) {
-+   444    20x              if (!$space->discarded()) {
++   443   465x          if (!$space->readable()) {
++   444    19x              if (!$space->discarded()) {
 +   445     7x                  $space->buffer($bytes);
-+   446    15x              } elseif ($type === PacketType::Initial) {
++   446    14x              } elseif ($type === PacketType::Initial) {
 +   447     7x                  $this->hasten();
     448                     }
     449
-+   450    20x              return false;
++   450    19x              return false;
     451                 }
     452
-+   453   452x          $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
++   453   465x          $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
     454
-+   455   452x          if (!$packet instanceof Packet) {
++   455   465x          if (!$packet instanceof Packet) {
 +   456     8x              return false;
     457                 }
     458
-+   459   452x          $this->answered = true;
-+   460   452x          $this->lifecycle->received($now);
-+   461   452x          $this->unreachable = false;
-+   462   452x          $this->silentProbes = 0;
++   459   465x          $this->answered = true;
++   460   465x          $this->lifecycle->received($now);
++   461   465x          $this->unreachable = false;
++   462   465x          $this->silentProbes = 0;
     463
-+   464   452x          if ($type === PacketType::Initial) {
-+   465   452x              if ($packet->token !== '') {
++   464   465x          if ($type === PacketType::Initial) {
++   465   465x              if ($packet->token !== '') {
 +   466     2x                  throw new ProtocolError(TransportError::ProtocolViolation, 'The server sent an Initial packet with a token, which only clients may send (RFC 9000 section 17.2.2).');
     467                     }
     468
-+   469   450x              if ($this->serverScid === null) {
-+   470   450x                  $this->serverScid = $packet->scid;
-+   471   450x                  $this->cids->replaceInitial($packet->scid);
++   469   463x              if ($this->serverScid === null) {
++   470   463x                  $this->serverScid = $packet->scid;
++   471   463x                  $this->cids->replaceInitial($packet->scid);
     472                     }
     473                 }
     474
-+   475   450x          if ($type !== PacketType::OneRtt && $packet->scid !== $this->serverScid) {
++   475   463x          if ($type !== PacketType::OneRtt && $packet->scid !== $this->serverScid) {
 +   476     1x              return true;
     477                 }
     478
-+   479   450x          $frames = FrameCodec::parse($packet->payload, $type);
-+   480   450x          $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding && !$frame instanceof ConnectionClose);
++   479   463x          $frames = FrameCodec::parse($packet->payload, $type);
++   480   463x          $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding && !$frame instanceof ConnectionClose);
     481
-+   482   450x          if (!$space->accept($packet, $eliciting, $now)) {
++   482   463x          if (!$space->accept($packet, $eliciting, $now)) {
 +   483     7x              return true;
     484                 }
     485
-+   486   450x          foreach ($frames as $frame) {
-+   487   450x              if ($frame instanceof Ack) {
-+   488   449x                  $this->ack($space, $frame, $now);
-+   489   449x              } elseif ($frame instanceof Crypto) {
-+   490   449x                  $this->crypto($space, $frame);
-+   491   390x              } elseif ($frame instanceof HandshakeDone) {
-+   492   375x                  $this->confirmed = true;
-+   493   375x                  $this->discard($this->spaces['Handshake']);
-+   494   339x              } elseif ($frame instanceof RetireConnectionId) {
++   486   463x          foreach ($frames as $frame) {
++   487   463x              if ($frame instanceof Ack) {
++   488   462x                  $this->ack($space, $frame, $now);
++   489   462x              } elseif ($frame instanceof Crypto) {
++   490   462x                  $this->crypto($space, $frame);
++   491   403x              } elseif ($frame instanceof HandshakeDone) {
++   492   388x                  $this->confirmed = true;
++   493   388x                  $this->discard($this->spaces['Handshake']);
++   494   352x              } elseif ($frame instanceof RetireConnectionId) {
 +   495     2x                  throw new ProtocolError(TransportError::ProtocolViolation, sprintf('The server sent RETIRE_CONNECTION_ID for sequence %d, but this client issues no connection IDs beyond its first.', $frame->sequence), self::RETIRE_CONNECTION_ID_FRAME_TYPE);
-+   496   337x              } elseif ($frame instanceof ConnectionClose) {
++   496   350x              } elseif ($frame instanceof ConnectionClose) {
 +   497    40x                  $this->draining = true;
 +   498    40x                  $this->lifecycle->fail(Failures::peerClosed($frame, $this->applicationError));
     499
 +   500    40x                  return true;
     501                     } else {
-+   502   327x                  $this->transfer->frame($frame);
++   502   340x                  $this->transfer->frame($frame);
     503                     }
     504                 }
     505
-+   506   450x          return true;
++   506   463x          return true;
     507             }
     508
-+   509   449x      private function ack(PacketSpace $space, Ack $ack, int $now): void
++   509   462x      private function ack(PacketSpace $space, Ack $ack, int $now): void
     510             {
-+   511   449x          [$acked, $lost] = $this->recovery->acked($space->space, $ack, $now, $this->confirmed);
-+   512   449x          $space->peerAcked($ack->largest);
++   511   462x          [$acked, $lost] = $this->recovery->acked($space->space, $ack, $now, $this->confirmed);
++   512   462x          $space->peerAcked($ack->largest);
     513
-+   514   449x          foreach ($acked as $packet) {
-+   515   449x              foreach ($packet->frames as $frame) {
-+   516   449x                  if ($frame instanceof Crypto) {
-+   517   449x                      $space->cryptoAcked($frame);
-+   518   375x                  } elseif ($frame instanceof Ack) {
-+   519   375x                      $space->acks->acknowledged($frame->largest);
++   514   462x          foreach ($acked as $packet) {
++   515   462x              foreach ($packet->frames as $frame) {
++   516   462x                  if ($frame instanceof Crypto) {
++   517   462x                      $space->cryptoAcked($frame);
++   518   388x                  } elseif ($frame instanceof Ack) {
++   519   388x                      $space->acks->acknowledged($frame->largest);
     520                         } else {
-+   521   304x                      $this->transfer->acked($frame);
++   521   317x                      $this->transfer->acked($frame);
     522                         }
     523                     }
     524                 }
     525
-+   526   449x          $this->lost($lost);
++   526   462x          $this->lost($lost);
     527             }
     528
     529             /**
     530              * @param list<SentPacket> $packets
     531              */
-+   532   453x      private function lost(array $packets): void
++   532   466x      private function lost(array $packets): void
     533             {
-+   534   453x          $this->losses += \count($packets);
++   534   466x          $this->losses += \count($packets);
     535
-+   536   453x          foreach ($packets as $packet) {
++   536   466x          foreach ($packets as $packet) {
 +   537    31x              $this->resend($packet);
     538                 }
     539             }
     540
-+   541    53x      private function probe(Space $expired, int $probes): void
++   541    58x      private function probe(Space $expired, int $probes): void
     542             {
-+   543    53x          foreach ($this->spaces as $space) {
-+   544    53x              if ($space->space === $expired) {
-+   545    53x                  $space->probe($probes);
-+   546    53x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
-+   547     5x                  $space->probe(1);
++   543    58x          foreach ($this->spaces as $space) {
++   544    58x              if ($space->space === $expired) {
++   545    58x                  $space->probe($probes);
++   546    58x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
++   547     8x                  $space->probe(1);
     548                     }
     549                 }
     550             }
     551
-+   552    54x      private function resend(SentPacket $packet): void
++   552    59x      private function resend(SentPacket $packet): void
     553             {
-+   554    54x          foreach ($packet->frames as $frame) {
-+   555    50x              if ($frame instanceof Crypto) {
-+   556    26x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
++   554    59x          foreach ($packet->frames as $frame) {
++   555    55x              if ($frame instanceof Crypto) {
++   556    29x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
     557                     } else {
-+   558    32x                  $this->transfer->lost($frame);
++   558    37x                  $this->transfer->lost($frame);
     559                     }
     560                 }
     561             }
     562
-+   563   449x      private function crypto(PacketSpace $space, Crypto $frame): void
++   563   462x      private function crypto(PacketSpace $space, Crypto $frame): void
     564             {
-+   565   449x          if ($space->space === Space::Handshake && $space->repeated($frame)) {
-+   566     4x              $this->hasten();
++   565   462x          if ($space->space === Space::Handshake && $space->repeated($frame)) {
++   566     5x              $this->hasten();
     567                 }
     568
-+   569   449x          $bytes = $space->receiveCrypto($frame);
++   569   462x          $bytes = $space->receiveCrypto($frame);
     570
-+   571   449x          if ($bytes === '') {
-+   572     7x              return;
++   571   462x          if ($bytes === '') {
++   572     8x              return;
     573                 }
     574
-+   575   449x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {
-+   576   449x              if ($event instanceof SecretsReady) {
-+   577   449x                  $this->spaces[$event->epoch->name]->install(Keys::derive($event->suite, $event->server), Keys::derive($event->suite, $event->client));
-+   578   433x              } elseif ($event instanceof Send) {
-+   579   433x                  $this->spaces[$event->epoch->name]->sendCrypto($event->bytes);
++   575   462x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {
++   576   462x              if ($event instanceof SecretsReady) {
++   577   462x                  $this->spaces[$event->epoch->name]->install(Keys::derive($event->suite, $event->server), Keys::derive($event->suite, $event->client));
++   578   446x              } elseif ($event instanceof Send) {
++   579   446x                  $this->spaces[$event->epoch->name]->sendCrypto($event->bytes);
     580                     } else {
-+   581   433x                  $this->complete($event);
++   581   446x                  $this->complete($event);
     582                     }
     583                 }
     584             }
     585
-+   586     7x      private function hasten(): void
++   586     8x      private function hasten(): void
     587             {
-+   588     7x          if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $this->spaces['Handshake']->resendCrypto()) {
++   588     8x          if (!$this->hastened && $this->earlyResends < self::EARLY_CRYPTO_RESENDS && $this->spaces['Handshake']->resendCrypto()) {
 +   589     6x              ++$this->earlyResends;
 +   590     6x              $this->hastened = true;
     591                 }
     592             }
     593
-+   594   449x      private static function epoch(Space $space): Epoch
++   594   462x      private static function epoch(Space $space): Epoch
     595             {
     596                 return match ($space) {
-+   597   449x              Space::Initial => Epoch::Initial,
-+   598   445x              Space::Handshake => Epoch::Handshake,
-+   599   449x              Space::Application => Epoch::Application,
++   597   462x              Space::Initial => Epoch::Initial,
++   598   458x              Space::Handshake => Epoch::Handshake,
++   599   462x              Space::Application => Epoch::Application,
     600                 };
     601             }
     602
-+   603   433x      private function complete(Completed $completed): void
++   603   446x      private function complete(Completed $completed): void
     604             {
-+   605   433x          $peer = TransportParameters::parseFromServer($completed->transportParameters);
-+   606   433x          $peer->validateServer($this->originalDcid, (string) $this->serverScid, $this->retryScid);
-+   607   427x          $this->recovery->peerParameters($peer->ackDelayExponent, $peer->maxAckDelay * 1_000_000);
++   605   446x          $peer = TransportParameters::parseFromServer($completed->transportParameters);
++   606   446x          $peer->validateServer($this->originalDcid, (string) $this->serverScid, $this->retryScid);
++   607   440x          $this->recovery->peerParameters($peer->ackDelayExponent, $peer->maxAckDelay * 1_000_000);
     608
-+   609   427x          if ($peer->statelessResetToken !== null) {
-+   610   427x              $this->cids->setInitialResetToken($peer->statelessResetToken);
++   609   440x          if ($peer->statelessResetToken !== null) {
++   610   440x              $this->cids->setInitialResetToken($peer->statelessResetToken);
     611                 }
     612
-+   613   427x          $this->lifecycle->negotiate($peer->maxIdleTimeout);
-+   614   427x          $this->alpn = $completed->alpn;
-+   615   427x          $this->peer = $peer;
-+   616   427x          $this->transfer->establish($peer);
++   613   440x          $this->lifecycle->negotiate($peer->maxIdleTimeout);
++   614   440x          $this->alpn = $completed->alpn;
++   615   440x          $this->peer = $peer;
++   616   440x          $this->transfer->establish($peer);
     617             }
     618
-+   619   426x      private function discard(PacketSpace $space): void
++   619   439x      private function discard(PacketSpace $space): void
     620             {
-+   621   426x          $this->recovery->discard($space->space);
-+   622   426x          $space->discard();
++   621   439x          $this->recovery->discard($space->space);
++   622   439x          $space->discard();
     623             }
     624
 +   625    27x      private function fail(Failure $failure, ProtocolError $error): void
