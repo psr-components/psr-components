@@ -241,6 +241,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+          tools: composer:v2
         env:
           phpts: ${{ matrix.phpts || 'nts' }}
       - name: Check that the committed arginfo matches the stub
@@ -259,6 +260,9 @@ jobs:
           ./configure --with-php-config="$(command -v php-config)"
           make -j4
           NO_INTERACTION=1 REPORT_EXIT_STATUS=1 TEST_PHP_ARGS=--show-diff make test
+      - name: Install the monorepo's test support for the lifetime leak test
+        if: matrix.cflags
+        run: composer update --no-interaction --no-progress
       - uses: ./.github/actions/build-extension
         with:
           cflags: ${{ matrix.cflags }}
