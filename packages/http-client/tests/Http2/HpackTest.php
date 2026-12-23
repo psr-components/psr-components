@@ -78,6 +78,81 @@ it('evicts the oldest entries of a dynamic table first', function (): void {
     expect($table->entries())->toBe([]);
 });
 
+it('finds the newest entry of a dynamic table that matches', function (): void {
+    $table = new DynamicTable(4096);
+    $table->add('etag', '"a"');
+    $table->add('date', 'one');
+    $table->add('etag', '"b"');
+    $table->add('etag', '"a"');
+
+    expect($table->find('etag', '"a"'))->toBe([1, true])
+        ->and($table->find('etag', '"b"'))->toBe([2, true])
+        ->and($table->find('etag', '"c"'))->toBe([1, false])
+        ->and($table->find('date', 'one'))->toBe([3, true])
+        ->and($table->find('date', 'two'))->toBe([3, false]);
+});
+
+it('forgets the entries a dynamic table evicts and keeps the ones added again', function (): void {
+    $table = new DynamicTable(3 * 34);
+    $table->add('a', '1');
+    $table->add('b', '1');
+
+    expect($table->find('a', '1'))->toBe([2, true]);
+
+    $table->add('a', '1');
+    $table->add('c', '1');
+
+    expect($table->find('a', '1'))->toBe([2, true])
+        ->and($table->find('a', '2'))->toBe([2, false])
+        ->and($table->count())->toBe(3);
+
+    $table->add('d', '1');
+
+    expect($table->find('b', '1'))->toBe([0, false])
+        ->and($table->find('b', '2'))->toBe([0, false])
+        ->and($table->find('a', '1'))->toBe([3, true])
+        ->and($table->get(3))->toBe(['a', '1'])
+        ->and($table->get(4))->toBeNull()
+        ->and($table->get(0))->toBeNull();
+
+    $table->resize(34);
+
+    expect($table->entries())->toBe([['d', '1']])
+        ->and($table->find('a', '1'))->toBe([0, false])
+        ->and($table->find('d', '9'))->toBe([1, false]);
+});
+
+it('tells the name of a dynamic table entry from the start of its value', function (): void {
+    $table = new DynamicTable(4096);
+    $table->add("a\0b", 'c');
+    $table->add('1', ':xy');
+
+    expect($table->find('a', "b\0c"))->toBe([0, false])
+        ->and($table->find('1:', 'xy'))->toBe([0, false])
+        ->and($table->find("a\0b", 'c'))->toBe([2, true])
+        ->and($table->find('1', ':xy'))->toBe([1, true]);
+});
+
+it('holds no more memory for a dynamic table that many entries have passed through', function (): void {
+    $table = new DynamicTable(4096);
+    $table->find('name', 'value');
+
+    for ($i = 0; $i < 2000; ++$i) {
+        $table->add('name', 'value ' . ($i % 1000));
+    }
+
+    $before = memory_get_usage();
+
+    for ($i = 0; $i < 200_000; ++$i) {
+        $table->add('name', 'value ' . ($i % 1000));
+    }
+
+    expect(memory_get_usage() - $before)->toBeLessThan(65_536)
+        ->and($table->find('name', 'value 999'))->toBe([1, true])
+        ->and($table->find('name', 'value 0'))->toBe([1, false])
+        ->and($table->count())->toBeLessThan(128);
+});
+
 it('encodes what it decodes, shorter the second time', function () use ($requests): void {
     $encoder = new Hpack();
     $decoder = new Hpack();
