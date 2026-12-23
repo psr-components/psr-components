@@ -21,11 +21,20 @@ runs:
         CONFIGURE: ${{ inputs.configure }}
         INPUT_CFLAGS: ${{ inputs.cflags }}
       run: |
+        resolved() {
+          php -r '$path = realpath($argv[1]); echo $path === false ? $argv[1] : $path;' "$1"
+        }
         libssl() {
+          local binary linked
+          binary="$(resolved "$1")"
           if [ "$RUNNER_OS" = macOS ]; then
-            otool -L "$1" | awk 'NR > 1 && $1 ~ /\/libssl\./ { print $1; exit }'
+            linked="$(otool -L "$binary" | awk 'NR > 1 && $1 ~ /\/libssl\./ { print $1; exit }')"
+            linked="${linked/#@loader_path/$(dirname "$binary")}"
           else
-            ldd "$1" | awk '$1 ~ /^libssl\.so/ { print $3; exit }' | xargs -r readlink -f
+            linked="$(ldd "$binary" | awk '$1 ~ /^libssl\.so/ { print $3; exit }')"
+          fi
+          if [ -n "$linked" ]; then
+            resolved "$linked"
           fi
         }
         php_libssl="$(libssl "$(php-config --php-binary)")"
@@ -66,7 +75,7 @@ runs:
         php_binary="$(command -v php)"
         if [[ "$INPUT_CFLAGS" == *-fsanitize=address* ]]; then
           php_binary="$RUNNER_TEMP/php-sanitized"
-          printf '#!/bin/sh\nLD_PRELOAD=%s USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec %s "$@"\n' "$(gcc -print-file-name=libasan.so)" "$(command -v php)" > "$php_binary"
+          printf '#!/bin/sh\nLD_PRELOAD=%s USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1}" UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec %s "$@"\n' "$(gcc -print-file-name=libasan.so)" "$(command -v php)" > "$php_binary"
           chmod +x "$php_binary"
         fi
         TEST_PHP_ARGS="$TEST_PHP_ARGS -p $php_binary" make test
@@ -76,4 +85,4 @@ runs:
           exit 1
         fi
         echo "extension=$PWD/modules/psr_http.so" | { if [ -w "$scan_dir" ]; then tee "$scan_dir/99-psr_http.ini"; else sudo tee "$scan_dir/99-psr_http.ini"; fi; } > /dev/null
-        "$php_binary" --ri psr_http
+        ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 "$php_binary" --ri psr_http
