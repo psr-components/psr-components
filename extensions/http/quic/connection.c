@@ -564,6 +564,13 @@ static zend_object *psr_http_quic_connection_create(zend_class_entry *ce)
 
     memset(connection, 0, offsetof(psr_http_quic_connection, std));
     connection->fd = -1;
+    connection->failed = true;
+    connection->failure = (psr_http_quic_failure) {
+        .event = PSR_HTTP_QUIC_CLOSED,
+        .has_error = true,
+        .application = true,
+        .reason = ZSTR_EMPTY_ALLOC(),
+    };
 #ifdef PSR_HTTP_INTEROP
     connection->key_log = -1;
 #endif
@@ -646,6 +653,8 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, connect)
 
     object_init_ex(return_value, psr_http_quic_connection_ce);
     psr_http_quic_connection *connection = psr_http_quic_from(Z_OBJ_P(return_value));
+    connection->failed = false;
+    connection->failure = (psr_http_quic_failure) {0};
     psr_http_quic_streams_init(connection, &parameters);
 
     if (!psr_http_quic_socket_open(connection, ZSTR_VAL(host), port)
@@ -671,7 +680,13 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, socket)
 {
     ZEND_PARSE_PARAMETERS_NONE();
 
-    RETURN_COPY(&PSR_HTTP_QUIC_THIS()->socket);
+    psr_http_quic_connection *connection = PSR_HTTP_QUIC_THIS();
+
+    if (Z_ISUNDEF(connection->socket) && psr_http_quic_rethrow(connection)) {
+        RETURN_THROWS();
+    }
+
+    RETURN_COPY(&connection->socket);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, nextTimer)
@@ -781,7 +796,10 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, keepAlive)
     psr_http_quic_connection *connection = PSR_HTTP_QUIC_THIS();
 
     connection->keep_alive = on;
-    psr_http_quic_keep_alive(connection);
+
+    if (!connection->failed) {
+        psr_http_quic_keep_alive(connection);
+    }
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, close)
