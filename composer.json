@@ -139,6 +139,7 @@
     ],
     "lint:composer": [
       "@composer validate --strict",
+      "@composer validate --strict --working-dir=tools/interop-runner",
       "@composer normalize --dry-run",
       "for manifest in packages/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" --dry-run || exit 1; done"
     ],

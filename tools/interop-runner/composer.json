@@ -1,0 +1,30 @@
+{
+    "name": "psr-components/interop-runner-image",
+    "description": "Locked dependencies of the QUIC Interop Runner client image",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.5",
+        "ext-openssl": "*",
+        "psr/clock": "^1.0",
+        "psr/event-dispatcher": "^1.0",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.1",
+        "psr/http-message": "^2.0",
+        "psr/log": "^3.0",
+        "psr/simple-cache": "^3.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "PsrComponents\\Clock\\": "../../packages/clock/src/",
+            "PsrComponents\\Http\\Message\\": "../../packages/http-message/src/",
+            "PsrComponents\\Http\\Factory\\": "../../packages/http-factory/src/",
+            "PsrComponents\\Http\\Client\\": "../../packages/http-client/src/",
+            "PsrComponents\\Tools\\": "../src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}
