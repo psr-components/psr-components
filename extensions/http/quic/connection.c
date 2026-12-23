@@ -306,21 +306,34 @@ static ngtcp2_path psr_http_quic_path(psr_http_quic_connection *connection)
     return path;
 }
 
-static bool psr_http_quic_version_negotiation(const uint8_t *data, size_t length)
+static bool psr_http_quic_version_negotiation(const psr_http_quic_connection *connection, const uint8_t *data, size_t length, bool *supported)
 {
     if (length < 7 || (data[0] & 0x80) == 0 || data[1] != 0 || data[2] != 0 || data[3] != 0 || data[4] != 0) {
         return false;
     }
 
-    size_t offset = 6 + (size_t) data[5];
+    size_t destination = (size_t) data[5];
+    size_t offset = 6 + destination;
 
-    if (offset >= length) {
+    if (offset >= length || destination != connection->source.datalen || memcmp(data + 6, connection->source.data, destination) != 0) {
         return false;
     }
 
     offset += 1 + (size_t) data[offset];
 
-    return offset < length && (length - offset) % 4 == 0;
+    if (offset >= length || (length - offset) % 4 != 0) {
+        return false;
+    }
+
+    *supported = false;
+
+    for (; offset < length; offset += 4) {
+        if (data[offset] == 0 && data[offset + 1] == 0 && data[offset + 2] == 0 && data[offset + 3] == 1) {
+            *supported = true;
+        }
+    }
+
+    return true;
 }
 
 static void psr_http_quic_receive(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
@@ -333,7 +346,8 @@ static void psr_http_quic_receive(psr_http_quic_connection *connection, const ui
 
     ngtcp2_conn_get_conn_info2(connection->conn, &info);
 
-    bool negotiation = info.pkt_recv == 0 && psr_http_quic_version_negotiation(data, length);
+    bool supported = true;
+    bool negotiation = info.pkt_recv == 0 && psr_http_quic_version_negotiation(connection, data, length, &supported);
     uint64_t opened = psr_http_quic_opened;
     ngtcp2_path path = psr_http_quic_path(connection);
     int read = ngtcp2_conn_read_pkt(connection->conn, &path, NULL, data, length, psr_http_quic_now());
@@ -348,6 +362,10 @@ static void psr_http_quic_receive(psr_http_quic_connection *connection, const ui
 
     if (read != 0) {
         psr_http_quic_engine_error(connection, read);
+    }
+
+    if (negotiation && !supported) {
+        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_VERSION_NEGOTIATION});
     }
 }
 
@@ -499,6 +517,7 @@ static bool psr_http_quic_engine_open(psr_http_quic_connection *connection, cons
     }
 
     ngtcp2_conn_set_tls_native_handle(connection->conn, connection->ossl);
+    connection->source = source;
 
     return true;
 }
