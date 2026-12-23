@@ -338,13 +338,15 @@ it('logs each file as soon as it settles rather than when the connection finishe
 
 it('logs each HTTP/3 file as soon as it settles rather than when the connection finishes', function (): void {
     $workspace = Workspace::create();
-    $workspace->serve('slow', Pump::bytes(103, 3 << 20));
-    $workspace->serve('quick', Pump::bytes(104, 2_000));
-    $server = H3Server::start([], documents: $workspace->www);
+    $slow = Pump::bytes(103, 3 << 20);
+    $quick = Pump::bytes(104, 2_000);
+    $server = H3Server::start([H3Reply::response(200, [], $slow)->delayed(500_000), H3Reply::response(200, [], $quick)]);
     $urls = [$server->uri('/slow'), $server->uri('/quick')];
     $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => implode(' ', $urls)]);
 
     expect($status)->toBe(0)
+        ->and($workspace->downloaded('slow') === $slow)->toBeTrue()
+        ->and($workspace->downloaded('quick') === $quick)->toBeTrue()
         ->and($workspace->lines)->toBe([$urls[1] . ': downloaded', $urls[0] . ': downloaded']);
 });
 
