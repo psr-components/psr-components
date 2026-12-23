@@ -66,7 +66,7 @@ runs:
         php_binary="$(command -v php)"
         if [[ "$INPUT_CFLAGS" == *-fsanitize=address* ]]; then
           php_binary="$RUNNER_TEMP/php-sanitized"
-          printf '#!/bin/sh\nLD_PRELOAD=%s USE_ZEND_ALLOC=0 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec %s "$@"\n' "$(gcc -print-file-name=libasan.so)" "$(command -v php)" > "$php_binary"
+          printf '#!/bin/sh\nLD_PRELOAD=%s USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec %s "$@"\n' "$(gcc -print-file-name=libasan.so)" "$(command -v php)" > "$php_binary"
           chmod +x "$php_binary"
         fi
         TEST_PHP_ARGS="$TEST_PHP_ARGS -p $php_binary" make test
