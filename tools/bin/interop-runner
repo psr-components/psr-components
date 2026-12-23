@@ -74,7 +74,7 @@ $tsharkVersion = preg_match('/^TShark \(Wireshark\) (\d+\.\d+\.\d+)/', $tshark ?
 
 if ($tsharkVersion === null || version_compare($tsharkVersion, '4.5.0', '<')) {
     $fail(sprintf(
-        'The QUIC Interop Runner needs tshark 4.5 or newer to check its captures, and %s. Install Wireshark 4.5 or newer (on Ubuntu, from ppa:wireshark-dev/stable) so that tshark is on the PATH.',
+        'The QUIC Interop Runner needs tshark 4.5 or newer to check its captures, and %s. Install Wireshark 4.5 or newer so that tshark is on the PATH.',
         $tsharkVersion === null ? 'no tshark was found' : 'tshark ' . $tsharkVersion . ' was found',
     ));
 }
@@ -114,8 +114,16 @@ if (!is_file($venv . '/bin/python') && !$run(null, 'python3', '-m', 'venv', $ven
     $fail('The Python virtual environment could not be created in ' . $venv . '.');
 }
 
-if (!$run($checkout, $venv . '/bin/python', '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--requirement', 'requirements.txt', 'prettytable<3.18')) {
-    $fail("The Runner's Python requirements did not install.");
+$constraints = __DIR__ . '/../interop-runner/constraints.txt';
+$stamp = $venv . '/requirements.sha256';
+$digest = hash('sha256', (string) file_get_contents($checkout . '/requirements.txt') . "\0" . (string) file_get_contents($constraints));
+
+if (@file_get_contents($stamp) !== $digest) {
+    if (!$run($checkout, $venv . '/bin/python', '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '--requirement', 'requirements.txt', '--constraint', $constraints)) {
+        $fail("The Runner's Python requirements did not install.");
+    }
+
+    file_put_contents($stamp, $digest);
 }
 
 $implementations = json_decode((string) file_get_contents($checkout . '/implementations_quic.json'), true);
