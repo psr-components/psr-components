@@ -534,6 +534,43 @@ it('resends its Finished as soon as the server repeats its Initial flight after 
         ->and($server->complete)->toBeTrue();
 });
 
+it('resends its Finished early at most once per smoothed RTT however many copies of a server Initial arrive after it discarded its Initial keys', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+    $initial = null;
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        $client->receive($datagram, 20 * Link::MS);
+
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
+                $initial ??= $packet;
+            }
+        }
+    }
+
+    while ($client->transmit(20 * Link::MS) !== null) {
+    }
+
+    $resends = static function (int $at) use ($client, $initial): int {
+        $client->receive((string) $initial, $at);
+        $sent = 0;
+
+        while ($client->transmit($at) !== null) {
+            ++$sent;
+        }
+
+        return $sent;
+    };
+    $burst = array_sum(array_map($resends, range(21 * Link::MS, 26 * Link::MS, Link::MS)));
+
+    expect($burst)->toBe(1)
+        ->and($resends(40 * Link::MS))->toBe(0)
+        ->and($resends(41 * Link::MS))->toBe(1)
+        ->and($client->failure())->toBeNull();
+});
+
 it('ignores a server Initial once the handshake is confirmed', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
