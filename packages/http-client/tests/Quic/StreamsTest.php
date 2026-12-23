@@ -478,6 +478,20 @@ it('rejects a peer that sends a stopped stream more separate fragments than it w
     expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS - 1, 'x', false)))->not->toThrow(ProtocolError::class);
 });
 
+it('stops a stream holding a read prefix and as many out-of-order fragments as it buffers, and still caps what the peer sends after', function (): void {
+    $stream = new ReceiveStream(3, 20_000);
+    $stream->data(new Stream(3, 0, 'ab', false));
+    $stream->read();
+
+    for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
+        $stream->data(new Stream(3, 2 * $i + 3, 'x', false));
+    }
+
+    expect($stream->stop(0x10b))->toEqual(new StopSending(3, 0x10b));
+    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS + 3, 'x', false)))->toThrow(ProtocolError::class);
+    expect(static fn(): int => $stream->data(new Stream(3, 2, 'x', false)))->not->toThrow(ProtocolError::class);
+});
+
 it('surfaces a RESET_STREAM and releases the stream once the application has read it', function (): void {
     $client = StreamPeers::client(StreamPeers::params());
     $stream = $client->receive(3) ?? throw new LogicException();

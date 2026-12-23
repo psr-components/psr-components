@@ -86,11 +86,7 @@ final class ReceiveStream
     public function stop(int $code): ?StopSending
     {
         if ($this->reassembly instanceof Reassembly) {
-            $this->received = new ReceivedRanges();
-
-            foreach ($this->reassembly->ranges() as [$start, $end]) {
-                $this->received->add($start, $end);
-            }
+            $this->received = new ReceivedRanges($this->reassembly->ranges());
         }
 
         $this->reassembly = null;

@@ -15,7 +15,27 @@ final class ReceivedRanges
     /** @var list<int> */
     private array $ends = [];
 
+    /**
+     * @param list<array{int, int}> $ranges
+     */
+    public function __construct(array $ranges)
+    {
+        foreach ($ranges as [$start, $end]) {
+            $this->insert($start, $end, false);
+        }
+    }
+
     public function add(int $start, int $end): void
+    {
+        $this->insert($start, $end, true);
+    }
+
+    public function covers(int $end): bool
+    {
+        return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
+    }
+
+    private function insert(int $start, int $end, bool $capped): void
     {
         if ($start >= $end) {
             return;
@@ -32,17 +52,12 @@ final class ReceivedRanges
         if ($last > $first) {
             $start = min($start, $this->starts[$first]);
             $end = max($end, $this->ends[$last - 1]);
-        } elseif ($count >= Reassembly::MAX_SEGMENTS) {
+        } elseif ($capped && $count >= Reassembly::MAX_SEGMENTS) {
             throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent more than %d separate out-of-order fragments of a stream we stopped. Send data in order or fill gaps before sending further ahead.', Reassembly::MAX_SEGMENTS));
         }
 
         array_splice($this->starts, $first, $last - $first, [$start]);
         array_splice($this->ends, $first, $last - $first, [$end]);
-    }
-
-    public function covers(int $end): bool
-    {
-        return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
     }
 
     private function firstEndingAtOrAfter(int $offset): int
