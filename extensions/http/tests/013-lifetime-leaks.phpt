@@ -20,10 +20,14 @@ foreach (['LD_PRELOAD', 'ASAN_OPTIONS', 'UBSAN_OPTIONS', 'LSAN_OPTIONS', 'USE_ZE
 
 $process = proc_open([PHP_BINARY, dirname(__DIR__, 3) . '/packages/http-client/tests/Support/Quic/ext-lifetime-server.php'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes, null, $environment);
 $ports = json_decode((string) fgets($pipes[1]), true, flags: JSON_THROW_ON_ERROR);
-$closed = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
-$name = (string) stream_socket_get_name($closed, false);
-$ports['closed'] = (int) substr($name, (int) strrpos($name, ':') + 1);
-fclose($closed);
+$taken = array_merge(...array_map(static fn(int|array $port): array => (array) $port, array_values($ports)));
+
+do {
+    $closed = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $name = (string) stream_socket_get_name($closed, false);
+    $ports['closed'] = (int) substr($name, (int) strrpos($name, ':') + 1);
+    fclose($closed);
+} while (in_array($ports['closed'], $taken, true));
 
 function lifetimeConnect(int $port): Connection
 {

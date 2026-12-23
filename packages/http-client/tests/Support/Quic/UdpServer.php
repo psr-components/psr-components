@@ -41,6 +41,9 @@ final class UdpServer
     /** @var array<string, TestServer> */
     private array $peers = [];
 
+    /** @var array<string, string> */
+    private array $origins = [];
+
     private ?int $due = null;
 
     private ?int $answerFrom = null;
@@ -204,7 +207,7 @@ final class UdpServer
                 }
 
                 $this->peer = (string) $peer;
-                $this->serverFor($this->peer)->receive($datagram, $now);
+                $this->serverFor($this->peer, $datagram)->receive($datagram, $now);
             }
 
             $this->due = null;
@@ -234,13 +237,27 @@ final class UdpServer
         return $this->accept === null ? [$this->peer => $this->server] : $this->peers;
     }
 
-    private function serverFor(string $peer): TestServer
+    private function serverFor(string $peer, string $datagram): TestServer
     {
         if ($this->accept === null) {
             return $this->server;
         }
 
-        return $this->peers[$peer] ??= $this->peers === [] ? $this->server : ($this->accept)();
+        [$type, $dcid] = Packets::peek($datagram, \strlen(TestServer::SCID)) ?? [null, ''];
+
+        if (!isset($this->peers[$peer])) {
+            $this->origins[$peer] = $dcid;
+
+            return $this->peers[$peer] = $this->peers === [] ? $this->server : ($this->accept)();
+        }
+
+        if ($type === PacketType::Initial && $dcid !== TestServer::SCID && $dcid !== $this->origins[$peer]) {
+            $this->origins[$peer] = $dcid;
+
+            return $this->peers[$peer] = ($this->accept)();
+        }
+
+        return $this->peers[$peer];
     }
 
     private function flush(TestServer $server, string $peer): void
