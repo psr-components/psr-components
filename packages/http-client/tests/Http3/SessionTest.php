@@ -107,7 +107,7 @@ it('waits for stream credit and reports each grant through onLimit', function ()
 
     expect($results)->toBe(array_fill(0, 5, [200, [], 'ok']))
         ->and(\count($grants))->toBeGreaterThanOrEqual(2)
-        ->and(array_filter($grants, static fn(array $grant): bool => $grant[0] < 2 || $grant[0] - $grant[1] > 2))->toBe([])
+        ->and(array_filter($grants, static fn(array $grant): bool => $grant[0] - $grant[1] < 1 || $grant[0] - $grant[1] > 2))->toBe([])
         ->and($before)->toBe([0, 2])
         ->and($after)->toBe([0, 2]);
 });
