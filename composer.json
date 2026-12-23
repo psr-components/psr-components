@@ -147,11 +147,12 @@
       "@composer validate --strict",
       "@composer validate --strict --working-dir=tools/interop-runner",
       "@composer normalize --dry-run",
-      "for manifest in packages/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" --dry-run || exit 1; done"
+      "for manifest in extensions/*/composer.json; do \"$COMPOSER_BINARY\" validate --strict \"$manifest\" || exit 1; done",
+      "for manifest in packages/*/composer.json extensions/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" --dry-run || exit 1; done"
     ],
     "lint:fix": [
       "@composer normalize",
-      "for manifest in packages/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" || exit 1; done",
+      "for manifest in packages/*/composer.json extensions/*/composer.json; do \"$COMPOSER_BINARY\" normalize \"$manifest\" || exit 1; done",
       "@php vendor/bin/rector process",
       "@php vendor/bin/php-cs-fixer fix"
     ],

@@ -94,6 +94,37 @@ function publish(string $root, string $name): void
     file_put_contents($root . '/.github/workflows/ci.yml', "          - package: {$name}\n            key: SPLIT_KEY\n", FILE_APPEND);
 }
 
+function addExtension(string $root, ?Closure $change = null, string $dir = 'gizmo'): void
+{
+    $extension = $root . '/extensions/' . $dir;
+    $constant = 'PHP_PSR_' . strtoupper($dir) . '_VERSION';
+    mkdir($extension . '/tests', recursive: true);
+    mkdir($extension . '/vendor/lib', recursive: true);
+
+    foreach (['LICENSE-MIT', 'LICENSE-APACHE'] as $file) {
+        copy($root . '/' . $file, $extension . '/' . $file);
+    }
+
+    file_put_contents($extension . '/config.m4', "PHP_ARG_ENABLE([psr_{$dir}])\n");
+    file_put_contents($extension . '/README.md', "# psr-components/ext-{$dir}\n\n## Installation\n\nInstall it with PIE.\n");
+    file_put_contents($extension . '/tests/001-loads.phpt', "--TEST--\nLoads\n--FILE--\n<?php echo 'ok';\n--EXPECT--\nok\n");
+    file_put_contents($extension . "/php_psr_{$dir}.h", "#define {$constant} \"0.1.x-dev\"\n");
+    file_put_contents($extension . '/vendor/lib/VERSION', "1.0.0\n");
+    file_put_contents($extension . '/composer.json', json_encode(($change ?? fn(array $c): array => $c)([
+        'name' => 'psr-components/ext-' . $dir,
+        'license' => ['MIT', 'Apache-2.0'],
+        'type' => 'php-ext',
+        'require' => ['php' => '^8.5', 'ext-openssl' => '*'],
+        'php-ext' => ['extension-name' => 'psr_' . $dir],
+        'extra' => ['branch-alias' => ['dev-main' => '0.1.x-dev']],
+    ]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+}
+
+function publishExtension(string $root, string $dir = 'gizmo', ?string $path = null): void
+{
+    file_put_contents($root . '/.github/workflows/ci.yml', "          - package: ext-{$dir}\n            path: " . ($path ?? 'extensions/' . $dir) . "\n            key: SPLIT_KEY_EXT\n", FILE_APPEND);
+}
+
 function widgetJson(Closure $change): Closure
 {
     return fn(string $root) => mutateJson($root . '/packages/widget/composer.json', $change);
@@ -673,4 +704,222 @@ it('requires a metapackage to pin its packages to the current minor version', fu
     $root = monorepoFixture(fn(string $root) => addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5', 'psr-components/widget' => '^0.1']]));
 
     expect(violations($root))->toBe(['bundle: [sibling] "psr-components/widget" must be required as "~0.1.0"; found "^0.1".']);
+});
+
+it('accepts a valid extension', function (): void {
+    expect(violations(monorepoFixture(fn(string $root) => addExtension($root))))->toBe([]);
+});
+
+it('treats a repository without extensions as valid', function (): void {
+    expect(violations(monorepoFixture(fn(string $root) => mkdir($root . '/extensions'))))->toBe([]);
+});
+
+it('rejects an extension with a malformed composer.json', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/extensions/gizmo/composer.json', '{');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [json] composer.json is missing or is not valid JSON.']);
+});
+
+it('rejects an extension with a wrong package name', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'name' => 'psr-components/gizmo']));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [name] Package name must be "psr-components/ext-gizmo"; found "psr-components/gizmo".']);
+});
+
+it('rejects an extension that is not of type php-ext', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'type' => 'library']));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [type] Type must be "php-ext"; found "library".']);
+});
+
+it('rejects an extension with another extension name', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'php-ext' => ['extension-name' => 'gizmo']]));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [extension-name] php-ext.extension-name must be "psr_gizmo"; found "gizmo".']);
+});
+
+it('rejects an extension with another licence', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'license' => 'MIT']));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [license] License must be ["MIT","Apache-2.0"]; found "MIT".']);
+});
+
+it('rejects an extension with an edited licence file', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/extensions/gizmo/LICENSE-MIT', 'edited');
+        unlink($root . '/extensions/gizmo/LICENSE-APACHE');
+    });
+
+    expect(violations($root))->toBe([
+        'extensions/gizmo: [files] LICENSE-MIT must be identical to the root copy.',
+        'extensions/gizmo: [files] LICENSE-APACHE must be identical to the root copy.',
+    ]);
+});
+
+it('rejects an extension whose branch alias differs from the root', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'extra' => ['branch-alias' => ['dev-main' => '0.2.x-dev']]]));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [version] extra.branch-alias.dev-main must be "0.1.x-dev" to match the root; found "0.2.x-dev".']);
+});
+
+it('rejects an extension that requires more than php and extensions', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr/log' => '^3.0', 'acme/thing' => '*']]));
+
+    expect(violations($root))->toBe([
+        'extensions/gizmo: [dependencies] "psr/log" is not allowed; an extension may require only php and ext-* packages.',
+        'extensions/gizmo: [dependencies] "acme/thing" is not allowed; an extension may require only php and ext-* packages.',
+    ]);
+});
+
+it('rejects an extension with the wrong PHP floor', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'require' => ['php' => '^8.4']]));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [php] require.php must be "^8.5"; found "^8.4".']);
+});
+
+it('rejects an extension with autoload', function (): void {
+    $root = monorepoFixture(fn(string $root) => addExtension($root, fn(array $c): array => [...$c, 'autoload' => ['psr-4' => ['PsrComponents\\Gizmo\\' => 'src/']]]));
+
+    expect(violations($root))->toBe(['extensions/gizmo: [autoload] An extension holds no PHP code; remove "autoload".']);
+});
+
+it('rejects an extension without config.m4', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/config.m4');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [files] config.m4 is missing.']);
+});
+
+it('rejects an extension without a README', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/README.md');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [files] README.md is missing.']);
+});
+
+it('rejects an extension README without an Installation section', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/extensions/gizmo/README.md', "# psr-components/ext-gizmo\n\n## Usage\n");
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [readme] README.md is missing a "## Installation" section.']);
+});
+
+it('rejects an extension without phpt tests', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/tests/001-loads.phpt');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [files] tests/ holds no *.phpt test.']);
+});
+
+it('rejects a vendored library without a VERSION file', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/vendor/lib/VERSION');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [vendor] vendor/lib has no VERSION file; record the version and checksum of what was copied.']);
+});
+
+it('accepts an extension without a vendor directory', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/vendor/lib/VERSION');
+        rmdir($root . '/extensions/gizmo/vendor/lib');
+        rmdir($root . '/extensions/gizmo/vendor');
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects an extension header that is missing', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        unlink($root . '/extensions/gizmo/php_psr_gizmo.h');
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [header] php_psr_gizmo.h is missing; it must define PHP_PSR_GIZMO_VERSION as "0.1.x-dev".']);
+});
+
+it('rejects an extension header without the version define', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/extensions/gizmo/php_psr_gizmo.h', "#define PHP_PSR_GIZMO_NAME \"psr_gizmo\"\n");
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [header] php_psr_gizmo.h must define PHP_PSR_GIZMO_VERSION as "0.1.x-dev".']);
+});
+
+it('rejects an extension header with another version', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/extensions/gizmo/php_psr_gizmo.h', "#define PHP_PSR_GIZMO_VERSION \"0.0.1\"\n");
+    });
+
+    expect(violations($root))->toBe(['extensions/gizmo: [header] PHP_PSR_GIZMO_VERSION in php_psr_gizmo.h must be "0.1.x-dev" to match the root; found "0.0.1".']);
+});
+
+it('rejects a metapackage that requires an extension', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        addBundle($root, change: fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/ext-gizmo' => '~0.1.0']]);
+    });
+
+    expect(violations($root))->toContain('extensions/gizmo: [all] "bundle" must not require "psr-components/ext-gizmo"; install an extension with PIE.');
+});
+
+it('does not require a metapackage to list an extension in the split matrix', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        addBundle($root);
+        publish($root, 'bundle');
+        publishExtension($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('rejects a split entry for an extension without its path', function (): void {
+    $without = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        publish($root, 'ext-gizmo');
+    });
+    $other = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        publishExtension($root, path: 'packages/gizmo');
+    });
+
+    $message = 'extensions/gizmo: [split] The split matrix entry for "ext-gizmo" in .github/workflows/ci.yml must carry "path: extensions/gizmo"; found %s.';
+
+    expect(violations($without))->toBe([sprintf($message, 'none')])
+        ->and(violations($other))->toBe([sprintf($message, '"packages/gizmo"')]);
+});
+
+it('accepts a split entry for an extension with its path', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        publishExtension($root);
+    });
+
+    expect(violations($root))->toBe([]);
+});
+
+it('reads the path of the entry it belongs to', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/.github/workflows/ci.yml', "          - package: ext-gizmo\n            key: SPLIT_KEY_EXT\n          - package: other\n            path: extensions/gizmo\n", FILE_APPEND);
+    });
+
+    expect(violations($root))->toHaveCount(1);
 });

@@ -62,7 +62,10 @@ final readonly class Validator
             }
         }
 
-        $published = $this->published();
+        $extensions = $this->extensions();
+        $matrix = $this->matrix();
+        $extensionEntries = array_map(static fn(string $extension): string => "ext-{$extension}", $extensions);
+        $published = array_values(array_diff(array_keys($matrix), $extensionEntries));
         $metapackages = array_keys(array_filter($manifests, static fn(?array $manifest): bool => 'metapackage' === ($manifest['type'] ?? null)));
         $violations = [];
 
@@ -79,7 +82,129 @@ final readonly class Validator
             );
         }
 
+        $required = [];
+
+        foreach ($metapackages as $metapackage) {
+            $required[$metapackage] = array_keys(self::map($manifests[$metapackage]['require'] ?? null));
+        }
+
+        foreach ($extensions as $extension) {
+            array_push($violations, ...$this->checkExtension($extension, $alias, $matrix, $required));
+        }
+
         return $violations;
+    }
+
+    /**
+     * @param array<string, string|null> $matrix
+     * @param array<string, list<array-key>> $required
+     *
+     * @return list<Violation>
+     */
+    private function checkExtension(string $extension, ?string $alias, array $matrix, array $required): array
+    {
+        $directory = "{$this->root}/extensions/{$extension}";
+        $label = "extensions/{$extension}";
+        $manifest = self::decode("{$directory}/composer.json");
+
+        if (null === $manifest) {
+            return [new Violation($label, 'json', 'composer.json is missing or is not valid JSON.')];
+        }
+
+        $found = [];
+        $add = static function (string $rule, string $message) use (&$found, $label): void {
+            $found[] = new Violation($label, $rule, $message);
+        };
+
+        if ("psr-components/ext-{$extension}" !== ($manifest['name'] ?? null)) {
+            $add('name', "Package name must be \"psr-components/ext-{$extension}\"; found " . self::show($manifest['name'] ?? null) . '.');
+        }
+
+        if ('php-ext' !== ($manifest['type'] ?? null)) {
+            $add('type', 'Type must be "php-ext"; found ' . self::show($manifest['type'] ?? null) . '.');
+        }
+
+        $name = self::string(self::map($manifest['php-ext'] ?? null)['extension-name'] ?? null);
+
+        if ("psr_{$extension}" !== $name) {
+            $add('extension-name', "php-ext.extension-name must be \"psr_{$extension}\"; found " . self::show($name) . '.');
+        }
+
+        if (self::LICENSE !== ($manifest['license'] ?? null)) {
+            $add('license', 'License must be ' . self::show(self::LICENSE) . '; found ' . self::show($manifest['license'] ?? null) . '.');
+        }
+
+        foreach (['LICENSE-MIT', 'LICENSE-APACHE'] as $licenseFile) {
+            if (!self::identical("{$directory}/{$licenseFile}", "{$this->root}/{$licenseFile}")) {
+                $add('files', "{$licenseFile} must be identical to the root copy.");
+            }
+        }
+
+        $packageAlias = self::branchAlias($manifest);
+
+        if ($alias !== $packageAlias) {
+            $add('version', 'extra.branch-alias.dev-main must be ' . self::show($alias) . ' to match the root; found ' . self::show($packageAlias) . '.');
+        }
+
+        $require = self::map($manifest['require'] ?? null);
+
+        if (self::PHP !== ($require['php'] ?? null)) {
+            $add('php', 'require.php must be "' . self::PHP . '"; found ' . self::show($require['php'] ?? null) . '.');
+        }
+
+        foreach (array_keys($require) as $dependency) {
+            if (1 !== preg_match('/^(php|ext-[a-z0-9_]+)$/', (string) $dependency)) {
+                $add('dependencies', "\"{$dependency}\" is not allowed; an extension may require only php and ext-* packages.");
+            }
+        }
+
+        if (array_key_exists('autoload', $manifest)) {
+            $add('autoload', 'An extension holds no PHP code; remove "autoload".');
+        }
+
+        if (!is_file("{$directory}/config.m4")) {
+            $add('files', 'config.m4 is missing.');
+        }
+
+        if (!is_file("{$directory}/README.md")) {
+            $add('files', 'README.md is missing.');
+        } elseif (!in_array('Installation', Markdown::headings((string) file_get_contents("{$directory}/README.md"), 2), true)) {
+            $add('readme', 'README.md is missing a "## Installation" section.');
+        }
+
+        if ([] === glob("{$directory}/tests/*.phpt")) {
+            $add('files', 'tests/ holds no *.phpt test.');
+        }
+
+        foreach (self::directories("{$directory}/vendor/*") as $library) {
+            if (!is_file("{$library}/VERSION")) {
+                $add('vendor', 'vendor/' . basename($library) . ' has no VERSION file; record the version and checksum of what was copied.');
+            }
+        }
+
+        $constant = 'PHP_PSR_' . strtoupper(str_replace('-', '_', $extension)) . '_VERSION';
+        $header = "php_psr_{$extension}.h";
+        $expected = self::show($alias);
+
+        if (!is_file("{$directory}/{$header}")) {
+            $add('header', "{$header} is missing; it must define {$constant} as {$expected}.");
+        } elseif (1 !== preg_match('/^#define\s+' . $constant . '\s+"([^"]*)"/m', (string) file_get_contents("{$directory}/{$header}"), $matches)) {
+            $add('header', "{$header} must define {$constant} as {$expected}.");
+        } elseif ($alias !== $matches[1]) {
+            $add('header', "{$constant} in {$header} must be {$expected} to match the root; found " . self::show($matches[1]) . '.');
+        }
+
+        foreach ($required as $metapackage => $dependencies) {
+            if (in_array("psr-components/ext-{$extension}", $dependencies, true)) {
+                $add('all', "\"{$metapackage}\" must not require \"psr-components/ext-{$extension}\"; install an extension with PIE.");
+            }
+        }
+
+        if (array_key_exists("ext-{$extension}", $matrix) && "extensions/{$extension}" !== $matrix["ext-{$extension}"]) {
+            $add('split', "The split matrix entry for \"ext-{$extension}\" in " . self::CI . " must carry \"path: extensions/{$extension}\"; found " . (null === $matrix["ext-{$extension}"] ? 'none' : self::show($matrix["ext-{$extension}"])) . '.');
+        }
+
+        return $found;
     }
 
     /**
@@ -398,14 +523,42 @@ final readonly class Validator
     }
 
     /**
-     * @return list<string>
+     * @return array<string, string|null>
      */
-    private function published(): array
+    private function matrix(): array
     {
         $ci = is_file("{$this->root}/" . self::CI) ? (string) file_get_contents("{$this->root}/" . self::CI) : '';
-        preg_match_all('/^\s*-\s*package:\s*([a-z0-9-]+)\s*$/m', $ci, $matches);
+        $entries = [];
+        $current = null;
 
-        return $matches[1];
+        foreach (explode("\n", $ci) as $line) {
+            if (1 === preg_match('/^\s*-\s*package:\s*([a-z0-9-]+)\s*$/', $line, $matches)) {
+                $current = $matches[1];
+                $entries[$current] = null;
+            } elseif (null !== $current && 1 === preg_match('/^\s+path:\s*(\S+)\s*$/', $line, $matches)) {
+                $entries[$current] = $matches[1];
+            } elseif (1 === preg_match('/^\s*-\s/', $line)) {
+                $current = null;
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extensions(): array
+    {
+        $extensions = [];
+
+        foreach (self::directories($this->root . '/extensions/*') as $directory) {
+            $extensions[] = basename($directory);
+        }
+
+        sort($extensions);
+
+        return $extensions;
     }
 
     /**
@@ -488,6 +641,16 @@ final readonly class Validator
         }
 
         return $metapackage ? "~{$matches[1]}.0" : '^' . $matches[1];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function directories(string $pattern): array
+    {
+        $directories = glob($pattern, GLOB_ONLYDIR);
+
+        return false === $directories ? [] : $directories;
     }
 
     private static function identical(string $path, string $reference): bool
