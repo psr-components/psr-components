@@ -27,6 +27,23 @@ jobs:
       - run: composer update --no-interaction --no-progress
       - run: php tools/bin/docs links --external
 
+  ngtcp2:
+    name: Vendored ngtcp2 is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --no-progress
+      - run: php tools/bin/ngtcp2 check
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   fuzz:
     name: Fuzzing ${{ matrix.target }} for 30 minutes
     runs-on: ubuntu-latest
