@@ -190,8 +190,20 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
     'fake now' => ['Clock\\ClockBench', 'benchFakeNow', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake sleep' => ['Clock\\ClockBench', 'benchFakeSleep', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake advance' => ['Clock\\ClockBench', 'benchFakeAdvance', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
+    'a small HTTP/3 GET' => ['HttpClient\\Http3Bench', 'benchSmallGetH3', 'symfony', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
+    'a 1 MiB HTTP/3 GET' => ['HttpClient\\Http3Bench', 'benchGet1mH3', 'guzzle', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
+    'twenty HTTP/3 GETs at once' => ['HttpClient\\Http3Bench', 'benchConcurrent20H3', 'symfony', 'HTTP/3 is gated once the psr_http extension is in the benchmark image; until then the PHP transport is reported'],
     'sleeping zero seconds' => ['Clock\\ClockBench', 'benchSleepZero', 'symfony', 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio'],
 ]);
+
+it('keeps its columns apart when an implementation has a long name', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\HttpClient\\Http3Bench', 'benchSmallGetH3', ...['psr-components-php' => '2', 'symfony' => '1']),
+    ));
+
+    expect($status)->toBe(0)
+        ->and($stdout)->toContain('HttpClient\\Http3Bench::benchSmallGetH3' . PHP_EOL . '  psr-components-php     2.000μs  2.00x' . PHP_EOL . '  symfony                1.000μs  1.00x' . PHP_EOL);
+});
 
 it('gates the other benchmarks of a class that has a reported one', function (string $ours, int $expected): void {
     [$status, $stdout, $stderr] = runBench(benchXml(

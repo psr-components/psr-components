@@ -141,9 +141,10 @@ final readonly class Comparison
             }
 
             $table .= $this->names[$subject] . PHP_EOL;
+            $width = array_reduce(array_keys($implementations), static fn(int $widest, string $name): int => max($widest, strlen($name) + 2), 16);
 
             foreach ($implementations as $implementation => $time) {
-                $table .= sprintf('  %-16s%8.3fμs  %.2fx', $implementation, $time, $time / $base) . PHP_EOL;
+                $table .= sprintf("  %-{$width}s%8.3fμs  %.2fx", $implementation, $time, $time / $base) . PHP_EOL;
             }
         }
 
