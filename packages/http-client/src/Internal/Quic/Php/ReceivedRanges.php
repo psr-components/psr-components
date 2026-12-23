@@ -16,26 +16,40 @@ final class ReceivedRanges
     private array $ends = [];
 
     /**
-     * @param list<array{int, int}> $ranges
+     * @param list<array{int, int}> $sorted
      */
-    public function __construct(array $ranges)
+    public function __construct(array $sorted)
     {
-        foreach ($ranges as [$start, $end]) {
-            $this->insert($start, $end, false);
+        $from = null;
+        $to = 0;
+
+        foreach ($sorted as [$start, $end]) {
+            if ($start >= $end) {
+                continue;
+            }
+
+            if (null !== $from && $start <= $to) {
+                $to = max($to, $end);
+
+                continue;
+            }
+
+            if (null !== $from) {
+                $this->starts[] = $from;
+                $this->ends[] = $to;
+            }
+
+            $from = $start;
+            $to = $end;
+        }
+
+        if (null !== $from) {
+            $this->starts[] = $from;
+            $this->ends[] = $to;
         }
     }
 
     public function add(int $start, int $end): void
-    {
-        $this->insert($start, $end, true);
-    }
-
-    public function covers(int $end): bool
-    {
-        return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
-    }
-
-    private function insert(int $start, int $end, bool $capped): void
     {
         if ($start >= $end) {
             return;
@@ -49,15 +63,27 @@ final class ReceivedRanges
             ++$last;
         }
 
+        if ($last === $first + 1 && isset($this->starts[$first], $this->ends[$first])) {
+            $this->starts[$first] = min($start, $this->starts[$first]);
+            $this->ends[$first] = max($end, $this->ends[$first]);
+
+            return;
+        }
+
         if ($last > $first) {
             $start = min($start, $this->starts[$first]);
             $end = max($end, $this->ends[$last - 1]);
-        } elseif ($capped && $count >= Reassembly::MAX_SEGMENTS) {
+        } elseif ($count >= Reassembly::MAX_SEGMENTS) {
             throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent more than %d separate out-of-order fragments of a stream we stopped. Send data in order or fill gaps before sending further ahead.', Reassembly::MAX_SEGMENTS));
         }
 
         array_splice($this->starts, $first, $last - $first, [$start]);
         array_splice($this->ends, $first, $last - $first, [$end]);
+    }
+
+    public function covers(int $end): bool
+    {
+        return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
     }
 
     private function firstEndingAtOrAfter(int $offset): int
