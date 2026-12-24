@@ -2,12 +2,8 @@
 
 declare(strict_types=1);
 
-use PsrComponents\Http\Client\Internal\Io\Quietly;
-use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
-use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
-use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
-use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Parity;
 
 const TCP_PARITY_STRICTER = [
     'common name only',
@@ -66,74 +62,10 @@ const TCP_PARITY_WEAK_KEYS = [
 
 const TCP_PARITY_LAXER = [
     'RSA-PSS salt length' => 'SignatureVerifier accepts an RSA-PSS CertificateVerify whatever its salt length, because openssl_verify() cannot require one; the TCP path requires a salt as long as the hash',
-    'trust-store root strength' => 'CertificateValidator checks the key size and signature hash of the certificates the server sends, not of the roots it finds in the trust store',
+    'trust-store certificate strength' => 'CertificateValidator checks the key size and signature hash of the certificates the server sends, not of any certificate, root or intermediate, that OpenSSL takes from the trust store',
+    'chain depth above 9' => 'openssl_x509_checkpurpose() verifies a chain of up to 100 intermediates and takes no depth; the TCP path stops at ext-openssl\'s verify_depth of 9',
+    'OpenSSL security level above 2' => 'CertificateValidator holds certificates to fixed floors (2048-bit RSA and DSA keys, 256-bit EC keys, no SHA-1 or MD5), because ext-openssl does not expose the security level in force; the TCP path follows the system\'s OpenSSL configuration',
 ];
-
-/**
- * @param array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: PsrComponents\Http\Client\Tls, env: array<string, string>} $case
- * @return array{bool, string}
- */
-function parityValidatorOutcome(array $case): array
-{
-    try {
-        new CertificateValidator($case['tls'])->validate($case['chain'], $case['host']);
-
-        return [true, 'accepted'];
-    } catch (HandshakeFailure $failure) {
-        return [false, $failure->getMessage()];
-    }
-}
-
-/**
- * @param array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: PsrComponents\Http\Client\Tls, env: array<string, string>} $case
- * @return array{bool, string}
- */
-function parityTcpOutcome(array $case): array
-{
-    $server = stream_socket_server('tcp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => [
-        'local_cert' => $case['chainFile'],
-        'local_pk' => $case['keyFile'],
-        'verify_peer' => false,
-        'security_level' => 0,
-    ]]));
-    $name = $server === false ? false : stream_socket_get_name($server, false);
-
-    if ($server === false || $name === false) {
-        throw new RuntimeException('The parity test server did not start: ' . $message);
-    }
-
-    $options = TlsContext::options($case['tls'], trim($case['host'], '[]'));
-    $client = stream_socket_client('tcp://' . $name, $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => $options]));
-    $peer = stream_socket_accept($server, 5);
-
-    if ($client === false || $peer === false) {
-        throw new RuntimeException('The parity test client did not connect: ' . $message);
-    }
-
-    stream_set_blocking($client, false);
-    stream_set_blocking($peer, false);
-    $accepted = 0;
-    $served = 0;
-    $reason = '';
-
-    for ($attempt = 0; $attempt < 5_000 && $accepted === 0; ++$attempt) {
-        [$accepted, $warning] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($client, true, (int) $options['crypto_method']));
-        $reason = $warning ?? $reason;
-
-        if ($served === 0) {
-            [$served] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($peer, true, STREAM_CRYPTO_METHOD_TLS_SERVER));
-        }
-
-        usleep(100);
-    }
-
-    fclose($client);
-    fclose($peer);
-    fclose($server);
-    OpenSslErrors::drain();
-
-    return [$accepted === true, $accepted === true ? 'accepted' : $reason];
-}
 
 function parityTcpAcceptsWeakKeys(): bool
 {
@@ -141,7 +73,7 @@ function parityTcpAcceptsWeakKeys(): bool
 
     if ($accepts === null) {
         $case = Certificates::validation()['1024-bit RSA leaf'];
-        [$accepts] = Certificates::withEnvironment($case['env'], static fn(): array => parityTcpOutcome($case));
+        [$accepts] = Certificates::withEnvironment($case['env'], static fn(): array => Parity::tcp($case));
     }
 
     return $accepts;
@@ -157,7 +89,7 @@ it('lists as laxer only divergences that no case exercises', function (): void {
 
 it('accepts a certificate over QUIC only when the TCP path accepts it', function (string $name): void {
     $case = Certificates::validation()[$name];
-    [[$quic, $quicReason], [$tcp, $tcpReason]] = Certificates::withEnvironment($case['env'], static fn(): array => [parityValidatorOutcome($case), parityTcpOutcome($case)]);
+    [[$quic, $quicReason], [$tcp, $tcpReason]] = Certificates::withEnvironment($case['env'], static fn(): array => [Parity::validator($case), Parity::tcp($case)]);
     $explanation = sprintf('QUIC: %s; TCP: %s', $quicReason, $tcpReason);
 
     if (in_array($name, TCP_PARITY_WEAK_KEYS, true)) {
@@ -176,3 +108,22 @@ it('accepts a certificate over QUIC only when the TCP path accepts it', function
         expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => false, 'tcp' => false], $explanation);
     }
 })->with(static fn(): array => array_combine(array_keys(Certificates::validation()), array_keys(Certificates::validation())));
+
+it('has a case for every entry of TCP_PARITY_LAXER that a certificate can show', function (): void {
+    expect(array_keys(Certificates::laxer()))->toBe(array_values(array_diff(array_keys(TCP_PARITY_LAXER), ['RSA-PSS salt length'])));
+});
+
+it('is laxer than TCP only in the ways TCP_PARITY_LAXER names', function (string $name): void {
+    $case = Certificates::laxer()[$name];
+    [[$quic, $quicReason], [$tcp, $tcpReason]] = $case['env'] === [] ? [Parity::validator($case), Parity::tcp($case)] : Parity::inChildProcess($case);
+
+    if ($tcp && $name === 'trust-store certificate strength' && parityTcpAcceptsWeakKeys()) {
+        $this->markTestSkipped('This OpenSSL accepts 1024-bit keys over TCP, so the paths do not differ here.');
+    }
+
+    if ($tcp && $name === 'OpenSSL security level above 2') {
+        $this->markTestSkipped('This OpenSSL did not apply OPENSSL_CONF in the child process.');
+    }
+
+    expect(['quic' => $quic, 'tcp' => $tcp])->toBe(['quic' => true, 'tcp' => false], sprintf('QUIC: %s; TCP: %s', $quicReason, $tcpReason));
+})->with(static fn(): array => array_combine(array_keys(Certificates::laxer()), array_keys(Certificates::laxer())));

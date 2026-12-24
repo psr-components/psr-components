@@ -292,6 +292,67 @@ final class Certificates
         return self::$validation = $cases;
     }
 
+    /** @var array<string, array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: Tls, env: array<string, string>}>|null */
+    private static ?array $laxer = null;
+
+    /**
+     * @return array<string, array{chain: list<string>, chainFile: string, keyFile: string, host: string, tls: Tls, env: array<string, string>}>
+     */
+    public static function laxer(): array
+    {
+        if (self::$laxer !== null) {
+            return self::$laxer;
+        }
+
+        $directory = self::directory('laxer');
+        $config = $directory . '/openssl.cnf';
+        file_put_contents($config, implode("\n", ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', '[leaf]', 'basicConstraints = CA:FALSE', 'subjectAltName = DNS:localhost', 'extendedKeyUsage = serverAuth', '']));
+        $level = $directory . '/security-level-3.cnf';
+        file_put_contents($level, implode("\n", ['openssl_conf = openssl_init', '[openssl_init]', 'ssl_conf = ssl_sect', '[ssl_sect]', 'system_default = system_default_sect', '[system_default_sect]', 'CipherString = DEFAULT:@SECLEVEL=3', '']));
+
+        $serial = 500;
+        $rootKey = self::key($config);
+        $root = self::sign(['commonName' => 'psr-components laxer root'], $rootKey, null, $rootKey, $config, 'authority', ++$serial);
+        $rootFile = $directory . '/root.pem';
+        openssl_x509_export_to_file($root, $rootFile);
+        $cases = [];
+        $case = static function (string $name, array $chain, OpenSSLAsymmetricKey $key, string $caFile, array $env = []) use ($directory, $config, &$cases): void {
+            $chain = array_map(self::der(...), $chain);
+            $slug = substr(hash('sha256', $name), 0, 16);
+            $chainFile = $directory . '/' . $slug . '.chain.pem';
+            $keyFile = $directory . '/' . $slug . '.key';
+            file_put_contents($chainFile, implode('', array_map(self::pem(...), $chain)));
+            openssl_pkey_export_to_file($key, $keyFile, null, ['config' => $config]);
+            $cases[$name] = ['chain' => array_values($chain), 'chainFile' => $chainFile, 'keyFile' => $keyFile, 'host' => 'localhost', 'tls' => new Tls(caFile: $caFile), 'env' => $env];
+        };
+
+        $weakKey = self::rsaKey($config, 1024);
+        $weak = self::sign(['commonName' => 'psr-components laxer 1024-bit intermediate'], $weakKey, $root, $rootKey, $config, 'authority', ++$serial);
+        $storeFile = $directory . '/root-and-1024-bit-intermediate.pem';
+        file_put_contents($storeFile, self::pem(self::der($root)) . self::pem(self::der($weak)));
+        $leafKey = self::key($config);
+        $case('trust-store certificate strength', [self::sign(['commonName' => 'psr-components laxer leaf'], $leafKey, $weak, $weakKey, $config, 'leaf', ++$serial)], $leafKey, $storeFile);
+
+        [$issuer, $issuerKey, $intermediates] = [$root, $rootKey, []];
+
+        for ($depth = 1; $depth <= 9; ++$depth) {
+            $key = self::key($config);
+            $issuer = self::sign(['commonName' => 'psr-components laxer intermediate ' . $depth], $key, $issuer, $issuerKey, $config, 'authority', ++$serial);
+            $issuerKey = $key;
+            array_unshift($intermediates, $issuer);
+        }
+
+        $leafKey = self::key($config);
+        $case('chain depth above 9', [self::sign(['commonName' => 'psr-components laxer leaf'], $leafKey, $issuer, $issuerKey, $config, 'leaf', ++$serial), ...$intermediates], $leafKey, $rootFile);
+
+        $leafKey = self::rsaKey($config, 2048);
+        $case('OpenSSL security level above 2', [self::sign(['commonName' => 'psr-components laxer leaf'], $leafKey, $root, $rootKey, $config, 'leaf', ++$serial)], $leafKey, $rootFile, ['OPENSSL_CONF' => $level]);
+
+        OpenSslErrors::drain();
+
+        return self::$laxer = $cases;
+    }
+
     public static function directory(string $name): string
     {
         $directory = sys_get_temp_dir() . '/psr-components-http-client/' . $name . '-' . getmypid();
