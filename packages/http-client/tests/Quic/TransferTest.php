@@ -28,6 +28,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Space;
 use PsrComponents\Http\Client\Internal\Quic\Php\Transfer;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
@@ -778,6 +779,66 @@ it('accepts writes up to the flow-control credit and becomes writable again as t
 
     expect($link->run(static fn(): bool => $client->writable($id) > 0, $link->now + 1_000 * Link::MS))->toBeTrue()
         ->and($client->writable($id))->toBe(1_000);
+});
+
+it('accepts no more stream data than its send buffer holds unacknowledged across streams, and more as the server acknowledges in order', function (): void {
+    $transfer = new Transfer(TransportParameters::client(TestServer::CLIENT_SCID), new PacketSpace(Space::Application), new ConnectionIds(TestServer::CLIENT_DCID, 2));
+    $transfer->establish(new TransportParameters(initialMaxData: VarInt::MAX, initialMaxStreamDataBidiRemote: VarInt::MAX, initialMaxStreamsBidi: 10));
+    $first = (int) $transfer->openBidirectional();
+    $second = (int) $transfer->openBidirectional();
+    $bytes = str_repeat('b', 700_000);
+
+    expect(Transfer::SEND_BUFFER)->toBe(1_048_576)
+        ->and($transfer->writable($first))->toBe(1_048_576)
+        ->and($transfer->write($first, $bytes, false))->toBe(700_000)
+        ->and($transfer->writable($second))->toBe(348_576)
+        ->and($transfer->write($second, $bytes, true))->toBe(348_576)
+        ->and([$transfer->writable($first), $transfer->writable($second)])->toBe([0, 0])
+        ->and($transfer->write($first, 'more', false))->toBe(0)
+        ->and($transfer->write($second, 'the stream is not finished: its last bytes did not fit', true))->toBe(0);
+
+    $transfer->acked(new Stream($first, 0, str_repeat('b', 1_000), false));
+
+    expect([$transfer->writable($first), $transfer->writable($second)])->toBe([1_000, 1_000]);
+
+    $transfer->acked(new Stream($first, 5_000, str_repeat('b', 1_000), false));
+
+    expect([$transfer->writable($first), $transfer->writable($second)])->toBe([1_000, 1_000]);
+
+    $transfer->acked(new Stream($first, 1_000, str_repeat('b', 4_000), false));
+
+    expect([$transfer->writable($first), $transfer->writable($second)])->toBe([6_000, 6_000])
+        ->and($transfer->write($second, str_repeat('b', 10_000), false))->toBe(6_000);
+});
+
+it('gives the send buffer back when a stream that holds it is reset or stopped', function (): void {
+    $transfer = new Transfer(TransportParameters::client(TestServer::CLIENT_SCID), new PacketSpace(Space::Application), new ConnectionIds(TestServer::CLIENT_DCID, 2));
+    $transfer->establish(new TransportParameters(initialMaxData: VarInt::MAX, initialMaxStreamDataBidiRemote: VarInt::MAX, initialMaxStreamsBidi: 10));
+    [$first, $second, $third] = [(int) $transfer->openBidirectional(), (int) $transfer->openBidirectional(), (int) $transfer->openBidirectional()];
+    $transfer->write($first, str_repeat('b', 700_000), false);
+    $transfer->write($second, str_repeat('b', 348_576), false);
+    $transfer->acked(new Stream($first, 0, str_repeat('b', 100_000), false));
+
+    expect($transfer->writable($third))->toBe(100_000);
+
+    $transfer->reset($first, 0x10c);
+
+    expect($transfer->writable($third))->toBe(700_000)
+        ->and($transfer->writable($first))->toBe(0);
+
+    $transfer->acked(new Stream($first, 100_000, str_repeat('b', 100_000), false));
+    $transfer->reset($first, 0x10c);
+
+    expect($transfer->writable($third))->toBe(700_000);
+
+    $transfer->frame(new StopSending($second, 0x10c));
+
+    expect($transfer->writable($third))->toBe(1_048_576);
+
+    $transfer->frame(new StopSending($second, 0x10c));
+
+    expect($transfer->writable($third))->toBe(1_048_576)
+        ->and($transfer->write($third, str_repeat('b', 2_000_000), false))->toBe(1_048_576);
 });
 
 it('opens another stream once the server raises MAX_STREAMS', function (): void {

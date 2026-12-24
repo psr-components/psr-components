@@ -14,7 +14,7 @@ require dirname(__DIR__, 5) . '/vendor/autoload.php';
 
 $config = json_decode((string) file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
 Certificates::useAuthority($config['authority']);
-$overrides = ['initialMaxStreamsBidi' => $config['maxStreams']] + ($config['idleTimeoutMs'] > 0 ? ['maxIdleTimeout' => $config['idleTimeoutMs']] : []);
+$overrides = ['initialMaxStreamsBidi' => $config['maxStreams']] + ($config['idleTimeoutMs'] > 0 ? ['maxIdleTimeout' => $config['idleTimeoutMs']] : []) + (isset($config['window']) ? ['initialMaxData' => $config['window'], 'initialMaxStreamDataBidiRemote' => $config['window']] : []);
 $app = new H3App($config['replies'], $argv[2], (string) base64_decode($config['control'], true), $config['documents'] ?? null);
 $accept = static fn(): TestServer => new TestServer(
     new Tls13Server(trusted: $config['trusted'], ipAddress: true, retryCookie: $config['retryCookie'] ?? null),
