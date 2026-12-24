@@ -47,10 +47,10 @@ final class ReceiveStream
 
     public function reset(ResetStream $frame): int
     {
-        $finished = $this->finished();
+        $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
         $grown = $this->account($frame->finalSize, true);
 
-        if (!$finished) {
+        if (!$whole) {
             $this->resetCode = $frame->errorCode;
             $this->reassembly = null;
         }

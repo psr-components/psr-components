@@ -44,6 +44,8 @@ final class RequestStream
 
     private bool $trailed = false;
 
+    private bool $begun = false;
+
     private readonly FrameReader $frames;
 
     /** @param Closure(int, list<array{string, string}>): BodySink $sinkFor */
@@ -82,6 +84,11 @@ final class RequestStream
         return $this->status !== 0;
     }
 
+    public function begun(): bool
+    {
+        return $this->begun;
+    }
+
     public function open(): bool
     {
         return !$this->ended && !$this->error instanceof Throwable;
@@ -95,6 +102,7 @@ final class RequestStream
     public function receive(string $bytes, bool $fin): ?ErrorCode
     {
         $this->frames->push($bytes);
+        $this->begun = $this->begun || $bytes !== '';
 
         try {
             while ($this->open() && ($frame = $this->frames->next()) instanceof Frame) {

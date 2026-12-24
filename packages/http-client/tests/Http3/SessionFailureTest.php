@@ -36,6 +36,50 @@ it('fails a request the server resets with another code as Closed, sent, naming 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, 'the server reset the request stream with H3_INTERNAL_ERROR (0x102). Retry the request; if it keeps happening, report it to the server operator.']);
 });
 
+it('fails a request the server abandons after it began to answer as Closed and sent, never as Unprocessed', function (H3Reply $reply, string $message): void {
+    $server = H3Server::start([$reply]);
+    $post = H3Session::post($server, '/pay');
+    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, false, $message]);
+})->with([
+    'head and part of the body, then H3_REQUEST_REJECTED' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('partial'), false)->thenLater(H3Reply::reset(0x10b), 50_000),
+        'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
+    ],
+    'interim 103, then H3_REQUEST_REJECTED' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenLater(H3Reply::reset(0x10b), 50_000),
+        'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
+    ],
+    'the first bytes of a head, then H3_REQUEST_REJECTED' => [
+        fn(): H3Reply => H3Reply::raw(substr(H3::headers([[':status', '200']]), 0, 1), false)->thenLater(H3Reply::reset(0x10b), 50_000),
+        'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
+    ],
+    'head, then GOAWAY(0)' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]), false)->thenGoaway(0),
+        'the server is closing the HTTP/3 connection (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect',
+    ],
+]);
+
+it('reports a request whose response began as sent and not stale when the connection then idles out', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenForgetOnceAcked()], idleTimeoutMs: 150);
+    $post = H3Session::post($server, '/pay');
+    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Closed, true, false]);
+});
+
+it('returns a complete response the server follows at once with a reset or a GOAWAY that covers its stream', function (H3Reply $reply): void {
+    $server = H3Server::start([$reply]);
+    $post = H3Session::post($server, '/pay');
+    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+
+    expect($result)->toBe([200, [], 'complete']);
+})->with([
+    'H3_REQUEST_REJECTED' => [fn(): H3Reply => H3Reply::response(200, [], 'complete')->thenLater(H3Reply::reset(0x10b), 0)],
+    'GOAWAY(0)' => [fn(): H3Reply => H3Reply::response(200, [], 'complete')->thenGoaway(0)],
+])->repeat(3);
+
 it('stops uploading when the server answers early and stops the stream, returns the complete response and serves the next request', function (int $code): void {
     $server = H3Server::start([H3Reply::response(413)->early()->thenStop($code), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
