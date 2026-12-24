@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Frames/ResetStream.php) at `2e57b8f`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/Frames/ResetStream.php) at `760e7bb`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class ResetStream
      11         {
-+    12    83x      public function __construct(public int $streamId, public int $errorCode, public int $finalSize) {}
++    12    82x      public function __construct(public int $streamId, public int $errorCode, public int $finalSize) {}
      13         }
 ```
 

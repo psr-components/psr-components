@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/Retryable.php) at `d2f0bda`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Retryable.php) at `760e7bb`
 
 ## Uncovered lines
 
@@ -29,9 +29,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class Retryable extends RuntimeException
      14         {
-+    15    25x      public function __construct(public readonly NetworkError $error, public readonly bool $unprocessed)
++    15    24x      public function __construct(public readonly NetworkError $error, public readonly bool $unprocessed)
      16             {
-+    17    25x          parent::__construct($error->getMessage(), 0, $error);
++    17    24x          parent::__construct($error->getMessage(), 0, $error);
      18             }
      19         }
 ```

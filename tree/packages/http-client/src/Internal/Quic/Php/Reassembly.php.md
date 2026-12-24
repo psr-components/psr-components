@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `2e57b8f`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `760e7bb`
 
 ## Uncovered lines
 
@@ -56,12 +56,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   574x          if ($offset < $this->readOffset) {
-+    35    55x              $data = substr($data, $this->readOffset - $offset);
-+    36    55x              $offset = $this->readOffset;
++    35    57x              $data = substr($data, $this->readOffset - $offset);
++    36    57x              $offset = $this->readOffset;
      37                 }
      38
 +    39   574x          if ('' === $data) {
-+    40    56x              return;
++    40    58x              return;
      41                 }
      42
 +    43   574x          $cursor = $offset;
@@ -116,7 +116,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    92    57x          $ranges = [[0, $this->readOffset]];
      93
 +    94    57x          foreach ($this->starts as $start) {
-+    95     7x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
++    95     8x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
      96                 }
      97
 +    98    57x          return $ranges;

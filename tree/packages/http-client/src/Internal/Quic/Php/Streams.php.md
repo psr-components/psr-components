@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Streams.php) at `2e57b8f`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/Streams.php) at `760e7bb`
 
 ## Uncovered lines
 
@@ -296,10 +296,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   271   392x                  continue;
     272                     }
     273
-+   274   286x              $this->retired += $receive?->consumed() ?? 0;
-+   275   286x              unset($this->sends[$id], $this->receives[$id]);
++   274   287x              $this->retired += $receive?->consumed() ?? 0;
++   275   287x              unset($this->sends[$id], $this->receives[$id]);
     276
-+   277   286x              if (!$this->role->initiated($id)) {
++   277   287x              if (!$this->role->initiated($id)) {
 +   278    36x                  ++$this->closed[self::type($id)];
     279                     }
     280                 }

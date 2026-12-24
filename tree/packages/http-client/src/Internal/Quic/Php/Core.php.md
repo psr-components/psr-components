@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 247 of 247.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Core.php) at `2e57b8f`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/Core.php) at `760e7bb`
 
 ## Uncovered lines
 
@@ -422,7 +422,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   394   472x          $failure = $this->lifecycle->failure();
     395
 +   396   472x          if ($failure instanceof Failure) {
-+   397    30x              throw $failure;
++   397    29x              throw $failure;
     398                 }
     399
 +   400   463x          return $this;
@@ -486,13 +486,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   458   501x          $repeated = $type === PacketType::Initial && $this->remember($bytes);
     459
 +   460   501x          if (!$space->readable()) {
-+   461    25x              if (!$space->discarded()) {
++   461    24x              if (!$space->discarded()) {
 +   462     7x                  $space->buffer($bytes);
 +   463    19x              } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
 +   464     8x                  $this->initialHastenedAt = $now;
     465                     }
     466
-+   467    25x              return false;
++   467    24x              return false;
     468                 }
     469
 +   470   501x          $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
@@ -597,10 +597,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   569    69x      private function resend(SentPacket $packet): void
     570             {
 +   571    69x          foreach ($packet->frames as $frame) {
-+   572    66x              if ($frame instanceof Crypto) {
++   572    65x              if ($frame instanceof Crypto) {
 +   573    35x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
     574                     } else {
-+   575    45x                  $this->transfer->lost($frame);
++   575    44x                  $this->transfer->lost($frame);
     576                     }
     577                 }
     578             }
@@ -614,7 +614,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   586   498x          $bytes = $space->receiveCrypto($frame);
     587
 +   588   498x          if ($bytes === '') {
-+   589     6x              return;
++   589     7x              return;
     590                 }
     591
 +   592   498x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {
