@@ -26,10 +26,12 @@ use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Quic\LateInitials;
 use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
+use PsrComponents\Http\Client\Tls;
 
 it('completes a handshake with each cipher suite', function (CipherSuite $suite): void {
     $client = TestServer::core();
@@ -276,6 +278,7 @@ it('closes with CRYPTO_ERROR when the TLS handshake fails', function (Tls13Serve
 
     expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
         ->and($server->close?->code)->toBe(0x100 + $alert->value)
+        ->and($server->close?->reason)->toBe('')
         ->and($server->closeSpace)->toBe('Handshake')
         ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
         ->and($client->failure()?->getMessage())->toContain(sprintf('CRYPTO_ERROR (0x%x', 0x100 + $alert->value))->toContain($message)
@@ -292,9 +295,24 @@ it('closes with CRYPTO_ERROR 0x12f when a HelloRetryRequest cookie is too large 
 
     expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
         ->and($server->close?->code)->toBe(0x100 + Alert::IllegalParameter->value)
+        ->and($server->close?->reason)->toBe('')
         ->and($server->closeSpace)->toBe('Initial')
         ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
         ->and($client->failure()?->getMessage())->toContain('CRYPTO_ERROR (0x12f, TLS alert IllegalParameter)')->toContain('65400-byte cookie');
+});
+
+it('sends the server no reason phrase when its trust file is gone, and names the file to the caller', function (): void {
+    $path = (string) tempnam(sys_get_temp_dir(), 'psr-components-ca-');
+    copy(Certificates::authority()['caFile'], $path);
+    $client = TestServer::core(trust: new Tls(caFile: $path));
+    unlink($path);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close)->toEqual(new ConnectionClose(false, 0x100 + Alert::UnknownCa->value, 0x06, ''))
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
+        ->and($client->failure()?->getMessage())->toContain('CRYPTO_ERROR (0x130, TLS alert UnknownCa)')->toContain('the caFile option points to ' . $path . ', which no longer exists');
 });
 
 it('closes with INTERNAL_ERROR and no reason when an error of its own escapes while it reads a packet', function (): void {
