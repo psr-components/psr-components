@@ -44,4 +44,11 @@ interface Cache extends CacheItemPoolInterface
      * @throws ValueNotSerializable
      */
     public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool;
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @throws InvalidKey
+     * @throws ValueNotSerializable
+     */
+    public function putMany(array $values, int|DateInterval|null $ttl = null): bool;
 }

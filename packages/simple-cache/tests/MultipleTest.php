@@ -9,6 +9,7 @@ use PsrComponents\SimpleCache\Exceptions\ValueNotSerializable;
 use PsrComponents\SimpleCache\SimpleCache;
 use PsrComponents\SimpleCache\Tests\Fixtures\Caches;
 use PsrComponents\SimpleCache\Tests\Fixtures\ForeignPool;
+use PsrComponents\SimpleCache\Tests\Fixtures\RecordingCache;
 use Symfony\Component\Cache\Exception\InvalidArgumentException as SymfonyInvalidArgument;
 
 /**
@@ -170,10 +171,11 @@ it('writes nothing when one value cannot be serialized', function (Closure $make
     } catch (ValueNotSerializable $exception) {
         expect($exception->key)->toBe('b')
             ->and($exception->type)->toBe($type)
-            ->and($exception->getPrevious() === null)->toBe(str_starts_with($type, 'resource'));
+            ->and($exception->getPrevious() instanceof PoolValueNotSerializable)->toBe($pool instanceof RecordingCache)
+            ->and($exception->getPrevious() === null)->toBe($pool instanceof ForeignPool && str_starts_with($type, 'resource'));
     }
 
-    expect($pool->calls)->toBe([])
+    expect($pool->calls)->toBe($pool instanceof RecordingCache ? ['putMany'] : [])
         ->and($cache->has('a'))->toBeFalse()
         ->and($cache->has('c'))->toBeFalse();
 })->with(Caches::all())->with([
@@ -199,12 +201,12 @@ it('caches a self-referencing array', function (Closure $make): void {
     }
 })->with(Caches::all());
 
-it('uses fetchMany and put over ours', function (): void {
+it('uses fetchMany and putMany over ours', function (): void {
     [$cache, $pool] = Caches::ours(Caches::clock());
     $cache->setMultiple(['a' => 1, 'b' => 2]);
     iterator_count($cache->getMultiple(['a', 'b']));
 
-    expect($pool->calls)->toBe(['put', 'put', 'fetchMany']);
+    expect($pool->calls)->toBe(['putMany', 'fetchMany']);
 });
 
 it('names the keys when a pool rejects one of several without saying which', function (Closure $call): void {

@@ -106,6 +106,15 @@ trait Delegates
         return $this->core->put($key, $value, $ttl);
     }
 
+    /**
+     * @param array<array-key, mixed> $values
+     */
+    #[Override]
+    public function putMany(array $values, int|DateInterval|null $ttl = null): bool
+    {
+        return $this->core->putMany($values, $ttl);
+    }
+
     #[Override]
     public function invalidateTags(string ...$tags): bool
     {

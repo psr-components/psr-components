@@ -24,6 +24,8 @@ final class SimpleCacheBench
 
     private const array KEYS = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8', 'k9'];
 
+    private const array VALUES = ['k0' => self::VALUE, 'k1' => self::VALUE, 'k2' => self::VALUE, 'k3' => self::VALUE, 'k4' => self::VALUE, 'k5' => self::VALUE, 'k6' => self::VALUE, 'k7' => self::VALUE, 'k8' => self::VALUE, 'k9' => self::VALUE];
+
     private CacheInterface $memory;
 
     private CacheInterface $filesystem;
@@ -83,6 +85,11 @@ final class SimpleCacheBench
     public function benchGetMultiple(): void
     {
         iterator_count($this->memory->getMultiple(self::KEYS));
+    }
+
+    public function benchSetMultiple(): void
+    {
+        $this->memory->setMultiple(self::VALUES);
     }
 
     public function benchFilesystemGetHit(): void
