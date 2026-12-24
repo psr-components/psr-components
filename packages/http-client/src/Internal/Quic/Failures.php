@@ -57,6 +57,11 @@ final class Failures
         return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
     }
 
+    public static function socketClosed(): Failure
+    {
+        return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
+    }
+
     public static function idle(int $nanoseconds, bool $replied): Failure
     {
         $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');

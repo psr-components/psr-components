@@ -245,14 +245,38 @@ it('keeps asking until the extension has a chain', function (): void {
     expect(extCalls($fake, 'verdict'))->toBe([['verdict', [null]]]);
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
-it('turns each extension event into the PHP path\'s failure', function (string $key, array $arguments): void {
+it('refuses a port and a host the extension would not, before it calls the extension', function (string $host, int $port, Failure $expected): void {
+    $called = false;
+    Connection::$connecting = static function () use (&$called): Connection {
+        $called = true;
+
+        return Connection::scripted([]);
+    };
+    $caught = null;
+
+    try {
+        ExtQuicConnection::connect($host, $port, Tls::insecure(), ['h3']);
+    } catch (Failure $failure) {
+        $caught = $failure;
+    }
+
+    expect([$caught?->failure, $caught?->getMessage(), $called])->toBe([$expected->failure, $expected->getMessage(), false]);
+})->with([
+    'port 0' => ['example.test', 0, Failures::dial('example.test', 0, 'a port must be between 1 and 65535')],
+    'port 65,536' => ['example.test', 65_536, Failures::dial('example.test', 65_536, 'a port must be between 1 and 65535')],
+    'an empty host' => ['', 443, new Failure(NetworkFailure::Resolve, 'the host name is empty')],
+    'a host with a null byte' => ["a\x00b", 443, new Failure(NetworkFailure::Resolve, 'the host name contains a null byte')],
+])->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
+
+it('turns each extension event into the PHP path\'s failure', function (string $key, array $arguments, bool $answered = true): void {
     $applicationError = static fn(int $code): string => sprintf('app error %d', $code);
-    $fake = Connection::scripted(['process' => [new Exception(...$arguments)], 'answered' => [true]]);
+    $fake = Connection::scripted(['process' => [new Exception(...$arguments)], 'answered' => [$answered]]);
     $quic = extConnect($fake, null, 'example.test', $applicationError);
     $expected = [
         'resolve' => Failures::resolve('example.test', 'no such host'),
         'connect' => Failures::dial('example.test', 443, 'refused'),
         'refused' => Failures::refused(443),
+        'refusedAfterAnAnswer' => Failures::unreachable(false),
         'unreachable' => Failures::unreachable(),
         'version' => Failures::versionNegotiation(),
         'handshake' => Failures::handshake(120, 'no alpn'),
@@ -260,6 +284,7 @@ it('turns each extension event into the PHP path\'s failure', function (string $
         'peer' => Failures::peerClosed(true, 0x10c, 'bye', $applicationError),
         'peerTransport' => Failures::peerClosed(false, 0x3, 'bye', $applicationError),
         'closed' => Failures::closed(0x100, 'done', $applicationError),
+        'socketClosed' => Failures::socketClosed(),
         'idle' => Failures::idle(30_000_000_000, true),
         'reset' => Failures::statelessReset(),
     ][$key];
@@ -277,7 +302,8 @@ it('turns each extension event into the PHP path\'s failure', function (string $
 })->with([
     'resolve' => ['resolve', [1, 'no such host']],
     'connect' => ['connect', [2, 'refused']],
-    'refused' => ['refused', [3]],
+    'refused' => ['refused', [3], false],
+    'refused after the server answered' => ['refusedAfterAnAnswer', [3]],
     'unreachable' => ['unreachable', [4]],
     'version' => ['version', [5]],
     'handshake' => ['handshake', [6, 'no alpn', null, false, 120]],
@@ -285,6 +311,7 @@ it('turns each extension event into the PHP path\'s failure', function (string $
     'peer' => ['peer', [8, 'bye', 0x10c, true]],
     'peerTransport' => ['peerTransport', [8, 'bye', 0x3, false]],
     'closed' => ['closed', [9, 'done', 0x100]],
+    'closed without an error code, as when its socket is closed from outside' => ['socketClosed', [9, 'the UDP socket was closed outside the connection']],
     'idle' => ['idle', [10, '', null, false, null, 30_000_000_000]],
     'reset' => ['reset', [11]],
 ])->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');

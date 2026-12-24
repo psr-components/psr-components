@@ -19,7 +19,7 @@ final class UdpDatagrams implements Datagrams
 
     private bool $closed = false;
 
-    /** @param resource $socket */
+    /** @param resource|closed-resource $socket */
     private function __construct(private readonly mixed $socket, private readonly int $port) {}
 
     public static function open(string $host, int $port): self
@@ -47,12 +47,19 @@ final class UdpDatagrams implements Datagrams
     #[Override]
     public function socket()
     {
-        return $this->socket;
+        /** @var resource $socket */
+        $socket = $this->socket;
+
+        return $socket;
     }
 
     #[Override]
     public function send(string $datagram): void
     {
+        if (!\is_resource($this->socket)) {
+            throw Failures::socketClosed();
+        }
+
         [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
 
         if (str_contains((string) $warning, 'refused')) {
@@ -63,6 +70,10 @@ final class UdpDatagrams implements Datagrams
     #[Override]
     public function receive(): ?string
     {
+        if (!\is_resource($this->socket)) {
+            throw Failures::socketClosed();
+        }
+
         $read = [$this->socket];
         $write = null;
         $except = null;
@@ -89,7 +100,10 @@ final class UdpDatagrams implements Datagrams
         if (!$this->closed) {
             $this->closed = true;
             $socket = $this->socket;
-            fclose($socket);
+
+            if (\is_resource($socket)) {
+                fclose($socket);
+            }
         }
     }
 }
