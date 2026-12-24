@@ -125,6 +125,20 @@ it('returns false and reports a store that fails', function (): void {
     }
 });
 
+it('stores many in one write and reports a failed batch once', function (): void {
+    $store = new ScriptedStore();
+    $events = new FakeEventDispatcher();
+    $core = scriptedCore($store, $events);
+
+    expect($core->putMany(['a' => 1, 'b' => 2]))->toBeTrue()
+        ->and($store->calls)->toBe(['store a,b']);
+
+    $store->writable = false;
+
+    expect($core->putMany(['c' => 3, 'd' => 4]))->toBeFalse();
+    $events->assertDispatched(CacheWriteFailed::class, static fn(CacheWriteFailed $event): bool => $event->operation === Operation::Save && $event->keys === ['c', 'd'], 1);
+});
+
 it('reports a failed delete of an already-expired save', function (): void {
     $store = new ScriptedStore();
     $events = new FakeEventDispatcher();

@@ -168,6 +168,57 @@ final class Core
         return $this->write(($this->miss)($key)->set($value)->expiresAt($until), 0.0);
     }
 
+    /**
+     * @param array<array-key, mixed> $values
+     */
+    public function putMany(array $values, int|DateInterval|null $ttl = null): bool
+    {
+        $keys = self::keys(array_map(strval(...), array_keys($values)));
+
+        if ($this->onSave instanceof Closure) {
+            foreach ($values as $key => $value) {
+                if (!Codec::plain((string) $key, $value)) {
+                    Codec::freeze((string) $key, $value);
+                }
+            }
+
+            $saved = true;
+
+            foreach ($values as $key => $value) {
+                $saved = $this->put((string) $key, $value, $ttl) && $saved;
+            }
+
+            return $saved;
+        }
+
+        if ($ttl instanceof DateInterval) {
+            $from = DateTimeImmutable::createFromInterface($this->clock->now());
+            $now = (float) $from->format('U.u');
+            $expiresAt = (float) $from->add($ttl)->format('U.u');
+        } else {
+            $now = $this->now();
+            $lifetime = $ttl ?? $this->defaultLifetime;
+            $expiresAt = $lifetime === null ? null : $now + (float) $lifetime;
+        }
+
+        if ($expiresAt !== null && $expiresAt <= $now) {
+            return $this->deleteItems($keys);
+        }
+
+        $entries = [];
+
+        foreach ($values as $key => $value) {
+            $serialized = !Codec::plain((string) $key, $value);
+            $entries[$key] = self::record($serialized ? Codec::freeze((string) $key, $value) : $value, $serialized, $expiresAt, 0.0, []);
+        }
+
+        foreach ($keys as $key) {
+            unset($this->deferred[$key]);
+        }
+
+        return $entries === [] || $this->persist($entries, Operation::Save);
+    }
+
     public function getItem(string $key): CacheItem
     {
         if ($this->exact) {

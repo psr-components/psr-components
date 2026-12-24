@@ -114,7 +114,7 @@ The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading
 
 ## `simple-cache`
 
-The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20, and for `setMultiple()` from a run on 2026-12-23:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
@@ -124,6 +124,7 @@ The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, read
 | `set()` | 0.48 μs | 0.90 μs |
 | `set()`, with a TTL | 0.50 μs | 0.96 μs |
 | `getMultiple()` of ten keys | 2.53 μs | 2.97 μs |
+| `setMultiple()` of ten keys | 5.14 μs | 9.50 μs |
 | `get()` hit in APCu | 0.41 μs | 0.50 μs |
 | `get()` hit on the filesystem | 3.43 μs | 3.67 μs |
 

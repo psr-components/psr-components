@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\Assert;
 use PsrComponents\Cache\CacheItem;
+use PsrComponents\Cache\Exceptions\ValueNotSerializable;
 use PsrComponents\Cache\Testing\AssertionFailed;
 use PsrComponents\Cache\Testing\Cached;
 use PsrComponents\Cache\Testing\FakeCache;
@@ -20,6 +21,23 @@ it('records a put as a save', function (): void {
     $cache->put('k', 'v', 60);
 
     expect($cache->cached())->toEqual([new Cached('k', 'v', new DateTimeImmutable('2026-12-18T00:01:00+00:00'), [])]);
+});
+
+it('records each of many puts as a save', function (): void {
+    $cache = fakeCache();
+    $cache->putMany(['a' => 1, 'b' => 2], 60);
+
+    expect($cache->cached())->toEqual([
+        new Cached('a', 1, new DateTimeImmutable('2026-12-18T00:01:00+00:00'), []),
+        new Cached('b', 2, new DateTimeImmutable('2026-12-18T00:01:00+00:00'), []),
+    ]);
+});
+
+it('records none of many puts when one cannot be stored', function (): void {
+    $cache = fakeCache();
+
+    expect(static fn(): bool => $cache->putMany(['a' => 1, 'b' => static fn(): int => 1]))->toThrow(ValueNotSerializable::class);
+    $cache->assertNothingCached();
 });
 
 it('never evicts', function (): void {

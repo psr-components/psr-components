@@ -158,11 +158,11 @@ final readonly class SimpleCache implements CacheInterface
             return true;
         }
 
-        $past = Ttl::past($ttl);
+        $past = !$this->ours instanceof Cache && Ttl::past($ttl);
         $values = [];
 
         foreach ($entries as [$key, $value]) {
-            if (!$past) {
+            if (!$past && !$this->ours instanceof Cache) {
                 Values::check($key, $value);
             }
 
@@ -172,20 +172,15 @@ final readonly class SimpleCache implements CacheInterface
         $keys = array_map(strval(...), array_keys($values));
 
         try {
+            if ($this->ours instanceof Cache) {
+                return $this->ours->putMany($values, $ttl);
+            }
+
             if ($past) {
                 return $this->pool->deleteItems($keys);
             }
 
             $saved = true;
-
-            if ($this->ours instanceof Cache) {
-                foreach ($keys as $key) {
-                    $saved = $this->ours->put($key, $values[$key], $ttl) && $saved;
-                }
-
-                return $saved;
-            }
-
             $seen = [];
             /** @var iterable<CacheItemInterface> $items */
             $items = $this->pool->getItems($keys);

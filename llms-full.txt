@@ -161,6 +161,7 @@ final readonly class ApcuPool implements Cache
     public function fetch(string $key, mixed $default = null): mixed;
     public function fetchMany(array $keys, mixed $default = null): iterable;
     public function put(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool;
+    public function putMany(array $values, int|\DateInterval|null $ttl = null): bool;
     public function invalidateTags(string ...$tags): bool;
     public function __construct(string $namespace = '', ?int $defaultLifetime = null, float $lockTimeout = 10.0, \Psr\Clock\ClockInterface $clock = new \PsrComponents\Clock\SystemClock(), ?\Psr\EventDispatcher\EventDispatcherInterface $dispatcher = null, \Random\Randomizer $randomizer = new \Random\Randomizer());
 }
@@ -176,6 +177,7 @@ interface Cache extends \Psr\Cache\CacheItemPoolInterface
     public function fetch(string $key, mixed $default = null): mixed;
     public function fetchMany(array $keys, mixed $default = null): iterable;
     public function put(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool;
+    public function putMany(array $values, int|\DateInterval|null $ttl = null): bool;
 }
 ```
 
@@ -216,6 +218,7 @@ final readonly class FilesystemPool implements Cache
     public function fetch(string $key, mixed $default = null): mixed;
     public function fetchMany(array $keys, mixed $default = null): iterable;
     public function put(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool;
+    public function putMany(array $values, int|\DateInterval|null $ttl = null): bool;
     public function invalidateTags(string ...$tags): bool;
     public function __construct(?string $directory = null, string $namespace = '', bool $trustGroup = false, ?int $defaultLifetime = null, float $lockTimeout = 10.0, \Psr\Clock\ClockInterface $clock = new \PsrComponents\Clock\SystemClock(), ?\Psr\EventDispatcher\EventDispatcherInterface $dispatcher = null, \Random\Randomizer $randomizer = new \Random\Randomizer());
     public function prune(): int;
@@ -240,6 +243,7 @@ final readonly class MemoryPool implements Cache
     public function fetch(string $key, mixed $default = null): mixed;
     public function fetchMany(array $keys, mixed $default = null): iterable;
     public function put(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool;
+    public function putMany(array $values, int|\DateInterval|null $ttl = null): bool;
     public function invalidateTags(string ...$tags): bool;
     public function __construct(string $namespace = '', ?int $defaultLifetime = null, ?int $maxItems = 1000, float $lockTimeout = 10.0, \Psr\Clock\ClockInterface $clock = new \PsrComponents\Clock\SystemClock(), ?\Psr\EventDispatcher\EventDispatcherInterface $dispatcher = null, \Random\Randomizer $randomizer = new \Random\Randomizer());
 }
@@ -437,6 +441,7 @@ final class FakeCache implements \PsrComponents\Cache\Cache
     public function fetch(string $key, mixed $default = null): mixed;
     public function fetchMany(array $keys, mixed $default = null): iterable;
     public function put(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool;
+    public function putMany(array $values, int|\DateInterval|null $ttl = null): bool;
     public function invalidateTags(string ...$tags): bool;
     public function __construct(\Psr\Clock\ClockInterface $clock = new \PsrComponents\Clock\SystemClock(), \Random\Randomizer $randomizer = new \Random\Randomizer());
     public function cached(): array;

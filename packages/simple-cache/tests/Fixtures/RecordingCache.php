@@ -140,6 +140,17 @@ final class RecordingCache implements Cache
         return $this->inner->put($key, $value, $ttl);
     }
 
+    /**
+     * @param array<array-key, mixed> $values
+     */
+    #[Override]
+    public function putMany(array $values, int|DateInterval|null $ttl = null): bool
+    {
+        $this->calls[] = __FUNCTION__;
+
+        return $this->inner->putMany($values, $ttl);
+    }
+
     #[Override]
     public function fetch(string $key, mixed $default = null): mixed
     {
