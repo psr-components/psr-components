@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -123,7 +123,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    98   420x          $kept = [];
 +    99   420x          foreach ($this->ranges as [$low, $high]) {
 +   100   420x              if ($high <= $this->floor) {
-+   101    26x                  break;
++   101    18x                  break;
     102                     }
 +   103   420x              $kept[] = [max($low, $this->floor + 1), $high];
     104                 }
@@ -167,8 +167,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     142                 }
     143
 +   144   529x          while (\count($this->ranges) > self::MAX_RANGES) {
-+   145     5x              $dropped = array_pop($this->ranges);
-+   146     5x              $this->floor = max($this->floor, $dropped[1]);
++   145     4x              $dropped = array_pop($this->ranges);
++   146     4x              $this->floor = max($this->floor, $dropped[1]);
     147                 }
     148             }
     149         }

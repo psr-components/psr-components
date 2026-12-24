@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -122,8 +122,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97                 }
      98
 +    99   541x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
-+   100   108x              $frames[] = $control;
-+   101   108x              $payload .= FrameCodec::encode($control);
++   100   109x              $frames[] = $control;
++   101   109x              $payload .= FrameCodec::encode($control);
     102                 }
     103
 +   104   541x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
@@ -134,8 +134,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   541x          $eliciting = $frames !== [];
     110
 +   111   541x          if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   112    22x              $payload .= self::PING;
-+   113    22x              $eliciting = true;
++   112    19x              $payload .= self::PING;
++   113    19x              $eliciting = true;
     114                 }
     115
 +   116   541x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
@@ -148,7 +148,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     123                 }
     124
 +   125   541x          if ($eliciting && $space->probes > 0) {
-+   126    74x              --$space->probes;
++   126    71x              --$space->probes;
     127                 }
     128
 +   129   541x          return [$space, $frames, $payload, $eliciting];

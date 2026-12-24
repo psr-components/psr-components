@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 71 of 71.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Http2/Frames.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Http2/Frames.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -44,7 +44,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    27   273x          $available = strlen($buffer) - $offset;
      28
 +    29   273x          if ($available < self::HEADER) {
-+    30   217x              return null;
++    30   218x              return null;
      31                 }
      32
 +    33   273x          $length = (ord($buffer[$offset]) << 16) | (ord($buffer[$offset + 1]) << 8) | ord($buffer[$offset + 2]);

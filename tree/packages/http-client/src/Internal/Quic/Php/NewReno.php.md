@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62             {
 +    63   540x          foreach ($packets as $packet) {
 +    64   540x              if (!$packet->inFlight) {
-+    65   112x                  continue;
++    65   114x                  continue;
      66                     }
      67
 +    68   537x              $this->bytesInFlight -= $packet->size;
@@ -111,25 +111,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      88             /**
      89              * @param list<SentPacket> $packets
      90              */
-+    91    48x      public function lost(array $packets, int $now, bool $persistent): void
++    91    46x      public function lost(array $packets, int $now, bool $persistent): void
      92             {
-+    93    48x          $lastLoss = null;
++    93    46x          $lastLoss = null;
      94
-+    95    48x          foreach ($packets as $packet) {
-+    96    48x              if ($packet->inFlight) {
-+    97    47x                  $this->bytesInFlight -= $packet->size;
-+    98    47x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
++    95    46x          foreach ($packets as $packet) {
++    96    46x              if ($packet->inFlight) {
++    97    45x                  $this->bytesInFlight -= $packet->size;
++    98    45x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
      99                     }
     100                 }
     101
-+   102    48x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
-+   103    47x              $this->recoveryStart = $now;
-+   104    47x              $this->threshold = intdiv($this->window, 2);
-+   105    47x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
-+   106    47x              $this->avoidanceCredit = 0;
++   102    46x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
++   103    45x              $this->recoveryStart = $now;
++   104    45x              $this->threshold = intdiv($this->window, 2);
++   105    45x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
++   106    45x              $this->avoidanceCredit = 0;
     107                 }
     108
-+   109    48x          if ($persistent) {
++   109    46x          if ($persistent) {
 +   110     2x              $this->window = self::MINIMUM_WINDOW;
 +   111     2x              $this->recoveryStart = null;
     112                 }

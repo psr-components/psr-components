@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -58,8 +58,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35                     }
      36
 +    37    33x              if (null !== $from) {
-+    38     4x                  $this->starts[] = $from;
-+    39     4x                  $this->ends[] = $to;
++    38     3x                  $this->starts[] = $from;
++    39     3x                  $this->ends[] = $to;
      40                     }
      41
 +    42    33x              $from = $start;
@@ -94,8 +94,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71                 }
      72
 +    73    15x          if ($last > $first) {
-+    74     6x              $start = min($start, $this->starts[$first]);
-+    75     6x              $end = max($end, $this->ends[$last - 1]);
++    74     5x              $start = min($start, $this->starts[$first]);
++    75     5x              $end = max($end, $this->ends[$last - 1]);
 +    76    15x          } elseif ($count >= Reassembly::MAX_SEGMENTS) {
 +    77     4x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent more than %d separate out-of-order fragments of a stream we stopped. Send data in order or fill gaps before sending further ahead.', Reassembly::MAX_SEGMENTS));
      78                 }
@@ -104,9 +104,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81    15x          array_splice($this->ends, $first, $last - $first, [$end]);
      82             }
      83
-+    84    10x      public function covers(int $end): bool
++    84    11x      public function covers(int $end): bool
      85             {
-+    86    10x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
++    86    11x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
      87             }
      88
 +    89    19x      private function firstEndingAtOrAfter(int $offset): int

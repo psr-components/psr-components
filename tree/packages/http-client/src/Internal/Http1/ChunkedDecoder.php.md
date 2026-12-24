@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -70,7 +70,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    53    55x                      $line = $this->line(self::MAX_SIZE_LINE, 'a chunk-size line is longer than 1024 bytes', 'a chunk-size line ends with a bare LF');
      54
 +    55    52x                      if ($line === null) {
-+    56     4x                          return $this->consumed($out);
++    56     3x                          return $this->consumed($out);
      57                             }
      58
 +    59    52x                      $digits = strspn($line, self::HEX);
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    36x                      $take = min($this->remaining, strlen($this->buffer) - $this->at);
      76
 +    77    36x                      if ($take === 0) {
-+    78     5x                          return $this->consumed($out);
++    78     6x                          return $this->consumed($out);
      79                             }
      80
 +    81    36x                      $out .= substr($this->buffer, $this->at, $take);
@@ -109,11 +109,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    92    35x                      $left = strlen($this->buffer) - $this->at;
      93
 +    94    35x                      if ($left < 2) {
-+    95     5x                          if ($left === 1 && $this->buffer[$this->at] !== "\r") {
++    95     3x                          if ($left === 1 && $this->buffer[$this->at] !== "\r") {
 +    96     1x                              throw new Malformed('a chunk is not followed by CRLF');
      97                                 }
      98
-+    99     4x                          return $this->consumed($out);
++    99     2x                          return $this->consumed($out);
     100                             }
     101
 +   102    34x                      if ($this->buffer[$this->at] !== "\r" || $this->buffer[$this->at + 1] !== "\n") {
@@ -129,7 +129,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112    36x                      $line = $this->line(self::MAX_TRAILERS - $this->trailers, 'the trailer section is larger than 65536 bytes', 'a trailer line ends with a bare LF');
     113
 +   114    34x                      if ($line === null) {
-+   115     3x                          return $this->consumed($out);
++   115     4x                          return $this->consumed($out);
     116                             }
     117
 +   118    34x                      $this->trailers += strlen($line) + 2;

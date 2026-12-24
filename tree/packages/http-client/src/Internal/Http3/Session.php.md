@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 156 of 156.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Http3/Session.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Http3/Session.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -130,7 +130,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   106   243x              $this->drive();
     107
 +   108   243x              if ($this->pumping instanceof Fiber) {
-+   109     8x                  Loop::running()->interrupt($this->pumping);
++   109     7x                  Loop::running()->interrupt($this->pumping);
     110                     }
     111                 }
     112             }

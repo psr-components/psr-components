@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Io/Loop.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Io/Loop.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -228,11 +228,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     205              * @psalm-param Fiber $fiber
     206              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     207              */
-+   208   140x      public function wake(Fiber $fiber): void
++   208   139x      public function wake(Fiber $fiber): void
     209             {
-+   210   140x          $id = spl_object_id($fiber);
++   210   139x          $id = spl_object_id($fiber);
     211
-+   212   140x          if (isset($this->parked[$id])) {
++   212   139x          if (isset($this->parked[$id])) {
 +   213   113x              unset($this->parked[$id]);
 +   214   113x              $this->ready[$id] = $fiber;
     215                 }
@@ -242,13 +242,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     219              * @psalm-param Fiber $fiber
     220              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     221              */
-+   222    10x      public function interrupt(Fiber $fiber): void
++   222     9x      public function interrupt(Fiber $fiber): void
     223             {
-+   224    10x          $id = spl_object_id($fiber);
++   224     9x          $id = spl_object_id($fiber);
     225
-+   226    10x          if (isset($this->waiting[$id])) {
-+   227    10x              unset($this->waiting[$id]);
-+   228    10x              $this->ready[$id] = $fiber;
++   226     9x          if (isset($this->waiting[$id])) {
++   227     9x              unset($this->waiting[$id]);
++   228     9x              $this->ready[$id] = $fiber;
     229                 }
     230             }
     231
@@ -268,7 +268,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   245   844x          $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
     246
 +   247   844x          if (Fiber::suspend() !== true) {
-+   248    73x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   248    69x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     249                 }
     250             }
     251
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   878x          if ($read === [] && $write === []) {
-+   284   156x              if ($timeout === null) {
++   284   157x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   155x              if ($timeout > 0.0) {
++   288   156x              if ($timeout > 0.0) {
 +   289    65x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   155x              $readable = [];
-+   293   155x              $writable = [];
++   292   156x              $readable = [];
++   293   156x              $writable = [];
     294                 } else {
 +   295   843x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }
@@ -400,7 +400,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     377
     378                         try {
 +   379   875x                      $task = self::next(Fiber::suspend(Signal::Finished));
-+   380    19x                  } catch (FiberError) {
++   380    18x                  } catch (FiberError) {
 +   381   932x                      return;
     382                         }
     383                     }

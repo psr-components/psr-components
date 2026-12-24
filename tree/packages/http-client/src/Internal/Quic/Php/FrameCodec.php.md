@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `d0d01e3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `89e7942`
 
 ## Uncovered lines
 
@@ -158,12 +158,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     135                 };
     136             }
     137
-+   138   224x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
++   138   225x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
     139             {
-+   140   224x          $run = strspn($payload, "\0", $start);
-+   141   224x          $buffer->bytes($run - 1);
++   140   225x          $run = strspn($payload, "\0", $start);
++   141   225x          $buffer->bytes($run - 1);
     142
-+   143   224x          return new Padding();
++   143   225x          return new Padding();
     144             }
     145
 +   146   514x      private static function ack(Buffer $buffer, int $type): Ack
@@ -180,14 +180,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   157   513x          $ranges = [[$low, $largest]];
     158
 +   159   513x          for ($i = 0; $i < $count; ++$i) {
-+   160    43x              $high = $low - $buffer->varint() - 2;
-+   161    43x              $low = $high - $buffer->varint();
++   160    37x              $high = $low - $buffer->varint() - 2;
++   161    37x              $low = $high - $buffer->varint();
     162
-+   163    43x              if ($low < 0) {
++   163    37x              if ($low < 0) {
 +   164     3x                  throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's ranges reach below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     165                     }
     166
-+   167    41x              $ranges[] = [$low, $high];
++   167    35x              $ranges[] = [$low, $high];
     168                 }
     169
 +   170   511x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);
@@ -199,8 +199,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   176   508x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
     177
 +   178   508x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-+   179    51x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
-+   180    51x              $low = $rangeLow;
++   179    41x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
++   180    41x              $low = $rangeLow;
     181                 }
     182
 +   183   508x          if ($ack->ecn === null) {
