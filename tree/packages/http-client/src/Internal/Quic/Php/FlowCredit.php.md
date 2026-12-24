@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0443b407a3d5acd0438e7f7bda691b171abe4d/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `1b0443b`
 
 ## Uncovered lines
 
@@ -96,7 +96,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    73   529x              return null;
      74                 }
      75
-+    76    50x          return $this->limit = $target;
++    76    49x          return $this->limit = $target;
      77             }
      78         }
 ```

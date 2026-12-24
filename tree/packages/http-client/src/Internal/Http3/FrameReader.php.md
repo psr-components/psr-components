@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Http3/FrameReader.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0443b407a3d5acd0438e7f7bda691b171abe4d/packages/http-client/src/Internal/Http3/FrameReader.php) at `1b0443b`
 
 ## Uncovered lines
 
@@ -49,8 +49,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    26   266x      public function push(string $bytes): void
      27             {
 +    28   266x          if ($this->position > 0) {
-+    29   217x              $this->buffer = substr($this->buffer, $this->position);
-+    30   217x              $this->position = 0;
++    29   214x              $this->buffer = substr($this->buffer, $this->position);
++    30   214x              $this->position = 0;
      31                 }
      32
 +    33   266x          $this->buffer .= $bytes;
@@ -65,13 +65,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   261x                  return null;
      43                     }
      44
-+    45   253x              if ($type === FrameType::DATA && $this->remaining === 0) {
++    45   252x              if ($type === FrameType::DATA && $this->remaining === 0) {
 +    46     3x                  $this->type = null;
      47
 +    48     3x                  continue;
      49                     }
      50
-+    51   253x              if ($this->skipping) {
++    51   252x              if ($this->skipping) {
 +    52     8x                  $this->discard();
      53
 +    54     8x                  if ($this->remaining > 0) {
@@ -84,20 +84,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    61     8x                  continue;
      62                     }
      63
-+    64   253x              if ($type === FrameType::DATA) {
++    64   252x              if ($type === FrameType::DATA) {
 +    65   170x                  return $this->takeData();
      66                     }
      67
-+    68   251x              if (strlen($this->buffer) - $this->position < $this->remaining) {
++    68   250x              if (strlen($this->buffer) - $this->position < $this->remaining) {
 +    69     4x                  return null;
      70                     }
      71
-+    72   251x              $frame = new Frame($type, substr($this->buffer, $this->position, $this->remaining));
-+    73   251x              $this->position += $this->remaining;
-+    74   251x              $this->type = null;
-+    75   251x              $this->remaining = 0;
++    72   250x              $frame = new Frame($type, substr($this->buffer, $this->position, $this->remaining));
++    73   250x              $this->position += $this->remaining;
++    74   250x              $this->type = null;
++    75   250x              $this->remaining = 0;
      76
-+    77   251x              return $frame;
++    77   250x              return $frame;
      78                 }
      79             }
      80
@@ -116,22 +116,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    93   261x              return null;
      94                 }
      95
-+    96   258x          if (FrameType::http2Only($type)) {
++    96   257x          if (FrameType::http2Only($type)) {
 +    97     6x              throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('The server sent frame type 0x%x, which exists only in HTTP/2; HTTP/3 forbids it on every stream.', $type));
      98                 }
      99
-+   100   254x          $known = FrameType::known($type);
++   100   253x          $known = FrameType::known($type);
     101
-+   102   254x          if ($known && $type !== FrameType::DATA && $length > $this->maxPayload) {
++   102   253x          if ($known && $type !== FrameType::DATA && $length > $this->maxPayload) {
 +   103     3x              throw new ProtocolError(ErrorCode::ExcessiveLoad, sprintf('The server sent frame type 0x%x declaring %d bytes, above the %d-byte limit this client accepts; send smaller header sections.', $type, $length, $this->maxPayload));
     104                 }
     105
-+   106   253x          $this->position = $offset;
-+   107   253x          $this->type = $type;
-+   108   253x          $this->skipping = !$known;
-+   109   253x          $this->remaining = $length;
++   106   252x          $this->position = $offset;
++   107   252x          $this->type = $type;
++   108   252x          $this->skipping = !$known;
++   109   252x          $this->remaining = $length;
     110
-+   111   253x          return $type;
++   111   252x          return $type;
     112             }
     113
 +   114   170x      private function takeData(): ?Frame
