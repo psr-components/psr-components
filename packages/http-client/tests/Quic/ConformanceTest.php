@@ -1513,6 +1513,21 @@ it('sends its first flight through the datagram transport a caller injects', fun
         ->and($connection->established())->toBeFalse();
 });
 
+it('arms its first retransmission 0.3 seconds after its first flight', function (Closure $connect): void {
+    $timer = new Loop()->run(static function () use ($connect): ?float {
+        $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
+        $name = (string) stream_socket_get_name($server, false);
+        $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
+        $timer = $connection->nextTimer();
+        $connection->close(0);
+        fclose($server);
+
+        return $timer;
+    });
+
+    expect($timer)->toBeGreaterThan(0.1)->toBeLessThanOrEqual(0.3);
+})->with('implementations');
+
 it('sends its first flight in datagrams of at least 1,200 bytes and reads past datagrams that are not QUIC packets', function (Closure $connect): void {
     [$sizes, $state] = new Loop()->run(static function () use ($connect): array {
         $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);

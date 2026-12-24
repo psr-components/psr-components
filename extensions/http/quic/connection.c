@@ -486,6 +486,7 @@ static bool psr_http_quic_engine_open(psr_http_quic_connection *connection, cons
 
     ngtcp2_settings_default(&settings);
     settings.initial_ts = psr_http_quic_now();
+    settings.initial_rtt = 100 * NGTCP2_MILLISECONDS;
     settings.no_pmtud = 1;
 
     ngtcp2_callbacks callbacks = {
