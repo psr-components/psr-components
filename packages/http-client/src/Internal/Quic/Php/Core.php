@@ -90,6 +90,8 @@ final class Core
 
     private bool $keyUpdated = false;
 
+    private int $unauthenticated = 0;
+
     /** @param (Closure(int): string)|null $applicationError */
     public function __construct(
         private readonly ClientHandshake $tls,
@@ -99,6 +101,7 @@ final class Core
         private readonly ?int $keyUpdateAfter = null,
         private readonly ?Closure $applicationError = null,
         private readonly bool $keyUpdateOnce = false,
+        private readonly ?int $integrityLimit = null,
     ) {
         $cc = new NewReno();
         $this->rtt = new Rtt();
@@ -473,6 +476,12 @@ final class Core
         $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
 
         if (!$packet instanceof Packet) {
+            $limit = $this->integrityLimit ?? $space->integrityLimit();
+
+            if (++$this->unauthenticated > $limit) {
+                throw new ProtocolError(TransportError::AeadLimitReached, sprintf('More than %d packets failed authentication on this connection, the integrity limit of its cipher (RFC 9001 section 6.6).', $limit));
+            }
+
             return false;
         }
 

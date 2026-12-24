@@ -211,12 +211,12 @@ final class TestServer
     }
 
     /** @param list<string> $alpn */
-    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null, ?Closure $applicationError = null, ?Tls $trust = null): Core
+    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null, ?Closure $applicationError = null, ?Tls $trust = null, ?int $integrityLimit = null): Core
     {
         $local ??= TransportParameters::client(self::CLIENT_SCID);
         $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator($trust ?? new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
 
-        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter, $applicationError);
+        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter, $applicationError, integrityLimit: $integrityLimit);
     }
 
     public static function statelessReset(string $token = self::RESET_TOKEN, int $length = 43): string

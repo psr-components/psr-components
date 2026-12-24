@@ -151,6 +151,11 @@ final class PacketSpace
         return $opened;
     }
 
+    public function integrityLimit(): int
+    {
+        return ($this->read->suite ?? CipherSuite::Aes128GcmSha256)->integrityLimit();
+    }
+
     public function phase(): bool
     {
         return $this->phase;

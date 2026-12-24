@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
@@ -46,6 +49,38 @@ it('initiates exactly one key update, after the given number of packets', functi
         ->and($closed)->toBeTrue()
         ->and($phases[0])->toBeFalse()
         ->and(count(array_filter(array_keys($phases), static fn(int $i): bool => $i > 0 && $phases[$i] !== $phases[$i - 1])))->toBe(1);
+});
+
+it('closes with AEAD_LIMIT_REACHED at the integrity limit it is given', function (): void {
+    [$failure, $close] = new Loop()->run(static function (): array {
+        $udp = UdpServer::start();
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(integrityLimit: 2));
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+
+        for ($forged = 0; $forged < 3; ++$forged) {
+            $packet = $udp->server->seal([new Ping()]);
+            $udp->deliver(substr_replace($packet, $packet[-1] ^ "\x01", -1, 1));
+        }
+
+        try {
+            Driver::until($connection, static fn(): bool => false, Deadline::in(5));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        UdpServer::eventually(static fn(): bool => $udp->server->close instanceof ConnectionClose, 2.0);
+
+        return [$failure, $udp->server->close?->code];
+    });
+
+    expect($failure?->getMessage())->toContain('AEAD_LIMIT_REACHED (0xf)')
+        ->and($close)->toBe(0x0f);
 });
 
 it('logs the secrets Wireshark needs for a connection', function (): void {

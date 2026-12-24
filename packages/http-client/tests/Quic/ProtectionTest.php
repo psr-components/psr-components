@@ -2,12 +2,20 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
 use PsrComponents\Http\Client\Internal\Quic\Php\Keys;
+use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\RetryIntegrity;
+use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
+use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\RfcVectors;
+use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 
 it('derives the RFC 9001 A.1 client and server Initial keys', function (): void {
     [$client, $server] = InitialSecrets::for((string) hex2bin(RfcVectors::DCID));
@@ -147,3 +155,62 @@ it('refuses a header protection sample that is not 16 bytes', function (int $len
 
     $keys->mask(str_repeat("\x01", $length));
 })->with([0, 15, 17, 32])->throws(LogicException::class, 'sample');
+
+it('closes with AEAD_LIMIT_REACHED once more packets than the limit fail authentication', function (): void {
+    $forge = static fn(string $packet): string => substr_replace($packet, $packet[-1] ^ "\x01", -1, 1);
+    $client = TestServer::core(integrityLimit: 3);
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 0);
+    $flight = [];
+
+    while (($datagram = $server->transmit(0)) !== null) {
+        $flight = [...$flight, ...Packets::split($datagram, \strlen(TestServer::CLIENT_SCID))];
+    }
+
+    $type = static fn(string $packet): ?PacketType => Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null;
+    $handshake = array_values(array_filter($flight, static fn(string $packet): bool => $type($packet) === PacketType::Handshake));
+
+    foreach ($flight as $packet) {
+        if ($type($packet) === PacketType::Initial) {
+            $client->receive($packet, 0);
+        }
+    }
+
+    $client->receive($forge($handshake[0]), 0);
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue();
+
+    $client->receive($forge($server->seal([new Ping()])), $link->now);
+    $client->receive($server->seal([new Ping()]), $link->now);
+    $client->receive($forge($server->seal([new Ping()])), $link->now);
+    $silent = $client->failure();
+    $client->receive($forge($server->seal([new Ping()])), $link->now);
+
+    expect($silent)->toBeNull()
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getMessage())->toContain('AEAD_LIMIT_REACHED (0xf)')->toContain('More than 3 packets failed authentication')
+        ->and($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close)->toEqual(new ConnectionClose(false, TransportError::AeadLimitReached->value, 0, 'More than 3 packets failed authentication on this connection, the integrity limit of its cipher (RFC 9001 section 6.6).'));
+});
+
+it('counts no packet that opens, and none it has no keys for, towards the integrity limit', function (): void {
+    $client = TestServer::core(integrityLimit: 0);
+    $server = new TestServer();
+    $link = new Link($client, $server, down: ['duplicate' => 0.5, 'reorder' => 0.5]);
+
+    expect($link->run(static fn(): bool => $server->handshakeDoneAcked, 5_000 * Link::MS))->toBeTrue();
+
+    $id = (int) $client->openBidirectional();
+    $client->write($id, str_repeat('x', 50_000), true);
+    $echoed = 0;
+
+    expect($link->run(static function () use ($client, $id, &$echoed): bool {
+        $echoed += \strlen($client->read($id));
+
+        return $client->finished($id);
+    }, 20_000 * Link::MS))->toBeTrue()
+        ->and($echoed)->toBe(50_000)
+        ->and($link->sent['down'])->not->toBe([])
+        ->and($client->failure())->toBeNull();
+});
