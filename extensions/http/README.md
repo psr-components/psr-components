@@ -24,6 +24,8 @@ php --ri psr_http
 
 There is nothing to configure. When the extension is loaded, `http-client` uses it for HTTP/3; remove it to go back to the PHP transport. Its classes are not a public API: call the client, not the extension. [Faster HTTP/3 with the psr_http extension](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/http3.md#faster-http3-with-the-psr_http-extension) covers what changes, what to do when the extension and the client disagree on a version, and the measured difference.
 
+The extension had an internal security review before 1.0, with the rest of the HTTP/3 code. No third party has audited it; the [security policy](https://github.com/psr-components/psr-components/blob/main/SECURITY.md) says what is in scope.
+
 ## Bundled ngtcp2
 
 The extension compiles ngtcp2 1.27.0 from `vendor/ngtcp2`, unpatched; `vendor/ngtcp2/VERSION` holds the version and the SHA-256 of the release tarball it came from. A weekly CI job fails when ngtcp2 publishes a newer release or a security advisory that affects this version, and the update ships in a release of this extension. Report a vulnerability as the [security policy](https://github.com/psr-components/psr-components/blob/main/SECURITY.md) says.
