@@ -932,6 +932,30 @@ it('throws Tls when the server presents a certificate it cannot verify', functio
         ->and($failure?->getMessage())->toContain('CRYPTO_ERROR');
 })->with('implementations');
 
+it('sends no reason phrase when it refuses the server certificate', function (Closure $connect): void {
+    [$failure, $close] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: false)));
+        $connection = $udp->connect($connect);
+        $failure = null;
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        UdpServer::eventually(static fn(): bool => $udp->server->close instanceof ConnectionClose, 2.0);
+        $close = $udp->server->close;
+        $udp->stop();
+
+        return [$failure, $close];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Tls)
+        ->and($failure?->getMessage())->toContain('did not verify')
+        ->and([$close?->application, $close?->code, $close?->reason])->toBe([false, 0x12a, '']);
+})->with('implementations');
+
 it('refuses a server whose certificate no trusted authority issued, before any stream opens', function (Closure $connect): void {
     [$failure, $again, $data, $close] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();

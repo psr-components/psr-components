@@ -211,10 +211,10 @@ final class TestServer
     }
 
     /** @param list<string> $alpn */
-    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null, ?Closure $applicationError = null): Core
+    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null, ?Closure $applicationError = null, ?Tls $trust = null): Core
     {
         $local ??= TransportParameters::client(self::CLIENT_SCID);
-        $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
+        $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator($trust ?? new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
 
         return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter, $applicationError);
     }
