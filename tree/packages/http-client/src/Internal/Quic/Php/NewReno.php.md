@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `d2f0bda`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `1741e75`
 
 ## Uncovered lines
 
@@ -65,16 +65,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   542x          return $this->bytesInFlight + $bytes <= $this->window;
      43             }
      44
-+    45   595x      public function sent(SentPacket $packet): void
++    45   596x      public function sent(SentPacket $packet): void
      46             {
-+    47   595x          if (!$packet->inFlight) {
++    47   596x          if (!$packet->inFlight) {
 +    48     2x              return;
      49                 }
      50
-+    51   594x          $this->bytesInFlight += $packet->size;
++    51   595x          $this->bytesInFlight += $packet->size;
      52
-+    53   594x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
-+    54    40x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
++    53   595x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
++    54    41x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
      55                 }
      56             }
      57
@@ -100,10 +100,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    77    34x                  continue;
      78                     }
      79
-+    80     4x              $this->avoidanceCredit += $packet->size;
-+    81     4x              if ($this->avoidanceCredit >= $this->window) {
-+    82     4x                  $this->avoidanceCredit -= $this->window;
-+    83     4x                  $this->window += self::MAX_DATAGRAM_SIZE;
++    80     5x              $this->avoidanceCredit += $packet->size;
++    81     5x              if ($this->avoidanceCredit >= $this->window) {
++    82     5x                  $this->avoidanceCredit -= $this->window;
++    83     5x                  $this->window += self::MAX_DATAGRAM_SIZE;
      84                     }
      85                 }
      86             }
@@ -111,25 +111,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      88             /**
      89              * @param list<SentPacket> $packets
      90              */
-+    91    46x      public function lost(array $packets, int $now, bool $persistent): void
++    91    48x      public function lost(array $packets, int $now, bool $persistent): void
      92             {
-+    93    46x          $lastLoss = null;
++    93    48x          $lastLoss = null;
      94
-+    95    46x          foreach ($packets as $packet) {
-+    96    46x              if ($packet->inFlight) {
-+    97    45x                  $this->bytesInFlight -= $packet->size;
-+    98    45x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
++    95    48x          foreach ($packets as $packet) {
++    96    48x              if ($packet->inFlight) {
++    97    47x                  $this->bytesInFlight -= $packet->size;
++    98    47x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
      99                     }
     100                 }
     101
-+   102    46x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
-+   103    45x              $this->recoveryStart = $now;
-+   104    45x              $this->threshold = intdiv($this->window, 2);
-+   105    45x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
-+   106    45x              $this->avoidanceCredit = 0;
++   102    48x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
++   103    47x              $this->recoveryStart = $now;
++   104    47x              $this->threshold = intdiv($this->window, 2);
++   105    47x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
++   106    47x              $this->avoidanceCredit = 0;
     107                 }
     108
-+   109    46x          if ($persistent) {
++   109    48x          if ($persistent) {
 +   110     2x              $this->window = self::MINIMUM_WINDOW;
 +   111     2x              $this->recoveryStart = null;
     112                 }

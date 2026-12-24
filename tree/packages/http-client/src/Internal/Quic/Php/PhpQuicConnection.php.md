@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 75 of 75.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `1741e75`
 
 ## Uncovered lines
 
@@ -117,7 +117,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    91   371x          $timer = $core->timer();
      92
 +    93   371x          if ($timer !== null && $timer <= $now) {
-+    94   343x              $core->expire($now);
++    94   347x              $core->expire($now);
      95                 }
      96
 +    97   371x          $this->flush();

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `d2f0bda`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `1741e75`
 
 ## Uncovered lines
 
@@ -51,24 +51,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    28    32x                  continue;
      29                     }
      30
-+    31    34x              if (null !== $from && $start <= $to) {
++    31    33x              if (null !== $from && $start <= $to) {
 +    32     2x                  $to = max($to, $end);
      33
 +    34     2x                  continue;
      35                     }
      36
-+    37    34x              if (null !== $from) {
-+    38     3x                  $this->starts[] = $from;
-+    39     3x                  $this->ends[] = $to;
++    37    33x              if (null !== $from) {
++    38     4x                  $this->starts[] = $from;
++    39     4x                  $this->ends[] = $to;
      40                     }
      41
-+    42    34x              $from = $start;
-+    43    34x              $to = $end;
++    42    33x              $from = $start;
++    43    33x              $to = $end;
      44                 }
      45
 +    46    60x          if (null !== $from) {
-+    47    34x              $this->starts[] = $from;
-+    48    34x              $this->ends[] = $to;
++    47    33x              $this->starts[] = $from;
++    48    33x              $this->ends[] = $to;
      49                 }
      50             }
      51
@@ -104,9 +104,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81    15x          array_splice($this->ends, $first, $last - $first, [$end]);
      82             }
      83
-+    84    11x      public function covers(int $end): bool
++    84    10x      public function covers(int $end): bool
      85             {
-+    86    11x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
++    86    10x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
      87             }
      88
 +    89    19x      private function firstEndingAtOrAfter(int $offset): int
