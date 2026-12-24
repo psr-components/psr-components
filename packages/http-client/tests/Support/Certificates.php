@@ -113,6 +113,7 @@ final class Certificates
             'trailingNames' => [self::rawExtension("\x30\x11" . self::dnsName('allowed.example') . self::dnsName('bank.example')), 'serverAuth'],
             'truncatedNames' => [self::rawExtension("\x30\x82\x00"), 'serverAuth'],
             'overlongNames' => [self::rawExtension("\x30\x20" . self::dnsName('allowed.example') . self::dnsName('bank.example')), 'serverAuth'],
+            'nulName' => [self::rawExtension(self::wrap(0x30, self::dnsName("localhost\x00.evil.test"))), 'serverAuth'],
         ];
         $lines = ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', '[constrained]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', 'nameConstraints = critical, permitted;DNS:allowed.example'];
 
@@ -258,6 +259,11 @@ final class Certificates
         $case('subjectAltName with a truncated length', [$certificate, $constrained], $key, 'bank.example');
         [$certificate, $key] = $leaf('overlongNames', $constrained, $constrainedKey);
         $case('subjectAltName longer than its extension', [$certificate, $constrained], $key, 'bank.example');
+        [$certificate, $key] = $leaf('allowedName', $constrained, $constrainedKey);
+        $smuggled = self::wrap(0x24, self::wrap(0x04, self::wrap(0x30, self::dnsName('allowed.example')) . self::dnsName('bank.example')));
+        $case('subjectAltName in a constructed OCTET STRING under a name-constrained CA', [self::withExtensionValue(self::der($certificate), $constrainedKey, $smuggled), $constrained], $key, 'bank.example');
+        [$certificate, $key] = $leaf('nulName', $root, $rootKey);
+        $case('a name with a NUL after the host', [$certificate], $key);
 
         OpenSslErrors::drain();
 
@@ -376,6 +382,37 @@ final class Certificates
         return self::wrap(0x30, self::wrap(0x30, implode('', $fields)) . $algorithm . $signature);
     }
 
+    public static function withExtensionValue(string $der, ?OpenSSLAsymmetricKey $issuerKey, string $extnValue): string
+    {
+        [$tbs, $algorithm, $signature] = self::children($der);
+        $fields = self::children($tbs);
+        $last = count($fields) - 1;
+        [$sequence] = self::children($fields[$last]);
+        $extensions = array_map(static function (string $extension) use ($extnValue): string {
+            $parts = self::children($extension);
+
+            if ($parts[0] !== "\x06\x03\x55\x1d\x11") {
+                return $extension;
+            }
+
+            $parts[count($parts) - 1] = $extnValue;
+
+            return self::wrap(0x30, implode('', $parts));
+        }, self::children($sequence));
+        $fields[$last] = self::wrap(0xa3, self::wrap(0x30, implode('', $extensions)));
+        $tbs = self::wrap(0x30, implode('', $fields));
+
+        if ($issuerKey === null) {
+            return self::wrap(0x30, $tbs . $algorithm . $signature);
+        }
+
+        if (!openssl_sign($tbs, $signed, $issuerKey, OPENSSL_ALGO_SHA256) || !is_string($signed)) {
+            throw new RuntimeException('Could not re-sign a test certificate: ' . openssl_error_string());
+        }
+
+        return self::wrap(0x30, $tbs . $algorithm . self::wrap(0x03, "\x00" . $signed));
+    }
+
     public static function withLongFormExtensionsLength(string $der): string
     {
         [$tbs, $algorithm, $signature] = self::children($der);
@@ -481,7 +518,7 @@ final class Certificates
         return [$start, $start + $length];
     }
 
-    private static function wrap(int $tag, string $content): string
+    public static function wrap(int $tag, string $content): string
     {
         $length = strlen($content);
         $encoded = $length < 0x80 ? chr($length) : chr(0x80 | strlen(ltrim(pack('N', $length), "\x00"))) . ltrim(pack('N', $length), "\x00");
