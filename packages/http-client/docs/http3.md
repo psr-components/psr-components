@@ -113,3 +113,6 @@ With the extension loaded, a caller can observe these differences:
 - Alternatives on another host or port are ignored.
 - Windows needs a CA bundle, through `Tls::caFile` or `openssl.cafile`, because the QUIC handshake cannot read the Windows certificate store.
 - A PHP whose OpenSSL lacks what QUIC needs keeps `Negotiate` on TCP without an error, and makes `Only` throw `InvalidOption`.
+- Over HTTP/3, the key size and signature hash of a certificate are checked only for the certificates the server sends. A root or intermediate that OpenSSL takes from the trust store isn't checked, as it is over TCP, so keep certificates with weak keys or SHA-1 signatures out of `Tls::caFile` and `Tls::caPath`.
+- Over HTTP/3, a certificate chain may have up to 100 intermediates. Over TCP, PHP stops at 9.
+- Over HTTP/3, certificates are held to fixed floors whatever the system's OpenSSL configuration says: 2,048-bit RSA and DSA keys, 256-bit elliptic-curve keys, and no SHA-1 or MD5 signatures. A host whose OpenSSL is set to a security level higher than 2 applies that level over TCP only.
