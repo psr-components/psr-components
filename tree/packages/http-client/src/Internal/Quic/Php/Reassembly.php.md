@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -56,12 +56,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   574x          if ($offset < $this->readOffset) {
-+    35    60x              $data = substr($data, $this->readOffset - $offset);
-+    36    60x              $offset = $this->readOffset;
++    35    58x              $data = substr($data, $this->readOffset - $offset);
++    36    58x              $offset = $this->readOffset;
      37                 }
      38
 +    39   574x          if ('' === $data) {
-+    40    61x              return;
++    40    59x              return;
      41                 }
      42
 +    43   574x          $cursor = $offset;
@@ -89,7 +89,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   554x          $taken = 0;
 +    66   554x          foreach ($this->starts as $start) {
 +    67   554x              if ($start !== $this->readOffset) {
-+    68    43x                  break;
++    68    50x                  break;
      69                     }
 +    70   553x              $segment = $this->segments[$start];
 +    71   553x              unset($this->segments[$start]);
@@ -116,7 +116,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    92    57x          $ranges = [[0, $this->readOffset]];
      93
 +    94    57x          foreach ($this->starts as $start) {
-+    95     7x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
++    95     8x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
      96                 }
      97
 +    98    57x          return $ranges;
@@ -153,7 +153,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   129   128x              $mid = ($low + $high) >> 1;
 +   130   128x              $start = $this->starts[$mid];
 +   131   128x              if ($start + \strlen($this->segments[$start]) > $offset) {
-+   132    53x                  $high = $mid;
++   132    61x                  $high = $mid;
     133                     } else {
 +   134   120x                  $low = $mid + 1;
     135                     }

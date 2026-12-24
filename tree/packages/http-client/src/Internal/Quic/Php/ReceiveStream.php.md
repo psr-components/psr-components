@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -132,7 +132,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   108   392x      public function update(): ?MaxStreamData
     109             {
 +   110   392x          if (null !== $this->finalSize) {
-+   111   309x              return null;
++   111   308x              return null;
     112                 }
     113
 +   114   382x          $maximum = $this->credit->advance($this->consumed(), $this->window);
@@ -140,9 +140,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   382x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     117             }
     118
-+   119     2x      public function maximum(): ?MaxStreamData
++   119     4x      public function maximum(): ?MaxStreamData
     120             {
-+   121     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   121     4x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     122             }
     123
 +   124   397x      public function consumed(): int
@@ -150,9 +150,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   126   397x          return $this->reassembly?->readOffset() ?? $this->highest;
     127             }
     128
-+   129   347x      public function done(): bool
++   129   346x      public function done(): bool
     130             {
-+   131   347x          return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
++   131   346x          return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
     132             }
     133
 +   134   387x      private function account(int $end, bool $fin): int
@@ -173,7 +173,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   149   386x          $this->highest += $grown;
     150
 +   151   386x          if ($fin) {
-+   152   319x              $this->finalSize = $end;
++   152   318x              $this->finalSize = $end;
     153                 }
     154
 +   155   386x          return $grown;

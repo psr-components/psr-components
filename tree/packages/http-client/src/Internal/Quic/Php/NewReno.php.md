@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -100,10 +100,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    77    34x                  continue;
      78                     }
      79
-+    80     4x              $this->avoidanceCredit += $packet->size;
-+    81     4x              if ($this->avoidanceCredit >= $this->window) {
-+    82     4x                  $this->avoidanceCredit -= $this->window;
-+    83     4x                  $this->window += self::MAX_DATAGRAM_SIZE;
++    80     5x              $this->avoidanceCredit += $packet->size;
++    81     5x              if ($this->avoidanceCredit >= $this->window) {
++    82     5x                  $this->avoidanceCredit -= $this->window;
++    83     5x                  $this->window += self::MAX_DATAGRAM_SIZE;
      84                     }
      85                 }
      86             }
@@ -111,25 +111,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      88             /**
      89              * @param list<SentPacket> $packets
      90              */
-+    91    46x      public function lost(array $packets, int $now, bool $persistent): void
++    91    48x      public function lost(array $packets, int $now, bool $persistent): void
      92             {
-+    93    46x          $lastLoss = null;
++    93    48x          $lastLoss = null;
      94
-+    95    46x          foreach ($packets as $packet) {
-+    96    46x              if ($packet->inFlight) {
-+    97    45x                  $this->bytesInFlight -= $packet->size;
-+    98    45x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
++    95    48x          foreach ($packets as $packet) {
++    96    48x              if ($packet->inFlight) {
++    97    47x                  $this->bytesInFlight -= $packet->size;
++    98    47x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
      99                     }
     100                 }
     101
-+   102    46x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
-+   103    45x              $this->recoveryStart = $now;
-+   104    45x              $this->threshold = intdiv($this->window, 2);
-+   105    45x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
-+   106    45x              $this->avoidanceCredit = 0;
++   102    48x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
++   103    47x              $this->recoveryStart = $now;
++   104    47x              $this->threshold = intdiv($this->window, 2);
++   105    47x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
++   106    47x              $this->avoidanceCredit = 0;
     107                 }
     108
-+   109    46x          if ($persistent) {
++   109    48x          if ($persistent) {
 +   110     2x              $this->window = self::MINIMUM_WINDOW;
 +   111     2x              $this->recoveryStart = null;
     112                 }
@@ -142,7 +142,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     119             {
 +   120   477x          foreach ($packets as $packet) {
 +   121   477x              if ($packet->inFlight) {
-+   122    28x                  $this->bytesInFlight -= $packet->size;
++   122    27x                  $this->bytesInFlight -= $packet->size;
     123                     }
     124                 }
     125             }

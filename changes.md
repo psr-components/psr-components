@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-24 03:53 | [#69 fix\(http-client\): evict the longest-idle connection when the pool is over its limit](https://github.com/psr-components/psr-components/pull/69) | 100.0% | no change |  |
 | 2026-12-24 03:39 | [#72 test\(http-client\): stop seven timing tests failing on slow timers](https://github.com/psr-components/psr-components/pull/72) | 100.0% | no change |  |
 | 2026-12-24 03:12 | [#68 ci: split extensions/http into psr-components/ext-http](https://github.com/psr-components/psr-components/pull/68) | 100.0% | no change |  |
 | 2026-12-24 02:51 | [#71 ci\(coverage\): give the coverage run 1 GB of memory](https://github.com/psr-components/psr-components/pull/71) | 100.0% | no change |  |

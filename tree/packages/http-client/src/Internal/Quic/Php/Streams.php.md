@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/Streams.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/Streams.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -191,12 +191,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   166   381x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
     167             }
     168
-+   169     6x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
++   169     7x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     170             {
     171                 return match (true) {
-+   172     6x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
-+   173     4x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
-+   174     6x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
++   172     7x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
++   173     5x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
++   174     7x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
     175                 };
     176             }
     177
@@ -296,10 +296,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   271   392x                  continue;
     272                     }
     273
-+   274   287x              $this->retired += $receive?->consumed() ?? 0;
-+   275   287x              unset($this->sends[$id], $this->receives[$id]);
++   274   285x              $this->retired += $receive?->consumed() ?? 0;
++   275   285x              unset($this->sends[$id], $this->receives[$id]);
     276
-+   277   287x              if (!$this->role->initiated($id)) {
++   277   285x              if (!$this->role->initiated($id)) {
 +   278    36x                  ++$this->closed[self::type($id)];
     279                     }
     280                 }

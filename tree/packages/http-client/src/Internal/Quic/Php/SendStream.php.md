@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 106 of 106.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -105,16 +105,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      80                 }
      81
 +    82   556x          if ([] !== $this->lost && $maxBytes > 0) {
-+    83    80x              [$start, $end] = $this->lost[0];
-+    84    80x              $length = min($end - $start, $maxBytes);
++    83    84x              [$start, $end] = $this->lost[0];
++    84    84x              $length = min($end - $start, $maxBytes);
      85
-+    86    80x              if ($start + $length === $end) {
-+    87    80x                  array_shift($this->lost);
++    86    84x              if ($start + $length === $end) {
++    87    84x                  array_shift($this->lost);
      88                     } else {
-+    89    14x                  $this->lost[0] = [$start + $length, $end];
++    89    20x                  $this->lost[0] = [$start + $length, $end];
      90                     }
      91
-+    92    80x              return $this->frame($start, $length);
++    92    84x              return $this->frame($start, $length);
      93                 }
      94
 +    95   556x          $length = min($this->written - $this->sent, $maxBytes);
@@ -139,14 +139,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   114   510x          $this->lost = self::subtract($this->lost, $offset, $end);
     115
 +   116   510x          if ($fin) {
-+   117   314x              $this->finAcked = true;
-+   118   314x              $this->finLost = false;
++   117   313x              $this->finAcked = true;
++   118   313x              $this->finLost = false;
     119                 }
     120
 +   121   510x          $start = max($offset, $this->acked);
     122
 +   123   510x          if ($start >= $end) {
-+   124    27x              return;
++   124    29x              return;
     125                 }
     126
 +   127   510x          $this->ackedAbove = self::merge($this->ackedAbove, $start, $end);
@@ -162,28 +162,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     137                 }
     138             }
     139
-+   140   100x      public function lost(int $offset, int $length, bool $fin): bool
++   140   101x      public function lost(int $offset, int $length, bool $fin): bool
     141             {
-+   142   100x          if ($this->reset instanceof ResetStream) {
++   142   101x          if ($this->reset instanceof ResetStream) {
 +   143     1x              return false;
     144                 }
     145
-+   146   100x          if ($fin && !$this->finAcked) {
-+   147    21x              $this->finLost = true;
++   146   101x          if ($fin && !$this->finAcked) {
++   147    26x              $this->finLost = true;
     148                 }
     149
-+   150   100x          $start = max($offset, $this->acked);
-+   151   100x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
++   150   101x          $start = max($offset, $this->acked);
++   151   101x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
     152
-+   153   100x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
-+   154    11x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
++   153   101x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
++   154    17x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
     155                 }
     156
-+   157   100x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
-+   158    83x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
++   157   101x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
++   158    87x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
     159                 }
     160
-+   161   100x          return $pieces !== [];
++   161   101x          return $pieces !== [];
     162             }
     163
 +   164    66x      public function reset(int $code): ?ResetStream
@@ -212,9 +212,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   187     4x          return $this->resetAcked ? null : $this->reset;
     188             }
     189
-+   190    26x      public function resetAcknowledged(): void
++   190    25x      public function resetAcknowledged(): void
     191             {
-+   192    26x          $this->resetAcked = $this->reset instanceof ResetStream;
++   192    25x          $this->resetAcked = $this->reset instanceof ResetStream;
     193             }
     194
 +   195    18x      public function writable(): int
@@ -271,17 +271,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   246   516x          $placed = false;
     247
 +   248   516x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
-+   249    45x              if ($rangeEnd < $start) {
-+   250    10x                  $merged[] = [$rangeStart, $rangeEnd];
-+   251    45x              } elseif ($rangeStart > $end) {
-+   252    12x                  if (!$placed) {
-+   253    12x                      $merged[] = [$start, $end];
-+   254    12x                      $placed = true;
++   249    49x              if ($rangeEnd < $start) {
++   250    14x                  $merged[] = [$rangeStart, $rangeEnd];
++   251    49x              } elseif ($rangeStart > $end) {
++   252    17x                  if (!$placed) {
++   253    17x                      $merged[] = [$start, $end];
++   254    17x                      $placed = true;
     255                         }
-+   256    12x                  $merged[] = [$rangeStart, $rangeEnd];
++   256    17x                  $merged[] = [$rangeStart, $rangeEnd];
     257                     } else {
-+   258    44x                  $start = min($start, $rangeStart);
-+   259    44x                  $end = max($end, $rangeEnd);
++   258    48x                  $start = min($start, $rangeStart);
++   259    48x                  $end = max($end, $rangeEnd);
     260                     }
     261                 }
     262
@@ -302,18 +302,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   277   510x          $kept = [];
     278
 +   279   510x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
-+   280    13x              if ($rangeEnd <= $start || $rangeStart >= $end) {
-+   281    12x                  $kept[] = [$rangeStart, $rangeEnd];
++   280    20x              if ($rangeEnd <= $start || $rangeStart >= $end) {
++   281    18x                  $kept[] = [$rangeStart, $rangeEnd];
     282
-+   283    12x                  continue;
++   283    18x                  continue;
     284                     }
     285
-+   286     5x              if ($rangeStart < $start) {
++   286     6x              if ($rangeStart < $start) {
 +   287     1x                  $kept[] = [$rangeStart, $start];
     288                     }
     289
-+   290     5x              if ($rangeEnd > $end) {
-+   291     2x                  $kept[] = [$end, $rangeEnd];
++   290     6x              if ($rangeEnd > $end) {
++   291     3x                  $kept[] = [$end, $rangeEnd];
     292                     }
     293                 }
     294

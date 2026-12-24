@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 181 of 181.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Io/Pool.php) at `67c63f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Io/Pool.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -85,9 +85,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62   596x              $available = $this->stream($origin, $avoid) ?? $this->take($origin);
      63
 +    64   596x              if ($available instanceof Connection) {
-+    65    80x                  return $available;
++    65    79x                  return $available;
      66                     }
-+    67    22x          } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
++    67    21x          } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
 +    68     4x              $this->spare($origin);
      69                 }
      70
@@ -286,25 +286,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   263   596x          $this->sweep();
     264
 +   265   596x          foreach ($this->shared[$origin] ?? [] as $id => $connection) {
-+   266    72x              if ($connection === $avoid) {
++   266    71x              if ($connection === $avoid) {
 +   267    12x                  continue;
     268                     }
     269
-+   270    63x              if ($this->streams[$id] === 0 && !$connection->alive()) {
++   270    62x              if ($this->streams[$id] === 0 && !$connection->alive()) {
 +   271     5x                  $this->discard($connection);
     272
 +   273     5x                  continue;
     274                     }
     275
-+   276    58x              $session = $this->session($connection);
++   276    57x              $session = $this->session($connection);
     277
-+   278    58x              if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
++   278    57x              if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
 +   279     8x                  continue;
     280                     }
     281
-+   282    52x              ++$this->streams[$id];
++   282    51x              ++$this->streams[$id];
     283
-+   284    52x              return $connection;
++   284    51x              return $connection;
     285                 }
     286
 +   287   596x          return null;
@@ -345,10 +345,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     322                 }
     323
 +   324     3x          $idle = [...$this->idle, ...array_filter(array_merge(...array_values($this->shared)), fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0)];
-+   325     3x          $ages = array_map(static fn(Connection $connection): float => $connection->idleFor(), $idle);
-+   326     3x          arsort($ages);
++   325     3x          $since = array_map(static fn(Connection $connection): int => $connection->idleSince, $idle);
++   326     3x          asort($since);
     327
-+   328     3x          foreach (array_slice(array_keys($ages), 0, max(0, count($ages) - self::TOTAL)) as $key) {
++   328     3x          foreach (array_slice(array_keys($since), 0, max(0, count($since) - self::TOTAL)) as $key) {
 +   329     2x              $index = array_search($idle[$key], $this->idle, true);
 +   330     2x              $index === false ? $this->discard($idle[$key]) : $this->evict($index);
     331                 }
@@ -456,8 +456,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   433   605x          $this->idle = $kept;
     434
 +   435   605x          foreach ($this->shared as $connections) {
-+   436    76x              foreach ($connections as $id => $connection) {
-+   437    76x                  if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
++   436    75x              foreach ($connections as $id => $connection) {
++   437    75x                  if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
 +   438     1x                      $this->discard($connection);
     439                         }
     440                     }

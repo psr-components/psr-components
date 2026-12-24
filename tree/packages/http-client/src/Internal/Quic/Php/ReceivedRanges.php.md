@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `7dcbac9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `a3b7ef4`
 
 ## Uncovered lines
 
@@ -58,8 +58,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35                     }
      36
 +    37    33x              if (null !== $from) {
-+    38     3x                  $this->starts[] = $from;
-+    39     3x                  $this->ends[] = $to;
++    38     4x                  $this->starts[] = $from;
++    39     4x                  $this->ends[] = $to;
      40                     }
      41
 +    42    33x              $from = $start;
@@ -104,9 +104,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81    15x          array_splice($this->ends, $first, $last - $first, [$end]);
      82             }
      83
-+    84    11x      public function covers(int $end): bool
++    84    10x      public function covers(int $end): bool
      85             {
-+    86    11x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
++    86    10x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
      87             }
      88
 +    89    19x      private function firstEndingAtOrAfter(int $offset): int
