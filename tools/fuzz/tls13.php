@@ -34,6 +34,10 @@ $config->setTarget(static function (string $input): void {
                 $events = [...$events, ...$handshake->receive($epoch, $bytes)];
             }
         } catch (HandshakeFailure $failure) {
+            if ($failure->getPrevious() instanceof Throwable) {
+                throw $failure->getPrevious();
+            }
+
             return ['failed', $failure->alert];
         }
 

@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Tls13;
 
 use Closure;
 use LogicException;
+use Throwable;
 
 /**
  * @internal
@@ -134,6 +135,8 @@ final class ClientHandshake
             return $this->consume($epoch, $bytes);
         } catch (HandshakeFailure $failure) {
             throw $this->failure = $failure;
+        } catch (Throwable $error) {
+            throw $this->failure = new HandshakeFailure(Alert::InternalError, \sprintf("the TLS handshake stopped on an error of this client's own (%s: %s). This is a defect in psr-components/http-client; please report it", $error::class, $error->getMessage()), $error);
         }
     }
 
@@ -245,6 +248,12 @@ final class ClientHandshake
 
         if ($group instanceof NamedGroup) {
             $this->share = ($this->keyShare)($group);
+        }
+
+        $extensions = \strlen(ClientHello::extensions($this->sni, $this->groups, [[$this->share->group, $this->share->public]], $this->schemes, $this->alpn, $this->transportParameters, $retry->cookie));
+
+        if ($extensions > 0xFFFF) {
+            throw new HandshakeFailure(Alert::IllegalParameter, \sprintf('the server sent a %d-byte cookie in its HelloRetryRequest; the ClientHello that returns it would carry %d bytes of extensions, and TLS allows 65535', \strlen($retry->cookie ?? ''), $extensions));
         }
 
         return [new Send(Epoch::Initial, $this->hello($retry->cookie))];

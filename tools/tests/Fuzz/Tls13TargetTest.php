@@ -88,6 +88,7 @@ it('seeds the RFC 8448 flight and a flight the target completes, whole and messa
         'rfc8448-flight',
         'ours-flight',
         'ours-retry-secp256r1',
+        'ours-retry-oversized-cookie',
     ]);
 
     foreach ($flights as $prefix => $suffixes) {

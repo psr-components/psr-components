@@ -6,6 +6,7 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Assembler;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
@@ -282,6 +283,35 @@ it('closes with CRYPTO_ERROR when the TLS handshake fails', function (Tls13Serve
     'a bad certificate' => [fn(): Tls13Server => new Tls13Server(trusted: false), Alert::BadCertificate, 'did not verify'],
     'an application protocol we did not offer' => [fn(): Tls13Server => new Tls13Server(alpn: 'h2'), Alert::NoApplicationProtocol, 'did not offer'],
 ]);
+
+it('closes with CRYPTO_ERROR 0x12f when a HelloRetryRequest cookie is too large to send back', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer(new Tls13Server(retryCookie: 65_400));
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(0x100 + Alert::IllegalParameter->value)
+        ->and($server->closeSpace)->toBe('Initial')
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
+        ->and($client->failure()?->getMessage())->toContain('CRYPTO_ERROR (0x12f, TLS alert IllegalParameter)')->toContain('65400-byte cookie');
+});
+
+it('closes with INTERNAL_ERROR and no reason when an error of its own escapes while it reads a packet', function (): void {
+    $error = new RuntimeException('boom');
+    $client = TestServer::core(applicationError: static fn(int $code): string => throw $error);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $client->established(), 5_000 * Link::MS))->toBeTrue();
+
+    $server->send('Application', new ConnectionClose(true, 0x101, 0, 'bye'), $link->now);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close)->toEqual(new ConnectionClose(false, TransportError::InternalError->value, 0, ''))
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getPrevious())->toBe($error)
+        ->and($client->failure()?->getMessage())->toBe('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (RuntimeException: boom). This is a defect in psr-components/http-client; please report it.');
+});
 
 it('closes with CRYPTO_ERROR 0x12a for a bad certificate', function (): void {
     $client = TestServer::core();

@@ -150,6 +150,15 @@ it('goes over TCP without an exception when it rejects the HTTP/3 certificate, a
         ->and($pair->h3?->connections())->toBe(0);
 });
 
+it('goes over TCP without an exception when the HTTP/3 server sends a HelloRetryRequest cookie too large to send back', function (): void {
+    $pair = Pair::start(static fn(int $port): array => [[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'one'))]], [], retryCookie: 65_400);
+    $cache = new RecordingCache();
+    new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
+    $response = new Client(tls: $pair->tls(), http3: Http3::Negotiate, altSvc: $cache)->sendRequest(new Request('GET', $pair->uri('/one')));
+
+    expect([$response->getProtocolVersion(), (string) $response->getBody()])->toBe(['2', 'one']);
+});
+
 it('sends a burst of requests from a cold pool over one QUIC connection after one race', function (Http2 $http2): void {
     $pair = Pair::start(static fn(int $port): array => [[]], array_fill(0, 10, H3Reply::response(200, [], 'ok')));
     $cache = new RecordingCache();
