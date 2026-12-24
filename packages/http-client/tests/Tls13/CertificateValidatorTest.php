@@ -154,6 +154,16 @@ function certificateExpectations(): array
         'subjectAltName longer than its extension' => [Alert::BadCertificate, [$malformed]],
         'subjectAltName in a constructed OCTET STRING under a name-constrained CA' => [Alert::BadCertificate, [$malformed]],
         'a name with a NUL after the host' => [Alert::BadCertificate, ['not valid for localhost']],
+        '1024-bit RSA-PSS intermediate' => [Alert::BadCertificate, ['/CN=psr-components 1024-bit RSA-PSS intermediate has a 1024-bit RSA-PSS key', '2048']],
+        '512-bit RSA-PSS intermediate' => [Alert::BadCertificate, ['/CN=psr-components 512-bit RSA-PSS intermediate has a 512-bit RSA-PSS key', '2048']],
+        '2048-bit RSA-PSS intermediate' => [null, []],
+        'RSA-RIPEMD160 leaf' => [Alert::BadCertificate, [$leaf . ' is signed with RSA-RIPEMD160, which this client does not accept']],
+        'RSA-PSS leaf with SHA-1 named by sha1WithRSAEncryption' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with the hash 1.2.840.113549.1.1.5, which this client does not accept']],
+        'RSA-PSS leaf with SHA-1 named by sha1WithRSA' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with the hash 1.3.14.3.2.29, which']],
+        'RSA-PSS leaf with MD5 named by md5WithRSAEncryption' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with the hash 1.2.840.113549.1.1.4, which']],
+        'RSA-PSS RIPEMD-160 leaf' => [Alert::BadCertificate, [$leaf . ' is signed with RSASSA-PSS with RIPEMD-160, which']],
+        'RSA-PSS SHA-224 leaf' => [null, []],
+        'Ed25519 leaf' => [null, []],
     ];
 }
 
@@ -477,9 +487,35 @@ it('fails closed when it can write the chain but not its placeholder anchor', fu
         ->not->toContain('Warning');
 })->skip(!function_exists('pcntl_signal') || !function_exists('posix_setrlimit'), 'needs pcntl and posix');
 
+it('refuses a key of a type it does not know and names the types it accepts', function (): void {
+    $leaf = Certificates::validation()['leaf from the root']['chain'][0];
+    $unknown = str_replace("\x06\x07\x2a\x86\x48\xce\x3d\x02\x01", "\x06\x07\x2a\x86\x48\xce\x3d\x02\x7f", $leaf);
+    $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [$unknown], 'localhost');
+
+    expect($unknown)->not->toBe($leaf)
+        ->and($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('has a key of a type this client does not accept (1.2.840.10045.2.127)')
+        ->toContain('RSA and RSA-PSS keys of 2048 bits or more, EC keys of 256 bits or more, and Ed25519 and Ed448 keys');
+});
+
+it('refuses a DSA key, which OpenSSL can read', function (): void {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_DSA, 'private_key_bits' => 2048]);
+    $request = $key === false ? false : openssl_csr_new(['commonName' => 'localhost'], $key, ['digest_alg' => 'sha256']);
+    $certificate = is_object($request) ? openssl_csr_sign($request, null, $key, 1, ['digest_alg' => 'sha256']) : false;
+
+    if ($certificate === false) {
+        throw new RuntimeException('OpenSSL could not create a DSA certificate: ' . openssl_error_string());
+    }
+
+    $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [Certificates::der($certificate)], 'localhost');
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and($failure?->getMessage())->toContain('has a key of a type this client does not accept (1.2.840.10040.4.1)');
+});
+
 it('rejects a certificate whose key it cannot read', function (): void {
     $leaf = Certificates::validation()['leaf from the root']['chain'][0];
-    $unreadable = str_replace("\x06\x07\x2a\x86\x48\xce\x3d\x02\x01", "\x06\x07\x2a\x86\x48\xce\x3d\x02\x7f", $leaf);
+    $unreadable = str_replace("\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07", "\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x7f", $leaf);
     $failure = certificateRejection(new Tls(caFile: Certificates::authority()['caFile']), [$unreadable], 'localhost');
 
     expect($unreadable)->not->toBe($leaf)
