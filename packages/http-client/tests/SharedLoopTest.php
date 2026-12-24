@@ -98,14 +98,14 @@ it('runs a second client on the loop of the first', function (): void {
 });
 
 it('times out a request still waiting for a connection', function (): void {
-    $busy = TestServer::start([[slowOk(1_000_000)]]);
-    $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$busy->uri('/later')}\r\nContent-Length: 0\r\n\r\n")->delayed(100_000)]]);
-    $client = new Client(timeout: 0.3, connectionsPerOrigin: 1);
+    $busy = TestServer::start([[slowOk(3_000_000)]]);
+    $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$busy->uri('/later')}\r\nContent-Length: 0\r\n\r\n")->delayed(600_000)]]);
+    $client = new Client(timeout: 1.0, connectionsPerOrigin: 1);
     $loop = new Loop();
     $results = together([
         'waiter' => fn() => $client->sendRequest(new Request('GET', $redirecting->uri())),
         'holder' => function () use ($client, $busy) {
-            Loop::running()->sleep(0.05);
+            Loop::running()->sleep(0.3);
 
             return $client->sendRequest(new Request('GET', $busy->uri('/held')));
         },

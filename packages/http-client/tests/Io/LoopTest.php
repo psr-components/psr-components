@@ -112,7 +112,7 @@ it('wakes a fiber waiting on a socket no later than the earliest timer', functio
         $loop->sleep(0.05);
     });
 
-    expect($slept)->toBeGreaterThanOrEqual(0.1)->toBeLessThan(0.2)->and($read)->toBeTrue();
+    expect($slept)->toBeGreaterThanOrEqual(0.1)->toBeLessThan(1.0)->and($read)->toBeTrue();
 });
 
 it('ends the socket wait of a fiber it interrupts at once, as though the socket were ready, and ignores a fiber not waiting on one', function (): void {

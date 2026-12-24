@@ -245,20 +245,24 @@ it('delays a reply by the given time', function (): void {
 });
 
 it('runs its hook again when the time the hook asks for comes, not only on the idle poll', function (): void {
-    $calls = new Loop()->run(static function (): int {
-        $calls = 0;
-        $udp = UdpServer::start(hook: static function (TestServer $server, int $now) use (&$calls): int {
-            ++$calls;
+    $stamps = new Loop()->run(static function (): array {
+        $stamps = [];
+        $udp = UdpServer::start(hook: static function (TestServer $server, int $now) use (&$stamps): int {
+            $stamps[] = $now;
 
-            return $now + 10_000_000;
+            return $now + 1_000_000;
         });
-        Loop::running()->sleep(0.3);
+        UdpServer::eventually(static function () use (&$stamps): bool {
+            return count($stamps) >= 6;
+        });
         $udp->stop();
 
-        return $calls;
+        return $stamps;
     });
+    $gaps = array_map(static fn(int $later, int $earlier): int => $later - $earlier, array_slice($stamps, 1), array_slice($stamps, 0, -1));
 
-    expect($calls)->toBeGreaterThanOrEqual(12);
+    expect(count($stamps))->toBeGreaterThanOrEqual(6)
+        ->and(min($gaps) / 1e9)->toBeLessThan(UdpServer::IDLE_SECONDS);
 });
 
 it('answers requests in arrival order across connections', function (): void {
