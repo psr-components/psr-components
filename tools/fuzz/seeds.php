@@ -82,12 +82,13 @@ function x509Seeds(): array
         'intermediate-name-constrained' => $cases['name-constrained leaf']['chain'][1],
     ];
 
-    foreach (['1024-bit RSA leaf', 'common name only', 'indefinite-length subjectAltName', 'IP host against a DNS name', 'IPv4 host', 'leaf from an intermediate', 'leaf from the root', 'name-constrained leaf', 'subjectAltName longer than its extension', 'subjectAltName with a truncated length', 'subjectAltName with trailing bytes', 'trailing-dot name', 'wildcard leftmost'] as $name) {
+    foreach (['1024-bit RSA leaf', 'common name only', 'indefinite-length subjectAltName', 'IP host against a DNS name', 'IPv4 host', 'leaf from an intermediate', 'leaf from the root', 'name-constrained leaf', 'subjectAltName in a constructed OCTET STRING under a name-constrained CA', 'subjectAltName longer than its extension', 'subjectAltName with a truncated length', 'subjectAltName with trailing bytes', 'trailing-dot name', 'wildcard leftmost'] as $name) {
         $seeds['leaf-' . trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-')] = $cases[$name]['chain'][0];
     }
 
     foreach ([
         'san-comma-in-name' => '300c820a612c20444e533a622e63',
+        'san-constructed-name' => '3021820f616c6c6f7765642e6578616d706c65a20e040c62616e6b2e6578616d706c65',
         'san-dns-and-email' => '3013820f616c6c6f7765642e6578616d706c658100',
         'san-high-tag' => '30049f1f0161',
         'san-ip-wrong-length' => '3006870201028200',
@@ -97,6 +98,8 @@ function x509Seeds(): array
     ] as $name => $value) {
         $seeds[$name] = Certificates::withSubjectAltName((string) hex2bin($value));
     }
+
+    $seeds['san-set-for-sequence'] = Certificates::withExtensionValue($seeds['san-dns-and-email'], null, Certificates::wrap(0x04, Certificates::wrap(0x31, Certificates::dnsName('allowed.example'))));
 
     return $seeds;
 }

@@ -270,24 +270,42 @@ final class CertificateValidator
                 $parts = self::elements($extension, self::NOT_DER);
 
                 if (str_starts_with($extension, self::SUBJECT_ALT_NAME) && $parts !== []) {
-                    [, $generalNames] = self::whole($parts[\count($parts) - 1][1], self::NAMES_NOT_DER);
+                    [$string, $value] = $parts[\count($parts) - 1];
+                    [$sequence, $generalNames] = self::whole($value, self::NAMES_NOT_DER);
+
+                    if ($string !== 0x04 || $sequence !== 0x30) {
+                        throw new HandshakeFailure(Alert::BadCertificate, self::NAMES_NOT_DER);
+                    }
+
                     $names = [...$names, ...array_values(array_filter(self::elements($generalNames, self::NAMES_NOT_DER), static fn(array $name): bool => $name[0] === 0x82 || $name[0] === 0x87))];
                 }
             }
         }
 
-        $read = array_column($names, 0);
-        $reported = self::reportedTypes($certificate);
+        $read = array_map(self::entry(...), $names);
+        $reported = self::reported($certificate);
 
         if ($reported !== $read) {
-            throw new HandshakeFailure(Alert::BadCertificate, sprintf("the server certificate's DNS and IP subjectAltName entries read as %s here but as %s by OpenSSL, so its names cannot be trusted. Ask the server operator to reissue the certificate", self::kinds($read), $reported === null ? 'something it cannot decode' : self::kinds($reported)));
+            throw new HandshakeFailure(Alert::BadCertificate, sprintf("the server certificate's DNS and IP subjectAltName entries read as %s here but as %s by OpenSSL, so its names cannot be trusted. Ask the server operator to reissue the certificate", self::quoted($read), $reported === null ? 'something it cannot decode' : self::quoted($reported)));
         }
 
         return $names;
     }
 
-    /** @return list<int>|null */
-    private static function reportedTypes(OpenSSLCertificate $certificate): ?array
+    /** @param array{int, string} $name */
+    private static function entry(array $name): string
+    {
+        [$tag, $value] = $name;
+
+        return $tag === 0x82 ? 'DNS:' . $value : 'IP Address:' . match (\strlen($value)) {
+            4 => self::address($value),
+            16 => implode(':', array_map(static fn(string $group): string => strtoupper(dechex((int) hexdec($group))), str_split(bin2hex($value), 4))),
+            default => sprintf('<invalid length=%d>', \strlen($value)),
+        };
+    }
+
+    /** @return list<string>|null */
+    private static function reported(OpenSSLCertificate $certificate): ?array
     {
         [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
         OpenSslErrors::drain();
@@ -297,23 +315,13 @@ final class CertificateValidator
             return null;
         }
 
-        $types = [];
-
-        foreach (explode(', ', $listed) as $entry) {
-            if (str_starts_with($entry, 'DNS:')) {
-                $types[] = 0x82;
-            } elseif (str_starts_with($entry, 'IP Address:')) {
-                $types[] = 0x87;
-            }
-        }
-
-        return $types;
+        return array_values(array_filter(explode(', ', $listed), static fn(string $entry): bool => str_starts_with($entry, 'DNS:') || str_starts_with($entry, 'IP Address:')));
     }
 
-    /** @param list<int> $types */
-    private static function kinds(array $types): string
+    /** @param list<string> $entries */
+    private static function quoted(array $entries): string
     {
-        return $types === [] ? 'nothing' : '(' . implode(', ', array_map(static fn(int $type): string => $type === 0x82 ? 'DNS' : 'IP', $types)) . ')';
+        return $entries === [] ? 'nothing' : implode(', ', array_map(static fn(string $entry): string => '"' . addcslashes($entry, "\0..\37\"\\\177..\377") . '"', $entries));
     }
 
     private static function address(string $bytes): string

@@ -152,6 +152,8 @@ function certificateExpectations(): array
         'subjectAltName with trailing bytes' => [Alert::BadCertificate, [$malformed]],
         'subjectAltName with a truncated length' => [Alert::BadCertificate, [$malformed]],
         'subjectAltName longer than its extension' => [Alert::BadCertificate, [$malformed]],
+        'subjectAltName in a constructed OCTET STRING under a name-constrained CA' => [Alert::BadCertificate, [$malformed]],
+        'a name with a NUL after the host' => [Alert::BadCertificate, ['not valid for localhost']],
     ];
 }
 
@@ -202,7 +204,27 @@ it('reads the DNS names and IP addresses a certificate lists', function (): void
     expect(CertificateValidator::subjectAltNames(Certificates::validation()['IPv4 host']['chain'][0]))->toBe([[0x87, "\x7f\x00\x00\x01"], [0x87, (string) inet_pton('::1')]])
         ->and(CertificateValidator::subjectAltNames(Certificates::validation()['wildcard leftmost']['chain'][0]))->toBe([[0x82, '*.example.test']])
         ->and(CertificateValidator::subjectAltNames(Certificates::validation()['common name only']['chain'][0]))->toBe([])
-        ->and(CertificateValidator::subjectAltNames(Certificates::withSubjectAltName("\x30\x13" . Certificates::dnsName('allowed.example') . "\x81\x00")))->toBe([[0x82, 'allowed.example']]);
+        ->and(CertificateValidator::subjectAltNames(Certificates::withSubjectAltName("\x30\x13" . Certificates::dnsName('allowed.example') . "\x81\x00")))->toBe([[0x82, 'allowed.example']])
+        ->and(CertificateValidator::subjectAltNames(Certificates::withSubjectAltName("\x30\x05\x87\x03\x01\x02\x03")))->toBe([[0x87, "\x01\x02\x03"]]);
+});
+
+it('refuses a subjectAltName whose value is not a primitive OCTET STRING holding one SEQUENCE', function (string $extnValue): void {
+    $leaf = Certificates::withExtensionValue(Certificates::withSubjectAltName("\x30\x11" . Certificates::dnsName('allowed.example')), null, $extnValue);
+
+    expect(fn(): array => CertificateValidator::subjectAltNames($leaf))->toThrow(function (HandshakeFailure $failure): void {
+        expect($failure->alert)->toBe(Alert::BadCertificate)
+            ->and($failure->getMessage())->toContain('subjectAltName extension that is not valid DER');
+    });
+
+    expect(openssl_error_string())->toBeFalse();
+})->with(static function (): array {
+    $allowed = Certificates::dnsName('allowed.example');
+
+    return [
+        'a constructed OCTET STRING' => [Certificates::wrap(0x24, Certificates::wrap(0x04, Certificates::wrap(0x30, $allowed) . Certificates::dnsName('bank.example')))],
+        'a SET in place of the SEQUENCE' => [Certificates::wrap(0x04, Certificates::wrap(0x31, $allowed))],
+        'a context tag in place of the SEQUENCE' => [Certificates::wrap(0x04, Certificates::wrap(0xa0, $allowed))],
+    ];
 });
 
 it('reads subjectAltName entries only from strict DER that OpenSSL reads the same way', function (string $value, string $fragment): void {
@@ -233,7 +255,9 @@ it('reads subjectAltName entries only from strict DER that OpenSSL reads the sam
         'a name cut short' => ["\x30\x11\x82\x10allowed.example", $malformed],
         'bytes after the names' => ["\x30\x11" . $name . "\x00", $malformed],
         'a high tag number' => ["\x30\x04\x9f\x1f\x01\x61", $malformed],
-        'a name hiding a second name' => ["\x30\x0c" . Certificates::dnsName('a, DNS:b.c'), 'entries read as (DNS) here but as (DNS, DNS) by OpenSSL'],
+        'a name hiding a second name' => ["\x30\x0c" . Certificates::dnsName('a, DNS:b.c'), 'entries read as "DNS:a, DNS:b.c" here but as "DNS:a", "DNS:b.c" by OpenSSL'],
+        'a name with a comma and a space' => ["\x30\x06" . Certificates::dnsName('a, b'), 'entries read as "DNS:a, b" here but as "DNS:a" by OpenSSL'],
+        'a constructed name' => ["\x30\x21" . Certificates::dnsName('allowed.example') . Certificates::wrap(0xa2, Certificates::wrap(0x04, 'bank.example')), 'entries read as "DNS:allowed.example" here but as "DNS:allowed.example", "DNS:bank.example" by OpenSSL'],
         'an entry OpenSSL cannot decode' => ["\x30\x02\x89\x00", 'entries read as nothing here but as something it cannot decode by OpenSSL'],
     ];
 });
