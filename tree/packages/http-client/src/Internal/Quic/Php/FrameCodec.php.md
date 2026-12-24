@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `d0d01e3`
 
 ## Uncovered lines
 
@@ -199,8 +199,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   176   508x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
     177
 +   178   508x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-+   179    50x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
-+   180    50x              $low = $rangeLow;
++   179    51x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
++   180    51x              $low = $rangeLow;
     181                 }
     182
 +   183   508x          if ($ack->ecn === null) {

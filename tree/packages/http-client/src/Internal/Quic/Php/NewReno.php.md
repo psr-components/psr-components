@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `d0d01e3`
 
 ## Uncovered lines
 
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62             {
 +    63   540x          foreach ($packets as $packet) {
 +    64   540x              if (!$packet->inFlight) {
-+    65   111x                  continue;
++    65   112x                  continue;
      66                     }
      67
 +    68   537x              $this->bytesInFlight -= $packet->size;
@@ -100,10 +100,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    77    34x                  continue;
      78                     }
      79
-+    80     5x              $this->avoidanceCredit += $packet->size;
-+    81     5x              if ($this->avoidanceCredit >= $this->window) {
-+    82     5x                  $this->avoidanceCredit -= $this->window;
-+    83     5x                  $this->window += self::MAX_DATAGRAM_SIZE;
++    80     4x              $this->avoidanceCredit += $packet->size;
++    81     4x              if ($this->avoidanceCredit >= $this->window) {
++    82     4x                  $this->avoidanceCredit -= $this->window;
++    83     4x                  $this->window += self::MAX_DATAGRAM_SIZE;
      84                     }
      85                 }
      86             }

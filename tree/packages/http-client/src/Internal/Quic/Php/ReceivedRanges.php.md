@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `d0d01e3`
 
 ## Uncovered lines
 
@@ -94,8 +94,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71                 }
      72
 +    73    15x          if ($last > $first) {
-+    74     5x              $start = min($start, $this->starts[$first]);
-+    75     5x              $end = max($end, $this->ends[$last - 1]);
++    74     6x              $start = min($start, $this->starts[$first]);
++    75     6x              $end = max($end, $this->ends[$last - 1]);
 +    76    15x          } elseif ($count >= Reassembly::MAX_SEGMENTS) {
 +    77     4x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent more than %d separate out-of-order fragments of a stream we stopped. Send data in order or fill gaps before sending further ahead.', Reassembly::MAX_SEGMENTS));
      78                 }

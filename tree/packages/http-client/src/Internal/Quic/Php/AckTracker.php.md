@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `d0d01e3`
 
 ## Uncovered lines
 
@@ -123,7 +123,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    98   420x          $kept = [];
 +    99   420x          foreach ($this->ranges as [$low, $high]) {
 +   100   420x              if ($high <= $this->floor) {
-+   101    24x                  break;
++   101    26x                  break;
     102                     }
 +   103   420x              $kept[] = [max($low, $this->floor + 1), $high];
     104                 }

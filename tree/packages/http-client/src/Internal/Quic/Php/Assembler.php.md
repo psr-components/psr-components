@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `d0d01e3`
 
 ## Uncovered lines
 
@@ -134,8 +134,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   541x          $eliciting = $frames !== [];
     110
 +   111   541x          if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   112    23x              $payload .= self::PING;
-+   113    23x              $eliciting = true;
++   112    22x              $payload .= self::PING;
++   113    22x              $eliciting = true;
     114                 }
     115
 +   116   541x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
@@ -148,7 +148,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     123                 }
     124
 +   125   541x          if ($eliciting && $space->probes > 0) {
-+   126    73x              --$space->probes;
++   126    74x              --$space->probes;
     127                 }
     128
 +   129   541x          return [$space, $frames, $payload, $eliciting];
