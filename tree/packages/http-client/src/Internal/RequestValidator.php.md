@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 40 of 40.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/RequestValidator.php) at `a3b7ef4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/RequestValidator.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -116,9 +116,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      99                 }
     100             }
     101
-+   102   272x      public static function describe(RequestInterface $request): string
++   102   273x      public static function describe(RequestInterface $request): string
     103             {
-+   104   272x          return addcslashes($request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->withQuery('')->withFragment('')->__toString(), "\0..\37\177");
++   104   273x          return addcslashes($request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->withQuery('')->withFragment('')->__toString(), "\0..\37\177");
     105             }
     106         }
 ```

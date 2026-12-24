@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Exceptions/InvalidKey.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Exceptions/InvalidKey.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -27,11 +27,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final class InvalidKey extends BaseInvalidArgument implements InvalidArgumentException
      11         {
      12             /** @internal */
-+    13   310x      public function __construct(
++    13   318x      public function __construct(
      14                 public readonly string $key,
      15                 public readonly string $reason,
      16             ) {
-+    17   310x          parent::__construct(sprintf('Cache key "%s" %s. Use a non-empty key without any of {}()/\\@:, such as "user.42".', addcslashes($key, "\0..\37\177"), addcslashes($reason, "\0..\37\177")));
++    17   318x          parent::__construct(sprintf('Cache key "%s" %s. Use a non-empty key without any of {}()/\\@:, such as "user.42".', addcslashes($key, "\0..\37\177"), addcslashes($reason, "\0..\37\177")));
      18             }
      19         }
 ```

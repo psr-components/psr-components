@@ -2,14 +2,14 @@
 
 # `packages/cache/src/Internal/`
 
-**100.0%** covered: 749 of 749.
+**100.0%** covered: 775 of 775.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [ApcuStore.php](ApcuStore.php.md) | 100.0% | ██████████ | 63 | 63 | 0 |
 | [Codec.php](Codec.php.md) | 100.0% | ██████████ | 31 | 31 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 322 | 322 | 0 |
-| [Delegates.php](Delegates.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 347 | 347 | 0 |
+| [Delegates.php](Delegates.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [Directory.php](Directory.php.md) | 100.0% | ██████████ | 39 | 39 | 0 |
 | [FileFormat.php](FileFormat.php.md) | 100.0% | ██████████ | 39 | 39 | 0 |
 | [FilesystemStore.php](FilesystemStore.php.md) | 100.0% | ██████████ | 141 | 141 | 0 |

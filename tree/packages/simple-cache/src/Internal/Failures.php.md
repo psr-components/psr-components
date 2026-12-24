@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 11 of 11.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/simple-cache/src/Internal/Failures.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/simple-cache/src/Internal/Failures.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -35,10 +35,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             /**
      19              * @param non-empty-list<string> $keys
      20              */
-+    21    16x      public static function from(array $keys, PoolInvalidArgument $failure): InvalidKey|ValueNotSerializable
++    21    20x      public static function from(array $keys, PoolInvalidArgument $failure): InvalidKey|ValueNotSerializable
      22             {
-+    23    16x          if ($failure instanceof PoolValueNotSerializable) {
-+    24     2x              return new ValueNotSerializable($failure->key, $failure->type, $failure);
++    23    20x          if ($failure instanceof PoolValueNotSerializable) {
++    24     6x              return new ValueNotSerializable($failure->key, $failure->type, $failure);
      25                 }
      26
 +    27    14x          $message = rtrim($failure->getMessage(), '.');

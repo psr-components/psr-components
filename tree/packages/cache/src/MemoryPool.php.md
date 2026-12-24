@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/MemoryPool.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/MemoryPool.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -37,7 +37,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20             /**
      21              * @throws InvalidOption
      22              */
-+    23   495x      public function __construct(
++    23   507x      public function __construct(
      24                 string $namespace = '',
      25                 ?int $defaultLifetime = null,
      26                 ?int $maxItems = 1000,
@@ -46,11 +46,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29                 ?EventDispatcherInterface $dispatcher = null,
      30                 Randomizer $randomizer = new Randomizer(),
      31             ) {
-+    32   495x          if ($maxItems !== null && $maxItems < 1) {
++    32   507x          if ($maxItems !== null && $maxItems < 1) {
 +    33     1x              throw new InvalidOption('maxItems', sprintf('must be 1 or more; got %d. Pass null for no limit', $maxItems));
      34                 }
      35
-+    36   494x          $this->core = new Core(new MemoryStore($maxItems), $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
++    36   506x          $this->core = new Core(new MemoryStore($maxItems), $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
      37             }
      38         }
 ```

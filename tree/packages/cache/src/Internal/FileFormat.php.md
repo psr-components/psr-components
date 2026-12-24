@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/FileFormat.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/FileFormat.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -36,20 +36,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19             /**
      20              * @param Entry $entry
      21              */
-+    22   149x      public static function encode(array $entry, string $key): string
++    22   157x      public static function encode(array $entry, string $key): string
      23             {
-+    24   149x          $expiresAt = $entry[2] ?? null;
-+    25   149x          $tags = $entry[4] ?? [];
-+    26   149x          $bytes = self::ENTRY . pack('qeV', $expiresAt === null ? 0 : (int) round($expiresAt * 1_000_000.0), $entry[3] ?? 0.0, count($tags));
++    24   157x          $expiresAt = $entry[2] ?? null;
++    25   157x          $tags = $entry[4] ?? [];
++    26   157x          $bytes = self::ENTRY . pack('qeV', $expiresAt === null ? 0 : (int) round($expiresAt * 1_000_000.0), $entry[3] ?? 0.0, count($tags));
      27
-+    28   149x          foreach ($tags as $tag => $version) {
++    28   157x          foreach ($tags as $tag => $version) {
 +    29    23x              $tag = (string) $tag;
 +    30    23x              $bytes .= pack('V', strlen($tag)) . $tag . pack('q', $version);
      31                 }
      32
-+    33   149x          $bytes .= pack('V', strlen($key)) . $key;
++    33   157x          $bytes .= pack('V', strlen($key)) . $key;
      34
-+    35   149x          return $bytes . (($entry[1] ?? false) && is_string($entry[0]) ? $entry[0] : serialize($entry[0]));
++    35   157x          return $bytes . (($entry[1] ?? false) && is_string($entry[0]) ? $entry[0] : serialize($entry[0]));
      36             }
      37
 +    38    31x      public static function counter(int $value): string
@@ -60,26 +60,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      43             /**
      44              * @return Entry|int|null
      45              */
-+    46   137x      public static function decode(string $bytes, ?string $key = null): array|int|null
++    46   140x      public static function decode(string $bytes, ?string $key = null): array|int|null
      47             {
-+    48   137x          $magic = substr($bytes, 0, 5);
++    48   140x          $magic = substr($bytes, 0, 5);
      49
-+    50   137x          if ($magic === self::COUNTER) {
++    50   140x          if ($magic === self::COUNTER) {
 +    51    27x              return strlen($bytes) === 13 ? self::int64($bytes, 5) : null;
      52                 }
      53
-+    54   133x          $expiry = $magic === self::ENTRY ? self::int64($bytes, 5) : null;
-+    55   133x          $delta = strlen($bytes) >= self::HEADER ? unpack('e', $bytes, 13) : false;
-+    56   133x          $count = self::uint32($bytes, 21);
++    54   136x          $expiry = $magic === self::ENTRY ? self::int64($bytes, 5) : null;
++    55   136x          $delta = strlen($bytes) >= self::HEADER ? unpack('e', $bytes, 13) : false;
++    56   136x          $count = self::uint32($bytes, 21);
      57
-+    58   133x          if ($expiry === null || $count === null || !is_float($delta[1] ?? null)) {
++    58   136x          if ($expiry === null || $count === null || !is_float($delta[1] ?? null)) {
 +    59     6x              return null;
      60                 }
      61
-+    62   128x          $offset = self::HEADER;
-+    63   128x          $tags = [];
++    62   131x          $offset = self::HEADER;
++    63   131x          $tags = [];
      64
-+    65   128x          for ($index = 0; $index < $count; ++$index) {
++    65   131x          for ($index = 0; $index < $count; ++$index) {
 +    66    20x              $length = self::uint32($bytes, $offset) ?? -1;
 +    67    20x              $tag = substr($bytes, $offset + 4, max(0, $length));
 +    68    20x              $version = self::int64($bytes, $offset + 4 + $length);
@@ -92,16 +92,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    20x              $offset += 12 + $length;
      76                 }
      77
-+    78   128x          $length = self::uint32($bytes, $offset) ?? -1;
-+    79   128x          $stored = substr($bytes, $offset + 4, max(0, $length));
++    78   131x          $length = self::uint32($bytes, $offset) ?? -1;
++    79   131x          $stored = substr($bytes, $offset + 4, max(0, $length));
      80
-+    81   128x          if ($length < 0 || strlen($stored) !== $length || ($key !== null && $stored !== $key)) {
++    81   131x          if ($length < 0 || strlen($stored) !== $length || ($key !== null && $stored !== $key)) {
 +    82     4x              return null;
      83                 }
      84
-+    85   127x          $payload = substr($bytes, $offset + 4 + $length);
++    85   130x          $payload = substr($bytes, $offset + 4 + $length);
      86
-+    87   127x          return $payload === '' ? null : [$payload, true, $expiry === 0 ? null : (float) $expiry / 1_000_000.0, $delta[1], $tags];
++    87   130x          return $payload === '' ? null : [$payload, true, $expiry === 0 ? null : (float) $expiry / 1_000_000.0, $delta[1], $tags];
      88             }
      89
 +    90     4x      public static function expiry(string $bytes): ?float
@@ -111,18 +111,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    94     4x          return $expiry === null || $expiry === 0 ? null : $expiry / 1_000_000;
      95             }
      96
-+    97   134x      private static function int64(string $bytes, int $offset): ?int
++    97   137x      private static function int64(string $bytes, int $offset): ?int
      98             {
-+    99   134x          $value = strlen($bytes) >= $offset + 8 ? unpack('q', $bytes, $offset) : false;
++    99   137x          $value = strlen($bytes) >= $offset + 8 ? unpack('q', $bytes, $offset) : false;
     100
-+   101   134x          return is_int($value[1] ?? null) ? $value[1] : null;
++   101   137x          return is_int($value[1] ?? null) ? $value[1] : null;
     102             }
     103
-+   104   133x      private static function uint32(string $bytes, int $offset): ?int
++   104   136x      private static function uint32(string $bytes, int $offset): ?int
     105             {
-+   106   133x          $value = strlen($bytes) >= $offset + 4 ? unpack('V', $bytes, $offset) : false;
++   106   136x          $value = strlen($bytes) >= $offset + 4 ? unpack('V', $bytes, $offset) : false;
     107
-+   108   133x          return is_int($value[1] ?? null) ? $value[1] : null;
++   108   136x          return is_int($value[1] ?? null) ? $value[1] : null;
     109             }
     110         }
 ```

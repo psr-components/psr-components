@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-24 05:50 | [#73 perf\(simple-cache\): hand setMultiple\(\) to a Cache pool as one batch](https://github.com/psr-components/psr-components/pull/73) | 100.0% | no change | [packages/cache/src/Internal/Core.php](tree/packages/cache/src/Internal/Core.php.md) no change, [packages/cache/src/Internal/Delegates.php](tree/packages/cache/src/Internal/Delegates.php.md) no change, [packages/simple-cache/src/SimpleCache.php](tree/packages/simple-cache/src/SimpleCache.php.md) no change |
 | 2026-12-24 03:53 | [#69 fix\(http-client\): evict the longest-idle connection when the pool is over its limit](https://github.com/psr-components/psr-components/pull/69) | 100.0% | no change |  |
 | 2026-12-24 03:39 | [#72 test\(http-client\): stop seven timing tests failing on slow timers](https://github.com/psr-components/psr-components/pull/72) | 100.0% | no change |  |
 | 2026-12-24 03:12 | [#68 ci: split extensions/http into psr-components/ext-http](https://github.com/psr-components/psr-components/pull/68) | 100.0% | no change |  |

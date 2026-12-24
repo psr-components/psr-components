@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Testing/Cached.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Testing/Cached.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -28,12 +28,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11             /**
      12              * @param list<string> $tags
      13              */
-+    14   154x      public function __construct(
++    14   161x      public function __construct(
      15                 public string $key,
      16                 public mixed $value,
      17                 public ?DateTimeImmutable $expiresAt,
      18                 public array $tags,
-+    19   154x      ) {}
++    19   161x      ) {}
      20         }
 ```
 

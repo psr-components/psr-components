@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Exceptions/ValueNotSerializable.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Exceptions/ValueNotSerializable.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -28,12 +28,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         final class ValueNotSerializable extends BaseInvalidArgument implements InvalidArgumentException
      12         {
      13             /** @internal */
-+    14    32x      public function __construct(
++    14    45x      public function __construct(
      15                 public readonly string $key,
      16                 public readonly string $type,
      17                 ?Throwable $previous = null,
      18             ) {
-+    19    32x          parent::__construct(sprintf('Cannot cache "%s": it holds %s, which cannot be serialized. Cache plain data instead, such as an array or a value object without closures or resources.', addcslashes($key, "\0..\37\177"), $type), 0, $previous);
++    19    45x          parent::__construct(sprintf('Cannot cache "%s": it holds %s, which cannot be serialized. Cache plain data instead, such as an array or a value object without closures or resources.', addcslashes($key, "\0..\37\177"), $type), 0, $previous);
      20             }
      21         }
 ```

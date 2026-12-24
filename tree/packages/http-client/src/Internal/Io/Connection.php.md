@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Io/Connection.php) at `a3b7ef4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/Io/Connection.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -65,7 +65,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   223x                  return;
      43                     }
      44
-+    45     2x              $this->writable($deadline);
++    45     4x              $this->writable($deadline);
      46                 }
      47             }
      48
@@ -81,7 +81,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58                     }
      59
 +    60   453x              if ($written === 0) {
-+    61     5x                  return;
++    61     7x                  return;
      62                     }
      63
 +    64   453x              $this->wrote = true;
@@ -89,9 +89,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66                 }
      67             }
      68
-+    69     5x      public function writable(Deadline $deadline): void
++    69     7x      public function writable(Deadline $deadline): void
      70             {
-+    71     5x          Loop::running()->writable($this->socket, $deadline);
++    71     7x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
 +    74   445x      public function read(Deadline $deadline): string
@@ -139,15 +139,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   480x          $this->received = false;
     117             }
     118
-+   119   118x      public function idleFor(): float
++   119   119x      public function idleFor(): float
     120             {
-+   121   118x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   119x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
-+   124    96x      public function alive(): bool
++   124    97x      public function alive(): bool
     125             {
-+   126    96x          if ($this->session instanceof Multiplexed) {
-+   127    56x              return $this->session->alive();
++   126    97x          if ($this->session instanceof Multiplexed) {
++   127    57x              return $this->session->alive();
     128                 }
     129
 +   130    40x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));

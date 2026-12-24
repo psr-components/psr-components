@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/simple-cache/src/Internal/Ttl.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/simple-cache/src/Internal/Ttl.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -29,15 +29,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class Ttl
      14         {
-+    15   195x      public static function past(int|DateInterval|null $ttl): bool
++    15   141x      public static function past(int|DateInterval|null $ttl): bool
      16             {
-+    17   195x          if ($ttl instanceof DateInterval) {
-+    18    20x              $epoch = new DateTimeImmutable('@0');
++    17   141x          if ($ttl instanceof DateInterval) {
++    18    16x              $epoch = new DateTimeImmutable('@0');
      19
-+    20    20x              return $epoch->add($ttl) <= $epoch;
++    20    16x              return $epoch->add($ttl) <= $epoch;
      21                 }
      22
-+    23   187x          return $ttl !== null && $ttl <= 0;
++    23   134x          return $ttl !== null && $ttl <= 0;
      24             }
      25         }
 ```

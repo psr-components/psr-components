@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Events/CacheWritten.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Events/CacheWritten.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -23,10 +23,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       6
       7         final readonly class CacheWritten
       8         {
-+     9    16x      public function __construct(
++     9    20x      public function __construct(
      10                 public string $namespace,
      11                 public string $key,
-+    12    16x      ) {}
++    12    20x      ) {}
      13         }
 ```
 

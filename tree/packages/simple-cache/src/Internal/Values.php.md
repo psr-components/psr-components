@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/simple-cache/src/Internal/Values.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/simple-cache/src/Internal/Values.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -30,40 +30,40 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13          */
      14         final class Values
      15         {
-+    16    90x      public static function check(string $key, mixed $value): void
++    16    24x      public static function check(string $key, mixed $value): void
      17             {
-+    18    90x          if (self::plain($key, $value)) {
-+    19    83x              return;
++    18    24x          if (self::plain($key, $value)) {
++    19    22x              return;
      20                 }
      21
      22                 try {
-+    23    12x              serialize($value);
-+    24     5x          } catch (Throwable $error) {
-+    25     5x              throw new ValueNotSerializable($key, preg_match("/Serialization of '([^']+)'/", $error->getMessage(), $match) === 1 ? $match[1] : get_debug_type($value), $error);
++    23     4x              serialize($value);
++    24     2x          } catch (Throwable $error) {
++    25     2x              throw new ValueNotSerializable($key, preg_match("/Serialization of '([^']+)'/", $error->getMessage(), $match) === 1 ? $match[1] : get_debug_type($value), $error);
      26                 }
      27             }
      28
-+    29    90x      private static function plain(string $key, mixed $value): bool
++    29    24x      private static function plain(string $key, mixed $value): bool
      30             {
-+    31    90x          if ($value === null || is_scalar($value)) {
-+    32    85x              return true;
++    31    24x          if ($value === null || is_scalar($value)) {
++    32    23x              return true;
      33                 }
      34
-+    35    20x          if (is_resource($value) || get_debug_type($value) === 'resource (closed)') {
-+    36     2x              throw new ValueNotSerializable($key, get_debug_type($value));
++    35     6x          if (is_resource($value) || get_debug_type($value) === 'resource (closed)') {
++    36     1x              throw new ValueNotSerializable($key, get_debug_type($value));
      37                 }
      38
-+    39    18x          if (!is_array($value)) {
-+    40    10x              return false;
++    39     5x          if (!is_array($value)) {
++    40     3x              return false;
      41                 }
      42
-+    43    10x          $plain = true;
++    43     3x          $plain = true;
      44
-+    45    10x          foreach ($value as $index => $item) {
-+    46    10x              $plain = !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && self::plain($key, $item) && $plain;
++    45     3x          foreach ($value as $index => $item) {
++    46     3x              $plain = !ReflectionReference::fromArrayElement($value, $index) instanceof ReflectionReference && self::plain($key, $item) && $plain;
      47                 }
      48
-+    49    10x          return $plain;
++    49     3x          return $plain;
      50             }
      51         }
 ```

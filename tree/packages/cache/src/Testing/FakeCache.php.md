@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 75 of 75.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Testing/FakeCache.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Testing/FakeCache.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -42,31 +42,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25             /** @var list<string> */
      26             private array $invalidated = [];
      27
-+    28   452x      public function __construct(ClockInterface $clock = new SystemClock(), Randomizer $randomizer = new Randomizer())
++    28   464x      public function __construct(ClockInterface $clock = new SystemClock(), Randomizer $randomizer = new Randomizer())
      29             {
-+    30   452x          $this->core = new Core(
-+    31   452x              new MemoryStore(),
-+    32   452x              '',
-+    33   452x              null,
-+    34   452x              10.0,
-+    35   452x              $clock,
-+    36   452x              null,
-+    37   452x              $randomizer,
-+    38   452x              function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
-+    39   154x                  $this->cached[] = new Cached($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
-+    40   452x              },
-+    41   452x              function (array $tags): void {
++    30   464x          $this->core = new Core(
++    31   464x              new MemoryStore(),
++    32   464x              '',
++    33   464x              null,
++    34   464x              10.0,
++    35   464x              $clock,
++    36   464x              null,
++    37   464x              $randomizer,
++    38   464x              function (string $key, mixed $value, ?DateTimeImmutable $expiresAt, array $tags): void {
++    39   161x                  $this->cached[] = new Cached($key, is_object($value) || is_array($value) ? unserialize(serialize($value)) : $value, $expiresAt, $tags);
++    40   464x              },
++    41   464x              function (array $tags): void {
 +    42    18x                  array_push($this->invalidated, ...$tags);
-+    43   452x              },
-+    44   452x          );
++    43   464x              },
++    44   464x          );
      45             }
      46
      47             /**
      48              * @return list<Cached>
      49              */
-+    50     3x      public function cached(): array
++    50     4x      public function cached(): array
      51             {
-+    52     3x          return $this->cached;
++    52     4x          return $this->cached;
      53             }
      54
      55             /**
@@ -120,13 +120,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   103     3x          Assertions::pass();
     104             }
     105
-+   106     4x      public function assertNothingCached(): void
++   106     5x      public function assertNothingCached(): void
     107             {
-+   108     4x          if ($this->cached !== []) {
++   108     5x          if ($this->cached !== []) {
 +   109     2x              Assertions::fail('Expected nothing to be cached. ' . $this->recorded());
     110                 }
     111
-+   112     2x          Assertions::pass();
++   112     3x          Assertions::pass();
     113             }
     114
     115             /**

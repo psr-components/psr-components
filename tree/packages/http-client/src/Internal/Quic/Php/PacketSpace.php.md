@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 104 of 104.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a3b7ef4b2b20ffe47150c1925863b06b4b6b609e/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `a3b7ef4`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -251,9 +251,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225   540x          return $this->elicited;
     226             }
     227
-+   228   390x      public function ackOnly(): int
++   228   389x      public function ackOnly(): int
     229             {
-+   230   390x          return $this->ackOnly;
++   230   389x          return $this->ackOnly;
     231             }
     232
 +   233   540x      public function sentAny(): bool
@@ -344,9 +344,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   318   552x          return null;
     319             }
     320
-+   321    68x      public function probe(int $count): void
++   321    64x      public function probe(int $count): void
     322             {
-+   323    68x          $this->probes = $count;
++   323    64x          $this->probes = $count;
     324             }
     325
 +   326     2x      public function ping(): void
@@ -354,9 +354,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   328     2x          $this->probes = max($this->probes, 1);
     329             }
     330
-+   331    84x      public function resendCrypto(): bool
++   331    81x      public function resendCrypto(): bool
     332             {
-+   333    84x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   333    81x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     334             }
     335
 +   336   433x      private function keys(bool $phase, int $number): ?Keys

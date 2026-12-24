@@ -2,13 +2,19 @@
 
 # `packages/simple-cache/src/SimpleCache.php`
 
-**100.0%** of lines covered: 79 of 79.
+**100.0%** of lines covered: 77 of 77.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/simple-cache/src/SimpleCache.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/simple-cache/src/SimpleCache.php) at `d2f0bda`
 
 ## Uncovered lines
 
 None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-24 | no change | 100.0% | [#73 perf\(simple-cache\): hand setMultiple\(\) to a Cache pool as one batch](https://github.com/psr-components/psr-components/pull/73) |
 
 ## Source
 
@@ -175,88 +181,83 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   158     2x              return true;
     159                 }
     160
-+   161    97x          $past = Ttl::past($ttl);
++   161    97x          $past = !$this->ours instanceof Cache && Ttl::past($ttl);
 +   162    97x          $values = [];
     163
 +   164    97x          foreach ($entries as [$key, $value]) {
-+   165    97x              if (!$past) {
-+   166    90x                  Values::check($key, $value);
++   165    97x              if (!$past && !$this->ours instanceof Cache) {
++   166    24x                  Values::check($key, $value);
     167                     }
     168
 +   169    97x              $values[$key] = $value;
     170                 }
     171
-+   172    90x          $keys = array_map(strval(...), array_keys($values));
++   172    94x          $keys = array_map(strval(...), array_keys($values));
     173
     174                 try {
-+   175    90x              if ($past) {
-+   176     9x                  return $this->pool->deleteItems($keys);
++   175    94x              if ($this->ours instanceof Cache) {
++   176    71x                  return $this->ours->putMany($values, $ttl);
     177                     }
     178
-+   179    83x              $saved = true;
-    180
-+   181    83x              if ($this->ours instanceof Cache) {
-+   182    62x                  foreach ($keys as $key) {
-+   183    62x                      $saved = $this->ours->put($key, $values[$key], $ttl) && $saved;
-    184                         }
-    185
-+   186    62x                  return $saved;
-    187                     }
-    188
-+   189    21x              $seen = [];
-    190                     /** @var iterable<CacheItemInterface> $items */
-+   191    21x              $items = $this->pool->getItems($keys);
++   179    23x              if ($past) {
++   180     3x                  return $this->pool->deleteItems($keys);
+    181                     }
+    182
++   183    21x              $saved = true;
++   184    21x              $seen = [];
+    185                     /** @var iterable<CacheItemInterface> $items */
++   186    21x              $items = $this->pool->getItems($keys);
+    187
++   188    19x              foreach ($items as $item) {
++   189    18x                  $seen[] = $item->getKey();
++   190    18x                  $saved = $this->pool->saveDeferred($item->set($values[$item->getKey()])->expiresAfter($ttl)) && $saved;
+    191                     }
     192
-+   193    19x              foreach ($items as $item) {
-+   194    18x                  $seen[] = $item->getKey();
-+   195    18x                  $saved = $this->pool->saveDeferred($item->set($values[$item->getKey()])->expiresAfter($ttl)) && $saved;
-    196                     }
-    197
-+   198    19x              foreach (array_diff($keys, $seen) as $key) {
-+   199     1x                  $saved = $this->pool->saveDeferred($this->pool->getItem($key)->set($values[$key])->expiresAfter($ttl)) && $saved;
-    200                     }
-    201
-+   202    19x              return $this->pool->commit() && $saved;
-+   203     3x          } catch (PoolInvalidArgument $failure) {
-+   204     3x              throw Failures::from($keys, $failure);
-    205                 }
-    206             }
-    207
-    208             /**
-    209              * @param iterable<mixed> $keys
-    210              * @throws InvalidKey
-    211              */
-    212             #[Override]
-+   213    93x      public function deleteMultiple(iterable $keys): bool
-    214             {
-+   215    93x          $keys = Keys::list($keys);
-    216
-+   217    17x          if ($keys === []) {
-+   218     7x              return true;
-    219                 }
-    220
-    221                 try {
-+   222    15x              return $this->pool->deleteItems($keys);
-+   223     2x          } catch (PoolInvalidArgument $failure) {
-+   224     2x              throw Failures::from($keys, $failure);
-    225                 }
-    226             }
-    227
-    228             /**
-    229              * @throws InvalidKey
-    230              */
-    231             #[Override]
-+   232   110x      public function has(string $key): bool
-    233             {
-+   234   110x          Keys::key($key);
-    235
-    236                 try {
-+   237    49x              return $this->pool->hasItem($key);
-+   238     1x          } catch (PoolInvalidArgument $failure) {
-+   239     1x              throw Failures::from([$key], $failure);
-    240                 }
-    241             }
-    242         }
++   193    19x              foreach (array_diff($keys, $seen) as $key) {
++   194     1x                  $saved = $this->pool->saveDeferred($this->pool->getItem($key)->set($values[$key])->expiresAfter($ttl)) && $saved;
+    195                     }
+    196
++   197    19x              return $this->pool->commit() && $saved;
++   198     7x          } catch (PoolInvalidArgument $failure) {
++   199     7x              throw Failures::from($keys, $failure);
+    200                 }
+    201             }
+    202
+    203             /**
+    204              * @param iterable<mixed> $keys
+    205              * @throws InvalidKey
+    206              */
+    207             #[Override]
++   208    93x      public function deleteMultiple(iterable $keys): bool
+    209             {
++   210    93x          $keys = Keys::list($keys);
+    211
++   212    17x          if ($keys === []) {
++   213     7x              return true;
+    214                 }
+    215
+    216                 try {
++   217    15x              return $this->pool->deleteItems($keys);
++   218     2x          } catch (PoolInvalidArgument $failure) {
++   219     2x              throw Failures::from($keys, $failure);
+    220                 }
+    221             }
+    222
+    223             /**
+    224              * @throws InvalidKey
+    225              */
+    226             #[Override]
++   227   110x      public function has(string $key): bool
+    228             {
++   229   110x          Keys::key($key);
+    230
+    231                 try {
++   232    49x              return $this->pool->hasItem($key);
++   233     1x          } catch (PoolInvalidArgument $failure) {
++   234     1x              throw Failures::from([$key], $failure);
+    235                 }
+    236             }
+    237         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

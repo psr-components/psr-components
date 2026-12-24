@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 63 of 63.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/ApcuStore.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/ApcuStore.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -41,15 +41,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24              * @param (Closure(): bool)|null $available
      25              * @throws ApcuUnavailable
      26              */
-+    27   448x      public function __construct(private readonly string $namespace, private readonly float $lockTimeout, ?Closure $available = null)
++    27   460x      public function __construct(private readonly string $namespace, private readonly float $lockTimeout, ?Closure $available = null)
      28             {
-+    29   448x          $available ??= static fn(): bool => extension_loaded('apcu') && apcu_enabled();
++    29   460x          $available ??= static fn(): bool => extension_loaded('apcu') && apcu_enabled();
      30
-+    31   448x          if (!$available()) {
++    31   460x          if (!$available()) {
 +    32     1x              throw new ApcuUnavailable(extension_loaded('apcu'));
      33                 }
      34
-+    35   447x          $this->prefix = 'psrc:' . $namespace . ':';
++    35   459x          $this->prefix = 'psrc:' . $namespace . ':';
      36             }
      37
      38             #[Override]
@@ -59,11 +59,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42             }
      43
      44             #[Override]
-+    45   183x      public function one(string $key): array|int|null
++    45   194x      public function one(string $key): array|int|null
      46             {
-+    47   183x          $value = apcu_fetch($this->prefix . $key);
++    47   194x          $value = apcu_fetch($this->prefix . $key);
      48
-+    49   183x          return is_array($value) && array_is_list($value) && count($value) === 1 ? $value : self::decode($value);
++    49   194x          return is_array($value) && array_is_list($value) && count($value) === 1 ? $value : self::decode($value);
      50             }
      51
      52             #[Override]
@@ -91,31 +91,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      74             }
      75
      76             #[Override]
-+    77   134x      public function store(array $entries, float $now): bool
++    77   142x      public function store(array $entries, float $now): bool
      78             {
-+    79   134x          $groups = [];
++    79   142x          $groups = [];
      80
-+    81   134x          foreach ($entries as $key => $entry) {
-+    82   134x              $expiresAt = $entry[2] ?? null;
-+    83   134x              $ttl = $expiresAt === null ? 0 : max(1, (int) ceil($expiresAt - $now));
-+    84   134x              $groups[$ttl][$this->prefix . $key] = $entry;
++    81   142x          foreach ($entries as $key => $entry) {
++    82   142x              $expiresAt = $entry[2] ?? null;
++    83   142x              $ttl = $expiresAt === null ? 0 : max(1, (int) ceil($expiresAt - $now));
++    84   142x              $groups[$ttl][$this->prefix . $key] = $entry;
      85                 }
      86
-+    87   134x          $stored = true;
++    87   142x          $stored = true;
      88
-+    89   134x          foreach ($groups as $ttl => $values) {
-+    90   134x              $stored = apcu_store($values, null, $ttl) === [] && $stored;
++    89   142x          foreach ($groups as $ttl => $values) {
++    90   142x              $stored = apcu_store($values, null, $ttl) === [] && $stored;
      91                 }
      92
-+    93   134x          return $stored;
++    93   142x          return $stored;
      94             }
      95
      96             #[Override]
-+    97    23x      public function delete(array $keys): bool
++    97    27x      public function delete(array $keys): bool
      98             {
-+    99    23x          apcu_delete(array_map(fn(string $key): string => $this->prefix . $key, $keys));
++    99    27x          apcu_delete(array_map(fn(string $key): string => $this->prefix . $key, $keys));
     100
-+   101    23x          return true;
++   101    27x          return true;
     102             }
     103
     104             #[Override]
@@ -167,32 +167,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     150             }
     151
     152             #[Override]
-+   153   446x      public function clear(): bool
++   153   458x      public function clear(): bool
     154             {
-+   155   446x          apcu_delete(new APCUIterator('/^' . preg_quote($this->prefix, '/') . '/', APC_ITER_KEY));
++   155   458x          apcu_delete(new APCUIterator('/^' . preg_quote($this->prefix, '/') . '/', APC_ITER_KEY));
     156
-+   157   446x          return true;
++   157   458x          return true;
     158             }
     159
     160             /**
     161              * @return Entry|int|null
     162              */
-+   163   157x      private static function decode(mixed $value): array|int|null
++   163   168x      private static function decode(mixed $value): array|int|null
     164             {
-+   165   157x          if (!is_array($value)) {
-+   166   138x              return is_int($value) ? $value : null;
++   165   168x          if (!is_array($value)) {
++   166   147x              return is_int($value) ? $value : null;
     167                 }
     168
-+   169    54x          if (!array_is_list($value)) {
++   169    56x          if (!array_is_list($value)) {
 +   170     2x              return null;
     171                 }
     172
-+   173    52x          if (count($value) === 1) {
++   173    54x          if (count($value) === 1) {
 +   174     5x              return $value;
     175                 }
     176
-+   177    47x          if (count($value) === 4) {
-+   178    25x              return is_bool($value[1]) && ($value[2] === null || is_float($value[2])) && is_float($value[3]) ? $value : null;
++   177    49x          if (count($value) === 4) {
++   178    27x              return is_bool($value[1]) && ($value[2] === null || is_float($value[2])) && is_float($value[3]) ? $value : null;
     179                 }
     180
 +   181    24x          if (count($value) !== 5 || !is_bool($value[1]) || ($value[2] !== null && !is_float($value[2])) || !is_float($value[3]) || !is_array($value[4])) {

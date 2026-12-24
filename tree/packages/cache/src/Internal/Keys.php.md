@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Keys.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/Keys.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -31,29 +31,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         {
      15             public const string RESERVED = '{}()/\\@:';
      16
-+    17   796x      public static function key(string $key): string
++    17   829x      public static function key(string $key): string
      18             {
-+    19   796x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
-+    20   725x              return $key;
++    19   829x          if ($key !== '' && strpbrk($key, self::RESERVED) === false) {
++    20   758x              return $key;
      21                 }
      22
-+    23   186x          throw self::invalid($key);
++    23   194x          throw self::invalid($key);
      24             }
      25
      26             /**
      27              * @param list<string> $keys
      28              * @throws InvalidKey
      29              */
-+    30   207x      public static function each(array $keys): void
++    30   215x      public static function each(array $keys): void
      31             {
-+    32   207x          foreach ($keys as $key) {
-+    33   207x              self::key($key);
++    32   215x          foreach ($keys as $key) {
++    33   215x              self::key($key);
      34                 }
      35             }
      36
-+    37   235x      public static function invalid(string $key): InvalidKey
++    37   243x      public static function invalid(string $key): InvalidKey
      38             {
-+    39   235x          return new InvalidKey($key, self::problem($key));
++    39   243x          return new InvalidKey($key, self::problem($key));
      40             }
      41
 +    42   171x      public static function tag(string $tag): string
@@ -65,9 +65,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    48    62x          throw new InvalidTag($tag, self::problem($tag));
      49             }
      50
-+    51  1867x      public static function namespace(string $namespace): string
++    51  1916x      public static function namespace(string $namespace): string
      52             {
-+    53  1867x          return $namespace === '' ? '' : self::key($namespace);
++    53  1916x          return $namespace === '' ? '' : self::key($namespace);
      54             }
      55
 +    56    76x      public static function type(mixed $key): InvalidKey
@@ -75,9 +75,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    58    76x          return new InvalidKey(is_scalar($key) || $key === null ? var_export($key, true) : get_debug_type($key), sprintf('has type %s, not string', get_debug_type($key)));
      59             }
      60
-+    61   288x      private static function problem(string $value): string
++    61   296x      private static function problem(string $value): string
      62             {
-+    63   288x          return $value === '' ? 'is empty' : sprintf('contains the reserved character "%s"', substr((string) strpbrk($value, self::RESERVED), 0, 1));
++    63   296x          return $value === '' ? 'is empty' : sprintf('contains the reserved character "%s"', substr((string) strpbrk($value, self::RESERVED), 0, 1));
      64             }
      65         }
 ```

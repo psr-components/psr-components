@@ -27,8 +27,8 @@ Most uncovered first.
 | [packages/cache/src/FilesystemPool.php](tree/packages/cache/src/FilesystemPool.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/cache/src/Internal/ApcuStore.php](tree/packages/cache/src/Internal/ApcuStore.php.md) | 100.0% | ██████████ | 63 | 63 | 0 |
 | [packages/cache/src/Internal/Codec.php](tree/packages/cache/src/Internal/Codec.php.md) | 100.0% | ██████████ | 31 | 31 | 0 |
-| [packages/cache/src/Internal/Core.php](tree/packages/cache/src/Internal/Core.php.md) | 100.0% | ██████████ | 322 | 322 | 0 |
-| [packages/cache/src/Internal/Delegates.php](tree/packages/cache/src/Internal/Delegates.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [packages/cache/src/Internal/Core.php](tree/packages/cache/src/Internal/Core.php.md) | 100.0% | ██████████ | 347 | 347 | 0 |
+| [packages/cache/src/Internal/Delegates.php](tree/packages/cache/src/Internal/Delegates.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [packages/cache/src/Internal/Directory.php](tree/packages/cache/src/Internal/Directory.php.md) | 100.0% | ██████████ | 39 | 39 | 0 |
 | [packages/cache/src/Internal/FileFormat.php](tree/packages/cache/src/Internal/FileFormat.php.md) | 100.0% | ██████████ | 39 | 39 | 0 |
 | [packages/cache/src/Internal/FilesystemStore.php](tree/packages/cache/src/Internal/FilesystemStore.php.md) | 100.0% | ██████████ | 141 | 141 | 0 |
@@ -332,7 +332,7 @@ Most uncovered first.
 | [packages/simple-cache/src/Internal/Keys.php](tree/packages/simple-cache/src/Internal/Keys.php.md) | 100.0% | ██████████ | 30 | 30 | 0 |
 | [packages/simple-cache/src/Internal/Ttl.php](tree/packages/simple-cache/src/Internal/Ttl.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/simple-cache/src/Internal/Values.php](tree/packages/simple-cache/src/Internal/Values.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
-| [packages/simple-cache/src/SimpleCache.php](tree/packages/simple-cache/src/SimpleCache.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
+| [packages/simple-cache/src/SimpleCache.php](tree/packages/simple-cache/src/SimpleCache.php.md) | 100.0% | ██████████ | 77 | 77 | 0 |
 | [packages/simple-cache/src/Testing/FakeSimpleCache.php](tree/packages/simple-cache/src/Testing/FakeSimpleCache.php.md) | 100.0% | ██████████ | 95 | 95 | 0 |
 | [packages/simple-cache/src/Testing/Internal/Assertions.php](tree/packages/simple-cache/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/simple-cache/src/Testing/InvalidExpectation.php](tree/packages/simple-cache/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/cache/src/Events/CacheWriteFailed.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Events/CacheWriteFailed.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -26,11 +26,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9             /**
      10              * @param list<string> $keys
      11              */
-+    12     9x      public function __construct(
++    12    10x      public function __construct(
      13                 public string $namespace,
      14                 public array $keys,
      15                 public Operation $operation,
-+    16     9x      ) {}
++    16    10x      ) {}
      17         }
 ```
 

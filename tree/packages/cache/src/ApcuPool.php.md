@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/ApcuPool.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/ApcuPool.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -39,7 +39,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22              * @throws ApcuUnavailable
      23              * @throws InvalidOption
      24              */
-+    25   433x      public function __construct(
++    25   445x      public function __construct(
      26                 string $namespace = '',
      27                 ?int $defaultLifetime = null,
      28                 float $lockTimeout = 10.0,
@@ -47,7 +47,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30                 ?EventDispatcherInterface $dispatcher = null,
      31                 Randomizer $randomizer = new Randomizer(),
      32             ) {
-+    33   433x          $this->core = new Core(new ApcuStore($namespace, $lockTimeout), $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
++    33   445x          $this->core = new Core(new ApcuStore($namespace, $lockTimeout), $namespace, $defaultLifetime, $lockTimeout, $clock, $dispatcher, $randomizer);
      34             }
      35         }
 ```

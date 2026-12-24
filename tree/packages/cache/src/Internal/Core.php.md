@@ -2,13 +2,19 @@
 
 # `packages/cache/src/Internal/Core.php`
 
-**100.0%** of lines covered: 322 of 322.
+**100.0%** of lines covered: 347 of 347.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Core.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/Core.php) at `d2f0bda`
 
 ## Uncovered lines
 
 None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-24 | no change | 100.0% | [#73 perf\(simple-cache\): hand setMultiple\(\) to a Cache pool as one batch](https://github.com/psr-components/psr-components/pull/73) |
 
 ## Source
 
@@ -74,7 +80,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      57              * @param (Closure(string, mixed, ?DateTimeImmutable, list<string>): void)|null $onSave
      58              * @param (Closure(list<string>): void)|null $onInvalidate
      59              */
-+    60  1852x      public function __construct(
++    60  1901x      public function __construct(
      61                 private readonly Store $store,
      62                 private readonly string $namespace,
      63                 private readonly ?int $defaultLifetime,
@@ -86,43 +92,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      69                 private readonly ?Closure $onInvalidate = null,
      70             ) {
      71                 try {
-+    72  1852x              Keys::namespace($namespace);
++    72  1901x              Keys::namespace($namespace);
 +    73     1x          } catch (InvalidKey $error) {
 +    74     1x              throw new InvalidOption('namespace', sprintf('"%s" %s; use letters, digits, dots and dashes, such as "my-sdk"', addcslashes($namespace, "\0..\37\177"), $error->reason));
      75                 }
      76
-+    77  1851x          if ($defaultLifetime !== null && $defaultLifetime < 1) {
++    77  1900x          if ($defaultLifetime !== null && $defaultLifetime < 1) {
 +    78     2x              throw new InvalidOption('defaultLifetime', sprintf('must be 1 or more seconds; got %d. Pass null for no expiry', $defaultLifetime));
      79                 }
      80
-+    81  1849x          if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {
++    81  1898x          if (!is_finite($lockTimeout) || $lockTimeout <= 0.0) {
 +    82     2x              throw new InvalidOption('lockTimeout', sprintf('must be a finite number of seconds greater than 0; got %s. Pass a number of seconds, such as 10', is_nan($lockTimeout) ? 'NAN' : (string) $lockTimeout));
      83                 }
      84
-+    85  1847x          $this->system = $clock instanceof SystemClock;
-+    86  1847x          [$this->miss, $this->hit, $this->expiry, $this->plain] = Items::factory($clock, $defaultLifetime);
-+    87  1847x          $this->exact = $store instanceof MemoryStore;
++    85  1896x          $this->system = $clock instanceof SystemClock;
++    86  1896x          [$this->miss, $this->hit, $this->expiry, $this->plain] = Items::factory($clock, $defaultLifetime);
++    87  1896x          $this->exact = $store instanceof MemoryStore;
      88             }
      89
-+    90   282x      public function __destruct()
++    90   319x      public function __destruct()
      91             {
-+    92   282x          $this->commit();
++    92   319x          $this->commit();
      93             }
      94
-+    95   186x      public function fetch(string $key, mixed $default = null): mixed
++    95   197x      public function fetch(string $key, mixed $default = null): mixed
      96             {
-+    97   186x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++    97   197x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +    98     8x              throw Keys::invalid($key);
      99                 }
     100
-+   101   178x          $value = null;
-+   102   178x          $entry = $this->lookup($key, $value);
++   101   189x          $value = null;
++   102   189x          $entry = $this->lookup($key, $value);
     103
-+   104   178x          if ($this->dispatcher instanceof EventDispatcherInterface) {
++   104   189x          if ($this->dispatcher instanceof EventDispatcherInterface) {
 +   105     6x              $this->observe($key, $entry !== null);
     106                 }
     107
-+   108   178x          return $entry === null ? $default : $value;
++   108   189x          return $entry === null ? $default : $value;
     109             }
     110
     111             /**
@@ -151,710 +157,761 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   134    61x          })();
     135             }
     136
-+   137   264x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
++   137   239x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     138             {
-+   139   264x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++   139   239x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
 +   140     8x              throw Keys::invalid($key);
     141                 }
     142
-+   143   260x          if (!$this->onSave instanceof Closure && !$ttl instanceof DateInterval) {
-+   144   186x              if ($ttl !== null && $ttl <= 0) {
++   143   235x          if (!$this->onSave instanceof Closure && !$ttl instanceof DateInterval) {
++   144   154x              if ($ttl !== null && $ttl <= 0) {
 +   145    12x                  return $this->deleteItems([$key]);
     146                     }
     147
-+   148   186x              $serialized = !Codec::plain($key, $value);
-+   149   186x              $payload = $serialized ? Codec::freeze($key, $value) : $value;
-+   150   182x              $now = $this->now();
-+   151   182x              $lifetime = $ttl ?? $this->defaultLifetime;
-+   152   182x              unset($this->deferred[$key]);
++   148   154x              $serialized = !Codec::plain($key, $value);
++   149   154x              $payload = $serialized ? Codec::freeze($key, $value) : $value;
++   150   150x              $now = $this->now();
++   151   150x              $lifetime = $ttl ?? $this->defaultLifetime;
++   152   150x              unset($this->deferred[$key]);
     153
-+   154   182x              return $this->persistOne($key, self::record($payload, $serialized, $lifetime === null ? null : $now + (float) $lifetime, 0.0, []), $now, Operation::Save);
++   154   150x              return $this->persistOne($key, self::record($payload, $serialized, $lifetime === null ? null : $now + (float) $lifetime, 0.0, []), $now, Operation::Save);
     155                 }
     156
-+   157    90x          if ($ttl === null) {
-+   158    68x              return $this->write(($this->miss)($key)->set($value), 0.0);
++   157    94x          if ($ttl === null) {
++   158    74x              return $this->write(($this->miss)($key)->set($value), 0.0);
     159                 }
     160
-+   161    41x          $now = DateTimeImmutable::createFromInterface($this->clock->now());
-+   162    41x          $until = $ttl instanceof DateInterval ? $now->add($ttl) : $now->modify("+{$ttl} seconds");
++   161    44x          $now = DateTimeImmutable::createFromInterface($this->clock->now());
++   162    44x          $until = $ttl instanceof DateInterval ? $now->add($ttl) : $now->modify("+{$ttl} seconds");
     163
-+   164    41x          if ($until <= $now) {
-+   165    12x              return $this->deleteItems([$key]);
++   164    44x          if ($until <= $now) {
++   165    17x              return $this->deleteItems([$key]);
     166                 }
     167
-+   168    29x          return $this->write(($this->miss)($key)->set($value)->expiresAt($until), 0.0);
++   168    27x          return $this->write(($this->miss)($key)->set($value)->expiresAt($until), 0.0);
     169             }
     170
-+   171   519x      public function getItem(string $key): CacheItem
-    172             {
-+   173   519x          if ($this->exact) {
-+   174   256x              $entry = $this->deferred[$key] ?? $this->store->one($key);
-    175
-+   176   256x              if (is_array($entry) && !$this->dispatcher instanceof EventDispatcherInterface && !isset($entry[4]) && !($entry[1] ?? false)) {
-+   177    81x                  $expiresAt = $entry[2] ?? null;
-    178
-+   179    81x                  if ($expiresAt === null) {
-+   180    73x                      return ($this->plain)($key, $entry[0]);
-    181                         }
-    182
-+   183    10x                  if ($expiresAt > ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) {
-+   184     8x                      return ($this->hit)($key, $entry[0], $expiresAt, []);
-    185                         }
-    186                     }
-    187
-+   188   253x              if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
-+   189    23x                  throw Keys::invalid($key);
-    190                     }
-    191                 } else {
-+   192   263x              if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
-+   193    22x                  throw Keys::invalid($key);
-    194                     }
-    195
-+   196   241x              $entry = $this->deferred[$key] ?? $this->store->one($key);
-    197                 }
-+   198   472x          $value = null;
-    199
-+   200   472x          if (is_array($entry)) {
-+   201   171x              $expiresAt = $entry[2] ?? null;
-    202
-+   203   171x              if (($expiresAt !== null && $expiresAt <= ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) || (($entry[4] ?? []) !== [] && !$this->tagged($entry))) {
-+   204    33x                  $entry = null;
-+   205   155x              } elseif (!($entry[1] ?? false)) {
-+   206    83x                  $value = $entry[0];
-    207                     } else {
-+   208    81x                  $ok = false;
-+   209    81x                  $value = Codec::thaw($entry[0], $ok);
-+   210    81x                  $entry = $ok ? $entry : null;
-    211                     }
-    212                 } else {
-+   213   465x              $entry = null;
-    214                 }
-    215
-+   216   472x          if ($this->dispatcher instanceof EventDispatcherInterface) {
-+   217    10x              $this->observe($key, $entry !== null);
-    218                 }
-    219
-+   220   472x          return $entry === null ? ($this->miss)($key) : ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
-    221             }
-    222
-    223             /**
-    224              * @param array<array-key, string> $keys
-    225              * @return iterable<string, CacheItem>
-    226              */
-+   227   124x      public function getItems(array $keys): iterable
-    228             {
-+   229   124x          $keys = self::keys($keys);
-+   230    32x          $items = $keys === [] ? [] : $this->read($keys);
-    231
-+   232    32x          return (static function () use ($keys, $items): iterable {
-+   233    29x              foreach ($keys as $key) {
-+   234    25x                  yield $key => $items[$key];
-    235                     }
-+   236    32x          })();
-    237             }
+    171             /**
+    172              * @param array<array-key, mixed> $values
+    173              */
++   174   120x      public function putMany(array $values, int|DateInterval|null $ttl = null): bool
+    175             {
++   176   120x          $keys = self::keys(array_map(strval(...), array_keys($values)));
+    177
++   178   112x          if ($this->onSave instanceof Closure) {
++   179    28x              foreach ($values as $key => $value) {
++   180    28x                  if (!Codec::plain((string) $key, $value)) {
++   181     5x                      Codec::freeze((string) $key, $value);
+    182                         }
+    183                     }
+    184
++   185    24x              $saved = true;
+    186
++   187    24x              foreach ($values as $key => $value) {
++   188    24x                  $saved = $this->put((string) $key, $value, $ttl) && $saved;
+    189                     }
+    190
++   191    24x              return $saved;
+    192                 }
+    193
++   194    84x          if ($ttl instanceof DateInterval) {
++   195    13x              $from = DateTimeImmutable::createFromInterface($this->clock->now());
++   196    13x              $now = (float) $from->format('U.u');
++   197    13x              $expiresAt = (float) $from->add($ttl)->format('U.u');
+    198                 } else {
++   199    77x              $now = $this->now();
++   200    77x              $lifetime = $ttl ?? $this->defaultLifetime;
++   201    77x              $expiresAt = $lifetime === null ? null : $now + (float) $lifetime;
+    202                 }
+    203
++   204    84x          if ($expiresAt !== null && $expiresAt <= $now) {
++   205    16x              return $this->deleteItems($keys);
+    206                 }
+    207
++   208    69x          $entries = [];
+    209
++   210    69x          foreach ($values as $key => $value) {
++   211    69x              $serialized = !Codec::plain((string) $key, $value);
++   212    69x              $entries[$key] = self::record($serialized ? Codec::freeze((string) $key, $value) : $value, $serialized, $expiresAt, 0.0, []);
+    213                 }
+    214
++   215    60x          foreach ($keys as $key) {
++   216    60x              unset($this->deferred[$key]);
+    217                 }
+    218
++   219    60x          return $entries === [] || $this->persist($entries, Operation::Save);
+    220             }
+    221
++   222   539x      public function getItem(string $key): CacheItem
+    223             {
++   224   539x          if ($this->exact) {
++   225   266x              $entry = $this->deferred[$key] ?? $this->store->one($key);
+    226
++   227   266x              if (is_array($entry) && !$this->dispatcher instanceof EventDispatcherInterface && !isset($entry[4]) && !($entry[1] ?? false)) {
++   228    81x                  $expiresAt = $entry[2] ?? null;
+    229
++   230    81x                  if ($expiresAt === null) {
++   231    73x                      return ($this->plain)($key, $entry[0]);
+    232                         }
+    233
++   234    10x                  if ($expiresAt > ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) {
++   235     8x                      return ($this->hit)($key, $entry[0], $expiresAt, []);
+    236                         }
+    237                     }
     238
-+   239   242x      public function hasItem(string $key): bool
-    240             {
-+   241   242x          $value = null;
-    242
-+   243   242x          return $this->lookup(Keys::key($key), $value) !== null;
-    244             }
-    245
-+   246  1565x      public function clear(): bool
-    247             {
-+   248  1565x          $this->deferred = [];
-    249
-+   250  1565x          if ($this->store->clear()) {
-+   251  1563x              return true;
-    252                 }
++   239   263x              if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++   240    23x                  throw Keys::invalid($key);
+    241                     }
+    242                 } else {
++   243   273x              if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++   244    22x                  throw Keys::invalid($key);
+    245                     }
+    246
++   247   251x              $entry = $this->deferred[$key] ?? $this->store->one($key);
+    248                 }
++   249   492x          $value = null;
+    250
++   251   492x          if (is_array($entry)) {
++   252   171x              $expiresAt = $entry[2] ?? null;
     253
-+   254     2x          $this->failed([], Operation::Clear);
-    255
-+   256     2x          return false;
-    257             }
-    258
-+   259    96x      public function deleteItem(string $key): bool
-    260             {
-+   261    96x          return $this->deleteItems([$key]);
-    262             }
-    263
-    264             /**
-    265              * @param array<array-key, string> $keys
-    266              */
-+   267   230x      public function deleteItems(array $keys): bool
-    268             {
-+   269   230x          $keys = self::keys($keys);
++   254   171x              if (($expiresAt !== null && $expiresAt <= ($this->system ? microtime(true) : (float) $this->clock->now()->format('U.u'))) || (($entry[4] ?? []) !== [] && !$this->tagged($entry))) {
++   255    33x                  $entry = null;
++   256   155x              } elseif (!($entry[1] ?? false)) {
++   257    83x                  $value = $entry[0];
+    258                     } else {
++   259    81x                  $ok = false;
++   260    81x                  $value = Codec::thaw($entry[0], $ok);
++   261    81x                  $entry = $ok ? $entry : null;
+    262                     }
+    263                 } else {
++   264   485x              $entry = null;
+    265                 }
+    266
++   267   492x          if ($this->dispatcher instanceof EventDispatcherInterface) {
++   268    10x              $this->observe($key, $entry !== null);
+    269                 }
     270
-+   271    94x          foreach ($keys as $key) {
-+   272    94x              unset($this->deferred[$key]);
-    273                 }
-    274
-+   275    94x          if ($keys === [] || $this->store->delete($keys)) {
-+   276    92x              return true;
-    277                 }
-    278
-+   279     2x          $this->failed($keys, Operation::Delete);
-    280
-+   281     2x          return false;
-    282             }
-    283
-+   284   321x      public function save(CacheItemInterface $item): bool
-    285             {
-+   286   321x          return $this->write($item, 0.0);
-    287             }
-    288
-+   289   428x      private function write(CacheItemInterface $item, float $delta): bool
-    290             {
-+   291   428x          $key = $item->getKey();
-+   292   428x          $entry = $this->entry($item, $delta);
-+   293   402x          unset($this->deferred[$key]);
-    294
-+   295   402x          if ($entry === null) {
-+   296     8x              $this->failed([$key], Operation::Save);
-    297
-+   298     8x              return false;
-    299                 }
++   271   492x          return $entry === null ? ($this->miss)($key) : ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
+    272             }
+    273
+    274             /**
+    275              * @param array<array-key, string> $keys
+    276              * @return iterable<string, CacheItem>
+    277              */
++   278   124x      public function getItems(array $keys): iterable
+    279             {
++   280   124x          $keys = self::keys($keys);
++   281    32x          $items = $keys === [] ? [] : $this->read($keys);
+    282
++   283    32x          return (static function () use ($keys, $items): iterable {
++   284    29x              foreach ($keys as $key) {
++   285    25x                  yield $key => $items[$key];
+    286                     }
++   287    32x          })();
+    288             }
+    289
++   290   274x      public function hasItem(string $key): bool
+    291             {
++   292   274x          $value = null;
+    293
++   294   274x          return $this->lookup(Keys::key($key), $value) !== null;
+    295             }
+    296
++   297  1577x      public function clear(): bool
+    298             {
++   299  1577x          $this->deferred = [];
     300
-+   301   396x          return $this->persistOne($key, $entry, $this->now(), Operation::Save);
-    302             }
-    303
-+   304   144x      public function saveDeferred(CacheItemInterface $item): bool
-    305             {
-+   306   144x          $key = $item->getKey();
-+   307   144x          $entry = $this->entry($item, 0.0);
-    308
-+   309   120x          if ($entry === null) {
-+   310     8x              unset($this->deferred[$key]);
-+   311     8x              $this->failed([$key], Operation::Save);
-    312
-+   313     8x              return false;
-    314                 }
-    315
-+   316   112x          $this->deferred[$key] = $entry;
-    317
-+   318   112x          return true;
-    319             }
-    320
-+   321   334x      public function commit(): bool
-    322             {
-+   323   334x          if ($this->deferred === []) {
-+   324   294x              return true;
-    325                 }
-    326
-+   327    58x          $entries = $this->deferred;
-+   328    58x          $this->deferred = [];
++   301  1577x          if ($this->store->clear()) {
++   302  1575x              return true;
+    303                 }
+    304
++   305     2x          $this->failed([], Operation::Clear);
+    306
++   307     2x          return false;
+    308             }
+    309
++   310    96x      public function deleteItem(string $key): bool
+    311             {
++   312    96x          return $this->deleteItems([$key]);
+    313             }
+    314
+    315             /**
+    316              * @param array<array-key, string> $keys
+    317              */
++   318   246x      public function deleteItems(array $keys): bool
+    319             {
++   320   246x          $keys = self::keys($keys);
+    321
++   322   110x          foreach ($keys as $key) {
++   323   110x              unset($this->deferred[$key]);
+    324                 }
+    325
++   326   110x          if ($keys === [] || $this->store->delete($keys)) {
++   327   108x              return true;
+    328                 }
     329
-+   330    58x          return $this->persist($entries, Operation::Commit);
-    331             }
-    332
-    333             /**
-    334              * @param Closure(CacheItem): mixed $compute
-    335              * @throws InvalidBeta
-    336              */
-+   337    41x      public function get(string $key, Closure $compute, float $beta = 1.0): mixed
-    338             {
-+   339    41x          if (is_nan($beta) || $beta < 0.0) {
-+   340     2x              throw new InvalidBeta($beta);
-    341                 }
-    342
-+   343    39x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
-+   344     4x              throw Keys::invalid($key);
-    345                 }
-    346
-+   347    35x          $value = null;
-+   348    35x          $entry = $this->lookup($key, $value);
-    349
-+   350    35x          if ($this->dispatcher instanceof EventDispatcherInterface) {
-+   351     1x              $this->observe($key, $entry !== null);
-    352                 }
-    353
-+   354    35x          if ($entry !== null) {
-+   355    21x              if ((!isset($entry[2]) && $beta !== INF) || !$this->early($entry, $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
-+   356    16x                  return $value;
-    357                     }
-    358
-+   359     6x              return $this->compute($key, $compute, true, true);
-    360                 }
-    361
-+   362    25x          $deadline = null;
-+   363    25x          $flight = $this->flight($key);
-    364
-+   365    25x          while (true) {
-+   366    25x              $busy = InFlight::busy($flight);
-    367
-+   368    25x              if ($busy && !InFlight::waitable($flight)) {
-+   369     2x                  return $this->compute($key, $compute, false, false);
-    370                     }
++   330     2x          $this->failed($keys, Operation::Delete);
+    331
++   332     2x          return false;
+    333             }
+    334
++   335   321x      public function save(CacheItemInterface $item): bool
+    336             {
++   337   321x          return $this->write($item, 0.0);
+    338             }
+    339
++   340   431x      private function write(CacheItemInterface $item, float $delta): bool
+    341             {
++   342   431x          $key = $item->getKey();
++   343   431x          $entry = $this->entry($item, $delta);
++   344   405x          unset($this->deferred[$key]);
+    345
++   346   405x          if ($entry === null) {
++   347     8x              $this->failed([$key], Operation::Save);
+    348
++   349     8x              return false;
+    350                 }
+    351
++   352   399x          return $this->persistOne($key, $entry, $this->now(), Operation::Save);
+    353             }
+    354
++   355   164x      public function saveDeferred(CacheItemInterface $item): bool
+    356             {
++   357   164x          $key = $item->getKey();
++   358   164x          $entry = $this->entry($item, 0.0);
+    359
++   360   140x          if ($entry === null) {
++   361     8x              unset($this->deferred[$key]);
++   362     8x              $this->failed([$key], Operation::Save);
+    363
++   364     8x              return false;
+    365                 }
+    366
++   367   132x          $this->deferred[$key] = $entry;
+    368
++   369   132x          return true;
+    370             }
     371
-+   372    25x              if (!$busy && $this->store->lock($key)) {
-+   373    22x                  if ($this->lookup($key, $value) !== null) {
-+   374     1x                      $this->store->unlock($key);
-    375
-+   376     1x                      return $value;
-    377                         }
-    378
-+   379    21x                  return $this->compute($key, $compute, true, false);
-    380                     }
-    381
-+   382     6x              $deadline ??= $this->clock->now()->modify(sprintf('+%d microseconds', (int) round($this->lockTimeout * 1_000_000.0)));
++   372   372x      public function commit(): bool
+    373             {
++   374   372x          if ($this->deferred === []) {
++   375   332x              return true;
+    376                 }
+    377
++   378    58x          $entries = $this->deferred;
++   379    58x          $this->deferred = [];
+    380
++   381    58x          return $this->persist($entries, Operation::Commit);
+    382             }
     383
-+   384     6x              if ($this->clock->now() >= $deadline || !Waiting::wait($this->clock, 0.01)) {
-+   385     3x                  return $this->compute($key, $compute, false, false);
-    386                     }
-    387
-+   388     5x              if ($this->lookup($key, $value) !== null) {
-+   389     3x                  return $value;
-    390                     }
-    391                 }
-    392             }
+    384             /**
+    385              * @param Closure(CacheItem): mixed $compute
+    386              * @throws InvalidBeta
+    387              */
++   388    41x      public function get(string $key, Closure $compute, float $beta = 1.0): mixed
+    389             {
++   390    41x          if (is_nan($beta) || $beta < 0.0) {
++   391     2x              throw new InvalidBeta($beta);
+    392                 }
     393
-+   394    83x      public function invalidateTags(string ...$tags): bool
-    395             {
-+   396    83x          $tags = array_values($tags);
++   394    39x          if ($key === '' || strpbrk($key, Keys::RESERVED) !== false) {
++   395     4x              throw Keys::invalid($key);
+    396                 }
     397
-+   398    83x          foreach ($tags as $tag) {
-+   399    83x              Keys::tag($tag);
-    400                 }
-    401
-+   402    79x          $failed = false;
-    403
-+   404    79x          foreach ($tags as $tag) {
-+   405    79x              $key = self::TAG . $tag;
-+   406    79x              $failed = !$this->bump($key) || $failed;
-    407                 }
-    408
-+   409    79x          if ($failed) {
-+   410     1x              $this->failed([], Operation::InvalidateTags);
-    411
-+   412     1x              return false;
-    413                 }
-    414
-+   415    79x          $this->onInvalidate?->__invoke($tags);
-+   416    79x          $this->dispatcher?->dispatch(new TagsInvalidated($this->namespace, $tags));
-    417
-+   418    79x          return true;
-    419             }
-    420
-+   421    79x      private function bump(string $key): bool
-    422             {
-+   423    79x          return array_any([1, 2], fn(int $ignored): bool => $this->store->increment($key) !== null || !isset($this->store->fetch([$key])[$key]));
-    424             }
-    425
-    426             /**
-    427              * @param array<array-key, mixed> $keys
-    428              * @return list<string>
-    429              */
-+   430   383x      private static function keys(array $keys): array
-    431             {
-+   432   383x          $valid = [];
-    433
-+   434   383x          foreach ($keys as $key) {
-+   435   379x              if (!is_string($key)) {
-+   436    76x                  Keys::each($valid);
-    437
-+   438    76x                  throw Keys::type($key);
-    439                     }
-    440
-+   441   379x              $valid[] = $key;
++   398    35x          $value = null;
++   399    35x          $entry = $this->lookup($key, $value);
+    400
++   401    35x          if ($this->dispatcher instanceof EventDispatcherInterface) {
++   402     1x              $this->observe($key, $entry !== null);
+    403                 }
+    404
++   405    35x          if ($entry !== null) {
++   406    21x              if ((!isset($entry[2]) && $beta !== INF) || !$this->early($entry, $beta) || InFlight::busy($this->flight($key)) || !$this->store->lock($key)) {
++   407    16x                  return $value;
+    408                     }
+    409
++   410     6x              return $this->compute($key, $compute, true, true);
+    411                 }
+    412
++   413    25x          $deadline = null;
++   414    25x          $flight = $this->flight($key);
+    415
++   416    25x          while (true) {
++   417    25x              $busy = InFlight::busy($flight);
+    418
++   419    25x              if ($busy && !InFlight::waitable($flight)) {
++   420     2x                  return $this->compute($key, $compute, false, false);
+    421                     }
+    422
++   423    25x              if (!$busy && $this->store->lock($key)) {
++   424    22x                  if ($this->lookup($key, $value) !== null) {
++   425     1x                      $this->store->unlock($key);
+    426
++   427     1x                      return $value;
+    428                         }
+    429
++   430    21x                  return $this->compute($key, $compute, true, false);
+    431                     }
+    432
++   433     6x              $deadline ??= $this->clock->now()->modify(sprintf('+%d microseconds', (int) round($this->lockTimeout * 1_000_000.0)));
+    434
++   435     6x              if ($this->clock->now() >= $deadline || !Waiting::wait($this->clock, 0.01)) {
++   436     3x                  return $this->compute($key, $compute, false, false);
+    437                     }
+    438
++   439     5x              if ($this->lookup($key, $value) !== null) {
++   440     3x                  return $value;
+    441                     }
     442                 }
-    443
-+   444   311x          if (in_array('', $valid, true) || strpbrk(implode('', $valid), Keys::RESERVED) !== false) {
-+   445   135x              Keys::each($valid);
-    446                 }
-    447
-+   448   179x          return $valid;
-    449             }
-    450
-    451             /**
-    452              * @param list<string> $keys
-    453              * @return array<array-key, CacheItem>
-    454              */
-+   455    28x      private function read(array $keys): array
-    456             {
-+   457    28x          $values = [];
-+   458    28x          $entries = $this->load($keys, $values);
-+   459    28x          $items = [];
-    460
-+   461    28x          foreach ($keys as $key) {
-+   462    28x              $entry = $entries[$key] ?? null;
-+   463    28x              $items[$key] = $entry === null ? ($this->miss)($key) : $this->item($key, $entry, $values[$key]);
-    464
-+   465    28x              if ($this->dispatcher instanceof EventDispatcherInterface) {
-+   466     3x                  $this->observe($key, $entry !== null);
-    467                     }
-    468                 }
-    469
-+   470    28x          return $items;
-    471             }
-    472
-    473             /**
-    474              * @param list<string> $keys
-    475              * @param array<array-key, mixed> $values
-    476              * @param-out array<array-key, mixed> $values
-    477              * @return array<array-key, Entry>
-    478              */
-+   479    85x      private function load(array $keys, array &$values): array
-    480             {
-+   481    85x          if ($this->deferred === []) {
-+   482    78x              $found = $this->store->fetch($keys);
-    483                 } else {
-+   484     7x              $found = [];
-+   485     7x              $fetch = [];
-    486
-+   487     7x              foreach ($keys as $key) {
-+   488     7x                  if (isset($this->deferred[$key])) {
-+   489     7x                      $found[$key] = $this->deferred[$key];
-    490                         } else {
-+   491     7x                      $fetch[] = $key;
-    492                         }
-    493                     }
+    443             }
+    444
++   445    83x      public function invalidateTags(string ...$tags): bool
+    446             {
++   447    83x          $tags = array_values($tags);
+    448
++   449    83x          foreach ($tags as $tag) {
++   450    83x              Keys::tag($tag);
+    451                 }
+    452
++   453    79x          $failed = false;
+    454
++   455    79x          foreach ($tags as $tag) {
++   456    79x              $key = self::TAG . $tag;
++   457    79x              $failed = !$this->bump($key) || $failed;
+    458                 }
+    459
++   460    79x          if ($failed) {
++   461     1x              $this->failed([], Operation::InvalidateTags);
+    462
++   463     1x              return false;
+    464                 }
+    465
++   466    79x          $this->onInvalidate?->__invoke($tags);
++   467    79x          $this->dispatcher?->dispatch(new TagsInvalidated($this->namespace, $tags));
+    468
++   469    79x          return true;
+    470             }
+    471
++   472    79x      private function bump(string $key): bool
+    473             {
++   474    79x          return array_any([1, 2], fn(int $ignored): bool => $this->store->increment($key) !== null || !isset($this->store->fetch([$key])[$key]));
+    475             }
+    476
+    477             /**
+    478              * @param array<array-key, mixed> $keys
+    479              * @return list<string>
+    480              */
++   481   457x      private static function keys(array $keys): array
+    482             {
++   483   457x          $valid = [];
+    484
++   485   457x          foreach ($keys as $key) {
++   486   453x              if (!is_string($key)) {
++   487    76x                  Keys::each($valid);
+    488
++   489    76x                  throw Keys::type($key);
+    490                     }
+    491
++   492   453x              $valid[] = $key;
+    493                 }
     494
-+   495     7x              if ($fetch !== []) {
-+   496     7x                  $found += $this->store->fetch($fetch);
-    497                     }
-    498                 }
-    499
-+   500    85x          $entries = [];
-+   501    85x          $tagged = false;
-    502
-+   503    85x          foreach ($found as $key => $entry) {
-+   504    69x              if (is_array($entry)) {
-+   505    69x                  $entries[$key] = $entry;
-+   506    69x                  $tagged = $tagged || ($entry[4] ?? []) !== [];
-    507                     }
-    508                 }
-    509
-+   510    85x          $counters = $tagged ? $this->counters($entries) : [];
-+   511    85x          $now = null;
-+   512    85x          $hits = [];
-    513
-+   514    85x          foreach ($entries as $key => $entry) {
-+   515    69x              $expiresAt = $entry[2] ?? null;
-    516
-+   517    69x              if ($expiresAt !== null && $expiresAt <= ($now ??= $this->now())) {
-+   518     5x                  continue;
-    519                     }
++   495   385x          if (in_array('', $valid, true) || strpbrk(implode('', $valid), Keys::RESERVED) !== false) {
++   496   143x              Keys::each($valid);
+    497                 }
+    498
++   499   245x          return $valid;
+    500             }
+    501
+    502             /**
+    503              * @param list<string> $keys
+    504              * @return array<array-key, CacheItem>
+    505              */
++   506    28x      private function read(array $keys): array
+    507             {
++   508    28x          $values = [];
++   509    28x          $entries = $this->load($keys, $values);
++   510    28x          $items = [];
+    511
++   512    28x          foreach ($keys as $key) {
++   513    28x              $entry = $entries[$key] ?? null;
++   514    28x              $items[$key] = $entry === null ? ($this->miss)($key) : $this->item($key, $entry, $values[$key]);
+    515
++   516    28x              if ($this->dispatcher instanceof EventDispatcherInterface) {
++   517     3x                  $this->observe($key, $entry !== null);
+    518                     }
+    519                 }
     520
-+   521    68x              if (($entry[4] ?? []) !== [] && !self::current($entry, $counters)) {
-+   522     1x                  continue;
-    523                     }
-    524
-+   525    68x              if (!($entry[1] ?? false)) {
-+   526    51x                  $values[$key] = $entry[0];
-+   527    51x                  $hits[$key] = $entry;
-    528
-+   529    51x                  continue;
-    530                     }
-    531
-+   532    19x              $ok = false;
-+   533    19x              $value = Codec::thaw($entry[0], $ok);
-    534
-+   535    19x              if ($ok) {
-+   536    19x                  $values[$key] = $value;
-+   537    19x                  $hits[$key] = $entry;
-    538                     }
-    539                 }
-    540
-+   541    85x          return $hits;
-    542             }
-    543
-    544             /**
-    545              * @param-out mixed $value
-    546              * @return Entry|null
-    547              */
-+   548   390x      private function lookup(string $key, mixed &$value): ?array
-    549             {
-+   550   390x          $entry = $this->deferred[$key] ?? $this->store->one($key);
-    551
-+   552   390x          if (!is_array($entry)) {
-+   553   178x              return null;
-    554                 }
-    555
-+   556   271x          $expiresAt = $entry[2] ?? null;
-    557
-+   558   271x          if ($expiresAt !== null && $expiresAt <= $this->now()) {
-+   559    40x              return null;
-    560                 }
-    561
-+   562   256x          if (($entry[4] ?? []) !== [] && !$this->tagged($entry)) {
-+   563    39x              return null;
-    564                 }
-    565
-+   566   243x          if (!($entry[1] ?? false)) {
-+   567   183x              $value = $entry[0];
-    568
-+   569   183x              return $entry;
-    570                 }
++   521    28x          return $items;
+    522             }
+    523
+    524             /**
+    525              * @param list<string> $keys
+    526              * @param array<array-key, mixed> $values
+    527              * @param-out array<array-key, mixed> $values
+    528              * @return array<array-key, Entry>
+    529              */
++   530    85x      private function load(array $keys, array &$values): array
+    531             {
++   532    85x          if ($this->deferred === []) {
++   533    78x              $found = $this->store->fetch($keys);
+    534                 } else {
++   535     7x              $found = [];
++   536     7x              $fetch = [];
+    537
++   538     7x              foreach ($keys as $key) {
++   539     7x                  if (isset($this->deferred[$key])) {
++   540     7x                      $found[$key] = $this->deferred[$key];
+    541                         } else {
++   542     7x                      $fetch[] = $key;
+    543                         }
+    544                     }
+    545
++   546     7x              if ($fetch !== []) {
++   547     7x                  $found += $this->store->fetch($fetch);
+    548                     }
+    549                 }
+    550
++   551    85x          $entries = [];
++   552    85x          $tagged = false;
+    553
++   554    85x          foreach ($found as $key => $entry) {
++   555    69x              if (is_array($entry)) {
++   556    69x                  $entries[$key] = $entry;
++   557    69x                  $tagged = $tagged || ($entry[4] ?? []) !== [];
+    558                     }
+    559                 }
+    560
++   561    85x          $counters = $tagged ? $this->counters($entries) : [];
++   562    85x          $now = null;
++   563    85x          $hits = [];
+    564
++   565    85x          foreach ($entries as $key => $entry) {
++   566    69x              $expiresAt = $entry[2] ?? null;
+    567
++   568    69x              if ($expiresAt !== null && $expiresAt <= ($now ??= $this->now())) {
++   569     5x                  continue;
+    570                     }
     571
-+   572    61x          $ok = false;
-+   573    61x          $value = Codec::thaw($entry[0], $ok);
-    574
-+   575    61x          return $ok ? $entry : null;
-    576             }
-    577
-    578             /**
-    579              * @param Entry $entry
-    580              */
-+   581    82x      private function tagged(array $entry): bool
-    582             {
-+   583    82x          $tags = $entry[4] ?? [];
-    584
-+   585    82x          if (count($tags) === 1) {
-+   586    73x              $tag = array_key_first($tags);
-    587
-+   588    73x              return $this->store->one(self::TAG . $tag) === $tags[$tag];
-    589                 }
-    590
-+   591    18x          return self::current($entry, $this->counters([$entry]));
-    592             }
-    593
-+   594   622x      private function now(): float
-    595             {
-+   596   622x          return $this->system ? microtime(true) : (float) $this->clock->now()->format('U.u');
-    597             }
-    598
-    599             /**
-    600              * @param Entry $entry
-    601              */
-+   602    12x      private function item(string $key, array $entry, mixed $value): CacheItem
-    603             {
-+   604    12x          return ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
-    605             }
++   572    68x              if (($entry[4] ?? []) !== [] && !self::current($entry, $counters)) {
++   573     1x                  continue;
+    574                     }
+    575
++   576    68x              if (!($entry[1] ?? false)) {
++   577    51x                  $values[$key] = $entry[0];
++   578    51x                  $hits[$key] = $entry;
+    579
++   580    51x                  continue;
+    581                     }
+    582
++   583    19x              $ok = false;
++   584    19x              $value = Codec::thaw($entry[0], $ok);
+    585
++   586    19x              if ($ok) {
++   587    19x                  $values[$key] = $value;
++   588    19x                  $hits[$key] = $entry;
+    589                     }
+    590                 }
+    591
++   592    85x          return $hits;
+    593             }
+    594
+    595             /**
+    596              * @param-out mixed $value
+    597              * @return Entry|null
+    598              */
++   599   433x      private function lookup(string $key, mixed &$value): ?array
+    600             {
++   601   433x          $entry = $this->deferred[$key] ?? $this->store->one($key);
+    602
++   603   433x          if (!is_array($entry)) {
++   604   210x              return null;
+    605                 }
     606
-+   607    14x      private function observe(string $key, bool $hit): void
-    608             {
-+   609    14x          $this->dispatcher?->dispatch($hit ? new CacheHit($this->namespace, $key) : new CacheMiss($this->namespace, $key));
-    610             }
-    611
-+   612    30x      private function flight(string $key): string
-    613             {
-+   614    30x          return $this->store->scope() . "\0" . $this->namespace . "\0" . $key;
-    615             }
++   607   282x          $expiresAt = $entry[2] ?? null;
+    608
++   609   282x          if ($expiresAt !== null && $expiresAt <= $this->now()) {
++   610    47x              return null;
+    611                 }
+    612
++   613   264x          if (($entry[4] ?? []) !== [] && !$this->tagged($entry)) {
++   614    39x              return null;
+    615                 }
     616
-    617             /**
-    618              * @param Closure(CacheItem): mixed $compute
-    619              */
-+   620    27x      private function compute(string $key, Closure $compute, bool $locked, bool $early): mixed
-    621             {
-+   622    27x          $flight = $this->flight($key);
-+   623    27x          InFlight::begin($flight);
-    624
-    625                 try {
-+   626    27x              $item = ($this->miss)($key);
-+   627    27x              $started = hrtime(true);
-+   628    27x              $value = $compute($item);
-+   629    27x              $seconds = (float) (hrtime(true) - $started) / 1e9;
-+   630    27x              $this->write($item->set($value), $seconds);
-+   631    27x              $this->dispatcher?->dispatch(new ValueComputed($this->namespace, $key, $seconds, $early));
-    632
-+   633    27x              return $value;
-    634                 } finally {
-+   635    27x              InFlight::end($flight);
-    636
-+   637    27x              if ($locked) {
-+   638    25x                  $this->store->unlock($key);
-    639                     }
++   617   251x          if (!($entry[1] ?? false)) {
++   618   189x              $value = $entry[0];
+    619
++   620   189x              return $entry;
+    621                 }
+    622
++   623    66x          $ok = false;
++   624    66x          $value = Codec::thaw($entry[0], $ok);
+    625
++   626    66x          return $ok ? $entry : null;
+    627             }
+    628
+    629             /**
+    630              * @param Entry $entry
+    631              */
++   632    82x      private function tagged(array $entry): bool
+    633             {
++   634    82x          $tags = $entry[4] ?? [];
+    635
++   636    82x          if (count($tags) === 1) {
++   637    73x              $tag = array_key_first($tags);
+    638
++   639    73x              return $this->store->one(self::TAG . $tag) === $tags[$tag];
     640                 }
-    641             }
-    642
-    643             /**
-    644              * @param Entry $entry
-    645              */
-+   646    14x      private function early(array $entry, float $beta): bool
-    647             {
-+   648    14x          if ($beta === INF) {
-+   649     4x              return true;
-    650                 }
-    651
-+   652    10x          $expiresAt = $entry[2] ?? null;
-    653
-+   654    10x          if ($expiresAt === null || $beta === 0.0) {
-+   655     4x              return false;
-    656                 }
+    641
++   642    18x          return self::current($entry, $this->counters([$entry]));
+    643             }
+    644
++   645   666x      private function now(): float
+    646             {
++   647   666x          return $this->system ? microtime(true) : (float) $this->clock->now()->format('U.u');
+    648             }
+    649
+    650             /**
+    651              * @param Entry $entry
+    652              */
++   653    12x      private function item(string $key, array $entry, mixed $value): CacheItem
+    654             {
++   655    12x          return ($this->hit)($key, $value, $entry[2] ?? null, $entry[4] ?? []);
+    656             }
     657
-+   658     6x          $now = $this->now();
-+   659     6x          $window = ($entry[3] ?? 0.0) * $beta;
-    660
-+   661     6x          if ($expiresAt - $now > $window * 40.0) {
-+   662     3x              return false;
-    663                 }
-    664
-+   665     4x          $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
-    666
-+   667     4x          return $now - $window * log($random) >= $expiresAt;
-    668             }
-    669
-    670             /**
-    671              * @return Entry|null
-    672              */
-+   673   510x      private function entry(CacheItemInterface $item, float $delta): ?array
-    674             {
-+   675   510x          if (!$item instanceof CacheItem) {
-+   676     7x              Keys::key($item->getKey());
-    677
-+   678     7x              return null;
-    679                 }
-    680
-+   681   504x          $key = $item->getKey();
-+   682   504x          $value = $item->get();
-+   683   504x          $serialized = !Codec::plain($key, $value);
-+   684   488x          $payload = $serialized ? Codec::freeze($key, $value) : $value;
-+   685   478x          $expiresAt = ($this->expiry)($item);
-    686
-+   687   478x          if ($expiresAt === false) {
-+   688   430x              $expiresAt = $this->defaultLifetime === null ? null : $this->now() + (float) $this->defaultLifetime;
-    689                 }
-    690
-+   691   478x          $tags = $item->tags;
-    692
-+   693   478x          $this->onSave?->__invoke($key, $value, $item->expiresAt, $tags);
-    694
-+   695   478x          $versions = $tags === [] ? [] : $this->versions($tags);
-    696
-+   697   478x          return $versions === null ? null : self::record($payload, $serialized, $expiresAt, $delta, $versions);
-    698             }
-    699
-    700             /**
-    701              * @param array<array-key, int> $tags
-    702              * @return Entry
-    703              */
-+   704   632x      private static function record(mixed $payload, bool $serialized, ?float $expiresAt, float $delta, array $tags): array
-    705             {
-+   706   632x          if ($tags !== []) {
-+   707   103x              return [$payload, $serialized, $expiresAt, $delta, $tags];
-    708                 }
-    709
-+   710   563x          if ($serialized || $expiresAt !== null || $delta !== 0.0) {
-+   711   158x              return [$payload, $serialized, $expiresAt, $delta];
-    712                 }
-    713
-+   714   423x          return [$payload];
-    715             }
-    716
-    717             /**
-    718              * @param non-empty-list<string> $tags
-    719              * @return array<array-key, int>|null
-    720              */
-+   721   103x      private function versions(array $tags): ?array
-    722             {
-+   723   103x          $keys = array_map(static fn(string $tag): string => self::TAG . $tag, $tags);
-+   724   103x          $found = $this->store->fetch($keys);
-+   725   103x          $versions = [];
-    726
-+   727   103x          foreach ($keys as $index => $key) {
-+   728   103x              $version = $found[$key] ?? null;
-    729
-+   730   103x              if (!is_int($version)) {
-+   731   103x                  $fresh = $this->randomizer->getInt(1, 2 ** 62);
-+   732   103x                  $version = $this->store->add($key, $fresh) ? $fresh : ($this->store->fetch([$key])[$key] ?? null);
-    733                     }
-    734
-+   735   103x              if (!is_int($version)) {
-+   736     1x                  return null;
-    737                     }
-    738
-+   739   103x              $versions[$tags[$index]] = $version;
++   658    14x      private function observe(string $key, bool $hit): void
+    659             {
++   660    14x          $this->dispatcher?->dispatch($hit ? new CacheHit($this->namespace, $key) : new CacheMiss($this->namespace, $key));
+    661             }
+    662
++   663    30x      private function flight(string $key): string
+    664             {
++   665    30x          return $this->store->scope() . "\0" . $this->namespace . "\0" . $key;
+    666             }
+    667
+    668             /**
+    669              * @param Closure(CacheItem): mixed $compute
+    670              */
++   671    27x      private function compute(string $key, Closure $compute, bool $locked, bool $early): mixed
+    672             {
++   673    27x          $flight = $this->flight($key);
++   674    27x          InFlight::begin($flight);
+    675
+    676                 try {
++   677    27x              $item = ($this->miss)($key);
++   678    27x              $started = hrtime(true);
++   679    27x              $value = $compute($item);
++   680    27x              $seconds = (float) (hrtime(true) - $started) / 1e9;
++   681    27x              $this->write($item->set($value), $seconds);
++   682    27x              $this->dispatcher?->dispatch(new ValueComputed($this->namespace, $key, $seconds, $early));
+    683
++   684    27x              return $value;
+    685                 } finally {
++   686    27x              InFlight::end($flight);
+    687
++   688    27x              if ($locked) {
++   689    25x                  $this->store->unlock($key);
+    690                     }
+    691                 }
+    692             }
+    693
+    694             /**
+    695              * @param Entry $entry
+    696              */
++   697    14x      private function early(array $entry, float $beta): bool
+    698             {
++   699    14x          if ($beta === INF) {
++   700     4x              return true;
+    701                 }
+    702
++   703    10x          $expiresAt = $entry[2] ?? null;
+    704
++   705    10x          if ($expiresAt === null || $beta === 0.0) {
++   706     4x              return false;
+    707                 }
+    708
++   709     6x          $now = $this->now();
++   710     6x          $window = ($entry[3] ?? 0.0) * $beta;
+    711
++   712     6x          if ($expiresAt - $now > $window * 40.0) {
++   713     3x              return false;
+    714                 }
+    715
++   716     4x          $random = $this->randomizer->getFloat(0.0, 1.0, IntervalBoundary::OpenClosed);
+    717
++   718     4x          return $now - $window * log($random) >= $expiresAt;
+    719             }
+    720
+    721             /**
+    722              * @return Entry|null
+    723              */
++   724   528x      private function entry(CacheItemInterface $item, float $delta): ?array
+    725             {
++   726   528x          if (!$item instanceof CacheItem) {
++   727     7x              Keys::key($item->getKey());
+    728
++   729     7x              return null;
+    730                 }
+    731
++   732   522x          $key = $item->getKey();
++   733   522x          $value = $item->get();
++   734   522x          $serialized = !Codec::plain($key, $value);
++   735   506x          $payload = $serialized ? Codec::freeze($key, $value) : $value;
++   736   496x          $expiresAt = ($this->expiry)($item);
+    737
++   738   496x          if ($expiresAt === false) {
++   739   451x              $expiresAt = $this->defaultLifetime === null ? null : $this->now() + (float) $this->defaultLifetime;
     740                 }
     741
-+   742   103x          return $versions;
-    743             }
-    744
-    745             /**
-    746              * @param array<array-key, Entry> $entries
-    747              * @return array<array-key, Entry|int>
-    748              */
-+   749    20x      private function counters(array $entries): array
-    750             {
-+   751    20x          $keys = [];
-    752
-+   753    20x          foreach ($entries as $entry) {
-+   754    20x              foreach (array_keys($entry[4] ?? []) as $tag) {
-+   755    20x                  $keys[self::TAG . $tag] = true;
-    756                     }
-    757                 }
-    758
-+   759    20x          return $this->store->fetch(array_map(strval(...), array_keys($keys)));
-    760             }
-    761
-    762             /**
-    763              * @param Entry $entry
-    764              * @param array<array-key, Entry|int> $counters
-    765              */
-+   766    20x      private static function current(array $entry, array $counters): bool
-    767             {
-+   768    20x          foreach ($entry[4] ?? [] as $tag => $version) {
-+   769    20x              if (($counters[self::TAG . $tag] ?? null) !== $version) {
-+   770    14x                  return false;
-    771                     }
-    772                 }
-    773
-+   774    11x          return true;
-    775             }
-    776
-    777             /**
-    778              * @param array<array-key, Entry> $entries
-    779              */
-+   780    58x      private function persist(array $entries, Operation $operation): bool
-    781             {
-+   782    58x          $now = $this->now();
-+   783    58x          $live = [];
-+   784    58x          $dead = [];
++   742   496x          $tags = $item->tags;
+    743
++   744   496x          $this->onSave?->__invoke($key, $value, $item->expiresAt, $tags);
+    745
++   746   496x          $versions = $tags === [] ? [] : $this->versions($tags);
+    747
++   748   496x          return $versions === null ? null : self::record($payload, $serialized, $expiresAt, $delta, $versions);
+    749             }
+    750
+    751             /**
+    752              * @param array<array-key, int> $tags
+    753              * @return Entry
+    754              */
++   755   673x      private static function record(mixed $payload, bool $serialized, ?float $expiresAt, float $delta, array $tags): array
+    756             {
++   757   673x          if ($tags !== []) {
++   758   103x              return [$payload, $serialized, $expiresAt, $delta, $tags];
+    759                 }
+    760
++   761   604x          if ($serialized || $expiresAt !== null || $delta !== 0.0) {
++   762   166x              return [$payload, $serialized, $expiresAt, $delta];
+    763                 }
+    764
++   765   460x          return [$payload];
+    766             }
+    767
+    768             /**
+    769              * @param non-empty-list<string> $tags
+    770              * @return array<array-key, int>|null
+    771              */
++   772   103x      private function versions(array $tags): ?array
+    773             {
++   774   103x          $keys = array_map(static fn(string $tag): string => self::TAG . $tag, $tags);
++   775   103x          $found = $this->store->fetch($keys);
++   776   103x          $versions = [];
+    777
++   778   103x          foreach ($keys as $index => $key) {
++   779   103x              $version = $found[$key] ?? null;
+    780
++   781   103x              if (!is_int($version)) {
++   782   103x                  $fresh = $this->randomizer->getInt(1, 2 ** 62);
++   783   103x                  $version = $this->store->add($key, $fresh) ? $fresh : ($this->store->fetch([$key])[$key] ?? null);
+    784                     }
     785
-+   786    58x          foreach ($entries as $key => $entry) {
-+   787    58x              $expiresAt = $entry[2] ?? null;
-    788
-+   789    58x              if ($expiresAt !== null && $expiresAt <= $now) {
-+   790    12x                  $dead[] = (string) $key;
-    791                     } else {
-+   792    46x                  $live[$key] = $entry;
-    793                     }
-    794                 }
++   786   103x              if (!is_int($version)) {
++   787     1x                  return null;
+    788                     }
+    789
++   790   103x              $versions[$tags[$index]] = $version;
+    791                 }
+    792
++   793   103x          return $versions;
+    794             }
     795
-+   796    58x          $stored = $live === [] || $this->store->store($live, $now);
-+   797    58x          $deleted = $dead === [] || $this->store->delete($dead);
-    798
-+   799    58x          if (!$stored || !$deleted) {
-+   800     1x              $this->failed(array_map(strval(...), array_keys($entries)), $operation);
-    801
-+   802     1x              return false;
-    803                 }
-    804
-+   805    57x          foreach (array_keys($live) as $key) {
-+   806    45x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, (string) $key));
-    807                 }
-    808
-+   809    57x          return true;
-    810             }
-    811
-    812             /**
-    813              * @param Entry $entry
-    814              */
-+   815   568x      private function persistOne(string $key, array $entry, float $now, Operation $operation): bool
-    816             {
-+   817   568x          $expiresAt = $entry[2] ?? null;
-+   818   568x          $live = $expiresAt === null || $expiresAt > $now;
-    819
-+   820   568x          if (!($live ? $this->store->store([$key => $entry], $now) : $this->store->delete([$key]))) {
-+   821     3x              $this->failed([$key], $operation);
-    822
-+   823     3x              return false;
-    824                 }
-    825
-+   826   566x          if ($live) {
-+   827   566x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, $key));
-    828                 }
-    829
-+   830   566x          return true;
-    831             }
-    832
-    833             /**
-    834              * @param list<string> $keys
-    835              */
-+   836    11x      private function failed(array $keys, Operation $operation): void
-    837             {
-+   838    11x          $this->dispatcher?->dispatch(new CacheWriteFailed($this->namespace, $keys, $operation));
-    839             }
-    840         }
+    796             /**
+    797              * @param array<array-key, Entry> $entries
+    798              * @return array<array-key, Entry|int>
+    799              */
++   800    20x      private function counters(array $entries): array
+    801             {
++   802    20x          $keys = [];
+    803
++   804    20x          foreach ($entries as $entry) {
++   805    20x              foreach (array_keys($entry[4] ?? []) as $tag) {
++   806    20x                  $keys[self::TAG . $tag] = true;
+    807                     }
+    808                 }
+    809
++   810    20x          return $this->store->fetch(array_map(strval(...), array_keys($keys)));
+    811             }
+    812
+    813             /**
+    814              * @param Entry $entry
+    815              * @param array<array-key, Entry|int> $counters
+    816              */
++   817    20x      private static function current(array $entry, array $counters): bool
+    818             {
++   819    20x          foreach ($entry[4] ?? [] as $tag => $version) {
++   820    20x              if (($counters[self::TAG . $tag] ?? null) !== $version) {
++   821    14x                  return false;
+    822                     }
+    823                 }
+    824
++   825    11x          return true;
+    826             }
+    827
+    828             /**
+    829              * @param array<array-key, Entry> $entries
+    830              */
++   831   118x      private function persist(array $entries, Operation $operation): bool
+    832             {
++   833   118x          $now = $this->now();
++   834   118x          $live = [];
++   835   118x          $dead = [];
+    836
++   837   118x          foreach ($entries as $key => $entry) {
++   838   118x              $expiresAt = $entry[2] ?? null;
+    839
++   840   118x              if ($expiresAt !== null && $expiresAt <= $now) {
++   841    12x                  $dead[] = (string) $key;
+    842                     } else {
++   843   106x                  $live[$key] = $entry;
+    844                     }
+    845                 }
+    846
++   847   118x          $stored = $live === [] || $this->store->store($live, $now);
++   848   118x          $deleted = $dead === [] || $this->store->delete($dead);
+    849
++   850   118x          if (!$stored || !$deleted) {
++   851     2x              $this->failed(array_map(strval(...), array_keys($entries)), $operation);
+    852
++   853     2x              return false;
+    854                 }
+    855
++   856   117x          foreach (array_keys($live) as $key) {
++   857   105x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, (string) $key));
+    858                 }
+    859
++   860   117x          return true;
+    861             }
+    862
+    863             /**
+    864              * @param Entry $entry
+    865              */
++   866   542x      private function persistOne(string $key, array $entry, float $now, Operation $operation): bool
+    867             {
++   868   542x          $expiresAt = $entry[2] ?? null;
++   869   542x          $live = $expiresAt === null || $expiresAt > $now;
+    870
++   871   542x          if (!($live ? $this->store->store([$key => $entry], $now) : $this->store->delete([$key]))) {
++   872     3x              $this->failed([$key], $operation);
+    873
++   874     3x              return false;
+    875                 }
+    876
++   877   540x          if ($live) {
++   878   540x              $this->dispatcher?->dispatch(new CacheWritten($this->namespace, $key));
+    879                 }
+    880
++   881   540x          return true;
+    882             }
+    883
+    884             /**
+    885              * @param list<string> $keys
+    886              */
++   887    12x      private function failed(array $keys, Operation $operation): void
+    888             {
++   889    12x          $this->dispatcher?->dispatch(new CacheWriteFailed($this->namespace, $keys, $operation));
+    890             }
+    891         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

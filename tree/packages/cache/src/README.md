@@ -2,13 +2,13 @@
 
 # `packages/cache/src/`
 
-**100.0%** covered: 882 of 882.
+**100.0%** covered: 908 of 908.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Events/](Events/README.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 12 | 12 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 749 | 749 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 775 | 775 | 0 |
 | [Testing/](Testing/README.md) | 100.0% | ██████████ | 80 | 80 | 0 |
 | [ApcuPool.php](ApcuPool.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [CacheItem.php](CacheItem.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |

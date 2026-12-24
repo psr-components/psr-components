@@ -2,13 +2,19 @@
 
 # `packages/cache/src/Internal/Delegates.php`
 
-**100.0%** of lines covered: 14 of 14.
+**100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/Delegates.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/Delegates.php) at `d2f0bda`
 
 ## Uncovered lines
 
 None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-24 | no change | 100.0% | [#73 perf\(simple-cache\): hand setMultiple\(\) to a Cache pool as one batch](https://github.com/psr-components/psr-components/pull/73) |
 
 ## Source
 
@@ -35,9 +41,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             private readonly Core $core;
      19
      20             #[Override]
-+    21   516x      public function getItem(string $key): CacheItem
++    21   536x      public function getItem(string $key): CacheItem
      22             {
-+    23   516x          return $this->core->getItem($key);
++    23   536x          return $this->core->getItem($key);
      24             }
      25
      26             /**
@@ -51,15 +57,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34             }
      35
      36             #[Override]
-+    37   238x      public function hasItem(string $key): bool
++    37   270x      public function hasItem(string $key): bool
      38             {
-+    39   238x          return $this->core->hasItem($key);
++    39   270x          return $this->core->hasItem($key);
      40             }
      41
      42             #[Override]
-+    43  1564x      public function clear(): bool
++    43  1576x      public function clear(): bool
      44             {
-+    45  1564x          return $this->core->clear();
++    45  1576x          return $this->core->clear();
      46             }
      47
      48             #[Override]
@@ -72,9 +78,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      55              * @param array<array-key, string> $keys
      56              */
      57             #[Override]
-+    58   120x      public function deleteItems(array $keys): bool
++    58   114x      public function deleteItems(array $keys): bool
      59             {
-+    60   120x          return $this->core->deleteItems($keys);
++    60   114x          return $this->core->deleteItems($keys);
      61             }
      62
      63             #[Override]
@@ -84,15 +90,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67             }
      68
      69             #[Override]
-+    70   142x      public function saveDeferred(CacheItemInterface $item): bool
++    70   162x      public function saveDeferred(CacheItemInterface $item): bool
      71             {
-+    72   142x          return $this->core->saveDeferred($item);
++    72   162x          return $this->core->saveDeferred($item);
      73             }
      74
      75             #[Override]
-+    76    68x      public function commit(): bool
++    76    72x      public function commit(): bool
      77             {
-+    78    68x          return $this->core->commit();
++    78    72x          return $this->core->commit();
      79             }
      80
      81             #[Override]
@@ -102,9 +108,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      85             }
      86
      87             #[Override]
-+    88   186x      public function fetch(string $key, mixed $default = null): mixed
++    88   197x      public function fetch(string $key, mixed $default = null): mixed
      89             {
-+    90   186x          return $this->core->fetch($key, $default);
++    90   197x          return $this->core->fetch($key, $default);
      91             }
      92
      93             /**
@@ -118,17 +124,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     101             }
     102
     103             #[Override]
-+   104   264x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
++   104   221x      public function put(string $key, mixed $value, int|DateInterval|null $ttl = null): bool
     105             {
-+   106   264x          return $this->core->put($key, $value, $ttl);
++   106   221x          return $this->core->put($key, $value, $ttl);
     107             }
     108
-    109             #[Override]
-+   110    80x      public function invalidateTags(string ...$tags): bool
-    111             {
-+   112    80x          return $this->core->invalidateTags(...$tags);
-    113             }
-    114         }
+    109             /**
+    110              * @param array<array-key, mixed> $values
+    111              */
+    112             #[Override]
++   113   119x      public function putMany(array $values, int|DateInterval|null $ttl = null): bool
+    114             {
++   115   119x          return $this->core->putMany($values, $ttl);
+    116             }
+    117
+    118             #[Override]
++   119    80x      public function invalidateTags(string ...$tags): bool
+    120             {
++   121    80x          return $this->core->invalidateTags(...$tags);
+    122             }
+    123         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

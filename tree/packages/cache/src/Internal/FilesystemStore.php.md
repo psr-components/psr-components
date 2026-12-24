@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 141 of 141.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/cache/src/Internal/FilesystemStore.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/cache/src/Internal/FilesystemStore.php) at `d2f0bda`
 
 ## Uncovered lines
 
@@ -45,13 +45,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28
      29             private readonly ?int $group;
      30
-+    31   444x      public function __construct(private readonly string $directory, private readonly string $namespace, bool $shared = false)
++    31   456x      public function __construct(private readonly string $directory, private readonly string $namespace, bool $shared = false)
      32             {
-+    33   444x          $this->root = $directory . '/' . hash('xxh128', $namespace);
-+    34   444x          $this->directoryMode = $shared ? 0o2770 : 0o700;
-+    35   444x          $this->fileMode = $shared ? 0o660 : 0o600;
-+    36   444x          $group = $shared ? filegroup($directory) : false;
-+    37   444x          $this->group = is_int($group) ? $group : null;
++    33   456x          $this->root = $directory . '/' . hash('xxh128', $namespace);
++    34   456x          $this->directoryMode = $shared ? 0o2770 : 0o700;
++    35   456x          $this->fileMode = $shared ? 0o660 : 0o600;
++    36   456x          $group = $shared ? filegroup($directory) : false;
++    37   456x          $this->group = is_int($group) ? $group : null;
      38             }
      39
      40             #[Override]
@@ -61,14 +61,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      44             }
      45
      46             #[Override]
-+    47   164x      public function one(string $key): array|int|null
++    47   175x      public function one(string $key): array|int|null
      48             {
-+    49   164x          set_error_handler(static fn(): bool => true);
++    49   175x          set_error_handler(static fn(): bool => true);
      50
      51                 try {
-+    52   164x              return $this->read($key);
++    52   175x              return $this->read($key);
      53                 } finally {
-+    54   164x              restore_error_handler();
++    54   175x              restore_error_handler();
      55                 }
      56             }
      57
@@ -94,38 +94,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      77             }
      78
      79             #[Override]
-+    80   142x      public function store(array $entries, float $now): bool
++    80   150x      public function store(array $entries, float $now): bool
      81             {
-+    82   142x          $stored = true;
-+    83   142x          set_error_handler(static fn(): bool => true);
++    82   150x          $stored = true;
++    83   150x          set_error_handler(static fn(): bool => true);
      84
      85                 try {
-+    86   142x              foreach ($entries as $key => $entry) {
-+    87   142x                  $stored = $this->write($this->path((string) $key), FileFormat::encode($entry, (string) $key), false) && $stored;
++    86   150x              foreach ($entries as $key => $entry) {
++    87   150x                  $stored = $this->write($this->path((string) $key), FileFormat::encode($entry, (string) $key), false) && $stored;
      88                     }
      89                 } finally {
-+    90   142x              restore_error_handler();
++    90   150x              restore_error_handler();
      91                 }
      92
-+    93   142x          return $stored;
++    93   150x          return $stored;
      94             }
      95
      96             #[Override]
-+    97    26x      public function delete(array $keys): bool
++    97    30x      public function delete(array $keys): bool
      98             {
-+    99    26x          $deleted = true;
-+   100    26x          set_error_handler(static fn(): bool => true);
++    99    30x          $deleted = true;
++   100    30x          set_error_handler(static fn(): bool => true);
     101
     102                 try {
-+   103    26x              foreach ($keys as $key) {
-+   104    26x                  $path = $this->path($key);
-+   105    26x                  $deleted = (unlink($path) || !is_file($path)) && $deleted;
++   103    30x              foreach ($keys as $key) {
++   104    30x                  $path = $this->path($key);
++   105    30x                  $deleted = (unlink($path) || !is_file($path)) && $deleted;
     106                     }
     107                 } finally {
-+   108    26x              restore_error_handler();
++   108    30x              restore_error_handler();
     109                 }
     110
-+   111    26x          return $deleted;
++   111    30x          return $deleted;
     112             }
     113
     114             #[Override]
@@ -277,19 +277,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     260             /**
     261              * @return Entry|int|null
     262              */
-+   263   180x      private function read(string $key): array|int|null
++   263   191x      private function read(string $key): array|int|null
     264             {
-+   265   180x          $path = $this->path($key);
-+   266   180x          $bytes = str_contains($key, '@') ? self::readLocked($path) : file_get_contents($path);
++   265   191x          $path = $this->path($key);
++   266   191x          $bytes = str_contains($key, '@') ? self::readLocked($path) : file_get_contents($path);
     267
-+   268   180x          return is_string($bytes) ? FileFormat::decode($bytes, $key) : null;
++   268   191x          return is_string($bytes) ? FileFormat::decode($bytes, $key) : null;
     269             }
     270
-+   271   183x      private function path(string $key): string
++   271   195x      private function path(string $key): string
     272             {
-+   273   183x          $hash = hash('xxh128', $key);
++   273   195x          $hash = hash('xxh128', $key);
     274
-+   275   183x          return $this->root . '/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash;
++   275   195x          return $this->root . '/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash;
     276             }
     277
 +   278    27x      private static function readLocked(string $path): string|false
@@ -307,53 +307,53 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   290    21x          return $bytes;
     291             }
     292
-+   293   146x      private function write(string $path, string $bytes, bool $exclusive): bool
++   293   154x      private function write(string $path, string $bytes, bool $exclusive): bool
     294             {
-+   295   146x          $temp = dirname($path) . '/.tmp-' . bin2hex(random_bytes(8));
-+   296   146x          $handle = $this->open($temp, 'x');
++   295   154x          $temp = dirname($path) . '/.tmp-' . bin2hex(random_bytes(8));
++   296   154x          $handle = $this->open($temp, 'x');
     297
-+   298   146x          if ($handle === false) {
++   298   154x          if ($handle === false) {
 +   299     1x              return false;
     300                 }
     301
-+   302   146x          $written = chmod($temp, $this->fileMode) && fwrite($handle, $bytes) === strlen($bytes);
-+   303   146x          fclose($handle);
-+   304   146x          $placed = $written && ($exclusive ? link($temp, $path) : rename($temp, $path));
++   302   154x          $written = chmod($temp, $this->fileMode) && fwrite($handle, $bytes) === strlen($bytes);
++   303   154x          fclose($handle);
++   304   154x          $placed = $written && ($exclusive ? link($temp, $path) : rename($temp, $path));
     305
-+   306   146x          if ($exclusive || !$placed) {
++   306   154x          if ($exclusive || !$placed) {
 +   307    30x              unlink($temp);
     308                 }
     309
-+   310   146x          return $placed;
++   310   154x          return $placed;
     311             }
     312
     313             /**
     314              * @return resource|false
     315              */
-+   316   146x      private function open(string $path, string $mode)
++   316   154x      private function open(string $path, string $mode)
     317             {
-+   318   146x          $handle = fopen($path, $mode);
++   318   154x          $handle = fopen($path, $mode);
     319
-+   320   146x          if ($handle === false && $this->directories(dirname($path))) {
-+   321   146x              $handle = fopen($path, $mode);
++   320   154x          if ($handle === false && $this->directories(dirname($path))) {
++   321   154x              $handle = fopen($path, $mode);
     322                 }
     323
-+   324   146x          return $handle;
++   324   154x          return $handle;
     325             }
     326
-+   327   146x      private function directories(string $leaf): bool
++   327   154x      private function directories(string $leaf): bool
     328             {
-+   329   146x          foreach ([$this->root, dirname($leaf), $leaf] as $directory) {
-+   330   146x              if (!is_dir($directory) && mkdir($directory, 0o700)) {
-+   331   146x                  if ($this->group !== null) {
++   329   154x          foreach ([$this->root, dirname($leaf), $leaf] as $directory) {
++   330   154x              if (!is_dir($directory) && mkdir($directory, 0o700)) {
++   331   154x                  if ($this->group !== null) {
 +   332     1x                      chgrp($directory, $this->group);
     333                         }
     334
-+   335   146x                  chmod($directory, $this->directoryMode);
++   335   154x                  chmod($directory, $this->directoryMode);
     336                     }
     337                 }
     338
-+   339   146x          return is_dir($leaf);
++   339   154x          return is_dir($leaf);
     340             }
     341
 +   342   101x      private static function remove(string $directory): void
