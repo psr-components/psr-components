@@ -262,7 +262,7 @@ final class ExtQuicConnection implements QuicConnection
         return match ($e->event) {
             Exception::RESOLVE => Failures::resolve($host, $e->reason),
             Exception::CONNECT => Failures::dial($host, $port, $e->reason),
-            Exception::REFUSED => Failures::refused($port),
+            Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port),
             Exception::UNREACHABLE => Failures::unreachable(),
             Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
             Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),

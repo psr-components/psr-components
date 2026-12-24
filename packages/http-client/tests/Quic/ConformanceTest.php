@@ -1011,6 +1011,52 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
         ->and(\array_slice($failure, 1))->toBe([true, true]);
 })->with('implementations');
 
+it('keeps handshaking after the network reports the server unreachable once the server has answered', function (Closure $connect): void {
+    $result = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start(stallHandshake: true);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->answered(...), Deadline::in(5));
+        $before = [$connection->answered(), $connection->established()];
+        $udp->stop();
+        $refused = UdpServer::refuse($connection);
+        $udp->restart();
+        $udp->act(static fn(TestServer $server, int $now) => $server->send('Handshake', new Ping(), $now));
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+
+        return [...$before, $refused, $connection->established(), $connection->closed()];
+    });
+
+    expect($result)->toBe([true, false, true, true, false]);
+})->with('implementations');
+
+it('fails as Connect after two retransmission timeouts when the network reports the server unreachable once it has answered and nothing more arrives', function (Closure $connect): void {
+    [$failure, $elapsed, $later, $closed] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start(stallHandshake: true);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->answered(...), Deadline::in(5));
+        $udp->stop();
+        $stopped = hrtime(true);
+        $failure = null;
+
+        try {
+            Driver::until($connection, $connection->established(...), Deadline::in(5));
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        $elapsed = (hrtime(true) - $stopped) / 1e9;
+        $later = array_filter(UdpServer::outcomes(UdpServer::calls($connection, 3)), static fn(mixed $outcome): bool => $outcome !== $failure);
+
+        return [$failure, $elapsed, $later, $connection->closed()];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toBe('the server answered over UDP, then the network reported it unreachable and nothing more arrived from it through two retransmission timeouts, before the QUIC handshake finished; set http3: Http3::Off if UDP is blocked')
+        ->and($elapsed)->toBeLessThan(2.0)
+        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null])
+        ->and($closed)->toBeTrue();
+})->with('implementations');
+
 it('fails as Closed after two retransmission timeouts when the network reports the server unreachable after the handshake and nothing arrives', function (Closure $connect, bool $sendAgain): void {
     [$failure, $where, $later, $elapsed] = new Loop()->run(static function () use ($connect, $sendAgain): array {
         $udp = UdpServer::start();

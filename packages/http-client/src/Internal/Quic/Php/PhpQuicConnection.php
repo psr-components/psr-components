@@ -270,7 +270,7 @@ final class PhpQuicConnection implements QuicConnection
             return;
         }
 
-        if ($this->core->established()) {
+        if ($this->core->answered()) {
             $this->core->unreachable();
         } else {
             $this->failure = $unreachable;
