@@ -246,7 +246,7 @@ final class Core
 
         if ($this->unreachable && $probes > 0 && ++$this->silentProbes >= self::UNREACHABLE_PROBES) {
             $this->draining = true;
-            $this->lifecycle->fail(Failures::unreachable());
+            $this->lifecycle->fail(Failures::unreachable($this->established()));
 
             return;
         }

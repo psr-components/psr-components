@@ -52,7 +52,7 @@ final class UdpServer
      * @param (Closure(TestServer, int): ?int)|null $hook
      * @param (Closure(): TestServer)|null $accept
      */
-    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0, private readonly bool $stallHandshake = false, private readonly bool $blackHole = false, string $host = self::HOST)
+    private function __construct(public readonly TestServer $server, private readonly ?Closure $hook = null, private readonly ?Closure $accept = null, int $port = 0, private readonly int $delayMs = 0, private bool $stallHandshake = false, private readonly bool $blackHole = false, string $host = self::HOST)
     {
         $this->socket = self::bind($host, $port);
         $this->port = self::port($this->socket);
@@ -169,6 +169,25 @@ final class UdpServer
         }
 
         fclose($this->socket);
+    }
+
+    public function restart(): void
+    {
+        $this->socket = self::bind(self::HOST, $this->port);
+        stream_set_blocking($this->socket, false);
+        $this->stallHandshake = false;
+        $this->task = Loop::running()->spawn($this->serve(...));
+    }
+
+    public static function refuse(QuicConnection $connection): bool
+    {
+        $socket = $connection->socket();
+        Quietly::run(static fn(): int|false => stream_socket_sendto($socket, "\x00"));
+        $read = [$socket];
+        $write = null;
+        $except = null;
+
+        return stream_select($read, $write, $except, 0, 500_000) === 1;
     }
 
     /**

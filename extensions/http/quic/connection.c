@@ -162,7 +162,7 @@ void psr_http_quic_network_refused(psr_http_quic_connection *connection)
         return;
     }
 
-    if (!ngtcp2_conn_get_handshake_completed2(connection->conn)) {
+    if (!connection->answered) {
         psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_REFUSED});
 
         return;
@@ -182,7 +182,7 @@ static void psr_http_quic_silent_probe(psr_http_quic_connection *connection, con
     }
 
     if (++connection->silent_probes >= PSR_HTTP_QUIC_UNREACHABLE_PROBES) {
-        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = PSR_HTTP_QUIC_UNREACHABLE});
+        psr_http_quic_record(connection, (psr_http_quic_failure) {.event = ngtcp2_conn_get_handshake_completed2(connection->conn) ? PSR_HTTP_QUIC_UNREACHABLE : PSR_HTTP_QUIC_REFUSED});
         connection->serving = true;
     }
 }
@@ -748,7 +748,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, process)
 
     if (probing) {
         ngtcp2_conn_get_conn_info2(connection->conn, &before);
-        probing = before.bytes_in_flight > 0;
+        probing = before.bytes_in_flight > 0 || !ngtcp2_conn_get_handshake_completed2(connection->conn);
     }
 
     psr_http_quic_expire(connection);
