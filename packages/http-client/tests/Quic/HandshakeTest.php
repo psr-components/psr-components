@@ -399,7 +399,7 @@ it('declares its first Initial lost once a later probe is acknowledged, and comp
 
     $link->now += 10 * Link::MS;
 
-    expect($timeout)->toBe(999 * Link::MS)
+    expect($timeout)->toBe(300 * Link::MS)
         ->and($link->run(static fn(): bool => $server->handshakeDoneAcked, $link->now + 5_000 * Link::MS))->toBeTrue()
         ->and($client->failure())->toBeNull();
 });

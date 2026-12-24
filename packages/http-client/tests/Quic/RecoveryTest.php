@@ -11,11 +11,11 @@ use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Tests\Support\Quic\Recoveries;
 use PsrComponents\Http\Client\Tests\Support\Quic\StreamPeers;
 
-it('starts the RTT estimate at 333 ms', function (): void {
+it('starts the RTT estimate at 100 ms', function (): void {
     $rtt = new Rtt();
 
-    expect($rtt->smoothed())->toBe(333_000_000)
-        ->and($rtt->variance())->toBe(166_500_000)
+    expect($rtt->smoothed())->toBe(100_000_000)
+        ->and($rtt->variance())->toBe(50_000_000)
         ->and($rtt->min())->toBe(0)
         ->and($rtt->sampled())->toBeFalse()
         ->and($rtt->latest())->toBe(0);
@@ -80,7 +80,7 @@ it('does not sample the RTT when only packets that are not ack eliciting are ack
     [$acked] = $recovery->acked(Space::Application, Recoveries::ack([0]), 100_000_000, true);
 
     expect(Recoveries::numbers($acked))->toBe([0])
-        ->and($rtt->smoothed())->toBe(333_000_000)
+        ->and($rtt->smoothed())->toBe(100_000_000)
         ->and($rtt->latest())->toBe(0)
         ->and($cc->bytesInFlight())->toBe(0);
 });
@@ -174,9 +174,9 @@ it('arms the PTO from the initial RTT, adding max_ack_delay only for Application
 
     expect($recovery->timer(true))->toBe($timer);
 })->with([
-    'Initial' => [Space::Initial, 999_000_000],
-    'Handshake' => [Space::Handshake, 999_000_000],
-    'Application' => [Space::Application, 1_024_000_000],
+    'Initial' => [Space::Initial, 300_000_000],
+    'Handshake' => [Space::Handshake, 300_000_000],
+    'Application' => [Space::Application, 325_000_000],
 ]);
 
 it('computes the PTO as smoothed + max(4 x variance, 1 ms) + max_ack_delay', function (Space $space, int $sample, int $duration): void {
@@ -203,7 +203,7 @@ it('arms the PTO for Application data only once the handshake is confirmed', fun
 
     expect($recovery->timer(false))->toBeNull()
         ->and($recovery->timeout(PHP_INT_MAX, false, true))->toBe([[], 0, null])
-        ->and($recovery->timer(true))->toBe(1_024_000_000);
+        ->and($recovery->timer(true))->toBe(325_000_000);
 });
 
 it('arms the PTO at the earlier of Initial and Handshake', function (): void {
@@ -212,9 +212,9 @@ it('arms the PTO at the earlier of Initial and Handshake', function (): void {
     Recoveries::send($recovery, [0 => 100_000_000], Space::Handshake);
     Recoveries::send($recovery, [0 => 50_000_000], Space::Initial);
 
-    expect($recovery->timer(false))->toBe(1_049_000_000);
+    expect($recovery->timer(false))->toBe(350_000_000);
 
-    [$lost, $probes, $space] = $recovery->timeout(1_049_000_000, false, true);
+    [$lost, $probes, $space] = $recovery->timeout(350_000_000, false, true);
 
     expect($lost)->toBe([])
         ->and($probes)->toBe(2)
@@ -225,14 +225,28 @@ it('doubles the PTO on each expiry', function (): void {
     [$recovery] = Recoveries::create();
     Recoveries::send($recovery, [0 => 0], Space::Handshake);
 
-    expect($recovery->timeout(998_999_999, false, true))->toBe([[], 0, null])
+    expect($recovery->timeout(299_999_999, false, true))->toBe([[], 0, null])
         ->and($recovery->ptoCount())->toBe(0)
-        ->and($recovery->timeout(999_000_000, false, true))->toBe([[], 2, Space::Handshake])
+        ->and($recovery->timeout(300_000_000, false, true))->toBe([[], 2, Space::Handshake])
         ->and($recovery->ptoCount())->toBe(1)
-        ->and($recovery->timer(false))->toBe(1_998_000_000)
-        ->and($recovery->timeout(1_998_000_000, false, true))->toBe([[], 2, Space::Handshake])
+        ->and($recovery->timer(false))->toBe(600_000_000)
+        ->and($recovery->timeout(600_000_000, false, true))->toBe([[], 2, Space::Handshake])
         ->and($recovery->ptoCount())->toBe(2)
-        ->and($recovery->timer(false))->toBe(3_996_000_000);
+        ->and($recovery->timer(false))->toBe(1_200_000_000);
+});
+
+it('probes a silent handshake four times in its first five seconds', function (): void {
+    [$recovery] = Recoveries::create();
+    Recoveries::send($recovery, [0 => 0], Space::Initial);
+    $probes = [];
+
+    while (($timer = (int) $recovery->timer(false)) <= 5_000_000_000) {
+        $recovery->timeout($timer, false, false);
+        Recoveries::send($recovery, [count($probes) + 1 => $timer], Space::Initial);
+        $probes[] = $timer;
+    }
+
+    expect($probes)->toBe([300_000_000, 900_000_000, 2_100_000_000, 4_500_000_000]);
 });
 
 it('caps the PTO backoff at 2^16 so a long gap never overflows', function (Space $space, bool $confirmed, int $timer): void {
@@ -246,8 +260,8 @@ it('caps the PTO backoff at 2^16 so a long gap never overflows', function (Space
     expect($recovery->ptoCount())->toBe(100)
         ->and($recovery->timer($confirmed))->toBe($timer);
 })->with([
-    'Handshake' => [Space::Handshake, false, 999_000_000 * 65_536],
-    'Application' => [Space::Application, true, 1_024_000_000 * 65_536],
+    'Handshake' => [Space::Handshake, false, 300_000_000 * 65_536],
+    'Application' => [Space::Application, true, 325_000_000 * 65_536],
 ]);
 
 it('clamps an RTT sample to one hour so a fully backed-off PTO stays an integer', function (int $sample, int $smoothed): void {
@@ -361,7 +375,7 @@ it('does not establish persistent congestion before the first RTT sample', funct
 
     expect(Recoveries::numbers($acked))->toBe([5])
         ->and(Recoveries::numbers($lost))->toBe([0, 1, 2])
-        ->and($rtt->smoothed())->toBe(333_000_000)
+        ->and($rtt->smoothed())->toBe(100_000_000)
         ->and($cc->window())->toBe(6_000);
 });
 

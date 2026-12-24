@@ -9,7 +9,7 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
  */
 final class Rtt
 {
-    public const int INITIAL = 333_000_000;
+    public const int INITIAL = 100_000_000;
 
     private int $latest = 0;
 
