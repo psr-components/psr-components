@@ -241,9 +241,39 @@ static void psr_http_quic_release_chunks(psr_http_quic_streams *streams, psr_htt
 
 static void psr_http_quic_drop_unsent(psr_http_quic_streams *streams, psr_http_quic_stream *stream)
 {
+    psr_http_quic_chunk *last = NULL;
+    psr_http_quic_chunk *chunk = stream->head;
+
     streams->unsent -= stream->written - stream->sent;
     stream->written = stream->sent;
     stream->cursor = NULL;
+
+    while (chunk != NULL && chunk->offset < stream->sent) {
+        last = chunk;
+        chunk = chunk->next;
+    }
+
+    if (last == NULL) {
+        stream->head = NULL;
+    } else {
+        if (stream->sent - last->offset < last->length) {
+            streams->held -= last->length - (size_t) (stream->sent - last->offset);
+            last->length = (size_t) (stream->sent - last->offset);
+        }
+
+        last->next = NULL;
+    }
+
+    stream->tail = last;
+
+    while (chunk != NULL) {
+        psr_http_quic_chunk *next = chunk->next;
+
+        streams->held -= chunk->length;
+        free(chunk);
+        chunk = next;
+    }
+
     psr_http_quic_unqueue(streams, stream);
 }
 

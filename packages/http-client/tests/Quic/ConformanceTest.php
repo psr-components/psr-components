@@ -150,6 +150,44 @@ it('holds no more than 1 MiB of unacknowledged stream data however large the win
         ->and($delivered)->toBe([524_288, 524_288]);
 })->with('implementations');
 
+it('gives back at once the send buffer a stream holds when it resets that stream', function (Closure $connect): void {
+    $server = new TestServer(new Tls13Server(ipAddress: true), parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxData' => VarInt::MAX, 'initialMaxStreamDataBidiRemote' => VarInt::MAX]), echo: false);
+    [$full, $afterReset, $accepted, $drained, $delivered] = new Loop()->run(static function () use ($connect, $server): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static fn(): bool => $server->complete);
+        $server->silent = true;
+        [$abandoned, $kept] = [(int) $connection->openBidirectional(), (int) $connection->openBidirectional()];
+        $piece = str_repeat('u', 65_536);
+
+        for ($round = 0; $round < 8; ++$round) {
+            $connection->write($abandoned, $piece);
+            $connection->write($kept, $piece);
+        }
+
+        $full = $connection->writable($kept);
+        $connection->reset($abandoned, 0x10c);
+        $afterReset = $connection->writable($kept);
+        $accepted = $connection->write($kept, str_repeat('v', 400_000), true);
+        $other = (int) $connection->openBidirectional();
+        $server->silent = false;
+
+        try {
+            Driver::until($connection, static fn(): bool => \strlen($server->streams()->data[$kept] ?? '') === 924_288 && $connection->writable($other) >= 1_000_000, Deadline::in(10));
+        } catch (Failure) {
+        }
+
+        return [$full, $afterReset, $accepted, $connection->writable($other), \strlen($server->streams()->data[$kept] ?? '')];
+    });
+
+    expect($full)->toBe(0)
+        ->and($afterReset)->toBeGreaterThanOrEqual(500_000)
+        ->and($accepted)->toBe(400_000)
+        ->and($drained)->toBeGreaterThanOrEqual(1_000_000)
+        ->and($delivered)->toBe(924_288);
+})->with('implementations');
+
 it('opens no bidirectional stream beyond the limit the server sets', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 2]));
     $opened = new Loop()->run(static function () use ($connect, $server): array {
