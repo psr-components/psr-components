@@ -597,13 +597,13 @@ it('resends a lost RESET_STREAM or STOP_SENDING only while the stream still need
         $transfer->frame(new Stream($id, 3, 'ly', true));
 
         return new StopSending($id, 0x10c);
-    }, true],
+    }, false],
     'a STOP_SENDING made after an out-of-order final byte' => [static function (Transfer $transfer, int $id): StopSending {
         $transfer->frame(new Stream($id, 3, 'ly', true));
         $transfer->stop($id, 0x10c);
 
         return new StopSending($id, 0x10c);
-    }, true],
+    }, false],
     'a STOP_SENDING after the server filled the gap below its final byte' => [static function (Transfer $transfer, int $id): StopSending {
         $transfer->frame(new Stream($id, 3, 'ly', true));
         $transfer->stop($id, 0x10c);

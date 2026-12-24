@@ -441,55 +441,110 @@ it('sends STOP_SENDING once however often the application stops the stream', fun
         ->and($stream->read())->toBe('');
 });
 
-it('keeps a stopped stream, and resends its STOP_SENDING, until every byte below its final size has arrived', function (): void {
-    $stream = new ReceiveStream(3, 1000);
-    $stream->data(new Stream(3, 0, 'ab', false));
-    $stream->data(new Stream(3, 6, 'gh', false));
+it('finishes and releases a stopped stream as soon as its final size is known, with gaps outstanding', function (Closure $end): void {
+    $client = StreamPeers::client(StreamPeers::params());
+    $stream = $client->receive(3) ?? throw new LogicException();
+    $client->connectionData($stream->data(new Stream(3, 0, 'ab', false)));
+    $client->connectionData($stream->data(new Stream(3, 6, 'gh', false)));
     $stop = $stream->stop(0x10b);
-    $stream->data(new Stream(3, 9, 'j', true));
-    $stream->data(new Stream(3, 4, 'ef', false));
 
     expect($stop)->toEqual(new StopSending(3, 0x10b))
         ->and($stream->finished())->toBeFalse()
         ->and($stream->done())->toBeFalse()
         ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
 
-    $stream->data(new Stream(3, 1, 'bcd', false));
-
-    expect($stream->finished())->toBeFalse()
-        ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
-
-    $stream->data(new Stream(3, 8, 'i', false));
+    $client->connectionData($end($stream));
 
     expect($stream->finished())->toBeTrue()
         ->and($stream->done())->toBeTrue()
-        ->and($stream->lostStop())->toBeNull();
-});
+        ->and($stream->lostStop())->toBeNull()
+        ->and($stream->consumed())->toBe(10)
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBeNull();
+})->with([
+    'a FIN' => [static fn(ReceiveStream $stream): int => $stream->data(new Stream(3, 9, 'j', true))],
+    'a RESET_STREAM' => [static fn(ReceiveStream $stream): int => $stream->reset(new ResetStream(3, 0x10c, 10))],
+]);
 
-it('rejects a peer that sends a stopped stream more separate fragments than it would buffer', function (): void {
+it('takes 5,000 separate fragments on a stopped stream without an error', function (bool $buffered): void {
     $stream = new ReceiveStream(3, 20_000);
-    $stream->stop(0x10b);
 
-    for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
-        $stream->data(new Stream(3, 2 * $i + 1, 'x', false));
-    }
+    if ($buffered) {
+        $stream->data(new Stream(3, 0, 'ab', false));
+        $stream->read();
 
-    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS + 1, 'x', false)))->toThrow(ProtocolError::class);
-    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS - 1, 'x', false)))->not->toThrow(ProtocolError::class);
-});
-
-it('stops a stream holding a read prefix and as many out-of-order fragments as it buffers, and still caps what the peer sends after', function (): void {
-    $stream = new ReceiveStream(3, 20_000);
-    $stream->data(new Stream(3, 0, 'ab', false));
-    $stream->read();
-
-    for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
-        $stream->data(new Stream(3, 2 * $i + 3, 'x', false));
+        for ($i = 0; $i < Reassembly::MAX_SEGMENTS; ++$i) {
+            $stream->data(new Stream(3, 2 * $i + 3, 'x', false));
+        }
     }
 
     expect($stream->stop(0x10b))->toEqual(new StopSending(3, 0x10b));
-    expect(static fn(): int => $stream->data(new Stream(3, 2 * Reassembly::MAX_SEGMENTS + 3, 'x', false)))->toThrow(ProtocolError::class);
-    expect(static fn(): int => $stream->data(new Stream(3, 2, 'x', false)))->not->toThrow(ProtocolError::class);
+
+    for ($i = 0; $i < 5_000; ++$i) {
+        $stream->data(new Stream(3, 2 * $i + 1, 'x', false));
+    }
+
+    expect($stream->finished())->toBeFalse()
+        ->and($stream->consumed())->toBe(10_000)
+        ->and($stream->read())->toBe('');
+})->with([
+    'stopped before any data' => [false],
+    'stopped holding a read prefix and as many fragments as it buffers' => [true],
+]);
+
+it('returns connection credit for a stopped stream up to its highest offset, once, whatever the peer retransmits', function (): void {
+    $client = new Streams(Role::Client, StreamPeers::params(data: 4000, streamData: 2000), StreamPeers::params());
+    $stream = $client->receive(3) ?? throw new LogicException();
+    $client->connectionData($stream->data(new Stream(3, 0, 'abc', false)));
+    $stream->stop(0x10b);
+    $client->connectionData($stream->data(new Stream(3, 1000, str_repeat('d', 1000), false)));
+
+    expect($client->updates())->toEqual([new MaxStreamData(3, 4000), new MaxData(6000)]);
+
+    $grown = $stream->data(new Stream(3, 0, 'abc', false)) + $stream->data(new Stream(3, 500, str_repeat('r', 400), false)) + $stream->data(new Stream(3, 1000, str_repeat('d', 1000), true));
+    $client->connectionData($grown);
+
+    expect($grown)->toBe(0)
+        ->and($stream->consumed())->toBe(2000)
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBeNull()
+        ->and($client->updates())->toBe([]);
+});
+
+it('still closes with FINAL_SIZE_ERROR when a stopped stream is given a final size below data it received', function (Closure $end): void {
+    $stream = new ReceiveStream(3, 1000);
+    $stream->data(new Stream(3, 8, 'ij', false));
+    $stream->stop(0x10b);
+    $error = StreamPeers::error(static fn(): int => $end($stream));
+
+    expect($error->getCode())->toBe(TransportError::FinalSizeError->value)
+        ->and($error->getMessage())->toContain('final size to 5 after sending data up to 10');
+})->with([
+    'a FIN' => [static fn(ReceiveStream $stream): int => $stream->data(new Stream(3, 4, 'e', true))],
+    'a RESET_STREAM' => [static fn(ReceiveStream $stream): int => $stream->reset(new ResetStream(3, 0x10c, 5))],
+]);
+
+it('keeps under 256 KiB for 50 stopped streams that each received 4,000 separate fragments and no final size', function (): void {
+    $streams = [];
+    gc_collect_cycles();
+    $before = memory_get_usage();
+
+    for ($s = 0; $s < 50; ++$s) {
+        $id = 4 * $s + 3;
+        $stream = new ReceiveStream($id, 20_000);
+
+        for ($i = 0; $i < 4_000; ++$i) {
+            $stream->data(new Stream($id, 2 * $i + 1, 'x', false));
+        }
+
+        $stream->stop(0x10b);
+        $streams[] = $stream;
+    }
+
+    gc_collect_cycles();
+
+    expect(memory_get_usage() - $before)->toBeLessThan(1 << 18)
+        ->and($streams)->toHaveCount(50);
 });
 
 it('surfaces a RESET_STREAM and releases the stream once the application has read it', function (): void {

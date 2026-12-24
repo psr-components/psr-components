@@ -84,20 +84,6 @@ final class Reassembly
         return $this->readOffset;
     }
 
-    /**
-     * @return list<array{int, int}>
-     */
-    public function ranges(): array
-    {
-        $ranges = [[0, $this->readOffset]];
-
-        foreach ($this->starts as $start) {
-            $ranges[] = [$start, $start + \strlen($this->segments[$start])];
-        }
-
-        return $ranges;
-    }
-
     public function buffered(): int
     {
         return $this->buffered;
