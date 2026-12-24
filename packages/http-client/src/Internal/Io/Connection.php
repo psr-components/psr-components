@@ -21,7 +21,7 @@ final class Connection
 
     public ?Multiplexed $session = null;
 
-    private int $idleSince = 0;
+    public private(set) int $idleSince = 0;
 
     private bool $open = true;
 

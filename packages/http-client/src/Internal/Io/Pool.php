@@ -322,10 +322,10 @@ final class Pool
         }
 
         $idle = [...$this->idle, ...array_filter(array_merge(...array_values($this->shared)), fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0)];
-        $ages = array_map(static fn(Connection $connection): float => $connection->idleFor(), $idle);
-        arsort($ages);
+        $since = array_map(static fn(Connection $connection): int => $connection->idleSince, $idle);
+        asort($since);
 
-        foreach (array_slice(array_keys($ages), 0, max(0, count($ages) - self::TOTAL)) as $key) {
+        foreach (array_slice(array_keys($since), 0, max(0, count($since) - self::TOTAL)) as $key) {
             $index = array_search($idle[$key], $this->idle, true);
             $index === false ? $this->discard($idle[$key]) : $this->evict($index);
         }
