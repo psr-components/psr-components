@@ -21,6 +21,14 @@ it('maps each suite to its OpenSSL names', function (CipherSuite $suite, string 
     [CipherSuite::ChaCha20Poly1305Sha256, 'sha256', 32, 32, 'chacha20-poly1305', 'chacha20'],
 ]);
 
+it('gives each suite the integrity limit of RFC 9001 section 6.6', function (CipherSuite $suite, int $limit): void {
+    expect($suite->integrityLimit())->toBe($limit);
+})->with([
+    [CipherSuite::Aes128GcmSha256, 2 ** 52],
+    [CipherSuite::Aes256GcmSha384, 2 ** 52],
+    [CipherSuite::ChaCha20Poly1305Sha256, 2 ** 36],
+]);
+
 it('keeps the alert on the failure', function (): void {
     $failure = new HandshakeFailure(Alert::DecodeError, 'x');
 

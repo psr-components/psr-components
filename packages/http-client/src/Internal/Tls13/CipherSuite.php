@@ -40,6 +40,15 @@ enum CipherSuite: int
         };
     }
 
+    public function integrityLimit(): int
+    {
+        return match ($this) {
+            self::Aes128GcmSha256 => 2 ** 52,
+            self::Aes256GcmSha384 => 2 ** 52,
+            self::ChaCha20Poly1305Sha256 => 2 ** 36,
+        };
+    }
+
     public function aead(): string
     {
         return match ($this) {

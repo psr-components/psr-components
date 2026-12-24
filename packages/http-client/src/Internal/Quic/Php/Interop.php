@@ -20,5 +20,6 @@ final readonly class Interop
         public ?array $suites = null,
         public ?int $keyUpdateAfter = null,
         public ?Closure $keyLog = null,
+        public ?int $integrityLimit = null,
     ) {}
 }
