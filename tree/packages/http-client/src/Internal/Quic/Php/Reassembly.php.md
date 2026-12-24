@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/94862ec5f57e9298a4a4c37df6beb63650386c4d/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `94862ec`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/67c63f324307a4436152e44a118322af9c592e4d/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `67c63f3`
 
 ## Uncovered lines
 
@@ -56,23 +56,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   574x          if ($offset < $this->readOffset) {
-+    35    56x              $data = substr($data, $this->readOffset - $offset);
-+    36    56x              $offset = $this->readOffset;
++    35    60x              $data = substr($data, $this->readOffset - $offset);
++    36    60x              $offset = $this->readOffset;
      37                 }
      38
 +    39   574x          if ('' === $data) {
-+    40    57x              return;
++    40    61x              return;
      41                 }
      42
 +    43   574x          $cursor = $offset;
 +    44   574x          $pieces = [];
 +    45   574x          $count = \count($this->starts);
 +    46   574x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
-+    47    42x              $start = $this->starts[$k];
-+    48    42x              if ($start > $cursor) {
-+    49    33x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
++    47    41x              $start = $this->starts[$k];
++    48    41x              if ($start > $cursor) {
++    49    32x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
      50                     }
-+    51    42x              $cursor = $start + \strlen($this->segments[$start]);
++    51    41x              $cursor = $start + \strlen($this->segments[$start]);
      52                 }
 +    53   574x          if ($cursor < $end) {
 +    54   574x              $pieces[$cursor] = substr($data, $cursor - $offset);

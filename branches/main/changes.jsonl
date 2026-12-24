@@ -14,3 +14,4 @@
 {"sha":"1b0443b407a3d5acd0438e7f7bda691b171abe4d","at":"2026-12-24T01:37:42Z","pr":{"number":70,"title":"chore(deps): require Psalm 7.50 and drop two suppressions it no longer needs"},"score":[100,100],"files":[]}
 {"sha":"7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f","at":"2026-12-24T02:51:05Z","pr":{"number":71,"title":"ci(coverage): give the coverage run 1 GB of memory"},"score":[100,100],"files":[]}
 {"sha":"94862ec5f57e9298a4a4c37df6beb63650386c4d","at":"2026-12-24T03:12:59Z","pr":{"number":68,"title":"ci: split extensions/http into psr-components/ext-http"},"score":[100,100],"files":[]}
+{"sha":"67c63f324307a4436152e44a118322af9c592e4d","at":"2026-12-24T03:39:47Z","pr":{"number":72,"title":"test(http-client): stop seven timing tests failing on slow timers"},"score":[100,100],"files":[]}
