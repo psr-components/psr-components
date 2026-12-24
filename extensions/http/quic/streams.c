@@ -559,7 +559,7 @@ static int psr_http_quic_stream_reset(ngtcp2_conn *conn, int64_t id, uint64_t fi
         return NGTCP2_ERR_CALLBACK_FAILURE;
     }
 
-    if (stream->reset_received || psr_http_quic_receive_finished(stream)) {
+    if (stream->fin_received || psr_http_quic_receive_finished(stream)) {
         return 0;
     }
 

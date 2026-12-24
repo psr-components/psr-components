@@ -234,6 +234,38 @@ it('resets and stops streams in both directions', function (Closure $connect): v
     expect($result)->toBe([[0, 0x10], [0, 0x11], 0x20, 0x21, null]);
 })->with('implementations');
 
+it('ignores a reset that arrives after the whole stream did', function (Closure $connect): void {
+    $server = new TestServer(new Tls13Server(ipAddress: true), echo: false);
+    $result = new Loop()->run(static function () use ($connect, $server): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        [$id, $marker] = [(int) $connection->openBidirectional(), (int) $connection->openBidirectional()];
+        $connection->write($id, 'ask');
+        $connection->write($marker, 'ask');
+        $streams = $server->streams();
+        Driver::until($connection, static fn(): bool => isset($streams->data[$id], $streams->data[$marker]), Deadline::in(5));
+        $seen = '';
+        $marked = static function () use ($connection, $marker, &$seen): string {
+            return $seen .= $connection->read($marker);
+        };
+        $udp->act(static function (TestServer $server, int $now) use ($id, $marker): void {
+            $server->write($id, 'whole answer', true, $now);
+            $server->write($marker, '1', false, $now);
+        });
+        Driver::until($connection, static fn(): bool => $marked() === '1', Deadline::in(5));
+        $udp->act(static function (TestServer $server, int $now) use ($id, $marker): void {
+            $server->send('Application', new ResetStream($id, 0x20, 12), $now);
+            $server->write($marker, '2', false, $now);
+        });
+        Driver::until($connection, static fn(): bool => $marked() === '12', Deadline::in(5));
+
+        return [$connection->resetReceived($id), $connection->read($id), $connection->finished($id)];
+    });
+
+    expect($result)->toBe([null, 'whole answer', true]);
+})->with('implementations');
+
 it('throws LogicException with the PHP path\'s texts when a call names a stream it cannot use', function (Closure $connect): void {
     $messages = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();

@@ -316,11 +316,13 @@ final class Session implements Multiplexed
         $goaway = $this->peers->goaway();
 
         foreach ($this->requests as $stream) {
-            if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
-                $stream->fail(self::goingAway());
-                $this->abandon($stream, ErrorCode::RequestCancelled);
-            } elseif ($stream->open()) {
+            if ($stream->open()) {
                 $this->receive($stream);
+            }
+
+            if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
+                $stream->fail(self::goingAway($stream->begun()));
+                $this->abandon($stream, ErrorCode::RequestCancelled);
             }
         }
 
@@ -352,7 +354,7 @@ final class Session implements Multiplexed
         $reset = $this->quic->resetReceived($stream->id);
 
         if ($reset !== null) {
-            $stream->fail(self::refused($reset));
+            $stream->fail(self::refused($reset, $stream->begun()));
 
             return;
         }
@@ -368,18 +370,22 @@ final class Session implements Multiplexed
         }
     }
 
-    private static function refused(int $code): Unprocessed|Failure
+    private static function refused(int $code, bool $begun): Unprocessed|Failure
     {
         if ($code === ErrorCode::RequestRejected->value) {
-            return new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe($code)));
+            return $begun
+                ? new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s after it had begun to answer, so sending the request again may repeat its effect', ErrorCode::describe($code)), true)
+                : new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe($code)));
         }
 
         return new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($code)), true);
     }
 
-    private static function goingAway(): Unprocessed
+    private static function goingAway(bool $begun = false): Unprocessed|Failure
     {
-        return new Unprocessed('the server is closing the HTTP/3 connection (GOAWAY) before processing the request');
+        return $begun
+            ? new Failure(NetworkFailure::Closed, 'the server is closing the HTTP/3 connection (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect', true)
+            : new Unprocessed('the server is closing the HTTP/3 connection (GOAWAY) before processing the request');
     }
 
     private function abandon(RequestStream $stream, ErrorCode $code): void

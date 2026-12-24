@@ -225,7 +225,7 @@ it('does not resend a POST when the pooled connection closes before any response
 });
 
 it('resends the requests a GOAWAY left unprocessed on a new connection', function (): void {
-    $server = H3Server::start([H3Reply::response(200, [], 'ok')->thenGoaway(8), ...array_fill(0, 17, H3Reply::response(200, [], 'ok'))]);
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')->thenGoaway(8), H3Reply::response(200, [], 'ok'), ...array_fill(0, 8, H3Reply::silent()), ...array_fill(0, 8, H3Reply::response(200, [], 'ok'))]);
     $requests = array_map(static fn(int $index): Request => new Request('GET', $server->uri('/' . $index)), range(0, 9));
     $responses = Client::concurrently(new Client(tls: $server->tls(), http3: Http3::Only), $requests);
 
@@ -292,4 +292,33 @@ it('fails Connect when the QUIC handshake does not finish within connectTimeout'
     } finally {
         fclose($silent);
     }
+});
+
+it('sends a POST once when the server rejects it after starting the response', function (Closure $wrap): void {
+    $server = H3Server::start(array_fill(0, 12, H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('partial'), false)->thenLater(H3Reply::reset(0x10b), 20_000)));
+    $client = $wrap(new Client(tls: $server->tls(), http3: Http3::Only, timeout: 5));
+    $error = null;
+
+    try {
+        $client->sendRequest(new Request('POST', $server->uri('/pay'), [], 'amount=100'));
+    } catch (NetworkError $caught) {
+        $error = $caught;
+    }
+
+    expect($error)->toBeInstanceOf(NetworkError::class)
+        ->and($error?->failure)->toBe(NetworkFailure::Closed)
+        ->and($error?->sent)->toBeTrue()
+        ->and($error?->getMessage())->toContain('after it had begun to answer')
+        ->and(count($server->requests()))->toBe(1);
+})->with([
+    'Client' => [static fn(Client $client): Client => $client],
+    'Client::resilient()' => [static fn(Client $client): Psr\Http\Client\ClientInterface => Client::resilient($client)],
+]);
+
+it('sends a POST again when the server rejects it with H3_REQUEST_REJECTED before any response bytes', function (): void {
+    $server = H3Server::start([H3Reply::reset(0x10b), H3Reply::response(200, [], 'second')]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only, timeout: 5)->sendRequest(new Request('POST', $server->uri('/pay'), [], 'amount=100'));
+
+    expect((string) $response->getBody())->toBe('second')
+        ->and(count($server->requests()))->toBe(2);
 });
