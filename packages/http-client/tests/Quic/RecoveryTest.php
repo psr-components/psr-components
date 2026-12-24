@@ -6,6 +6,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\NewReno;
 use PsrComponents\Http\Client\Internal\Quic\Php\Recovery;
 use PsrComponents\Http\Client\Internal\Quic\Php\Rtt;
+use PsrComponents\Http\Client\Internal\Quic\Php\SentPacket;
 use PsrComponents\Http\Client\Internal\Quic\Php\Space;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Tests\Support\Quic\Recoveries;
@@ -122,6 +123,84 @@ it('closes with PROTOCOL_VIOLATION when the peer acknowledges a packet never sen
     'above the largest sent, with ECN counts' => [Space::Application, [1, 5], [0, 0, 0], 0x03],
     'in a space with nothing sent' => [Space::Handshake, [0], null, 0x02],
 ]);
+
+it('tracks at most 64 ACK-only packets in a space, forgets the oldest first, and accepts an acknowledgement that covers the forgotten ones', function (): void {
+    [$recovery] = Recoveries::create();
+
+    for ($number = 0; $number < 1_000; ++$number) {
+        $recovery->sent(Recoveries::packet($number, 0, ackEliciting: false));
+    }
+
+    $tracked = $recovery->tracked();
+    $timer = $recovery->timer(true);
+    [$acked, $lost] = $recovery->acked(Space::Application, Recoveries::ack(range(0, 999)), 100, true);
+
+    expect(Recovery::MAX_UNACKED_ACK_ONLY)->toBe(64)
+        ->and($tracked)->toBe(64)
+        ->and($timer)->toBeNull()
+        ->and(array_map(static fn(SentPacket $packet): int => $packet->number, $acked))->toBe(range(936, 999))
+        ->and($lost)->toBe([])
+        ->and($recovery->tracked())->toBe(0)
+        ->and($recovery->timer(true))->toBeNull();
+});
+
+it('arms its probe timer and detects loss with 1,000 unacknowledged ACK-only packets between two data packets as it does with none', function (): void {
+    [$with] = Recoveries::create();
+    [$without] = Recoveries::create();
+    $with->sent(Recoveries::packet(0, 10));
+    $without->sent(Recoveries::packet(0, 10));
+
+    for ($number = 1; $number <= 1_000; ++$number) {
+        $with->sent(Recoveries::packet($number, 20, ackEliciting: false));
+    }
+
+    $with->sent(Recoveries::packet(1_001, 30));
+    $without->sent(Recoveries::packet(1_001, 30));
+    $tracked = $with->tracked();
+    $timers = [$with->timer(true), $without->timer(true)];
+    $eliciting = static fn(array $packets): array => array_values(array_map(static fn(SentPacket $packet): int => $packet->number, array_filter($packets, static fn(SentPacket $packet): bool => $packet->ackEliciting)));
+    $outcomes = array_map(static fn(Recovery $recovery): array => array_map($eliciting, $recovery->acked(Space::Application, Recoveries::ack([1_001]), 40, true)), [$with, $without]);
+
+    expect($tracked)->toBe(66)
+        ->and($timers[0])->toBe($timers[1])
+        ->and($outcomes[0])->toBe($outcomes[1])
+        ->and($outcomes[0])->toBe([[1_001], [0]]);
+});
+
+it('keeps every packet that is in flight whatever the ACK-only packets around it, and counts each space on its own', function (): void {
+    [$recovery] = Recoveries::create();
+
+    for ($number = 0; $number < 100; ++$number) {
+        $recovery->sent(Recoveries::packet($number, 0, Space::Handshake, ackEliciting: false, inFlight: true));
+        $recovery->sent(Recoveries::packet($number, 0, Space::Application, ackEliciting: false));
+    }
+
+    $padded = $recovery->tracked();
+
+    for ($number = 100; $number < 200; ++$number) {
+        $recovery->sent(Recoveries::packet($number, 0, Space::Handshake, ackEliciting: false));
+    }
+
+    $both = $recovery->tracked();
+    [$acked] = $recovery->acked(Space::Application, Recoveries::ack(range(36, 67)), 100, true);
+
+    for ($number = 100; $number < 132; ++$number) {
+        $recovery->sent(Recoveries::packet($number, 0, Space::Application, ackEliciting: false));
+    }
+
+    $refilled = $recovery->tracked();
+    $recovery->discard(Space::Handshake);
+
+    for ($number = 200; $number < 210; ++$number) {
+        $recovery->sent(Recoveries::packet($number, 0, Space::Handshake, ackEliciting: false));
+    }
+
+    expect($padded)->toBe(164)
+        ->and($both)->toBe(228)
+        ->and(\count($acked))->toBe(32)
+        ->and($refilled)->toBe(228)
+        ->and($recovery->tracked())->toBe(74);
+});
 
 it('declares a packet lost three packet numbers below the largest acknowledged', function (): void {
     [$recovery] = Recoveries::create();
