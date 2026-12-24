@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-24 18:44 | [#77 test\(http-client\): give the keep-alive test a wider idle margin](https://github.com/psr-components/psr-components/pull/77) | 100.0% | no change |  |
 | 2026-12-24 17:50 | [#76 test\(http-client\): give the side-by-side sleep test a wider margin](https://github.com/psr-components/psr-components/pull/76) | 100.0% | no change |  |
 | 2026-12-24 17:30 | [#75 fix\(ext-http\): start the QUIC round-trip estimate at 100 ms](https://github.com/psr-components/psr-components/pull/75) | 100.0% | no change |  |
 | 2026-12-24 06:48 | [#64 build\(deps\): bump actions/setup-python from 6.3.0 to 7.1.0](https://github.com/psr-components/psr-components/pull/64) | 100.0% | no change |  |

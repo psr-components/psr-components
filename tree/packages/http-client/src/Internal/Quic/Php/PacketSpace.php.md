@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 104 of 104.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `760e7bb`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `059ac6a`
 
 ## Uncovered lines
 
@@ -251,9 +251,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225   541x          return $this->elicited;
     226             }
     227
-+   228   391x      public function ackOnly(): int
++   228   392x      public function ackOnly(): int
     229             {
-+   230   391x          return $this->ackOnly;
++   230   392x          return $this->ackOnly;
     231             }
     232
 +   233   541x      public function sentAny(): bool
@@ -354,9 +354,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   328     2x          $this->probes = max($this->probes, 1);
     329             }
     330
-+   331    85x      public function resendCrypto(): bool
++   331    84x      public function resendCrypto(): bool
     332             {
-+   333    85x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   333    84x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     334             }
     335
 +   336   433x      private function keys(bool $phase, int $number): ?Keys

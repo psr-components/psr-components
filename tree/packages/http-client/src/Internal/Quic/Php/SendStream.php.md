@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 106 of 106.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `760e7bb`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `059ac6a`
 
 ## Uncovered lines
 
@@ -132,7 +132,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   107   510x      public function acked(int $offset, int $length, bool $fin): void
     108             {
 +   109   510x          if ($this->reset instanceof ResetStream) {
-+   110    20x              return;
++   110    18x              return;
     111                 }
     112
 +   113   509x          $end = $offset + $length;
@@ -162,28 +162,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     137                 }
     138             }
     139
-+   140   100x      public function lost(int $offset, int $length, bool $fin): bool
++   140    99x      public function lost(int $offset, int $length, bool $fin): bool
     141             {
-+   142   100x          if ($this->reset instanceof ResetStream) {
++   142    99x          if ($this->reset instanceof ResetStream) {
 +   143     1x              return false;
     144                 }
     145
-+   146   100x          if ($fin && !$this->finAcked) {
++   146    99x          if ($fin && !$this->finAcked) {
 +   147    20x              $this->finLost = true;
     148                 }
     149
-+   150   100x          $start = max($offset, $this->acked);
-+   151   100x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
++   150    99x          $start = max($offset, $this->acked);
++   151    99x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
     152
-+   153   100x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
++   153    99x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
 +   154    11x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
     155                 }
     156
-+   157   100x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
++   157    99x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
 +   158    85x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
     159                 }
     160
-+   161   100x          return $pieces !== [];
++   161    99x          return $pieces !== [];
     162             }
     163
 +   164    65x      public function reset(int $code): ?ResetStream

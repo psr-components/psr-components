@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `760e7bb`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `059ac6a`
 
 ## Uncovered lines
 
@@ -140,9 +140,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   382x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     117             }
     118
-+   119     2x      public function maximum(): ?MaxStreamData
++   119     4x      public function maximum(): ?MaxStreamData
     120             {
-+   121     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   121     4x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     122             }
     123
 +   124   397x      public function consumed(): int

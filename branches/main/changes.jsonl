@@ -22,3 +22,4 @@
 {"sha":"89e7942d761191c24ced2690bb76fbbf9d5e0ab5","at":"2026-12-24T06:48:36Z","pr":{"number":64,"title":"build(deps): bump actions/setup-python from 6.3.0 to 7.1.0"},"score":[100,100],"files":[]}
 {"sha":"2e57b8f47287ff331e2ac1d698e872b280f976ef","at":"2026-12-24T17:30:44Z","pr":{"number":75,"title":"fix(ext-http): start the QUIC round-trip estimate at 100 ms"},"score":[100,100],"files":[]}
 {"sha":"760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02","at":"2026-12-24T17:50:53Z","pr":{"number":76,"title":"test(http-client): give the side-by-side sleep test a wider margin"},"score":[100,100],"files":[]}
+{"sha":"059ac6ad5a14e9143b5795dfb7037588ab3083d5","at":"2026-12-24T18:44:18Z","pr":{"number":77,"title":"test(http-client): give the keep-alive test a wider idle margin"},"score":[100,100],"files":[]}
