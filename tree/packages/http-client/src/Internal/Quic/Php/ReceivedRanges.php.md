@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `7dcbac9`
 
 ## Uncovered lines
 
@@ -72,25 +72,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      49                 }
      50             }
      51
-+    52    18x      public function add(int $start, int $end): void
++    52    19x      public function add(int $start, int $end): void
      53             {
-+    54    18x          if ($start >= $end) {
++    54    19x          if ($start >= $end) {
 +    55     1x              return;
      56                 }
      57
-+    58    18x          $first = $this->firstEndingAtOrAfter($start);
-+    59    18x          $last = $first;
-+    60    18x          $count = \count($this->starts);
++    58    19x          $first = $this->firstEndingAtOrAfter($start);
++    59    19x          $last = $first;
++    60    19x          $count = \count($this->starts);
      61
-+    62    18x          while ($last < $count && $this->starts[$last] <= $end) {
-+    63    10x              ++$last;
++    62    19x          while ($last < $count && $this->starts[$last] <= $end) {
++    63    11x              ++$last;
      64                 }
      65
-+    66    18x          if ($last === $first + 1 && isset($this->starts[$first], $this->ends[$first])) {
-+    67     8x              $this->starts[$first] = min($start, $this->starts[$first]);
-+    68     8x              $this->ends[$first] = max($end, $this->ends[$first]);
++    66    19x          if ($last === $first + 1 && isset($this->starts[$first], $this->ends[$first])) {
++    67     9x              $this->starts[$first] = min($start, $this->starts[$first]);
++    68     9x              $this->ends[$first] = max($end, $this->ends[$first]);
      69
-+    70     8x              return;
++    70     9x              return;
      71                 }
      72
 +    73    15x          if ($last > $first) {
@@ -109,22 +109,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86    11x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
      87             }
      88
-+    89    18x      private function firstEndingAtOrAfter(int $offset): int
++    89    19x      private function firstEndingAtOrAfter(int $offset): int
      90             {
-+    91    18x          $low = 0;
-+    92    18x          $high = \count($this->ends);
++    91    19x          $low = 0;
++    92    19x          $high = \count($this->ends);
      93
-+    94    18x          while ($low < $high) {
-+    95    10x              $mid = ($low + $high) >> 1;
++    94    19x          while ($low < $high) {
++    95    11x              $mid = ($low + $high) >> 1;
      96
-+    97    10x              if ($this->ends[$mid] >= $offset) {
-+    98    10x                  $high = $mid;
++    97    11x              if ($this->ends[$mid] >= $offset) {
++    98    11x                  $high = $mid;
      99                     } else {
 +   100     6x                  $low = $mid + 1;
     101                     }
     102                 }
     103
-+   104    18x          return $low;
++   104    19x          return $low;
     105             }
     106         }
 ```

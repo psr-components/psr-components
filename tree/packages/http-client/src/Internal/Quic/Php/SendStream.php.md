@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 106 of 106.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0443b407a3d5acd0438e7f7bda691b171abe4d/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `1b0443b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `7dcbac9`
 
 ## Uncovered lines
 
@@ -176,7 +176,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   151    96x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
     152
 +   153    96x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
-+   154    11x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
++   154    10x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
     155                 }
     156
 +   157    96x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
@@ -272,13 +272,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     247
 +   248   516x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
 +   249    44x              if ($rangeEnd < $start) {
-+   250    11x                  $merged[] = [$rangeStart, $rangeEnd];
++   250    10x                  $merged[] = [$rangeStart, $rangeEnd];
 +   251    44x              } elseif ($rangeStart > $end) {
-+   252    12x                  if (!$placed) {
-+   253    12x                      $merged[] = [$start, $end];
-+   254    12x                      $placed = true;
++   252    11x                  if (!$placed) {
++   253    11x                      $merged[] = [$start, $end];
++   254    11x                      $placed = true;
     255                         }
-+   256    12x                  $merged[] = [$rangeStart, $rangeEnd];
++   256    11x                  $merged[] = [$rangeStart, $rangeEnd];
     257                     } else {
 +   258    43x                  $start = min($start, $rangeStart);
 +   259    43x                  $end = max($end, $rangeEnd);
@@ -302,10 +302,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   277   510x          $kept = [];
     278
 +   279   510x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
-+   280    13x              if ($rangeEnd <= $start || $rangeStart >= $end) {
-+   281    12x                  $kept[] = [$rangeStart, $rangeEnd];
++   280    12x              if ($rangeEnd <= $start || $rangeStart >= $end) {
++   281    11x                  $kept[] = [$rangeStart, $rangeEnd];
     282
-+   283    12x                  continue;
++   283    11x                  continue;
     284                     }
     285
 +   286     5x              if ($rangeStart < $start) {

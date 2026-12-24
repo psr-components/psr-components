@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 84 of 84.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0443b407a3d5acd0438e7f7bda691b171abe4d/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `1b0443b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `7dcbac9`
 
 ## Uncovered lines
 
@@ -171,9 +171,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             {
 +   146   340x          if ($frame instanceof Stream) {
 +   147   321x              $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
-+   148    89x          } elseif ($frame instanceof ResetStream) {
++   148    90x          } elseif ($frame instanceof ResetStream) {
 +   149    22x              $this->streams->send($frame->streamId)?->resetAcknowledged();
-+   150    83x          } elseif ($frame instanceof RetireConnectionId) {
++   150    84x          } elseif ($frame instanceof RetireConnectionId) {
 +   151     3x              $this->cids->retirementAcked($frame->sequence);
     152                 }
     153             }
@@ -183,7 +183,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   157    54x          if ($frame instanceof Stream) {
 +   158    30x              $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
 +   159    30x              $this->active = [$frame->streamId => true] + $this->active;
-+   160    40x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
++   160    41x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
 +   161     6x              $this->queue($this->streams->current($frame));
 +   162    35x          } elseif ($frame instanceof ResetStream) {
 +   163     4x              $this->queue($this->streams->send($frame->streamId)?->lostReset());
@@ -213,7 +213,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   187   496x      public function flow(): void
     188             {
 +   189   496x          foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
-+   190    58x              $this->queue($frame);
++   190    59x              $this->queue($frame);
     191                 }
     192
 +   193   496x          $this->forgetStops();
@@ -256,11 +256,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   230   362x          return $id;
     231             }
     232
-+   233   127x      private function queue(?object ...$frames): void
++   233   128x      private function queue(?object ...$frames): void
     234             {
-+   235   127x          foreach ($frames as $frame) {
-+   236   127x              if ($frame !== null) {
-+   237   118x                  $this->space->queue($frame);
++   235   128x          foreach ($frames as $frame) {
++   236   128x              if ($frame !== null) {
++   237   119x                  $this->space->queue($frame);
     238                     }
     239                 }
     240             }

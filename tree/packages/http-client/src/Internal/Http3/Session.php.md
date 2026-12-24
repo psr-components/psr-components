@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 156 of 156.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Http3/Session.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Http3/Session.php) at `7dcbac9`
 
 ## Uncovered lines
 
@@ -241,9 +241,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     217             {
 +   218   243x          while (!$done()) {
 +   219   243x              if ($this->pumping instanceof Fiber) {
-+   220    22x                  $this->park($deadline);
++   220    21x                  $this->park($deadline);
     221
-+   222    22x                  continue;
++   222    21x                  continue;
     223                     }
     224
 +   225   243x              $this->pumping = Fiber::getCurrent();
@@ -286,31 +286,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     262                 }
     263             }
     264
-+   265    22x      private function park(Deadline $deadline): void
++   265    21x      private function park(Deadline $deadline): void
     266             {
-+   267    22x          $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/3 stream waits only inside Loop::run().');
-+   268    22x          $id = spl_object_id($fiber);
-+   269    22x          $this->parked[$id] = $fiber;
++   267    21x          $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/3 stream waits only inside Loop::run().');
++   268    21x          $id = spl_object_id($fiber);
++   269    21x          $this->parked[$id] = $fiber;
     270
-+   271    22x          $timer = $this->closed() ? null : $this->quic->nextTimer();
-+   272    22x          $due = $timer === null ? null : hrtime(true) + (int) ($timer * 1e9);
++   271    21x          $timer = $this->closed() ? null : $this->quic->nextTimer();
++   272    21x          $due = $timer === null ? null : hrtime(true) + (int) ($timer * 1e9);
     273
     274                 try {
-+   275    22x              $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
++   275    21x              $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
     276                 } finally {
-+   277    22x              unset($this->parked[$id]);
++   277    21x              unset($this->parked[$id]);
     278                 }
     279
-+   280    22x          if ($woken) {
-+   281    22x              return;
++   280    21x          if ($woken) {
++   281    21x              return;
     282                 }
     283
-+   284     8x          if ($deadline->passed()) {
++   284     7x          if ($deadline->passed()) {
 +   285     4x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     286                 }
     287
-+   288     5x          if ($due !== null && $this->passed >= $due) {
-+   289     3x              return;
++   288     4x          if ($due !== null && $this->passed >= $due) {
++   289     2x              return;
     290                 }
     291
 +   292     2x          $this->drive();
@@ -323,7 +323,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   299   244x      private function wake(): void
     300             {
 +   301   244x          foreach ($this->parked as $fiber) {
-+   302    22x              Loop::running()->wake($fiber);
++   302    21x              Loop::running()->wake($fiber);
     303                 }
     304             }
     305

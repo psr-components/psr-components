@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0443b407a3d5acd0438e7f7bda691b171abe4d/packages/http-client/src/Internal/Io/Connection.php) at `1b0443b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Io/Connection.php) at `7dcbac9`
 
 ## Uncovered lines
 
@@ -65,7 +65,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   223x                  return;
      43                     }
      44
-+    45     4x              $this->writable($deadline);
++    45     2x              $this->writable($deadline);
      46                 }
      47             }
      48
@@ -81,7 +81,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58                     }
      59
 +    60   453x              if ($written === 0) {
-+    61     7x                  return;
++    61     5x                  return;
      62                     }
      63
 +    64   453x              $this->wrote = true;
@@ -89,9 +89,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66                 }
      67             }
      68
-+    69     7x      public function writable(Deadline $deadline): void
++    69     5x      public function writable(Deadline $deadline): void
      70             {
-+    71     7x          Loop::running()->writable($this->socket, $deadline);
++    71     5x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
 +    74   445x      public function read(Deadline $deadline): string
@@ -109,13 +109,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86   440x                  return $data;
      87                     }
      88
-+    89   440x              if ($data === false || feof($this->socket)) {
++    89   441x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   440x              Loop::running()->readable($this->socket, $deadline);
++    95   441x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
