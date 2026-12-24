@@ -211,12 +211,12 @@ final class TestServer
     }
 
     /** @param list<string> $alpn */
-    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null): Core
+    public static function core(array $alpn = ['h3'], string $host = 'localhost', ?TransportParameters $local = null, ?int $keyUpdateAfter = null, ?Closure $applicationError = null): Core
     {
         $local ??= TransportParameters::client(self::CLIENT_SCID);
         $tls = new ClientHandshake($host, $alpn, $local->encode(), new CertificateValidator(new Tls(caFile: Certificates::authority()['caFile'])), new Capabilities(Tls13Server::CIPHERS, true, true, true, true));
 
-        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter);
+        return new Core($tls, $local, self::CLIENT_DCID, self::CLIENT_SCID, $keyUpdateAfter, $applicationError);
     }
 
     public static function statelessReset(string $token = self::RESET_TOKEN, int $length = 43): string
@@ -628,6 +628,13 @@ final class TestServer
     private function respond(string $clientHello): void
     {
         $this->responded = true;
+
+        if ($this->tls->retryCookie !== null) {
+            $this->out['Initial']->write($this->tls->helloRetryRequest($clientHello, null, str_repeat('c', $this->tls->retryCookie)), false);
+
+            return;
+        }
+
         $parameters = new TransportParameters(
             originalDestinationConnectionId: $this->originalDcid,
             maxIdleTimeout: 30_000,

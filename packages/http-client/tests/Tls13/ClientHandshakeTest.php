@@ -133,6 +133,57 @@ it('keeps its key share when a retry asks only for a cookie', function (): void 
     ]);
 });
 
+it('sends back the largest HelloRetryRequest cookie its ClientHello has room for', function (): void {
+    $server = new Tls13Server();
+    $client = Tls13Server::client();
+    $first = $client->start();
+    $cookie = str_repeat('c', 0xFFFF - 6 - array_sum(array_map(static fn(string $data): int => 4 + strlen($data), Tls13Server::clientHello($first)['extensions'])));
+
+    $retry = $client->receive(Epoch::Initial, $server->helloRetryRequest($first, null, $cookie));
+
+    expect($retry)->toHaveCount(1)
+        ->and(Tls13Server::clientHello($retry[0]->bytes)['extensions'][0x002c])->toBe(Tls13Server::vector(2, $cookie));
+});
+
+it('refuses a HelloRetryRequest cookie too large to send back', function (int $excess): void {
+    $server = new Tls13Server();
+    $client = Tls13Server::client();
+    $hello = $client->start();
+    $length = 0xFFFF - 6 - array_sum(array_map(static fn(string $data): int => 4 + strlen($data), Tls13Server::clientHello($hello)['extensions'])) + $excess;
+    $first = null;
+
+    try {
+        $client->receive(Epoch::Initial, $server->helloRetryRequest($hello, null, str_repeat('c', $length)));
+    } catch (HandshakeFailure $failure) {
+        $first = $failure;
+    }
+
+    expect($first?->alert)->toBe(Alert::IllegalParameter)
+        ->and($first?->getMessage())->toBe(sprintf('the server sent a %d-byte cookie in its HelloRetryRequest; the ClientHello that returns it would carry %d bytes of extensions, and TLS allows 65535', $length, 0xFFFF + $excess))
+        ->and(fn(): array => $client->receive(Epoch::Initial, ''))->toThrow(fn(HandshakeFailure $again) => expect($again)->toBe($first));
+})->with(['one byte too large' => [1], 'as large as a handshake message may be' => [86]]);
+
+it('latches any error raised while reading handshake bytes as internal_error', function (): void {
+    $calls = 0;
+    $error = new RuntimeException('no entropy');
+    $client = Tls13Server::client(keyShare: static function (NamedGroup $group) use (&$calls, $error): KeyShare {
+        return ++$calls === 1 ? KeyShare::generate($group) : throw $error;
+    });
+    $retry = new Tls13Server()->helloRetryRequest($client->start(), NamedGroup::Secp256r1);
+    $first = null;
+
+    try {
+        $client->receive(Epoch::Initial, $retry);
+    } catch (HandshakeFailure $failure) {
+        $first = $failure;
+    }
+
+    expect($first?->alert)->toBe(Alert::InternalError)
+        ->and($first?->getPrevious())->toBe($error)
+        ->and($first?->getMessage())->toBe('the TLS handshake stopped on an error of this client\'s own (RuntimeException: no entropy). This is a defect in psr-components/http-client; please report it')
+        ->and(fn(): array => $client->receive(Epoch::Initial, ''))->toThrow(fn(HandshakeFailure $again) => expect($again)->toBe($first));
+});
+
 it('answers a certificate request with an empty certificate', function (string $extensions): void {
     $server = new Tls13Server(certificateRequest: '', certificateRequestExtensions: $extensions);
 

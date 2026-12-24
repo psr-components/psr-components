@@ -17,7 +17,7 @@ Certificates::useAuthority($config['authority']);
 $overrides = ['initialMaxStreamsBidi' => $config['maxStreams']] + ($config['idleTimeoutMs'] > 0 ? ['maxIdleTimeout' => $config['idleTimeoutMs']] : []);
 $app = new H3App($config['replies'], $argv[2], (string) base64_decode($config['control'], true), $config['documents'] ?? null);
 $accept = static fn(): TestServer => new TestServer(
-    new Tls13Server(trusted: $config['trusted'], ipAddress: true),
+    new Tls13Server(trusted: $config['trusted'], ipAddress: true, retryCookie: $config['retryCookie'] ?? null),
     parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, $overrides),
     echo: false,
 );

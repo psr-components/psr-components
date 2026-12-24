@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
 use PsrComponents\Http\Client\NetworkFailure;
+use Throwable;
 
 /**
  * @internal
@@ -20,6 +21,11 @@ final class Failures
     public static function local(int $code, string $message): Failure
     {
         return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
+    }
+
+    public static function internal(Throwable $error): Failure
+    {
+        return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
     }
 
     public static function handshake(int $alert, string $message): Failure

@@ -70,6 +70,7 @@ function tls13Seeds(): array
         ...flightSeeds('rfc8448', $rfc8448),
         ...flightSeeds('ours', [$hello, ...flightMessages($server->flight()), Tls13Server::ticket()]),
         'ours-retry-secp256r1' => "\x00" . $retry->helloRetryRequest($clientHello, NamedGroup::Secp256r1) . $retry->serverHello($clientHello, NamedGroup::Secp256r1),
+        'ours-retry-oversized-cookie' => "\x00" . new Tls13Server()->helloRetryRequest($clientHello, null, str_repeat('c', 65_400)),
     ];
 }
 

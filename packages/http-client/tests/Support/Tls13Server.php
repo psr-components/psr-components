@@ -61,6 +61,7 @@ final class Tls13Server
         public bool $forgeSignature = false,
         public bool $forgeFinished = false,
         public bool $ipAddress = false,
+        public ?int $retryCookie = null,
     ) {}
 
     /**

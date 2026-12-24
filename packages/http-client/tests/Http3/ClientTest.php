@@ -242,6 +242,12 @@ it('fails Tls when the server certificate is not trusted', function (): void {
     });
 });
 
+it('fails as a NetworkError when the server sends a HelloRetryRequest cookie too large to send back', function (): void {
+    $server = H3Server::start([], retryCookie: 65_400);
+
+    expect(fn() => new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(NetworkError::class);
+});
+
 it('fails Connect when the QUIC handshake does not finish within connectTimeout', function (): void {
     $silent = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
     $name = (string) stream_socket_get_name($silent, false);

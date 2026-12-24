@@ -21,22 +21,13 @@ final class ClientHello
     }
 
     /**
-     * @param list<CipherSuite> $suites
      * @param list<NamedGroup> $groups
      * @param list<array{NamedGroup, string}> $shares
      * @param list<SignatureScheme> $schemes
      * @param list<string> $alpn
      */
-    public static function encode(string $random, string $serverName, array $suites, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
+    public static function extensions(string $serverName, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
     {
-        if (\strlen($random) !== 32) {
-            throw new LogicException(\sprintf('A ClientHello random is 32 bytes, not %d.', \strlen($random)));
-        }
-
-        if ($alpn === []) {
-            throw new LogicException('Offer at least one application protocol.');
-        }
-
         $extensions = '';
 
         if (self::namesServer($serverName)) {
@@ -53,8 +44,27 @@ final class ClientHello
             $extensions .= Encoder::extension(ExtensionType::COOKIE, Encoder::vector(2, $cookie));
         }
 
-        $extensions .= Encoder::extension(ExtensionType::TRANSPORT_PARAMETERS, $transportParameters);
+        return $extensions . Encoder::extension(ExtensionType::TRANSPORT_PARAMETERS, $transportParameters);
+    }
 
+    /**
+     * @param list<CipherSuite> $suites
+     * @param list<NamedGroup> $groups
+     * @param list<array{NamedGroup, string}> $shares
+     * @param list<SignatureScheme> $schemes
+     * @param list<string> $alpn
+     */
+    public static function encode(string $random, string $serverName, array $suites, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
+    {
+        if (\strlen($random) !== 32) {
+            throw new LogicException(\sprintf('A ClientHello random is 32 bytes, not %d.', \strlen($random)));
+        }
+
+        if ($alpn === []) {
+            throw new LogicException('Offer at least one application protocol.');
+        }
+
+        $extensions = self::extensions($serverName, $groups, $shares, $schemes, $alpn, $transportParameters, $cookie);
         $body = pack('n', self::LEGACY_VERSION)
             . $random
             . Encoder::vector(1, '')
