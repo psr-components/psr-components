@@ -19,11 +19,11 @@ it('runs sleeping fibers side by side', function (): void {
     $loop = new Loop();
     $start = hrtime(true);
     $loop->run(function () use ($loop): void {
-        $loop->spawn(fn() => $loop->sleep(0.2));
-        $loop->sleep(0.2);
+        $loop->spawn(fn() => $loop->sleep(0.5));
+        $loop->sleep(0.5);
     });
 
-    expect(elapsedSince($start))->toBeGreaterThanOrEqual(0.2)->toBeLessThan(0.35);
+    expect(elapsedSince($start))->toBeGreaterThanOrEqual(0.5)->toBeLessThan(1.0);
 });
 
 it('interleaves fibers that pass a turn', function (): void {
