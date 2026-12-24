@@ -7,6 +7,9 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathChallenge;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\PathResponse;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
+use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
+use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
+use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -443,6 +446,90 @@ it('closes on a stateless reset carrying the token the server issued', function 
         ->and($client->timer())->toBeNull()
         ->and(count($link->sent['up']))->toBe($sent);
 });
+
+it('times out 30 seconds after the last packet it processed, however often that packet is replayed', function (bool $replay, int $seconds, bool $open): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $recorded = $server->seal([new Ping()]);
+    $client->receive($recorded, $link->now);
+    $elapsed = 0;
+
+    while ($elapsed < 300 && $client->failure() === null) {
+        $elapsed += 15;
+        $now = $link->now + $elapsed * 1_000 * Link::MS;
+        $client->receive($replay ? $recorded : $server->seal([new Ping()]), $now);
+        $client->expire($now);
+
+        while ($client->transmit($now) !== null) {
+        }
+    }
+
+    expect($elapsed)->toBe($seconds)
+        ->and($client->failure() === null)->toBe($open)
+        ->and($client->failure()?->getMessage() ?? 'the server sent nothing for 30 seconds')->toContain('the server sent nothing for 30 seconds');
+})->with([
+    'the same packet every 15 seconds' => [true, 30, false],
+    'a new packet every 15 seconds' => [false, 300, true],
+]);
+
+it('still gives up at the second retransmission timeout when a packet it already processed arrives after an ICMP error', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $recorded = $server->seal([new Ping()]);
+    $client->receive($recorded, $link->now);
+    $client->write((int) $client->openBidirectional(), 'anyone there?', true);
+    $server->silent = true;
+    $client->unreachable();
+    $client->receive($recorded, $link->now);
+
+    expect($link->run(static fn(): bool => $client->failure() !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Closed)
+        ->and($client->failure()?->getMessage())->toStartWith('the network reported the server unreachable over UDP');
+});
+
+it('lets an Initial with another source connection ID, sent after the server\'s first, neither restart the idle timer nor clear an ICMP error', function (bool $unreachable, string $message): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 0);
+
+    while (($datagram = $server->transmit(0)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
+                $client->receive($packet, 0);
+            }
+        }
+    }
+
+    $answered = $client->answered();
+    $foreign = Packets::seal(PacketType::Initial, TestServer::CLIENT_SCID, TestServer::FOREIGN_DCID, '', 40, -1, "\x01" . str_repeat("\x00", 40), InitialSecrets::for(TestServer::CLIENT_DCID)[1]);
+
+    if ($unreachable) {
+        $client->unreachable();
+    }
+
+    $client->receive($foreign, 15_000 * Link::MS);
+    $now = $unreachable ? 15_000 * Link::MS : 30_000 * Link::MS;
+
+    for ($step = 0; $step < 20 && $client->failure() === null; ++$step) {
+        $client->expire($now);
+
+        while ($client->transmit($now) !== null) {
+        }
+
+        $now = $unreachable ? (int) ($client->timer() ?? $now) : $now;
+    }
+
+    expect($answered)->toBeTrue()
+        ->and($client->failure()?->getMessage() ?? 'still open')->toContain($message)
+        ->and($now)->toBeLessThanOrEqual(30_000 * Link::MS);
+})->with([
+    'the idle timer' => [false, 'for 30 seconds'],
+    'an ICMP error' => [true, 'the server answered over UDP, then the network reported it unreachable'],
+]);
 
 it('fails as Closed only at the second retransmission timeout after an ICMP error when nothing arrives from the server', function (): void {
     $client = TestServer::core();

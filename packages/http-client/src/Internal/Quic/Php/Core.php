@@ -485,11 +485,6 @@ final class Core
             return false;
         }
 
-        $this->answered = true;
-        $this->lifecycle->received($now);
-        $this->unreachable = false;
-        $this->silentProbes = 0;
-
         if ($type === PacketType::Initial) {
             if ($packet->token !== '') {
                 throw new ProtocolError(TransportError::ProtocolViolation, 'The server sent an Initial packet with a token, which only clients may send (RFC 9000 section 17.2.2).');
@@ -511,6 +506,11 @@ final class Core
         if (!$space->accept($packet, $eliciting, $now)) {
             return true;
         }
+
+        $this->answered = true;
+        $this->lifecycle->received($now);
+        $this->unreachable = false;
+        $this->silentProbes = 0;
 
         foreach ($frames as $frame) {
             if ($frame instanceof Ack) {
