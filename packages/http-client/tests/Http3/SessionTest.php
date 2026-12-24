@@ -503,7 +503,7 @@ it('reports a session that saw a GOAWAY as draining', function (): void {
 });
 
 it('keeps the connection alive past the QUIC idle timeout while a response is outstanding', function (): void {
-    $server = H3Server::start([H3Reply::response(200, [], 'slow')->delayed(1_000_000), H3Reply::response(200, [], 'next')], idleTimeoutMs: 300);
+    $server = H3Server::start([H3Reply::response(200, [], 'slow')->delayed(1_500_000), H3Reply::response(200, [], 'next')], idleTimeoutMs: 600);
     $get = H3::get($server);
     $results = new Loop()->run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
