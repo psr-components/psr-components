@@ -265,6 +265,28 @@ final class Certificates
         [$certificate, $key] = $leaf('nulName', $root, $rootKey);
         $case('a name with a NUL after the host', [$certificate], $key);
 
+        foreach ([[1024, 'sha512', 62, OPENSSL_ALGO_SHA512], [512, 'sha256', 30, OPENSSL_ALGO_SHA256], [2048, 'sha256', 32, OPENSSL_ALGO_SHA256]] as [$bits, $hash, $saltLength, $digest]) {
+            $pssKey = self::rsaKey($config, $bits);
+            $plain = self::sign(['commonName' => sprintf('psr-components %d-bit RSA-PSS intermediate', $bits)], $pssKey, $root, $rootKey, $config, 'authority', ++$serial);
+            [$certificate, $key] = $leaf('localhost', $plain, $pssKey);
+            $case(sprintf('%d-bit RSA-PSS intermediate', $bits), [self::resign(self::der($certificate), $pssKey, self::rsaPssAlgorithm($hash, $saltLength), $digest), self::withRsaPssKeyUnder(self::der($plain), $rootKey)], $key);
+        }
+
+        [$certificate, $key] = $leaf('localhost', $rsaIntermediate, $rsaKey);
+        $case('RSA-RIPEMD160 leaf', [self::resign(self::der($certificate), $rsaKey, self::wrap(0x30, "\x06\x06\x2b\x24\x03\x03\x01\x02\x05\x00"), OPENSSL_ALGO_RMD160, OPENSSL_PKCS1_PADDING), $rsaIntermediate], $key);
+        $case('RSA-PSS leaf with SHA-1 named by sha1WithRSAEncryption', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha1WithRSAEncryption'), OPENSSL_ALGO_SHA1), $rsaIntermediate], $key);
+        $case('RSA-PSS leaf with SHA-1 named by sha1WithRSA', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha1WithRSA'), OPENSSL_ALGO_SHA1), $rsaIntermediate], $key);
+        $case('RSA-PSS leaf with MD5 named by md5WithRSAEncryption', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('md5WithRSAEncryption'), OPENSSL_ALGO_MD5), $rsaIntermediate], $key);
+        $case('RSA-PSS RIPEMD-160 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('ripemd160'), OPENSSL_ALGO_RMD160), $rsaIntermediate], $key);
+        $case('RSA-PSS SHA-224 leaf', [self::resign(self::der($certificate), $rsaKey, self::rsaPssAlgorithm('sha224'), OPENSSL_ALGO_SHA224), $rsaIntermediate], $key);
+        $edwardsKey = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_ED25519, 'config' => $config]);
+
+        if ($edwardsKey === false) {
+            throw new RuntimeException('OpenSSL could not create an Ed25519 key: ' . openssl_error_string());
+        }
+
+        $case('Ed25519 leaf', [self::sign(['commonName' => 'psr-components validation leaf'], $edwardsKey, $root, $rootKey, $config, 'localhost', ++$serial, 'sha256', 'null')], $edwardsKey);
+
         OpenSslErrors::drain();
 
         return self::$validation = $cases;
@@ -342,28 +364,36 @@ final class Certificates
         return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
     }
 
-    public static function rsaPssAlgorithm(?string $hash): string
+    public static function rsaPssAlgorithm(?string $hash, ?int $saltLength = null): string
     {
+        $sha1 = "\x06\x05\x2b\x0e\x03\x02\x1a";
+        $md5 = "\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05";
         $parameters = match ($hash) {
             null => '',
-            'sha1' => self::pssParameters("\x06\x05\x2b\x0e\x03\x02\x1a", 20),
-            'md5' => self::pssParameters("\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05", 16),
-            'sha256' => self::pssParameters("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01", 32),
+            'sha1' => self::pssParameters($sha1, 20),
+            'md5' => self::pssParameters($md5, 16),
+            'sha224' => self::pssParameters("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x04", 28),
+            'sha256' => self::pssParameters("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01", $saltLength ?? 32),
+            'sha512' => self::pssParameters("\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x03", $saltLength ?? 64),
+            'ripemd160' => self::pssParameters("\x06\x05\x2b\x24\x03\x02\x01", 20),
+            'sha1WithRSAEncryption' => self::pssParameters("\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x05", 20, $sha1),
+            'sha1WithRSA' => self::pssParameters("\x06\x05\x2b\x0e\x03\x02\x1d", 20, $sha1),
+            'md5WithRSAEncryption' => self::pssParameters("\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x04", 16, $md5),
             default => throw new RuntimeException('No RSA-PSS parameters for ' . $hash),
         };
 
         return self::wrap(0x30, self::RSA_PSS . self::wrap(0x30, $parameters));
     }
 
-    public static function resign(string $der, OpenSSLAsymmetricKey $issuerKey, string $algorithm, int $digest): string
+    public static function resign(string $der, OpenSSLAsymmetricKey $issuerKey, string $algorithm, int $digest, int $padding = OPENSSL_PKCS1_PSS_PADDING): string
     {
         [$tbs] = self::children($der);
         $fields = self::children($tbs);
         $fields[2] = $algorithm;
         $tbs = self::wrap(0x30, implode('', $fields));
 
-        if (!openssl_sign($tbs, $signature, $issuerKey, $digest, OPENSSL_PKCS1_PSS_PADDING) || !is_string($signature)) {
-            throw new RuntimeException('Could not re-sign a test certificate with RSA-PSS: ' . openssl_error_string());
+        if (!openssl_sign($tbs, $signature, $issuerKey, $digest, $padding) || !is_string($signature)) {
+            throw new RuntimeException('Could not re-sign a test certificate: ' . openssl_error_string());
         }
 
         return self::wrap(0x30, $tbs . $algorithm . self::wrap(0x03, "\x00" . $signature));
@@ -380,6 +410,21 @@ final class Certificates
         $fields[6] = self::wrap(0x30, self::wrap(0x30, self::RSA_PSS) . $subjectPublicKey);
 
         return self::wrap(0x30, self::wrap(0x30, implode('', $fields)) . $algorithm . $signature);
+    }
+
+    public static function withRsaPssKeyUnder(string $der, OpenSSLAsymmetricKey $issuerKey): string
+    {
+        [$tbs, $algorithm] = self::children($der);
+        $fields = self::children($tbs);
+        [, $subjectPublicKey] = self::children($fields[6]);
+        $fields[6] = self::wrap(0x30, self::wrap(0x30, self::RSA_PSS) . $subjectPublicKey);
+        $tbs = self::wrap(0x30, implode('', $fields));
+
+        if (!openssl_sign($tbs, $signed, $issuerKey, OPENSSL_ALGO_SHA256) || !is_string($signed)) {
+            throw new RuntimeException('Could not re-sign a test certificate: ' . openssl_error_string());
+        }
+
+        return self::wrap(0x30, $tbs . $algorithm . self::wrap(0x03, "\x00" . $signed));
     }
 
     public static function withExtensionValue(string $der, ?OpenSSLAsymmetricKey $issuerKey, string $extnValue): string
@@ -429,11 +474,11 @@ final class Certificates
         return self::wrap(0x30, self::wrap(0x30, implode('', $fields)) . $algorithm . $signature);
     }
 
-    private static function pssParameters(string $hash, int $saltLength): string
+    private static function pssParameters(string $hash, int $saltLength, ?string $maskHash = null): string
     {
-        $algorithm = self::wrap(0x30, $hash . "\x05\x00");
+        $mask = self::wrap(0x30, ($maskHash ?? $hash) . "\x05\x00");
 
-        return self::wrap(0xa0, $algorithm) . self::wrap(0xa1, self::wrap(0x30, "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x08" . $algorithm)) . self::wrap(0xa2, "\x02\x01" . chr($saltLength));
+        return self::wrap(0xa0, self::wrap(0x30, $hash . "\x05\x00")) . self::wrap(0xa1, self::wrap(0x30, "\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x08" . $mask)) . self::wrap(0xa2, "\x02\x01" . chr($saltLength));
     }
 
     /** @return list<string> */
@@ -549,10 +594,10 @@ final class Certificates
     }
 
     /** @param array<string, string> $subject */
-    private static function sign(array $subject, OpenSSLAsymmetricKey $key, ?OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, string $config, string $extensions, int $serial, string $digest = 'sha256'): OpenSSLCertificate
+    private static function sign(array $subject, OpenSSLAsymmetricKey $key, ?OpenSSLCertificate $issuer, OpenSSLAsymmetricKey $issuerKey, string $config, string $extensions, int $serial, string $digest = 'sha256', ?string $requestDigest = null): OpenSSLCertificate
     {
         $options = ['config' => $config, 'digest_alg' => $digest, 'x509_extensions' => $extensions];
-        $request = openssl_csr_new($subject, $key, $options);
+        $request = openssl_csr_new($subject, $key, ['digest_alg' => $requestDigest ?? $digest] + $options);
 
         if (!is_object($request)) {
             throw new RuntimeException('OpenSSL could not create a signing request: ' . openssl_error_string());

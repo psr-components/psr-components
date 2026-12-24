@@ -16,20 +16,61 @@ final class CertificateValidator
 {
     private const string SUBJECT_ALT_NAME = "\x06\x03\x55\x1d\x11";
 
-    private const array WEAK_PSS_HASHES = [
-        "\x2b\x0e\x03\x02\x1a" => 'SHA-1',
+    private const string RSA_PSS = "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0a";
+
+    private const string SHA1 = "\x2b\x0e\x03\x02\x1a";
+
+    private const array KEYS = [
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01" => [2048, 'RSA'],
+        self::RSA_PSS => [2048, 'RSA-PSS'],
+        "\x2a\x86\x48\xce\x3d\x02\x01" => [256, 'EC'],
+        "\x2b\x65\x70" => [0, 'Ed25519'],
+        "\x2b\x65\x71" => [0, 'Ed448'],
+    ];
+
+    private const array SIGNATURES = [
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b",
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0c",
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0d",
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0e",
+        "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x10",
+        "\x2a\x86\x48\xce\x3d\x04\x03\x01",
+        "\x2a\x86\x48\xce\x3d\x04\x03\x02",
+        "\x2a\x86\x48\xce\x3d\x04\x03\x03",
+        "\x2a\x86\x48\xce\x3d\x04\x03\x04",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x09",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0a",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0b",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0c",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0d",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0e",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x0f",
+        "\x60\x86\x48\x01\x65\x03\x04\x03\x10",
+        "\x2b\x65\x70",
+        "\x2b\x65\x71",
+    ];
+
+    private const array PSS_HASHES = [
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x01",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x02",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x03",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x04",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x06",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x07",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x08",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x09",
+        "\x60\x86\x48\x01\x65\x03\x04\x02\x0a",
+    ];
+
+    private const array REFUSED_HASH_NAMES = [
+        self::SHA1 => 'SHA-1',
         "\x2a\x86\x48\x86\xf7\x0d\x02\x05" => 'MD5',
+        "\x2b\x24\x03\x02\x01" => 'RIPEMD-160',
     ];
 
     private const string NOT_DER = 'the server certificate is not DER-encoded, so its names and signature algorithm cannot be read reliably. Ask the server operator to reissue the certificate';
 
     private const string NAMES_NOT_DER = 'the server certificate has a subjectAltName extension that is not valid DER, so its names cannot be trusted. Ask the server operator to reissue the certificate';
-
-    private const array MINIMUM_BITS = [
-        OPENSSL_KEYTYPE_RSA => [2048, 'RSA'],
-        OPENSSL_KEYTYPE_DSA => [2048, 'DSA'],
-        OPENSSL_KEYTYPE_EC => [256, 'EC'],
-    ];
 
     private static ?OpenSSLCertificate $placeholder = null;
 
@@ -87,23 +128,22 @@ final class CertificateValidator
         $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : null;
         $from = \is_array($parsed) && \is_int($parsed['validFrom_time_t'] ?? null) ? $parsed['validFrom_time_t'] : null;
         $to = \is_array($parsed) && \is_int($parsed['validTo_time_t'] ?? null) ? $parsed['validTo_time_t'] : null;
-        $type = \is_array($details) && \is_int($details['type'] ?? null) ? $details['type'] : null;
         $bits = \is_array($details) && \is_int($details['bits'] ?? null) ? $details['bits'] : null;
+        [$keyType, $signatureType, $parameters] = self::algorithms($der);
+        [$minimum, $algorithm] = self::KEYS[$keyType] ?? throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a key of a type this client does not accept (%s): it accepts RSA and RSA-PSS keys of 2048 bits or more, EC keys of 256 bits or more, and Ed25519 and Ed448 keys. Ask the server operator for a certificate with one of those', $name, self::dotted($keyType)));
 
-        if ($signature === null || $type === null || $bits === null) {
+        if ($signature === null || $bits === null) {
             throw new HandshakeFailure(Alert::BadCertificate, sprintf('could not read the key or the signature algorithm of the server certificate %s, so it cannot be trusted. Ask the server operator for a certificate with an RSA, EC or Ed25519 key', $name));
         }
-
-        [$minimum, $algorithm] = self::MINIMUM_BITS[$type] ?? [0, ''];
 
         if ($bits < $minimum) {
             throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a %d-bit %s key; this client requires at least %d bits, as it does over TCP. Ask the server operator for a stronger key', $name, $bits, $algorithm, $minimum));
         }
 
-        $weakness = $signature === 'RSASSA-PSS' ? self::weakPssHash($der) : (preg_match('/SHA1|MD[245]/i', $signature) === 1 ? $signature : null);
+        $refused = $signatureType === self::RSA_PSS ? self::refusedPssHash($parameters) : (\in_array($signatureType, self::SIGNATURES, true) ? null : $signature);
 
-        if (!$selfSigned && $weakness !== null) {
-            throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s is signed with %s, which is too weak to rely on; this client refuses it, as it does over TCP. Ask the server operator to reissue it with SHA-256 or stronger', $name, $weakness));
+        if (!$selfSigned && $refused !== null) {
+            throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s is signed with %s, which this client does not accept because it is too weak or not an algorithm it knows: it accepts SHA-2 from SHA-224 up, SHA-3, Ed25519 and Ed448. Ask the server operator to reissue it with SHA-256 or stronger', $name, $refused));
         }
 
         if ($leaf) {
@@ -124,16 +164,42 @@ final class CertificateValidator
         }
     }
 
-    private static function weakPssHash(string $der): ?string
+    /** @return array{string, string, string} */
+    private static function algorithms(string $der): array
     {
-        $fields = self::elements(self::whole($der, self::NOT_DER)[1], self::NOT_DER);
-        $algorithm = self::elements($fields[1][1] ?? '', self::NOT_DER);
-        $parameters = self::elements($algorithm[1][1] ?? '', self::NOT_DER);
-        $hash = array_first(array_filter($parameters, static fn(array $parameter): bool => $parameter[0] === 0xA0))[1] ?? null;
-        $oid = $hash === null ? "\x2b\x0e\x03\x02\x1a" : (self::elements(self::whole($hash, self::NOT_DER)[1], self::NOT_DER)[0][1] ?? '');
-        $weak = self::WEAK_PSS_HASHES[$oid] ?? null;
+        $certificate = self::elements(self::whole($der, self::NOT_DER)[1], self::NOT_DER);
+        $fields = self::elements($certificate[0][1] ?? '', self::NOT_DER);
+        $key = self::elements($fields[($fields[0][0] ?? 0) === 0xA0 ? 6 : 5][1] ?? '', self::NOT_DER);
+        $signature = self::elements($certificate[1][1] ?? '', self::NOT_DER);
 
-        return $weak === null ? null : 'RSASSA-PSS with ' . $weak;
+        return [self::elements($key[0][1] ?? '', self::NOT_DER)[0][1] ?? '', $signature[0][1] ?? '', $signature[1][1] ?? ''];
+    }
+
+    private static function refusedPssHash(string $parameters): ?string
+    {
+        $hash = array_first(array_filter(self::elements($parameters, self::NOT_DER), static fn(array $parameter): bool => $parameter[0] === 0xA0))[1] ?? null;
+        $oid = $hash === null ? self::SHA1 : (self::elements(self::whole($hash, self::NOT_DER)[1], self::NOT_DER)[0][1] ?? '');
+
+        return \in_array($oid, self::PSS_HASHES, true) ? null : 'RSASSA-PSS with ' . (self::REFUSED_HASH_NAMES[$oid] ?? 'the hash ' . self::dotted($oid));
+    }
+
+    private static function dotted(string $oid): string
+    {
+        $arcs = [];
+        $arc = 0;
+
+        foreach (array_map(\ord(...), str_split(substr($oid, 0, 16))) as $byte) {
+            $arc = $arc << 7 | $byte & 0x7F;
+
+            if ($byte < 0x80) {
+                $arcs[] = $arc;
+                $arc = 0;
+            }
+        }
+
+        $first = min(2, intdiv($arcs[0] ?? 0, 40));
+
+        return implode('.', [$first, ($arcs[0] ?? 0) - 40 * $first, ...\array_slice($arcs, 1)]);
     }
 
     /**

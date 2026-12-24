@@ -35,6 +35,9 @@ const TCP_PARITY_ACCEPTED_BY_BOTH = [
     'name-constrained leaf',
     'RSA-PSS SHA-256 leaf',
     'an expired unrelated extra certificate',
+    '2048-bit RSA-PSS intermediate',
+    'RSA-PSS SHA-224 leaf',
+    'Ed25519 leaf',
 ];
 
 const TCP_PARITY_REJECTED_BY_BOTH = [
@@ -47,11 +50,18 @@ const TCP_PARITY_REJECTED_BY_BOTH = [
     'subjectAltName with trailing bytes',
     'subjectAltName with a truncated length',
     'subjectAltName longer than its extension',
+    'RSA-RIPEMD160 leaf',
+    'RSA-PSS leaf with SHA-1 named by sha1WithRSAEncryption',
+    'RSA-PSS leaf with SHA-1 named by sha1WithRSA',
+    'RSA-PSS leaf with MD5 named by md5WithRSAEncryption',
+    'RSA-PSS RIPEMD-160 leaf',
 ];
 
 const TCP_PARITY_WEAK_KEYS = [
     '1024-bit RSA leaf',
     '1024-bit intermediate',
+    '1024-bit RSA-PSS intermediate',
+    '512-bit RSA-PSS intermediate',
 ];
 
 const TCP_PARITY_LAXER = [
