@@ -21,12 +21,17 @@ final class Recovery
 
     public const int MAX_RTT = 3_600_000_000_000;
 
+    public const int MAX_UNACKED_ACK_ONLY = 64;
+
     private const int PROBES = 2;
 
     private int $ackDelayExponent = 3;
 
     /** @var array<string, array<int, SentPacket>> */
     private array $sent = ['Initial' => [], 'Handshake' => [], 'Application' => []];
+
+    /** @var array<string, array<int, true>> */
+    private array $ackOnly = ['Initial' => [], 'Handshake' => [], 'Application' => []];
 
     /** @var array<string, int> */
     private array $largestSent = [];
@@ -66,6 +71,15 @@ final class Recovery
         $this->largestSent[$space] = $packet->number;
 
         if (!$packet->inFlight) {
+            if (!$packet->ackEliciting) {
+                $this->ackOnly[$space][$packet->number] = true;
+
+                if (\count($this->ackOnly[$space]) > self::MAX_UNACKED_ACK_ONLY) {
+                    $oldest = array_key_first($this->ackOnly[$space]);
+                    unset($this->ackOnly[$space][$oldest], $this->sent[$space][$oldest]);
+                }
+            }
+
             return;
         }
 
@@ -172,6 +186,7 @@ final class Recovery
         $name = $space->name;
         $this->cc->discard(array_values($this->sent[$name]));
         $this->sent[$name] = [];
+        $this->ackOnly[$name] = [];
         $this->ackElicitingInFlight[$name] = 0;
         unset($this->lossTime[$name], $this->lastAckEliciting[$name]);
         $this->ptoCount = 0;
@@ -256,7 +271,7 @@ final class Recovery
     private function remove(SentPacket $packet): SentPacket
     {
         $space = $packet->space->name;
-        unset($this->sent[$space][$packet->number]);
+        unset($this->sent[$space][$packet->number], $this->ackOnly[$space][$packet->number]);
 
         if ($packet->ackEliciting && $packet->inFlight) {
             --$this->ackElicitingInFlight[$space];

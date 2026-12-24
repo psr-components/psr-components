@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\InitialSecrets;
@@ -764,4 +765,50 @@ it('stays answered after a Version Negotiation fails the connection', function (
 
     expect($client->failure()?->failure)->toBe(NetworkFailure::Connect)
         ->and($client->answered())->toBeTrue();
+});
+
+it('keeps its memory flat while the server sends 20,000 PING packets and acknowledges nothing, and exchanges data once the server acknowledges again', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $link = new Link($client, $server);
+    $link->run(static fn(): bool => $client->established() && $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->silent = true;
+    $now = $link->now;
+    $drain = static function () use ($client, &$now): void {
+        if (($timer = $client->timer()) !== null && $timer <= $now) {
+            $client->expire($now);
+        }
+
+        while ($client->transmit($now) !== null) {
+        }
+    };
+    $pings = static function (int $count) use ($client, $server, $drain, &$now): void {
+        for ($packet = 0; $packet < $count; ++$packet) {
+            $now += 100_000;
+            $client->receive($server->seal([new Ping()]), $now);
+            $drain();
+        }
+    };
+    $pings(2_000);
+    $before = memory_get_usage();
+    $pings(20_000);
+    $grown = memory_get_usage() - $before;
+    $tracked = $client->tracked();
+    $failure = $client->failure();
+    $server->silent = false;
+    $link->now = $now;
+    $id = (int) $client->openBidirectional();
+    $client->write($id, 'still here', true);
+    $echo = '';
+    $echoed = $link->run(static function () use ($client, $id, &$echo): bool {
+        $echo .= $client->read($id);
+
+        return $client->finished($id);
+    }, $now + 5_000 * Link::MS);
+
+    expect($grown)->toBeLessThan(512 * 1_024)
+        ->and($tracked)->toBeLessThan(512)
+        ->and($failure)->toBeNull()
+        ->and($echoed)->toBeTrue()
+        ->and($echo)->toBe('still here');
 });
