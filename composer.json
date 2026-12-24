@@ -159,6 +159,6 @@
     ],
     "monorepo:validate": "@php tools/bin/monorepo validate",
     "test": "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation",
-    "test:coverage": "@php -d memory_limit=512M vendor/bin/pest --coverage --coverage-clover build/coverage/clover.xml --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
+    "test:coverage": "@php -d memory_limit=1G vendor/bin/pest --coverage --coverage-clover build/coverage/clover.xml --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
   }
 }
