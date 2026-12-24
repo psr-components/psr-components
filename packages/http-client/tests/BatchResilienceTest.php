@@ -79,15 +79,15 @@ it('overlaps real waits on a clock that cannot sleep', function (): void {
         }
     };
     $events = new FakeEventDispatcher();
-    $first = new RetryingClient($fake, retries: 1, baseDelay: 1, clock: $clock, dispatcher: $events, randomizer: new Randomizer(new Mt19937(1)));
+    $first = new RetryingClient($fake, retries: 1, baseDelay: 1, clock: $clock, dispatcher: $events, randomizer: new Randomizer(new Mt19937(54)));
     $start = hrtime(true);
     Client::concurrently($first, [onApi('/a'), onApi('/b')]);
     $elapsed = (float) (hrtime(true) - $start) / 1e9;
 
     $delays = retryDelays($events);
 
-    expect(array_sum($delays) - max($delays))->toBeGreaterThan(0.1)
-        ->and($elapsed)->toBeGreaterThanOrEqual(max($delays))->toBeLessThan(array_sum($delays) - 0.06);
+    expect(min($delays))->toBeGreaterThan(0.5)
+        ->and($elapsed)->toBeGreaterThanOrEqual(max($delays))->toBeLessThan(max($delays) + min($delays) / 2);
 });
 
 it('ignores outcomes of requests that started before the circuit opened', function (): void {

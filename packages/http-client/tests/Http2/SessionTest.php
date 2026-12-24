@@ -206,14 +206,17 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
         $start = hrtime(true);
 
         while (count($results) < 2 && hrtime(true) - $start < 4_000_000_000) {
+            try {
+                $loop->readable($peer, Deadline::in(0.05));
+            } catch (Failure) {
+            }
+
             $received += strlen((string) fread($peer, 1_048_576));
 
             if (!$responded && $received >= 4_194_304) {
                 fwrite($peer, H2::response(3, 200, [], 'done'));
                 $responded = true;
             }
-
-            $loop->sleep(0.001);
         }
 
         return $results;

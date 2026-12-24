@@ -23,9 +23,9 @@ final class UdpServer
 {
     public const string HOST = '127.0.0.1';
 
-    private const int MAX_DATAGRAM = 65_527;
+    public const float IDLE_SECONDS = 0.05;
 
-    private const float IDLE_SECONDS = 0.05;
+    private const int MAX_DATAGRAM = 65_527;
 
     private const float POLL_SECONDS = 0.005;
 

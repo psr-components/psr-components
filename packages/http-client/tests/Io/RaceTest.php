@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Counter;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Pair;
+use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
@@ -260,7 +261,7 @@ it('closes both attempts without marking the origin broken when its caller is ab
     $broken = new Counter();
     [$thrown, $stopped] = $loop->run(static function () use ($loop, $pair, $broken): array {
         $caller = $loop->spawn(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
-        Loop::running()->sleep(0.35);
+        UdpServer::eventually(static fn(): bool => $pair->tcp->accepted() === 1);
         $loop->cancel($caller->fiber);
 
         try {
@@ -291,8 +292,8 @@ it('lets the loop abandon both attempts without marking the origin broken when a
 
     try {
         $loop->run(static function () use ($loop, $pair, $broken): Connection {
-            $loop->spawn(static function (): never {
-                Loop::running()->sleep(0.35);
+            $loop->spawn(static function () use ($pair): never {
+                UdpServer::eventually(static fn(): bool => $pair->tcp->accepted() === 1);
 
                 throw new RuntimeException('another task failed');
             });
