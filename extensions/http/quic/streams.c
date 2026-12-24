@@ -225,11 +225,12 @@ static bool psr_http_quic_wants_sending(const psr_http_quic_stream *stream)
     return !stream->send_reset && !stream->closed && (stream->sent < stream->written || (stream->fin && !stream->fin_sent));
 }
 
-static void psr_http_quic_release_chunks(psr_http_quic_stream *stream)
+static void psr_http_quic_release_chunks(psr_http_quic_streams *streams, psr_http_quic_stream *stream)
 {
     while (stream->head != NULL) {
         psr_http_quic_chunk *next = stream->head->next;
 
+        streams->held -= stream->head->length;
         free(stream->head);
         stream->head = next;
     }
@@ -321,9 +322,9 @@ static bool psr_http_quic_receive_done(const psr_http_quic_stream *stream)
     return psr_http_quic_receive_finished(stream) && (!stream->reset_received || stream->reset_seen || stream->stopped);
 }
 
-static void psr_http_quic_destroy(psr_http_quic_stream *stream)
+static void psr_http_quic_destroy(psr_http_quic_streams *streams, psr_http_quic_stream *stream)
 {
-    psr_http_quic_release_chunks(stream);
+    psr_http_quic_release_chunks(streams, stream);
     psr_http_quic_free_pieces(stream->first);
     free(stream);
 }
@@ -340,7 +341,7 @@ static void psr_http_quic_maybe_free(psr_http_quic_streams *streams, psr_http_qu
 
     psr_http_quic_unqueue(streams, stream);
     psr_http_quic_forget(streams, stream->id);
-    psr_http_quic_destroy(stream);
+    psr_http_quic_destroy(streams, stream);
 }
 
 static psr_http_quic_stream *psr_http_quic_create(psr_http_quic_streams *streams, int64_t id, uint64_t window)
@@ -392,7 +393,7 @@ void psr_http_quic_streams_free(psr_http_quic_connection *connection)
 
     for (size_t index = 0; index < streams->capacity; index++) {
         if (streams->slots[index] != NULL) {
-            psr_http_quic_destroy(streams->slots[index]);
+            psr_http_quic_destroy(streams, streams->slots[index]);
         }
     }
 
@@ -579,6 +580,7 @@ static int psr_http_quic_acked_stream_data(ngtcp2_conn *conn, int64_t id, uint64
     while (stream->head != NULL && stream->head != stream->cursor && stream->head->offset + stream->head->length <= stream->acked) {
         psr_http_quic_chunk *next = stream->head->next;
 
+        streams->held -= stream->head->length;
         free(stream->head);
         stream->head = next;
     }
@@ -604,7 +606,7 @@ static int psr_http_quic_stream_close(ngtcp2_conn *conn, uint32_t flags, int64_t
     }
 
     psr_http_quic_drop_unsent(streams, stream);
-    psr_http_quic_release_chunks(stream);
+    psr_http_quic_release_chunks(streams, stream);
     stream->closed = true;
     psr_http_quic_maybe_free(streams, stream);
 
@@ -893,8 +895,9 @@ static uint64_t psr_http_quic_writable(psr_http_quic_connection *connection, con
     uint64_t connection_left = ngtcp2_conn_get_max_data_left2(connection->conn);
     uint64_t own = stream_left > unsent ? stream_left - unsent : 0;
     uint64_t shared = connection_left > connection->streams.unsent ? connection_left - connection->streams.unsent : 0;
+    uint64_t room = PSR_HTTP_QUIC_SEND_BUFFER > connection->streams.held ? PSR_HTTP_QUIC_SEND_BUFFER - connection->streams.held : 0;
 
-    return MIN(own, shared);
+    return MIN(MIN(own, shared), room);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, write)
@@ -955,6 +958,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, write)
 
         stream->written += accepted;
         streams->unsent += accepted;
+        streams->held += accepted;
     }
 
     if (fin && accepted == ZSTR_LEN(bytes)) {

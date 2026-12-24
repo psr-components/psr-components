@@ -223,6 +223,11 @@ final class SendStream
         return \strlen($this->buffer);
     }
 
+    public function unacknowledged(): int
+    {
+        return $this->reset instanceof ResetStream ? 0 : $this->written - $this->acked;
+    }
+
     private function frame(int $start, int $length): Stream
     {
         $fin = $this->finalSize === $start + $length;

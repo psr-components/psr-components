@@ -19,6 +19,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
@@ -111,6 +112,42 @@ it('accepts only what flow control allows and becomes writable once the server r
     });
 
     expect($result)->toBe([1_000, 1_000, 0, 0, true]);
+})->with('implementations');
+
+it('holds no more than 1 MiB of unacknowledged stream data however large the windows the server grants', function (Closure $connect): void {
+    $server = new TestServer(new Tls13Server(ipAddress: true), parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxData' => VarInt::MAX, 'initialMaxStreamDataBidiRemote' => VarInt::MAX]), echo: false);
+    [$accepted, $full, $drained, $delivered] = new Loop()->run(static function () use ($connect, $server): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static fn(): bool => $server->complete);
+        $server->silent = true;
+        $streams = [(int) $connection->openBidirectional(), (int) $connection->openBidirectional()];
+        $writable = static fn(): array => array_map(static fn(int $id): int => $connection->writable($id), $streams);
+        $piece = str_repeat('u', 65_536);
+        $accepted = [0, 0];
+
+        for ($round = 0; $round < 32; ++$round) {
+            foreach ($streams as $index => $id) {
+                $accepted[$index] += $connection->write($id, $piece);
+            }
+        }
+
+        $full = $writable();
+        $server->silent = false;
+
+        try {
+            Driver::until($connection, static fn(): bool => $writable() === [1_048_576, 1_048_576], Deadline::in(10));
+        } catch (Failure) {
+        }
+
+        return [$accepted, $full, $writable(), array_map(static fn(int $id): int => \strlen($server->streams()->data[$id] ?? ''), $streams)];
+    });
+
+    expect($accepted)->toBe([524_288, 524_288])
+        ->and($full)->toBe([0, 0])
+        ->and($drained)->toBe([1_048_576, 1_048_576])
+        ->and($delivered)->toBe([524_288, 524_288]);
 })->with('implementations');
 
 it('opens no bidirectional stream beyond the limit the server sets', function (Closure $connect): void {

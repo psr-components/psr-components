@@ -25,6 +25,7 @@
 #define PSR_HTTP_QUIC_STATELESS_RESET 11
 
 #define PSR_HTTP_QUIC_MAX_REASON_LENGTH 256
+#define PSR_HTTP_QUIC_SEND_BUFFER 1048576
 
 extern zend_class_entry *psr_http_quic_connection_ce;
 extern zend_class_entry *psr_http_quic_exception_ce;
@@ -72,6 +73,7 @@ typedef struct {
     uint64_t owed_streams[2];
     uint64_t owed_credit;
     uint64_t unsent;
+    uint64_t held;
     uint64_t local_window;
     uint64_t remote_window[2];
     uint64_t generation;

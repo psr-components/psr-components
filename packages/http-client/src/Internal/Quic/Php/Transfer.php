@@ -23,7 +23,11 @@ use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StreamDataBlocked;
  */
 final class Transfer
 {
+    public const int SEND_BUFFER = 1_048_576;
+
     private Streams $streams;
+
+    private int $held = 0;
 
     /** @var array<int, true> */
     private array $active = [];
@@ -58,7 +62,16 @@ final class Transfer
 
     public function write(int $id, string $bytes, bool $fin): int
     {
-        $written = $this->sending($id)?->write($bytes, $fin) ?? 0;
+        $stream = $this->sending($id);
+        $written = 0;
+
+        if ($stream instanceof SendStream) {
+            $room = self::SEND_BUFFER - $this->held;
+            $whole = \strlen($bytes) <= $room;
+            $written = $stream->write($whole ? $bytes : substr($bytes, 0, $room), $fin && $whole);
+            $this->held += $written;
+        }
+
         $this->active[$id] = true;
         $this->flow();
 
@@ -67,7 +80,7 @@ final class Transfer
 
     public function writable(int $id): int
     {
-        return $this->sending($id)?->writable() ?? 0;
+        return min($this->sending($id)?->writable() ?? 0, self::SEND_BUFFER - $this->held);
     }
 
     public function read(int $id): string
@@ -103,7 +116,14 @@ final class Transfer
 
     public function reset(int $id, int $code): void
     {
-        $this->queue($this->sending($id)?->reset($code));
+        $stream = $this->sending($id);
+
+        if ($stream instanceof SendStream) {
+            $held = $stream->unacknowledged();
+            $this->queue($stream->reset($code));
+            $this->held -= $held - $stream->unacknowledged();
+        }
+
         $this->flow();
     }
 
@@ -124,7 +144,9 @@ final class Transfer
 
             if ($stream instanceof SendStream) {
                 $this->stops[$frame->streamId] ??= $frame->errorCode;
+                $held = $stream->unacknowledged();
                 $this->queue($stream->stopped($frame->errorCode));
+                $this->held -= $held - $stream->unacknowledged();
             }
         } elseif ($frame instanceof MaxData) {
             $this->streams->maxData($frame);
@@ -144,7 +166,13 @@ final class Transfer
     public function acked(object $frame): void
     {
         if ($frame instanceof Stream) {
-            $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
+            $stream = $this->streams->send($frame->streamId);
+
+            if ($stream instanceof SendStream) {
+                $held = $stream->unacknowledged();
+                $stream->acked($frame->offset, \strlen($frame->data), $frame->fin);
+                $this->held -= $held - $stream->unacknowledged();
+            }
         } elseif ($frame instanceof ResetStream) {
             $this->streams->send($frame->streamId)?->resetAcknowledged();
         } elseif ($frame instanceof RetireConnectionId) {

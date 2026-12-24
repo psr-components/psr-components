@@ -9,11 +9,13 @@ use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\Setting;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Stream;
 
 afterEach(fn() => H3Server::stopAll());
 
@@ -241,6 +243,31 @@ it('fails Tls when the server certificate is not trusted', function (): void {
             ->and($error->getMessage())->not->toMatch('/(?<!\.)\.\.(?!\.)/');
     });
 });
+
+it('holds about 1 MiB of a 16 MiB upload when the server grants any window and acknowledges nothing, and fails at the timeout', function (): void {
+    $warm = H3Server::start([H3Reply::response(200, [], 'ok')]);
+    new Client(tls: $warm->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $warm->uri('/')));
+    $server = H3Server::start([], blackHole: true, window: VarInt::MAX);
+    $file = tmpfile();
+    ftruncate($file, 16 * 1_048_576);
+    $resident = static fn(): int => 1_024 * (int) (PHP_OS_FAMILY === 'Darwin' ? shell_exec('ps -o rss= -p ' . getmypid()) : preg_replace('/^.*VmRSS:\s+(\d+).*$/s', '$1', (string) file_get_contents('/proc/self/status')));
+    $held = extension_loaded('psr_http') ? $resident : memory_get_peak_usage(...);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only, timeout: 2.0);
+    $error = null;
+    memory_reset_peak_usage();
+    $before = $held();
+
+    try {
+        $client->sendRequest(new Request('POST', $server->uri('/upload'), [], new Stream($file)));
+    } catch (NetworkError $caught) {
+        $error = $caught;
+    }
+
+    $grown = $held() - $before;
+
+    expect($error?->failure)->toBe(NetworkFailure::Timeout)
+        ->and($grown)->toBeLessThan(4 * 1_048_576);
+})->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
 
 it('fails as a NetworkError when the server sends a HelloRetryRequest cookie too large to send back', function (): void {
     $server = H3Server::start([], retryCookie: 65_400);
