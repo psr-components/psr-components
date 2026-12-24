@@ -123,6 +123,8 @@ it('rejects what a decoder cannot accept', function (string $hex, string $needle
         ->and($error->getMessage())->toContain($needle);
 })->with([
     'a Required Insert Count of 1' => ['0100', 'Required Insert Count'],
+    'a Sign bit with a Required Insert Count of 0' => ['0080', 'negative Base'],
+    'a Sign bit and a Delta Base with a Required Insert Count of 0' => ['0085' . 'd9', 'negative Base'],
     'a dynamic Indexed Field Line' => ['0000' . '81', 'dynamic table'],
     'a Post-Base Index line' => ['0000' . '10', 'post-base'],
     'a Post-Base Literal with Name Reference' => ['0000' . '00' . '00', 'post-base'],

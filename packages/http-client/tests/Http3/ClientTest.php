@@ -31,6 +31,16 @@ it('sends a GET over HTTP/3 and reports protocol version 3', function (): void {
         ->and(array_slice($fields, 0, 4))->toBe([[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/greeting']]);
 });
 
+it('keeps a field name made of digits over HTTP/3, in the request and in the response', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['123', 'x'], ['0', 'y']]) . H3::data('hello'))]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'), ['123' => 'sent']));
+
+    expect($response->getHeader('123'))->toBe(['x'])
+        ->and($response->getHeader('0'))->toBe(['y'])
+        ->and((string) $response->getBody())->toBe('hello')
+        ->and($server->requests()[0]['fields'])->toContain(['123', 'sent']);
+});
+
 it('sends a batch of 20 GETs as 20 streams on one QUIC connection', function (): void {
     $server = H3Server::start(array_fill(0, 20, H3Reply::response(200, [], 'ok')));
     $requests = array_map(static fn(int $index): Request => new Request('GET', $server->uri('/' . $index)), range(0, 19));

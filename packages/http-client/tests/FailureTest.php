@@ -105,6 +105,20 @@ it('reports a response its factory cannot build', function (): void {
         ->toThrow(ResponseError::class, 'no responses today');
 });
 
+it('lets an error that is not about the response leave its factory as it is, without its file path in a ResponseError', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]);
+    $factory = new class implements ResponseFactoryInterface {
+        #[Override]
+        public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
+        {
+            throw new TypeError('Argument #1 must be of type string, int given, called in /srv/app/vendor/acme/Factory.php on line 9');
+        }
+    };
+
+    expect(fn() => new Client(responseFactory: $factory)->sendRequest(new Request('GET', $server->uri())))
+        ->toThrow(TypeError::class);
+});
+
 it('stops a body that does not match its declared length', function (string $content, string $length, string $problem, ?string $arrived): void {
     $server = TestServer::start([[Reply::silent()]]);
     $request = new Request('POST', $server->uri(), ['Content-Length' => $length], new UnsizedStream($content));

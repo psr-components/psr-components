@@ -85,6 +85,16 @@ it('sends a GET over HTTP/2 negotiated through ALPN', function (): void {
         ->and($fields[4])->toBe(['te', 'trailers']);
 });
 
+it('keeps a field name made of digits over HTTP/2, in the request and in the response', function (): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [['123', 'x'], ['0', 'y']], 'hello'))]);
+    $response = h2c()->sendRequest(new Request('GET', $server->uri(), ['123' => 'sent']));
+
+    expect($response->getHeader('123'))->toBe(['x'])
+        ->and($response->getHeader('0'))->toBe(['y'])
+        ->and((string) $response->getBody())->toBe('hello')
+        ->and($server->requests()[0][0]['fields'])->toContain(['123', 'sent']);
+});
+
 it('speaks HTTP/2 in clear text by prior knowledge', function (): void {
     $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'clear'))]);
     $response = h2c()->sendRequest(new Request('GET', $server->uri('/c')));

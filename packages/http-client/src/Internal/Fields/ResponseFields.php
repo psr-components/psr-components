@@ -44,7 +44,7 @@ final class ResponseFields
                 throw new Malformed('the response has more than one :status pseudo-header');
             }
 
-            if (preg_match('/^[1-5][0-9]{2}$/', $value) !== 1) {
+            if (preg_match('/^[1-5][0-9]{2}$/D', $value) !== 1) {
                 throw new Malformed(sprintf('the response has the invalid status %s', $value));
             }
 
@@ -104,7 +104,7 @@ final class ResponseFields
             return null;
         }
 
-        if (count(array_unique($values)) !== 1 || preg_match('/^[0-9]{1,18}$/', $values[0]) !== 1) {
+        if (count(array_unique($values)) !== 1 || preg_match('/^[0-9]{1,18}$/D', $values[0]) !== 1) {
             throw new Malformed(sprintf('the response has an invalid Content-Length: %s', implode(', ', $values)));
         }
 

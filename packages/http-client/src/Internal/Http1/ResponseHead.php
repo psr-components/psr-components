@@ -10,7 +10,7 @@ namespace PsrComponents\Http\Client\Internal\Http1;
 final readonly class ResponseHead
 {
     /**
-     * @param array<string, list<string>> $headers
+     * @param array<int|string, list<string>> $headers
      * @param array<string, string> $names
      */
     public function __construct(

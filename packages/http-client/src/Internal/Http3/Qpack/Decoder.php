@@ -39,6 +39,10 @@ final readonly class Decoder
             throw self::failure('has a Required Insert Count above 0, but this client keeps no dynamic table');
         }
 
+        if (isset($section[$offset]) && $section[$offset] >= "\x80") {
+            throw self::failure('has a negative Base: its Sign bit is set with a Required Insert Count of 0');
+        }
+
         Primitives::readInteger($section, $offset, 7);
 
         $fields = [];

@@ -17,3 +17,10 @@ it('refuses a Content-Length that is not one number', function (array $headers):
     'not digits' => [[['content-length', '1x']]],
     'too long' => [[['content-length', '1234567890123456789']]],
 ]);
+
+it('refuses a status or a Content-Length that ends in a line feed', function (Closure $read): void {
+    expect($read)->toThrow(PsrComponents\Http\Client\Internal\Http1\Malformed::class);
+})->with([
+    ':status' => [static fn(): array => ResponseFields::check([[':status', "200\n"]])],
+    'content-length' => [static fn(): ?int => ResponseFields::contentLength([['content-length', "5\n"]])],
+]);

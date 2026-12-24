@@ -179,6 +179,10 @@ final class RequestStream
             throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent DATA on request stream %d before the response headers', $this->id));
         }
 
+        if ($bytes === '') {
+            return;
+        }
+
         $this->received += strlen($bytes);
 
         if ($this->bodiless()) {
