@@ -38,16 +38,6 @@
                 <file name="packages/http-client/src/Internal/Tls13/Hkdf.php" />
             </errorLevel>
         </TaintedHardcodedSecret>
-        <InaccessibleMethod>
-            <errorLevel type="suppress">
-                <file name="packages/cache/src/Internal/Items.php" />
-            </errorLevel>
-        </InaccessibleMethod>
-        <InaccessibleProperty>
-            <errorLevel type="suppress">
-                <file name="packages/cache/src/Internal/Items.php" />
-            </errorLevel>
-        </InaccessibleProperty>
         <PossiblyNullFunctionCall>
             <errorLevel type="suppress">
                 <file name="packages/cache/src/Internal/Items.php" />
