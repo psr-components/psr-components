@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -56,15 +56,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   574x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   575x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   574x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   574x          $this->zeroLength = $initialPeerCid === '';
++    38   575x          $this->active = [0 => [$initialPeerCid, null]];
++    39   575x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   547x      public function current(): string
++    42   548x      public function current(): string
      43             {
-+    44   547x          return $this->active[$this->current][0];
++    44   548x          return $this->active[$this->current][0];
      45             }
      46
 +    47   502x      public function replaceInitial(string $cid): void
@@ -153,15 +153,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     130                 }
     131             }
     132
-+   133    55x      public function isStatelessReset(string $datagram): bool
++   133    57x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    55x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    57x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    13x              return false;
     137                 }
     138
-+   139    49x          $token = $this->active[$this->current][1];
++   139    51x          $token = $this->active[$this->current][1];
     140
-+   141    49x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    51x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

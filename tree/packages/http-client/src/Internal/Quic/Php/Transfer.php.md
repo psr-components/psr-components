@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 84 of 84.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -57,9 +57,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31             /** @var array<int, int> */
      32             private array $stops = [];
      33
-+    34   551x      public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
++    34   552x      public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
      35             {
-+    36   551x          $this->streams = new Streams(Role::Client, $local, new TransportParameters());
++    36   552x          $this->streams = new Streams(Role::Client, $local, new TransportParameters());
      37             }
      38
 +    39   483x      public function establish(TransportParameters $peer): void
@@ -143,8 +143,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     117             {
 +   118   372x          if ($frame instanceof Stream) {
 +   119   350x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
-+   120   108x          } elseif ($frame instanceof ResetStream) {
-+   121    49x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
++   120   106x          } elseif ($frame instanceof ResetStream) {
++   121    47x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
 +   122    71x          } elseif ($frame instanceof StopSending) {
 +   123    18x              $stream = $this->streams->send($frame->streamId);
     124
@@ -171,9 +171,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             {
 +   146   340x          if ($frame instanceof Stream) {
 +   147   321x              $this->streams->send($frame->streamId)?->acked($frame->offset, \strlen($frame->data), $frame->fin);
-+   148    90x          } elseif ($frame instanceof ResetStream) {
-+   149    22x              $this->streams->send($frame->streamId)?->resetAcknowledged();
-+   150    84x          } elseif ($frame instanceof RetireConnectionId) {
++   148    88x          } elseif ($frame instanceof ResetStream) {
++   149    21x              $this->streams->send($frame->streamId)?->resetAcknowledged();
++   150    82x          } elseif ($frame instanceof RetireConnectionId) {
 +   151     3x              $this->cids->retirementAcked($frame->sequence);
     152                 }
     153             }

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -45,7 +45,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21             /** @var array<int, string> */
      22             private array $segments = [];
      23
-+    24   638x      public function __construct(private readonly int $limit, private readonly TransportError $code) {}
++    24   639x      public function __construct(private readonly int $limit, private readonly TransportError $code) {}
      25
 +    26   575x      public function add(int $offset, string $data): void
      27             {
@@ -56,12 +56,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   574x          if ($offset < $this->readOffset) {
-+    35    56x              $data = substr($data, $this->readOffset - $offset);
-+    36    56x              $offset = $this->readOffset;
++    35    55x              $data = substr($data, $this->readOffset - $offset);
++    36    55x              $offset = $this->readOffset;
      37                 }
      38
 +    39   574x          if ('' === $data) {
-+    40    57x              return;
++    40    56x              return;
      41                 }
      42
 +    43   574x          $cursor = $offset;

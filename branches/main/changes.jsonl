@@ -20,3 +20,4 @@
 {"sha":"1741e75528b90388986d737c699fc60afe1018ee","at":"2026-12-24T06:05:17Z","pr":{"number":74,"title":"fix(http-client): start the QUIC round-trip estimate at 100 ms"},"score":[100,100],"files":[]}
 {"sha":"d0d01e33cc281b8145e5d7b60aeaeebdf4cb9eb4","at":"2026-12-24T06:18:29Z","pr":{"number":63,"title":"build(deps): bump shivammathur/setup-php from 2.40.0 to 2.41.0"},"score":[100,100],"files":[]}
 {"sha":"89e7942d761191c24ced2690bb76fbbf9d5e0ab5","at":"2026-12-24T06:48:36Z","pr":{"number":64,"title":"build(deps): bump actions/setup-python from 6.3.0 to 7.1.0"},"score":[100,100],"files":[]}
+{"sha":"2e57b8f47287ff331e2ac1d698e872b280f976ef","at":"2026-12-24T17:30:44Z","pr":{"number":75,"title":"fix(ext-http): start the QUIC round-trip estimate at 100 ms"},"score":[100,100],"files":[]}

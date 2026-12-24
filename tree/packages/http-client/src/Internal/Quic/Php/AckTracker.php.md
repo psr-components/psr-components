@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -95,18 +95,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    70   515x          return new Ack($this->ranges[0][1], $micros >> $ackDelayExponent, $this->ranges);
      71             }
      72
-+    73   548x      public function due(int $maxAckDelayNs): ?int
++    73   549x      public function due(int $maxAckDelayNs): ?int
      74             {
-+    75   548x          if (null === $this->firstPendingTime) {
-+    76   544x              return null;
++    75   549x          if (null === $this->firstPendingTime) {
++    76   545x              return null;
      77                 }
      78
 +    79   505x          return $this->immediateAt ?? $this->firstPendingTime + $maxAckDelayNs;
      80             }
      81
-+    82   543x      public function unreported(int $now, int $maxAckDelayNs): bool
++    82   544x      public function unreported(int $now, int $maxAckDelayNs): bool
      83             {
-+    84   543x          return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
++    84   544x          return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
      85             }
      86
 +    87   504x      public function sent(): void
@@ -123,7 +123,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    98   420x          $kept = [];
 +    99   420x          foreach ($this->ranges as [$low, $high]) {
 +   100   420x              if ($high <= $this->floor) {
-+   101    18x                  break;
++   101    17x                  break;
     102                     }
 +   103   420x              $kept[] = [max($low, $this->floor + 1), $high];
     104                 }
@@ -149,7 +149,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   124   529x          $index = 0;
 +   125   529x          $count = \count($this->ranges);
 +   126   529x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
-+   127    13x              ++$index;
++   127    14x              ++$index;
     128                 }
     129
 +   130   529x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
@@ -159,7 +159,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   134     7x              $this->ranges[$index - 1] = [$this->ranges[$index][0], $this->ranges[$index - 1][1]];
 +   135     7x              array_splice($this->ranges, $index, 1);
 +   136   529x          } elseif ($joinsAbove) {
-+   137     8x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
++   137     9x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
 +   138   529x          } elseif ($joinsBelow) {
 +   139   452x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
     140                 } else {

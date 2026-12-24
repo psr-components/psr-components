@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -88,32 +88,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   585x          return $frames;
      66             }
      67
-+    68   594x      public static function encode(object $frame): string
++    68   595x      public static function encode(object $frame): string
      69             {
      70                 return match (true) {
-+    71   594x              $frame instanceof Padding => "\x00",
-+    72   593x              $frame instanceof Ping => "\x01",
-+    73   592x              $frame instanceof Ack => self::encodeAck($frame),
-+    74   587x              $frame instanceof ResetStream => "\x04" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode) . VarInt::encode($frame->finalSize),
-+    75   582x              $frame instanceof StopSending => "\x05" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode),
-+    76   574x              $frame instanceof Crypto => "\x06" . VarInt::encode($frame->offset) . Wire::vector($frame->data),
-+    77   531x              $frame instanceof NewToken => "\x07" . Wire::vector($frame->token),
-+    78   530x              $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . VarInt::encode($frame->streamId) . ($frame->offset > 0 ? VarInt::encode($frame->offset) : '') . Wire::vector($frame->data),
-+    79   320x              $frame instanceof MaxData => "\x10" . VarInt::encode($frame->maximum),
-+    80   319x              $frame instanceof MaxStreamData => "\x11" . VarInt::encode($frame->streamId) . VarInt::encode($frame->maximum),
-+    81   317x              $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . VarInt::encode($frame->maximum),
-+    82   315x              $frame instanceof DataBlocked => "\x14" . VarInt::encode($frame->limit),
-+    83   314x              $frame instanceof StreamDataBlocked => "\x15" . VarInt::encode($frame->streamId) . VarInt::encode($frame->limit),
-+    84   298x              $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . VarInt::encode($frame->limit),
-+    85   295x              $frame instanceof NewConnectionId => "\x18" . VarInt::encode($frame->sequence) . VarInt::encode($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
-+    86   292x              $frame instanceof RetireConnectionId => "\x19" . VarInt::encode($frame->sequence),
-+    87   290x              $frame instanceof PathChallenge => "\x1a" . $frame->data,
-+    88   289x              $frame instanceof PathResponse => "\x1b" . $frame->data,
-+    89   288x              $frame instanceof ConnectionClose => $frame->application
++    71   595x              $frame instanceof Padding => "\x00",
++    72   594x              $frame instanceof Ping => "\x01",
++    73   593x              $frame instanceof Ack => self::encodeAck($frame),
++    74   588x              $frame instanceof ResetStream => "\x04" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode) . VarInt::encode($frame->finalSize),
++    75   583x              $frame instanceof StopSending => "\x05" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode),
++    76   575x              $frame instanceof Crypto => "\x06" . VarInt::encode($frame->offset) . Wire::vector($frame->data),
++    77   532x              $frame instanceof NewToken => "\x07" . Wire::vector($frame->token),
++    78   531x              $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . VarInt::encode($frame->streamId) . ($frame->offset > 0 ? VarInt::encode($frame->offset) : '') . Wire::vector($frame->data),
++    79   321x              $frame instanceof MaxData => "\x10" . VarInt::encode($frame->maximum),
++    80   320x              $frame instanceof MaxStreamData => "\x11" . VarInt::encode($frame->streamId) . VarInt::encode($frame->maximum),
++    81   318x              $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . VarInt::encode($frame->maximum),
++    82   316x              $frame instanceof DataBlocked => "\x14" . VarInt::encode($frame->limit),
++    83   315x              $frame instanceof StreamDataBlocked => "\x15" . VarInt::encode($frame->streamId) . VarInt::encode($frame->limit),
++    84   299x              $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . VarInt::encode($frame->limit),
++    85   296x              $frame instanceof NewConnectionId => "\x18" . VarInt::encode($frame->sequence) . VarInt::encode($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
++    86   293x              $frame instanceof RetireConnectionId => "\x19" . VarInt::encode($frame->sequence),
++    87   291x              $frame instanceof PathChallenge => "\x1a" . $frame->data,
++    88   290x              $frame instanceof PathResponse => "\x1b" . $frame->data,
++    89   289x              $frame instanceof ConnectionClose => $frame->application
 +    90    84x                  ? "\x1d" . VarInt::encode($frame->code) . Wire::vector($frame->reason)
-+    91   145x                  : "\x1c" . VarInt::encode($frame->code) . VarInt::encode($frame->frameType) . Wire::vector($frame->reason),
++    91   146x                  : "\x1c" . VarInt::encode($frame->code) . VarInt::encode($frame->frameType) . Wire::vector($frame->reason),
 +    92   164x              $frame instanceof HandshakeDone => "\x1e",
-+    93   594x              default => throw new LogicException(sprintf('%s is not a QUIC frame; encode only the classes in the Frames namespace.', $frame::class)),
++    93   595x              default => throw new LogicException(sprintf('%s is not a QUIC frame; encode only the classes in the Frames namespace.', $frame::class)),
      94                 };
      95             }
      96
@@ -180,14 +180,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   157   513x          $ranges = [[$low, $largest]];
     158
 +   159   513x          for ($i = 0; $i < $count; ++$i) {
-+   160    37x              $high = $low - $buffer->varint() - 2;
-+   161    37x              $low = $high - $buffer->varint();
++   160    38x              $high = $low - $buffer->varint() - 2;
++   161    38x              $low = $high - $buffer->varint();
     162
-+   163    37x              if ($low < 0) {
++   163    38x              if ($low < 0) {
 +   164     3x                  throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's ranges reach below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     165                     }
     166
-+   167    35x              $ranges[] = [$low, $high];
++   167    36x              $ranges[] = [$low, $high];
     168                 }
     169
 +   170   511x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);
@@ -199,8 +199,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   176   508x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
     177
 +   178   508x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-+   179    41x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
-+   180    41x              $low = $rangeLow;
++   179    42x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
++   180    42x              $low = $rangeLow;
     181                 }
     182
 +   183   508x          if ($ack->ecn === null) {

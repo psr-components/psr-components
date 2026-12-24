@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/PacketNumber.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/PacketNumber.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -32,12 +32,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final class PacketNumber
      11         {
-+    12   575x      public static function encode(int $full, int $largestAcked): string
++    12   576x      public static function encode(int $full, int $largestAcked): string
      13             {
-+    14   575x          $bits = strlen(decbin($full - $largestAcked)) + 1;
-+    15   575x          $length = min(4, intdiv($bits + 7, 8));
++    14   576x          $bits = strlen(decbin($full - $largestAcked)) + 1;
++    15   576x          $length = min(4, intdiv($bits + 7, 8));
      16
-+    17   575x          return substr(pack('N', $full & 0xffffffff), 4 - $length);
++    17   576x          return substr(pack('N', $full & 0xffffffff), 4 - $length);
      18             }
      19
 +    20   616x      public static function decode(int $truncated, int $bits, int $expected): int

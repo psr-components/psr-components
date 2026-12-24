@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/Keys.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Keys.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -39,25 +39,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16         {
      17             private const int TAG_LENGTH = 16;
      18
-+    19   858x      private function __construct(
++    19   859x      private function __construct(
      20                 public CipherSuite $suite,
      21                 public string $secret,
      22                 public string $key,
      23                 public string $iv,
      24                 public string $hp,
-+    25   858x      ) {}
++    25   859x      ) {}
      26
-+    27   858x      public static function derive(CipherSuite $suite, string $secret): self
++    27   859x      public static function derive(CipherSuite $suite, string $secret): self
      28             {
-+    29   858x          $hash = $suite->hash();
++    29   859x          $hash = $suite->hash();
      30
-+    31   858x          return new self(
-+    32   858x              $suite,
-+    33   858x              $secret,
-+    34   858x              Hkdf::expandLabel($hash, $secret, 'quic key', '', $suite->keyLength()),
-+    35   858x              Hkdf::expandLabel($hash, $secret, 'quic iv', '', 12),
-+    36   858x              Hkdf::expandLabel($hash, $secret, 'quic hp', '', $suite->keyLength()),
-+    37   858x          );
++    31   859x          return new self(
++    32   859x              $suite,
++    33   859x              $secret,
++    34   859x              Hkdf::expandLabel($hash, $secret, 'quic key', '', $suite->keyLength()),
++    35   859x              Hkdf::expandLabel($hash, $secret, 'quic iv', '', 12),
++    36   859x              Hkdf::expandLabel($hash, $secret, 'quic hp', '', $suite->keyLength()),
++    37   859x          );
      38             }
      39
 +    40   480x      public function next(): self
@@ -70,21 +70,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    47   480x          return new self($next->suite, $next->secret, $next->key, $next->iv, $this->hp);
      48             }
      49
-+    50   574x      public function seal(int $packetNumber, string $header, string $payload): string
++    50   575x      public function seal(int $packetNumber, string $header, string $payload): string
      51             {
-+    52   574x          $tag = '';
-+    53   574x          $ciphertext = (string) openssl_encrypt(
-+    54   574x              $payload,
-+    55   574x              $this->suite->aead(),
-+    56   574x              $this->key,
-+    57   574x              OPENSSL_RAW_DATA,
-+    58   574x              $this->nonce($packetNumber),
-+    59   574x              $tag,
-+    60   574x              $header,
-+    61   574x              self::TAG_LENGTH,
-+    62   574x          );
++    52   575x          $tag = '';
++    53   575x          $ciphertext = (string) openssl_encrypt(
++    54   575x              $payload,
++    55   575x              $this->suite->aead(),
++    56   575x              $this->key,
++    57   575x              OPENSSL_RAW_DATA,
++    58   575x              $this->nonce($packetNumber),
++    59   575x              $tag,
++    60   575x              $header,
++    61   575x              self::TAG_LENGTH,
++    62   575x          );
      63
-+    64   574x          return $ciphertext . $tag;
++    64   575x          return $ciphertext . $tag;
      65             }
      66
 +    67   614x      public function open(int $packetNumber, string $header, string $ciphertext): ?string
@@ -107,22 +107,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    84   614x          return $plaintext === false ? null : $plaintext;
      85             }
      86
-+    87   652x      public function mask(string $sample): string
++    87   653x      public function mask(string $sample): string
      88             {
-+    89   652x          if (\strlen($sample) !== 16) {
++    89   653x          if (\strlen($sample) !== 16) {
 +    90     4x              throw new LogicException(sprintf('A header protection sample is exactly 16 bytes, got %d; check that the packet is long enough before sampling it.', \strlen($sample)));
      91                 }
      92
-+    93   648x          $mask = (string) ($this->suite === CipherSuite::ChaCha20Poly1305Sha256
++    93   649x          $mask = (string) ($this->suite === CipherSuite::ChaCha20Poly1305Sha256
 +    94    12x              ? openssl_encrypt("\0\0\0\0\0", 'chacha20', $this->hp, OPENSSL_RAW_DATA, $sample)
-+    95   648x              : openssl_encrypt($sample, $this->suite->headerProtection(), $this->hp, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING));
++    95   649x              : openssl_encrypt($sample, $this->suite->headerProtection(), $this->hp, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING));
      96
-+    97   648x          return substr($mask, 0, 5);
++    97   649x          return substr($mask, 0, 5);
      98             }
      99
-+   100   648x      private function nonce(int $packetNumber): string
++   100   649x      private function nonce(int $packetNumber): string
     101             {
-+   102   648x          return $this->iv ^ str_pad(pack('J', $packetNumber), 12, "\0", STR_PAD_LEFT);
++   102   649x          return $this->iv ^ str_pad(pack('J', $packetNumber), 12, "\0", STR_PAD_LEFT);
     103             }
     104         }
 ```

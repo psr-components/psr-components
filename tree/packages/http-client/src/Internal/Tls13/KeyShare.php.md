@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 35 of 35.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Tls13/KeyShare.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Tls13/KeyShare.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -35,21 +35,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final readonly class KeyShare
      14         {
-+    15   625x      private function __construct(
++    15   626x      private function __construct(
      16                 public NamedGroup $group,
      17                 public string $public,
      18                 private OpenSSLAsymmetricKey $key,
-+    19   625x      ) {}
++    19   626x      ) {}
      20
-+    21   622x      public static function generate(NamedGroup $group): self
++    21   623x      public static function generate(NamedGroup $group): self
      22             {
-+    23   622x          $key = self::expect(openssl_pkey_new(match ($group) {
-+    24   622x              NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
-+    25   622x              NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
-+    26   622x          }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
-+    27   622x          OpenSslErrors::drain();
++    23   623x          $key = self::expect(openssl_pkey_new(match ($group) {
++    24   623x              NamedGroup::X25519 => ['private_key_type' => OPENSSL_KEYTYPE_X25519],
++    25   623x              NamedGroup::Secp256r1 => ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
++    26   623x          }), 'OpenSSL cannot generate a ' . $group->name . ' key.');
++    27   623x          OpenSslErrors::drain();
      28
-+    29   622x          return self::wrap($group, $key);
++    29   623x          return self::wrap($group, $key);
      30             }
      31
 +    32     8x      public static function fromPrivate(NamedGroup $group, string $private): self
@@ -76,13 +76,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    53   561x          return $secret;
      54             }
      55
-+    56   625x      private static function wrap(NamedGroup $group, OpenSSLAsymmetricKey $key): self
++    56   626x      private static function wrap(NamedGroup $group, OpenSSLAsymmetricKey $key): self
      57             {
-+    58   625x          $details = self::expect(openssl_pkey_get_details($key), 'OpenSSL cannot describe the generated key.');
++    58   626x          $details = self::expect(openssl_pkey_get_details($key), 'OpenSSL cannot describe the generated key.');
      59
-+    60   625x          if (NamedGroup::X25519 === $group) {
++    60   626x          if (NamedGroup::X25519 === $group) {
      61                     /** @var array{x25519: array{pub_key: string}} $details */
-+    62   615x              return new self($group, $details['x25519']['pub_key'], $key);
++    62   616x              return new self($group, $details['x25519']['pub_key'], $key);
      63                 }
      64
      65                 /** @var array{ec: array{x: string, y: string}} $details */
@@ -119,9 +119,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      96              *
      97              * @return T
      98              */
-+    99   625x      private static function expect(object|array|false $value, string $message): object|array
++    99   626x      private static function expect(object|array|false $value, string $message): object|array
     100             {
-+   101   625x          return false === $value ? throw new LogicException($message) : $value;
++   101   626x          return false === $value ? throw new LogicException($message) : $value;
     102             }
     103         }
 ```

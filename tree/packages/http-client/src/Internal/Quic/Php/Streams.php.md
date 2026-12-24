@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/Streams.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Streams.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -69,12 +69,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      44             /** @var list<int> */
      45             private array $incoming = [];
      46
-+    47   578x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
++    47   579x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
      48             {
-+    49   578x          $this->sendData = new FlowCredit($peer->initialMaxData);
-+    50   578x          $this->receiveData = new FlowCredit($local->initialMaxData);
-+    51   578x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
-+    52   578x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
++    49   579x          $this->sendData = new FlowCredit($peer->initialMaxData);
++    50   579x          $this->receiveData = new FlowCredit($local->initialMaxData);
++    51   579x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
++    52   579x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
      53             }
      54
 +    55   372x      public function openBidirectional(): ?int
@@ -296,10 +296,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   271   392x                  continue;
     272                     }
     273
-+   274   287x              $this->retired += $receive?->consumed() ?? 0;
-+   275   287x              unset($this->sends[$id], $this->receives[$id]);
++   274   286x              $this->retired += $receive?->consumed() ?? 0;
++   275   286x              unset($this->sends[$id], $this->receives[$id]);
     276
-+   277   287x              if (!$this->role->initiated($id)) {
++   277   286x              if (!$this->role->initiated($id)) {
 +   278    36x                  ++$this->closed[self::type($id)];
     279                     }
     280                 }

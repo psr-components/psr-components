@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 56 of 56.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Http3/PeerStreams.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Http3/PeerStreams.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -102,10 +102,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      79                 }
      80
 +    81   244x          foreach ($this->critical as $id => $type) {
-+    82   211x              $closed = $this->quic->resetReceived($id) !== null;
-+    83   211x              $this->deliver($type, $this->quic->read($id));
++    82   210x              $closed = $this->quic->resetReceived($id) !== null;
++    83   210x              $this->deliver($type, $this->quic->read($id));
      84
-+    85   211x              if ($closed || $this->quic->finished($id)) {
++    85   210x              if ($closed || $this->quic->finished($id)) {
 +    86     2x                  throw new ProtocolError(ErrorCode::ClosedCriticalStream, sprintf('the server closed its %s stream, which must stay open as long as the connection', self::NAMES[$type]));
      87                     }
      88                 }

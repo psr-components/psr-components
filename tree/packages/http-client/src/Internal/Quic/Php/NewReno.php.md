@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -60,20 +60,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    37     8x          return $this->bytesInFlight;
      38             }
      39
-+    40   542x      public function canSend(int $bytes): bool
++    40   543x      public function canSend(int $bytes): bool
      41             {
-+    42   542x          return $this->bytesInFlight + $bytes <= $this->window;
++    42   543x          return $this->bytesInFlight + $bytes <= $this->window;
      43             }
      44
-+    45   596x      public function sent(SentPacket $packet): void
++    45   597x      public function sent(SentPacket $packet): void
      46             {
-+    47   596x          if (!$packet->inFlight) {
++    47   597x          if (!$packet->inFlight) {
 +    48     2x              return;
      49                 }
      50
-+    51   595x          $this->bytesInFlight += $packet->size;
++    51   596x          $this->bytesInFlight += $packet->size;
      52
-+    53   595x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
++    53   596x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
 +    54    41x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
      55                 }
      56             }
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62             {
 +    63   540x          foreach ($packets as $packet) {
 +    64   540x              if (!$packet->inFlight) {
-+    65   114x                  continue;
++    65   111x                  continue;
      66                     }
      67
 +    68   537x              $this->bytesInFlight -= $packet->size;

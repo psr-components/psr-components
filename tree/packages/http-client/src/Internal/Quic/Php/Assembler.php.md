@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -56,46 +56,46 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31
      32             private const int MAX_ACK_ONLY = 16;
      33
-+    34   542x      public function __construct(private Recovery $recovery, private NewReno $cc, private int $ackDelayExponent, private int $maxAckDelayNs) {}
++    34   543x      public function __construct(private Recovery $recovery, private NewReno $cc, private int $ackDelayExponent, private int $maxAckDelayNs) {}
      35
      36             /**
      37              * @param list<PacketSpace> $spaces
      38              * @param Closure(int): ?Stream $streams
      39              */
-+    40   541x      public function datagram(array $spaces, string $dcid, string $scid, string $token, int $now, Closure $streams): ?string
++    40   542x      public function datagram(array $spaces, string $dcid, string $scid, string $token, int $now, Closure $streams): ?string
      41             {
-+    42   541x          $open = $this->cc->canSend(self::MAX_DATAGRAM);
-+    43   541x          $drafts = [];
-+    44   541x          $room = self::MAX_DATAGRAM;
-+    45   541x          $handshakeProbe = false;
++    42   542x          $open = $this->cc->canSend(self::MAX_DATAGRAM);
++    43   542x          $drafts = [];
++    44   542x          $room = self::MAX_DATAGRAM;
++    45   542x          $handshakeProbe = false;
      46
-+    47   541x          foreach ($spaces as $space) {
-+    48   541x              if (!$space->write() instanceof Keys || ($handshakeProbe && $space->space === Space::Application)) {
-+    49   540x                  continue;
++    47   542x          foreach ($spaces as $space) {
++    48   542x              if (!$space->write() instanceof Keys || ($handshakeProbe && $space->space === Space::Application)) {
++    49   541x                  continue;
      50                     }
      51
-+    52   541x              $probing = $space->probes > 0;
-+    53   541x              $overhead = self::header($space->space, $dcid, $scid, $token) + self::MAX_PACKET_NUMBER_LENGTH + self::TAG_LENGTH;
-+    54   541x              $draft = $this->draft($space, $room - $overhead, $open || $probing, $now, $streams);
++    52   542x              $probing = $space->probes > 0;
++    53   542x              $overhead = self::header($space->space, $dcid, $scid, $token) + self::MAX_PACKET_NUMBER_LENGTH + self::TAG_LENGTH;
++    54   542x              $draft = $this->draft($space, $room - $overhead, $open || $probing, $now, $streams);
      55
-+    56   541x              if ($draft !== null) {
-+    57   541x                  $drafts[] = $draft;
-+    58   541x                  $room -= $overhead + \strlen($draft[2]);
-+    59   541x                  $handshakeProbe = $probing && $space->space === Space::Handshake;
++    56   542x              if ($draft !== null) {
++    57   542x                  $drafts[] = $draft;
++    58   542x                  $room -= $overhead + \strlen($draft[2]);
++    59   542x                  $handshakeProbe = $probing && $space->space === Space::Handshake;
      60                     }
      61                 }
      62
-+    63   541x          return $drafts === [] ? null : $this->seal($drafts, $dcid, $scid, $token, $now);
++    63   542x          return $drafts === [] ? null : $this->seal($drafts, $dcid, $scid, $token, $now);
      64             }
      65
-+    66   541x      public function due(PacketSpace $space): ?int
++    66   542x      public function due(PacketSpace $space): ?int
      67             {
-+    68   541x          return $space->acks->due($this->delay($space));
++    68   542x          return $space->acks->due($this->delay($space));
      69             }
      70
-+    71   126x      public function close(PacketSpace $space, ConnectionClose $frame, string $dcid, string $scid, string $token, int $now): string
++    71   127x      public function close(PacketSpace $space, ConnectionClose $frame, string $dcid, string $scid, string $token, int $now): string
      72             {
-+    73   126x          return $this->seal([[$space, [], FrameCodec::encode($frame), false]], $dcid, $scid, $token, $now);
++    73   127x          return $this->seal([[$space, [], FrameCodec::encode($frame), false]], $dcid, $scid, $token, $now);
      74             }
      75
      76             /**
@@ -103,125 +103,125 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78              *
      79              * @return array{PacketSpace, list<object>, string, bool}|null
      80              */
-+    81   541x      private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
++    81   542x      private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
      82             {
-+    83   541x          $due = $this->due($space);
-+    84   541x          $ack = $due === null && !$space->acks->unreported($now, $this->delay($space)) ? null : $space->acks->frame($now, $this->ackDelayExponent);
-+    85   541x          $payload = $ack instanceof Ack ? FrameCodec::encode($ack) : '';
++    83   542x          $due = $this->due($space);
++    84   542x          $ack = $due === null && !$space->acks->unreported($now, $this->delay($space)) ? null : $space->acks->frame($now, $this->ackDelayExponent);
++    85   542x          $payload = $ack instanceof Ack ? FrameCodec::encode($ack) : '';
      86
-+    87   541x          if (\strlen($payload) > $budget) {
++    87   542x          if (\strlen($payload) > $budget) {
 +    88     1x              $ack = null;
 +    89     1x              $payload = '';
      90                 }
      91
-+    92   541x          $frames = [];
++    92   542x          $frames = [];
      93
-+    94   541x          while ($elicit && ($crypto = $space->nextCrypto($budget - \strlen($payload) - self::CRYPTO_FRAME_OVERHEAD)) instanceof Crypto) {
-+    95   541x              $frames[] = $crypto;
-+    96   541x              $payload .= FrameCodec::encode($crypto);
++    94   542x          while ($elicit && ($crypto = $space->nextCrypto($budget - \strlen($payload) - self::CRYPTO_FRAME_OVERHEAD)) instanceof Crypto) {
++    95   542x              $frames[] = $crypto;
++    96   542x              $payload .= FrameCodec::encode($crypto);
      97                 }
      98
-+    99   541x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
++    99   542x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
 +   100   109x              $frames[] = $control;
 +   101   109x              $payload .= FrameCodec::encode($control);
     102                 }
     103
-+   104   541x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
++   104   542x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
 +   105   339x              $frames[] = $stream;
 +   106   339x              $payload .= FrameCodec::encode($stream);
     107                 }
     108
-+   109   541x          $eliciting = $frames !== [];
++   109   542x          $eliciting = $frames !== [];
     110
-+   111   541x          if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   112    19x              $payload .= self::PING;
-+   113    19x              $eliciting = true;
++   111   542x          if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
++   112    18x              $payload .= self::PING;
++   113    18x              $eliciting = true;
     114                 }
     115
-+   116   541x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
-+   117   533x              return null;
++   116   542x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
++   117   534x              return null;
     118                 }
     119
-+   120   541x          if ($ack instanceof Ack) {
++   120   542x          if ($ack instanceof Ack) {
 +   121   474x              $frames[] = $ack;
 +   122   474x              $space->ackSent($ack);
     123                 }
     124
-+   125   541x          if ($eliciting && $space->probes > 0) {
-+   126    71x              --$space->probes;
++   125   542x          if ($eliciting && $space->probes > 0) {
++   126    70x              --$space->probes;
     127                 }
     128
-+   129   541x          return [$space, $frames, $payload, $eliciting];
++   129   542x          return [$space, $frames, $payload, $eliciting];
     130             }
     131
     132             /**
     133              * @param non-empty-list<array{PacketSpace, list<object>, string, bool}> $drafts
     134              */
-+   135   542x      private function seal(array $drafts, string $dcid, string $scid, string $token, int $now): string
++   135   543x      private function seal(array $drafts, string $dcid, string $scid, string $token, int $now): string
     136             {
-+   137   542x          $padded = null;
++   137   543x          $padded = null;
     138
-+   139   542x          if (array_any($drafts, static fn(array $draft): bool => $draft[0]->space === Space::Initial)) {
-+   140   542x              $sizes = array_map(static fn(array $draft): int => \strlen($draft[2]), $drafts);
-+   141   542x              $padded = array_keys($sizes, max($sizes), true)[0];
++   139   543x          if (array_any($drafts, static fn(array $draft): bool => $draft[0]->space === Space::Initial)) {
++   140   543x              $sizes = array_map(static fn(array $draft): int => \strlen($draft[2]), $drafts);
++   141   543x              $padded = array_keys($sizes, max($sizes), true)[0];
     142                 }
     143
-+   144   542x          $sealed = [];
-+   145   542x          $room = self::MAX_DATAGRAM;
++   144   543x          $sealed = [];
++   145   543x          $room = self::MAX_DATAGRAM;
     146
-+   147   542x          foreach ($drafts as $index => [$space, $frames, $payload, $eliciting]) {
-+   148   542x              if ($index !== $padded) {
++   147   543x          foreach ($drafts as $index => [$space, $frames, $payload, $eliciting]) {
++   148   543x              if ($index !== $padded) {
 +   149   497x                  $sealed[$index] = $this->packet($space, $frames, $payload, $eliciting, false, $dcid, $scid, $token, $now);
 +   150   497x                  $room -= \strlen($sealed[$index]);
     151                     }
     152                 }
     153
-+   154   542x          if ($padded !== null) {
-+   155   542x              [$space, $frames, $payload, $eliciting] = $drafts[$padded];
-+   156   542x              $sealed[$padded] = $this->packet($space, $frames, $payload, $eliciting, $room, $dcid, $scid, $token, $now);
++   154   543x          if ($padded !== null) {
++   155   543x              [$space, $frames, $payload, $eliciting] = $drafts[$padded];
++   156   543x              $sealed[$padded] = $this->packet($space, $frames, $payload, $eliciting, $room, $dcid, $scid, $token, $now);
     157                 }
     158
-+   159   542x          ksort($sealed);
++   159   543x          ksort($sealed);
     160
-+   161   542x          return implode('', $sealed);
++   161   543x          return implode('', $sealed);
     162             }
     163
     164             /**
     165              * @param list<object> $frames
     166              */
-+   167   542x      private function packet(PacketSpace $space, array $frames, string $payload, bool $eliciting, int|false $size, string $dcid, string $scid, string $token, int $now): string
++   167   543x      private function packet(PacketSpace $space, array $frames, string $payload, bool $eliciting, int|false $size, string $dcid, string $scid, string $token, int $now): string
     168             {
-+   169   542x          $number = $space->nextNumber();
-+   170   542x          $type = match ($space->space) {
-+   171   542x              Space::Initial => PacketType::Initial,
++   169   543x          $number = $space->nextNumber();
++   170   543x          $type = match ($space->space) {
++   171   543x              Space::Initial => PacketType::Initial,
 +   172   497x              Space::Handshake => PacketType::Handshake,
 +   173   436x              Space::Application => PacketType::OneRtt,
     174                 };
-+   175   542x          $token = $type === PacketType::Initial ? $token : '';
++   175   543x          $token = $type === PacketType::Initial ? $token : '';
     176
-+   177   542x          if ($size !== false) {
-+   178   542x              $length = \strlen(PacketNumber::encode($number, $space->largestAcked()));
-+   179   542x              $payload = str_pad($payload, $size - self::header($space->space, $dcid, $scid, $token) - $length - self::TAG_LENGTH, "\0");
++   177   543x          if ($size !== false) {
++   178   543x              $length = \strlen(PacketNumber::encode($number, $space->largestAcked()));
++   179   543x              $payload = str_pad($payload, $size - self::header($space->space, $dcid, $scid, $token) - $length - self::TAG_LENGTH, "\0");
     180                 }
     181
-+   182   542x          $packet = Packets::seal($type, $dcid, $scid, $token, $number, $space->largestAcked(), $payload, $space->write() ?? throw new LogicException(sprintf('The %s space has no keys to seal a packet with; assemble packets only in spaces whose keys are installed.', $space->space->name)), $space->phase());
-+   183   542x          $space->recordSent($number, $eliciting);
-+   184   542x          $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
++   182   543x          $packet = Packets::seal($type, $dcid, $scid, $token, $number, $space->largestAcked(), $payload, $space->write() ?? throw new LogicException(sprintf('The %s space has no keys to seal a packet with; assemble packets only in spaces whose keys are installed.', $space->space->name)), $space->phase());
++   183   543x          $space->recordSent($number, $eliciting);
++   184   543x          $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
     185
-+   186   542x          return $packet;
++   186   543x          return $packet;
     187             }
     188
-+   189   541x      private function delay(PacketSpace $space): int
++   189   542x      private function delay(PacketSpace $space): int
     190             {
-+   191   541x          return $space->space === Space::Application ? $this->maxAckDelayNs : 0;
++   191   542x          return $space->space === Space::Application ? $this->maxAckDelayNs : 0;
     192             }
     193
-+   194   542x      private static function header(Space $space, string $dcid, string $scid, string $token): int
++   194   543x      private static function header(Space $space, string $dcid, string $scid, string $token): int
     195             {
     196                 return match ($space) {
-+   197   542x              Space::Initial => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + VarInt::length(\strlen($token)) + \strlen($token) + 2,
++   197   543x              Space::Initial => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + VarInt::length(\strlen($token)) + \strlen($token) + 2,
 +   198   473x              Space::Handshake => 1 + 4 + 1 + \strlen($dcid) + 1 + \strlen($scid) + 2,
-+   199   542x              Space::Application => 1 + \strlen($dcid),
++   199   543x              Space::Application => 1 + \strlen($dcid),
     200                 };
     201             }
     202         }

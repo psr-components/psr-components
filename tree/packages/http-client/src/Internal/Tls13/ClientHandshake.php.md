@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 136 of 136.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Tls13/ClientHandshake.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Tls13/ClientHandshake.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67              * @param list<CipherSuite>|null $suites
      68              * @param (Closure(string): void)|null $keyLog
      69              */
-+    70   609x      public function __construct(
++    70   610x      public function __construct(
      71                 private readonly string $serverName,
      72                 private readonly array $alpn,
      73                 private readonly string $transportParameters,
@@ -103,49 +103,49 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78                 ?array $suites = null,
      79                 private readonly ?Closure $keyLog = null,
      80             ) {
-+    81   609x          if ($alpn === []) {
++    81   610x          if ($alpn === []) {
 +    82     1x              throw new LogicException('Offer at least one application protocol.');
      83                 }
      84
-+    85   608x          $available = $capabilities->suites();
-+    86   608x          $offered = [];
++    85   609x          $available = $capabilities->suites();
++    86   609x          $offered = [];
      87
-+    88   608x          foreach ($suites ?? $available as $suite) {
-+    89   607x              if (\in_array($suite, $available, true) && !\in_array($suite, $offered, true)) {
-+    90   606x                  $offered[] = $suite;
++    88   609x          foreach ($suites ?? $available as $suite) {
++    89   608x              if (\in_array($suite, $available, true) && !\in_array($suite, $offered, true)) {
++    90   607x                  $offered[] = $suite;
      91                     }
      92                 }
      93
-+    94   608x          $this->suites = $offered;
++    94   609x          $this->suites = $offered;
      95
-+    96   608x          if ($suites !== null && $this->suites === []) {
++    96   609x          if ($suites !== null && $this->suites === []) {
 +    97     1x              throw new LogicException(\sprintf('None of the requested cipher suites (%s) is available in this PHP; Capabilities::missing() names what it lacks.', implode(', ', array_map(static fn(CipherSuite $suite): string => $suite->name, $suites))));
      98                 }
      99
-+   100   607x          $this->groups = $capabilities->groups();
-+   101   607x          $this->schemes = $capabilities->schemes();
-+   102   607x          $this->suite = $this->suites[0] ?? throw new LogicException('This PHP has no TLS 1.3 cipher suite to offer; Capabilities::missing() names what it lacks.');
-+   103   606x          $group = \in_array(NamedGroup::X25519, $this->groups, true) ? NamedGroup::X25519 : ($this->groups[0] ?? throw new LogicException('This PHP has no TLS 1.3 key exchange group to offer; Capabilities::missing() names what it lacks.'));
-+   104   605x          $this->keyShare = $keyShare ?? KeyShare::generate(...);
-+   105   605x          $this->share = ($this->keyShare)($group);
-+   106   605x          $this->random = ($random ?? random_bytes(...))(32);
-+   107   605x          $this->schedule = new KeySchedule($this->suite);
-+   108   605x          $this->sni = strtolower(str_ends_with($serverName, '.') ? substr($serverName, 0, -1) : $serverName);
++   100   608x          $this->groups = $capabilities->groups();
++   101   608x          $this->schemes = $capabilities->schemes();
++   102   608x          $this->suite = $this->suites[0] ?? throw new LogicException('This PHP has no TLS 1.3 cipher suite to offer; Capabilities::missing() names what it lacks.');
++   103   607x          $group = \in_array(NamedGroup::X25519, $this->groups, true) ? NamedGroup::X25519 : ($this->groups[0] ?? throw new LogicException('This PHP has no TLS 1.3 key exchange group to offer; Capabilities::missing() names what it lacks.'));
++   104   606x          $this->keyShare = $keyShare ?? KeyShare::generate(...);
++   105   606x          $this->share = ($this->keyShare)($group);
++   106   606x          $this->random = ($random ?? random_bytes(...))(32);
++   107   606x          $this->schedule = new KeySchedule($this->suite);
++   108   606x          $this->sni = strtolower(str_ends_with($serverName, '.') ? substr($serverName, 0, -1) : $serverName);
     109             }
     110
-+   111   604x      public function start(): string
++   111   605x      public function start(): string
     112             {
-+   113   604x          if ($this->failure instanceof HandshakeFailure) {
++   113   605x          if ($this->failure instanceof HandshakeFailure) {
 +   114     1x              throw $this->failure;
     115                 }
     116
-+   117   603x          if ($this->transcript !== '') {
++   117   604x          if ($this->transcript !== '') {
 +   118     1x              throw new LogicException('The handshake has already started.');
     119                 }
     120
-+   121   603x          $this->expected = [HandshakeType::ServerHello];
++   121   604x          $this->expected = [HandshakeType::ServerHello];
     122
-+   123   603x          return $this->hello(null);
++   123   604x          return $this->hello(null);
     124             }
     125
     126             /** @return list<Completed|SecretsReady|Send> */
@@ -363,12 +363,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   338   423x          return [];
     339             }
     340
-+   341   603x      private function hello(?string $cookie): string
++   341   604x      private function hello(?string $cookie): string
     342             {
-+   343   603x          $hello = ClientHello::encode($this->random, $this->sni, $this->suites, $this->groups, [[$this->share->group, $this->share->public]], $this->schemes, $this->alpn, $this->transportParameters, $cookie);
-+   344   603x          $this->transcript .= $hello;
++   343   604x          $hello = ClientHello::encode($this->random, $this->sni, $this->suites, $this->groups, [[$this->share->group, $this->share->public]], $this->schemes, $this->alpn, $this->transportParameters, $cookie);
++   344   604x          $this->transcript .= $hello;
     345
-+   346   603x          return $hello;
++   346   604x          return $hello;
     347             }
     348
 +   349   544x      private function hash(): string

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/89e7942d761191c24ced2690bb76fbbf9d5e0ab5/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `89e7942`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -69,17 +69,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    45   383x          return $grown;
      46             }
      47
-+    48    59x      public function reset(ResetStream $frame): int
++    48    57x      public function reset(ResetStream $frame): int
      49             {
-+    50    59x          $finished = $this->finished();
-+    51    59x          $grown = $this->account($frame->finalSize, true);
++    50    57x          $finished = $this->finished();
++    51    57x          $grown = $this->account($frame->finalSize, true);
      52
-+    53    56x          if (!$finished) {
-+    54    54x              $this->resetCode = $frame->errorCode;
-+    55    54x              $this->reassembly = null;
++    53    54x          if (!$finished) {
++    54    52x              $this->resetCode = $frame->errorCode;
++    55    52x              $this->reassembly = null;
      56                 }
      57
-+    58    56x          return $grown;
++    58    54x          return $grown;
      59             }
      60
 +    61   364x      public function read(): string
@@ -96,7 +96,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    72   379x      public function finished(): bool
      73             {
 +    74   379x          if (null !== $this->resetCode) {
-+    75    51x              return true;
++    75    49x              return true;
      76                 }
      77
 +    78   379x          return $this->received instanceof ReceivedRanges ? null !== $this->finalSize && $this->received->covers($this->finalSize) : $this->consumed() === $this->finalSize;
@@ -132,7 +132,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   108   392x      public function update(): ?MaxStreamData
     109             {
 +   110   392x          if (null !== $this->finalSize) {
-+   111   309x              return null;
++   111   308x              return null;
     112                 }
     113
 +   114   382x          $maximum = $this->credit->advance($this->consumed(), $this->window);
@@ -173,7 +173,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   149   386x          $this->highest += $grown;
     150
 +   151   386x          if ($fin) {
-+   152   319x              $this->finalSize = $end;
++   152   318x              $this->finalSize = $end;
     153                 }
     154
 +   155   386x          return $grown;

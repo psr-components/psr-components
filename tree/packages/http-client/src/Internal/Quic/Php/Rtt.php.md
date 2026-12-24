@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1741e75528b90388986d737c699fc60afe1018ee/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `1741e75`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e57b8f47287ff331e2ac1d698e872b280f976ef/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `2e57b8f`
 
 ## Uncovered lines
 
@@ -58,26 +58,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    34   537x              return;
      35                 }
      36
-+    37   442x          $this->min = min($this->min, $latestNs);
++    37   441x          $this->min = min($this->min, $latestNs);
      38
-+    39   442x          if ($handshakeConfirmed) {
++    39   441x          if ($handshakeConfirmed) {
 +    40   348x              $ackDelayNs = min($ackDelayNs, $maxAckDelayNs);
      41                 }
      42
-+    43   442x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
++    43   441x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
      44
-+    45   442x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
-+    46   442x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
++    45   441x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
++    46   441x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
      47             }
      48
-+    49   591x      public function smoothed(): int
++    49   592x      public function smoothed(): int
      50             {
-+    51   591x          return $this->smoothed;
++    51   592x          return $this->smoothed;
      52             }
      53
-+    54   577x      public function variance(): int
++    54   578x      public function variance(): int
      55             {
-+    56   577x          return $this->variance;
++    56   578x          return $this->variance;
      57             }
      58
 +    59     9x      public function min(): int
