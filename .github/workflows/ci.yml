@@ -370,6 +370,9 @@ jobs:
             key: SPLIT_KEY_LINK
           - package: all
             key: SPLIT_KEY_ALL
+          - package: ext-http
+            path: extensions/http
+            key: SPLIT_KEY_EXT_HTTP
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
