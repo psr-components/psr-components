@@ -42,6 +42,12 @@ final class ExtQuicConnection implements QuicConnection
      */
     public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
     {
+        $undialable = Failures::undialable($host, $port);
+
+        if ($undialable instanceof Failure) {
+            throw $undialable;
+        }
+
         $bare = trim($host, '[]');
         $local = TransportParameters::client('');
 

@@ -24,6 +24,12 @@ final class UdpDatagrams implements Datagrams
 
     public static function open(string $host, int $port): self
     {
+        $undialable = Failures::undialable($host, $port);
+
+        if ($undialable instanceof Failure) {
+            throw $undialable;
+        }
+
         [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $host . ':' . $port));
 
         if (!\is_resource($socket)) {
