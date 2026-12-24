@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Io/Loop.php) at `7dcbac9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/94862ec5f57e9298a4a4c37df6beb63650386c4d/packages/http-client/src/Internal/Io/Loop.php) at `94862ec`
 
 ## Uncovered lines
 
@@ -168,9 +168,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   806x      public function readable($socket, Deadline $deadline): void
++   148   805x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   806x          $this->await($socket, false, $deadline);
++   150   805x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   878x          if ($read === [] && $write === []) {
-+   284   154x              if ($timeout === null) {
++   284   156x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   153x              if ($timeout > 0.0) {
-+   289    68x                  usleep((int) ceil($timeout * 1e6));
++   288   155x              if ($timeout > 0.0) {
++   289    67x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   153x              $readable = [];
-+   293   153x              $writable = [];
++   292   155x              $readable = [];
++   293   155x              $writable = [];
     294                 } else {
 +   295   843x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }

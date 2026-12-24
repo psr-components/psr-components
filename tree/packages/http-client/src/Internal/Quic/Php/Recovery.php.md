@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 145 of 145.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7dcbac97222eaa4be03b0ad0de7a1bf2d27d506f/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `7dcbac9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/94862ec5f57e9298a4a4c37df6beb63650386c4d/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `94862ec`
 
 ## Uncovered lines
 
@@ -380,7 +380,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   356   289x                      break;
     357                         }
     358
-+   359   232x                  $duration += $this->maxAckDelayNs * $backoff;
++   359   229x                  $duration += $this->maxAckDelayNs * $backoff;
     360                     }
     361
 +   362   538x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;

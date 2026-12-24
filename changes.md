@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-24 03:12 | [#68 ci: split extensions/http into psr-components/ext-http](https://github.com/psr-components/psr-components/pull/68) | 100.0% | no change |  |
 | 2026-12-24 02:51 | [#71 ci\(coverage\): give the coverage run 1 GB of memory](https://github.com/psr-components/psr-components/pull/71) | 100.0% | no change |  |
 | 2026-12-24 01:37 | [#70 chore\(deps\): require Psalm 7.50 and drop two suppressions it no longer needs](https://github.com/psr-components/psr-components/pull/70) | 100.0% | no change |  |
 | 2026-12-23 23:18 | [#67 perf\(http-client\): find HPACK dynamic table entries through an index](https://github.com/psr-components/psr-components/pull/67) | 100.0% | no change | [packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php](tree/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php.md) no change |

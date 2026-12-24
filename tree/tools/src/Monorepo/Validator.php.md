@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 278 of 278.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Monorepo/Validator.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/94862ec5f57e9298a4a4c37df6beb63650386c4d/tools/src/Monorepo/Validator.php) at `94862ec`
 
 ## Uncovered lines
 
@@ -559,7 +559,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   536    86x                  $current = $matches[1];
 +   537    86x                  $entries[$current] = null;
 +   538    87x              } elseif (null !== $current && 1 === preg_match('/^\s+path:\s*(\S+)\s*$/', $line, $matches)) {
-+   539     4x                  $entries[$current] = $matches[1];
++   539     5x                  $entries[$current] = $matches[1];
 +   540    87x              } elseif (1 === preg_match('/^\s*-\s/', $line)) {
 +   541     1x                  $current = null;
     542                     }
