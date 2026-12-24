@@ -63,6 +63,22 @@ it('follows a redirect to another path on the same server', function (): void {
         ->and($server->connections())->toBe(1);
 });
 
+it('fails as a NetworkError, at once, when a redirect names port 0 or no host', function (string $location, NetworkFailure $failure, string $reason): void {
+    $server = H3Server::start([H3Reply::response(302, ['location' => $location])]);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only);
+    $started = hrtime(true);
+
+    expect(fn() => $client->sendRequest(new Request('GET', $server->uri('/'))))->toThrow(function (NetworkError $error) use ($failure, $reason): void {
+        expect($error->failure)->toBe($failure)
+            ->and($error->getMessage())->toContain($reason);
+    })
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(2.0)
+        ->and(count($server->requests()))->toBe(1);
+})->with([
+    'port 0' => ['https://127.0.0.1:0/next', NetworkFailure::Connect, 'a port must be between 1 and 65535'],
+    'no host' => ['https://:8443/next', NetworkFailure::Resolve, 'the host name is empty'],
+]);
+
 it('returns a redirect to http:// without following it, as over HTTP/1.1 and HTTP/2', function (): void {
     $server = H3Server::start([H3Reply::response(302, ['location' => 'http://plain.example:8080/next'])]);
     $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/')));

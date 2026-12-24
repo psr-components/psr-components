@@ -81,6 +81,17 @@ final class Failures
         return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
     }
 
+    public static function undialable(string $host, int $port): ?Failure
+    {
+        $bare = trim($host, '[]');
+
+        if ($bare === '' || str_contains($bare, "\x00")) {
+            return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
+        }
+
+        return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
+    }
+
     public static function resolve(string $host, string $detail): Failure
     {
         return new Failure(NetworkFailure::Resolve, sprintf('getaddrinfo for %s failed: %s', $host, $detail));

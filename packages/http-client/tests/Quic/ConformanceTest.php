@@ -964,6 +964,32 @@ it('refuses a server whose certificate no trusted authority issued, before any s
         ->and($close?->code)->toBe(0x12a);
 })->with('implementations');
 
+it('refuses a port outside 1 to 65,535 as Connect and a host it cannot name as Resolve, before it dials', function (Closure $connect, string $host, int $port, NetworkFailure $failure, string $message): void {
+    $started = hrtime(true);
+    $caught = new Loop()->run(static function () use ($connect, $host, $port): ?Throwable {
+        try {
+            $connection = $connect($host, $port, Tls::insecure(), ['h3']);
+            Driver::until($connection, $connection->established(...), Deadline::in(3));
+        } catch (Throwable $error) {
+            return $error;
+        }
+
+        return null;
+    });
+
+    expect($caught)->toBeInstanceOf(Failure::class)
+        ->and($caught instanceof Failure ? $caught->failure : null)->toBe($failure)
+        ->and($caught?->getMessage())->toBe($message)
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(1.0);
+})->with('implementations')->with([
+    'port 0' => [UdpServer::HOST, 0, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:0 (a port must be between 1 and 65535)'],
+    'port 65,536' => [UdpServer::HOST, 65_536, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:65536 (a port must be between 1 and 65535)'],
+    'a negative port' => [UdpServer::HOST, -1, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:-1 (a port must be between 1 and 65535)'],
+    'an empty host' => ['', 8443, NetworkFailure::Resolve, 'the host name is empty'],
+    'empty brackets' => ['[]', 8443, NetworkFailure::Resolve, 'the host name is empty'],
+    'a host with a null byte' => ["a\x00b", 8443, NetworkFailure::Resolve, 'the host name contains a null byte'],
+]);
+
 it('throws Connect when nothing listens on the UDP port', function (Closure $connect): void {
     $port = UdpServer::closedPort();
     $failure = new Loop()->run(static function () use ($connect, $port): array {
