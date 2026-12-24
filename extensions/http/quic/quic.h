@@ -147,6 +147,7 @@ void psr_http_quic_streams_free(psr_http_quic_connection *connection);
 
 bool psr_http_quic_socket_open(psr_http_quic_connection *connection, const char *host, zend_long port);
 bool psr_http_quic_socket_live(const psr_http_quic_connection *connection);
+bool psr_http_quic_socket_lost(psr_http_quic_connection *connection);
 bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length);
 size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t limit, void (*each)(psr_http_quic_connection *connection, const uint8_t *data, size_t length));
 void psr_http_quic_socket_close(psr_http_quic_connection *connection);

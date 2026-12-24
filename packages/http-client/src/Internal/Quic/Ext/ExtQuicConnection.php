@@ -268,7 +268,7 @@ final class ExtQuicConnection implements QuicConnection
             Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),
             Exception::PROTOCOL => Failures::local((int) $e->error, $e->reason),
             Exception::PEER_CLOSED => Failures::peerClosed($e->application, (int) $e->error, $e->reason, $applicationError),
-            Exception::CLOSED => Failures::closed((int) $e->error, $e->reason, $applicationError),
+            Exception::CLOSED => $e->error === null ? Failures::socketClosed() : Failures::closed($e->error, $e->reason, $applicationError),
             Exception::IDLE => Failures::idle((int) $e->nanoseconds, $connection?->answered() ?? false),
             default => Failures::statelessReset(),
         };

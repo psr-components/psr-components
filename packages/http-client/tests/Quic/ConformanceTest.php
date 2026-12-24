@@ -1101,6 +1101,51 @@ it('fails as Closed after two retransmission timeouts when the network reports t
         ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null]);
 })->with('implementations')->with(['noticed on receive' => [false], 'noticed on send' => [true]]);
 
+it('fails as Closed, with no internal error, once its socket is closed from outside', function (Closure $connect, Closure $then, string $message): void {
+    [$failure, $outcomes] = new Loop()->run(static function () use ($connect, $then): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $id = (int) $connection->openBidirectional();
+        fclose($connection->socket());
+        $failure = null;
+
+        try {
+            $then($connection, $id);
+            $connection->process();
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        $outcomes = UdpServer::outcomes([
+            ...UdpServer::calls($connection, $id),
+            'socket' => static fn(): bool => \is_resource($connection->socket()),
+            'answered' => $connection->answered(...),
+            'keepAlive' => static fn() => $connection->keepAlive(true),
+            'close' => static fn() => $connection->close(0),
+            'closed' => $connection->closed(...),
+            'process again' => $connection->process(...),
+            'close again' => static fn() => $connection->close(0),
+            'closed again' => $connection->closed(...),
+        ]);
+        $udp->stop();
+
+        return [$failure, $outcomes];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe($message)
+        ->and($outcomes['process'])->toBe($failure)
+        ->and($outcomes['write'])->toBe($failure)
+        ->and($outcomes['process again'])->toBe($failure)
+        ->and($outcomes['socket'] === $failure ? false : $outcomes['socket'])->toBeFalse()
+        ->and([$outcomes['close'], $outcomes['closed'], $outcomes['close again'], $outcomes['closed again']])->toBe([null, true, null, true]);
+})->with('implementations')->with([
+    'noticed on receive' => [static fn(QuicConnection $connection, int $id): null => null, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.'],
+    'noticed on send' => [static fn(QuicConnection $connection, int $id): int => $connection->write($id, 'anyone there?'), 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.'],
+    'closed by the caller next' => [static fn(QuicConnection $connection, int $id) => $connection->close(0x101, 'leaving'), 'this client closed the QUIC connection with application error 0x101: leaving. Open a new connection to send more requests.'],
+]);
+
 it('keeps its own close as the failure when the server is gone by the time it closes', function (Closure $connect): void {
     $failure = new Loop()->run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();

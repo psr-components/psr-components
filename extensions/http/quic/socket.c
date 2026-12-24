@@ -130,6 +130,31 @@ bool psr_http_quic_socket_live(const psr_http_quic_connection *connection)
         && Z_RES(connection->socket)->ptr != NULL;
 }
 
+static void psr_http_quic_socket_drop(psr_http_quic_connection *connection)
+{
+    connection->fd = -1;
+    psr_http_quic_record(connection, (psr_http_quic_failure) {
+        .event = PSR_HTTP_QUIC_CLOSED,
+        .reason = zend_string_init(ZEND_STRL("the UDP socket was closed outside the connection"), false),
+    });
+}
+
+static bool psr_http_quic_socket_gone(int error)
+{
+    return error == EBADF || error == ENOTSOCK;
+}
+
+bool psr_http_quic_socket_lost(psr_http_quic_connection *connection)
+{
+    if (connection->fd < 0 || psr_http_quic_socket_live(connection)) {
+        return false;
+    }
+
+    psr_http_quic_socket_drop(connection);
+
+    return true;
+}
+
 bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8_t *data, size_t length)
 {
     if (!psr_http_quic_socket_live(connection)) {
@@ -141,6 +166,12 @@ bool psr_http_quic_socket_send(psr_http_quic_connection *connection, const uint8
     do {
         sent = send(connection->fd, data, length, MSG_DONTWAIT);
     } while (sent < 0 && errno == EINTR);
+
+    if (sent < 0 && psr_http_quic_socket_gone(errno)) {
+        psr_http_quic_socket_drop(connection);
+
+        return true;
+    }
 
     return sent >= 0 || errno != ECONNREFUSED;
 }
@@ -159,6 +190,8 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
     size_t received = 0;
 
     if (!psr_http_quic_socket_live(connection)) {
+        psr_http_quic_socket_lost(connection);
+
         return 0;
     }
 
@@ -184,6 +217,12 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
 
         if (count < 0 && errno == EINTR) {
             continue;
+        }
+
+        if (count < 0 && psr_http_quic_socket_gone(errno)) {
+            psr_http_quic_socket_drop(connection);
+
+            break;
         }
 
         if (count < 0 && !psr_http_quic_socket_drained(errno)) {
@@ -217,6 +256,12 @@ size_t psr_http_quic_socket_receive(psr_http_quic_connection *connection, size_t
 
         if (length < 0 && errno == EINTR) {
             continue;
+        }
+
+        if (length < 0 && psr_http_quic_socket_gone(errno)) {
+            psr_http_quic_socket_drop(connection);
+
+            break;
         }
 
         if (length < 0 && !psr_http_quic_socket_drained(errno)) {

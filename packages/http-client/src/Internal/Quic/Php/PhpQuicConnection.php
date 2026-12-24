@@ -11,6 +11,7 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
+use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
 use Throwable;
 
@@ -270,7 +271,7 @@ final class PhpQuicConnection implements QuicConnection
             return;
         }
 
-        if ($this->core->answered()) {
+        if ($unreachable->failure === NetworkFailure::Connect && $this->core->answered()) {
             $this->core->unreachable();
         } else {
             $this->failure = $unreachable;

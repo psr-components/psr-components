@@ -259,7 +259,7 @@ bool psr_http_quic_established(const psr_http_quic_connection *connection)
 
 void psr_http_quic_flush(psr_http_quic_connection *connection)
 {
-    if (connection->failed) {
+    if (connection->failed || psr_http_quic_socket_lost(connection)) {
         return;
     }
 

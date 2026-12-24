@@ -95,7 +95,7 @@ function lifetimeFailure(Connection $connection, float $seconds = 5): ?Exception
 
 function lifetimeEvent(?Exception $failure): string
 {
-    $names = [Exception::REFUSED => 'REFUSED', Exception::UNREACHABLE => 'UNREACHABLE', Exception::VERSION_NEGOTIATION => 'VERSION_NEGOTIATION', Exception::HANDSHAKE => 'HANDSHAKE', Exception::PROTOCOL => 'PROTOCOL', Exception::PEER_CLOSED => 'PEER_CLOSED', Exception::IDLE => 'IDLE', Exception::STATELESS_RESET => 'STATELESS_RESET'];
+    $names = [Exception::REFUSED => 'REFUSED', Exception::UNREACHABLE => 'UNREACHABLE', Exception::VERSION_NEGOTIATION => 'VERSION_NEGOTIATION', Exception::HANDSHAKE => 'HANDSHAKE', Exception::PROTOCOL => 'PROTOCOL', Exception::PEER_CLOSED => 'PEER_CLOSED', Exception::CLOSED => 'CLOSED', Exception::IDLE => 'IDLE', Exception::STATELESS_RESET => 'STATELESS_RESET'];
 
     if ($failure === null) {
         return 'no failure';
@@ -234,9 +234,16 @@ $scenarios = [
     'socket fclose()d while a chain is pending' => ['trusted', static function (Closure $connect): string {
         $connection = lifetimePending($connect());
         fclose($connection->socket());
-        $connection->process();
 
-        return $connection->pendingCertificates() !== null ? 'still pending' : 'not pending';
+        try {
+            $connection->process();
+        } catch (Exception $failure) {
+            $again = lifetimeEvent(lifetimeFailure($connection));
+
+            return sprintf('%s with %s error code, %s, then %s again, closed %s', lifetimeEvent($failure), $failure->error === null ? 'no' : 'an', $failure->getMessage(), $again, var_export($connection->closed(), true));
+        }
+
+        return 'no failure';
     }],
     'dropped with unread data on a stream' => ['trusted', static function (Closure $connect): string {
         $connection = lifetimeEstablished($connect());
@@ -387,7 +394,7 @@ close() twice: closed with 0x100 once
 rejected verdict: failed with alert 48
 no application protocol: refused with alert 120
 socket() outlives its connection: socket usable
-socket fclose()d while a chain is pending: still pending
+socket fclose()d while a chain is pending: CLOSED with no error code, the UDP socket was closed outside the connection, then CLOSED again, closed true
 dropped with unread data on a stream: echoed ping
 dropped with written data not yet sent: accepted 200000
 dropped with sent data not yet acknowledged: accepted 1000
