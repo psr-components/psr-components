@@ -45,7 +45,7 @@ final class FrameReader
             if ($type === FrameType::DATA && $this->remaining === 0) {
                 $this->type = null;
 
-                continue;
+                return new Frame(FrameType::DATA, '');
             }
 
             if ($this->skipping) {

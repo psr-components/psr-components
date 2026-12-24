@@ -61,6 +61,9 @@ it('returns a response without a body, after an interim response, or with traile
     '103 then 200' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103'], ['link', '</style.css>; rel=preload']]) . H3::headers([[':status', '200']]) . H3::data('final')), false, [200, [], 'final']],
     'trailers' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '4']]) . H3::data('body') . H3::headers([['x-checksum', 'abc']])), false, [200, [['content-length', '4']], 'body']],
     'a body in pieces' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('one ') . H3::data('two')), false, [200, [], 'one two']],
+    'zero-length DATA frames around the body' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '4']]) . H3::data('') . H3::data('body') . H3::data('') . H3::headers([['x-checksum', 'abc']])), false, [200, [['content-length', '4']], 'body']],
+    'a zero-length DATA frame in a 204' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '204']]) . H3::data('')), false, [204, [], '']],
+    'a zero-length DATA frame in the response to HEAD' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '5']]) . H3::data('')), true, [200, [['content-length', '5']], '']],
 ]);
 
 it('completes ten concurrent requests from ten fibers on one session', function (): void {
@@ -254,6 +257,8 @@ it('closes the connection when the server breaks HTTP/3 on a request stream', fu
         ->and($limit)->toBe(0);
 })->with([
     'DATA before HEADERS' => [fn(): H3Reply => H3Reply::raw(H3::data('early') . H3::headers([[':status', '200']])), ErrorCode::FrameUnexpected],
+    'a zero-length DATA frame before HEADERS' => [fn(): H3Reply => H3Reply::raw(H3::data('') . H3::headers([[':status', '200']]) . H3::data('hello')), ErrorCode::FrameUnexpected],
+    'a zero-length DATA frame after the trailers' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('a') . H3::headers([['x-trailer', '1']]) . H3::data('')), ErrorCode::FrameUnexpected],
     'PUSH_PROMISE' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . Frames::encode(FrameType::PUSH_PROMISE, "\x00\x00\x00"), false), ErrorCode::IdError],
     'SETTINGS' => [fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]) . Frames::settings([]), false), ErrorCode::FrameUnexpected],
     'GOAWAY' => [fn(): H3Reply => H3Reply::raw(H3Session::goaway(0), false), ErrorCode::FrameUnexpected],
@@ -441,6 +446,7 @@ it('closes the connection when the server breaks the rules of its control and QP
     'MAX_PUSH_ID' => [fn(): H3Reply => H3Reply::silent()->control(Frames::encode(FrameType::MAX_PUSH_ID, VarInt::encode(0))), null, ErrorCode::FrameUnexpected],
     'CANCEL_PUSH' => [fn(): H3Reply => H3Reply::silent()->control(Frames::encode(FrameType::CANCEL_PUSH, VarInt::encode(0))), null, ErrorCode::IdError],
     'DATA' => [fn(): H3Reply => H3Reply::silent()->control(H3::data('x')), null, ErrorCode::FrameUnexpected],
+    'a zero-length DATA frame' => [fn(): H3Reply => H3Reply::silent()->control(H3::data('')), null, ErrorCode::FrameUnexpected],
     'a GOAWAY ID of 3' => [fn(): H3Reply => H3Reply::silent()->control(H3Session::goaway(3)), null, ErrorCode::IdError],
     'a GOAWAY ID above the previous one' => [fn(): H3Reply => H3Reply::silent()->control(H3Session::goaway(4) . H3Session::goaway(8)), null, ErrorCode::IdError],
     'an HTTP/2 setting' => [fn(): H3Reply => H3Reply::silent(), fn(): string => Frames::settings([0x02 => 1]), ErrorCode::SettingsError],

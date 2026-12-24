@@ -34,6 +34,16 @@ it('sends a request and returns the response', function (): void {
         ->and($server->received())->toBe(["GET /users?page=2 HTTP/1.1\r\nHost: 127.0.0.1:{$server->port()}\r\nUser-Agent: psr-components/http-client\r\n" . (extension_loaded('zlib') ? "Accept-Encoding: gzip, deflate\r\n" : '') . "\r\n"]);
 });
 
+it('keeps a field name made of digits, in the request and in the response', function (): void {
+    $server = TestServer::start([[okReply('hello', "123: x\r\n0: y\r\n")]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri(), ['123' => 'sent']));
+
+    expect($response->getHeader('123'))->toBe(['x'])
+        ->and($response->getHeader('0'))->toBe(['y'])
+        ->and(array_keys($response->getHeaders()))->toBe(['Content-Length', 123, 0])
+        ->and($server->received()[0])->toContain("\r\n123: sent\r\n");
+});
+
 it('returns error statuses instead of throwing', function (int $status): void {
     $server = TestServer::start([[Reply::with("HTTP/1.1 {$status} Nope\r\nContent-Length: 4\r\n\r\nnope")]]);
 

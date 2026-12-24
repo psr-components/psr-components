@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal;
 
 use Closure;
 use Generator;
+use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -122,7 +123,7 @@ final readonly class Exchange
 
     /**
      * @param list<array{string, string}> $fields
-     * @return array{array<string, list<string>>, array<string, string>}
+     * @return array{array<int|string, list<string>>, array<string, string>}
      */
     private static function headers(array $fields): array
     {
@@ -386,7 +387,7 @@ final readonly class Exchange
 
             foreach ($head->headers as $name => $values) {
                 foreach ($values as $value) {
-                    $response = $response->withAddedHeader($name, $value);
+                    $response = $response->withAddedHeader((string) $name, $value);
                 }
             }
 
@@ -395,7 +396,7 @@ final readonly class Exchange
             }
 
             return $response->withBody($body);
-        } catch (Throwable $error) {
+        } catch (InvalidArgumentException $error) {
             throw new ResponseError($request, $error->getMessage());
         }
     }

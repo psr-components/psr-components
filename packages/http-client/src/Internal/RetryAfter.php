@@ -16,13 +16,13 @@ final class RetryAfter
 {
     public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float
     {
-        $value = trim($response->getHeaderLine('Retry-After'));
+        $value = trim($response->getHeaderLine('Retry-After'), " \t");
 
         if ($value === '') {
             return null;
         }
 
-        if (preg_match('/^\d+(?:\.\d+)?$/', $value) === 1) {
+        if (preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1) {
             return (float) $value;
         }
 

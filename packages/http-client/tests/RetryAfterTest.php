@@ -26,6 +26,13 @@ it('reads Retry-After as seconds or an HTTP date', function (?string $value, ?fl
     'an impossible date' => ['Thu, 32 Dec 2026 12:00:10 GMT', null],
 ]);
 
+it('ignores a Retry-After that a foreign response ends in a line feed or a vertical tab', function (string $value): void {
+    $response = $this->createStub(Psr\Http\Message\ResponseInterface::class);
+    $response->method('getHeaderLine')->willReturn($value);
+
+    expect(RetryAfter::seconds($response, new FakeClock('2026-12-17T12:00:00+00:00')))->toBeNull();
+})->with(["5\n", "5\r\n", "\n5", "5\v"]);
+
 it('sleeps on a SleepingClock', function (): void {
     $clock = new FakeClock();
     Wait::for($clock, 1.25);

@@ -111,7 +111,7 @@ it('holds none of a large unknown frame it skips', function (): void {
         ->and($reader->midFrame())->toBeFalse();
 });
 
-it('yields DATA, HEADERS and nothing for skipped frames when pushed whole', function (): void {
+it('yields DATA, also of no bytes, HEADERS and nothing for skipped frames when pushed whole', function (): void {
     $reader = new FrameReader(65_536);
     $reader->push(Frames::encode(FrameType::HEADERS, 'a') . Frames::encode(0x21, 'zzz') . Frames::encode(FrameType::DATA, '') . Frames::encode(FrameType::DATA, 'd') . Frames::encode(0x40, '') . Frames::encode(FrameType::HEADERS, 'b'));
 
@@ -121,7 +121,7 @@ it('yields DATA, HEADERS and nothing for skipped frames when pushed whole', func
         $got[] = $frame->type . ':' . $frame->payload;
     }
 
-    expect($got)->toBe(['1:a', '0:d', '1:b']);
+    expect($got)->toBe(['1:a', '0:', '0:d', '1:b']);
 });
 
 it('rejects the HTTP/2-only frame types', function (int $type): void {
@@ -220,12 +220,31 @@ it('rejects malformed SETTINGS and GOAWAY payloads', function (Closure $parse): 
     'goaway empty' => [static fn() => Frames::parseGoaway('')],
 ]);
 
-it('reads half a million zero-length DATA frames without recursing', function (): void {
+it('returns each of half a million zero-length DATA frames', function (): void {
     $reader = new FrameReader(65_536);
     $reader->push(str_repeat("\x00\x00", 500_000) . Frames::encode(FrameType::HEADERS, 'x'));
+    $empty = 0;
 
-    expect($reader->next())->toEqual(new Frame(FrameType::HEADERS, 'x'))
-        ->and($reader->next())->toBeNull();
+    while (($frame = $reader->next()) instanceof Frame && $frame->type === FrameType::DATA && $frame->payload === '') {
+        ++$empty;
+    }
+
+    expect($empty)->toBe(500_000)
+        ->and($frame)->toEqual(new Frame(FrameType::HEADERS, 'x'))
+        ->and($reader->next())->toBeNull()
+        ->and($reader->midFrame())->toBeFalse();
+});
+
+it('returns a zero-length DATA frame whose header arrives a byte at a time', function (): void {
+    $reader = new FrameReader(65_536);
+    $reader->push("\x00");
+    $first = $reader->next();
+    $reader->push("\x00");
+
+    expect($first)->toBeNull()
+        ->and($reader->next())->toEqual(new Frame(FrameType::DATA, ''))
+        ->and($reader->next())->toBeNull()
+        ->and($reader->midFrame())->toBeFalse();
 });
 
 it('reads many small frames from one push in linear time', function (): void {
