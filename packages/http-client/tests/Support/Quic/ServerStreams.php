@@ -29,6 +29,8 @@ final class ServerStreams
 
     public bool $reading = true;
 
+    public bool $answerStop = true;
+
     /** @var array<int, string> */
     public array $data = [];
 
@@ -98,7 +100,7 @@ final class ServerStreams
             $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
         } elseif ($frame instanceof ResetStream) {
             $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
-        } elseif ($frame instanceof StopSending) {
+        } elseif ($frame instanceof StopSending && $this->answerStop) {
             $reset = $this->streams->send($frame->streamId)?->stopped($frame->errorCode);
             unset($this->writes[$frame->streamId]);
 

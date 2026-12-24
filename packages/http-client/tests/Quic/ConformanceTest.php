@@ -1906,6 +1906,40 @@ it('reads at most 64 datagrams per process() when the server floods it and leave
     expect($readable)->toBe([1, 1, 1, 0]);
 })->with('implementations');
 
+it('finishes a stopped stream once the server has sent every byte up to its final size, and on the PHP transport as soon as it knows the final size', function (Closure $connect): void {
+    $result = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $streams = $udp->server->streams();
+        $streams->answerStop = false;
+        $id = $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional('ab', $now, false));
+        $incoming = [];
+        $arrived = static function (int $count) use ($connection, &$incoming): Closure {
+            return static function () use ($connection, $count, &$incoming): bool {
+                array_push($incoming, ...$connection->incoming());
+
+                return \count($incoming) === $count;
+            };
+        };
+        Driver::until($connection, $arrived(1), Deadline::in(5));
+        $connection->stop($id, 0x11);
+        Driver::until($connection, static fn(): bool => $streams->received(StopSending::class) !== [], Deadline::in(5));
+        $stopped = $connection->finished($id);
+        $udp->deliver($udp->server->seal([new Stream($id, 5, 'f', true)]));
+        $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional('after the final size', $now));
+        Driver::until($connection, $arrived(2), Deadline::in(5));
+        $sized = $connection->finished($id);
+        $udp->deliver($udp->server->seal([new Stream($id, 2, 'cde', false)]));
+        $udp->act(static fn(TestServer $server, int $now): int => $server->openUnidirectional('after the gap', $now));
+        Driver::until($connection, $arrived(3), Deadline::in(5));
+
+        return [$incoming, $stopped, $sized === $connection instanceof PhpQuicConnection, $connection->finished($id), $connection->read($id), $streams->received(ResetStream::class)];
+    });
+
+    expect($result)->toBe([[3, 7, 11], false, true, true, '', []]);
+})->with('implementations');
+
 it('reports how many bidirectional streams the server lets it open', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 2]));
     $result = new Loop()->run(static function () use ($connect, $server): array {
