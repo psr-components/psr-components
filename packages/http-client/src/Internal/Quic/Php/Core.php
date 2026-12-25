@@ -659,6 +659,7 @@ final class Core
         $peer = TransportParameters::parseFromServer($completed->transportParameters);
         $peer->validateServer($this->originalDcid, (string) $this->serverScid, $this->retryScid);
         $this->recovery->peerParameters($peer->ackDelayExponent, $peer->maxAckDelay * 1_000_000);
+        $this->recovery->handshakeComplete();
 
         if ($peer->statelessResetToken !== null) {
             $this->cids->setInitialResetToken($peer->statelessResetToken);

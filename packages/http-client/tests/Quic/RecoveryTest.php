@@ -381,16 +381,44 @@ it('arms the anti-deadlock PTO with nothing in flight before the server validate
 
     expect($recovery->timer(false))->toBe(1_100_000_000 + 4 * 300_000_000);
 
+    $recovery->handshakeComplete();
+
+    expect($recovery->ptoCount())->toBe(2);
+
     $recovery->acked(Space::Handshake, Recoveries::ack([0]), 1_200_000_000, false);
 
     expect($recovery->ptoCount())->toBe(0)
         ->and($recovery->timer(false))->toBeNull();
 });
 
-it('resets the PTO backoff on an acknowledgment once the peer has validated the address', function (Space $space, bool $confirmed, int $ptoCount): void {
+it('keeps probing with nothing in flight after a Handshake acknowledgement until the handshake is complete, without resetting the backoff', function (): void {
+    [$recovery] = Recoveries::create();
+    Recoveries::send($recovery, [0 => 0], Space::Handshake);
+    $recovery->acked(Space::Handshake, Recoveries::ack([0]), 100_000_000, false);
+    $first = (int) $recovery->timer(false);
+    $probe = $recovery->timeout($first, false, true);
+    Recoveries::send($recovery, [1 => $first], Space::Handshake);
+    $recovery->acked(Space::Handshake, Recoveries::ack([1]), $first + 100_000_000, false);
+    $second = $recovery->timer(false);
+    $backoff = $recovery->ptoCount();
+    $recovery->handshakeComplete();
+
+    expect($first)->toBe(400_000_000)
+        ->and($probe)->toBe([[], 1, Space::Handshake])
+        ->and($backoff)->toBe(1)
+        ->and($second)->toBe(500_000_000 + 2 * 250_000_000)
+        ->and($recovery->ptoCount())->toBe(0)
+        ->and($recovery->timer(false))->toBeNull();
+});
+
+it('resets the PTO backoff on an acknowledgment once the server has acknowledged a Handshake packet and the handshake is complete, or once it is confirmed', function (Space $space, bool $complete, bool $confirmed, int $ptoCount): void {
     [$recovery] = Recoveries::create();
     Recoveries::send($recovery, [0 => 0], $space);
     $recovery->timeout(PHP_INT_MAX, true, true);
+
+    if ($complete) {
+        $recovery->handshakeComplete();
+    }
 
     expect($recovery->ptoCount())->toBe(1);
 
@@ -398,10 +426,11 @@ it('resets the PTO backoff on an acknowledgment once the peer has validated the 
 
     expect($recovery->ptoCount())->toBe($ptoCount);
 })->with([
-    'Initial, not confirmed' => [Space::Initial, false, 1],
-    'Handshake, not confirmed' => [Space::Handshake, false, 0],
-    'Application, not confirmed' => [Space::Application, false, 1],
-    'Application, confirmed' => [Space::Application, true, 0],
+    'Initial, complete' => [Space::Initial, true, false, 1],
+    'Handshake, not complete' => [Space::Handshake, false, false, 1],
+    'Handshake, complete' => [Space::Handshake, true, false, 0],
+    'Application, complete' => [Space::Application, true, false, 1],
+    'Application, confirmed' => [Space::Application, false, true, 0],
 ]);
 
 it('removes a discarded space from bytes in flight and its timers', function (): void {
