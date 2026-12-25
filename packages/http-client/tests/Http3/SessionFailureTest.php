@@ -77,6 +77,16 @@ it('reports a request whose response began as sent and not stale when the connec
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Closed, true, false]);
 });
 
+it('reports a request whose response began as sent and not stale when the server then falls silent until the QUIC idle timeout', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenFallSilentOnceAcked()], idleTimeoutMs: 150);
+    $post = H3Session::post($server, '/pay');
+    $started = hrtime(true);
+    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Timeout, true, false, 'the server sent nothing for 0.15 seconds, so the QUIC connection timed out. Retry the request on a new connection.'])
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
+});
+
 it('returns a complete response the server follows at once with a reset or a GOAWAY that covers its stream', function (H3Reply $reply): void {
     $server = H3Server::start([$reply]);
     $post = H3Session::post($server, '/pay');

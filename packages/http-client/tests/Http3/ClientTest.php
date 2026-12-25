@@ -33,6 +33,15 @@ it('sends a GET over HTTP/3 and reports protocol version 3', function (): void {
         ->and(array_slice($fields, 0, 4))->toBe([[':method', 'GET'], [':scheme', 'https'], [':authority', '127.0.0.1:' . $server->port()], [':path', '/greeting']]);
 });
 
+it('keeps a field name that only looks like a number over HTTP/3, in the request and in the response', function (string $name): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], [$name, 'x']]) . H3::data('hello'))]);
+    $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'), [$name => 'sent']));
+
+    expect($response->getHeader($name))->toBe(['x'])
+        ->and((string) $response->getBody())->toBe('hello')
+        ->and($server->requests()[0]['fields'])->toContain([$name, 'sent']);
+})->with(['007', '-1', '+1', '9223372036854775808']);
+
 it('keeps a field name made of digits over HTTP/3, in the request and in the response', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['123', 'x'], ['0', 'y']]) . H3::data('hello'))]);
     $response = new Client(tls: $server->tls(), http3: Http3::Only)->sendRequest(new Request('GET', $server->uri('/'), ['123' => 'sent']));

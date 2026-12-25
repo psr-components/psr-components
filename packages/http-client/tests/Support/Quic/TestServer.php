@@ -90,6 +90,8 @@ final class TestServer
 
     private ?int $forgetAfter = null;
 
+    private ?int $silenceAfter = null;
+
     public bool $confirm = true;
 
     public bool $discardHandshake = false;
@@ -282,6 +284,12 @@ final class TestServer
             return;
         }
 
+        if ($this->silenceAfter !== null && !array_any(array_keys($this->unacked['Application']), fn(int $number): bool => $number <= $this->silenceAfter)) {
+            $this->silent = true;
+
+            return;
+        }
+
         $this->app?->service();
         $this->flush($now);
     }
@@ -345,6 +353,11 @@ final class TestServer
     public function forgetOnceAcked(): void
     {
         $this->forgetAfter = max([-1, ...array_keys($this->unacked['Application'])]);
+    }
+
+    public function silenceOnceAcked(): void
+    {
+        $this->silenceAfter = max([-1, ...array_keys($this->unacked['Application'])]);
     }
 
     public function shutdown(ConnectionClose $frame, int $now): void
