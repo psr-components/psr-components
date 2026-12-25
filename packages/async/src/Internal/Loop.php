@@ -1,0 +1,355 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Async\Internal;
+
+use Closure;
+use DateTimeInterface;
+use Exception;
+use Fiber;
+use LogicException;
+use Override;
+use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use PsrComponents\Async\Exceptions\FiberLimit;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Clock\Scheduler;
+use PsrComponents\Clock\SystemClock;
+use PsrComponents\Clock\VirtualClock;
+use PsrComponents\Clock\Waiting;
+use ReflectionFunction;
+use Throwable;
+
+/** @internal */
+final class Loop implements Scheduler
+{
+    public const int SPARE = 64;
+
+    private const int LATEST = 9_223_372_036_854_775_000;
+
+    private static ?Strand $current = null;
+
+    private static ?self $default = null;
+
+    /**
+     * @psalm-var list<Fiber>
+     * @phpstan-var list<Fiber<mixed, mixed, mixed, mixed>>
+     */
+    private static array $spare = [];
+
+    private static int $alive = 0;
+
+    private static ?Closure $worker = null;
+
+    /** @var list<Strand> */
+    private array $ready = [];
+
+    private ?Timers $timers = null;
+
+    private bool $driving = false;
+
+    private readonly ?VirtualClock $virtual;
+
+    private readonly int $origin;
+
+    public function __construct(
+        private readonly ClockInterface $clock,
+        public readonly ?LoggerInterface $logger,
+        public readonly int $stall,
+        private ?Driver $driver = null,
+    ) {
+        $this->virtual = $clock instanceof VirtualClock ? $clock : null;
+        $this->origin = $this->virtual instanceof VirtualClock ? self::microseconds($this->virtual->now()) : 0;
+    }
+
+    public static function strand(): ?Strand
+    {
+        $strand = self::$current;
+
+        return $strand instanceof Strand && $strand->fiber === Fiber::getCurrent() ? $strand : null;
+    }
+
+    /**
+     * @template T
+     * @param Closure(): T $call
+     * @return T
+     */
+    public static function outside(Closure $call): mixed
+    {
+        return (self::$default ??= new self(new SystemClock(), null, 100_000_000))->run($call);
+    }
+
+    /** @internal */
+    public static function drain(): void
+    {
+        self::$spare = [];
+    }
+
+    /**
+     * @template T
+     * @param Closure(): T $main
+     * @return T
+     */
+    public function run(Closure $main): mixed
+    {
+        if ($this->driving) {
+            return new self($this->clock, $this->logger, $this->stall)->run($main);
+        }
+
+        $root = new Strand($this, $main);
+        $this->driving = true;
+
+        try {
+            /** @var T $result */
+            $result = Waiting::within($this, fn(): mixed => $this->drive($root));
+        } finally {
+            $this->driving = false;
+        }
+
+        return $result;
+    }
+
+    public function park(?Queue $queue = null): mixed
+    {
+        $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
+        $queue?->push($strand);
+        $strand->state = Strand::WAITING;
+        Fiber::suspend();
+        $strand->state = Strand::RUNNING;
+        $failure = $strand->failure;
+
+        if ($failure instanceof Throwable) {
+            $strand->failure = null;
+
+            throw $failure;
+        }
+
+        try {
+            return $strand->value;
+        } finally {
+            $strand->value = null;
+        }
+    }
+
+    public function wake(Strand $strand, mixed $value = null): void
+    {
+        if ($strand->state === Strand::WAITING) {
+            $strand->value = $value;
+            $this->schedule($strand);
+        }
+    }
+
+    public function fail(Strand $strand, Throwable $error): void
+    {
+        if ($strand->state === Strand::WAITING) {
+            $strand->failure = $error;
+            $this->schedule($strand);
+        }
+    }
+
+    #[Override]
+    public function sleep(float|int $seconds): void
+    {
+        $nanoseconds = Options::nanoseconds('seconds', $seconds);
+        $strand = self::$current ?? throw new LogicException('Only a running task can sleep on the loop; call it from inside Runtime::run().');
+        $this->virtual?->record($seconds);
+
+        if ($nanoseconds === 0) {
+            $this->pass();
+
+            return;
+        }
+
+        $now = $this->now();
+        ($this->timers ??= new Timers())->set($strand, $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST);
+        $this->park();
+    }
+
+    #[Override]
+    public function pass(): void
+    {
+        $strand = self::$current ?? throw new LogicException('Only a running task can pass; call it from inside Runtime::run().');
+        $strand->state = Strand::READY;
+        $this->ready[] = $strand;
+        Fiber::suspend();
+        $strand->state = Strand::RUNNING;
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    #[Override]
+    public function owns(Fiber $fiber): bool
+    {
+        $strand = self::$current;
+
+        return $strand instanceof Strand && $strand->loop === $this && $strand->fiber === $fiber;
+    }
+
+    private function drive(Strand $root): mixed
+    {
+        $this->ready[] = $root;
+
+        for (;;) {
+            $ready = $this->ready;
+            $this->ready = [];
+
+            foreach ($ready as $strand) {
+                $this->step($strand);
+            }
+
+            if ($root->done) {
+                break;
+            }
+
+            $due = null;
+            $now = 0;
+            $timers = $this->timers;
+
+            if ($timers instanceof Timers && $timers->count() > 0) {
+                $now = $this->now();
+
+                while (($waiter = $timers->take($now)) instanceof Waiter) {
+                    if ($waiter instanceof Strand) {
+                        $this->wake($waiter);
+                    }
+                }
+
+                $due = $timers->due();
+            }
+
+            $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
+
+            if ($this->ready !== []) {
+                if ($watching) {
+                    $this->poll(0);
+                }
+            } elseif ($due === null || ($watching && $this->virtual instanceof VirtualClock)) {
+                if (!$watching) {
+                    throw new LogicException('Every task is waiting and nothing can wake any of them.');
+                }
+
+                $this->poll(null);
+            } elseif ($this->virtual instanceof VirtualClock) {
+                $microseconds = intdiv($due - $now + 999, 1_000);
+                $this->virtual->advance(intdiv($microseconds, 1_000_000));
+                $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
+            } else {
+                $this->poll($due - $now);
+            }
+        }
+
+        if ($root->error instanceof Throwable) {
+            throw $root->error;
+        }
+
+        return $root->result;
+    }
+
+    private function step(Strand $strand): void
+    {
+        $previous = self::$current;
+        self::$current = $strand;
+
+        try {
+            $fiber = $strand->fiber;
+
+            if ($fiber instanceof Fiber) {
+                $fiber->resume();
+            } elseif (self::$spare !== []) {
+                $fiber = array_pop(self::$spare);
+                $strand->fiber = $fiber;
+                $fiber->resume($strand);
+            } else {
+                $this->launch($strand);
+            }
+        } finally {
+            self::$current = $previous;
+        }
+
+        if ($strand->done) {
+            $fiber = $strand->fiber;
+            $strand->fiber = null;
+
+            if ($fiber instanceof Fiber && count(self::$spare) < self::SPARE) {
+                self::$spare[] = $fiber;
+            }
+        } elseif ($strand->state === Strand::RUNNING) {
+            $work = new ReflectionFunction($strand->work);
+            $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
+            $strand->done = true;
+            $strand->fiber = null;
+        }
+    }
+
+    private function launch(Strand $strand): void
+    {
+        $fiber = new Fiber(self::$worker ??= self::worker());
+        $strand->fiber = $fiber;
+        ++self::$alive;
+
+        try {
+            $fiber->start($strand);
+        } catch (Exception $exception) {
+            --self::$alive;
+            $strand->fiber = null;
+            $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive) : $exception;
+            $strand->done = true;
+        }
+    }
+
+    private static function worker(): Closure
+    {
+        return static function (Strand $strand): void {
+            try {
+                for (;;) {
+                    $strand->run();
+                    unset($strand);
+                    /** @var Strand $strand */
+                    $strand = Fiber::suspend();
+                }
+            } finally {
+                --self::$alive;
+            }
+        };
+    }
+
+    private function schedule(Strand $strand): void
+    {
+        $strand->queue?->remove($strand);
+
+        if ($strand->slot >= 0) {
+            $this->timers?->clear($strand);
+        }
+
+        $strand->state = Strand::READY;
+        $this->ready[] = $strand;
+    }
+
+    private function poll(?int $timeout): void
+    {
+        foreach (($this->driver ??= new SelectDriver())->wait($timeout) as $waiter) {
+            if ($waiter instanceof Strand) {
+                $this->wake($waiter);
+            } elseif ($waiter instanceof Closure) {
+                $waiter();
+            }
+        }
+    }
+
+    private function now(): int
+    {
+        if (!$this->virtual instanceof VirtualClock) {
+            return hrtime(true);
+        }
+
+        return (self::microseconds($this->virtual->now()) - $this->origin) * 1_000;
+    }
+
+    private static function microseconds(DateTimeInterface $time): int
+    {
+        return $time->getTimestamp() * 1_000_000 + (int) $time->format('u');
+    }
+}

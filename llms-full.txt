@@ -89,6 +89,26 @@ enum Backend
 ```
 
 ```php
+namespace PsrComponents\Async;
+
+final readonly class Runtime
+{
+    public function __construct(?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, float|int $stall = 0.1);
+    public function run(\Closure $main): mixed;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
+final class Task
+{
+    public static function sleep(float|int $seconds): void;
+    public static function pass(): void;
+}
+```
+
+```php
 namespace PsrComponents\Async\Exceptions;
 
 final class Cancelled extends \Error
