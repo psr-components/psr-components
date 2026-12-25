@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Internal\SelectDriver;
+use PsrComponents\Async\Tests\Support\Pairs;
 
 it('refuses a stream stream_select cannot watch', function (): void {
     $limits = posix_getrlimit();
@@ -56,4 +57,39 @@ it('keeps no more streams in memory than stream_select can watch', function (): 
     $remembered = (fn(): int => count($this->checked))->call($driver);
 
     expect($remembered)->toBeLessThanOrEqual(1_024)->and($driver->watching())->toBe(0);
+});
+
+it('forgets the waiters of a stream it finds closed when nothing else is open', function (): void {
+    $driver = new SelectDriver();
+    [$a, $peer] = Pairs::sockets();
+    [$reader, $writer] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $reader);
+    $driver->watch($a, true, $writer);
+    fclose($a);
+
+    expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(0);
+
+    $driver->unwatch($a, false, $reader);
+    $driver->unwatch($a, true, $writer);
+
+    expect($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
+});
+
+it('forgets the waiters of a closed stream and goes on watching an open one', function (): void {
+    $driver = new SelectDriver();
+    [$a, $aPeer] = Pairs::sockets();
+    [$b, $bPeer] = Pairs::sockets();
+    [$reader, $writer, $other] = [new stdClass(), new stdClass(), new stdClass()];
+    $driver->watch($a, false, $reader);
+    $driver->watch($a, true, $writer);
+    $driver->watch($b, false, $other);
+    fclose($a);
+
+    expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(1);
+
+    $driver->unwatch($a, false, $reader);
+    $driver->unwatch($a, true, $writer);
+    fwrite($bPeer, 'x');
+
+    expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$other])->and($driver->watching())->toBe(0);
 });

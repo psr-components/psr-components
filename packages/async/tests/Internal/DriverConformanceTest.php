@@ -133,6 +133,28 @@ it('refuses what is not a stream and goes on working', function (Closure $make, 
     'a stream context' => fn(): mixed => stream_context_create(),
 ]);
 
+it('refuses a stream it cannot watch for readiness and goes on working', function (Closure $make, string $path, bool $write): void {
+    $driver = $make();
+    $stream = fopen($path, 'r+');
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+
+    expect($stream)->toBeResource();
+
+    foreach ([1, 2] as $attempt) {
+        expect(fn() => $driver->watch($stream, $write, new stdClass()))->toThrow(function (InvalidOption $error): void {
+            expect($error->option)->toBe('stream');
+        });
+    }
+
+    $driver->watch($a, true, $waiter);
+
+    expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$waiter]);
+})->with('drivers')->with([
+    'php://memory for reading' => ['php://memory', false],
+    'php://memory for writing' => ['php://memory', true],
+]);
+
 it('watches a persistent stream', function (Closure $make): void {
     $driver = $make();
     $listener = stream_socket_server('tcp://127.0.0.1:0');
@@ -174,8 +196,7 @@ it('waits out the time when every stream it watches was closed', function (Closu
     fclose($a);
     $start = hrtime(true);
 
-    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000)
-        ->and($driver->watching())->toBe(1);
+    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000);
 
     $driver->unwatch($a, false, $waiter);
 
