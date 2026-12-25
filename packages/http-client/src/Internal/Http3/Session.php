@@ -33,6 +33,9 @@ final class Session implements Multiplexed
     /** @var array<int, RequestStream> */
     private array $requests = [];
 
+    /** @var array<int, RequestStream> */
+    private array $writers = [];
+
     private readonly PeerStreams $peers;
 
     private string $preface;
@@ -195,20 +198,58 @@ final class Session implements Multiplexed
 
     private function write(RequestStream $stream, string $bytes, bool $fin, Deadline $deadline): void
     {
-        while ($stream->uploading()) {
-            $written = $this->quic->write($stream->id, $bytes, $fin);
-            $stream->wrote($written);
-            $bytes = substr($bytes, $written);
+        try {
+            while ($stream->uploading()) {
+                if ($this->turn($stream)) {
+                    $written = $this->quic->write($stream->id, $bytes, $fin);
+                    $stream->wrote($written);
+                    $bytes = substr($bytes, $written);
 
-            if ($bytes === '') {
-                if ($fin) {
-                    $stream->closeSending();
+                    if ($bytes === '') {
+                        if ($fin) {
+                            $stream->closeSending();
+                        }
+
+                        return;
+                    }
+
+                    $this->leave($stream);
                 }
 
-                return;
+                $this->writers[$stream->id] ??= $stream;
+                $this->await(fn(): bool => !$stream->uploading() || ($this->turn($stream) && $this->quic->writable($stream->id) > 0), $deadline);
+            }
+        } finally {
+            $this->leave($stream);
+        }
+    }
+
+    private function turn(RequestStream $stream): bool
+    {
+        foreach ($this->writers as $id => $waiting) {
+            if ($id === $stream->id) {
+                return true;
             }
 
-            $this->await(fn(): bool => !$stream->uploading() || $this->quic->writable($stream->id) > 0, $deadline);
+            if ($waiting->uploading() && $this->quic->writable($id) > 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function leave(RequestStream $stream): void
+    {
+        if (!isset($this->writers[$stream->id])) {
+            return;
+        }
+
+        unset($this->writers[$stream->id]);
+        $this->wake();
+
+        if ($this->pumping instanceof Fiber && $this->pumping !== Fiber::getCurrent()) {
+            Loop::running()->interrupt($this->pumping);
         }
     }
 
