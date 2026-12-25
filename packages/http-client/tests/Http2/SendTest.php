@@ -15,6 +15,8 @@ use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\BrokenStream;
+use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\H2;
@@ -475,6 +477,22 @@ it('cancels the stream when the response body cannot be stored', function (bool 
     };
 
     expect(fn() => h2c(streamFactory: $factory)->sendRequest(new Request('GET', $server->uri())))->toThrow(ResponseError::class, 'could not be stored')
+        ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);
+})->with(['at open' => [true], 'at write' => [false]]);
+
+it('cancels the stream and lets an error that is not about storing the body leave as it is', function (bool $atOpen): void {
+    $server = h2Clear([Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'hello'))]);
+    $error = new TypeError('Argument #1 must be of type string, int given, called in /srv/app/vendor/acme/Stream.php on line 9');
+    $factory = new FailingStreams(static fn(): BrokenStream => $atOpen ? throw $error : new BrokenStream('', ['write'], $error));
+    $caught = null;
+
+    try {
+        h2c(streamFactory: $factory)->sendRequest(new Request('GET', $server->uri()));
+    } catch (Throwable $thrown) {
+        $caught = $thrown;
+    }
+
+    expect($caught)->toBe($error)
         ->and(array_map(Frames::parseRst(...), sentOfType($server, FrameType::RstStream, 1)))->toBe([ErrorCode::Cancel]);
 })->with(['at open' => [true], 'at write' => [false]]);
 

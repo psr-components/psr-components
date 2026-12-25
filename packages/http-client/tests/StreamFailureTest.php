@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
-use Psr\Http\Message\StreamFactoryInterface;
-use Psr\Http\Message\StreamInterface;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Tests\Fixtures\BrokenStream;
+use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
-use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Request;
 
 afterEach(fn() => TestServer::stopAll());
@@ -35,30 +33,38 @@ it('still answers when the body position cannot be restored', function (): void 
     expect((string) new Client()->sendRequest($request)->getBody())->toBe('ok');
 });
 
-it('reports a response body it cannot store as a ResponseError', function (Closure $create): void {
+it('reports a response body it cannot store as a ResponseError that keeps the exception as its previous', function (Closure $create): void {
     $server = TestServer::start([[twoBytes()]]);
-    $factory = new readonly class ($create) implements StreamFactoryInterface {
-        public function __construct(private Closure $create) {}
+    $caught = null;
 
-        public function createStream(string $content = ''): StreamInterface
-        {
-            return new HttpFactory()->createStream($content);
-        }
+    try {
+        new Client(streamFactory: new FailingStreams($create))->sendRequest(new Request('GET', $server->uri()));
+    } catch (ResponseError $error) {
+        $caught = $error;
+    }
 
-        public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
-        {
-            return ($this->create)();
-        }
-
-        public function createStreamFromResource($resource): StreamInterface
-        {
-            return new HttpFactory()->createStreamFromResource($resource);
-        }
-    };
-
-    expect(fn() => new Client(streamFactory: $factory)->sendRequest(new Request('GET', $server->uri())))
-        ->toThrow(ResponseError::class, 'the response body could not be stored: ');
+    expect($caught?->getMessage())->toContain('the response body could not be stored: ')->not->toContain('must be of type')
+        ->and($caught?->getPrevious())->toBeInstanceOf(RuntimeException::class);
 })->with([
-    'no temporary stream' => [fn(): Closure => static fn(): never => throw new RuntimeException('The disk is full.')],
-    'a stream that cannot be written' => [fn(): Closure => static fn(): BrokenStream => new BrokenStream('', ['write'])],
+    'no temporary stream' => [static fn(): never => throw new RuntimeException('The disk is full.')],
+    'a stream that cannot be written' => [static fn(): BrokenStream => new BrokenStream('', ['write'])],
+    'a stream that cannot be rewound' => [static fn(): BrokenStream => new BrokenStream('', ['rewind'])],
+]);
+
+it('lets an error that is not about storing the body leave its stream factory or its stream as it is, without its file path in a ResponseError', function (Closure $create): void {
+    $server = TestServer::start([[twoBytes()]]);
+    $error = new TypeError('Argument #1 must be of type string, int given, called in /srv/app/vendor/acme/Stream.php on line 9');
+    $caught = null;
+
+    try {
+        new Client(streamFactory: new FailingStreams($create($error)))->sendRequest(new Request('GET', $server->uri()));
+    } catch (Throwable $thrown) {
+        $caught = $thrown;
+    }
+
+    expect($caught)->toBe($error);
+})->with([
+    'no temporary stream' => [static fn(TypeError $error): Closure => static fn(): never => throw $error],
+    'a stream that cannot be written' => [static fn(TypeError $error): Closure => static fn(): BrokenStream => new BrokenStream('', ['write'], $error)],
+    'a stream that cannot be rewound' => [static fn(TypeError $error): Closure => static fn(): BrokenStream => new BrokenStream('', ['rewind'], $error)],
 ]);

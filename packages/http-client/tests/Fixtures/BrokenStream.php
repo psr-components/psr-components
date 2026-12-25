@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Tests\Fixtures;
 use Override;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
+use Throwable;
 
 final class BrokenStream implements StreamInterface
 {
@@ -14,7 +15,7 @@ final class BrokenStream implements StreamInterface
     private $resource;
 
     /** @param list<string> $failing */
-    public function __construct(string $contents = '', private readonly array $failing = [])
+    public function __construct(string $contents = '', private readonly array $failing = [], private readonly ?Throwable $error = null)
     {
         $resource = fopen('php://temp', 'w+b');
         assert($resource !== false);
@@ -123,7 +124,7 @@ final class BrokenStream implements StreamInterface
     private function check(string $method): void
     {
         if (in_array($method, $this->failing, true)) {
-            throw new RuntimeException("The stream cannot {$method}.");
+            throw $this->error ?? new RuntimeException("The stream cannot {$method}.");
         }
     }
 }

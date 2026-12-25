@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal;
 
 use Closure;
+use Error;
 use Exception;
 use Generator;
 use Psr\Http\Message\RequestInterface;
@@ -69,7 +70,7 @@ final readonly class Exchange
         } catch (Malformed $malformed) {
             $connection->reusable = false;
 
-            throw new ResponseError($request, $malformed->getMessage());
+            throw self::unreadable($request, $malformed);
         }
     }
 
@@ -117,8 +118,15 @@ final readonly class Exchange
         } catch (Oversized $oversized) {
             throw new RequestError($request, $oversized->getMessage());
         } catch (Malformed|ProtocolError|Http3ProtocolError $error) {
-            throw new ResponseError($request, $error->getMessage());
+            throw self::unreadable($request, $error);
         }
+    }
+
+    private static function unreadable(RequestInterface $request, Malformed|ProtocolError|Http3ProtocolError $error): Error|ResponseError
+    {
+        $cause = $error->getPrevious();
+
+        return $cause instanceof Error ? $cause : new ResponseError($request, $error->getMessage(), $cause);
     }
 
     /**

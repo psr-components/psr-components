@@ -81,6 +81,6 @@ final class BodySink
 
     private static function unstored(Throwable $error): Malformed
     {
-        return new Malformed('the response body could not be stored: ' . rtrim($error->getMessage(), '.'));
+        return new Malformed('the response body could not be stored: ' . rtrim($error->getMessage(), '.'), 0, $error);
     }
 }
