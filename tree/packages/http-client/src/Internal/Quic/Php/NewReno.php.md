@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `7fce6ba`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -60,20 +60,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    37     8x          return $this->bytesInFlight;
      38             }
      39
-+    40   573x      public function canSend(int $bytes): bool
++    40   580x      public function canSend(int $bytes): bool
      41             {
-+    42   573x          return $this->bytesInFlight + $bytes <= $this->window;
++    42   580x          return $this->bytesInFlight + $bytes <= $this->window;
      43             }
      44
-+    45   629x      public function sent(SentPacket $packet): void
++    45   636x      public function sent(SentPacket $packet): void
      46             {
-+    47   629x          if (!$packet->inFlight) {
++    47   636x          if (!$packet->inFlight) {
 +    48     2x              return;
      49                 }
      50
-+    51   628x          $this->bytesInFlight += $packet->size;
++    51   635x          $this->bytesInFlight += $packet->size;
      52
-+    53   628x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
++    53   635x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
 +    54    46x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
      55                 }
      56             }
@@ -81,17 +81,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58             /**
      59              * @param list<SentPacket> $packets
      60              */
-+    61   573x      public function acked(array $packets): void
++    61   580x      public function acked(array $packets): void
      62             {
-+    63   573x          foreach ($packets as $packet) {
-+    64   573x              if (!$packet->inFlight) {
-+    65   115x                  continue;
++    63   580x          foreach ($packets as $packet) {
++    64   580x              if (!$packet->inFlight) {
++    65   117x                  continue;
      66                     }
      67
-+    68   568x              $this->bytesInFlight -= $packet->size;
++    68   575x              $this->bytesInFlight -= $packet->size;
      69
-+    70   568x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
-+    71   564x                  continue;
++    70   575x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
++    71   571x                  continue;
      72                     }
      73
 +    74    39x              if ($this->window < $this->threshold) {
@@ -138,18 +138,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     115             /**
     116              * @param list<SentPacket> $packets
     117              */
-+   118   505x      public function discard(array $packets): void
++   118   512x      public function discard(array $packets): void
     119             {
-+   120   505x          foreach ($packets as $packet) {
-+   121   505x              if ($packet->inFlight) {
-+   122    28x                  $this->bytesInFlight -= $packet->size;
++   120   512x          foreach ($packets as $packet) {
++   121   512x              if ($packet->inFlight) {
++   122    30x                  $this->bytesInFlight -= $packet->size;
     123                     }
     124                 }
     125             }
     126
-+   127   568x      private function limited(int $timeSent): bool
++   127   575x      private function limited(int $timeSent): bool
     128             {
-+   129   568x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
++   129   575x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
     130             }
     131
 +   132    81x      private function inRecovery(int $timeSent): bool

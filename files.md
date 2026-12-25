@@ -164,8 +164,8 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Oversized.php](tree/packages/http-client/src/Internal/Oversized.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/http-client/src/Internal/Quic/Driver.php](tree/packages/http-client/src/Internal/Quic/Driver.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [packages/http-client/src/Internal/Quic/Ext/Engine.php](tree/packages/http-client/src/Internal/Quic/Ext/Engine.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
-| [packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php.md) | 100.0% | ██████████ | 72 | 72 | 0 |
-| [packages/http-client/src/Internal/Quic/Failures.php](tree/packages/http-client/src/Internal/Quic/Failures.php.md) | 100.0% | ██████████ | 22 | 22 | 0 |
+| [packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php.md) | 100.0% | ██████████ | 75 | 75 | 0 |
+| [packages/http-client/src/Internal/Quic/Failures.php](tree/packages/http-client/src/Internal/Quic/Failures.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/AckTracker.php](tree/packages/http-client/src/Internal/Quic/Php/AckTracker.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Assembler.php](tree/packages/http-client/src/Internal/Quic/Php/Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Buffer.php](tree/packages/http-client/src/Internal/Quic/Php/Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
@@ -214,7 +214,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 100 | 100 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportError.php](tree/packages/http-client/src/Internal/Quic/Php/TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportParameters.php](tree/packages/http-client/src/Internal/Quic/Php/TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Wire.php](tree/packages/http-client/src/Internal/Quic/Php/Wire.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/VarInt.php](tree/packages/http-client/src/Internal/Quic/VarInt.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [packages/http-client/src/Internal/Redaction.php](tree/packages/http-client/src/Internal/Redaction.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |

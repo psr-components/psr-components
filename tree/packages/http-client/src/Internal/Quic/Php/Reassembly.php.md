@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `7fce6ba`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -45,67 +45,67 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21             /** @var array<int, string> */
      22             private array $segments = [];
      23
-+    24   671x      public function __construct(private readonly int $limit, private readonly TransportError $code) {}
++    24   678x      public function __construct(private readonly int $limit, private readonly TransportError $code) {}
      25
-+    26   605x      public function add(int $offset, string $data): void
++    26   612x      public function add(int $offset, string $data): void
      27             {
-+    28   605x          $end = $offset + \strlen($data);
++    28   612x          $end = $offset + \strlen($data);
      29
-+    30   605x          if ($end > $this->readOffset + $this->limit) {
++    30   612x          if ($end > $this->readOffset + $this->limit) {
 +    31     5x              throw new ProtocolError($this->code, \sprintf('Received data up to offset %d, beyond the %d-byte limit past offset %d. Stop sending beyond the advertised window.', $end, $this->limit, $this->readOffset));
      32                 }
      33
-+    34   604x          if ($offset < $this->readOffset) {
++    34   611x          if ($offset < $this->readOffset) {
 +    35    57x              $data = substr($data, $this->readOffset - $offset);
 +    36    57x              $offset = $this->readOffset;
      37                 }
      38
-+    39   604x          if ('' === $data) {
++    39   611x          if ('' === $data) {
 +    40    58x              return;
      41                 }
      42
-+    43   604x          $cursor = $offset;
-+    44   604x          $pieces = [];
-+    45   604x          $count = \count($this->starts);
-+    46   604x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
-+    47    42x              $start = $this->starts[$k];
-+    48    42x              if ($start > $cursor) {
++    43   611x          $cursor = $offset;
++    44   611x          $pieces = [];
++    45   611x          $count = \count($this->starts);
++    46   611x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
++    47    41x              $start = $this->starts[$k];
++    48    41x              if ($start > $cursor) {
 +    49    32x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
      50                     }
-+    51    42x              $cursor = $start + \strlen($this->segments[$start]);
++    51    41x              $cursor = $start + \strlen($this->segments[$start]);
      52                 }
-+    53   604x          if ($cursor < $end) {
-+    54   604x              $pieces[$cursor] = substr($data, $cursor - $offset);
++    53   611x          if ($cursor < $end) {
++    54   611x              $pieces[$cursor] = substr($data, $cursor - $offset);
      55                 }
      56
-+    57   604x          foreach ($pieces as $start => $piece) {
-+    58   604x              $this->insert($start, $piece);
++    57   611x          foreach ($pieces as $start => $piece) {
++    58   611x              $this->insert($start, $piece);
      59                 }
      60             }
      61
-+    62   584x      public function read(): string
++    62   591x      public function read(): string
      63             {
-+    64   584x          $out = '';
-+    65   584x          $taken = 0;
-+    66   584x          foreach ($this->starts as $start) {
-+    67   584x              if ($start !== $this->readOffset) {
-+    68    42x                  break;
++    64   591x          $out = '';
++    65   591x          $taken = 0;
++    66   591x          foreach ($this->starts as $start) {
++    67   591x              if ($start !== $this->readOffset) {
++    68    43x                  break;
      69                     }
-+    70   583x              $segment = $this->segments[$start];
-+    71   583x              unset($this->segments[$start]);
-+    72   583x              $out .= $segment;
-+    73   583x              $this->readOffset += \strlen($segment);
-+    74   583x              ++$taken;
++    70   590x              $segment = $this->segments[$start];
++    71   590x              unset($this->segments[$start]);
++    72   590x              $out .= $segment;
++    73   590x              $this->readOffset += \strlen($segment);
++    74   590x              ++$taken;
      75                 }
-+    76   584x          array_splice($this->starts, 0, $taken);
-+    77   584x          $this->buffered -= \strlen($out);
++    76   591x          array_splice($this->starts, 0, $taken);
++    77   591x          $this->buffered -= \strlen($out);
      78
-+    79   584x          return $out;
++    79   591x          return $out;
      80             }
      81
-+    82   554x      public function readOffset(): int
++    82   560x      public function readOffset(): int
      83             {
-+    84   554x          return $this->readOffset;
++    84   560x          return $this->readOffset;
      85             }
      86
      87             /**
@@ -127,39 +127,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   103    71x          return $this->buffered;
     104             }
     105
-+   106   604x      private function insert(int $start, string $piece): void
++   106   611x      private function insert(int $start, string $piece): void
     107             {
-+   108   604x          $index = $this->firstEndingAfter($start);
-+   109   604x          $previous = $index - 1;
++   108   611x          $index = $this->firstEndingAfter($start);
++   109   611x          $previous = $index - 1;
     110
-+   111   604x          if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
++   111   611x          if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
 +   112   122x              $this->segments[$this->starts[$previous]] .= $piece;
     113                 } else {
-+   114   604x              if (\count($this->starts) >= self::MAX_SEGMENTS) {
++   114   611x              if (\count($this->starts) >= self::MAX_SEGMENTS) {
 +   115     5x                  throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
     116                     }
-+   117   604x              array_splice($this->starts, $index, 0, [$start]);
-+   118   604x              $this->segments[$start] = $piece;
++   117   611x              array_splice($this->starts, $index, 0, [$start]);
++   118   611x              $this->segments[$start] = $piece;
     119                 }
     120
-+   121   604x          $this->buffered += \strlen($piece);
++   121   611x          $this->buffered += \strlen($piece);
     122             }
     123
-+   124   604x      private function firstEndingAfter(int $offset): int
++   124   611x      private function firstEndingAfter(int $offset): int
     125             {
-+   126   604x          $low = 0;
-+   127   604x          $high = \count($this->starts);
-+   128   604x          while ($low < $high) {
-+   129   134x              $mid = ($low + $high) >> 1;
-+   130   134x              $start = $this->starts[$mid];
-+   131   134x              if ($start + \strlen($this->segments[$start]) > $offset) {
++   126   611x          $low = 0;
++   127   611x          $high = \count($this->starts);
++   128   611x          while ($low < $high) {
++   129   133x              $mid = ($low + $high) >> 1;
++   130   133x              $start = $this->starts[$mid];
++   131   133x              if ($start + \strlen($this->segments[$start]) > $offset) {
 +   132    53x                  $high = $mid;
     133                     } else {
 +   134   125x                  $low = $mid + 1;
     135                     }
     136                 }
     137
-+   138   604x          return $low;
++   138   611x          return $low;
     139             }
     140         }
 ```

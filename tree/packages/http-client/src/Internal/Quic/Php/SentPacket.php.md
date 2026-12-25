@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/SentPacket.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Php/SentPacket.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -35,7 +35,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12             /**
      13              * @param list<object> $frames
      14              */
-+    15   631x      public function __construct(
++    15   638x      public function __construct(
      16                 public int $number,
      17                 public Space $space,
      18                 public int $timeSent,
@@ -43,7 +43,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20                 public bool $ackEliciting,
      21                 public bool $inFlight,
      22                 public array $frames = [],
-+    23   631x      ) {}
++    23   638x      ) {}
      24         }
 ```
 

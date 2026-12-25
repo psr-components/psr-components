@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 51 of 51.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Io/Connector.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Io/Connector.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -45,11 +45,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21          */
      22         final readonly class Connector
      23         {
-+    24   728x      public static function origin(UriInterface $uri): string
++    24   730x      public static function origin(UriInterface $uri): string
      25             {
-+    26   728x          $scheme = strtolower($uri->getScheme());
++    26   730x          $scheme = strtolower($uri->getScheme());
      27
-+    28   728x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
++    28   730x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
      29             }
      30
 +    31   498x      public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
@@ -75,15 +75,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      51             }
      52
      53             /** @param (Closure(QuicConnection): void)|null $dialed */
-+    54   156x      public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, ?Closure $dialed = null): Connection
++    54   158x      public static function quic(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, ?Closure $dialed = null): Connection
      55             {
-+    56   156x          $host = $uri->getHost();
-+    57   156x          $port = $uri->getPort() ?? 443;
-+    58   156x          $quic = Engine::connect(Engine::loaded(), $host, $port, $tls, ['h3'], ErrorCode::describe(...));
-+    59   156x          $dialed?->__invoke($quic);
++    56   158x          $host = $uri->getHost();
++    57   158x          $port = $uri->getPort() ?? 443;
++    58   158x          $quic = Engine::connect(Engine::loaded(), $host, $port, $tls, ['h3'], ErrorCode::describe(...));
++    59   158x          $dialed?->__invoke($quic);
      60
      61                 try {
-+    62   156x              Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
++    62   158x              Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
 +    63    28x          } catch (Throwable $error) {
 +    64    28x              $quic->close(ErrorCode::NoError->value);
      65
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    68    28x                  : $error;
      69                 }
      70
-+    71   129x          return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
++    71   131x          return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
      72             }
      73
      74             /** @param array<array-key, mixed> $crypto */

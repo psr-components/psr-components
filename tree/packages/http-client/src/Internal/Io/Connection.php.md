@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Io/Connection.php) at `7fce6ba`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Io/Connection.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -49,11 +49,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             private bool $open = true;
      27
      28             /** @param resource $socket */
-+    29   626x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
++    29   628x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
      30
-+    31   586x      public function shared(): bool
++    31   588x      public function shared(): bool
      32             {
-+    33   586x          return $this->protocol === '2' || $this->protocol === '3';
++    33   588x          return $this->protocol === '2' || $this->protocol === '3';
      34             }
      35
 +    36   226x      public function write(string $bytes, Deadline $deadline): void
@@ -65,7 +65,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   225x                  return;
      43                     }
      44
-+    45     4x              $this->writable($deadline);
++    45     2x              $this->writable($deadline);
      46                 }
      47             }
      48
@@ -81,7 +81,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58                     }
      59
 +    60   457x              if ($written === 0) {
-+    61     7x                  return;
++    61     5x                  return;
      62                     }
      63
 +    64   457x              $this->wrote = true;
@@ -89,9 +89,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66                 }
      67             }
      68
-+    69     7x      public function writable(Deadline $deadline): void
++    69     5x      public function writable(Deadline $deadline): void
      70             {
-+    71     7x          Loop::running()->writable($this->socket, $deadline);
++    71     5x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
 +    74   449x      public function read(Deadline $deadline): string
@@ -109,13 +109,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86   444x                  return $data;
      87                     }
      88
-+    89   445x              if ($data === false || feof($this->socket)) {
++    89   444x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   445x              Loop::running()->readable($this->socket, $deadline);
++    95   444x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
@@ -132,16 +132,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   228x          return $data;
     110             }
     111
-+   112   488x      public function idle(): void
++   112   490x      public function idle(): void
     113             {
-+   114   488x          $this->idleSince = hrtime(true);
-+   115   488x          $this->wrote = false;
-+   116   488x          $this->received = false;
++   114   490x          $this->idleSince = hrtime(true);
++   115   490x          $this->wrote = false;
++   116   490x          $this->received = false;
     117             }
     118
-+   119   120x      public function idleFor(): float
++   119   122x      public function idleFor(): float
     120             {
-+   121   120x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   122x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
 +   124    97x      public function alive(): bool

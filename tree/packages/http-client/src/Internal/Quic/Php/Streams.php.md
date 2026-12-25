@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/Streams.php) at `7fce6ba`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Php/Streams.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -69,64 +69,64 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      44             /** @var list<int> */
      45             private array $incoming = [];
      46
-+    47   611x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
++    47   618x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
      48             {
-+    49   611x          $this->sendData = new FlowCredit($peer->initialMaxData);
-+    50   611x          $this->receiveData = new FlowCredit($local->initialMaxData);
-+    51   611x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
-+    52   611x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
++    49   618x          $this->sendData = new FlowCredit($peer->initialMaxData);
++    50   618x          $this->receiveData = new FlowCredit($local->initialMaxData);
++    51   618x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
++    52   618x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
      53             }
      54
-+    55   400x      public function openBidirectional(): ?int
++    55   405x      public function openBidirectional(): ?int
      56             {
-+    57   400x          return $this->open(self::BIDI);
++    57   405x          return $this->open(self::BIDI);
      58             }
      59
-+    60   272x      public function availableBidirectional(): int
++    60   274x      public function availableBidirectional(): int
      61             {
-+    62   272x          return $this->opening[self::BIDI]->available();
++    62   274x          return $this->opening[self::BIDI]->available();
      63             }
      64
-+    65   310x      public function openUnidirectional(): ?int
++    65   312x      public function openUnidirectional(): ?int
      66             {
-+    67   310x          return $this->open(self::UNI);
++    67   312x          return $this->open(self::UNI);
      68             }
      69
-+    70   416x      public function send(int $id): ?SendStream
++    70   419x      public function send(int $id): ?SendStream
      71             {
-+    72   416x          if ($this->role->initiated($id)) {
-+    73   411x              $this->opened($id);
++    72   419x          if ($this->role->initiated($id)) {
++    73   414x              $this->opened($id);
 +    74    56x          } elseif (self::UNI === self::type($id)) {
 +    75     1x              throw new ProtocolError(TransportError::StreamStateError, \sprintf('The peer sent MAX_STREAM_DATA or STOP_SENDING for stream %d, which only the peer sends on; close the connection.', $id));
      76                 } else {
 +    77    55x              $this->accept($id);
      78                 }
      79
-+    80   412x          return $this->sends[$id] ?? null;
++    80   415x          return $this->sends[$id] ?? null;
      81             }
      82
-+    83   412x      public function receive(int $id): ?ReceiveStream
++    83   414x      public function receive(int $id): ?ReceiveStream
      84             {
-+    85   412x          if (!$this->role->initiated($id)) {
-+    86   378x              $this->accept($id);
-+    87   360x          } elseif (self::UNI === self::type($id)) {
++    85   414x          if (!$this->role->initiated($id)) {
++    86   380x              $this->accept($id);
++    87   362x          } elseif (self::UNI === self::type($id)) {
 +    88     4x              throw new ProtocolError(TransportError::StreamStateError, \sprintf('The peer sent STREAM, RESET_STREAM or STREAM_DATA_BLOCKED for stream %d, which only we send on; close the connection.', $id));
      89                 } else {
-+    90   357x              $this->opened($id);
++    90   359x              $this->opened($id);
      91                 }
      92
-+    93   405x          return $this->receives[$id] ?? null;
++    93   407x          return $this->receives[$id] ?? null;
      94             }
      95
      96             /**
      97              * @return list<int>
      98              */
-+    99   489x      public function incoming(): array
++    99   496x      public function incoming(): array
     100             {
-+   101   489x          $incoming = $this->incoming;
-+   102   489x          $this->incoming = [];
++   101   496x          $incoming = $this->incoming;
++   102   496x          $this->incoming = [];
     103
-+   104   489x          return $incoming;
++   104   496x          return $incoming;
     105             }
     106
 +   107    19x      public function holds(int $id): bool
@@ -144,162 +144,162 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   119    15x          $this->opening[$frame->bidi ? self::BIDI : self::UNI]->raise($frame->maximum);
     120             }
     121
-+   122   396x      public function connectionData(int $bytes): void
++   122   398x      public function connectionData(int $bytes): void
     123             {
-+   124   396x          if ($bytes > $this->receiveData->available()) {
++   124   398x          if ($bytes > $this->receiveData->available()) {
 +   125     2x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent stream data past the MAX_DATA %d we advertised; close the connection.', $this->receiveData->limit()));
     126                 }
     127
-+   128   395x          $this->receiveData->consume($bytes);
++   128   397x          $this->receiveData->consume($bytes);
     129             }
     130
     131             /**
     132              * @return list<MaxData|MaxStreamData|MaxStreams>
     133              */
-+   134   560x      public function updates(): array
++   134   567x      public function updates(): array
     135             {
-+   136   560x          $frames = [];
-+   137   560x          $consumed = $this->retired;
++   136   567x          $frames = [];
++   137   567x          $consumed = $this->retired;
     138
-+   139   560x          foreach ($this->receives as $stream) {
-+   140   418x              $frame = $stream->update();
-+   141   418x              if (null !== $frame) {
-+   142    36x                  $frames[] = $frame;
++   139   567x          foreach ($this->receives as $stream) {
++   140   423x              $frame = $stream->update();
++   141   423x              if (null !== $frame) {
++   142    37x                  $frames[] = $frame;
     143                     }
-+   144   418x              $consumed += $stream->consumed();
++   144   423x              $consumed += $stream->consumed();
     145                 }
     146
-+   147   560x          $maximum = $this->receiveData->advance($consumed, $this->local->initialMaxData);
-+   148   560x          if (null !== $maximum) {
++   147   567x          $maximum = $this->receiveData->advance($consumed, $this->local->initialMaxData);
++   148   567x          if (null !== $maximum) {
 +   149    22x              $frames[] = new MaxData($maximum);
     150                 }
     151
-+   152   560x          $this->release();
++   152   567x          $this->release();
     153
-+   154   560x          foreach ([self::BIDI => $this->local->initialMaxStreamsBidi, self::UNI => $this->local->initialMaxStreamsUni] as $type => $initial) {
-+   155   560x              $maximum = $this->accepting[$type]->advance($this->closed[$type], $initial);
-+   156   560x              if (null !== $maximum) {
++   154   567x          foreach ([self::BIDI => $this->local->initialMaxStreamsBidi, self::UNI => $this->local->initialMaxStreamsUni] as $type => $initial) {
++   155   567x              $maximum = $this->accepting[$type]->advance($this->closed[$type], $initial);
++   156   567x              if (null !== $maximum) {
 +   157     9x                  $frames[] = new MaxStreams($maximum, self::BIDI === $type);
     158                     }
     159                 }
     160
-+   161   560x          return $frames;
++   161   567x          return $frames;
     162             }
     163
-+   164   409x      public function known(int $id): bool
++   164   413x      public function known(int $id): bool
     165             {
-+   166   409x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
++   166   413x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
     167             }
     168
-+   169     8x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
++   169     6x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     170             {
     171                 return match (true) {
-+   172     8x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
-+   173     6x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
-+   174     8x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
++   172     6x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
++   173     4x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
++   174     6x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
     175                 };
     176             }
     177
     178             /**
     179              * @return list<DataBlocked|StreamDataBlocked|StreamsBlocked>
     180              */
-+   181   550x      public function blocked(): array
++   181   557x      public function blocked(): array
     182             {
-+   183   550x          $frames = [];
++   183   557x          $frames = [];
     184
-+   185   550x          $limit = $this->sendData->blocked();
-+   186   550x          if (null !== $limit) {
++   185   557x          $limit = $this->sendData->blocked();
++   186   557x          if (null !== $limit) {
 +   187     4x              $frames[] = new DataBlocked($limit);
     188                 }
     189
-+   190   550x          foreach ($this->sends as $stream) {
-+   191   410x              $frame = $stream->blocked();
-+   192   410x              if (null !== $frame) {
++   190   557x          foreach ($this->sends as $stream) {
++   191   415x              $frame = $stream->blocked();
++   192   415x              if (null !== $frame) {
 +   193    29x                  $frames[] = $frame;
     194                     }
     195                 }
     196
-+   197   550x          foreach ([self::BIDI, self::UNI] as $type) {
-+   198   550x              $limit = $this->opening[$type]->blocked();
-+   199   550x              if (null !== $limit) {
++   197   557x          foreach ([self::BIDI, self::UNI] as $type) {
++   198   557x              $limit = $this->opening[$type]->blocked();
++   199   557x              if (null !== $limit) {
 +   200     9x                  $frames[] = new StreamsBlocked($limit, self::BIDI === $type);
     201                     }
     202                 }
     203
-+   204   550x          return $frames;
++   204   557x          return $frames;
     205             }
     206
-+   207   428x      private function open(int $type): ?int
++   207   433x      private function open(int $type): ?int
     208             {
-+   209   428x          $credit = $this->opening[$type];
++   209   433x          $credit = $this->opening[$type];
     210
-+   211   428x          if (0 === $credit->want(1)) {
++   211   433x          if (0 === $credit->want(1)) {
 +   212     9x              return null;
     213                 }
     214
-+   215   428x          $id = $credit->used() << 2 | $type << 1 | $this->role->value;
-+   216   428x          $credit->consume(1);
-+   217   428x          $this->create($id);
++   215   433x          $id = $credit->used() << 2 | $type << 1 | $this->role->value;
++   216   433x          $credit->consume(1);
++   217   433x          $this->create($id);
     218
-+   219   428x          return $id;
++   219   433x          return $id;
     220             }
     221
-+   222   379x      private function accept(int $id): void
++   222   381x      private function accept(int $id): void
     223             {
-+   224   379x          $type = self::type($id);
-+   225   379x          $credit = $this->accepting[$type];
++   224   381x          $type = self::type($id);
++   225   381x          $credit = $this->accepting[$type];
     226
-+   227   379x          if ($id >> 2 >= $credit->limit()) {
++   227   381x          if ($id >> 2 >= $credit->limit()) {
 +   228     5x              throw new ProtocolError(TransportError::StreamLimitError, \sprintf('The peer opened stream %d, beyond the %d %s streams we allow; close the connection.', $id, $credit->limit(), self::BIDI === $type ? 'bidirectional' : 'unidirectional'));
     229                 }
     230
-+   231   376x          for ($index = $credit->used(); $index <= $id >> 2; ++$index) {
-+   232   376x              $opened = $index << 2 | $type << 1 | ($id & 1);
-+   233   376x              $credit->consume(1);
-+   234   376x              $this->create($opened);
-+   235   376x              $this->incoming[] = $opened;
++   231   378x          for ($index = $credit->used(); $index <= $id >> 2; ++$index) {
++   232   378x              $opened = $index << 2 | $type << 1 | ($id & 1);
++   233   378x              $credit->consume(1);
++   234   378x              $this->create($opened);
++   235   378x              $this->incoming[] = $opened;
     236                 }
     237             }
     238
-+   239   415x      private function opened(int $id): void
++   239   418x      private function opened(int $id): void
     240             {
-+   241   415x          if ($id >> 2 >= $this->opening[self::type($id)]->used()) {
++   241   418x          if ($id >> 2 >= $this->opening[self::type($id)]->used()) {
 +   242     4x              throw new ProtocolError(TransportError::StreamStateError, \sprintf('The peer sent a frame for stream %d, which we have not opened; close the connection.', $id));
     243                 }
     244             }
     245
-+   246   439x      private function create(int $id): void
++   246   444x      private function create(int $id): void
     247             {
-+   248   439x          $local = $this->role->initiated($id);
++   248   444x          $local = $this->role->initiated($id);
     249
-+   250   439x          if (self::UNI === self::type($id)) {
-+   251   335x              if ($local) {
-+   252   310x                  $this->sends[$id] = new SendStream($id, $this->peer->initialMaxStreamDataUni, $this->sendData);
++   250   444x          if (self::UNI === self::type($id)) {
++   251   337x              if ($local) {
++   252   312x                  $this->sends[$id] = new SendStream($id, $this->peer->initialMaxStreamDataUni, $this->sendData);
     253                     } else {
-+   254   317x                  $this->receives[$id] = new ReceiveStream($id, $this->local->initialMaxStreamDataUni);
++   254   319x                  $this->receives[$id] = new ReceiveStream($id, $this->local->initialMaxStreamDataUni);
     255                     }
     256
-+   257   335x              return;
++   257   337x              return;
     258                 }
     259
-+   260   401x          $this->sends[$id] = new SendStream($id, $local ? $this->peer->initialMaxStreamDataBidiRemote : $this->peer->initialMaxStreamDataBidiLocal, $this->sendData);
-+   261   401x          $this->receives[$id] = new ReceiveStream($id, $local ? $this->local->initialMaxStreamDataBidiLocal : $this->local->initialMaxStreamDataBidiRemote);
++   260   406x          $this->sends[$id] = new SendStream($id, $local ? $this->peer->initialMaxStreamDataBidiRemote : $this->peer->initialMaxStreamDataBidiLocal, $this->sendData);
++   261   406x          $this->receives[$id] = new ReceiveStream($id, $local ? $this->local->initialMaxStreamDataBidiLocal : $this->local->initialMaxStreamDataBidiRemote);
     262             }
     263
-+   264   560x      private function release(): void
++   264   567x      private function release(): void
     265             {
-+   266   560x          foreach (array_keys($this->sends + $this->receives) as $id) {
-+   267   422x              $send = $this->sends[$id] ?? null;
-+   268   422x              $receive = $this->receives[$id] ?? null;
++   266   567x          foreach (array_keys($this->sends + $this->receives) as $id) {
++   267   427x              $send = $this->sends[$id] ?? null;
++   268   427x              $receive = $this->receives[$id] ?? null;
     269
-+   270   422x              if (($send !== null && !$send->done()) || ($receive !== null && !$receive->done())) {
-+   271   420x                  continue;
++   270   427x              if (($send !== null && !$send->done()) || ($receive !== null && !$receive->done())) {
++   271   425x                  continue;
     272                     }
     273
-+   274   302x              $this->retired += $receive?->consumed() ?? 0;
-+   275   302x              unset($this->sends[$id], $this->receives[$id]);
++   274   304x              $this->retired += $receive?->consumed() ?? 0;
++   275   304x              unset($this->sends[$id], $this->receives[$id]);
     276
-+   277   302x              if (!$this->role->initiated($id)) {
++   277   304x              if (!$this->role->initiated($id)) {
 +   278    36x                  ++$this->closed[self::type($id)];
     279                     }
     280                 }
@@ -308,9 +308,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     283             /**
     284              * @return 0|1
     285              */
-+   286   444x      private static function type(int $id): int
++   286   450x      private static function type(int $id): int
     287             {
-+   288   444x          return $id >> 1 & 1;
++   288   450x          return $id >> 1 & 1;
     289             }
     290         }
 ```

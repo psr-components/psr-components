@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/BodySink.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/BodySink.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -37,12 +37,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20
      21             private int $stored = 0;
      22
-+    23   622x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
++    23   624x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
      24
-+    25   626x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
++    25   628x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
      26             {
      27                 try {
-+    28   626x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
++    28   628x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
 +    29     5x          } catch (Throwable $error) {
 +    30     5x              throw self::unstored($error);
      31                 }
@@ -59,22 +59,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42                 }
      43             }
      44
-+    45   295x      public function decodes(): bool
++    45   297x      public function decodes(): bool
      46             {
-+    47   295x          return $this->decoder instanceof Decoder;
++    47   297x          return $this->decoder instanceof Decoder;
      48             }
      49
-+    50   588x      public function finish(): StreamInterface
++    50   590x      public function finish(): StreamInterface
      51             {
-+    52   588x          $this->decoder?->finish($this->write(...));
++    52   590x          $this->decoder?->finish($this->write(...));
      53
      54                 try {
-+    55   586x              $this->body->rewind();
++    55   588x              $this->body->rewind();
 +    56     1x          } catch (Throwable $error) {
 +    57     1x              throw self::unstored($error);
      58                 }
      59
-+    60   585x          return $this->body;
++    60   587x          return $this->body;
      61             }
      62
 +    63   476x      private function write(string $bytes): void

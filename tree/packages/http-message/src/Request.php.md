@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-message/src/Request.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-message/src/Request.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -49,18 +49,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32             private ?string $target = null;
      33
      34             /** @param array<array-key, mixed> $headers */
-+    35   989x      public function __construct(
++    35   991x      public function __construct(
      36                 string $method,
      37                 UriInterface|string $uri,
      38                 array $headers = [],
      39                 StreamInterface|string $body = '',
      40                 string $protocolVersion = '1.1',
      41             ) {
-+    42   989x          $this->method = self::method($method);
-+    43   988x          $this->uri = self::uri($uri);
-+    44   987x          $this->seedHeaders($headers);
-+    45   979x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
-+    46   979x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
++    42   991x          $this->method = self::method($method);
++    43   990x          $this->uri = self::uri($uri);
++    44   989x          $this->seedHeaders($headers);
++    45   981x          $this->body = $body === '' ? null : (is_string($body) ? new Stream($body) : $body);
++    46   981x          $this->protocol = $protocolVersion === '1.1' ? '1.1' : self::protocol($protocolVersion);
      47             }
      48
      49             /**

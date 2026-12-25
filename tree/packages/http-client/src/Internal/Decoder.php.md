@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 56 of 56.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Decoder.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Decoder.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -47,12 +47,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30
 +    31    30x      private function __construct(private readonly bool $gzip) {}
      32
-+    33   487x      public static function for(string $coding): ?self
++    33   489x      public static function for(string $coding): ?self
      34             {
-+    35   487x          return match (strtolower(trim($coding))) {
++    35   489x          return match (strtolower(trim($coding))) {
 +    36    23x              'gzip', 'x-gzip' => new self(true),
 +    37     7x              'deflate' => new self(false),
-+    38   487x              default => null,
++    38   489x              default => null,
      39                 };
      40             }
      41

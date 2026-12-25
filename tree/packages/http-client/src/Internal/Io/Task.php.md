@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Io/Task.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Io/Task.php) at `498f2cc`
 
 ## Uncovered lines
 
@@ -37,16 +37,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20              * @psalm-param Fiber $fiber
      21              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
      22              */
-+    23   963x      public function __construct(public readonly Fiber $fiber, private ?Closure $work) {}
++    23   976x      public function __construct(public readonly Fiber $fiber, private ?Closure $work) {}
      24
-+    25   963x      public function run(): void
++    25   976x      public function run(): void
      26             {
-+    27   963x          $work = $this->work;
-+    28   963x          $this->work = null;
++    27   976x          $work = $this->work;
++    28   976x          $this->work = null;
      29
-+    30   963x          if ($work instanceof Closure) {
-+    31   963x              $this->result = $work();
-+    32   847x              $this->done = true;
++    30   976x          if ($work instanceof Closure) {
++    31   976x              $this->result = $work();
++    32   858x              $this->done = true;
      33                 }
      34             }
      35         }
