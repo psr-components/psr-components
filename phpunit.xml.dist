@@ -26,6 +26,9 @@
         <testsuite name="simple-cache">
             <directory>packages/simple-cache/tests</directory>
         </testsuite>
+        <testsuite name="async">
+            <directory>packages/async/tests</directory>
+        </testsuite>
         <testsuite name="clock">
             <directory>packages/clock/tests</directory>
         </testsuite>

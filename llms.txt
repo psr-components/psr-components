@@ -7,6 +7,7 @@
 ## Packages
 
 - [psr-components/all](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/all/README.md): All psr-components packages in one install: PSR-3, PSR-6, PSR-7, PSR-11, PSR-13, PSR-14, PSR-15, PSR-16, PSR-17, PSR-18 and PSR-20 implementations for PHP 8.5.
+- [psr-components/async](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/async/README.md): A Fiber runtime for PHP 8.5 with structured concurrency: tasks in scopes, channels, timeouts and cancellation, on stream_select or PHP 8.6's Io\Poll, with no extension required.
 - [psr-components/cache](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/cache/README.md): PSR-6 cache for PHP 8.5: memory, APCu and filesystem pools with tags, stampede protection and a fake for tests.
 - [psr-components/clock](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/clock/README.md): PSR-20 clock for PHP 8.5: a UTC system clock that can sleep, and a fake whose sleep() moves time forward instantly in tests.
 - [psr-components/container](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/container/README.md): PSR-11 dependency injection container for PHP 8.5: autowiring, scopes, native lazy objects, deploy-time plans and a fake for tests.

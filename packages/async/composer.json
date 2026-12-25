@@ -1,0 +1,47 @@
+{
+  "name": "psr-components/async",
+  "description": "A Fiber runtime for PHP 8.5 with structured concurrency: tasks in scopes, channels, timeouts and cancellation, on stream_select or PHP 8.6's Io\\Poll, with no extension required.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "async",
+    "fibers",
+    "event-loop",
+    "structured-concurrency",
+    "concurrency",
+    "non-blocking"
+  ],
+  "authors": [
+    {
+      "name": "Evan Sims",
+      "email": "hello@evansims.com",
+      "role": "Maintainer"
+    }
+  ],
+  "homepage": "https://github.com/psr-components/async",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components",
+    "docs": "https://github.com/psr-components/psr-components/blob/main/packages/async/README.md",
+    "security": "https://github.com/psr-components/psr-components/security/policy"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/clock": "^0.11",
+    "psr/clock": "^1.0",
+    "psr/log": "^3.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Async\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.11.x-dev"
+    }
+  }
+}
