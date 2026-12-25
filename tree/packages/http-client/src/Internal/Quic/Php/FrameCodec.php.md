@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e4609a58424950c989b516974082310dd1314fc/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `2e4609a`
 
 ## Uncovered lines
 
@@ -158,12 +158,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     135                 };
     136             }
     137
-+   138   231x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
++   138   230x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
     139             {
-+   140   231x          $run = strspn($payload, "\0", $start);
-+   141   231x          $buffer->bytes($run - 1);
++   140   230x          $run = strspn($payload, "\0", $start);
++   141   230x          $buffer->bytes($run - 1);
     142
-+   143   231x          return new Padding();
++   143   230x          return new Padding();
     144             }
     145
 +   146   537x      private static function ack(Buffer $buffer, int $type): Ack

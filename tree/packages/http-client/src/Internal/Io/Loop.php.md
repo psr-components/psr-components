@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Io/Loop.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e4609a58424950c989b516974082310dd1314fc/packages/http-client/src/Internal/Io/Loop.php) at `2e4609a`
 
 ## Uncovered lines
 
@@ -168,9 +168,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   825x      public function readable($socket, Deadline $deadline): void
++   148   826x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   825x          $this->await($socket, false, $deadline);
++   150   826x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -205,12 +205,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   182    13x          Fiber::suspend();
     183             }
     184
-+   185   126x      public function park(?Deadline $deadline = null): bool
++   185   125x      public function park(?Deadline $deadline = null): bool
     186             {
-+   187   126x          $fiber = self::current();
-+   188   125x          $this->parked[spl_object_id($fiber)] = [$fiber, $deadline];
++   187   125x          $fiber = self::current();
++   188   124x          $this->parked[spl_object_id($fiber)] = [$fiber, $deadline];
     189
-+   190   125x          return Fiber::suspend() === true;
++   190   124x          return Fiber::suspend() === true;
     191             }
     192
     193             /**
@@ -233,8 +233,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   210   140x          $id = spl_object_id($fiber);
     211
 +   212   140x          if (isset($this->parked[$id])) {
-+   213   114x              unset($this->parked[$id]);
-+   214   114x              $this->ready[$id] = $fiber;
++   213   113x              unset($this->parked[$id]);
++   214   113x              $this->ready[$id] = $fiber;
     215                 }
     216             }
     217
@@ -298,8 +298,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     275                 }
     276
 +   277   898x          foreach ($this->parked as [, $deadline]) {
-+   278   120x              if ($deadline instanceof Deadline) {
-+   279    86x                  $timeout = self::sooner($timeout, $deadline->remaining());
++   278   119x              if ($deadline instanceof Deadline) {
++   279    85x                  $timeout = self::sooner($timeout, $deadline->remaining());
     280                     }
     281                 }
     282
@@ -309,7 +309,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     286                     }
     287
 +   288   156x              if ($timeout > 0.0) {
-+   289    65x                  usleep((int) ceil($timeout * 1e6));
++   289    66x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
 +   292   156x              $readable = [];
@@ -339,14 +339,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     316                 }
     317
 +   318   897x          foreach ($this->parked as $id => [$fiber, $deadline]) {
-+   319   119x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    31x                  unset($this->parked[$id]);
-+   321    31x                  $resume[] = [$fiber, false];
++   319   118x              if ($deadline instanceof Deadline && $deadline->passed()) {
++   320    30x                  unset($this->parked[$id]);
++   321    30x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324
 +   325   897x          foreach ($this->ready as $fiber) {
-+   326   129x              $resume[] = [$fiber, true];
++   326   128x              $resume[] = [$fiber, true];
     327                 }
     328
 +   329   897x          $this->ready = [];
@@ -400,7 +400,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     377
     378                         try {
 +   379   896x                      $task = self::next(Fiber::suspend(Signal::Finished));
-+   380    18x                  } catch (FiberError) {
++   380    19x                  } catch (FiberError) {
 +   381   953x                      return;
     382                         }
     383                     }

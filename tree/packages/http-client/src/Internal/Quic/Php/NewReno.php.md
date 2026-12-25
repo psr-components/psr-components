@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e4609a58424950c989b516974082310dd1314fc/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `2e4609a`
 
 ## Uncovered lines
 
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62             {
 +    63   566x          foreach ($packets as $packet) {
 +    64   566x              if (!$packet->inFlight) {
-+    65   115x                  continue;
++    65   114x                  continue;
      66                     }
      67
 +    68   561x              $this->bytesInFlight -= $packet->size;

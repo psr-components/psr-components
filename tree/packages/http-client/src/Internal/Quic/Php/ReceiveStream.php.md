@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2e4609a58424950c989b516974082310dd1314fc/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `2e4609a`
 
 ## Uncovered lines
 
@@ -69,17 +69,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    45   402x          return $grown;
      46             }
      47
-+    48    69x      public function reset(ResetStream $frame): int
++    48    70x      public function reset(ResetStream $frame): int
      49             {
-+    50    69x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    51    69x          $grown = $this->account($frame->finalSize, true);
++    50    70x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    51    70x          $grown = $this->account($frame->finalSize, true);
      52
-+    53    66x          if (!$whole) {
-+    54    61x              $this->resetCode = $frame->errorCode;
-+    55    61x              $this->reassembly = null;
++    53    67x          if (!$whole) {
++    54    62x              $this->resetCode = $frame->errorCode;
++    55    62x              $this->reassembly = null;
      56                 }
      57
-+    58    66x          return $grown;
++    58    67x          return $grown;
      59             }
      60
 +    61   383x      public function read(): string
@@ -96,7 +96,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    72   398x      public function finished(): bool
      73             {
 +    74   398x          if (null !== $this->resetCode) {
-+    75    58x              return true;
++    75    59x              return true;
      76                 }
      77
 +    78   398x          return $this->received instanceof ReceivedRanges ? null !== $this->finalSize && $this->received->covers($this->finalSize) : $this->consumed() === $this->finalSize;
