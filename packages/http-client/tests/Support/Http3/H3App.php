@@ -60,6 +60,9 @@ final class H3App
     /** @var array<int, true> */
     private array $forgetting = [];
 
+    /** @var array<int, array<string, true>> */
+    private array $signals = [];
+
     /**
      * @param list<array<string, mixed>> $replies
      */
@@ -104,13 +107,24 @@ final class H3App
         foreach (\array_slice($streams->controls, $this->controlsSeen[$connection] ?? 0) as $frame) {
             if ($frame instanceof ResetStream) {
                 $this->resets[$connection][$frame->streamId] = true;
-                $this->record(['event' => ['RESET_STREAM', $frame->streamId, $frame->errorCode]]);
+                $this->signal($connection, ['RESET_STREAM', $frame->streamId, $frame->errorCode]);
             } elseif ($frame instanceof StopSending) {
-                $this->record(['event' => ['STOP_SENDING', $frame->streamId, $frame->errorCode]]);
+                $this->signal($connection, ['STOP_SENDING', $frame->streamId, $frame->errorCode]);
             }
         }
 
         $this->controlsSeen[$connection] = \count($streams->controls);
+    }
+
+    /** @param array{string, int, int} $event */
+    private function signal(int $connection, array $event): void
+    {
+        $key = implode(':', $event);
+
+        if (!isset($this->signals[$connection][$key])) {
+            $this->signals[$connection][$key] = true;
+            $this->record(['event' => $event]);
+        }
     }
 
     private function request(TestServer $server, int $connection, int $id, string $bytes, bool $finished, int $now): void

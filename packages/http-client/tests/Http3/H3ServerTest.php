@@ -9,11 +9,15 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\StopSending;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3App;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\TestServer as Http1Server;
@@ -143,6 +147,23 @@ it('records RESET_STREAM and STOP_SENDING from the client and keeps the abandone
 
     expect($events)->toEqualCanonicalizing([['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 0, 0x10c]])
         ->and($server->requests())->toBe([['stream' => 0, 'fields' => $get, 'body' => 'abc', 'ended' => false]]);
+});
+
+it('records a RESET_STREAM or STOP_SENDING the client retransmits once', function (): void {
+    $log = (string) tempnam(sys_get_temp_dir(), 'h3app');
+    $app = new H3App([], $log, Frames::settings(H3App::SETTINGS));
+    $server = new TestServer();
+    $link = new Link(TestServer::core(), $server);
+    $link->run(static fn(): bool => $server->handshakeDoneAcked, 1_000 * Link::MS);
+    $server->streams()->controls = [new StopSending(0, 0x10c), new StopSending(0, 0x10c), new ResetStream(0, 0x10c, 0), new StopSending(4, 0x10c)];
+    $app->serve($server, $link->now);
+    $server->streams()->controls[] = new ResetStream(0, 0x10c, 0);
+    $server->streams()->controls[] = new StopSending(0, 0x10e);
+    $app->serve($server, $link->now);
+    $events = array_values(array_filter(array_map(static fn(string $line): mixed => json_decode($line, true)['event'] ?? null, (array) file($log, FILE_IGNORE_NEW_LINES))));
+    unlink($log);
+
+    expect($events)->toBe([['STOP_SENDING', 0, 0x10c], ['RESET_STREAM', 0, 0x10c], ['STOP_SENDING', 4, 0x10c], ['STOP_SENDING', 0, 0x10e]]);
 });
 
 it('writes raw bytes on the request stream, with or without FIN', function (): void {
