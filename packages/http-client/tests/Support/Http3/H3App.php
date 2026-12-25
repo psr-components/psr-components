@@ -303,6 +303,8 @@ final class H3App
             $this->forgetting[$connection] = true;
         } elseif ($reply['forget'] === 'now') {
             $server->forget();
+        } elseif ($reply['forget'] === 'silent') {
+            $server->silenceOnceAcked();
         }
 
         if ($reply['close'] !== null && $reply['closeAfter'] > 0) {

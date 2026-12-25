@@ -95,6 +95,11 @@ final readonly class H3Reply
         return $this->with(['forget' => 'acked']);
     }
 
+    public function thenFallSilentOnceAcked(): self
+    {
+        return $this->with(['forget' => 'silent']);
+    }
+
     public function thenForgetAtNextRequest(): self
     {
         return $this->with(['forget' => 'next']);

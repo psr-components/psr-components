@@ -34,6 +34,15 @@ it('sends a request and returns the response', function (): void {
         ->and($server->received())->toBe(["GET /users?page=2 HTTP/1.1\r\nHost: 127.0.0.1:{$server->port()}\r\nUser-Agent: psr-components/http-client\r\n" . (extension_loaded('zlib') ? "Accept-Encoding: gzip, deflate\r\n" : '') . "\r\n"]);
 });
 
+it('keeps a field name that only looks like a number, in the request and in the response', function (string $name): void {
+    $server = TestServer::start([[okReply('hello', "{$name}: x\r\n")]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri(), [$name => 'sent']));
+
+    expect($response->getHeader($name))->toBe(['x'])
+        ->and((string) $response->getBody())->toBe('hello')
+        ->and($server->received()[0])->toContain("\r\n{$name}: sent\r\n");
+})->with(['007', '-1', '+1', '9223372036854775808']);
+
 it('keeps a field name made of digits, in the request and in the response', function (): void {
     $server = TestServer::start([[okReply('hello', "123: x\r\n0: y\r\n")]]);
     $response = new Client()->sendRequest(new Request('GET', $server->uri(), ['123' => 'sent']));
