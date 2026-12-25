@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Internal\Driver;
+use PsrComponents\Async\Internal\SelectDriver;
+use PsrComponents\Async\Tests\Support\Pairs;
+
+dataset('drivers', [
+    'select' => fn(): Driver => new SelectDriver(),
+]);
+
+it('reports nothing while nothing is ready', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $driver->watch($a, false, new stdClass());
+
+    expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(1);
+})->with('drivers');
+
+it('returns a readable stream once and stops watching it', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'x');
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter])->and($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
+})->with('drivers');
+
+it('reports a stream left unread again when watched again', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'x');
+    $driver->watch($a, false, $waiter);
+    $driver->wait(0);
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+})->with('drivers');
+
+it('returns a writable stream', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, true, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+})->with('drivers');
+
+it('returns only the direction that is ready', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$reader, $writer] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $reader);
+    $driver->watch($a, true, $writer);
+
+    expect($driver->wait(0))->toBe([$writer])->and($driver->watching())->toBe(1);
+
+    $driver->unwatch($a, false, $reader);
+
+    expect($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
+})->with('drivers');
+
+it('counts bytes PHP has buffered as readable', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'ab');
+
+    expect(fread($a, 1))->toBe('a');
+
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+})->with('drivers');
+
+it('counts bytes PHP and OpenSSL have buffered on a TLS stream as readable', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::tls();
+    $waiter = new stdClass();
+    Pairs::send($peer, str_repeat('x', 16_384));
+
+    expect(Pairs::receive($a, 1))->toBe('x');
+
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter])->and(fread($a, 8_191))->toBe(str_repeat('x', 8_191));
+
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+})->with('drivers')->skip(!extension_loaded('openssl'), 'needs ext-openssl to make a TLS connection');
+
+it('returns a stream whose peer has closed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fclose($peer);
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+})->with('drivers');
+
+it('refuses a stream that is already closed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    fclose($a);
+
+    expect(fn() => $driver->watch($a, false, new stdClass()))->toThrow(function (InvalidOption $error): void {
+        expect($error->option)->toBe('stream');
+    });
+})->with('drivers');
+
+it('refuses what is not a stream and goes on working', function (Closure $make, Closure $value): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+
+    expect(fn() => $driver->watch($value(), false, new stdClass()))->toThrow(function (InvalidOption $error): void {
+        expect($error->option)->toBe('stream');
+    });
+
+    $driver->watch($a, true, $waiter);
+
+    expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$waiter]);
+})->with('drivers')->with([
+    'null' => fn(): mixed => null,
+    'an int' => fn(): mixed => 42,
+    'an object' => fn(): mixed => new stdClass(),
+    'a stream context' => fn(): mixed => stream_context_create(),
+]);
+
+it('watches a persistent stream', function (Closure $make): void {
+    $driver = $make();
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    $address = $listener === false ? false : stream_socket_get_name($listener, false);
+    $client = $address === false ? false : stream_socket_client("tcp://{$address}", flags: STREAM_CLIENT_CONNECT | STREAM_CLIENT_PERSISTENT);
+    $waiter = new stdClass();
+
+    expect($client)->toBeResource()->and(get_resource_type($client))->toBe('persistent stream');
+
+    $driver->watch($client, true, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter]);
+
+    fclose($client);
+})->with('drivers');
+
+it('passes over a stream closed during a wait', function (Closure $make): void {
+    $driver = $make();
+    [$a, $aPeer] = Pairs::sockets();
+    [$c, $cPeer] = Pairs::sockets();
+    [$aWaiter, $cWaiter] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $aWaiter);
+    $driver->watch($c, false, $cWaiter);
+    fclose($a);
+    fwrite($cPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$cWaiter]);
+
+    $driver->unwatch($a, false, $aWaiter);
+
+    expect($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('waits out the time when every stream it watches was closed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    fclose($a);
+    $start = hrtime(true);
+
+    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000)
+        ->and($driver->watching())->toBe(1);
+
+    $driver->unwatch($a, false, $waiter);
+
+    expect($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('returns two waiters on one stream in the order they were armed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$first, $second] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $first);
+    $driver->watch($a, false, $second);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([$first, $second]);
+})->with('drivers');
+
+it('returns waiters on several streams and directions in the order they were armed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $aPeer] = Pairs::sockets();
+    [$b, $bPeer] = Pairs::sockets();
+    $waiters = [new stdClass(), new stdClass(), new stdClass(), new stdClass()];
+    fwrite($aPeer, 'x');
+    fwrite($bPeer, 'x');
+    $driver->watch($b, true, $waiters[0]);
+    $driver->watch($a, false, $waiters[1]);
+    $driver->watch($b, false, $waiters[2]);
+    $driver->watch($a, true, $waiters[3]);
+
+    expect($driver->wait(0))->toBe($waiters)->and($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('forgets a waiter that is unwatched and ignores one it does not hold', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$first, $second, $writer] = [new stdClass(), new stdClass(), new stdClass()];
+    $driver->watch($a, false, $first);
+    $driver->watch($a, false, $second);
+    $driver->watch($a, true, $writer);
+    $driver->unwatch($a, true, $writer);
+    $driver->unwatch($a, false, $first);
+    $driver->unwatch($a, false, $first);
+    $driver->unwatch($a, true, $second);
+    $driver->unwatch($peer, false, $second);
+
+    expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([]);
+
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([$second]);
+})->with('drivers');
+
+it('sleeps for the time given when it watches nothing', function (Closure $make): void {
+    $driver = $make();
+    $start = hrtime(true);
+
+    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000);
+})->with('drivers');
+
+it('returns at once when it watches nothing and is given no limit', function (Closure $make): void {
+    $driver = $make();
+    $start = hrtime(true);
+
+    expect($driver->wait(null))->toBe([])->and(hrtime(true) - $start)->toBeLessThan(1_000_000_000);
+})->with('drivers');
+
+it('waits out the time when nothing becomes ready', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $driver->watch($a, false, new stdClass());
+    $start = hrtime(true);
+
+    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000)
+        ->and($driver->watching())->toBe(1);
+})->with('drivers');
+
+it('waits with no limit until a stream is ready', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'x');
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(null))->toBe([$waiter]);
+})->with('drivers');
+
+it('returns nothing, and warns of nothing, when a signal interrupts a wait', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $signalled = false;
+    $async = pcntl_async_signals(true);
+    pcntl_signal(SIGALRM, function () use (&$signalled): void {
+        $signalled = true;
+    });
+
+    try {
+        pcntl_alarm(1);
+        $driver->watch($a, false, new stdClass());
+
+        expect($driver->wait(3_000_000_000))->toBe([])->and($signalled)->toBeTrue();
+    } finally {
+        pcntl_alarm(0);
+        pcntl_signal(SIGALRM, SIG_DFL);
+        pcntl_async_signals($async);
+    }
+})->with('drivers')->skip(!extension_loaded('pcntl'), 'needs pcntl to send a signal');
