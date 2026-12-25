@@ -105,11 +105,11 @@ final class SelectDriver implements Driver
         try {
             $ready = @stream_select($read, $write, $except, $nanoseconds === null ? null : intdiv($nanoseconds, 1_000_000_000), $nanoseconds === null ? null : intdiv($nanoseconds % 1_000_000_000 + 999, 1_000));
         } catch (TypeError) {
-            $this->read = array_filter($this->read, is_resource(...));
-            $this->write = array_filter($this->write, is_resource(...));
+            $this->forget();
 
             return $this->wait(0);
         } catch (ValueError) {
+            $this->forget();
             self::idle($nanoseconds);
 
             return [];
@@ -148,12 +148,27 @@ final class SelectDriver implements Driver
         $read = [$stream];
         $write = null;
         $except = null;
+        $warned = false;
+        set_error_handler(static function () use (&$warned): bool {
+            $warned = true;
+
+            return true;
+        });
 
         try {
-            if (@stream_select($read, $write, $except, -1) === false) {
-                throw new DescriptorLimit(self::LIMIT);
-            }
+            $ready = stream_select($read, $write, $except, -1);
         } catch (ValueError) {
+            $ready = null;
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($ready === false) {
+            throw new DescriptorLimit(self::LIMIT);
+        }
+
+        if ($warned) {
+            throw new InvalidOption('stream', 'cannot be watched for readiness, as a php://memory stream cannot. Watch a socket, a pipe or a file');
         }
 
         if (count($this->checked) === self::LIMIT) {
@@ -161,6 +176,21 @@ final class SelectDriver implements Driver
         }
 
         $this->checked[$id] = true;
+    }
+
+    private function forget(): void
+    {
+        $closed = static fn(mixed $stream): bool => !is_resource($stream);
+
+        foreach (array_filter($this->read, $closed) as $id => $_) {
+            $this->watching -= count($this->waiters[$id]);
+            unset($this->waiters[$id], $this->read[$id]);
+        }
+
+        foreach (array_filter($this->write, $closed) as $id => $_) {
+            $this->watching -= count($this->waiters[-$id]);
+            unset($this->waiters[-$id], $this->write[$id]);
+        }
     }
 
     private static function idle(?int $nanoseconds): void
