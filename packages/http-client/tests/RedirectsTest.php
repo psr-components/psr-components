@@ -36,6 +36,9 @@ it('returns other responses as they are', function (int $status, ?string $locati
     'another scheme' => [302, 'ftp://files.example.com/'],
     'percent-encoded host' => [302, 'http://ex%61mple.com/'],
     'port out of range' => [302, 'http://example.com:65536/'],
+    'empty host' => [302, 'https:///b'],
+    'empty host with a port' => [302, 'https://:8443/b'],
+    'network-path reference without a host' => [302, '///b'],
 ]);
 
 it('resolves Location against the current URI', function (string $location, string $uri): void {

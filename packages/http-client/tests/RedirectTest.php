@@ -52,6 +52,15 @@ it('returns the last redirect once the limit is reached', function (int $limit, 
     'the default five' => [5, '/6'],
 ]);
 
+it('returns a redirect whose Location names no host', function (): void {
+    $server = TestServer::start([[redirectTo('http:///elsewhere')]]);
+    $response = new Client()->sendRequest(new Request('GET', $server->uri('/a')));
+
+    expect($response->getStatusCode())->toBe(302)
+        ->and($response->getHeaderLine('Location'))->toBe('http:///elsewhere')
+        ->and($server->received())->toHaveCount(1);
+});
+
 it('drops credentials on its way to another origin', function (): void {
     $target = TestServer::start([[arrived()]]);
     $server = TestServer::start([[redirectTo('http://localhost:' . $target->port() . '/b')]]);

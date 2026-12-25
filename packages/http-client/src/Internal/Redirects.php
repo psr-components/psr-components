@@ -81,7 +81,7 @@ final readonly class Redirects
         $scheme = $target?->getScheme();
         $host = $target?->getRawHost();
 
-        if (!$target instanceof Uri || ($scheme !== 'http' && $scheme !== 'https') || $host === null) {
+        if (!$target instanceof Uri || ($scheme !== 'http' && $scheme !== 'https') || $host === null || $host === '') {
             return null;
         }
 
