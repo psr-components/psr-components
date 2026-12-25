@@ -1723,7 +1723,7 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class ResponseError extends \RuntimeException implements \Psr\Http\Client\ClientExceptionInterface
 {
-    public function __construct(public readonly \Psr\Http\Message\RequestInterface $request, public readonly string $reason);
+    public function __construct(public readonly \Psr\Http\Message\RequestInterface $request, public readonly string $reason, ?\Throwable $previous = null);
     public function getRequest(): \Psr\Http\Message\RequestInterface;
 }
 ```

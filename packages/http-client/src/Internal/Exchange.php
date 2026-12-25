@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal;
 
 use Closure;
+use Exception;
 use Generator;
-use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -396,8 +396,8 @@ final readonly class Exchange
             }
 
             return $response->withBody($body);
-        } catch (InvalidArgumentException $error) {
-            throw new ResponseError($request, $error->getMessage());
+        } catch (Exception $error) {
+            throw new ResponseError($request, $error->getMessage(), $error);
         }
     }
 }
