@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 104 of 104.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `6c61895`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c64be0a264b9cd24cdb0eeaaae63983a7e519b5c/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `c64be0a`
 
 ## Uncovered lines
 
@@ -251,9 +251,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225   541x          return $this->elicited;
     226             }
     227
-+   228   391x      public function ackOnly(): int
++   228   393x      public function ackOnly(): int
     229             {
-+   230   391x          return $this->ackOnly;
++   230   393x          return $this->ackOnly;
     231             }
     232
 +   233   541x      public function sentAny(): bool
@@ -306,9 +306,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   280   498x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
     281             }
     282
-+   283    35x      public function cryptoLost(Crypto $frame): void
++   283    36x      public function cryptoLost(Crypto $frame): void
     284             {
-+   285    35x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
++   285    36x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
     286             }
     287
 +   288   120x      public function queue(object $frame): void
@@ -344,9 +344,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   318   553x          return null;
     319             }
     320
-+   321    69x      public function probe(int $count): void
++   321    70x      public function probe(int $count): void
     322             {
-+   323    69x          $this->probes = $count;
++   323    70x          $this->probes = $count;
     324             }
     325
 +   326     2x      public function ping(): void
@@ -354,9 +354,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   328     2x          $this->probes = max($this->probes, 1);
     329             }
     330
-+   331    85x      public function resendCrypto(): bool
++   331    87x      public function resendCrypto(): bool
     332             {
-+   333    85x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   333    87x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     334             }
     335
 +   336   433x      private function keys(bool $phase, int $number): ?Keys

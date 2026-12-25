@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Io/Quietly.php) at `6c61895`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c64be0a264b9cd24cdb0eeaaae63983a7e519b5c/packages/http-client/src/Internal/Io/Quietly.php) at `c64be0a`
 
 ## Uncovered lines
 
@@ -38,21 +38,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21              * @param Closure(): T $call
      22              * @return array{T, ?string}
      23              */
-+    24  1202x      public static function run(Closure $call): array
++    24  1224x      public static function run(Closure $call): array
      25             {
-+    26  1202x          $outer = self::$error;
-+    27  1202x          self::$error = null;
-+    28  1202x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
-+    29    69x              self::$error ??= $message;
++    26  1224x          $outer = self::$error;
++    27  1224x          self::$error = null;
++    28  1224x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
++    29    76x              self::$error ??= $message;
      30
-+    31    69x              return true;
-+    32  1202x          });
++    31    76x              return true;
++    32  1224x          });
      33
      34                 try {
-+    35  1202x              return [$call(), self::$error];
++    35  1224x              return [$call(), self::$error];
      36                 } finally {
-+    37  1202x              restore_error_handler();
-+    38  1202x              self::$error = $outer;
++    37  1224x              restore_error_handler();
++    38  1224x              self::$error = $outer;
      39                 }
      40             }
      41         }

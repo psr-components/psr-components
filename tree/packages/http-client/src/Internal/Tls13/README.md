@@ -2,14 +2,14 @@
 
 # `packages/http-client/src/Internal/Tls13/`
 
-**100.0%** covered: 691 of 691.
+**100.0%** covered: 701 of 701.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Capabilities.php](Capabilities.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [Certificate.php](Certificate.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [CertificateRequest.php](CertificateRequest.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
-| [CertificateValidator.php](CertificateValidator.php.md) | 100.0% | ██████████ | 154 | 154 | 0 |
+| [CertificateValidator.php](CertificateValidator.php.md) | 100.0% | ██████████ | 164 | 164 | 0 |
 | [CertificateVerify.php](CertificateVerify.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
 | [CipherSuite.php](CipherSuite.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ClientHandshake.php](ClientHandshake.php.md) | 100.0% | ██████████ | 136 | 136 | 0 |

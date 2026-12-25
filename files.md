@@ -227,7 +227,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Tls13/Capabilities.php](tree/packages/http-client/src/Internal/Tls13/Capabilities.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [packages/http-client/src/Internal/Tls13/Certificate.php](tree/packages/http-client/src/Internal/Tls13/Certificate.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [packages/http-client/src/Internal/Tls13/CertificateRequest.php](tree/packages/http-client/src/Internal/Tls13/CertificateRequest.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
-| [packages/http-client/src/Internal/Tls13/CertificateValidator.php](tree/packages/http-client/src/Internal/Tls13/CertificateValidator.php.md) | 100.0% | ██████████ | 154 | 154 | 0 |
+| [packages/http-client/src/Internal/Tls13/CertificateValidator.php](tree/packages/http-client/src/Internal/Tls13/CertificateValidator.php.md) | 100.0% | ██████████ | 164 | 164 | 0 |
 | [packages/http-client/src/Internal/Tls13/CertificateVerify.php](tree/packages/http-client/src/Internal/Tls13/CertificateVerify.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
 | [packages/http-client/src/Internal/Tls13/CipherSuite.php](tree/packages/http-client/src/Internal/Tls13/CipherSuite.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [packages/http-client/src/Internal/Tls13/ClientHandshake.php](tree/packages/http-client/src/Internal/Tls13/ClientHandshake.php.md) | 100.0% | ██████████ | 136 | 136 | 0 |
