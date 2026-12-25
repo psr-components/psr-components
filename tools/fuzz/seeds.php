@@ -5,10 +5,13 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
+use PsrComponents\Http\Client\Internal\Quic\Php\FrameCodec;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames as Quic;
 use PsrComponents\Http\Client\Internal\Quic\Php\Keys;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeType;
 use PsrComponents\Http\Client\Internal\Tls13\KeyShare;
@@ -178,6 +181,43 @@ function quicParameterSeeds(): array
 }
 
 /** @return array<string, string> */
+function quicConnectionSeeds(): array
+{
+    $op = static fn(int $selector, string $payload): string => \chr($selector) . VarInt::encode(\strlen($payload)) . $payload;
+    $frames = static fn(object ...$sent): string => implode('', array_map(FrameCodec::encode(...), $sent));
+    $sealed = static fn(object ...$sent): string => $op(0, $frames(...$sent));
+    $initial = static fn(object ...$sent): string => $op(1, $frames(...$sent));
+    $wait = static fn(int $milliseconds): string => $op(3, $milliseconds < 256 ? \chr($milliseconds) : pack('n', $milliseconds));
+    $open = $op(4, "\x00");
+    $write = static fn(int $id, string $bytes, bool $fin): string => $op(4, \chr($fin ? 0x81 : 0x01) . \chr($id) . $bytes);
+    $read = static fn(int $id): string => $op(4, "\x02" . \chr($id));
+
+    return [
+        'close' => "\x01" . $open . $write(0, 'x', false) . $sealed(new Quic\ConnectionClose(false, 0x0a, 0x08, 'going away')) . $write(0, 'after', false) . $read(0) . $open . $sealed(new Quic\Ping()) . $wait(100) . $wait(5_000),
+        'every-frame' => "\x01" . $open . $write(0, 'request', false)
+            . $sealed(new Quic\Padding()) . $sealed(new Quic\Ping()) . $sealed(new Quic\Ack(0, 0, [[0, 0]], [0, 0, 0]))
+            . $sealed(new Quic\ResetStream(3, 0x10c, 0)) . $sealed(new Quic\StopSending(0, 0x10c)) . $sealed(new Quic\NewToken('a token for the next connection'))
+            . $sealed(new Quic\Stream(7, 0, 'pushed', true)) . $sealed(new Quic\MaxData(1 << 21)) . $sealed(new Quic\MaxStreamData(0, 1 << 19))
+            . $sealed(new Quic\MaxStreams(200, true)) . $sealed(new Quic\MaxStreams(10, false)) . $sealed(new Quic\DataBlocked(1_000))
+            . $sealed(new Quic\StreamDataBlocked(0, 1_000)) . $sealed(new Quic\StreamsBlocked(3, true)) . $sealed(new Quic\StreamsBlocked(3, false))
+            . $sealed(new Quic\NewConnectionId(1, 0, 'server02', str_repeat("\xa1", 16))) . $sealed(new Quic\PathChallenge('12345678')) . $sealed(new Quic\HandshakeDone())
+            . $sealed(new Quic\PathResponse('12345678')) . $sealed(new Quic\Crypto(0, "\x04\x00\x00\x00")) . $sealed(new Quic\RetireConnectionId(0)),
+        'handshake' => "\x00" . $wait(1) . $initial(new Quic\Ack(0, 0, [[0, 0]]), new Quic\Ping()) . $initial(new Quic\Crypto(0, "\x02\x00\x00\x20" . str_repeat("\x00", 8)))
+            . $op(2, "\xc0\x00\x00\x00\x01\x08client01\x08server01\x00\x01\x00") . $wait(200) . $wait(30_000),
+        'handshake-answered' => "\x02" . $initial(new Quic\Ping()) . $initial(new Quic\Crypto(5_000, 'late')) . $op(2, str_repeat("\x40", 40)) . $wait(250) . $wait(10_000),
+        'idle' => "\x01" . $wait(255) . $wait(15_000) . $sealed(new Quic\Ping()) . $wait(15_000) . $wait(31_000),
+        'new-connection-ids' => "\x01" . $sealed(...array_map(static fn(int $sequence): object => new Quic\NewConnectionId($sequence, 0, pack('J', $sequence), str_repeat(\chr($sequence), 16)), range(1, 200))),
+        'overlapping-fragments' => "\x01"
+            . $sealed(new Quic\Stream(3, 0, 'abcdef', false), new Quic\Stream(3, 3, 'defghi', false), new Quic\Stream(3, 1, 'bcd', false), new Quic\Stream(3, 20, 'uvw', false), new Quic\Stream(3, 18, 'stuv', false))
+            . $read(3) . $sealed(new Quic\Stream(3, 4, 'XXXX', false)) . $read(3)
+            . $sealed(new Quic\Crypto(0, 'abcdef'), new Quic\Crypto(3, 'defghi'), new Quic\Crypto(1, 'bcd')),
+        'reset-then-data' => "\x01" . $open . $write(0, 'request', true) . $sealed(new Quic\Stream(0, 0, 'he', false)) . $sealed(new Quic\ResetStream(0, 0x10c, 5))
+            . $sealed(new Quic\Stream(0, 2, 'llo', false)) . $read(0) . $sealed(new Quic\Stream(0, 2, 'llo!', false)),
+        'stream-echo' => "\x01" . $open . $write(0, 'hello', true) . $sealed(new Quic\Ack(0, 0, [[0, 0]]), new Quic\Stream(0, 0, 'hello', true)) . $read(0) . $wait(25),
+    ];
+}
+
+/** @return array<string, string> */
 function qpackSeeds(): array
 {
     $encoder = new Encoder();
@@ -229,7 +269,7 @@ function altSvcSeeds(): array
     ];
 }
 
-$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'qpack', 'h3-frames', 'alt-svc'];
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection', 'qpack', 'h3-frames', 'alt-svc'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
@@ -252,6 +292,7 @@ $seeds = match ($target) {
     'quic-packets' => quicPacketSeeds(),
     'quic-frames' => quicFrameSeeds(),
     'quic-parameters' => quicParameterSeeds(),
+    'quic-connection' => quicConnectionSeeds(),
     'qpack' => qpackSeeds(),
     'h3-frames' => h3FrameSeeds(),
     'alt-svc' => altSvcSeeds(),

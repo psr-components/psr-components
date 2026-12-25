@@ -50,6 +50,9 @@ final class Tls13Server
 
     private ?KeySchedule $schedule = null;
 
+    /** @var array<string, string> */
+    private static array $pem = [];
+
     public function __construct(
         public CipherSuite $suite = CipherSuite::Aes128GcmSha256,
         public ?string $alpn = 'h3',
@@ -157,8 +160,8 @@ final class Tls13Server
             $this->ipAddress => [$files['ipCertFile'], $files['ipKeyFile']],
             default => [$files['certFile'], $files['keyFile']],
         };
-        $certificate = openssl_x509_read((string) file_get_contents($certificateFile));
-        $key = openssl_pkey_get_private((string) file_get_contents($keyFile));
+        $certificate = openssl_x509_read(self::$pem[$certificateFile] ??= (string) file_get_contents($certificateFile));
+        $key = openssl_pkey_get_private(self::$pem[$keyFile] ??= (string) file_get_contents($keyFile));
 
         if ($certificate === false || $key === false || $this->schedule === null || $this->handshakeSecrets === null) {
             throw new RuntimeException('The test server needs its certificate and a ServerHello that shares a key before it sends its flight.');
