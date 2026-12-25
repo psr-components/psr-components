@@ -140,7 +140,7 @@ it('treats only a VirtualClock as virtual time', function (): void {
         ->and(new SystemClock())->not->toBeInstanceOf(VirtualClock::class)
         ->and(new ReflectionClass(VirtualClock::class)->isInterface())->toBeTrue()
         ->and(new ReflectionClass(VirtualClock::class)->getInterfaceNames())->toContain(SleepingClock::class)
-        ->and(array_filter(new ReflectionClass(VirtualClock::class)->getMethods(), static fn(ReflectionMethod $method): bool => $method->class === VirtualClock::class))->toBe([]);
+        ->and(array_values(array_map(static fn(ReflectionMethod $method): string => $method->name, array_filter(new ReflectionClass(VirtualClock::class)->getMethods(), static fn(ReflectionMethod $method): bool => $method->class === VirtualClock::class))))->toBe(['advance', 'record']);
 });
 
 it('lets a scheduler take whole seconds', function (): void {
