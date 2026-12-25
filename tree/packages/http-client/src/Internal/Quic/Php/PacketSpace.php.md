@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 104 of 104.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `7fce6ba`
 
 ## Uncovered lines
 
@@ -251,9 +251,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225   571x          return $this->elicited;
     226             }
     227
-+   228   413x      public function ackOnly(): int
++   228   415x      public function ackOnly(): int
     229             {
-+   230   413x          return $this->ackOnly;
++   230   415x          return $this->ackOnly;
     231             }
     232
 +   233   571x      public function sentAny(): bool
@@ -311,12 +311,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   285    35x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
     286             }
     287
-+   288   124x      public function queue(object $frame): void
++   288   123x      public function queue(object $frame): void
     289             {
-+   290   124x          $key = match (true) {
-+   291   124x              $frame instanceof MaxData => 'data',
-+   292   120x              $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
-+   293   115x              $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
++   290   123x          $key = match (true) {
++   291   123x              $frame instanceof MaxData => 'data',
++   292   119x              $frame instanceof MaxStreams => $frame->bidi ? 'bidi' : 'uni',
++   293   114x              $frame instanceof MaxStreamData => 'stream ' . $frame->streamId,
 +   294   101x              $frame instanceof PathResponse => 'path',
 +   295    98x              $frame instanceof RetireConnectionId => 'retire ' . $frame->sequence,
 +   296    94x              $frame instanceof ResetStream => 'reset ' . $frame->streamId,
@@ -324,20 +324,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   298    33x              default => null,
     299                 };
     300
-+   301   124x          if ($key === null) {
++   301   123x          if ($key === null) {
 +   302    33x              $this->control[] = $frame;
     303                 } else {
-+   304   104x              $this->control[$key] = $frame;
++   304   103x              $this->control[$key] = $frame;
     305                 }
     306             }
     307
 +   308   583x      public function nextControl(int $room): ?object
     309             {
 +   310   583x          foreach ($this->control as $key => $frame) {
-+   311   122x              if (\strlen(FrameCodec::encode($frame)) <= $room) {
-+   312   122x                  unset($this->control[$key]);
++   311   121x              if (\strlen(FrameCodec::encode($frame)) <= $room) {
++   312   121x                  unset($this->control[$key]);
     313
-+   314   122x                  return $frame;
++   314   121x                  return $frame;
     315                     }
     316                 }
     317

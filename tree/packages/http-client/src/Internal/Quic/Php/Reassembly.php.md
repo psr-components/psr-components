@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `7fce6ba`
 
 ## Uncovered lines
 
@@ -56,23 +56,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   604x          if ($offset < $this->readOffset) {
-+    35    55x              $data = substr($data, $this->readOffset - $offset);
-+    36    55x              $offset = $this->readOffset;
++    35    57x              $data = substr($data, $this->readOffset - $offset);
++    36    57x              $offset = $this->readOffset;
      37                 }
      38
 +    39   604x          if ('' === $data) {
-+    40    56x              return;
++    40    58x              return;
      41                 }
      42
 +    43   604x          $cursor = $offset;
 +    44   604x          $pieces = [];
 +    45   604x          $count = \count($this->starts);
 +    46   604x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
-+    47    41x              $start = $this->starts[$k];
-+    48    41x              if ($start > $cursor) {
++    47    42x              $start = $this->starts[$k];
++    48    42x              if ($start > $cursor) {
 +    49    32x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
      50                     }
-+    51    41x              $cursor = $start + \strlen($this->segments[$start]);
++    51    42x              $cursor = $start + \strlen($this->segments[$start]);
      52                 }
 +    53   604x          if ($cursor < $end) {
 +    54   604x              $pieces[$cursor] = substr($data, $cursor - $offset);
@@ -89,7 +89,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   584x          $taken = 0;
 +    66   584x          foreach ($this->starts as $start) {
 +    67   584x              if ($start !== $this->readOffset) {
-+    68    43x                  break;
++    68    42x                  break;
      69                     }
 +    70   583x              $segment = $this->segments[$start];
 +    71   583x              unset($this->segments[$start]);
@@ -150,9 +150,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   126   604x          $low = 0;
 +   127   604x          $high = \count($this->starts);
 +   128   604x          while ($low < $high) {
-+   129   133x              $mid = ($low + $high) >> 1;
-+   130   133x              $start = $this->starts[$mid];
-+   131   133x              if ($start + \strlen($this->segments[$start]) > $offset) {
++   129   134x              $mid = ($low + $high) >> 1;
++   130   134x              $start = $this->starts[$mid];
++   131   134x              if ($start + \strlen($this->segments[$start]) > $offset) {
 +   132    53x                  $high = $mid;
     133                     } else {
 +   134   125x                  $low = $mid + 1;

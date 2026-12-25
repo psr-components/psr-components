@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `7fce6ba`
 
 ## Uncovered lines
 
@@ -69,17 +69,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    45   409x          return $grown;
      46             }
      47
-+    48    70x      public function reset(ResetStream $frame): int
++    48    69x      public function reset(ResetStream $frame): int
      49             {
-+    50    70x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    51    70x          $grown = $this->account($frame->finalSize, true);
++    50    69x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    51    69x          $grown = $this->account($frame->finalSize, true);
      52
-+    53    67x          if (!$whole) {
-+    54    62x              $this->resetCode = $frame->errorCode;
-+    55    62x              $this->reassembly = null;
++    53    66x          if (!$whole) {
++    54    61x              $this->resetCode = $frame->errorCode;
++    55    61x              $this->reassembly = null;
      56                 }
      57
-+    58    67x          return $grown;
++    58    66x          return $grown;
      59             }
      60
 +    61   390x      public function read(): string
@@ -96,7 +96,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    72   405x      public function finished(): bool
      73             {
 +    74   405x          if (null !== $this->resetCode) {
-+    75    59x              return true;
++    75    58x              return true;
      76                 }
      77
 +    78   405x          return $this->received instanceof ReceivedRanges ? null !== $this->finalSize && $this->received->covers($this->finalSize) : $this->consumed() === $this->finalSize;
@@ -140,9 +140,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   410x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     117             }
     118
-+   119     2x      public function maximum(): ?MaxStreamData
++   119     4x      public function maximum(): ?MaxStreamData
     120             {
-+   121     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   121     4x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     122             }
     123
 +   124   425x      public function consumed(): int

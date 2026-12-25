@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 249 of 249.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/Core.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/Php/Core.php) at `7fce6ba`
 
 ## Uncovered lines
 
@@ -593,7 +593,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   564    71x              if ($space->space === $expired) {
 +   565    71x                  $space->probe($probes);
 +   566    71x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
-+   567     9x                  $space->probe(1);
++   567    10x                  $space->probe(1);
     568                     }
     569                 }
     570             }
@@ -618,7 +618,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   589   528x          $bytes = $space->receiveCrypto($frame);
     590
 +   591   528x          if ($bytes === '') {
-+   592     6x              return;
++   592     7x              return;
     593                 }
     594
 +   595   528x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {

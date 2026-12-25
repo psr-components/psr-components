@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 21 of 21.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/VarInt.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7fce6ba8a6a9a12362b374a7ab3dc2317940d427/packages/http-client/src/Internal/Quic/VarInt.php) at `7fce6ba`
 
 ## Uncovered lines
 
@@ -63,22 +63,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    40   294x              return null;
      41                 }
      42
-+    43   308x          $first = ord($bytes[$offset]);
-+    44   308x          $length = 1 << ($first >> 6);
++    43   309x          $first = ord($bytes[$offset]);
++    44   309x          $length = 1 << ($first >> 6);
      45
-+    46   308x          if ($offset + $length > strlen($bytes)) {
++    46   309x          if ($offset + $length > strlen($bytes)) {
 +    47    12x              return null;
      48                 }
      49
-+    50   308x          $value = $first & 0x3f;
++    50   309x          $value = $first & 0x3f;
      51
-+    52   308x          for ($i = 1; $i < $length; ++$i) {
-+    53   263x              $value = ($value << 8) | ord($bytes[$offset + $i]);
++    52   309x          for ($i = 1; $i < $length; ++$i) {
++    53   265x              $value = ($value << 8) | ord($bytes[$offset + $i]);
      54                 }
      55
-+    56   308x          $offset += $length;
++    56   309x          $offset += $length;
      57
-+    58   308x          return $value;
++    58   309x          return $value;
      59             }
      60         }
 ```
