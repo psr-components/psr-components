@@ -84,6 +84,11 @@ final class AckTracker
         return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
     }
 
+    public function unconfirmed(): bool
+    {
+        return $this->largestEliciting > $this->floor;
+    }
+
     public function sent(): void
     {
         $this->unreported = false;

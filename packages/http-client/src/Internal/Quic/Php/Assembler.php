@@ -81,7 +81,7 @@ final readonly class Assembler
     private function draft(PacketSpace $space, int $budget, bool $elicit, int $now, Closure $streams): ?array
     {
         $due = $this->due($space);
-        $ack = $due === null && !$space->acks->unreported($now, $this->delay($space)) ? null : $space->acks->frame($now, $this->ackDelayExponent);
+        $ack = $due === null && !$space->acks->unreported($now, $this->fresh($space)) ? null : $space->acks->frame($now, $this->ackDelayExponent);
         $payload = $ack instanceof Ack ? FrameCodec::encode($ack) : '';
 
         if (\strlen($payload) > $budget) {
@@ -107,8 +107,9 @@ final readonly class Assembler
         }
 
         $eliciting = $frames !== [];
+        $answer = !$eliciting && $elicit && $due === null && $ack instanceof Ack && !$space->answered && $space->space !== Space::Application && $space->acks->unconfirmed();
 
-        if (!$eliciting && ($space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
+        if (!$eliciting && ($answer || $space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
             $payload .= self::PING;
             $eliciting = true;
         }
@@ -122,8 +123,13 @@ final readonly class Assembler
             $space->ackSent($ack);
         }
 
+        if ($answer) {
+            $space->answered = true;
+        }
+
         if ($eliciting && $space->probes > 0) {
             --$space->probes;
+            $space->answered = false;
         }
 
         return [$space, $frames, $payload, $eliciting];
@@ -184,6 +190,11 @@ final readonly class Assembler
         $this->recovery->sent(new SentPacket($number, $space->space, $now, \strlen($packet), $eliciting, $eliciting || $size !== false, $frames));
 
         return $packet;
+    }
+
+    private function fresh(PacketSpace $space): int
+    {
+        return max($this->delay($space), Recovery::GRANULARITY);
     }
 
     private function delay(PacketSpace $space): int
