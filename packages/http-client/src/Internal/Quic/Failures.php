@@ -28,7 +28,7 @@ final class Failures
         return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
     }
 
-    public static function handshake(int $alert, string $message): Failure
+    public static function handshake(int $alert, string $message, ?Throwable $previous = null): Failure
     {
         $known = Alert::tryFrom($alert);
         $reason = $message;
@@ -37,7 +37,7 @@ final class Failures
             $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
         }
 
-        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason));
+        return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason), previous: $previous);
     }
 
     public static function versionNegotiation(): Failure

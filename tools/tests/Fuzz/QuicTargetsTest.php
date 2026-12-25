@@ -12,9 +12,9 @@ use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 $root = dirname(__DIR__, 3);
 
-$load = static function (string $target, ?Closure $applicationError = null) use ($root): Config {
+$load = static function (string $target, ?Closure $applicationError = null, ?Closure $keyLog = null) use ($root): Config {
     $config = new Config();
-    (static function () use ($config, $root, $target, $applicationError): void {
+    (static function () use ($config, $root, $target, $applicationError, $keyLog): void {
         require $root . '/tools/fuzz/' . $target . '.php';
     })();
 
@@ -101,6 +101,24 @@ it('reports an error of the connection\'s own as a crash, and runs the same inpu
     expect($crash?->getMessage())->toContain('INTERNAL_ERROR')
         ->and($crash?->getPrevious())->toBeInstanceOf(TypeError::class);
 });
+
+it('reports an error of the client\'s own inside the TLS handshake as a crash, whatever its message says', function (string $input) use ($load): void {
+    $crash = null;
+
+    try {
+        ($load('quic-connection', keyLog: static fn(string $line): never => throw new TypeError('a stub that breaks the handshake'))->target)($input);
+    } catch (LogicException $caught) {
+        $crash = $caught;
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($crash?->getMessage())->toContain('on an error of its own')->toContain('TLS alert InternalError')
+        ->and($crash?->getPrevious())->toBeInstanceOf(TypeError::class);
+})->with([
+    'an input that only sets up an established connection' => ["\x01"],
+    'an input with one operation' => ["\x01\x02\x00"],
+]);
 
 it('reads whole datagrams in the packet target', function () use ($load): void {
     expect($load('quic-packets')->maxLen)->toBe(65_527);
