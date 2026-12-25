@@ -72,26 +72,26 @@ it('sifts the last entry up when it fills a hole under a later parent', function
 });
 
 it('stays ordered through 10,000 random sets and clears', function (): void {
-    srand(1);
+    $random = new \Random\Randomizer(new \Random\Engine\Mt19937(1));
     $timers = new Timers();
     $live = [];
     for ($i = 0; $i < 10_000; ++$i) {
-        if ($live !== [] && random_int(0, 2) === 0) {
-            $key = array_rand($live);
+        if ($live !== [] && $random->getInt(0, 2) === 0) {
+            $key = $random->pickArrayKeys($live, 1)[0];
             $timers->clear($live[$key]);
             unset($live[$key]);
         } else {
-            $timers->set($live[] = new TimerProbe((string) $i), random_int(0, 1_000_000));
+            $timers->set($live[$i] = new TimerProbe((string) $i), $random->getInt(0, 1_000_000));
         }
     }
 
-    $last = -1;
-    $count = 0;
+    $expected = array_values($live);
+    usort($expected, static fn(TimerProbe $a, TimerProbe $b): int => [$a->due, (int) $a->name] <=> [$b->due, (int) $b->name]);
+
+    $drained = [];
     while (($probe = $timers->take(PHP_INT_MAX)) instanceof TimerProbe) {
-        expect($probe->due)->toBeGreaterThanOrEqual($last);
-        $last = $probe->due;
-        ++$count;
+        $drained[] = $probe;
     }
 
-    expect($count)->toBe(count($live));
+    expect($drained)->toBe($expected)->and($timers->count())->toBe(0);
 });
