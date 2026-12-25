@@ -24,9 +24,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: php tools/bin/docs links --external
 
   ngtcp2:
@@ -41,9 +39,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: php tools/bin/ngtcp2 check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,9 +61,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: composer fuzz -- ${{ matrix.target }} 1800
 
   interop-runner:
@@ -87,9 +81,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'

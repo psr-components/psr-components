@@ -37,15 +37,9 @@ jobs:
           extensions: apcu
           ini-values: apc.enable_cli=1
       - name: Install dependencies
-        env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-          DEPENDENCIES: ${{ matrix.dependencies }}
-        run: |
-          if [ "$DEPENDENCIES" = lowest ]; then
-            composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
-          else
-            composer update --no-interaction --no-progress
-          fi
+        uses: ./.github/actions/composer-update
+        with:
+          dependencies: ${{ matrix.dependencies }}
       - run: composer test
 
   coverage:
@@ -62,9 +56,7 @@ jobs:
           tools: composer:v2
           extensions: apcu
           ini-values: apc.enable_cli=1
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: composer test:coverage
       - uses: evansims/coverlint@a23819e6fa6cee2a158a24779037060c70f2cbc0 # v1.8.0
         if: ${{ !cancelled() }}
@@ -90,9 +82,7 @@ jobs:
           tools: composer:v2
           extensions: apcu
           ini-values: apc.enable_cli=1
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: composer lint:composer
       - run: composer monorepo:validate
       - name: Install Vale
@@ -121,9 +111,7 @@ jobs:
           tools: composer:v2
           extensions: apcu
           ini-values: apc.enable_cli=1
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: composer bench:linux
       - name: Benchmarks with the tracing JIT (reported, not gated)
         continue-on-error: true
@@ -146,9 +134,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: composer fuzz -- ${{ matrix.target }} 60
 
   interop:
@@ -165,9 +151,7 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: sudo apt-get update && sudo apt-get install -y nghttp2-server
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - run: vendor/bin/pest --group=interop --fail-on-skipped
 
   quic-interop:
@@ -189,9 +173,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - uses: ./.github/actions/build-extension
         if: matrix.transport == 'psr_http'
       - name: Require the psr_http extension to be loaded
@@ -213,9 +195,7 @@ jobs:
           php-version: '8.5'
           coverage: none
           tools: composer:v2
-      - env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+      - uses: ./.github/actions/composer-update
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
@@ -280,17 +260,13 @@ jobs:
           NO_INTERACTION=1 REPORT_EXIT_STATUS=1 TEST_PHP_ARGS=--show-diff make test
       - name: Install the monorepo's test support for the lifetime leak test
         if: matrix.cflags
-        env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+        uses: ./.github/actions/composer-update
       - uses: ./.github/actions/build-extension
         with:
           cflags: ${{ matrix.cflags }}
       - name: Install dependencies
         if: ${{ !matrix.cflags }}
-        env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+        uses: ./.github/actions/composer-update
       - name: Run the whole suite with psr_http
         if: ${{ !matrix.cflags }}
         run: php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
@@ -332,9 +308,7 @@ jobs:
           git diff --exit-code psr_http_arginfo.h
       - uses: ./.github/actions/build-extension
       - name: Install dependencies
-        env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-        run: composer update --no-interaction --no-progress
+        uses: ./.github/actions/composer-update
       - name: Run the whole suite with psr_http
         run: php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
 
