@@ -41,6 +41,8 @@ interface QuicConnection
 
     public function resetReceived(int $stream): ?int;
 
+    public function resetFinalSize(int $stream): ?int;
+
     public function stopReceived(int $stream): ?int;
 
     public function reset(int $stream, int $code): void;

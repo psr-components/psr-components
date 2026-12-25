@@ -109,6 +109,11 @@ final class Transfer
         return $this->receiving($id)?->resetCode();
     }
 
+    public function resetFinalSize(int $id): ?int
+    {
+        return $this->receiving($id)?->resetFinalSize();
+    }
+
     public function stopReceived(int $id): ?int
     {
         return $this->stops[$id] ?? null;

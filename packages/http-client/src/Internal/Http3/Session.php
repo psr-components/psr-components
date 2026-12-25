@@ -395,7 +395,7 @@ final class Session implements Multiplexed
         $reset = $this->quic->resetReceived($stream->id);
 
         if ($reset !== null) {
-            $stream->fail(self::refused($reset, $stream->begun()));
+            $stream->fail(self::refused($reset, $stream->begun() || ($this->quic->resetFinalSize($stream->id) ?? 0) > 0));
 
             return;
         }

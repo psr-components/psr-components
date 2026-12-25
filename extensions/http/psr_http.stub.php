@@ -5,7 +5,7 @@
 namespace PsrComponents\Http\Ext\Quic;
 
 /** @var int */
-const API_VERSION = 1;
+const API_VERSION = 2;
 
 /** @not-serializable */
 final class Connection
@@ -29,6 +29,7 @@ final class Connection
     /** @return list<int> */
     public function incoming(): array {}
     public function resetReceived(int $stream): ?int {}
+    public function resetFinalSize(int $stream): ?int {}
     public function stopReceived(int $stream): ?int {}
     public function reset(int $stream, int $code): void {}
     public function stop(int $stream, int $code): void {}

@@ -64,6 +64,7 @@ struct psr_http_quic_stream {
     bool reset_received;
     bool reset_seen;
     uint64_t reset_code;
+    uint64_t reset_final_size;
     bool stopped;
     bool listed;
     bool closed;
@@ -552,7 +553,6 @@ static int psr_http_quic_stream_reset(ngtcp2_conn *conn, int64_t id, uint64_t fi
     psr_http_quic_streams *streams = &psr_http_quic_owner(user_data)->streams;
     psr_http_quic_stream *stream = psr_http_quic_find(streams, id);
     (void) conn;
-    (void) final_size;
     (void) stream_user_data;
 
     if (stream == NULL || !psr_http_quic_receivable(stream)) {
@@ -565,6 +565,7 @@ static int psr_http_quic_stream_reset(ngtcp2_conn *conn, int64_t id, uint64_t fi
 
     stream->reset_received = true;
     stream->reset_code = code;
+    stream->reset_final_size = final_size;
     psr_http_quic_discard(streams, stream);
 
     return 0;
@@ -1163,6 +1164,29 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, resetReceived)
     }
 
     RETURN_LONG((zend_long) stream->reset_code);
+}
+
+ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, resetFinalSize)
+{
+    zend_long id;
+
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+        Z_PARAM_LONG(id)
+    ZEND_PARSE_PARAMETERS_END();
+
+    psr_http_quic_connection *connection = PSR_HTTP_QUIC_THIS();
+    psr_http_quic_stream *stream;
+    bool known;
+
+    if (psr_http_quic_receiving_failed(connection) || !psr_http_quic_receive_side(connection, id, &stream, &known)) {
+        RETURN_THROWS();
+    }
+
+    if (stream == NULL || !stream->reset_received) {
+        RETURN_NULL();
+    }
+
+    RETURN_LONG((zend_long) stream->reset_final_size);
 }
 
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, stopReceived)

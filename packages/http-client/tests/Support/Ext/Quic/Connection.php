@@ -104,6 +104,11 @@ final class Connection
         return $this->play(__FUNCTION__, func_get_args());
     }
 
+    public function resetFinalSize(int $stream): ?int
+    {
+        return $this->play(__FUNCTION__, func_get_args());
+    }
+
     public function stopReceived(int $stream): ?int
     {
         return $this->play(__FUNCTION__, func_get_args());

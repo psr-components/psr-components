@@ -172,6 +172,12 @@ final class ExtQuicConnection implements QuicConnection
     }
 
     #[Override]
+    public function resetFinalSize(int $stream): ?int
+    {
+        return $this->guard(fn(): ?int => $this->connection->resetFinalSize($stream));
+    }
+
+    #[Override]
     public function stopReceived(int $stream): ?int
     {
         return $this->guard(fn(): ?int => $this->connection->stopReceived($stream));

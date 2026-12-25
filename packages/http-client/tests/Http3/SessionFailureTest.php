@@ -55,6 +55,14 @@ it('fails a request the server abandons after it began to answer as Closed and s
         fn(): H3Reply => H3Reply::raw(substr(H3::headers([[':status', '200']]), 0, 1), false)->thenLater(H3Reply::reset(0x10b), 50_000),
         'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
     ],
+    'head and H3_REQUEST_REJECTED in one flight' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]), false)->thenLater(H3Reply::reset(0x10b), 0),
+        'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
+    ],
+    'interim 103 and H3_REQUEST_REJECTED in one flight' => [
+        fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '103']]), false)->thenLater(H3Reply::reset(0x10b), 0),
+        'the server reset the request stream with H3_REQUEST_REJECTED (0x10b) after it had begun to answer, so sending the request again may repeat its effect',
+    ],
     'head, then GOAWAY(0)' => [
         fn(): H3Reply => H3Reply::raw(H3::headers([[':status', '200']]), false)->thenGoaway(0),
         'the server is closing the HTTP/3 connection (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect',

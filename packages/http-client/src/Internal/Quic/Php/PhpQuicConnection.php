@@ -175,6 +175,12 @@ final class PhpQuicConnection implements QuicConnection
     }
 
     #[Override]
+    public function resetFinalSize(int $stream): ?int
+    {
+        return $this->receiving()->resetFinalSize($stream);
+    }
+
+    #[Override]
     public function stopReceived(int $stream): ?int
     {
         return $this->live()->stopReceived($stream);
