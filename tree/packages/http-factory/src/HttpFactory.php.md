@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-factory/src/HttpFactory.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-factory/src/HttpFactory.php) at `715b950`
 
 ## Uncovered lines
 
@@ -53,9 +53,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36
      37             private Response $response;
      38
-+    39   922x      public function __construct()
++    39   925x      public function __construct()
      40             {
-+    41   922x          $this->response = new Response();
++    41   925x          $this->response = new Response();
      42             }
      43
      44             #[Override]
@@ -65,9 +65,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      48             }
      49
      50             #[Override]
-+    51   502x      public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
++    51   503x      public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
      52             {
-+    53   502x          return $this->response->withStatus($code, $reasonPhrase);
++    53   503x          return $this->response->withStatus($code, $reasonPhrase);
      54             }
      55
      56             /** @param array<array-key, mixed> $serverParams */
@@ -84,41 +84,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67             }
      68
      69             #[Override]
-+    70   653x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
++    70   654x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
      71             {
-+    72   653x          if (!isset(self::MODES[$mode]) && preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
++    72   654x          if (!isset(self::MODES[$mode]) && preg_match('/^[rwaxc][bten]*\+?[bten]*$/D', $mode) !== 1) {
 +    73     8x              throw new InvalidFileMode($mode);
      74                 }
      75
-+    76   645x          if ($filename === '') {
++    76   646x          if ($filename === '') {
 +    77     2x              throw new FileNotOpened($filename, $mode, 'the filename is empty');
      78                 }
      79
-+    80   643x          $error = null;
-+    81   643x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
++    80   644x          $error = null;
++    81   644x          set_error_handler(static function (int $level, string $message) use (&$error): bool {
 +    82     6x              $error ??= $message;
      83
 +    84     6x              return true;
-+    85   643x          });
++    85   644x          });
      86
      87                 try {
-+    88   643x              if (is_dir($filename)) {
++    88   644x              if (is_dir($filename)) {
 +    89     1x                  throw new FileNotOpened($filename, $mode, 'it is a directory');
      90                     }
      91
-+    92   642x              $resource = fopen($filename, $mode);
++    92   643x              $resource = fopen($filename, $mode);
 +    93     2x          } catch (ValueError $exception) {
 +    94     1x              $error ??= $exception->getMessage();
 +    95     1x              $resource = false;
      96                 } finally {
-+    97   643x              restore_error_handler();
++    97   644x              restore_error_handler();
      98                 }
      99
-+   100   642x          if ($resource === false) {
++   100   643x          if ($resource === false) {
 +   101     7x              throw new FileNotOpened($filename, $mode, self::reason($filename, $error ?? 'fopen() failed'));
     102                 }
     103
-+   104   635x          return new Stream($resource);
++   104   636x          return new Stream($resource);
     105             }
     106
     107             /** @psalm-param mixed $resource */

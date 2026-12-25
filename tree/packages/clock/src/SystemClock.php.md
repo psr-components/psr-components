@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/clock/src/SystemClock.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/clock/src/SystemClock.php) at `715b950`
 
 ## Uncovered lines
 
@@ -31,9 +31,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         {
      15             public DateTimeZone $timezone;
      16
-+    17   985x      public function __construct(DateTimeZone|string $timezone = 'UTC')
++    17   986x      public function __construct(DateTimeZone|string $timezone = 'UTC')
      18             {
-+    19   985x          $this->timezone = Timezone::from($timezone);
++    19   986x          $this->timezone = Timezone::from($timezone);
      20             }
      21
      22             #[Override]

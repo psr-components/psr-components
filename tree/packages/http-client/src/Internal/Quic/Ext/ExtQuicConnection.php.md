@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php`
 
-**100.0%** of lines covered: 75 of 75.
+**100.0%** of lines covered: 76 of 76.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php) at `715b950`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-25 | no change | 100.0% | [#92 fix\(http-client\): fair HTTP/3 uploads, resets that prove a response began, ASCII-only certificate names](https://github.com/psr-components/psr-components/pull/92) |
 | 2026-12-25 | no change | 100.0% | [#87 fix\(http-client\): refuse undialable targets, and survive a spoofed refusal or a closed socket](https://github.com/psr-components/psr-components/pull/87) |
 | 2026-12-23 | added | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
 
@@ -52,47 +53,47 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28             private bool $verified = false;
      29
      30             /** @param (Closure(int): string)|null $applicationError */
-+    31    48x      private function __construct(
++    31    49x      private function __construct(
      32                 private readonly Connection $connection,
      33                 private readonly string $host,
      34                 private readonly int $port,
      35                 private readonly Tls $tls,
      36                 private readonly ?Closure $applicationError,
-+    37    48x      ) {}
++    37    49x      ) {}
      38
      39             /**
      40              * @param list<string> $alpn
      41              * @param (Closure(int): string)|null $applicationError
      42              */
-+    43    54x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
++    43    55x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
      44             {
-+    45    54x          $undialable = Failures::undialable($host, $port);
++    45    55x          $undialable = Failures::undialable($host, $port);
      46
-+    47    54x          if ($undialable instanceof Failure) {
++    47    55x          if ($undialable instanceof Failure) {
 +    48     4x              throw $undialable;
      49                 }
      50
-+    51    50x          $bare = trim($host, '[]');
-+    52    50x          $local = TransportParameters::client('');
++    51    51x          $bare = trim($host, '[]');
++    52    51x          $local = TransportParameters::client('');
      53
      54                 try {
-+    55    50x              $connection = Connection::connect($bare, $port, $bare, $alpn, [
-+    56    50x                  'maxIdleTimeout' => $local->maxIdleTimeout,
-+    57    50x                  'initialMaxData' => $local->initialMaxData,
-+    58    50x                  'initialMaxStreamDataBidiLocal' => $local->initialMaxStreamDataBidiLocal,
-+    59    50x                  'initialMaxStreamDataBidiRemote' => $local->initialMaxStreamDataBidiRemote,
-+    60    50x                  'initialMaxStreamDataUni' => $local->initialMaxStreamDataUni,
-+    61    50x                  'initialMaxStreamsBidi' => $local->initialMaxStreamsBidi,
-+    62    50x                  'initialMaxStreamsUni' => $local->initialMaxStreamsUni,
-+    63    50x                  'ackDelayExponent' => $local->ackDelayExponent,
-+    64    50x                  'maxAckDelay' => $local->maxAckDelay,
-+    65    50x                  'activeConnectionIdLimit' => $local->activeConnectionIdLimit,
-+    66    50x              ]);
++    55    51x              $connection = Connection::connect($bare, $port, $bare, $alpn, [
++    56    51x                  'maxIdleTimeout' => $local->maxIdleTimeout,
++    57    51x                  'initialMaxData' => $local->initialMaxData,
++    58    51x                  'initialMaxStreamDataBidiLocal' => $local->initialMaxStreamDataBidiLocal,
++    59    51x                  'initialMaxStreamDataBidiRemote' => $local->initialMaxStreamDataBidiRemote,
++    60    51x                  'initialMaxStreamDataUni' => $local->initialMaxStreamDataUni,
++    61    51x                  'initialMaxStreamsBidi' => $local->initialMaxStreamsBidi,
++    62    51x                  'initialMaxStreamsUni' => $local->initialMaxStreamsUni,
++    63    51x                  'ackDelayExponent' => $local->ackDelayExponent,
++    64    51x                  'maxAckDelay' => $local->maxAckDelay,
++    65    51x                  'activeConnectionIdLimit' => $local->activeConnectionIdLimit,
++    66    51x              ]);
 +    67     2x          } catch (Exception $error) {
 +    68     2x              throw self::translate($error, $host, $port, null, $applicationError);
      69                 }
      70
-+    71    48x          return new self($connection, $host, $port, $tls, $applicationError);
++    71    49x          return new self($connection, $host, $port, $tls, $applicationError);
      72             }
      73
      74             /** @return resource */
@@ -196,108 +197,114 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     172             }
     173
     174             #[Override]
-+   175     1x      public function stopReceived(int $stream): ?int
++   175     2x      public function resetFinalSize(int $stream): ?int
     176             {
-+   177     1x          return $this->guard(fn(): ?int => $this->connection->stopReceived($stream));
++   177     2x          return $this->guard(fn(): ?int => $this->connection->resetFinalSize($stream));
     178             }
     179
     180             #[Override]
-+   181     1x      public function reset(int $stream, int $code): void
++   181     1x      public function stopReceived(int $stream): ?int
     182             {
-+   183     1x          $this->guard(fn() => $this->connection->reset($stream, $code));
++   183     1x          return $this->guard(fn(): ?int => $this->connection->stopReceived($stream));
     184             }
     185
     186             #[Override]
-+   187     1x      public function stop(int $stream, int $code): void
++   187     1x      public function reset(int $stream, int $code): void
     188             {
-+   189     1x          $this->guard(fn() => $this->connection->stop($stream, $code));
++   189     1x          $this->guard(fn() => $this->connection->reset($stream, $code));
     190             }
     191
     192             #[Override]
-+   193     1x      public function keepAlive(bool $on): void
++   193     1x      public function stop(int $stream, int $code): void
     194             {
-+   195     1x          $this->guard(fn() => $this->connection->keepAlive($on));
++   195     1x          $this->guard(fn() => $this->connection->stop($stream, $code));
     196             }
     197
     198             #[Override]
-+   199     1x      public function close(int $code, string $reason = ''): void
++   199     1x      public function keepAlive(bool $on): void
     200             {
-+   201     1x          $this->guard(fn() => $this->connection->close($code, $reason));
++   201     1x          $this->guard(fn() => $this->connection->keepAlive($on));
     202             }
     203
     204             #[Override]
-+   205     1x      public function closed(): bool
++   205     1x      public function close(int $code, string $reason = ''): void
     206             {
-+   207     1x          return $this->guard(fn(): bool => $this->connection->closed());
++   207     1x          $this->guard(fn() => $this->connection->close($code, $reason));
     208             }
     209
-+   210     9x      private function verify(): void
-    211             {
-+   212     9x          $chain = $this->guard(fn(): ?array => $this->connection->pendingCertificates());
-    213
-+   214     7x          if ($chain === null) {
-+   215     3x              return;
-    216                 }
-    217
-+   218     6x          $this->verified = true;
+    210             #[Override]
++   211     1x      public function closed(): bool
+    212             {
++   213     1x          return $this->guard(fn(): bool => $this->connection->closed());
+    214             }
+    215
++   216     9x      private function verify(): void
+    217             {
++   218     9x          $chain = $this->guard(fn(): ?array => $this->connection->pendingCertificates());
     219
-    220                 try {
-+   221     6x              new CertificateValidator($this->tls)->validate($chain, trim($this->host, '[]'));
-+   222     4x          } catch (HandshakeFailure $failure) {
-+   223     3x              $this->reject($failure->alert->value, $failure->getMessage());
-+   224     1x          } catch (Throwable) {
-+   225     1x              $this->reject(Alert::InternalError->value, 'the server certificate could not be checked because of an unexpected error. Report this to the psr-components maintainers');
-    226                 }
-    227
-+   228     2x          $this->guard(fn() => $this->connection->verdict(null));
-    229             }
-    230
-+   231     4x      private function reject(int $alert, string $message): never
-    232             {
-+   233     4x          $this->failure ??= Failures::handshake($alert, $message);
-    234
-    235                 try {
-+   236     4x              $this->connection->verdict($alert, $message);
-+   237     1x          } catch (Exception) {
-    238                 }
-    239
-+   240     4x          throw $this->failure;
-    241             }
-    242
-    243             /**
-    244              * @template T
-    245              *
-    246              * @param Closure(): T $call
-    247              *
-    248              * @return T
-    249              */
-+   250    46x      private function guard(Closure $call): mixed
-    251             {
-    252                 try {
-+   253    46x              return $call();
-+   254    20x          } catch (Exception $error) {
-+   255    18x              throw $this->failure ??= self::translate($error, $this->host, $this->port, $this->connection, $this->applicationError);
-    256                 }
-    257             }
-    258
-    259             /** @param (Closure(int): string)|null $applicationError */
-+   260    19x      private static function translate(Exception $e, string $host, int $port, ?Connection $connection, ?Closure $applicationError): Failure
-    261             {
-+   262    19x          return match ($e->event) {
-+   263     2x              Exception::RESOLVE => Failures::resolve($host, $e->reason),
-+   264     1x              Exception::CONNECT => Failures::dial($host, $port, $e->reason),
-+   265     3x              Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port),
-+   266     4x              Exception::UNREACHABLE => Failures::unreachable(),
-+   267     1x              Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
-+   268     1x              Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),
-+   269     1x              Exception::PROTOCOL => Failures::local((int) $e->error, $e->reason),
-+   270     2x              Exception::PEER_CLOSED => Failures::peerClosed($e->application, (int) $e->error, $e->reason, $applicationError),
-+   271     2x              Exception::CLOSED => $e->error === null ? Failures::socketClosed() : Failures::closed($e->error, $e->reason, $applicationError),
-+   272     1x              Exception::IDLE => Failures::idle((int) $e->nanoseconds, $connection?->answered() ?? false),
-+   273    19x              default => Failures::statelessReset(),
-    274                 };
-    275             }
-    276         }
++   220     7x          if ($chain === null) {
++   221     3x              return;
+    222                 }
+    223
++   224     6x          $this->verified = true;
+    225
+    226                 try {
++   227     6x              new CertificateValidator($this->tls)->validate($chain, trim($this->host, '[]'));
++   228     4x          } catch (HandshakeFailure $failure) {
++   229     3x              $this->reject($failure->alert->value, $failure->getMessage());
++   230     1x          } catch (Throwable) {
++   231     1x              $this->reject(Alert::InternalError->value, 'the server certificate could not be checked because of an unexpected error. Report this to the psr-components maintainers');
+    232                 }
+    233
++   234     2x          $this->guard(fn() => $this->connection->verdict(null));
+    235             }
+    236
++   237     4x      private function reject(int $alert, string $message): never
+    238             {
++   239     4x          $this->failure ??= Failures::handshake($alert, $message);
+    240
+    241                 try {
++   242     4x              $this->connection->verdict($alert, $message);
++   243     1x          } catch (Exception) {
+    244                 }
+    245
++   246     4x          throw $this->failure;
+    247             }
+    248
+    249             /**
+    250              * @template T
+    251              *
+    252              * @param Closure(): T $call
+    253              *
+    254              * @return T
+    255              */
++   256    47x      private function guard(Closure $call): mixed
+    257             {
+    258                 try {
++   259    47x              return $call();
++   260    20x          } catch (Exception $error) {
++   261    18x              throw $this->failure ??= self::translate($error, $this->host, $this->port, $this->connection, $this->applicationError);
+    262                 }
+    263             }
+    264
+    265             /** @param (Closure(int): string)|null $applicationError */
++   266    19x      private static function translate(Exception $e, string $host, int $port, ?Connection $connection, ?Closure $applicationError): Failure
+    267             {
++   268    19x          return match ($e->event) {
++   269     2x              Exception::RESOLVE => Failures::resolve($host, $e->reason),
++   270     1x              Exception::CONNECT => Failures::dial($host, $port, $e->reason),
++   271     3x              Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port),
++   272     4x              Exception::UNREACHABLE => Failures::unreachable(),
++   273     1x              Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
++   274     1x              Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),
++   275     1x              Exception::PROTOCOL => Failures::local((int) $e->error, $e->reason),
++   276     2x              Exception::PEER_CLOSED => Failures::peerClosed($e->application, (int) $e->error, $e->reason, $applicationError),
++   277     2x              Exception::CLOSED => $e->error === null ? Failures::socketClosed() : Failures::closed($e->error, $e->reason, $applicationError),
++   278     1x              Exception::IDLE => Failures::idle((int) $e->nanoseconds, $connection?->answered() ?? false),
++   279    19x              default => Failures::statelessReset(),
+    280                 };
+    281             }
+    282         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

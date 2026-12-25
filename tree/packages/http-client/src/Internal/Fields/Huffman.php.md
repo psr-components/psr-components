@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 48 of 48.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Fields/Huffman.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Fields/Huffman.php) at `715b950`
 
 ## Uncovered lines
 
@@ -348,43 +348,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     324
     325             private const array ACCEPTING = [0 => true, 16 => true, 32 => true, 48 => true, 64 => true, 80 => true, 96 => true, 112 => true];
     326
-+   327   588x      public static function encode(string $bytes): string
++   327   593x      public static function encode(string $bytes): string
     328             {
-+   329   588x          $out = '';
-+   330   588x          $bits = 0;
-+   331   588x          $count = 0;
-+   332   588x          $length = strlen($bytes);
++   329   593x          $out = '';
++   330   593x          $bits = 0;
++   331   593x          $count = 0;
++   332   593x          $length = strlen($bytes);
     333
-+   334   588x          for ($i = 0; $i < $length; ++$i) {
-+   335   588x              $byte = ord($bytes[$i]);
-+   336   588x              $bits = ($bits << self::LENGTHS[$byte]) | self::CODES[$byte];
-+   337   588x              $count += self::LENGTHS[$byte];
++   334   593x          for ($i = 0; $i < $length; ++$i) {
++   335   593x              $byte = ord($bytes[$i]);
++   336   593x              $bits = ($bits << self::LENGTHS[$byte]) | self::CODES[$byte];
++   337   593x              $count += self::LENGTHS[$byte];
     338
-+   339   588x              while ($count >= 8) {
-+   340   588x                  $count -= 8;
-+   341   588x                  $out .= chr(($bits >> $count) & 0xff);
++   339   593x              while ($count >= 8) {
++   340   593x                  $count -= 8;
++   341   593x                  $out .= chr(($bits >> $count) & 0xff);
     342                     }
     343
-+   344   588x              $bits &= (1 << $count) - 1;
++   344   593x              $bits &= (1 << $count) - 1;
     345                 }
     346
-+   347   588x          if ($count > 0) {
-+   348   583x              $out .= chr((($bits << (8 - $count)) | ((1 << (8 - $count)) - 1)) & 0xff);
++   347   593x          if ($count > 0) {
++   348   588x              $out .= chr((($bits << (8 - $count)) | ((1 << (8 - $count)) - 1)) & 0xff);
     349                 }
     350
-+   351   588x          return $out;
++   351   593x          return $out;
     352             }
     353
-+   354   598x      public static function length(string $bytes): int
++   354   603x      public static function length(string $bytes): int
     355             {
-+   356   598x          $bits = 0;
-+   357   598x          $length = strlen($bytes);
++   356   603x          $bits = 0;
++   357   603x          $length = strlen($bytes);
     358
-+   359   598x          for ($i = 0; $i < $length; ++$i) {
-+   360   594x              $bits += self::LENGTHS[ord($bytes[$i])];
++   359   603x          for ($i = 0; $i < $length; ++$i) {
++   360   599x              $bits += self::LENGTHS[ord($bytes[$i])];
     361                 }
     362
-+   363   598x          return intdiv($bits + 7, 8);
++   363   603x          return intdiv($bits + 7, 8);
     364             }
     365
 +   366   290x      public static function decode(string $bytes, int $maxLength): string

@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Php/ReceiveStream.php`
 
-**100.0%** of lines covered: 41 of 41.
+**100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `ad541fd`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `715b950`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-25 | no change | 100.0% | [#92 fix\(http-client\): fair HTTP/3 uploads, resets that prove a response began, ASCII-only certificate names](https://github.com/psr-components/psr-components/pull/92) |
 | 2026-12-25 | no change | 100.0% | [#89 fix\(http-client\): close four low-severity findings in the PHP QUIC transport](https://github.com/psr-components/psr-components/pull/89) |
 | 2026-12-23 | no change | 100.0% | [#62 fix\(http-client\): tighten QUIC stream resets, probes and ACKs, and the TLS suite list](https://github.com/psr-components/psr-components/pull/62) |
 | 2026-12-21 | added | 100.0% | [#55 feat\(http-client\): QUIC v1 transport in PHP for HTTP/3](https://github.com/psr-components/psr-components/pull/55) |
@@ -53,122 +54,127 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28
      29             private ?StopSending $stop = null;
      30
-+    31   466x      public function __construct(public readonly int $id, private readonly int $window)
++    31   472x      public function __construct(public readonly int $id, private readonly int $window)
      32             {
-+    33   466x          $this->credit = new FlowCredit($window);
-+    34   466x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
++    33   472x          $this->credit = new FlowCredit($window);
++    34   472x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
      35             }
      36
-+    37   423x      public function data(Stream $frame): int
++    37   429x      public function data(Stream $frame): int
      38             {
-+    39   423x          $grown = $this->account($frame->offset + \strlen($frame->data), $frame->fin);
-+    40   421x          $this->reassembly?->add($frame->offset, $frame->data);
++    39   429x          $grown = $this->account($frame->offset + \strlen($frame->data), $frame->fin);
++    40   427x          $this->reassembly?->add($frame->offset, $frame->data);
      41
-+    42   421x          return $grown;
++    42   427x          return $grown;
      43             }
      44
-+    45    74x      public function reset(ResetStream $frame): int
++    45    80x      public function reset(ResetStream $frame): int
      46             {
-+    47    74x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    48    74x          $grown = $this->account($frame->finalSize, true);
++    47    80x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    48    80x          $grown = $this->account($frame->finalSize, true);
      49
-+    50    70x          if (!$whole) {
-+    51    65x              $this->resetCode = $frame->errorCode;
-+    52    65x              $this->reassembly = null;
++    50    76x          if (!$whole) {
++    51    71x              $this->resetCode = $frame->errorCode;
++    52    71x              $this->reassembly = null;
      53                 }
      54
-+    55    70x          return $grown;
++    55    76x          return $grown;
      56             }
      57
-+    58   397x      public function read(): string
++    58   403x      public function read(): string
      59             {
-+    60   397x          if (!$this->reassembly instanceof Reassembly) {
++    60   403x          if (!$this->reassembly instanceof Reassembly) {
 +    61    19x              $this->resetRead = null !== $this->resetCode;
      62
 +    63    19x              return '';
      64                 }
      65
-+    66   391x          return $this->reassembly->read();
++    66   397x          return $this->reassembly->read();
      67             }
      68
-+    69   417x      public function finished(): bool
++    69   423x      public function finished(): bool
      70             {
-+    71   417x          return null !== $this->resetCode || $this->consumed() === $this->finalSize;
++    71   423x          return null !== $this->resetCode || $this->consumed() === $this->finalSize;
      72             }
      73
-+    74   349x      public function resetCode(): ?int
++    74   355x      public function resetCode(): ?int
      75             {
-+    76   349x          return $this->resetCode;
++    76   355x          return $this->resetCode;
      77             }
      78
-+    79    66x      public function stop(int $code): ?StopSending
++    79    19x      public function resetFinalSize(): ?int
      80             {
-+    81    66x          $this->reassembly = null;
-     82
-+    83    66x          if ($this->stop instanceof StopSending) {
-+    84     3x              return null;
-     85                 }
-     86
-+    87    66x          $this->stop = new StopSending($this->id, $code);
-     88
-+    89    66x          return null === $this->resetCode ? $this->stop : null;
-     90             }
++    81    19x          return null === $this->resetCode ? null : $this->finalSize;
+     82             }
+     83
++    84    66x      public function stop(int $code): ?StopSending
+     85             {
++    86    66x          $this->reassembly = null;
+     87
++    88    66x          if ($this->stop instanceof StopSending) {
++    89     3x              return null;
+     90                 }
      91
-+    92    11x      public function lostStop(): ?StopSending
-     93             {
-+    94    11x          return $this->finished() ? null : $this->stop;
++    92    66x          $this->stop = new StopSending($this->id, $code);
+     93
++    94    66x          return null === $this->resetCode ? $this->stop : null;
      95             }
      96
-+    97   434x      public function update(): ?MaxStreamData
++    97    11x      public function lostStop(): ?StopSending
      98             {
-+    99   434x          if (null !== $this->finalSize) {
-+   100   341x              return null;
-    101                 }
-    102
-+   103   422x          $maximum = $this->credit->advance($this->consumed(), $this->window);
-    104
-+   105   422x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
-    106             }
++    99    11x          return $this->finished() ? null : $this->stop;
+    100             }
+    101
++   102   440x      public function update(): ?MaxStreamData
+    103             {
++   104   440x          if (null !== $this->finalSize) {
++   105   347x              return null;
+    106                 }
     107
-+   108     2x      public function maximum(): ?MaxStreamData
-    109             {
-+   110     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   108   428x          $maximum = $this->credit->advance($this->consumed(), $this->window);
+    109
++   110   428x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     111             }
     112
-+   113   442x      public function consumed(): int
++   113     3x      public function maximum(): ?MaxStreamData
     114             {
-+   115   442x          return $this->reassembly?->readOffset() ?? $this->highest;
++   115     3x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     116             }
     117
-+   118   380x      public function done(): bool
++   118   448x      public function consumed(): int
     119             {
-+   120   380x          return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
++   120   448x          return $this->reassembly?->readOffset() ?? $this->highest;
     121             }
     122
-+   123   425x      private function account(int $end, bool $fin): int
++   123   385x      public function done(): bool
     124             {
-+   125   425x          if (null !== $this->finalSize && ($end > $this->finalSize || ($fin && $end !== $this->finalSize))) {
-+   126     8x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer sent stream %d data or a final size of %d against the final size %d it set; close the connection.', $this->id, $end, $this->finalSize));
-    127                 }
-    128
-+   129   425x          if ($fin && $end < $this->highest) {
-+   130     4x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer set stream %d final size to %d after sending data up to %d; close the connection.', $this->id, $end, $this->highest));
-    131                 }
-    132
-+   133   425x          if ($end > $this->credit->limit()) {
-+   134     5x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent stream %d data up to offset %d, beyond the MAX_STREAM_DATA %d we advertised; close the connection.', $this->id, $end, $this->credit->limit()));
-    135                 }
-    136
-+   137   424x          $grown = max(0, $end - $this->highest);
-+   138   424x          $this->highest += $grown;
-    139
-+   140   424x          if ($fin) {
-+   141   350x              $this->finalSize = $end;
-    142                 }
-    143
-+   144   424x          return $grown;
-    145             }
-    146         }
++   125   385x          return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
+    126             }
+    127
++   128   431x      private function account(int $end, bool $fin): int
+    129             {
++   130   431x          if (null !== $this->finalSize && ($end > $this->finalSize || ($fin && $end !== $this->finalSize))) {
++   131     8x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer sent stream %d data or a final size of %d against the final size %d it set; close the connection.', $this->id, $end, $this->finalSize));
+    132                 }
+    133
++   134   431x          if ($fin && $end < $this->highest) {
++   135     4x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer set stream %d final size to %d after sending data up to %d; close the connection.', $this->id, $end, $this->highest));
+    136                 }
+    137
++   138   431x          if ($end > $this->credit->limit()) {
++   139     5x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent stream %d data up to offset %d, beyond the MAX_STREAM_DATA %d we advertised; close the connection.', $this->id, $end, $this->credit->limit()));
+    140                 }
+    141
++   142   430x          $grown = max(0, $end - $this->highest);
++   143   430x          $this->highest += $grown;
+    144
++   145   430x          if ($fin) {
++   146   356x              $this->finalSize = $end;
+    147                 }
+    148
++   149   430x          return $grown;
+    150             }
+    151         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

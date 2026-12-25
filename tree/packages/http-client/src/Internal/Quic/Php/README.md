@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,843 of 1,843.
+**100.0%** covered: 1,847 of 1,847.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -11,7 +11,7 @@
 | [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
 | [Buffer.php](Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ConnectionIds.php](ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 252 | 252 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 253 | 253 | 0 |
 | [FlowCredit.php](FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [FrameCodec.php](FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [InitialSecrets.php](InitialSecrets.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
@@ -23,10 +23,10 @@
 | [PacketNumber.php](PacketNumber.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [PacketSpace.php](PacketSpace.php.md) | 100.0% | ██████████ | 105 | 105 | 0 |
 | [Packets.php](Packets.php.md) | 100.0% | ██████████ | 118 | 118 | 0 |
-| [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 75 | 75 | 0 |
+| [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 76 | 76 | 0 |
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
-| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
+| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
 | [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -34,7 +34,7 @@
 | [SendStream.php](SendStream.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [SentPacket.php](SentPacket.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Streams.php](Streams.php.md) | 100.0% | ██████████ | 97 | 97 | 0 |
-| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 100 | 100 | 0 |
+| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 101 | 101 | 0 |
 | [TransportError.php](TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [TransportParameters.php](TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
 | [UdpDatagrams.php](UdpDatagrams.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |

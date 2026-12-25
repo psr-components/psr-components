@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 65 of 65.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Http3/RequestStream.php) at `ad541fd`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Http3/RequestStream.php) at `715b950`
 
 ## Uncovered lines
 
@@ -74,24 +74,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      49             private readonly FrameReader $frames;
      50
      51             /** @param Closure(int, list<array{string, string}>): BodySink $sinkFor */
-+    52   267x      public function __construct(private readonly bool $head, private readonly Closure $sinkFor, private readonly Decoder $decoder)
++    52   272x      public function __construct(private readonly bool $head, private readonly Closure $sinkFor, private readonly Decoder $decoder)
      53             {
-+    54   267x          $this->frames = new FrameReader(self::MAX_HEADERS);
++    54   272x          $this->frames = new FrameReader(self::MAX_HEADERS);
      55             }
      56
-+    57   267x      public function opened(int $id): void
++    57   272x      public function opened(int $id): void
      58             {
-+    59   267x          $this->id = $id;
++    59   272x          $this->id = $id;
      60             }
      61
-+    62   267x      public function wrote(int $bytes): void
++    62   272x      public function wrote(int $bytes): void
      63             {
-+    64   267x          $this->written += $bytes;
++    64   272x          $this->written += $bytes;
      65             }
      66
-+    67   266x      public function closeSending(): void
++    67   271x      public function closeSending(): void
      68             {
-+    69   266x          $this->sendClosed = true;
++    69   271x          $this->sendClosed = true;
      70             }
      71
 +    72    11x      public function stoppedByServer(): void
@@ -99,9 +99,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    74    11x          $this->stopped = true;
      75             }
      76
-+    77    85x      public function fail(Throwable $error): void
++    77    89x      public function fail(Throwable $error): void
      78             {
-+    79    85x          $this->error = $error;
++    79    89x          $this->error = $error;
      80             }
      81
 +    82    14x      public function answered(): bool
@@ -109,33 +109,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    84    14x          return $this->status !== 0;
      85             }
      86
-+    87    17x      public function begun(): bool
++    87    21x      public function begun(): bool
      88             {
-+    89    17x          return $this->begun;
++    89    21x          return $this->begun;
      90             }
      91
-+    92   267x      public function open(): bool
++    92   272x      public function open(): bool
      93             {
-+    94   267x          return !$this->ended && !$this->error instanceof Throwable;
++    94   272x          return !$this->ended && !$this->error instanceof Throwable;
      95             }
      96
-+    97   267x      public function uploading(): bool
++    97   272x      public function uploading(): bool
      98             {
-+    99   267x          return $this->open() && !$this->stopped;
++    99   272x          return $this->open() && !$this->stopped;
     100             }
     101
-+   102   267x      public function receive(string $bytes, bool $fin): ?ErrorCode
++   102   272x      public function receive(string $bytes, bool $fin): ?ErrorCode
     103             {
-+   104   267x          $this->frames->push($bytes);
-+   105   267x          $this->begun = $this->begun || $bytes !== '';
++   104   272x          $this->frames->push($bytes);
++   105   272x          $this->begun = $this->begun || $bytes !== '';
     106
     107                 try {
-+   108   267x              while ($this->open() && ($frame = $this->frames->next()) instanceof Frame) {
-+   109   230x                  $this->frame($frame);
++   108   272x              while ($this->open() && ($frame = $this->frames->next()) instanceof Frame) {
++   109   231x                  $this->frame($frame);
     110                     }
     111
-+   112   267x              if ($fin && $this->open()) {
-+   113   267x                  $this->finish();
++   112   272x              if ($fin && $this->open()) {
++   113   272x                  $this->finish();
     114                     }
 +   115    31x          } catch (Malformed $error) {
 +   116    20x              $this->fail($error);
@@ -143,108 +143,108 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   118    20x              return ErrorCode::MessageError;
     119                 }
     120
-+   121   267x          return $this->error instanceof Throwable ? ErrorCode::RequestCancelled : null;
++   121   272x          return $this->error instanceof Throwable ? ErrorCode::RequestCancelled : null;
     122             }
     123
     124             /** @return array{int, list<array{string, string}>, BodySink} */
-+   125   260x      public function result(): array
++   125   265x      public function result(): array
     126             {
-+   127   260x          if ($this->error instanceof Throwable) {
-+   128    91x              throw $this->error;
++   127   265x          if ($this->error instanceof Throwable) {
++   128    95x              throw $this->error;
     129                 }
     130
-+   131   204x          return [$this->status, $this->fields, $this->sink ?? throw new LogicException('The response has no body yet.')];
++   131   205x          return [$this->status, $this->fields, $this->sink ?? throw new LogicException('The response has no body yet.')];
     132             }
     133
-+   134   230x      private function frame(Frame $frame): void
++   134   231x      private function frame(Frame $frame): void
     135             {
-+   136   230x          if ($this->trailed) {
++   136   231x          if ($this->trailed) {
 +   137     2x              throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent frame type 0x%x on request stream %d after the trailers, which end the response', $frame->type, $this->id));
     138                 }
     139
-+   140   230x          match ($frame->type) {
-+   141   227x              FrameType::HEADERS => $this->headers($frame->payload),
-+   142   176x              FrameType::DATA => $this->data($frame->payload),
++   140   231x          match ($frame->type) {
++   141   228x              FrameType::HEADERS => $this->headers($frame->payload),
++   142   177x              FrameType::DATA => $this->data($frame->payload),
 +   143     1x              FrameType::PUSH_PROMISE => throw new ProtocolError(ErrorCode::IdError, sprintf('the server sent PUSH_PROMISE on request stream %d, though this client allowed no pushes', $this->id)),
 +   144     2x              default => throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent frame type 0x%x on request stream %d, where HTTP/3 forbids it', $frame->type, $this->id)),
     145                 };
     146             }
     147
-+   148   227x      private function headers(string $section): void
++   148   228x      private function headers(string $section): void
     149             {
-+   150   227x          $fields = $this->decoder->decode($section) ?? throw new Malformed(sprintf('the response field section is larger than %d bytes or %d lines', $this->decoder->maxSize, $this->decoder->maxLines));
++   150   228x          $fields = $this->decoder->decode($section) ?? throw new Malformed(sprintf('the response field section is larger than %d bytes or %d lines', $this->decoder->maxSize, $this->decoder->maxLines));
     151
-+   152   225x          if ($this->status !== 0) {
++   152   226x          if ($this->status !== 0) {
 +   153     5x              ResponseFields::trailers($fields);
 +   154     4x              $this->trailed = true;
     155
 +   156     4x              return;
     157                 }
     158
-+   159   225x          [$status, $headers] = ResponseFields::check($fields);
++   159   226x          [$status, $headers] = ResponseFields::check($fields);
     160
-+   161   223x          if ($status < 200) {
++   161   224x          if ($status < 200) {
 +   162     5x              return;
     163                 }
     164
-+   165   221x          $this->status = $status;
-+   166   221x          $this->fields = $headers;
-+   167   221x          $this->expected = ResponseFields::contentLength($headers);
++   165   222x          $this->status = $status;
++   166   222x          $this->fields = $headers;
++   167   222x          $this->expected = ResponseFields::contentLength($headers);
     168
     169                 try {
-+   170   221x              $this->sink = ($this->sinkFor)($status, $headers);
++   170   222x              $this->sink = ($this->sinkFor)($status, $headers);
 +   171     3x          } catch (Malformed $error) {
 +   172     3x              $this->error = $error;
     173                 }
     174             }
     175
-+   176   176x      private function data(string $bytes): void
++   176   177x      private function data(string $bytes): void
     177             {
-+   178   176x          if (!$this->sink instanceof BodySink) {
++   178   177x          if (!$this->sink instanceof BodySink) {
 +   179     2x              throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('the server sent DATA on request stream %d before the response headers', $this->id));
     180                 }
     181
-+   182   174x          if ($bytes === '') {
++   182   175x          if ($bytes === '') {
 +   183     3x              return;
     184                 }
     185
-+   186   172x          $this->received += strlen($bytes);
++   186   173x          $this->received += strlen($bytes);
     187
-+   188   172x          if ($this->bodiless()) {
++   188   173x          if ($this->bodiless()) {
 +   189     4x              throw new Malformed(sprintf('the server sent DATA with %s, which has no body', $this->head ? 'the response to HEAD' : sprintf('a %d response', $this->status)));
     190                 }
     191
-+   192   172x          if ($this->expected !== null && $this->received > $this->expected) {
++   192   173x          if ($this->expected !== null && $this->received > $this->expected) {
 +   193     1x              throw $this->mismatch();
     194                 }
     195
     196                 try {
-+   197   172x              $this->sink->push($bytes);
++   197   173x              $this->sink->push($bytes);
 +   198     3x          } catch (Malformed $error) {
 +   199     3x              $this->error = $error;
     200                 }
     201             }
     202
-+   203   207x      private function finish(): void
++   203   208x      private function finish(): void
     204             {
-+   205   207x          if ($this->frames->midFrame()) {
++   205   208x          if ($this->frames->midFrame()) {
 +   206     1x              throw new Malformed('the response stream ended in the middle of a frame');
     207                 }
     208
-+   209   207x          if ($this->status === 0) {
++   209   208x          if ($this->status === 0) {
 +   210     1x              throw new Malformed('the response stream ended before the final response headers');
     211                 }
     212
-+   213   207x          if (!$this->bodiless() && $this->expected !== null && $this->expected !== $this->received) {
++   213   208x          if (!$this->bodiless() && $this->expected !== null && $this->expected !== $this->received) {
 +   214     4x              throw $this->mismatch();
     215                 }
     216
-+   217   204x          $this->ended = true;
++   217   205x          $this->ended = true;
     218             }
     219
-+   220   216x      private function bodiless(): bool
++   220   217x      private function bodiless(): bool
     221             {
-+   222   216x          return $this->head || $this->status === 204 || $this->status === 304;
++   222   217x          return $this->head || $this->status === 204 || $this->status === 304;
     223             }
     224
 +   225     5x      private function mismatch(): Malformed

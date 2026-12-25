@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Safety.php) at `ad541fd`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Safety.php) at `715b950`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const array WITHOUT_BODY = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
      17
-+    18    27x      public static function repeatable(RequestInterface $request): bool
++    18    28x      public static function repeatable(RequestInterface $request): bool
      19             {
-+    20    27x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
++    20    28x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
      21             }
      22
 +    23   127x      public static function resendable(RequestInterface $request): bool

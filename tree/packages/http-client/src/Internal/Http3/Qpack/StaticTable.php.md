@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Http3/Qpack/StaticTable.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Http3/Qpack/StaticTable.php) at `715b950`
 
 ## Uncovered lines
 
@@ -138,20 +138,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     115             /** @var array{exact: array<string, int>, names: array<string, int>}|null */
     116             private static ?array $lookup = null;
     117
-+   118   433x      public static function index(string $name, string $value): ?int
++   118   438x      public static function index(string $name, string $value): ?int
     119             {
-+   120   433x          return self::lookup()['exact'][$name . "\0" . $value] ?? null;
++   120   438x          return self::lookup()['exact'][$name . "\0" . $value] ?? null;
     121             }
     122
-+   123   353x      public static function nameIndex(string $name): ?int
++   123   358x      public static function nameIndex(string $name): ?int
     124             {
-+   125   353x          return self::lookup()['names'][$name] ?? null;
++   125   358x          return self::lookup()['names'][$name] ?? null;
     126             }
     127
     128             /** @return array{exact: array<string, int>, names: array<string, int>} */
-+   129   448x      private static function lookup(): array
++   129   453x      private static function lookup(): array
     130             {
-+   131   448x          if (self::$lookup === null) {
++   131   453x          if (self::$lookup === null) {
 +   132     1x              $lookup = ['exact' => [], 'names' => []];
     133
 +   134     1x              foreach (self::ENTRIES as $index => [$name, $value]) {
@@ -162,7 +162,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   139     1x              self::$lookup = $lookup;
     140                 }
     141
-+   142   448x          return self::$lookup;
++   142   453x          return self::$lookup;
     143             }
     144         }
 ```

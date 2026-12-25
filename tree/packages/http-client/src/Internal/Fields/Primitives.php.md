@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Fields/Primitives.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Fields/Primitives.php) at `715b950`
 
 ## Uncovered lines
 
@@ -34,36 +34,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             private const int MAX_INTEGER = 0x7fffffff;
      13
-+    14   697x      public static function integer(int $value, int $prefixBits, int $flags): string
++    14   702x      public static function integer(int $value, int $prefixBits, int $flags): string
      15             {
-+    16   697x          $max = (1 << $prefixBits) - 1;
++    16   702x          $max = (1 << $prefixBits) - 1;
      17
-+    18   697x          if ($value < $max) {
-+    19   662x              return chr(($flags | $value) & 0xff);
++    18   702x          if ($value < $max) {
++    19   667x              return chr(($flags | $value) & 0xff);
      20                 }
      21
-+    22   236x          $out = chr(($flags | $max) & 0xff);
-+    23   236x          $value -= $max;
++    22   239x          $out = chr(($flags | $max) & 0xff);
++    23   239x          $value -= $max;
      24
-+    25   236x          while ($value >= 128) {
++    25   239x          while ($value >= 128) {
 +    26    15x              $out .= chr(($value & 0x7f) | 0x80);
 +    27    15x              $value >>= 7;
      28                 }
      29
-+    30   236x          return $out . chr($value & 0x7f);
++    30   239x          return $out . chr($value & 0x7f);
      31             }
      32
-+    33   661x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
++    33   662x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
      34             {
-+    35   661x          if ($offset >= strlen($block)) {
++    35   662x          if ($offset >= strlen($block)) {
 +    36     3x              throw self::cut('an integer');
      37                 }
      38
-+    39   660x          $max = (1 << $prefixBits) - 1;
-+    40   660x          $value = ord($block[$offset++]) & $max;
++    39   661x          $max = (1 << $prefixBits) - 1;
++    40   661x          $value = ord($block[$offset++]) & $max;
      41
-+    42   660x          if ($value < $max) {
-+    43   647x              return $value;
++    42   661x          if ($value < $max) {
++    43   648x              return $value;
      44                 }
      45
 +    46   189x          for ($shift = 0; ; $shift += 7) {
@@ -88,15 +88,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      65                 }
      66             }
      67
-+    68   594x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
++    68   599x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
      69             {
-+    70   594x          $coded = Huffman::length($value);
++    70   599x          $coded = Huffman::length($value);
      71
-+    72   594x          if ($coded < strlen($value)) {
-+    73   581x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
++    72   599x          if ($coded < strlen($value)) {
++    73   586x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
      74                 }
      75
-+    76   219x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
++    76   221x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
      77             }
      78
 +    79   333x      public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
