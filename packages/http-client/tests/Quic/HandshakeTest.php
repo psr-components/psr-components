@@ -5,10 +5,12 @@ declare(strict_types=1);
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\Assembler;
+use PsrComponents\Http\Client\Internal\Quic\Php\FrameCodec;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ack;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Crypto;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\HandshakeDone;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Padding;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\RetireConnectionId;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
@@ -166,6 +168,66 @@ it('leaves an ACK that does not fit for the next datagram', function (): void {
         ->and(strlen((string) $third))->toBe(1_200)
         ->and(array_map(static fn(?string $datagram): int => count(Packets::split((string) $datagram, 8)), [$first, $second, $third]))->toBe([1, 1, 2])
         ->and($assembler->datagram([$initial, $handshake], TestServer::SCID, TestServer::CLIENT_SCID, '', 0, static fn(): null => null))->toBeNull();
+});
+
+it('answers a packet that elicited no ACK with a PING and an ACK while an earlier ACK is unconfirmed, once between probes and in the Initial and Handshake spaces only', function (Space $kind, array $sent): void {
+    $cc = new NewReno();
+    $assembler = new Assembler(new Recovery(new Rtt(), $cc, 25 * Link::MS), $cc, 3, 25 * Link::MS);
+    $space = new PacketSpace($kind);
+    [$client, $server] = InitialSecrets::for(TestServer::CLIENT_DCID);
+    $space->install($server, $client);
+    $frames = static function (int $now) use ($assembler, $space, $client): array {
+        $datagram = $assembler->datagram([$space], TestServer::SCID, TestServer::CLIENT_SCID, '', $now, static fn(): null => null);
+        $packet = $datagram === null ? null : Packets::open($datagram, $client, -1, 8);
+
+        if ($packet === null) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(static fn(object $frame): string => $frame::class, array_filter(FrameCodec::parse($packet->payload, $packet->type), static fn(object $frame): bool => !$frame instanceof Padding))));
+    };
+    $space->acks->received(0, true, 0);
+    $due = $frames(25 * Link::MS);
+    $space->acks->received(1, false, 1_000 * Link::MS);
+    $answer = $frames(1_000 * Link::MS + 500_000);
+    $space->acks->received(2, false, 2_000 * Link::MS);
+    $second = $frames(2_000 * Link::MS);
+    $space->probe(1);
+    $probe = $frames(3_000 * Link::MS);
+    $space->acks->received(3, false, 4_000 * Link::MS);
+    $afterProbe = $frames(4_000 * Link::MS);
+    $space->acks->acknowledged(3);
+    $space->acks->received(4, false, 5_000 * Link::MS);
+
+    expect([$due, $answer, $second, $probe, $afterProbe, $frames(5_000 * Link::MS)])->toBe($sent);
+})->with([
+    'the Initial space' => [Space::Initial, [[Ack::class], [Ack::class, Ping::class], [], [Ping::class], [Ack::class, Ping::class], []]],
+    'the Handshake space' => [Space::Handshake, [[Ack::class], [Ack::class, Ping::class], [], [Ping::class], [Ack::class, Ping::class], []]],
+    'the 1-RTT space, where the server\'s own probe timer recovers a lost ACK' => [Space::Application, [[Ack::class], [], [], [Ping::class], [], []]],
+]);
+
+it('holds the PING that answers a packet which elicited no ACK while the congestion window is closed', function (): void {
+    $cc = new NewReno();
+    $assembler = new Assembler(new Recovery(new Rtt(), $cc, 25 * Link::MS), $cc, 3, 25 * Link::MS);
+    $space = new PacketSpace(Space::Initial);
+    [$client, $server] = InitialSecrets::for(TestServer::CLIENT_DCID);
+    $space->install($server, $client);
+    $space->sendCrypto(str_repeat('c', 20_000));
+    $send = static fn(int $now): ?string => $assembler->datagram([$space], TestServer::SCID, TestServer::CLIENT_SCID, '', $now, static fn(): null => null);
+    $flight = 0;
+
+    while ($send(0) !== null) {
+        ++$flight;
+    }
+
+    $space->acks->received(0, true, 0);
+    $due = $send(0);
+    $space->acks->received(1, false, 1_000 * Link::MS);
+
+    expect($flight)->toBe(10)
+        ->and($cc->canSend(Assembler::MAX_DATAGRAM))->toBeFalse()
+        ->and($due)->not->toBeNull()
+        ->and($send(1_000 * Link::MS))->toBeNull();
 });
 
 it('drops a Handshake packet past the buffer limit and completes once the server retransmits it', function (): void {
@@ -535,6 +597,48 @@ it('acknowledges the server\'s ACK-only Initial in its next probe, so a server w
         ->and($quiet)->toBeNull()
         ->and(array_values(array_filter($received, static fn(object $frame): bool => $frame instanceof Ack)))->toHaveCount(1);
 });
+
+it('answers the server\'s ACK-only Initial with a PING and a fresh ACK while the packet that acknowledged its Initial PING may have been lost, so a server whose ServerHello was lost learns it from the gap without a late RTT sample', function (int $later, bool $answers): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while ($server->transmit(10 * Link::MS) !== null) {
+    }
+
+    $server->send('Initial', new Ping(), 20 * Link::MS);
+    $client->receive((string) $server->transmit(20 * Link::MS), 30 * Link::MS);
+    $lost = (string) $client->transmit(30 * Link::MS);
+    $probeAt = (int) $client->timer();
+    $client->expire($probeAt);
+    $received = [];
+    $server->drop = static function (array $frames) use (&$received): bool {
+        $received[] = array_values(array_filter($frames, static fn(object $frame): bool => $frame instanceof Ack || $frame instanceof Ping));
+
+        return false;
+    };
+    $server->receive((string) $client->transmit($probeAt), $probeAt + 10 * Link::MS);
+    $second = (string) $client->transmit($probeAt);
+    $probes = $received;
+    $received = [];
+    $client->receive((string) $server->transmit($probeAt + 10 * Link::MS), $probeAt + 20 * Link::MS);
+    $answer = $client->transmit($probeAt + 20 * Link::MS + $later);
+    $server->receive((string) $answer, $probeAt + 30 * Link::MS);
+    $answered = $received;
+    $client->receive((string) $server->transmit($probeAt + 30 * Link::MS), $probeAt + 40 * Link::MS);
+
+    expect(Link::carriesInitial($lost))->toBeTrue()
+        ->and(Link::carriesInitial($second))->toBeTrue()
+        ->and(array_merge(...$probes))->each->not->toBeInstanceOf(Ack::class)
+        ->and($answer !== null)->toBe($answers)
+        ->and(array_map(static fn(array $frames): array => array_map(static fn(object $frame): string => $frame::class, $frames), $answered))->toBe($answers ? [[Ack::class, Ping::class]] : [])
+        ->and($client->transmit($probeAt + 40 * Link::MS))->toBeNull()
+        ->and($client->failure())->toBeNull();
+})->with([
+    'in the same instant' => [0, true],
+    'half a millisecond later, as a flush after a batch of datagrams is' => [500_000, true],
+    'two milliseconds later, when the ACK would no longer be fresh' => [2 * Link::MS, false],
+]);
 
 it('resends its Finished as soon as the server repeats its Handshake flight, before its own probe timer fires', function (): void {
     $client = TestServer::core();

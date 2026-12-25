@@ -34,6 +34,8 @@ final class PacketSpace
 
     public int $probes = 0;
 
+    public bool $answered = false;
+
     private readonly Reassembly $incoming;
 
     private readonly SendStream $outgoing;

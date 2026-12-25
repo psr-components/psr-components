@@ -143,6 +143,21 @@ it('reports packets that elicited no ACK however old they are when it has receiv
     expect($tracker->unreported(5_000_000_000, 0))->toBeTrue();
 });
 
+it('counts the acknowledgement of an ack-eliciting packet as unconfirmed until the peer has seen an ACK that covers it', function (): void {
+    $tracker = new AckTracker();
+    $empty = $tracker->unconfirmed();
+    $tracker->received(0, false, 0);
+    $ackOnly = $tracker->unconfirmed();
+    $tracker->received(1, true, 0);
+    $tracker->sent();
+    $sent = $tracker->unconfirmed();
+    $tracker->acknowledged(0);
+    $below = $tracker->unconfirmed();
+    $tracker->acknowledged(1);
+
+    expect([$empty, $ackOnly, $sent, $below, $tracker->unconfirmed()])->toBe([false, false, true, true, false]);
+});
+
 it('keeps at most 64 ranges and drops the oldest', function (): void {
     $tracker = new AckTracker();
     for ($i = 0; $i < 64; ++$i) {
