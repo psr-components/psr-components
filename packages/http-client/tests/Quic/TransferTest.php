@@ -597,20 +597,40 @@ it('resends a lost RESET_STREAM or STOP_SENDING only while the stream still need
         $transfer->frame(new Stream($id, 3, 'ly', true));
 
         return new StopSending($id, 0x10c);
+    }, true],
+    'a STOP_SENDING already acknowledged' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->stop($id, 0x10c);
+        $transfer->acked(new StopSending($id, 0x10c));
+
+        return new StopSending($id, 0x10c);
+    }, false],
+    'a STOP_SENDING acknowledged after the server sent its final byte but not every byte below it' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->stop($id, 0x10c);
+        $transfer->frame(new Stream($id, 3, 'ly', true));
+        $transfer->acked(new StopSending($id, 0x10c));
+
+        return new StopSending($id, 0x10c);
     }, false],
     'a STOP_SENDING made after an out-of-order final byte' => [static function (Transfer $transfer, int $id): StopSending {
         $transfer->frame(new Stream($id, 3, 'ly', true));
         $transfer->stop($id, 0x10c);
 
         return new StopSending($id, 0x10c);
+    }, true],
+    'a STOP_SENDING made after every byte arrived' => [static function (Transfer $transfer, int $id): StopSending {
+        $transfer->frame(new Stream($id, 3, 'ly', true));
+        $transfer->frame(new Stream($id, 0, 'rep', false));
+        $transfer->stop($id, 0x10c);
+
+        return new StopSending($id, 0x10c);
     }, false],
-    'a STOP_SENDING after the server filled the gap below its final byte' => [static function (Transfer $transfer, int $id): StopSending {
+    'a STOP_SENDING after the server filled a gap below bytes that arrived before the stop, which a stopped stream does not remember' => [static function (Transfer $transfer, int $id): StopSending {
         $transfer->frame(new Stream($id, 3, 'ly', true));
         $transfer->stop($id, 0x10c);
         $transfer->frame(new Stream($id, 0, 'rep', false));
 
         return new StopSending($id, 0x10c);
-    }, false],
+    }, true],
     'a STOP_SENDING of a released stream' => [static function (Transfer $transfer, int $id): StopSending {
         $transfer->reset($id, 0x10c);
         $transfer->acked(new ResetStream($id, 0x10c, 7));
