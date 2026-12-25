@@ -12,10 +12,12 @@ use PsrComponents\Http\Client\Internal\Http3\Setting;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
+use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Stream;
 
@@ -50,6 +52,26 @@ it('keeps a field name made of digits over HTTP/3, in the request and in the res
         ->and($response->getHeader('0'))->toBe(['y'])
         ->and((string) $response->getBody())->toBe('hello')
         ->and($server->requests()[0]['fields'])->toContain(['123', 'sent']);
+});
+
+it('lets an error that is not about storing the body leave as it is over HTTP/3, and serves the next request on the same connection', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'hello'), H3Reply::response(200, [], 'next')]);
+    $error = new TypeError('Argument #1 must be of type string, int given, called in /srv/app/vendor/acme/Stream.php on line 9');
+    $calls = 0;
+    $client = new Client(tls: $server->tls(), http3: Http3::Only, streamFactory: new FailingStreams(static function (string $filename, string $mode) use (&$calls, $error): Psr\Http\Message\StreamInterface {
+        return ++$calls === 1 ? throw $error : new HttpFactory()->createStreamFromFile($filename, $mode);
+    }));
+    $caught = null;
+
+    try {
+        $client->sendRequest(new Request('GET', $server->uri('/')));
+    } catch (Throwable $thrown) {
+        $caught = $thrown;
+    }
+
+    expect($caught)->toBe($error)
+        ->and((string) $client->sendRequest(new Request('GET', $server->uri('/next')))->getBody())->toBe('next')
+        ->and($server->connections())->toBe(1);
 });
 
 it('sends a batch of 20 GETs as 20 streams on one QUIC connection', function (): void {
