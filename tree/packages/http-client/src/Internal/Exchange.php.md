@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 175 of 175.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Exchange.php) at `6c61895`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Exchange.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -66,21 +66,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42             /**
      43              * @param list<string> $credentials
      44              */
-+    45   621x      public function __construct(
++    45   623x      public function __construct(
      46                 private ResponseFactoryInterface $responseFactory,
      47                 private StreamFactoryInterface $streamFactory,
      48                 private bool $decompress,
      49                 private ?int $maxBodySize = null,
      50                 private ?int $maxCompressionRatio = null,
      51                 private array $credentials = [],
-+    52   621x      ) {}
++    52   623x      ) {}
      53
-+    54   566x      public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null, bool &$answered = false): ResponseInterface
++    54   567x      public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null, bool &$answered = false): ResponseInterface
      55             {
-+    56   566x          $target ??= RequestWriter::target($request);
++    56   567x          $target ??= RequestWriter::target($request);
      57
-+    58   566x          if ($connection->shared()) {
-+    59   339x              return $this->stream($request, $target, $connection, $deadline, $answered);
++    58   567x          if ($connection->shared()) {
++    59   340x              return $this->stream($request, $target, $connection, $deadline, $answered);
      60                 }
      61
      62                 try {
@@ -96,41 +96,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      72                 }
      73             }
      74
-+    75   339x      private function stream(RequestInterface $request, string $target, Connection $connection, Deadline $deadline, bool &$answered): ResponseInterface
++    75   340x      private function stream(RequestInterface $request, string $target, Connection $connection, Deadline $deadline, bool &$answered): ResponseInterface
      76             {
-+    77   339x          $session = $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials));
-+    78   339x          $decompress = $this->decompress && !$request->hasHeader('Range');
-+    79   339x          $head = strtoupper($request->getMethod()) === 'HEAD';
-+    80   339x          $decode = $decompress && !$request->hasHeader('Accept-Encoding') && !$head;
-+    81   339x          $chunks = self::chunks($request, RequestWriter::framing($request));
-+    82   339x          $body = static function () use ($chunks): ?string {
-+    83   338x              if (!$chunks->valid()) {
-+    84   332x                  return null;
++    77   340x          $session = $connection->session ??= new Session($connection, new Hpack(credentials: $this->credentials));
++    78   340x          $decompress = $this->decompress && !$request->hasHeader('Range');
++    79   340x          $head = strtoupper($request->getMethod()) === 'HEAD';
++    80   340x          $decode = $decompress && !$request->hasHeader('Accept-Encoding') && !$head;
++    81   340x          $chunks = self::chunks($request, RequestWriter::framing($request));
++    82   340x          $body = static function () use ($chunks): ?string {
++    83   339x              if (!$chunks->valid()) {
++    84   333x                  return null;
      85                     }
      86
 +    87    75x              $chunk = $chunks->current();
 +    88    75x              $chunks->next();
      89
 +    90    74x              return $chunk;
-+    91   339x          };
-+    92   339x          $sinkFor = function (int $status, array $fields) use ($decode, &$answered): BodySink {
++    91   340x          };
++    92   340x          $sinkFor = function (int $status, array $fields) use ($decode, &$answered): BodySink {
      93                     /** @var list<array{string, string}> $fields */
-+    94   301x              $answered = true;
-+    95   301x              $codings = [];
++    94   302x              $answered = true;
++    95   302x              $codings = [];
      96
-+    97   301x              foreach ($fields as [$name, $value]) {
++    97   302x              foreach ($fields as [$name, $value]) {
 +    98   144x                  if ($name === 'content-encoding') {
 +    99     2x                      $codings[] = $value;
     100                         }
     101                     }
     102
-+   103   301x              return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
-+   104   339x          };
++   103   302x              return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
++   104   340x          };
     105
     106                 try {
-+   107   339x              [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
++   107   340x              [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
     108
-+   109   291x              return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
++   109   292x              return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
 +   110   105x          } catch (Unprocessed $unprocessed) {
 +   111    16x              throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
 +   112    89x          } catch (Failure $failure) {
@@ -148,17 +148,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     124              * @param list<array{string, string}> $fields
     125              * @return array{array<string, list<string>>, array<string, string>}
     126              */
-+   127   291x      private static function headers(array $fields): array
++   127   292x      private static function headers(array $fields): array
     128             {
-+   129   291x          $headers = [];
-+   130   291x          $names = [];
++   129   292x          $headers = [];
++   130   292x          $names = [];
     131
-+   132   291x          foreach ($fields as [$name, $value]) {
++   132   292x          foreach ($fields as [$name, $value]) {
 +   133   139x              $headers[$name][] = $value;
 +   134   139x              $names[$name] = $name;
     135                 }
     136
-+   137   291x          return [$headers, $names];
++   137   292x          return [$headers, $names];
     138             }
     139
 +   140   230x      private function exchange(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
@@ -274,10 +274,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     250             }
     251
     252             /** @return Generator<int, string> */
-+   253   565x      private static function chunks(RequestInterface $request, Framing $framing): Generator
++   253   566x      private static function chunks(RequestInterface $request, Framing $framing): Generator
     254             {
-+   255   565x          if ($framing->kind === FramingKind::None) {
-+   256   358x              return;
++   255   566x          if ($framing->kind === FramingKind::None) {
++   256   359x              return;
     257                 }
     258
 +   259   216x          $body = $request->getBody();
@@ -403,22 +403,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     379                 }
     380             }
     381
-+   382   487x      private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body, bool $decoded): ResponseInterface
++   382   488x      private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body, bool $decoded): ResponseInterface
     383             {
     384                 try {
-+   385   487x              $response = $this->responseFactory->createResponse($head->status, $head->reason)->withProtocolVersion($head->version);
++   385   488x              $response = $this->responseFactory->createResponse($head->status, $head->reason)->withProtocolVersion($head->version);
     386
-+   387   486x              foreach ($head->headers as $name => $values) {
++   387   487x              foreach ($head->headers as $name => $values) {
 +   388   334x                  foreach ($values as $value) {
 +   389   334x                      $response = $response->withAddedHeader($name, $value);
     390                         }
     391                     }
     392
-+   393   486x              if ($decoded) {
++   393   487x              if ($decoded) {
 +   394    13x                  $response = $response->withoutHeader('Content-Encoding')->withoutHeader('Transfer-Encoding')->withHeader('Content-Length', (string) $body->getSize());
     395                     }
     396
-+   397   486x              return $response->withBody($body);
++   397   487x              return $response->withBody($body);
 +   398     1x          } catch (Throwable $error) {
 +   399     1x              throw new ResponseError($request, $error->getMessage());
     400                 }

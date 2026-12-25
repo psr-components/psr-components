@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 67 of 67.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/Io/Race.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Io/Race.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -62,38 +62,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      39              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $caller
      40              * @param Closure(): void $broken
      41              */
-+    42    33x      private function __construct(private readonly Loop $loop, private readonly Fiber $caller, private readonly Closure $broken, private readonly Deadline $deadline) {}
++    42    34x      private function __construct(private readonly Loop $loop, private readonly Fiber $caller, private readonly Closure $broken, private readonly Deadline $deadline) {}
      43
      44             /** @param Closure(): void $broken */
-+    45    33x      public static function connect(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
++    45    34x      public static function connect(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
      46             {
-+    47    33x          $race = new self(Loop::running(), Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $broken, $deadline);
-+    48    33x          $kept = null;
++    47    34x          $race = new self(Loop::running(), Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $broken, $deadline);
++    48    34x          $kept = null;
      49
      50                 try {
-+    51    33x              return $kept = $race->run($uri, $tls, $connectTimeout, $http2);
++    51    34x              return $kept = $race->run($uri, $tls, $connectTimeout, $http2);
      52                 } finally {
-+    53    33x              $race->release($kept);
++    53    34x              $race->release($kept);
      54                 }
      55             }
      56
-+    57    33x      private function run(UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
++    57    34x      private function run(UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
      58             {
-+    59    33x          $deadline = $this->deadline;
-+    60    33x          $quic = $this->attempt(fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
-+    61    33x          $this->quicAttempt = $quic;
-+    62    33x          $this->await(Deadline::in(self::DELAY), $quic);
++    59    34x          $deadline = $this->deadline;
++    60    34x          $quic = $this->attempt(fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
++    61    34x          $this->quicAttempt = $quic;
++    62    34x          $this->await(Deadline::in(self::DELAY), $quic);
      63
-+    64    33x          if ($quic->done) {
-+    65    19x              $outcome = self::outcome($quic);
++    64    34x          if ($quic->done) {
++    65    20x              $outcome = self::outcome($quic);
      66
-+    67    19x              if ($outcome instanceof Connection) {
++    67    20x              if ($outcome instanceof Connection) {
 +    68    13x                  return $outcome;
      69                     }
      70
-+    71     6x              $this->blame();
++    71     7x              $this->blame();
      72
-+    73     6x              return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
++    73     7x              return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
      74                 }
      75
 +    76    14x          $this->racing = true;
@@ -104,19 +104,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81    11x          return $this->connections[0] ?? self::connection(self::outcome($tcp));
      82             }
      83
-+    84    33x      private function dialed(QuicConnection $quic): void
++    84    34x      private function dialed(QuicConnection $quic): void
      85             {
-+    86    33x          $this->quic = $quic;
++    86    34x          $this->quic = $quic;
      87             }
      88
-+    89    32x      private function quicDone(Connection|Failure $outcome): void
++    89    33x      private function quicDone(Connection|Failure $outcome): void
      90             {
-+    91    32x          if ($outcome instanceof Connection) {
++    91    33x          if ($outcome instanceof Connection) {
 +    92    15x              $this->connections[] = $outcome;
      93                 }
      94
-+    95    32x          if ($this->cancelled || !$this->racing || \count($this->connections) > 1) {
-+    96    21x              return;
++    95    33x          if ($this->cancelled || !$this->racing || \count($this->connections) > 1) {
++    96    22x              return;
      97                 }
      98
 +    99    11x          if ($outcome instanceof Connection) {
@@ -146,35 +146,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   123     5x          $this->stop($this->quicAttempt);
     124             }
     125
-+   126    15x      private function blame(): void
++   126    16x      private function blame(): void
     127             {
-+   128    15x          if ($this->quic?->answered() !== true || !$this->deadline->passed()) {
-+   129    13x              ($this->broken)();
++   128    16x          if ($this->quic?->answered() !== true || !$this->deadline->passed()) {
++   129    14x              ($this->broken)();
     130                 }
     131             }
     132
-+   133    33x      private function release(?Connection $kept): void
++   133    34x      private function release(?Connection $kept): void
     134             {
-+   135    33x          $this->cancelled = true;
++   135    34x          $this->cancelled = true;
     136
-+   137    33x          if ($this->quicAttempt?->done === false) {
++   137    34x          if ($this->quicAttempt?->done === false) {
 +   138     3x              $this->quic?->close(ErrorCode::NoError->value);
 +   139     3x              $this->stop($this->quicAttempt);
     140                 }
     141
-+   142    33x          $this->stop($this->tcpAttempt);
++   142    34x          $this->stop($this->tcpAttempt);
     143
-+   144    33x          foreach ($this->connections as $connection) {
++   144    34x          foreach ($this->connections as $connection) {
 +   145    21x              if ($connection !== $kept) {
 +   146     1x                  $connection->close();
     147                     }
     148                 }
     149             }
     150
-+   151    33x      private function stop(?Task $attempt): void
++   151    34x      private function stop(?Task $attempt): void
     152             {
-+   153    33x          if (!$attempt instanceof Task || $attempt->done || !$attempt->fiber->isSuspended()) {
-+   154    32x              return;
++   153    34x          if (!$attempt instanceof Task || $attempt->done || !$attempt->fiber->isSuspended()) {
++   154    33x              return;
     155                 }
     156
 +   157     7x          $this->loop->cancel($attempt->fiber);
@@ -185,39 +185,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     162              * @param Closure(): Connection $connect
     163              * @param Closure(Connection|Failure): void $done
     164              */
-+   165    33x      private function attempt(Closure $connect, Closure $done): Task
++   165    34x      private function attempt(Closure $connect, Closure $done): Task
     166             {
-+   167    33x          return $this->loop->spawn(function () use ($connect, $done): Connection|Failure {
++   167    34x          return $this->loop->spawn(function () use ($connect, $done): Connection|Failure {
     168                     try {
-+   169    33x                  $outcome = $connect();
-+   170    20x              } catch (Failure $failure) {
-+   171    19x                  $outcome = $failure;
++   169    34x                  $outcome = $connect();
++   170    21x              } catch (Failure $failure) {
++   171    20x                  $outcome = $failure;
     172                     }
     173
-+   174    32x              $done($outcome);
-+   175    32x              $this->loop->wake($this->caller);
++   174    33x              $done($outcome);
++   175    33x              $this->loop->wake($this->caller);
     176
-+   177    32x              return $outcome;
-+   178    33x          });
++   177    33x              return $outcome;
++   178    34x          });
     179             }
     180
-+   181    33x      private function await(?Deadline $deadline, Task ...$tasks): void
++   181    34x      private function await(?Deadline $deadline, Task ...$tasks): void
     182             {
-+   183    33x          foreach ($tasks as $task) {
-+   184    33x              while (!$task->done) {
-+   185    31x                  if (!$this->loop->park($deadline)) {
++   183    34x          foreach ($tasks as $task) {
++   184    34x              while (!$task->done) {
++   185    32x                  if (!$this->loop->park($deadline)) {
 +   186    14x                      return;
     187                         }
     188                     }
     189                 }
     190             }
     191
-+   192    23x      private static function outcome(Task $task): Connection|Failure
++   192    24x      private static function outcome(Task $task): Connection|Failure
     193             {
     194                 /** @var Connection|Failure $outcome */
-+   195    23x          $outcome = $task->result;
++   195    24x          $outcome = $task->result;
     196
-+   197    23x          return $outcome;
++   197    24x          return $outcome;
     198             }
     199
 +   200     4x      private static function connection(Connection|Failure $outcome): Connection

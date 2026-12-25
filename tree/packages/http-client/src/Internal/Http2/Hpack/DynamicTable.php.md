@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 36 of 36.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/63462f3430b145637ef487b8636771a83232d3c6/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `63462f3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Http2/Hpack/DynamicTable.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -49,20 +49,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             /** @var array<string, int> */
      27             private array $pairs = [];
      28
-+    29   278x      public function __construct(private int $capacity) {}
++    29   279x      public function __construct(private int $capacity) {}
      30
-+    31   247x      public function add(string $name, string $value): void
++    31   248x      public function add(string $name, string $value): void
      32             {
-+    33   247x          $id = $this->next++;
-+    34   247x          $this->entries[$id] = [$name, $value];
-+    35   247x          $this->size += strlen($name) + strlen($value) + 32;
++    33   248x          $id = $this->next++;
++    34   248x          $this->entries[$id] = [$name, $value];
++    35   248x          $this->size += strlen($name) + strlen($value) + 32;
      36
-+    37   247x          if ($this->indexed) {
-+    38   243x              $this->names[$name] = $id;
-+    39   243x              $this->pairs[self::pair($name, $value)] = $id;
++    37   248x          if ($this->indexed) {
++    38   244x              $this->names[$name] = $id;
++    39   244x              $this->pairs[self::pair($name, $value)] = $id;
      40                 }
      41
-+    42   247x          $this->evict();
++    42   248x          $this->evict();
      43             }
      44
 +    45     5x      public function resize(int $capacity): void
@@ -83,26 +83,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      60             }
      61
      62             /** @return array{int, bool} */
-+    63   245x      public function find(string $name, string $value): array
++    63   246x      public function find(string $name, string $value): array
      64             {
-+    65   245x          if (!$this->indexed) {
-+    66   245x              foreach ($this->entries as $id => [$entryName, $entryValue]) {
++    65   246x          if (!$this->indexed) {
++    66   246x              foreach ($this->entries as $id => [$entryName, $entryValue]) {
 +    67     4x                  $this->names[$entryName] = $id;
 +    68     4x                  $this->pairs[self::pair($entryName, $entryValue)] = $id;
      69                     }
      70
-+    71   245x              $this->indexed = true;
++    71   246x              $this->indexed = true;
      72                 }
      73
-+    74   245x          $id = $this->pairs[self::pair($name, $value)] ?? null;
++    74   246x          $id = $this->pairs[self::pair($name, $value)] ?? null;
      75
-+    76   245x          if ($id !== null) {
++    76   246x          if ($id !== null) {
 +    77    68x              return [$this->next - $id, true];
      78                 }
      79
-+    80   245x          $id = $this->names[$name] ?? null;
++    80   246x          $id = $this->names[$name] ?? null;
      81
-+    82   245x          return [$id === null ? 0 : $this->next - $id, false];
++    82   246x          return [$id === null ? 0 : $this->next - $id, false];
      83             }
      84
      85             /** @return list<array{string, string}> */
@@ -116,14 +116,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    93     1x          return $this->size;
      94             }
      95
-+    96   245x      private static function pair(string $name, string $value): string
++    96   246x      private static function pair(string $name, string $value): string
      97             {
-+    98   245x          return strlen($name) . ':' . $name . $value;
++    98   246x          return strlen($name) . ':' . $name . $value;
      99             }
     100
-+   101   247x      private function evict(): void
++   101   248x      private function evict(): void
     102             {
-+   103   247x          while ($this->size > $this->capacity && isset($this->entries[$this->oldest])) {
++   103   248x          while ($this->size > $this->capacity && isset($this->entries[$this->oldest])) {
 +   104     9x              [$name, $value] = $this->entries[$this->oldest];
 +   105     9x              unset($this->entries[$this->oldest]);
 +   106     9x              $this->size -= strlen($name) + strlen($value) + 32;

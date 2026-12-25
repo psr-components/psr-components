@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Io/Connection.php) at `6c61895`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Io/Connection.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -49,11 +49,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             private bool $open = true;
      27
      28             /** @param resource $socket */
-+    29   617x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
++    29   618x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
      30
-+    31   577x      public function shared(): bool
++    31   578x      public function shared(): bool
      32             {
-+    33   577x          return $this->protocol === '2' || $this->protocol === '3';
++    33   578x          return $this->protocol === '2' || $this->protocol === '3';
      34             }
      35
 +    36   224x      public function write(string $bytes, Deadline $deadline): void
@@ -65,78 +65,78 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   223x                  return;
      43                     }
      44
-+    45     2x              $this->writable($deadline);
++    45     3x              $this->writable($deadline);
      46                 }
      47             }
      48
-+    49   455x      public function drain(string &$bytes): void
++    49   456x      public function drain(string &$bytes): void
      50             {
-+    51   455x          while ($bytes !== '') {
-+    52   455x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
++    51   456x          while ($bytes !== '') {
++    52   456x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
      53
-+    54   455x              if ($written === false) {
++    54   456x              if ($written === false) {
 +    55     3x                  $this->reusable = false;
      56
 +    57     3x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection while the request was being sent');
      58                     }
      59
-+    60   453x              if ($written === 0) {
-+    61     5x                  return;
++    60   454x              if ($written === 0) {
++    61     6x                  return;
      62                     }
      63
-+    64   453x              $this->wrote = true;
-+    65   453x              $bytes = substr($bytes, $written);
++    64   454x              $this->wrote = true;
++    65   454x              $bytes = substr($bytes, $written);
      66                 }
      67             }
      68
-+    69     5x      public function writable(Deadline $deadline): void
++    69     6x      public function writable(Deadline $deadline): void
      70             {
-+    71     5x          Loop::running()->writable($this->socket, $deadline);
++    71     6x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
-+    74   445x      public function read(Deadline $deadline): string
++    74   446x      public function read(Deadline $deadline): string
      75             {
-+    76   445x          if ($deadline->passed()) {
++    76   446x          if ($deadline->passed()) {
 +    77     2x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
      78                 }
      79
-+    80   444x          while (true) {
-+    81   444x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
++    80   445x          while (true) {
++    81   445x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
      82
-+    83   444x              if ($data !== false && $data !== '') {
-+    84   440x                  $this->received = true;
++    83   445x              if ($data !== false && $data !== '') {
++    84   441x                  $this->received = true;
      85
-+    86   440x                  return $data;
++    86   441x                  return $data;
      87                     }
      88
-+    89   440x              if ($data === false || feof($this->socket)) {
++    89   441x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   440x              Loop::running()->readable($this->socket, $deadline);
++    95   441x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
-+    99   227x      public function available(): ?string
++    99   228x      public function available(): ?string
     100             {
-+   101   227x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
++   101   228x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
     102
-+   103   227x          if ($data === false || ($data === '' && feof($this->socket))) {
++   103   228x          if ($data === false || ($data === '' && feof($this->socket))) {
 +   104     4x              $this->reusable = false;
     105
 +   106     4x              return null;
     107                 }
     108
-+   109   226x          return $data;
++   109   227x          return $data;
     110             }
     111
-+   112   480x      public function idle(): void
++   112   481x      public function idle(): void
     113             {
-+   114   480x          $this->idleSince = hrtime(true);
-+   115   480x          $this->wrote = false;
-+   116   480x          $this->received = false;
++   114   481x          $this->idleSince = hrtime(true);
++   115   481x          $this->wrote = false;
++   116   481x          $this->received = false;
     117             }
     118
 +   119   119x      public function idleFor(): float

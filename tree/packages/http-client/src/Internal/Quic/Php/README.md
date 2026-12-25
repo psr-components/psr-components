@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,857 of 1,857.
+**100.0%** covered: 1,859 of 1,859.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -11,7 +11,7 @@
 | [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
 | [Buffer.php](Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ConnectionIds.php](ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 247 | 247 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 249 | 249 | 0 |
 | [FlowCredit.php](FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [FrameCodec.php](FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [InitialSecrets.php](InitialSecrets.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |

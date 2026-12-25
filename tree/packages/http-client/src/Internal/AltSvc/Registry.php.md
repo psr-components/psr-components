@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 59 of 59.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/AltSvc/Registry.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/AltSvc/Registry.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -44,38 +44,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21             /** @var array<string, array{h3: int, broken: int}> */
      22             private array $entries = [];
      23
-+    24    83x      public function __construct(
++    24    84x      public function __construct(
      25                 private readonly ?CacheInterface $cache = null,
      26                 private readonly ClockInterface $clock = new SystemClock(),
-+    27    83x      ) {}
++    27    84x      ) {}
      28
-+    29    76x      public function learn(string $origin, string $field): void
++    29    77x      public function learn(string $origin, string $field): void
      30             {
-+    31    76x          if (!str_starts_with($origin, 'https://')) {
++    31    77x          if (!str_starts_with($origin, 'https://')) {
 +    32     1x              return;
      33                 }
      34
-+    35    75x          $advertisement = Header::parse($field);
++    35    76x          $advertisement = Header::parse($field);
      36
-+    37    75x          if (!$advertisement instanceof Advertisement) {
++    37    76x          if (!$advertisement instanceof Advertisement) {
 +    38     1x              return;
      39                 }
      40
-+    41    75x          $now = $this->now();
-+    42    75x          $maxAge = 0;
++    41    76x          $now = $this->now();
++    42    76x          $maxAge = 0;
      43
-+    44    75x          foreach ($advertisement->alternatives as $alternative) {
-+    45    74x              if ($alternative->maxAge > 0 && self::ours($alternative, $origin)) {
-+    46    64x                  $maxAge = $alternative->maxAge;
++    44    76x          foreach ($advertisement->alternatives as $alternative) {
++    45    75x              if ($alternative->maxAge > 0 && self::ours($alternative, $origin)) {
++    46    65x                  $maxAge = $alternative->maxAge;
      47
-+    48    64x                  break;
++    48    65x                  break;
      49                     }
      50                 }
      51
-+    52    75x          $known = $this->entries[$origin] ?? null;
-+    53    75x          $left = ($known['h3'] ?? 0) - $now;
++    52    76x          $known = $this->entries[$origin] ?? null;
++    53    76x          $left = ($known['h3'] ?? 0) - $now;
      54
-+    55    75x          if ($maxAge > 0 ? $left * 2 >= $maxAge && $maxAge >= $left : $known !== null && $left <= 0) {
++    55    76x          if ($maxAge > 0 ? $left * 2 >= $maxAge && $maxAge >= $left : $known !== null && $left <= 0) {
 +    56     6x              if ($known !== null) {
 +    57     6x                  $this->remember($origin, $known, true);
      58                     }
@@ -83,114 +83,114 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    60     6x              return;
      61                 }
      62
-+    63    75x          $this->store($origin, $maxAge > 0 ? $now + $maxAge : 0, $this->load($origin)['broken'], $now);
++    63    76x          $this->store($origin, $maxAge > 0 ? $now + $maxAge : 0, $this->load($origin)['broken'], $now);
      64             }
      65
-+    66    76x      public function usable(string $origin): bool
++    66    77x      public function usable(string $origin): bool
      67             {
-+    68    76x          $now = $this->now();
-+    69    76x          $entry = $this->load($origin);
++    68    77x          $now = $this->now();
++    69    77x          $entry = $this->load($origin);
      70
-+    71    75x          return $entry['h3'] > $now && $entry['broken'] <= $now;
++    71    76x          return $entry['h3'] > $now && $entry['broken'] <= $now;
      72             }
      73
-+    74    21x      public function broken(string $origin): void
++    74    22x      public function broken(string $origin): void
      75             {
-+    76    21x          $now = $this->now();
++    76    22x          $now = $this->now();
      77
-+    78    21x          $this->store($origin, $this->load($origin)['h3'], $now + self::BROKEN, $now);
++    78    22x          $this->store($origin, $this->load($origin)['h3'], $now + self::BROKEN, $now);
      79             }
      80
-+    81    73x      private static function ours(Alternative $alternative, string $origin): bool
++    81    74x      private static function ours(Alternative $alternative, string $origin): bool
      82             {
-+    83    73x          if ($alternative->protocol !== 'h3') {
++    83    74x          if ($alternative->protocol !== 'h3') {
 +    84     4x              return false;
      85                 }
      86
-+    87    70x          $separator = strrpos($origin, ':');
++    87    71x          $separator = strrpos($origin, ':');
      88
-+    89    70x          if ($separator === false || $alternative->port !== (int) substr($origin, $separator + 1)) {
++    89    71x          if ($separator === false || $alternative->port !== (int) substr($origin, $separator + 1)) {
 +    90     5x              return false;
      91                 }
      92
-+    93    67x          $host = strtolower(trim(substr($origin, 8, $separator - 8), '[]'));
++    93    68x          $host = strtolower(trim(substr($origin, 8, $separator - 8), '[]'));
      94
-+    95    67x          return $alternative->host === '' || strtolower($alternative->host) === $host;
++    95    68x          return $alternative->host === '' || strtolower($alternative->host) === $host;
      96             }
      97
-+    98    82x      private function now(): int
++    98    83x      private function now(): int
      99             {
-+   100    82x          return $this->clock->now()->getTimestamp();
++   100    83x          return $this->clock->now()->getTimestamp();
     101             }
     102
-+   103    52x      private static function key(string $origin): string
++   103    53x      private static function key(string $origin): string
     104             {
-+   105    52x          return self::KEY_PREFIX . sha1($origin);
++   105    53x          return self::KEY_PREFIX . sha1($origin);
     106             }
     107
     108             /** @return array{h3: int, broken: int} */
-+   109    49x      private static function read(mixed $value, int $now): array
++   109    50x      private static function read(mixed $value, int $now): array
     110             {
-+   111    49x          if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken'])) {
-+   112    42x              return ['h3' => min($value['h3'], $now + Header::MAX_AGE), 'broken' => min($value['broken'], $now + self::BROKEN)];
++   111    50x          if (\is_array($value) && isset($value['h3'], $value['broken']) && \is_int($value['h3']) && \is_int($value['broken'])) {
++   112    43x              return ['h3' => min($value['h3'], $now + Header::MAX_AGE), 'broken' => min($value['broken'], $now + self::BROKEN)];
     113                 }
     114
-+   115    43x          return ['h3' => 0, 'broken' => 0];
++   115    44x          return ['h3' => 0, 'broken' => 0];
     116             }
     117
     118             /** @return array{h3: int, broken: int} */
-+   119    82x      private function load(string $origin): array
++   119    83x      private function load(string $origin): array
     120             {
-+   121    82x          if (!$this->cache instanceof CacheInterface) {
++   121    83x          if (!$this->cache instanceof CacheInterface) {
 +   122    30x              return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
     123                 }
     124
     125                 try {
-+   126    52x              $read = self::read($this->cache->get(self::key($origin)), $this->now());
++   126    53x              $read = self::read($this->cache->get(self::key($origin)), $this->now());
 +   127     4x          } catch (Exception) {
 +   128     3x              return $this->entries[$origin] ?? ['h3' => 0, 'broken' => 0];
     129                 }
     130
-+   131    49x          $entry = ['h3' => $read['h3'], 'broken' => max($read['broken'], $this->entries[$origin]['broken'] ?? 0)];
++   131    50x          $entry = ['h3' => $read['h3'], 'broken' => max($read['broken'], $this->entries[$origin]['broken'] ?? 0)];
     132
-+   133    49x          if ($entry['h3'] > 0 || $entry['broken'] > 0) {
-+   134    42x              $this->remember($origin, $entry, false);
++   133    50x          if ($entry['h3'] > 0 || $entry['broken'] > 0) {
++   134    43x              $this->remember($origin, $entry, false);
     135                 } else {
-+   136    43x              unset($this->entries[$origin]);
++   136    44x              unset($this->entries[$origin]);
     137                 }
     138
-+   139    49x          return $entry;
++   139    50x          return $entry;
     140             }
     141
     142             /** @param array{h3: int, broken: int} $entry */
-+   143    79x      private function remember(string $origin, array $entry, bool $written): void
++   143    80x      private function remember(string $origin, array $entry, bool $written): void
     144             {
-+   145    79x          if ($written) {
-+   146    77x              unset($this->entries[$origin]);
++   145    80x          if ($written) {
++   146    78x              unset($this->entries[$origin]);
     147                 }
     148
-+   149    79x          $this->entries[$origin] = $entry;
++   149    80x          $this->entries[$origin] = $entry;
     150
-+   151    79x          while (\count($this->entries) > self::CAPACITY) {
++   151    80x          while (\count($this->entries) > self::CAPACITY) {
 +   152     4x              unset($this->entries[array_key_first($this->entries)]);
     153                 }
     154             }
     155
-+   156    77x      private function store(string $origin, int $h3, int $broken, int $now): void
++   156    78x      private function store(string $origin, int $h3, int $broken, int $now): void
     157             {
-+   158    77x          $lifetime = max($h3, $broken) - $now;
++   158    78x          $lifetime = max($h3, $broken) - $now;
     159
-+   160    77x          $this->remember($origin, ['h3' => $h3, 'broken' => $broken], true);
++   160    78x          $this->remember($origin, ['h3' => $h3, 'broken' => $broken], true);
     161
-+   162    77x          if (!$this->cache instanceof CacheInterface) {
++   162    78x          if (!$this->cache instanceof CacheInterface) {
 +   163    28x              return;
     164                 }
     165
     166                 try {
-+   167    49x              if ($lifetime > 0) {
-+   168    44x                  $this->cache->set(self::key($origin), ['h3' => $h3, 'broken' => $broken], $lifetime);
++   167    50x              if ($lifetime > 0) {
++   168    45x                  $this->cache->set(self::key($origin), ['h3' => $h3, 'broken' => $broken], $lifetime);
     169                     } else {
-+   170    47x                  $this->cache->delete(self::key($origin));
++   170    48x                  $this->cache->delete(self::key($origin));
     171                     }
 +   172     3x          } catch (Exception) {
     173                 }

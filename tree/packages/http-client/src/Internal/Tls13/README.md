@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Tls13/`
 
-**100.0%** covered: 701 of 701.
+**100.0%** covered: 707 of 707.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -12,8 +12,8 @@
 | [CertificateValidator.php](CertificateValidator.php.md) | 100.0% | ██████████ | 164 | 164 | 0 |
 | [CertificateVerify.php](CertificateVerify.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
 | [CipherSuite.php](CipherSuite.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
-| [ClientHandshake.php](ClientHandshake.php.md) | 100.0% | ██████████ | 136 | 136 | 0 |
-| [ClientHello.php](ClientHello.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
+| [ClientHandshake.php](ClientHandshake.php.md) | 100.0% | ██████████ | 141 | 141 | 0 |
+| [ClientHello.php](ClientHello.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
 | [Completed.php](Completed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Encoder.php](Encoder.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [EncryptedExtensions.php](EncryptedExtensions.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |

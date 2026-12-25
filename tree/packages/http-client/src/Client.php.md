@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 103 of 103.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Client.php) at `6c61895`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Client.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -79,7 +79,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      55             private ?Registry $registry;
      56
      57             /** @param list<string> $credentialHeaders */
-+    58   624x      public function __construct(
++    58   626x      public function __construct(
      59                 private float $connectTimeout = 10,
      60                 private float $timeout = 30,
      61                 private int $redirects = 5,
@@ -95,50 +95,50 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      71                 private Http3 $http3 = Http3::Off,
      72                 ?CacheInterface $altSvc = null,
      73             ) {
-+    74   624x          if (!is_finite($timeout)) {
++    74   626x          if (!is_finite($timeout)) {
 +    75     2x              throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
      76                 }
      77
-+    78   622x          if ($timeout <= 0) {
++    78   624x          if ($timeout <= 0) {
 +    79     2x              throw new InvalidOption('timeout', sprintf('must be greater than 0; got %s. Pass a number of seconds, such as 30', $timeout));
      80                 }
      81
-+    82   620x          if (!is_finite($connectTimeout)) {
++    82   622x          if (!is_finite($connectTimeout)) {
 +    83     1x              throw new InvalidOption('connectTimeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 10', var_export($connectTimeout, true)));
      84                 }
      85
-+    86   619x          if ($connectTimeout <= 0) {
++    86   621x          if ($connectTimeout <= 0) {
 +    87     1x              throw new InvalidOption('connectTimeout', sprintf('must be greater than 0; got %s. Pass a number of seconds, such as 10', $connectTimeout));
      88                 }
      89
-+    90   618x          if ($redirects < 0) {
++    90   620x          if ($redirects < 0) {
 +    91     1x              throw new InvalidOption('redirects', sprintf('must be 0 or more; got %d. Pass 0 to return redirects instead of following them', $redirects));
      92                 }
      93
-+    94   617x          if ($maxBodySize !== null && $maxBodySize < 0) {
++    94   619x          if ($maxBodySize !== null && $maxBodySize < 0) {
 +    95     1x              throw new InvalidOption('maxBodySize', sprintf('must be 0 or more; got %d. Pass null for no limit', $maxBodySize));
      96                 }
      97
-+    98   616x          if ($maxCompressionRatio !== null && $maxCompressionRatio < 1) {
++    98   618x          if ($maxCompressionRatio !== null && $maxCompressionRatio < 1) {
 +    99     1x              throw new InvalidOption('maxCompressionRatio', sprintf('must be 1 or more; got %d. Pass null for no limit', $maxCompressionRatio));
     100                 }
     101
-+   102   615x          if ($connectionsPerOrigin < 1) {
++   102   617x          if ($connectionsPerOrigin < 1) {
 +   103     1x              throw new InvalidOption('connectionsPerOrigin', sprintf('must be 1 or more; got %d. Pass how many connections one origin may have open, such as 6', $connectionsPerOrigin));
     104                 }
     105
-+   106   614x          $problem = $http3 === Http3::Off ? null : Requirements::problem($tls, Capabilities::detect(), PHP_OS_FAMILY, ini_get(...));
++   106   616x          $problem = $http3 === Http3::Off ? null : Requirements::problem($tls, Capabilities::detect(), PHP_OS_FAMILY, ini_get(...));
     107
-+   108   614x          if ($problem !== null && $http3 === Http3::Only) {
++   108   616x          if ($problem !== null && $http3 === Http3::Only) {
 +   109     2x              throw new InvalidOption('http3', $problem);
     110                 }
     111
-+   112   614x          $this->loop = new Loop();
-+   113   614x          $credentials = Options::credentialHeaders($credentialHeaders);
-+   114   611x          $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio, $credentials);
-+   115   611x          $this->follow = new Redirects($streamFactory, $credentials);
-+   116   611x          $this->registry = $http3 === Http3::Negotiate && $problem === null ? new Registry($altSvc) : null;
-+   117   611x          $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials, http3: $http3 === Http3::Negotiate && $problem !== null ? Http3::Off : $http3);
++   112   616x          $this->loop = new Loop();
++   113   616x          $credentials = Options::credentialHeaders($credentialHeaders);
++   114   613x          $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio, $credentials);
++   115   613x          $this->follow = new Redirects($streamFactory, $credentials);
++   116   613x          $this->registry = $http3 === Http3::Negotiate && $problem === null ? new Registry($altSvc) : null;
++   117   613x          $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials, http3: $http3 === Http3::Negotiate && $problem !== null ? Http3::Off : $http3);
     118             }
     119
     120             /** @param list<string> $redact */
@@ -174,42 +174,42 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     150             }
     151
     152             #[Override]
-+   153   607x      public function sendRequest(RequestInterface $request): ResponseInterface
++   153   609x      public function sendRequest(RequestInterface $request): ResponseInterface
     154             {
-+   155   607x          $target = RequestValidator::check($request);
-+   156   579x          $deadline = Deadline::in($this->timeout);
++   155   609x          $target = RequestValidator::check($request);
++   156   581x          $deadline = Deadline::in($this->timeout);
     157
-+   158   579x          $send = function () use ($request, $target, $deadline): ResponseInterface {
-+   159   579x              $current = $request;
++   158   581x          $send = function () use ($request, $target, $deadline): ResponseInterface {
++   159   581x              $current = $request;
     160
-+   161   579x              for ($hop = 0; ; ++$hop) {
-+   162   579x                  $response = $this->exchange($current, $deadline, $hop === 0 ? $target : null);
++   161   581x              for ($hop = 0; ; ++$hop) {
++   162   581x                  $response = $this->exchange($current, $deadline, $hop === 0 ? $target : null);
     163
-+   164   476x                  if ($this->registry instanceof Registry && $response->hasHeader('Alt-Svc')) {
++   164   477x                  if ($this->registry instanceof Registry && $response->hasHeader('Alt-Svc')) {
 +   165     9x                      $this->registry->learn(Connector::origin($current->getUri()), $response->getHeaderLine('Alt-Svc'));
     166                         }
     167
-+   168   476x                  $next = $hop < $this->redirects ? $this->follow->next($request, $current, $response) : null;
++   168   477x                  $next = $hop < $this->redirects ? $this->follow->next($request, $current, $response) : null;
     169
-+   170   476x                  if ($next instanceof RequestInterface && !$this->allows($next, $response)) {
++   170   477x                  if ($next instanceof RequestInterface && !$this->allows($next, $response)) {
 +   171     1x                      $next = null;
     172                         }
     173
-+   174   474x                  if (!$next instanceof RequestInterface) {
-+   175   471x                      return $response;
++   174   475x                  if (!$next instanceof RequestInterface) {
++   175   472x                      return $response;
     176                         }
     177
 +   178    14x                  $current = $next;
     179                     }
-+   180   579x          };
++   180   581x          };
     181
-+   182   579x          if (Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
++   182   581x          if (Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
 +   183    46x              return $send();
     184                 }
     185
     186                 try {
-+   187   544x              return $this->loop->run($send);
-+   188   147x          } catch (ForeignSuspension $suspension) {
++   187   546x              return $this->loop->run($send);
++   188   148x          } catch (ForeignSuspension $suspension) {
 +   189     1x              throw Batch::refusal($suspension);
     190                 }
     191             }
@@ -229,30 +229,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   205     3x          return $verdict;
     206             }
     207
-+   208   579x      private function exchange(RequestInterface $request, Deadline $deadline, ?string $target): ResponseInterface
++   208   581x      private function exchange(RequestInterface $request, Deadline $deadline, ?string $target): ResponseInterface
     209             {
-+   210   579x          if ($this->http3 === Http3::Only && strtolower($request->getUri()->getScheme()) !== 'https') {
++   210   581x          if ($this->http3 === Http3::Only && strtolower($request->getUri()->getScheme()) !== 'https') {
 +   211     1x              throw new RequestError($request, sprintf('HTTP/3 needs https://, but this request is to http://%s. Send it to an https:// URL, or use a client with http3: Http3::Off for plain-http origins', $request->getUri()->getAuthority()));
     212                 }
     213
-+   214   578x          $origin = Connector::origin($request->getUri());
-+   215   578x          $reused = $this->acquire($request, $origin, $deadline);
-+   216   578x          $connection = null;
-+   217   578x          $avoid = null;
++   214   580x          $origin = Connector::origin($request->getUri());
++   215   580x          $reused = $this->acquire($request, $origin, $deadline);
++   216   580x          $connection = null;
++   217   580x          $avoid = null;
     218
     219                 try {
-+   220   578x              $connection = $reused ?? $this->open($request, $origin, $deadline);
++   220   580x              $connection = $reused ?? $this->open($request, $origin, $deadline);
     221
-+   222   556x              return $this->over($connection, $request, $deadline, $target, !$reused instanceof Connection);
-+   223   182x          } catch (Retryable $retry) {
++   222   557x              return $this->over($connection, $request, $deadline, $target, !$reused instanceof Connection);
++   223   183x          } catch (Retryable $retry) {
 +   224    24x              if (!($retry->unprocessed ? Safety::resendable($request) : $reused instanceof Connection && self::repeatable($request))) {
 +   225     7x                  throw $retry->error;
     226                     }
     227
 +   228    17x              $avoid = $retry->unprocessed ? $connection : null;
-+   229   158x          } catch (NetworkError $error) {
-+   230    57x              if (!$reused instanceof Connection || $reused->shared() || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
-+   231    44x                  throw $error;
++   229   159x          } catch (NetworkError $error) {
++   230    58x              if (!$reused instanceof Connection || $reused->shared() || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
++   231    45x                  throw $error;
     232                     }
     233                 }
     234
@@ -265,40 +265,40 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     241                 }
     242             }
     243
-+   244   578x      private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
++   244   580x      private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
     245             {
     246                 try {
-+   247   578x              $registry = $this->registry;
-+   248   556x              $connection = match (true) {
-+   249   578x                  $this->http3 === Http3::Only => Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline),
-+   250   464x                  $registry instanceof Registry && str_starts_with($origin, 'https://') && $registry->usable($origin) => Race::connect($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2, static fn() => $registry->broken($origin)),
++   247   580x              $registry = $this->registry;
++   248   557x              $connection = match (true) {
++   249   580x                  $this->http3 === Http3::Only => Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline),
++   250   465x                  $registry instanceof Registry && str_starts_with($origin, 'https://') && $registry->usable($origin) => Race::connect($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2, static fn() => $registry->broken($origin)),
 +   251   460x                  default => Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2),
     252                     };
-+   253   556x              $this->pool->opened($connection);
-+   254    24x          } catch (Throwable $error) {
-+   255    24x              $this->pool->failed($origin, $error instanceof Failure ? $error : null);
++   253   557x              $this->pool->opened($connection);
++   254    25x          } catch (Throwable $error) {
++   255    25x              $this->pool->failed($origin, $error instanceof Failure ? $error : null);
     256
-+   257    24x              throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
++   257    25x              throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
     258                 }
     259
-+   260   556x          return $connection;
++   260   557x          return $connection;
     261             }
     262
-+   263   578x      private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
++   263   580x      private function acquire(RequestInterface $request, string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
     264             {
     265                 try {
-+   266   578x              return $this->pool->acquire($origin, $deadline, $fresh, $avoid);
++   266   580x              return $this->pool->acquire($origin, $deadline, $fresh, $avoid);
 +   267     3x          } catch (Failure $failure) {
 +   268     3x              throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
     269                 }
     270             }
     271
-+   272   556x      private function over(Connection $connection, RequestInterface $request, Deadline $deadline, ?string $target, bool $opened): ResponseInterface
++   272   557x      private function over(Connection $connection, RequestInterface $request, Deadline $deadline, ?string $target, bool $opened): ResponseInterface
     273             {
-+   274   556x          $answered = false;
++   274   557x          $answered = false;
     275
     276                 try {
-+   277   556x              $response = $this->exchange->send($request, $connection, $deadline, $target, $answered);
++   277   557x              $response = $this->exchange->send($request, $connection, $deadline, $target, $answered);
 +   278   159x          } catch (Throwable $error) {
 +   279   159x              $failed = $error instanceof Retryable && !$error->unprocessed ? $error->error : $error;
     280
@@ -312,9 +312,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   288   159x              throw $error;
     289                 }
     290
-+   291   476x          $connection->shared() ? $this->pool->finished($connection) : $this->pool->release($connection);
++   291   477x          $connection->shared() ? $this->pool->finished($connection) : $this->pool->release($connection);
     292
-+   293   476x          return $response;
++   293   477x          return $response;
     294             }
     295
 +   296    22x      private static function repeatable(RequestInterface $request): bool

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/AltSvc/Advertisement.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/AltSvc/Advertisement.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -33,10 +33,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final readonly class Advertisement
      11         {
      12             /** @param list<Alternative> $alternatives */
-+    13   101x      public function __construct(
++    13   102x      public function __construct(
      14                 public bool $clear,
      15                 public array $alternatives,
-+    16   101x      ) {}
++    16   102x      ) {}
      17         }
 ```
 

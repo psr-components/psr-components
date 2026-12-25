@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 108 of 108.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/packages/http-client/src/Internal/AltSvc/Header.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/AltSvc/Header.php) at `18f113a`
 
 ## Uncovered lines
 
@@ -40,84 +40,84 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17             private const string TOKEN = '!#$%&\'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
      18             private const string REG_NAME = '!$&\'()*+,;=%-._~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
      19
-+    20   145x      public static function parse(string $value): ?Advertisement
++    20   146x      public static function parse(string $value): ?Advertisement
      21             {
-+    22   145x          $length = \strlen($value);
++    22   146x          $length = \strlen($value);
      23
-+    24   145x          if ($length > self::MAX_LENGTH) {
++    24   146x          if ($length > self::MAX_LENGTH) {
 +    25     1x              return null;
      26                 }
      27
-+    28   145x          if (trim($value, " \t") === 'clear') {
++    28   146x          if (trim($value, " \t") === 'clear') {
 +    29    14x              return new Advertisement(true, []);
      30                 }
      31
-+    32   141x          $alternatives = [];
-+    33   141x          $count = 0;
-+    34   141x          $position = 0;
++    32   142x          $alternatives = [];
++    33   142x          $count = 0;
++    34   142x          $position = 0;
      35
-+    36   141x          while (true) {
-+    37   141x              self::skipWhitespace($value, $position);
++    36   142x          while (true) {
++    37   142x              self::skipWhitespace($value, $position);
      38
-+    39   141x              if ($position >= $length) {
-+    40   100x                  break;
++    39   142x              if ($position >= $length) {
++    40   101x                  break;
      41                     }
      42
-+    43   139x              if ($value[$position] === ',') {
++    43   140x              if ($value[$position] === ',') {
 +    44    10x                  ++$position;
      45
 +    46    10x                  continue;
      47                     }
      48
-+    49   138x              $alternative = self::alternative($value, $position);
++    49   139x              $alternative = self::alternative($value, $position);
      50
-+    51   138x              if (!$alternative instanceof Alternative) {
++    51   139x              if (!$alternative instanceof Alternative) {
 +    52    41x                  return null;
      53                     }
      54
-+    55   102x              if (++$count <= self::MAX_ALTERNATIVES) {
-+    56   102x                  $alternatives[] = $alternative;
++    55   103x              if (++$count <= self::MAX_ALTERNATIVES) {
++    56   103x                  $alternatives[] = $alternative;
      57                     }
      58
-+    59   102x              self::skipWhitespace($value, $position);
++    59   103x              self::skipWhitespace($value, $position);
      60
-+    61   102x              if ($position < $length && $value[$position] !== ',') {
++    61   103x              if ($position < $length && $value[$position] !== ',') {
 +    62     2x                  return null;
      63                     }
      64                 }
      65
-+    66   100x          return $count === 0 ? null : new Advertisement(false, $alternatives);
++    66   101x          return $count === 0 ? null : new Advertisement(false, $alternatives);
      67             }
      68
-+    69   138x      private static function alternative(string $value, int &$position): ?Alternative
++    69   139x      private static function alternative(string $value, int &$position): ?Alternative
      70             {
-+    71   138x          $protocol = self::token($value, $position);
++    71   139x          $protocol = self::token($value, $position);
      72
-+    73   138x          if ($protocol === null || !self::equals($value, $position)) {
++    73   139x          if ($protocol === null || !self::equals($value, $position)) {
 +    74     9x              return null;
      75                 }
      76
-+    77   131x          $protocol = self::percentDecode($protocol);
-+    78   131x          $authority = self::quotedString($value, $position);
++    77   132x          $protocol = self::percentDecode($protocol);
++    78   132x          $authority = self::quotedString($value, $position);
      79
-+    80   131x          if ($protocol === null || $authority === null) {
++    80   132x          if ($protocol === null || $authority === null) {
 +    81    13x              return null;
      82                 }
      83
-+    84   122x          $endpoint = self::authority($authority);
++    84   123x          $endpoint = self::authority($authority);
      85
-+    86   122x          if ($endpoint === null) {
++    86   123x          if ($endpoint === null) {
 +    87    13x              return null;
      88                 }
      89
-+    90   110x          $maxAge = self::DEFAULT_MAX_AGE;
-+    91   110x          $length = \strlen($value);
++    90   111x          $maxAge = self::DEFAULT_MAX_AGE;
++    91   111x          $length = \strlen($value);
      92
-+    93   110x          while (true) {
-+    94   110x              self::skipWhitespace($value, $position);
++    93   111x          while (true) {
++    94   111x              self::skipWhitespace($value, $position);
      95
-+    96   110x              if ($position >= $length || $value[$position] !== ';') {
-+    97   102x                  break;
++    96   111x              if ($position >= $length || $value[$position] !== ';') {
++    97   103x                  break;
      98                     }
      99
 +   100    34x              ++$position;
@@ -143,57 +143,57 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     120                     }
     121                 }
     122
-+   123   102x          return new Alternative($protocol, $endpoint[0], $endpoint[1], $maxAge);
++   123   103x          return new Alternative($protocol, $endpoint[0], $endpoint[1], $maxAge);
     124             }
     125
-+   126   120x      private static function digits(string $value): bool
++   126   121x      private static function digits(string $value): bool
     127             {
-+   128   120x          return $value !== '' && strspn($value, '0123456789') === \strlen($value);
++   128   121x          return $value !== '' && strspn($value, '0123456789') === \strlen($value);
     129             }
     130
-+   131   141x      private static function skipWhitespace(string $value, int &$position): void
++   131   142x      private static function skipWhitespace(string $value, int &$position): void
     132             {
-+   133   141x          $position += strspn($value, " \t", $position);
++   133   142x          $position += strspn($value, " \t", $position);
     134             }
     135
-+   136   138x      private static function token(string $value, int &$position): ?string
++   136   139x      private static function token(string $value, int &$position): ?string
     137             {
-+   138   138x          $length = strspn($value, self::TOKEN, $position);
++   138   139x          $length = strspn($value, self::TOKEN, $position);
     139
-+   140   138x          if ($length === 0) {
++   140   139x          if ($length === 0) {
 +   141     6x              return null;
     142                 }
     143
-+   144   137x          $token = substr($value, $position, $length);
-+   145   137x          $position += $length;
++   144   138x          $token = substr($value, $position, $length);
++   145   138x          $position += $length;
     146
-+   147   137x          return $token;
++   147   138x          return $token;
     148             }
     149
-+   150   137x      private static function equals(string $value, int &$position): bool
++   150   138x      private static function equals(string $value, int &$position): bool
     151             {
-+   152   137x          self::skipWhitespace($value, $position);
++   152   138x          self::skipWhitespace($value, $position);
     153
-+   154   137x          if (($value[$position] ?? '') !== '=') {
++   154   138x          if (($value[$position] ?? '') !== '=') {
 +   155     9x              return false;
     156                 }
     157
-+   158   131x          ++$position;
-+   159   131x          self::skipWhitespace($value, $position);
++   158   132x          ++$position;
++   159   132x          self::skipWhitespace($value, $position);
     160
-+   161   131x          return true;
++   161   132x          return true;
     162             }
     163
-+   164   131x      private static function percentDecode(string $token): ?string
++   164   132x      private static function percentDecode(string $token): ?string
     165             {
-+   166   131x          $decoded = '';
-+   167   131x          $length = \strlen($token);
++   166   132x          $decoded = '';
++   167   132x          $length = \strlen($token);
     168
-+   169   131x          for ($index = 0; $index < $length; ++$index) {
-+   170   131x              if ($token[$index] !== '%') {
-+   171   131x                  $decoded .= $token[$index];
++   169   132x          for ($index = 0; $index < $length; ++$index) {
++   170   132x              if ($token[$index] !== '%') {
++   171   132x                  $decoded .= $token[$index];
     172
-+   173   131x                  continue;
++   173   132x                  continue;
     174                     }
     175
 +   176     6x              $hex = substr($token, $index + 1, 2);
@@ -206,28 +206,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   183     3x              $index += 2;
     184                 }
     185
-+   186   128x          return $decoded;
++   186   129x          return $decoded;
     187             }
     188
-+   189   131x      private static function quotedString(string $value, int &$position): ?string
++   189   132x      private static function quotedString(string $value, int &$position): ?string
     190             {
-+   191   131x          if (($value[$position] ?? '') !== '"') {
++   191   132x          if (($value[$position] ?? '') !== '"') {
 +   192     5x              return null;
     193                 }
     194
-+   195   130x          $length = \strlen($value);
-+   196   130x          $decoded = '';
++   195   131x          $length = \strlen($value);
++   196   131x          $decoded = '';
     197
-+   198   130x          for ($index = $position + 1; $index < $length; ++$index) {
-+   199   130x              $character = $value[$index];
++   198   131x          for ($index = $position + 1; $index < $length; ++$index) {
++   199   131x              $character = $value[$index];
     200
-+   201   130x              if ($character === '"') {
-+   202   125x                  $position = $index + 1;
++   201   131x              if ($character === '"') {
++   202   126x                  $position = $index + 1;
     203
-+   204   125x                  return $decoded;
++   204   126x                  return $decoded;
     205                     }
     206
-+   207   129x              if ($character === '\\') {
++   207   130x              if ($character === '\\') {
 +   208     5x                  if (++$index >= $length) {
 +   209     1x                      return null;
     210                         }
@@ -235,42 +235,42 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   212     4x                  $character = $value[$index];
     213                     }
     214
-+   215   129x              $code = \ord($character[0]);
++   215   130x              $code = \ord($character[0]);
     216
-+   217   129x              if (($code < 0x20 && $character !== "\t") || $code === 0x7f) {
++   217   130x              if (($code < 0x20 && $character !== "\t") || $code === 0x7f) {
 +   218     3x                  return null;
     219                     }
     220
-+   221   129x              $decoded .= $character;
++   221   130x              $decoded .= $character;
     222                 }
     223
 +   224     2x          return null;
     225             }
     226
     227             /** @return array{string, int}|null */
-+   228   122x      private static function authority(string $authority): ?array
++   228   123x      private static function authority(string $authority): ?array
     229             {
-+   230   122x          $colon = strrpos($authority, ':');
++   230   123x          $colon = strrpos($authority, ':');
     231
-+   232   122x          if ($colon === false) {
++   232   123x          if ($colon === false) {
 +   233     2x              return null;
     234                 }
     235
-+   236   120x          $digits = substr($authority, $colon + 1);
++   236   121x          $digits = substr($authority, $colon + 1);
     237
-+   238   120x          if (!self::digits($digits) || \strlen($digits) > 5 || (int) $digits < 1 || (int) $digits > 65_535) {
++   238   121x          if (!self::digits($digits) || \strlen($digits) > 5 || (int) $digits < 1 || (int) $digits > 65_535) {
 +   239     6x              return null;
     240                 }
     241
-+   242   115x          $host = substr($authority, 0, $colon);
++   242   116x          $host = substr($authority, 0, $colon);
     243
-+   244   115x          if ($host !== '' && $host[0] === '[') {
++   244   116x          if ($host !== '' && $host[0] === '[') {
 +   245     6x              $address = substr($host, 1, -1);
     246
 +   247     6x              return str_ends_with($host, ']') && \strlen((string) inet_pton($address)) === 16 ? [$address, (int) $digits] : null;
     248                 }
     249
-+   250   110x          return strspn($host, self::REG_NAME) === \strlen($host) ? [$host, (int) $digits] : null;
++   250   111x          return strspn($host, self::REG_NAME) === \strlen($host) ? [$host, (int) $digits] : null;
     251             }
     252         }
 ```
