@@ -2,23 +2,26 @@
 
 declare(strict_types=1);
 
+use Nikic\IncludeInterceptor\Interceptor;
 use PhpFuzzer\Config;
 use PsrComponents\Http\Client\Internal\Quic\Php\FrameCodec;
+use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
+use PsrComponents\Http\Client\Internal\Quic\VarInt;
 
 $root = dirname(__DIR__, 3);
 
-$load = static function (string $target) use ($root): Config {
+$load = static function (string $target, ?Closure $applicationError = null) use ($root): Config {
     $config = new Config();
-    (static function () use ($config, $root, $target): void {
+    (static function () use ($config, $root, $target, $applicationError): void {
         require $root . '/tools/fuzz/' . $target . '.php';
     })();
 
     return $config;
 };
 
-$targets = ['quic-packets', 'quic-frames', 'quic-parameters'];
+$targets = ['quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection'];
 
 it('is a target the fuzz command accepts', function () use ($root, $targets): void {
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/bin/fuzz') . ' 2>&1', $output, $status);
@@ -50,7 +53,58 @@ it('lets only a protocol error end an input and rejects nothing in its seeds', f
     }
 
     expect($runs)->toBe(count($inputs));
-})->with(['quic-packets', 'quic-frames', 'quic-parameters']);
+})->with(['quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection']);
+
+it('touches no file while it runs a connection input, each of which costs a fuzzer that intercepts file access a stream wrapper it never frees', function () use ($root, $load): void {
+    $config = $load('quic-connection');
+    $seeds = array_map(static fn(string $seed): string => (string) file_get_contents($seed), (array) glob($root . '/tools/fuzz/corpus/quic-connection/*'));
+    $interceptor = new Interceptor(static fn(string $path): ?string => null, ['file']);
+    ($config->target)('');
+    $interceptor->setUp();
+
+    try {
+        $before = count(get_resources());
+
+        foreach ($seeds as $seed) {
+            ($config->target)($seed);
+        }
+
+        $left = count(get_resources()) - $before;
+    } finally {
+        $interceptor->tearDown();
+        restore_error_handler();
+    }
+
+    expect($seeds)->not->toBeEmpty()
+        ->and($left)->toBe(0);
+});
+
+it('reports an error of the connection\'s own as a crash, and runs the same input clean without one', function () use ($load): void {
+    $close = FrameCodec::encode(new ConnectionClose(true, 0x101, 0, 'bye'));
+    $input = "\x01\x00" . VarInt::encode(strlen($close)) . $close;
+    $crash = null;
+
+    try {
+        ($load('quic-connection')->target)($input);
+    } finally {
+        restore_error_handler();
+    }
+
+    try {
+        ($load('quic-connection', static fn(int $code): string => throw new TypeError('a stub that breaks the connection'))->target)($input);
+    } catch (LogicException $caught) {
+        $crash = $caught;
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($crash?->getMessage())->toContain('INTERNAL_ERROR')
+        ->and($crash?->getPrevious())->toBeInstanceOf(TypeError::class);
+});
+
+it('reads whole datagrams in the packet target', function () use ($load): void {
+    expect($load('quic-packets')->maxLen)->toBe(65_527);
+});
 
 it('seeds every frame type its codec writes and reads', function () use ($root): void {
     foreach ((array) glob($root . '/tools/fuzz/corpus/quic-frames/*') as $path) {
@@ -111,6 +165,7 @@ it('regenerates its seeds with tools/fuzz/seeds.php', function (string $target, 
     'quic-packets' => ['quic-packets', ['coalesced', 'short']],
     'quic-frames' => ['quic-frames', ['ack-ranges', 'close', 'crypto', 'stream']],
     'quic-parameters' => ['quic-parameters', ['all-fields', 'duplicate', 'empty', 'migration-with-value', 'server-typical', 'short-token', 'unknown-parameter']],
+    'quic-connection' => ['quic-connection', ['close', 'every-frame', 'handshake', 'handshake-answered', 'idle', 'new-connection-ids', 'overlapping-fragments', 'reset-then-data', 'stream-echo']],
 ]);
 
 it('names the QUIC targets when the seed generator gets none', function () use ($root, $targets): void {

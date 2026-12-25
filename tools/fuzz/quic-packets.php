@@ -49,4 +49,4 @@ $config->setTarget(static function (string $input): void {
     }
 });
 $config->setAllowedExceptions([]);
-$config->setMaxLen(4096);
+$config->setMaxLen(65_527);
