@@ -114,6 +114,9 @@ final class Certificates
             'truncatedNames' => [self::rawExtension("\x30\x82\x00"), 'serverAuth'],
             'overlongNames' => [self::rawExtension("\x30\x20" . self::dnsName('allowed.example') . self::dnsName('bank.example')), 'serverAuth'],
             'nulName' => [self::rawExtension(self::wrap(0x30, self::dnsName("localhost\x00.evil.test"))), 'serverAuth'],
+            'utf8Name' => [self::rawExtension(self::wrap(0x30, self::dnsName("b\xc3\xbccher.test"))), 'serverAuth'],
+            'latin1Name' => [self::rawExtension(self::wrap(0x30, self::dnsName("b\xfccher.test"))), 'serverAuth'],
+            'utf8Wildcard' => [self::rawExtension(self::wrap(0x30, self::dnsName("*.b\xc3\xbccher.test"))), 'serverAuth'],
         ];
         $lines = ['[req]', 'distinguished_name = dn', '[dn]', '[authority]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', '[constrained]', 'basicConstraints = critical, CA:TRUE', 'keyUsage = critical, keyCertSign, cRLSign', 'nameConstraints = critical, permitted;DNS:allowed.example'];
 
@@ -264,6 +267,14 @@ final class Certificates
         $case('subjectAltName in a constructed OCTET STRING under a name-constrained CA', [self::withExtensionValue(self::der($certificate), $constrainedKey, $smuggled), $constrained], $key, 'bank.example');
         [$certificate, $key] = $leaf('nulName', $root, $rootKey);
         $case('a name with a NUL after the host', [$certificate], $key);
+        [$certificate, $key] = $leaf('utf8Name', $root, $rootKey);
+        $case('a UTF-8 name for a host of the same bytes', [$certificate], $key, "b\xc3\xbccher.test");
+        [$certificate, $key] = $leaf('latin1Name', $root, $rootKey);
+        $case('a Latin-1 name for a host of the same bytes', [$certificate], $key, "b\xfccher.test");
+        [$certificate, $key] = $leaf('utf8Wildcard', $root, $rootKey);
+        $case('a UTF-8 wildcard name', [$certificate], $key, "a.b\xc3\xbccher.test");
+        [$certificate, $key] = $leaf('utf8Name', $root, $rootKey);
+        $case('a UTF-8 name for a host that differs in case', [$certificate], $key, "B\xc3\xbccher.test");
 
         foreach ([[1024, 'sha512', 62, OPENSSL_ALGO_SHA512], [512, 'sha256', 30, OPENSSL_ALGO_SHA256], [2048, 'sha256', 32, OPENSSL_ALGO_SHA256]] as [$bits, $hash, $saltLength, $digest]) {
             $pssKey = self::rsaKey($config, $bits);

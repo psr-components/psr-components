@@ -304,12 +304,22 @@ final class CertificateValidator
         }
 
         $listed = array_map(static fn(array $name): string => $name[0] === 0x82 ? 'DNS:' . $name[1] : 'IP:' . self::address($name[1]), $names);
+        $advice = self::ascii($host) ? 'Connect with a host name or IP address the certificate lists' : 'A host name is matched only when it and the name the certificate lists are ASCII: connect with the xn-- form of an internationalised name';
 
-        throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate is not valid for %s; it lists %s. Connect with a host name or IP address the certificate lists', $host, $listed === [] ? 'no subjectAltName entries' : implode(', ', $listed)));
+        throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate is not valid for %s; it lists %s. %s', $host, $listed === [] ? 'no subjectAltName entries' : implode(', ', $listed), $advice));
+    }
+
+    private static function ascii(string $value): bool
+    {
+        return preg_match('/[^\x21-\x7e]/', $value) !== 1;
     }
 
     private static function dnsMatches(string $name, string $host): bool
     {
+        if (!self::ascii($name) || !self::ascii($host)) {
+            return false;
+        }
+
         $pattern = \strlen($name) > 1 && str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
 
         if ($pattern === $host) {
