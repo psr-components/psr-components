@@ -6,7 +6,8 @@
     "apc.enable_cli": 1,
     "opcache.enable_cli": 1,
     "opcache.jit": "disable",
-    "pcov.enabled": 0
+    "pcov.enabled": 0,
+    "zend.assertions": -1
   },
   "runner.revs": 1000,
   "runner.iterations": 10,
