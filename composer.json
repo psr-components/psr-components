@@ -34,6 +34,7 @@
     "phpstan/phpstan": "^2.4",
     "phpstan/phpstan-strict-rules": "^2",
     "psr-components/all": "@dev",
+    "psr-components/async": "@dev",
     "psr-components/cache": "@dev",
     "psr-components/clock": "@dev",
     "psr-components/container": "@dev",
@@ -70,6 +71,7 @@
   "prefer-stable": true,
   "autoload-dev": {
     "psr-4": {
+      "PsrComponents\\Async\\Tests\\": "packages/async/tests/",
       "PsrComponents\\Benchmarks\\": "benchmarks/",
       "PsrComponents\\Cache\\Tests\\": "packages/cache/tests/",
       "PsrComponents\\Container\\Tests\\": "packages/container/tests/",
