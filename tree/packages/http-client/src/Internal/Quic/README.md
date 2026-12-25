@@ -2,12 +2,12 @@
 
 # `packages/http-client/src/Internal/Quic/`
 
-**100.0%** covered: 1,997 of 1,997.
+**100.0%** covered: 2,014 of 2,014.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Ext/](Ext/README.md) | 100.0% | ██████████ | 82 | 82 | 0 |
-| [Php/](Php/README.md) | 100.0% | ██████████ | 1,859 | 1,859 | 0 |
+| [Php/](Php/README.md) | 100.0% | ██████████ | 1,876 | 1,876 | 0 |
 | [Driver.php](Driver.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [Failures.php](Failures.php.md) | 100.0% | ██████████ | 22 | 22 | 0 |
 | [VarInt.php](VarInt.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |

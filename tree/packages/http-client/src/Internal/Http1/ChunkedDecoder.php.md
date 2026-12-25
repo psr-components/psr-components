@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/85f4955a1e0e6b6306c72b3b5335fa5a7d7c1926/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `85f4955`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `e0a16b1`
 
 ## Uncovered lines
 
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    36x                      $take = min($this->remaining, strlen($this->buffer) - $this->at);
      76
 +    77    36x                      if ($take === 0) {
-+    78     5x                          return $this->consumed($out);
++    78     6x                          return $this->consumed($out);
      79                             }
      80
 +    81    36x                      $out .= substr($this->buffer, $this->at, $take);
@@ -109,11 +109,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    92    35x                      $left = strlen($this->buffer) - $this->at;
      93
 +    94    35x                      if ($left < 2) {
-+    95     4x                          if ($left === 1 && $this->buffer[$this->at] !== "\r") {
++    95     3x                          if ($left === 1 && $this->buffer[$this->at] !== "\r") {
 +    96     1x                              throw new Malformed('a chunk is not followed by CRLF');
      97                                 }
      98
-+    99     3x                          return $this->consumed($out);
++    99     2x                          return $this->consumed($out);
     100                             }
     101
 +   102    34x                      if ($this->buffer[$this->at] !== "\r" || $this->buffer[$this->at + 1] !== "\n") {

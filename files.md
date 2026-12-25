@@ -208,10 +208,10 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php](tree/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Role.php](tree/packages/http-client/src/Internal/Quic/Php/Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Rtt.php](tree/packages/http-client/src/Internal/Quic/Php/Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/SendStream.php](tree/packages/http-client/src/Internal/Quic/Php/SendStream.php.md) | 100.0% | ██████████ | 106 | 106 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/SendStream.php](tree/packages/http-client/src/Internal/Quic/Php/SendStream.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/SentPacket.php](tree/packages/http-client/src/Internal/Quic/Php/SentPacket.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Streams.php](tree/packages/http-client/src/Internal/Quic/Php/Streams.php.md) | 100.0% | ██████████ | 97 | 97 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 84 | 84 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 100 | 100 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportError.php](tree/packages/http-client/src/Internal/Quic/Php/TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportParameters.php](tree/packages/http-client/src/Internal/Quic/Php/TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |

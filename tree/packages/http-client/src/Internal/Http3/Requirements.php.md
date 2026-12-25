@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Http3/Requirements.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Http3/Requirements.php) at `e0a16b1`
 
 ## Uncovered lines
 
@@ -37,19 +37,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         final readonly class Requirements
      15         {
      16             /** @param Closure(string): (string|false) $ini */
-+    17   153x      public static function problem(Tls $tls, Capabilities $capabilities, string $osFamily, Closure $ini): ?string
++    17   154x      public static function problem(Tls $tls, Capabilities $capabilities, string $osFamily, Closure $ini): ?string
      18             {
-+    19   153x          $missing = $capabilities->missing();
++    19   154x          $missing = $capabilities->missing();
      20
-+    21   153x          if ($missing !== []) {
++    21   154x          if ($missing !== []) {
 +    22     6x              return sprintf('needs %s from ext-openssl, which this PHP build lacks. Use a PHP built against OpenSSL 3 or later, or pass Http3::Off', implode(', ', $missing));
      23                 }
      24
-+    25   148x          if ($osFamily === 'Windows' && $tls->verify && array_all([$tls->caFile, $tls->caPath, $ini('openssl.cafile'), $ini('openssl.capath')], static fn(string|false|null $value): bool => in_array($value, [null, '', false], true))) {
++    25   149x          if ($osFamily === 'Windows' && $tls->verify && array_all([$tls->caFile, $tls->caPath, $ini('openssl.cafile'), $ini('openssl.capath')], static fn(string|false|null $value): bool => in_array($value, [null, '', false], true))) {
 +    26     2x              return "needs a CA bundle on Windows, because the QUIC handshake cannot read the Windows certificate store. Pass new Tls(caFile: '/path/to/cacert.pem') or set openssl.cafile, or pass Http3::Off";
      27                 }
      28
-+    29   146x          return null;
++    29   147x          return null;
      30             }
      31         }
 ```

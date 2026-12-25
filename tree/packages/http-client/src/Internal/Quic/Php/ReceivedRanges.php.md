@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `e0a16b1`
 
 ## Uncovered lines
 
@@ -41,14 +41,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             /**
      19              * @param list<array{int, int}> $sorted
      20              */
-+    21    60x      public function __construct(array $sorted)
++    21    61x      public function __construct(array $sorted)
      22             {
-+    23    60x          $from = null;
-+    24    60x          $to = 0;
++    23    61x          $from = null;
++    24    61x          $to = 0;
      25
-+    26    60x          foreach ($sorted as [$start, $end]) {
-+    27    58x              if ($start >= $end) {
-+    28    32x                  continue;
++    26    61x          foreach ($sorted as [$start, $end]) {
++    27    59x              if ($start >= $end) {
++    28    33x                  continue;
      29                     }
      30
 +    31    33x              if (null !== $from && $start <= $to) {
@@ -66,7 +66,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    43    33x              $to = $end;
      44                 }
      45
-+    46    60x          if (null !== $from) {
++    46    61x          if (null !== $from) {
 +    47    33x              $this->starts[] = $from;
 +    48    33x              $this->ends[] = $to;
      49                 }

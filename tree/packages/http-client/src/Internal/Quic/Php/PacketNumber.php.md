@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Quic/Php/PacketNumber.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/PacketNumber.php) at `e0a16b1`
 
 ## Uncovered lines
 
@@ -32,24 +32,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final class PacketNumber
      11         {
-+    12   580x      public static function encode(int $full, int $largestAcked): string
++    12   583x      public static function encode(int $full, int $largestAcked): string
      13             {
-+    14   580x          $bits = strlen(decbin($full - $largestAcked)) + 1;
-+    15   580x          $length = min(4, intdiv($bits + 7, 8));
++    14   583x          $bits = strlen(decbin($full - $largestAcked)) + 1;
++    15   583x          $length = min(4, intdiv($bits + 7, 8));
      16
-+    17   580x          return substr(pack('N', $full & 0xffffffff), 4 - $length);
++    17   583x          return substr(pack('N', $full & 0xffffffff), 4 - $length);
      18             }
      19
-+    20   620x      public static function decode(int $truncated, int $bits, int $expected): int
++    20   623x      public static function decode(int $truncated, int $bits, int $expected): int
      21             {
-+    22   620x          $window = 1 << $bits;
-+    23   620x          $half = $window >> 1;
-+    24   620x          $candidate = ($expected & ~($window - 1)) | $truncated;
++    22   623x          $window = 1 << $bits;
++    23   623x          $half = $window >> 1;
++    24   623x          $candidate = ($expected & ~($window - 1)) | $truncated;
      25
      26                 return match (true) {
-+    27   620x              $candidate <= $expected - $half && $candidate < (1 << 62) - $window => $candidate + $window,
-+    28   619x              $candidate > $expected + $half && $candidate >= $window => $candidate - $window,
-+    29   620x              default => $candidate,
++    27   623x              $candidate <= $expected - $half && $candidate < (1 << 62) - $window => $candidate + $window,
++    28   622x              $candidate > $expected + $half && $candidate >= $window => $candidate - $window,
++    29   623x              default => $candidate,
      30                 };
      31             }
      32         }

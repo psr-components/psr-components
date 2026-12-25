@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,859 of 1,859.
+**100.0%** covered: 1,876 of 1,876.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -32,10 +32,10 @@
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Rtt.php](Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
-| [SendStream.php](SendStream.php.md) | 100.0% | ██████████ | 106 | 106 | 0 |
+| [SendStream.php](SendStream.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [SentPacket.php](SentPacket.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Streams.php](Streams.php.md) | 100.0% | ██████████ | 97 | 97 | 0 |
-| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 84 | 84 | 0 |
+| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 100 | 100 | 0 |
 | [TransportError.php](TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [TransportParameters.php](TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
 | [UdpDatagrams.php](UdpDatagrams.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |

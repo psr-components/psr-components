@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/85f4955a1e0e6b6306c72b3b5335fa5a7d7c1926/packages/http-client/src/Internal/Http3/FrameReader.php) at `85f4955`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Http3/FrameReader.php) at `e0a16b1`
 
 ## Uncovered lines
 
@@ -44,34 +44,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21
      22             private int $position = 0;
      23
-+    24   268x      public function __construct(private readonly int $maxPayload) {}
++    24   269x      public function __construct(private readonly int $maxPayload) {}
      25
-+    26   266x      public function push(string $bytes): void
++    26   267x      public function push(string $bytes): void
      27             {
-+    28   266x          if ($this->position > 0) {
-+    29   216x              $this->buffer = substr($this->buffer, $this->position);
-+    30   216x              $this->position = 0;
++    28   267x          if ($this->position > 0) {
++    29   218x              $this->buffer = substr($this->buffer, $this->position);
++    30   218x              $this->position = 0;
      31                 }
      32
-+    33   266x          $this->buffer .= $bytes;
++    33   267x          $this->buffer .= $bytes;
      34             }
      35
-+    36   266x      public function next(): ?Frame
++    36   267x      public function next(): ?Frame
      37             {
-+    38   266x          while (true) {
-+    39   266x              $type = $this->type ?? $this->readHeader();
++    38   267x          while (true) {
++    39   267x              $type = $this->type ?? $this->readHeader();
      40
-+    41   262x              if ($type === null) {
-+    42   261x                  return null;
++    41   263x              if ($type === null) {
++    42   262x                  return null;
      43                     }
      44
-+    45   253x              if ($type === FrameType::DATA && $this->remaining === 0) {
++    45   254x              if ($type === FrameType::DATA && $this->remaining === 0) {
 +    46     3x                  $this->type = null;
      47
 +    48     3x                  continue;
      49                     }
      50
-+    51   253x              if ($this->skipping) {
++    51   254x              if ($this->skipping) {
 +    52     8x                  $this->discard();
      53
 +    54     8x                  if ($this->remaining > 0) {
@@ -84,74 +84,74 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    61     8x                  continue;
      62                     }
      63
-+    64   253x              if ($type === FrameType::DATA) {
-+    65   170x                  return $this->takeData();
++    64   254x              if ($type === FrameType::DATA) {
++    65   171x                  return $this->takeData();
      66                     }
      67
-+    68   251x              if (strlen($this->buffer) - $this->position < $this->remaining) {
++    68   252x              if (strlen($this->buffer) - $this->position < $this->remaining) {
 +    69     4x                  return null;
      70                     }
      71
-+    72   251x              $frame = new Frame($type, substr($this->buffer, $this->position, $this->remaining));
-+    73   251x              $this->position += $this->remaining;
-+    74   251x              $this->type = null;
-+    75   251x              $this->remaining = 0;
++    72   252x              $frame = new Frame($type, substr($this->buffer, $this->position, $this->remaining));
++    73   252x              $this->position += $this->remaining;
++    74   252x              $this->type = null;
++    75   252x              $this->remaining = 0;
      76
-+    77   251x              return $frame;
++    77   252x              return $frame;
      78                 }
      79             }
      80
-+    81   199x      public function midFrame(): bool
++    81   200x      public function midFrame(): bool
      82             {
-+    83   199x          return strlen($this->buffer) > $this->position || $this->type !== null;
++    83   200x          return strlen($this->buffer) > $this->position || $this->type !== null;
      84             }
      85
-+    86   266x      private function readHeader(): ?int
++    86   267x      private function readHeader(): ?int
      87             {
-+    88   266x          $offset = $this->position;
-+    89   266x          $type = VarInt::read($this->buffer, $offset);
-+    90   266x          $length = $type === null ? null : VarInt::read($this->buffer, $offset);
++    88   267x          $offset = $this->position;
++    89   267x          $type = VarInt::read($this->buffer, $offset);
++    90   267x          $length = $type === null ? null : VarInt::read($this->buffer, $offset);
      91
-+    92   266x          if ($type === null || $length === null) {
-+    93   261x              return null;
++    92   267x          if ($type === null || $length === null) {
++    93   262x              return null;
      94                 }
      95
-+    96   258x          if (FrameType::http2Only($type)) {
++    96   259x          if (FrameType::http2Only($type)) {
 +    97     6x              throw new ProtocolError(ErrorCode::FrameUnexpected, sprintf('The server sent frame type 0x%x, which exists only in HTTP/2; HTTP/3 forbids it on every stream.', $type));
      98                 }
      99
-+   100   254x          $known = FrameType::known($type);
++   100   255x          $known = FrameType::known($type);
     101
-+   102   254x          if ($known && $type !== FrameType::DATA && $length > $this->maxPayload) {
++   102   255x          if ($known && $type !== FrameType::DATA && $length > $this->maxPayload) {
 +   103     3x              throw new ProtocolError(ErrorCode::ExcessiveLoad, sprintf('The server sent frame type 0x%x declaring %d bytes, above the %d-byte limit this client accepts; send smaller header sections.', $type, $length, $this->maxPayload));
     104                 }
     105
-+   106   253x          $this->position = $offset;
-+   107   253x          $this->type = $type;
-+   108   253x          $this->skipping = !$known;
-+   109   253x          $this->remaining = $length;
++   106   254x          $this->position = $offset;
++   107   254x          $this->type = $type;
++   108   254x          $this->skipping = !$known;
++   109   254x          $this->remaining = $length;
     110
-+   111   253x          return $type;
++   111   254x          return $type;
     112             }
     113
-+   114   170x      private function takeData(): ?Frame
++   114   171x      private function takeData(): ?Frame
     115             {
-+   116   170x          $available = strlen($this->buffer) - $this->position;
++   116   171x          $available = strlen($this->buffer) - $this->position;
     117
-+   118   170x          if ($available === 0) {
++   118   171x          if ($available === 0) {
 +   119    11x              return null;
     120                 }
     121
-+   122   170x          $length = min($available, $this->remaining);
-+   123   170x          $piece = substr($this->buffer, $this->position, $length);
-+   124   170x          $this->position += $length;
-+   125   170x          $this->remaining -= $length;
++   122   171x          $length = min($available, $this->remaining);
++   123   171x          $piece = substr($this->buffer, $this->position, $length);
++   124   171x          $this->position += $length;
++   125   171x          $this->remaining -= $length;
     126
-+   127   170x          if ($this->remaining === 0) {
-+   128   170x              $this->type = null;
++   127   171x          if ($this->remaining === 0) {
++   128   171x              $this->type = null;
     129                 }
     130
-+   131   170x          return new Frame(FrameType::DATA, $piece);
++   131   171x          return new Frame(FrameType::DATA, $piece);
     132             }
     133
 +   134     8x      private function discard(): void
