@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Redaction.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Redaction.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -59,11 +59,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   209x          return $shown;
      43             }
      44
-+    45   636x      public static function sensitive(string $name): bool
++    45   640x      public static function sensitive(string $name): bool
      46             {
-+    47   636x          $name = strtolower($name);
++    47   640x          $name = strtolower($name);
      48
-+    49   636x          return in_array($name, self::NAMES, true) || array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
++    49   640x          return in_array($name, self::NAMES, true) || array_any(self::WORDS, static fn(string $word): bool => str_contains($name, $word));
      50             }
      51
 +    52    68x      private static function query(string $query): string

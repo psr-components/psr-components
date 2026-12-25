@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 41 of 41.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/Lifecycle.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/Lifecycle.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -68,28 +68,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      44
      45             private ?int $pinged = null;
      46
-+    47   550x      public function __construct(private readonly Recovery $recovery, int $idleTimeoutMs)
++    47   565x      public function __construct(private readonly Recovery $recovery, int $idleTimeoutMs)
      48             {
-+    49   550x          $this->idleTimeoutMs = min($idleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
++    49   565x          $this->idleTimeoutMs = min($idleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
      50             }
      51
-+    52   478x      public function negotiate(int $peerIdleTimeoutMs): void
++    52   493x      public function negotiate(int $peerIdleTimeoutMs): void
      53             {
-+    54   478x          $peer = min($peerIdleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
-+    55   478x          $this->idleTimeoutMs = $this->idleTimeoutMs === 0 ? $peer : ($peer === 0 ? $this->idleTimeoutMs : min($this->idleTimeoutMs, $peer));
++    54   493x          $peer = min($peerIdleTimeoutMs, self::MAX_IDLE_TIMEOUT_MS);
++    55   493x          $this->idleTimeoutMs = $this->idleTimeoutMs === 0 ? $peer : ($peer === 0 ? $this->idleTimeoutMs : min($this->idleTimeoutMs, $peer));
      56             }
      57
-+    58   246x      public function keepAlive(bool $on): void
++    58   260x      public function keepAlive(bool $on): void
      59             {
-+    60   246x          $this->keepAlive = $on;
++    60   260x          $this->keepAlive = $on;
      61             }
      62
-+    63   482x      public function pingDue(int $now): bool
++    63   497x      public function pingDue(int $now): bool
      64             {
-+    65   482x          $ping = $this->ping();
++    65   497x          $ping = $this->ping();
      66
-+    67   482x          if ($ping === null || $now < $ping) {
-+    68   482x              return false;
++    67   497x          if ($ping === null || $now < $ping) {
++    68   497x              return false;
      69                 }
      70
 +    71     2x          $this->pinged = $now;
@@ -97,14 +97,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    73     2x          return true;
      74             }
      75
-+    76   549x      public function failure(): ?Failure
++    76   564x      public function failure(): ?Failure
      77             {
-+    78   549x          return $this->failure;
++    78   564x          return $this->failure;
      79             }
      80
-+    81    58x      public function fail(Failure $failure): void
++    81    59x      public function fail(Failure $failure): void
      82             {
-+    83    58x          $this->failure = $failure;
++    83    59x          $this->failure = $failure;
      84             }
      85
 +    86   131x      public function close(Failure $failure, PacketSpace $space, ConnectionClose $frame): void
@@ -114,45 +114,45 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    90   131x          $this->closeDue = true;
      91             }
      92
-+    93   509x      public function received(int $now): void
++    93   524x      public function received(int $now): void
      94             {
-+    95   509x          $this->idleSince = $now;
-+    96   509x          $this->replied = true;
-+    97   509x          $this->sentSinceReceived = false;
++    95   524x          $this->idleSince = $now;
++    96   524x          $this->replied = true;
++    97   524x          $this->sentSinceReceived = false;
      98             }
      99
-+   100   549x      public function sent(int $now): void
++   100   564x      public function sent(int $now): void
     101             {
-+   102   549x          if (!$this->sentSinceReceived) {
-+   103   549x              $this->idleSince = $now;
-+   104   549x              $this->sentSinceReceived = true;
++   102   564x          if (!$this->sentSinceReceived) {
++   103   564x              $this->idleSince = $now;
++   104   564x              $this->sentSinceReceived = true;
     105                 }
     106             }
     107
-+   108   550x      public function ended(int $now): bool
++   108   565x      public function ended(int $now): bool
     109             {
-+   110   550x          $deadline = $this->deadline();
++   110   565x          $deadline = $this->deadline();
     111
-+   112   550x          if (!$this->failure instanceof Failure && $deadline !== null && $now >= $deadline) {
++   112   565x          if (!$this->failure instanceof Failure && $deadline !== null && $now >= $deadline) {
 +   113    12x              $this->failure = Failures::idle($this->idle(), $this->replied);
     114                 }
     115
-+   116   550x          if ($this->closingUntil !== null && $now >= $this->closingUntil) {
++   116   565x          if ($this->closingUntil !== null && $now >= $this->closingUntil) {
 +   117     1x              $this->close = null;
     118                 }
     119
-+   120   550x          return $this->failure instanceof Failure;
++   120   565x          return $this->failure instanceof Failure;
     121             }
     122
-+   123   527x      public function timer(): ?int
++   123   542x      public function timer(): ?int
     124             {
-+   125   527x          if ($this->failure instanceof Failure) {
-+   126    97x              return $this->close === null ? null : $this->closingUntil;
++   125   542x          if ($this->failure instanceof Failure) {
++   126    98x              return $this->close === null ? null : $this->closingUntil;
     127                 }
     128
-+   129   525x          $times = array_filter([$this->deadline(), $this->ping()], static fn(?int $time): bool => $time !== null);
++   129   540x          $times = array_filter([$this->deadline(), $this->ping()], static fn(?int $time): bool => $time !== null);
     130
-+   131   525x          return $times === [] ? null : min($times);
++   131   540x          return $times === [] ? null : min($times);
     132             }
     133
 +   134    16x      public function answer(int $now): void
@@ -163,10 +163,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     139             /**
     140              * @return array{PacketSpace, ConnectionClose}|null
     141              */
-+   142   200x      public function closing(int $now): ?array
++   142   201x      public function closing(int $now): ?array
     143             {
-+   144   200x          if (!$this->closeDue || $this->close === null) {
-+   145   196x              return null;
++   144   201x          if (!$this->closeDue || $this->close === null) {
++   145   197x              return null;
     146                 }
     147
 +   148   131x          $this->closeDue = false;
@@ -176,24 +176,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   152   131x          return $this->close;
     153             }
     154
-+   155   509x      public function keepPreviousKeysUntil(int $now): int
++   155   524x      public function keepPreviousKeysUntil(int $now): int
     156             {
-+   157   509x          return $now + self::PTO_PERIODS * $this->recovery->pto();
++   157   524x          return $now + self::PTO_PERIODS * $this->recovery->pto();
     158             }
     159
-+   160   550x      private function deadline(): ?int
++   160   565x      private function deadline(): ?int
     161             {
-+   162   550x          return $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : $this->idleSince + $this->idle();
++   162   565x          return $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : $this->idleSince + $this->idle();
     163             }
     164
-+   165   525x      private function ping(): ?int
++   165   540x      private function ping(): ?int
     166             {
-+   167   525x          return !$this->keepAlive || $this->failure instanceof Failure || $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : max($this->idleSince, $this->pinged ?? 0) + intdiv($this->idle(), 2);
++   167   540x          return !$this->keepAlive || $this->failure instanceof Failure || $this->idleSince === null || $this->idleTimeoutMs === 0 ? null : max($this->idleSince, $this->pinged ?? 0) + intdiv($this->idle(), 2);
     168             }
     169
-+   170   547x      private function idle(): int
++   170   562x      private function idle(): int
     171             {
-+   172   547x          return max($this->idleTimeoutMs * self::NS_PER_MS, self::PTO_PERIODS * $this->recovery->pto());
++   172   562x          return max($this->idleTimeoutMs * self::NS_PER_MS, self::PTO_PERIODS * $this->recovery->pto());
     173             }
     174         }
 ```

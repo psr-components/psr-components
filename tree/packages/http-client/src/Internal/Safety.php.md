@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Safety.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Safety.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -32,14 +32,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const array WITHOUT_BODY = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
      17
-+    18    26x      public static function repeatable(RequestInterface $request): bool
++    18    27x      public static function repeatable(RequestInterface $request): bool
      19             {
-+    20    26x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
++    20    27x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
      21             }
      22
-+    23   123x      public static function resendable(RequestInterface $request): bool
++    23   125x      public static function resendable(RequestInterface $request): bool
      24             {
-+    25   123x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
++    25   125x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
      26             }
      27
 +    28    62x      public static function presumedEmpty(RequestInterface $request): bool

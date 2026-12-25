@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -45,39 +45,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21
      22             private bool $sampled = false;
      23
-+    24   546x      public function sample(int $latestNs, int $ackDelayNs, bool $handshakeConfirmed, int $maxAckDelayNs): void
++    24   561x      public function sample(int $latestNs, int $ackDelayNs, bool $handshakeConfirmed, int $maxAckDelayNs): void
      25             {
-+    26   546x          $this->latest = $latestNs;
++    26   561x          $this->latest = $latestNs;
      27
-+    28   546x          if (!$this->sampled) {
-+    29   546x              $this->sampled = true;
-+    30   546x              $this->min = $latestNs;
-+    31   546x              $this->smoothed = $latestNs;
-+    32   546x              $this->variance = intdiv($latestNs, 2);
++    28   561x          if (!$this->sampled) {
++    29   561x              $this->sampled = true;
++    30   561x              $this->min = $latestNs;
++    31   561x              $this->smoothed = $latestNs;
++    32   561x              $this->variance = intdiv($latestNs, 2);
      33
-+    34   546x              return;
++    34   561x              return;
      35                 }
      36
-+    37   446x          $this->min = min($this->min, $latestNs);
++    37   461x          $this->min = min($this->min, $latestNs);
      38
-+    39   446x          if ($handshakeConfirmed) {
-+    40   352x              $ackDelayNs = min($ackDelayNs, $maxAckDelayNs);
++    39   461x          if ($handshakeConfirmed) {
++    40   367x              $ackDelayNs = min($ackDelayNs, $maxAckDelayNs);
      41                 }
      42
-+    43   446x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
++    43   461x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
      44
-+    45   446x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
-+    46   446x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
++    45   461x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
++    46   461x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
      47             }
      48
-+    49   603x      public function smoothed(): int
++    49   618x      public function smoothed(): int
      50             {
-+    51   603x          return $this->smoothed;
++    51   618x          return $this->smoothed;
      52             }
      53
-+    54   587x      public function variance(): int
++    54   602x      public function variance(): int
      55             {
-+    56   587x          return $this->variance;
++    56   602x          return $this->variance;
      57             }
      58
 +    59     9x      public function min(): int
@@ -90,9 +90,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    66     4x          return $this->sampled;
      67             }
      68
-+    69   551x      public function latest(): int
++    69   566x      public function latest(): int
      70             {
-+    71   551x          return $this->latest;
++    71   566x          return $this->latest;
      72             }
      73         }
 ```

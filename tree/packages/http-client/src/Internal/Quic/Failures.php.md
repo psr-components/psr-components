@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 22 of 22.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Quic/Failures.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Failures.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -90,9 +90,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    66    24x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
      67             }
      68
-+    69    18x      public static function statelessReset(): Failure
++    69    19x      public static function statelessReset(): Failure
      70             {
-+    71    18x          return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
++    71    19x          return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
      72             }
      73
 +    74    20x      public static function unreachable(): Failure

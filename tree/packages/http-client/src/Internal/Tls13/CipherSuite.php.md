@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Tls13/CipherSuite.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Tls13/CipherSuite.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -36,48 +36,48 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13             case Aes256GcmSha384 = 0x1302;
      14             case ChaCha20Poly1305Sha256 = 0x1303;
      15
-+    16   930x      public function hash(): string
++    16   945x      public function hash(): string
      17             {
-+    18   930x          return match ($this) {
-+    19   930x              self::Aes128GcmSha256 => 'sha256',
++    18   945x          return match ($this) {
++    19   945x              self::Aes128GcmSha256 => 'sha256',
 +    20    30x              self::Aes256GcmSha384 => 'sha384',
-+    21   930x              self::ChaCha20Poly1305Sha256 => 'sha256',
++    21   945x              self::ChaCha20Poly1305Sha256 => 'sha256',
      22                 };
      23             }
      24
-+    25   593x      public function hashLength(): int
++    25   608x      public function hashLength(): int
      26             {
-+    27   593x          return match ($this) {
-+    28   593x              self::Aes128GcmSha256 => 32,
++    27   608x          return match ($this) {
++    28   608x              self::Aes128GcmSha256 => 32,
 +    29    29x              self::Aes256GcmSha384 => 48,
-+    30   593x              self::ChaCha20Poly1305Sha256 => 32,
++    30   608x              self::ChaCha20Poly1305Sha256 => 32,
      31                 };
      32             }
      33
-+    34   870x      public function keyLength(): int
++    34   885x      public function keyLength(): int
      35             {
-+    36   870x          return match ($this) {
-+    37   870x              self::Aes128GcmSha256 => 16,
++    36   885x          return match ($this) {
++    37   885x              self::Aes128GcmSha256 => 16,
 +    38    24x              self::Aes256GcmSha384 => 32,
-+    39   870x              self::ChaCha20Poly1305Sha256 => 32,
++    39   885x              self::ChaCha20Poly1305Sha256 => 32,
      40                 };
      41             }
      42
-+    43   734x      public function aead(): string
++    43   749x      public function aead(): string
      44             {
-+    45   734x          return match ($this) {
-+    46   734x              self::Aes128GcmSha256 => 'aes-128-gcm',
-+    47   643x              self::Aes256GcmSha384 => 'aes-256-gcm',
-+    48   734x              self::ChaCha20Poly1305Sha256 => 'chacha20-poly1305',
++    45   749x          return match ($this) {
++    46   749x              self::Aes128GcmSha256 => 'aes-128-gcm',
++    47   658x              self::Aes256GcmSha384 => 'aes-256-gcm',
++    48   749x              self::ChaCha20Poly1305Sha256 => 'chacha20-poly1305',
      49                 };
      50             }
      51
-+    52   724x      public function headerProtection(): string
++    52   739x      public function headerProtection(): string
      53             {
-+    54   724x          return match ($this) {
-+    55   724x              self::Aes128GcmSha256 => 'aes-128-ecb',
-+    56   631x              self::Aes256GcmSha384 => 'aes-256-ecb',
-+    57   724x              self::ChaCha20Poly1305Sha256 => 'chacha20',
++    54   739x          return match ($this) {
++    55   739x              self::Aes128GcmSha256 => 'aes-128-ecb',
++    56   646x              self::Aes256GcmSha384 => 'aes-256-ecb',
++    57   739x              self::ChaCha20Poly1305Sha256 => 'chacha20',
      58                 };
      59             }
      60         }

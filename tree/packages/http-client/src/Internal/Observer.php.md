@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 26 of 26.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Observer.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Observer.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -42,11 +42,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25         final readonly class Observer
      26         {
      27             /** @param list<string> $redact */
-+    28   256x      public function __construct(
++    28   257x      public function __construct(
      29                 private ?EventDispatcherInterface $dispatcher,
      30                 private ?LoggerInterface $logger,
      31                 private array $redact = [],
-+    32   256x      ) {}
++    32   257x      ) {}
      33
 +    34   182x      public function sending(RequestInterface $request): void
      35             {

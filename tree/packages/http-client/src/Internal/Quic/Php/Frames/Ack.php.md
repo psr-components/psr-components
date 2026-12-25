@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/Frames/Ack.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/Frames/Ack.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -36,12 +36,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13              * @param list<array{int, int}> $ranges [low, high], largest first
      14              * @param array{int, int, int}|null $ecn
      15              */
-+    16   584x      public function __construct(
++    16   599x      public function __construct(
      17                 public int $largest,
      18                 public int $delay,
      19                 public array $ranges,
      20                 public ?array $ecn = null,
-+    21   584x      ) {}
++    21   599x      ) {}
      22         }
 ```
 

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 24 of 24.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Tls13/ClientHello.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Tls13/ClientHello.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -39,9 +39,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const int LEGACY_VERSION = 0x0303;
      17
-+    18   621x      public static function namesServer(string $serverName): bool
++    18   636x      public static function namesServer(string $serverName): bool
      19             {
-+    20   621x          return inet_pton(trim($serverName, '[]')) === false;
++    20   636x          return inet_pton(trim($serverName, '[]')) === false;
      21             }
      22
      23             /**
@@ -50,25 +50,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26              * @param list<SignatureScheme> $schemes
      27              * @param list<string> $alpn
      28              */
-+    29   621x      public static function extensions(string $serverName, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
++    29   636x      public static function extensions(string $serverName, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
      30             {
-+    31   621x          $extensions = '';
++    31   636x          $extensions = '';
      32
-+    33   621x          if (self::namesServer($serverName)) {
++    33   636x          if (self::namesServer($serverName)) {
 +    34   229x              $extensions .= Encoder::extension(ExtensionType::SERVER_NAME, Encoder::vector(2, "\0" . Encoder::vector(2, $serverName)));
      35                 }
      36
-+    37   621x          $extensions .= Encoder::extension(ExtensionType::SUPPORTED_GROUPS, Encoder::vector(2, implode('', array_map(static fn(NamedGroup $group): string => pack('n', $group->value), $groups))))
-+    38   621x              . Encoder::extension(ExtensionType::SIGNATURE_ALGORITHMS, Encoder::vector(2, implode('', array_map(static fn(SignatureScheme $scheme): string => pack('n', $scheme->value), $schemes))))
-+    39   621x              . Encoder::extension(ExtensionType::SUPPORTED_VERSIONS, Encoder::vector(1, pack('n', self::TLS13)))
-+    40   621x              . Encoder::extension(ExtensionType::KEY_SHARE, Encoder::vector(2, implode('', array_map(static fn(array $share): string => pack('n', $share[0]->value) . Encoder::vector(2, $share[1]), $shares))))
-+    41   621x              . Encoder::extension(ExtensionType::ALPN, Encoder::vector(2, implode('', array_map(static fn(string $protocol): string => Encoder::vector(1, $protocol), $alpn))));
++    37   636x          $extensions .= Encoder::extension(ExtensionType::SUPPORTED_GROUPS, Encoder::vector(2, implode('', array_map(static fn(NamedGroup $group): string => pack('n', $group->value), $groups))))
++    38   636x              . Encoder::extension(ExtensionType::SIGNATURE_ALGORITHMS, Encoder::vector(2, implode('', array_map(static fn(SignatureScheme $scheme): string => pack('n', $scheme->value), $schemes))))
++    39   636x              . Encoder::extension(ExtensionType::SUPPORTED_VERSIONS, Encoder::vector(1, pack('n', self::TLS13)))
++    40   636x              . Encoder::extension(ExtensionType::KEY_SHARE, Encoder::vector(2, implode('', array_map(static fn(array $share): string => pack('n', $share[0]->value) . Encoder::vector(2, $share[1]), $shares))))
++    41   636x              . Encoder::extension(ExtensionType::ALPN, Encoder::vector(2, implode('', array_map(static fn(string $protocol): string => Encoder::vector(1, $protocol), $alpn))));
      42
-+    43   620x          if ($cookie !== null) {
++    43   635x          if ($cookie !== null) {
 +    44    12x              $extensions .= Encoder::extension(ExtensionType::COOKIE, Encoder::vector(2, $cookie));
      45                 }
      46
-+    47   620x          return $extensions . Encoder::extension(ExtensionType::TRANSPORT_PARAMETERS, $transportParameters);
++    47   635x          return $extensions . Encoder::extension(ExtensionType::TRANSPORT_PARAMETERS, $transportParameters);
      48             }
      49
      50             /**
@@ -78,25 +78,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      54              * @param list<SignatureScheme> $schemes
      55              * @param list<string> $alpn
      56              */
-+    57   624x      public static function encode(string $random, string $serverName, array $suites, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
++    57   639x      public static function encode(string $random, string $serverName, array $suites, array $groups, array $shares, array $schemes, array $alpn, string $transportParameters, ?string $cookie): string
      58             {
-+    59   624x          if (\strlen($random) !== 32) {
++    59   639x          if (\strlen($random) !== 32) {
 +    60     2x              throw new LogicException(\sprintf('A ClientHello random is 32 bytes, not %d.', \strlen($random)));
      61                 }
      62
-+    63   622x          if ($alpn === []) {
++    63   637x          if ($alpn === []) {
 +    64     1x              throw new LogicException('Offer at least one application protocol.');
      65                 }
      66
-+    67   621x          $extensions = self::extensions($serverName, $groups, $shares, $schemes, $alpn, $transportParameters, $cookie);
-+    68   620x          $body = pack('n', self::LEGACY_VERSION)
-+    69   620x              . $random
-+    70   620x              . Encoder::vector(1, '')
-+    71   620x              . Encoder::vector(2, implode('', array_map(static fn(CipherSuite $suite): string => pack('n', $suite->value), $suites)))
-+    72   620x              . Encoder::vector(1, "\0")
-+    73   620x              . Encoder::vector(2, $extensions);
++    67   636x          $extensions = self::extensions($serverName, $groups, $shares, $schemes, $alpn, $transportParameters, $cookie);
++    68   635x          $body = pack('n', self::LEGACY_VERSION)
++    69   635x              . $random
++    70   635x              . Encoder::vector(1, '')
++    71   635x              . Encoder::vector(2, implode('', array_map(static fn(CipherSuite $suite): string => pack('n', $suite->value), $suites)))
++    72   635x              . Encoder::vector(1, "\0")
++    73   635x              . Encoder::vector(2, $extensions);
      74
-+    75   620x          return Encoder::message(HandshakeType::ClientHello, $body);
++    75   635x          return Encoder::message(HandshakeType::ClientHello, $body);
      76             }
      77         }
 ```

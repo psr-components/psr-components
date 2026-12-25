@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Io/Connection.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Io/Connection.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -49,11 +49,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             private bool $open = true;
      27
      28             /** @param resource $socket */
-+    29   619x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
++    29   622x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
      30
-+    31   579x      public function shared(): bool
++    31   582x      public function shared(): bool
      32             {
-+    33   579x          return $this->protocol === '2' || $this->protocol === '3';
++    33   582x          return $this->protocol === '2' || $this->protocol === '3';
      34             }
      35
 +    36   224x      public function write(string $bytes, Deadline $deadline): void
@@ -109,13 +109,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    86   441x                  return $data;
      87                     }
      88
-+    89   442x              if ($data === false || feof($this->socket)) {
++    89   441x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   442x              Loop::running()->readable($this->socket, $deadline);
++    95   441x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
@@ -132,22 +132,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   227x          return $data;
     110             }
     111
-+   112   482x      public function idle(): void
++   112   485x      public function idle(): void
     113             {
-+   114   482x          $this->idleSince = hrtime(true);
-+   115   482x          $this->wrote = false;
-+   116   482x          $this->received = false;
++   114   485x          $this->idleSince = hrtime(true);
++   115   485x          $this->wrote = false;
++   116   485x          $this->received = false;
     117             }
     118
-+   119   118x      public function idleFor(): float
++   119   120x      public function idleFor(): float
     120             {
-+   121   118x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   120x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
-+   124    96x      public function alive(): bool
++   124    97x      public function alive(): bool
     125             {
-+   126    96x          if ($this->session instanceof Multiplexed) {
-+   127    56x              return $this->session->alive();
++   126    97x          if ($this->session instanceof Multiplexed) {
++   127    57x              return $this->session->alive();
     128                 }
     129
 +   130    40x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));

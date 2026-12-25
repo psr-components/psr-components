@@ -145,9 +145,9 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Http3/Qpack/Encoder.php](tree/packages/http-client/src/Internal/Http3/Qpack/Encoder.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/EncoderInstructions.php](tree/packages/http-client/src/Internal/Http3/Qpack/EncoderInstructions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/StaticTable.php](tree/packages/http-client/src/Internal/Http3/Qpack/StaticTable.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
-| [packages/http-client/src/Internal/Http3/RequestStream.php](tree/packages/http-client/src/Internal/Http3/RequestStream.php.md) | 100.0% | ██████████ | 61 | 61 | 0 |
+| [packages/http-client/src/Internal/Http3/RequestStream.php](tree/packages/http-client/src/Internal/Http3/RequestStream.php.md) | 100.0% | ██████████ | 63 | 63 | 0 |
 | [packages/http-client/src/Internal/Http3/Requirements.php](tree/packages/http-client/src/Internal/Http3/Requirements.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
-| [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) | 100.0% | ██████████ | 156 | 156 | 0 |
+| [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) | 100.0% | ██████████ | 160 | 160 | 0 |
 | [packages/http-client/src/Internal/Io/Connection.php](tree/packages/http-client/src/Internal/Io/Connection.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
 | [packages/http-client/src/Internal/Io/Connector.php](tree/packages/http-client/src/Internal/Io/Connector.php.md) | 100.0% | ██████████ | 51 | 51 | 0 |
 | [packages/http-client/src/Internal/Io/Deadline.php](tree/packages/http-client/src/Internal/Io/Deadline.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |

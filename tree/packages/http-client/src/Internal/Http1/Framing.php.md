@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 25 of 25.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Http1/Framing.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Http1/Framing.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -26,16 +26,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Framing
      11         {
-+    12   633x      private function __construct(public FramingKind $kind, public int $length = 0) {}
++    12   636x      private function __construct(public FramingKind $kind, public int $length = 0) {}
      13
 +    14   398x      public static function none(): self
      15             {
 +    16   398x          return new self(FramingKind::None);
      17             }
      18
-+    19   343x      public static function length(int $length): self
++    19   346x      public static function length(int $length): self
      20             {
-+    21   343x          return new self(FramingKind::Length, $length);
++    21   346x          return new self(FramingKind::Length, $length);
      22             }
      23
 +    24    46x      public static function chunked(): self

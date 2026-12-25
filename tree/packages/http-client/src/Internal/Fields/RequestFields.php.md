@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 27 of 27.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Fields/RequestFields.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Fields/RequestFields.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -40,26 +40,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17             private const array DROPPED = ['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade'];
      18
      19             /** @return list<array{string, string}> */
-+    20   346x      public static function build(RequestInterface $request, bool $decompress, ?string $target = null): array
++    20   349x      public static function build(RequestInterface $request, bool $decompress, ?string $target = null): array
      21             {
-+    22   346x          $codings = array_filter(array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding'))), static fn(string $coding): bool => $coding !== '' && $coding !== 'chunked');
++    22   349x          $codings = array_filter(array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding'))), static fn(string $coding): bool => $coding !== '' && $coding !== 'chunked');
      23
-+    24   346x          if ($codings !== []) {
++    24   349x          if ($codings !== []) {
 +    25     2x              throw new RequestError($request, sprintf('the Transfer-Encoding "%s" cannot be sent over HTTP/2 or HTTP/3, which have no transfer codings. Encode the body before sending it, or send it over HTTP/1.1 with http2: Http2::Off and http3: Http3::Off', $request->getHeaderLine('Transfer-Encoding')));
      26                 }
      27
-+    28   345x          $fields = [
-+    29   345x              [':method', $request->getMethod()],
-+    30   345x              [':scheme', strtolower($request->getUri()->getScheme())],
-+    31   345x              [':authority', RequestWriter::host($request)],
-+    32   345x              [':path', $target ?? RequestWriter::target($request)],
-+    33   345x          ];
++    28   348x          $fields = [
++    29   348x              [':method', $request->getMethod()],
++    30   348x              [':scheme', strtolower($request->getUri()->getScheme())],
++    31   348x              [':authority', RequestWriter::host($request)],
++    32   348x              [':path', $target ?? RequestWriter::target($request)],
++    33   348x          ];
      34
-+    35   345x          foreach ($request->getHeaders() as $name => $values) {
-+    36   345x              $name = strtolower((string) $name);
++    35   348x          foreach ($request->getHeaders() as $name => $values) {
++    36   348x              $name = strtolower((string) $name);
      37
-+    38   345x              if (in_array($name, self::DROPPED, true)) {
-+    39   345x                  continue;
++    38   348x              if (in_array($name, self::DROPPED, true)) {
++    39   348x                  continue;
      40                     }
      41
 +    42   131x              foreach ($values as $value) {
@@ -69,27 +69,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46                     }
      47                 }
      48
-+    49   345x          if (!$request->hasHeader('User-Agent')) {
-+    50   281x              $fields[] = ['user-agent', 'psr-components/http-client'];
++    49   348x          if (!$request->hasHeader('User-Agent')) {
++    50   284x              $fields[] = ['user-agent', 'psr-components/http-client'];
      51                 }
      52
-+    53   345x          if ($decompress && !$request->hasHeader('Accept-Encoding')) {
-+    54   340x              $fields[] = ['accept-encoding', 'gzip, deflate'];
++    53   348x          if ($decompress && !$request->hasHeader('Accept-Encoding')) {
++    54   343x              $fields[] = ['accept-encoding', 'gzip, deflate'];
      55                 }
      56
-+    57   345x          $userInfo = $request->getUri()->getUserInfo();
++    57   348x          $userInfo = $request->getUri()->getUserInfo();
      58
-+    59   345x          if ($userInfo !== '' && !$request->hasHeader('Authorization')) {
++    59   348x          if ($userInfo !== '' && !$request->hasHeader('Authorization')) {
 +    60     1x              $fields[] = ['authorization', 'Basic ' . base64_encode(rawurldecode($userInfo))];
      61                 }
      62
-+    63   345x          $framing = RequestWriter::framing($request);
++    63   348x          $framing = RequestWriter::framing($request);
      64
-+    65   345x          if (!$request->hasHeader('Content-Length') && $framing->kind === FramingKind::Length) {
-+    66    58x              $fields[] = ['content-length', (string) $framing->length];
++    65   348x          if (!$request->hasHeader('Content-Length') && $framing->kind === FramingKind::Length) {
++    66    61x              $fields[] = ['content-length', (string) $framing->length];
      67                 }
      68
-+    69   345x          return $fields;
++    69   348x          return $fields;
      70             }
      71         }
 ```

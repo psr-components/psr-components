@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Tls13/OpenSslErrors.php) at `c5a8547`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Tls13/OpenSslErrors.php) at `f85633d`
 
 ## Uncovered lines
 
@@ -33,15 +33,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final class OpenSslErrors
      11         {
      12             /** @return list<string> */
-+    13   945x      public static function drain(): array
++    13   960x      public static function drain(): array
      14             {
-+    15   945x          $errors = [];
++    15   960x          $errors = [];
      16
-+    17   945x          while (($error = openssl_error_string()) !== false) {
-+    18   821x              $errors[] = $error;
++    17   960x          while (($error = openssl_error_string()) !== false) {
++    18   836x              $errors[] = $error;
      19                 }
      20
-+    21   945x          return $errors;
++    21   960x          return $errors;
      22             }
      23         }
 ```
