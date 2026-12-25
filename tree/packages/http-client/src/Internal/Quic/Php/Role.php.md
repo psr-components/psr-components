@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/Role.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/Role.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12             case Client = 0;
      13             case Server = 1;
      14
-+    15   421x      public function initiated(int $streamId): bool
++    15   422x      public function initiated(int $streamId): bool
      16             {
-+    17   421x          return ($streamId & 1) === $this->value;
++    17   422x          return ($streamId & 1) === $this->value;
      18             }
      19         }
 ```

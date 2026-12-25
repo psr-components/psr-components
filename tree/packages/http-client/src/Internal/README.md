@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/`
 
-**100.0%** covered: 5,259 of 5,259.
+**100.0%** covered: 5,265 of 5,265.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -12,7 +12,7 @@
 | [Http2/](Http2/README.md) | 100.0% | ██████████ | 529 | 529 | 0 |
 | [Http3/](Http3/README.md) | 100.0% | ██████████ | 446 | 446 | 0 |
 | [Io/](Io/README.md) | 100.0% | ██████████ | 523 | 523 | 0 |
-| [Quic/](Quic/README.md) | 100.0% | ██████████ | 2,014 | 2,014 | 0 |
+| [Quic/](Quic/README.md) | 100.0% | ██████████ | 2,020 | 2,020 | 0 |
 | [Tls13/](Tls13/README.md) | 100.0% | ██████████ | 707 | 707 | 0 |
 | [Batch.php](Batch.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [BodySink.php](BodySink.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |

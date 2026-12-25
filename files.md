@@ -204,7 +204,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/Reassembly.php](tree/packages/http-client/src/Internal/Quic/Php/Reassembly.php.md) | 100.0% | ██████████ | 58 | 58 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ReceiveStream.php](tree/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php.md) | 100.0% | ██████████ | 46 | 46 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php](tree/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php.md) | 100.0% | ██████████ | 43 | 43 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Recovery.php](tree/packages/http-client/src/Internal/Quic/Php/Recovery.php.md) | 100.0% | ██████████ | 145 | 145 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Recovery.php](tree/packages/http-client/src/Internal/Quic/Php/Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php](tree/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Role.php](tree/packages/http-client/src/Internal/Quic/Php/Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Rtt.php](tree/packages/http-client/src/Internal/Quic/Php/Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |

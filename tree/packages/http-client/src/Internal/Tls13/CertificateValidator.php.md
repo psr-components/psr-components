@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 164 of 164.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -99,26 +99,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      74
      75             private static ?OpenSSLCertificate $placeholder = null;
      76
-+    77   769x      public function __construct(private readonly Tls $tls) {}
++    77   770x      public function __construct(private readonly Tls $tls) {}
      78
      79             /** @param list<string> $chainDer */
-+    80   668x      public function validate(array $chainDer, string $host): void
++    80   669x      public function validate(array $chainDer, string $host): void
      81             {
-+    82   668x          if (!$this->tls->verify) {
++    82   669x          if (!$this->tls->verify) {
 +    83    32x              return;
      84                 }
      85
-+    86   636x          $store = TrustStore::for($this->tls) ?? throw new HandshakeFailure(Alert::UnknownCa, 'there are no trusted certificate authorities to check the server certificate against: this system has no CA bundle that OpenSSL can find. Pass new Tls(caFile: …) with the path of a PEM file of trusted certificates');
-+    87   630x          $certificates = array_map(self::certificate(...), $chainDer);
-+    88   625x          $leaf = $certificates[0] ?? throw new HandshakeFailure(Alert::BadCertificate, 'the server sent no certificate');
-+    89   621x          $names = self::names($chainDer[0], $leaf);
++    86   637x          $store = TrustStore::for($this->tls) ?? throw new HandshakeFailure(Alert::UnknownCa, 'there are no trusted certificate authorities to check the server certificate against: this system has no CA bundle that OpenSSL can find. Pass new Tls(caFile: …) with the path of a PEM file of trusted certificates');
++    87   631x          $certificates = array_map(self::certificate(...), $chainDer);
++    88   626x          $leaf = $certificates[0] ?? throw new HandshakeFailure(Alert::BadCertificate, 'the server sent no certificate');
++    89   622x          $names = self::names($chainDer[0], $leaf);
      90
-+    91   609x          foreach ($certificates as $index => $certificate) {
-+    92   609x              self::inspect($certificate, $chainDer[$index], $index === 0);
++    91   610x          foreach ($certificates as $index => $certificate) {
++    92   610x              self::inspect($certificate, $chainDer[$index], $index === 0);
      93                 }
      94
-+    95   571x          self::checkChain($leaf, $chainDer, $store);
-+    96   543x          self::checkHost($names, $host);
++    95   572x          self::checkChain($leaf, $chainDer, $store);
++    96   544x          self::checkHost($names, $host);
      97             }
      98
      99             /** @return list<array{int, string}> */
@@ -127,77 +127,77 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   102    22x          return self::names($der, self::certificate($der));
     103             }
     104
-+   105   646x      private static function certificate(string $der): OpenSSLCertificate
++   105   647x      private static function certificate(string $der): OpenSSLCertificate
     106             {
-+   107   646x          $pem = self::pem($der);
-+   108   646x          [$certificate] = Quietly::run(static fn(): false|OpenSSLCertificate => openssl_x509_read($pem));
-+   109   646x          $exported = $certificate !== false && openssl_x509_export($certificate, $roundTrip) && $roundTrip === $pem;
-+   110   646x          OpenSslErrors::drain();
++   107   647x          $pem = self::pem($der);
++   108   647x          [$certificate] = Quietly::run(static fn(): false|OpenSSLCertificate => openssl_x509_read($pem));
++   109   647x          $exported = $certificate !== false && openssl_x509_export($certificate, $roundTrip) && $roundTrip === $pem;
++   110   647x          OpenSslErrors::drain();
     111
-+   112   646x          if ($certificate === false || !$exported) {
++   112   647x          if ($certificate === false || !$exported) {
 +   113     5x              throw new HandshakeFailure(Alert::BadCertificate, 'the server sent a certificate that is not a DER-encoded X.509 certificate, or one with bytes after it');
     114                 }
     115
-+   116   643x          return $certificate;
++   116   644x          return $certificate;
     117             }
     118
-+   119   609x      private static function inspect(OpenSSLCertificate $certificate, string $der, bool $leaf): void
++   119   610x      private static function inspect(OpenSSLCertificate $certificate, string $der, bool $leaf): void
     120             {
-+   121   609x          [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
-+   122   609x          $key = openssl_pkey_get_public($certificate);
-+   123   609x          $details = $key === false ? false : openssl_pkey_get_details($key);
-+   124   609x          $selfSigned = $key !== false && openssl_x509_verify($certificate, $key) === 1;
-+   125   609x          OpenSslErrors::drain();
++   121   610x          [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
++   122   610x          $key = openssl_pkey_get_public($certificate);
++   123   610x          $details = $key === false ? false : openssl_pkey_get_details($key);
++   124   610x          $selfSigned = $key !== false && openssl_x509_verify($certificate, $key) === 1;
++   125   610x          OpenSslErrors::drain();
     126
-+   127   609x          $name = \is_array($parsed) && \is_string($parsed['name'] ?? null) ? $parsed['name'] : 'that has no name';
-+   128   609x          $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : null;
-+   129   609x          $from = \is_array($parsed) && \is_int($parsed['validFrom_time_t'] ?? null) ? $parsed['validFrom_time_t'] : null;
-+   130   609x          $to = \is_array($parsed) && \is_int($parsed['validTo_time_t'] ?? null) ? $parsed['validTo_time_t'] : null;
-+   131   609x          $bits = \is_array($details) && \is_int($details['bits'] ?? null) ? $details['bits'] : null;
-+   132   609x          [$keyType, $signatureType, $parameters] = self::algorithms($der);
-+   133   609x          [$minimum, $algorithm] = self::KEYS[$keyType] ?? throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a key of a type this client does not accept (%s): it accepts RSA and RSA-PSS keys of 2048 bits or more, EC keys of 256 bits or more, and Ed25519 and Ed448 keys. Ask the server operator for a certificate with one of those', $name, self::dotted($keyType)));
++   127   610x          $name = \is_array($parsed) && \is_string($parsed['name'] ?? null) ? $parsed['name'] : 'that has no name';
++   128   610x          $signature = \is_array($parsed) && \is_string($parsed['signatureTypeSN'] ?? null) ? $parsed['signatureTypeSN'] : null;
++   129   610x          $from = \is_array($parsed) && \is_int($parsed['validFrom_time_t'] ?? null) ? $parsed['validFrom_time_t'] : null;
++   130   610x          $to = \is_array($parsed) && \is_int($parsed['validTo_time_t'] ?? null) ? $parsed['validTo_time_t'] : null;
++   131   610x          $bits = \is_array($details) && \is_int($details['bits'] ?? null) ? $details['bits'] : null;
++   132   610x          [$keyType, $signatureType, $parameters] = self::algorithms($der);
++   133   610x          [$minimum, $algorithm] = self::KEYS[$keyType] ?? throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a key of a type this client does not accept (%s): it accepts RSA and RSA-PSS keys of 2048 bits or more, EC keys of 256 bits or more, and Ed25519 and Ed448 keys. Ask the server operator for a certificate with one of those', $name, self::dotted($keyType)));
     134
-+   135   607x          if ($signature === null || $bits === null) {
++   135   608x          if ($signature === null || $bits === null) {
 +   136     1x              throw new HandshakeFailure(Alert::BadCertificate, sprintf('could not read the key or the signature algorithm of the server certificate %s, so it cannot be trusted. Ask the server operator for a certificate with an RSA, EC or Ed25519 key', $name));
     137                 }
     138
-+   139   606x          if ($bits < $minimum) {
++   139   607x          if ($bits < $minimum) {
 +   140     9x              throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s has a %d-bit %s key; this client requires at least %d bits, as it does over TCP. Ask the server operator for a stronger key', $name, $bits, $algorithm, $minimum));
     141                 }
     142
-+   143   603x          $refused = $signatureType === self::RSA_PSS ? self::refusedPssHash($parameters) : (\in_array($signatureType, self::SIGNATURES, true) ? null : $signature);
++   143   604x          $refused = $signatureType === self::RSA_PSS ? self::refusedPssHash($parameters) : (\in_array($signatureType, self::SIGNATURES, true) ? null : $signature);
     144
-+   145   603x          if (!$selfSigned && $refused !== null) {
++   145   604x          if (!$selfSigned && $refused !== null) {
 +   146    20x              throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate %s is signed with %s, which this client does not accept because it is too weak or not an algorithm it knows: it accepts SHA-2 from SHA-224 up, SHA-3, Ed25519 and Ed448. Ask the server operator to reissue it with SHA-256 or stronger', $name, $refused));
     147                 }
     148
-+   149   587x          if ($leaf) {
-+   150   587x              self::checkDates($name, $from, $to);
++   149   588x          if ($leaf) {
++   150   588x              self::checkDates($name, $from, $to);
     151                 }
     152             }
     153
-+   154   587x      private static function checkDates(string $name, ?int $from, ?int $to): void
++   154   588x      private static function checkDates(string $name, ?int $from, ?int $to): void
     155             {
-+   156   587x          $now = time();
++   156   588x          $now = time();
     157
-+   158   587x          if ($from !== null && $now < $from) {
++   158   588x          if ($from !== null && $now < $from) {
 +   159     3x              throw new HandshakeFailure(Alert::BadCertificate, sprintf("the server certificate %s is not valid until %s UTC. Check that this system's clock is right, or ask the server operator for a certificate that is valid now", $name, gmdate('Y-m-d H:i:s', $from)));
     160                 }
     161
-+   162   584x          if ($to !== null && $now > $to) {
++   162   585x          if ($to !== null && $now > $to) {
 +   163     3x              throw new HandshakeFailure(Alert::CertificateExpired, sprintf("the server certificate %s expired on %s UTC. Ask the server operator to renew it, or check that this system's clock is right", $name, gmdate('Y-m-d H:i:s', $to)));
     164                 }
     165             }
     166
     167             /** @return array{string, string, string} */
-+   168   609x      private static function algorithms(string $der): array
++   168   610x      private static function algorithms(string $der): array
     169             {
-+   170   609x          $certificate = self::elements(self::whole($der, self::NOT_DER)[1], self::NOT_DER);
-+   171   609x          $fields = self::elements($certificate[0][1] ?? '', self::NOT_DER);
-+   172   609x          $key = self::elements($fields[($fields[0][0] ?? 0) === 0xA0 ? 6 : 5][1] ?? '', self::NOT_DER);
-+   173   609x          $signature = self::elements($certificate[1][1] ?? '', self::NOT_DER);
++   170   610x          $certificate = self::elements(self::whole($der, self::NOT_DER)[1], self::NOT_DER);
++   171   610x          $fields = self::elements($certificate[0][1] ?? '', self::NOT_DER);
++   172   610x          $key = self::elements($fields[($fields[0][0] ?? 0) === 0xA0 ? 6 : 5][1] ?? '', self::NOT_DER);
++   173   610x          $signature = self::elements($certificate[1][1] ?? '', self::NOT_DER);
     174
-+   175   609x          return [self::elements($key[0][1] ?? '', self::NOT_DER)[0][1] ?? '', $signature[0][1] ?? '', $signature[1][1] ?? ''];
++   175   610x          return [self::elements($key[0][1] ?? '', self::NOT_DER)[0][1] ?? '', $signature[0][1] ?? '', $signature[1][1] ?? ''];
     176             }
     177
 +   178    24x      private static function refusedPssHash(string $parameters): ?string
@@ -231,37 +231,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     206              * @param list<string> $chainDer
     207              * @param array{files: list<string>, dirs: list<string>} $store
     208              */
-+   209   571x      private static function checkChain(OpenSSLCertificate $leaf, array $chainDer, array $store): void
++   209   572x      private static function checkChain(OpenSSLCertificate $leaf, array $chainDer, array $store): void
     210             {
-+   211   571x          $untrusted = self::created(tempnam(sys_get_temp_dir(), 'psr-tls13-'), 'a temporary file in ' . sys_get_temp_dir());
-+   212   571x          $directory = $untrusted . '.trust';
-+   213   571x          $anchor = $directory . '/placeholder.pem';
-+   214   571x          $config = $directory . '/placeholder.cnf';
++   211   572x          $untrusted = self::created(tempnam(sys_get_temp_dir(), 'psr-tls13-'), 'a temporary file in ' . sys_get_temp_dir());
++   212   572x          $directory = $untrusted . '.trust';
++   213   572x          $anchor = $directory . '/placeholder.pem';
++   214   572x          $config = $directory . '/placeholder.cnf';
     215
     216                 try {
-+   217   571x              chmod($untrusted, 0o600);
-+   218   571x              $chain = implode('', array_map(self::pem(...), $chainDer));
-+   219   571x              self::written(Quietly::run(static fn(): false|int => file_put_contents($untrusted, $chain))[0], $untrusted);
-+   220   571x              self::created(Quietly::run(static fn(): false|string => mkdir($directory, 0o700) ? $directory : false)[0], 'the temporary directory ' . $directory);
-+   221   571x              $placeholder = self::$placeholder ??= self::placeholder($config);
-+   222   571x              self::written(Quietly::run(static fn(): false|int => openssl_x509_export($placeholder, $pem) ? file_put_contents($anchor, $pem) : false)[0], $anchor);
-+   223   571x              [$verified, $warning] = Quietly::run(static fn(): bool|int => openssl_x509_checkpurpose($leaf, X509_PURPOSE_SSL_SERVER, [...$store['files'], $anchor, ...$store['dirs'], $directory], $untrusted));
-+   224   571x              $reasons = [...($warning === null ? [] : [str_replace('openssl_x509_checkpurpose(): ', '', $warning)]), ...OpenSslErrors::drain()];
++   217   572x              chmod($untrusted, 0o600);
++   218   572x              $chain = implode('', array_map(self::pem(...), $chainDer));
++   219   572x              self::written(Quietly::run(static fn(): false|int => file_put_contents($untrusted, $chain))[0], $untrusted);
++   220   572x              self::created(Quietly::run(static fn(): false|string => mkdir($directory, 0o700) ? $directory : false)[0], 'the temporary directory ' . $directory);
++   221   572x              $placeholder = self::$placeholder ??= self::placeholder($config);
++   222   572x              self::written(Quietly::run(static fn(): false|int => openssl_x509_export($placeholder, $pem) ? file_put_contents($anchor, $pem) : false)[0], $anchor);
++   223   572x              [$verified, $warning] = Quietly::run(static fn(): bool|int => openssl_x509_checkpurpose($leaf, X509_PURPOSE_SSL_SERVER, [...$store['files'], $anchor, ...$store['dirs'], $directory], $untrusted));
++   224   572x              $reasons = [...($warning === null ? [] : [str_replace('openssl_x509_checkpurpose(): ', '', $warning)]), ...OpenSslErrors::drain()];
     225                 } finally {
-+   226   571x              unlink($untrusted);
++   226   572x              unlink($untrusted);
     227
-+   228   571x              foreach ([$anchor, $config] as $path) {
-+   229   571x                  if (is_file($path)) {
-+   230   571x                      unlink($path);
++   228   572x              foreach ([$anchor, $config] as $path) {
++   229   572x                  if (is_file($path)) {
++   230   572x                      unlink($path);
     231                         }
     232                     }
     233
-+   234   571x              if (is_dir($directory)) {
-+   235   571x                  rmdir($directory);
++   234   572x              if (is_dir($directory)) {
++   235   572x                  rmdir($directory);
     236                     }
     237                 }
     238
-+   239   571x          if ($verified !== true) {
++   239   572x          if ($verified !== true) {
 +   240    28x              throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate chain did not verify against the trusted certificate authorities (%s). Check that the certificate is current and issued for TLS servers, that the server sends its intermediate certificates, and that its root is trusted, or pass new Tls(caFile: …)', $reasons === [] ? 'OpenSSL gave no reason' : implode('; ', $reasons)));
     241                 }
     242             }
@@ -304,27 +304,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   279     4x          return \is_object($value) ? $value : throw new HandshakeFailure(Alert::InternalError, sprintf('OpenSSL could not create %s for the certificate check', $what));
     280             }
     281
-+   282   572x      private static function written(bool|int $result, string $path): bool|int
++   282   573x      private static function written(bool|int $result, string $path): bool|int
     283             {
-+   284   572x          OpenSslErrors::drain();
++   284   573x          OpenSslErrors::drain();
     285
-+   286   572x          return $result === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not write %s to check the server certificate chain. Make the temporary directory writable and give it free space', $path)) : $result;
++   286   573x          return $result === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not write %s to check the server certificate chain. Make the temporary directory writable and give it free space', $path)) : $result;
     287             }
     288
-+   289   571x      private static function created(false|string $path, string $what): string
++   289   572x      private static function created(false|string $path, string $what): string
     290             {
-+   291   571x          return $path === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not create %s to check the server certificate chain. Make the temporary directory writable', $what)) : $path;
++   291   572x          return $path === false ? throw new HandshakeFailure(Alert::InternalError, sprintf('could not create %s to check the server certificate chain. Make the temporary directory writable', $what)) : $path;
     292             }
     293
     294             /** @param list<array{int, string}> $names */
-+   295   543x      private static function checkHost(array $names, string $host): void
++   295   544x      private static function checkHost(array $names, string $host): void
     296             {
-+   297   543x          $address = inet_pton(trim($host, '[]'));
-+   298   543x          $expected = strtolower($host);
++   297   544x          $address = inet_pton(trim($host, '[]'));
++   298   544x          $expected = strtolower($host);
     299
-+   300   543x          foreach ($names as [$tag, $value]) {
-+   301   541x              if ($address !== false ? $tag === 0x87 && $value === $address : $tag === 0x82 && self::dnsMatches(strtolower($value), $expected)) {
-+   302   523x                  return;
++   300   544x          foreach ($names as [$tag, $value]) {
++   301   542x              if ($address !== false ? $tag === 0x87 && $value === $address : $tag === 0x82 && self::dnsMatches(strtolower($value), $expected)) {
++   302   524x                  return;
     303                     }
     304                 }
     305
@@ -333,12 +333,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   308    21x          throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate is not valid for %s; it lists %s. Connect with a host name or IP address the certificate lists', $host, $listed === [] ? 'no subjectAltName entries' : implode(', ', $listed)));
     309             }
     310
-+   311   215x      private static function dnsMatches(string $name, string $host): bool
++   311   216x      private static function dnsMatches(string $name, string $host): bool
     312             {
-+   313   215x          $pattern = \strlen($name) > 1 && str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
++   313   216x          $pattern = \strlen($name) > 1 && str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
     314
-+   315   215x          if ($pattern === $host) {
-+   316   201x              return true;
++   315   216x          if ($pattern === $host) {
++   316   202x              return true;
     317                 }
     318
 +   319    15x          $dot = strpos($host, '.');
@@ -347,66 +347,66 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     322             }
     323
     324             /** @return list<array{int, string}> */
-+   325   642x      private static function names(string $der, OpenSSLCertificate $certificate): array
++   325   643x      private static function names(string $der, OpenSSLCertificate $certificate): array
     326             {
-+   327   642x          [, $tbs] = self::element(self::whole($der, self::NOT_DER)[1], 0, self::NOT_DER);
-+   328   642x          $names = [];
++   327   643x          [, $tbs] = self::element(self::whole($der, self::NOT_DER)[1], 0, self::NOT_DER);
++   328   643x          $names = [];
     329
-+   330   642x          foreach (self::elements($tbs, self::NOT_DER) as [$tag, $field]) {
-+   331   641x              if ($tag !== 0xA3) {
-+   332   641x                  continue;
++   330   643x          foreach (self::elements($tbs, self::NOT_DER) as [$tag, $field]) {
++   331   642x              if ($tag !== 0xA3) {
++   332   642x                  continue;
     333                     }
     334
-+   335   641x              foreach (self::elements(self::whole($field, self::NOT_DER)[1], self::NOT_DER) as [, $extension]) {
-+   336   641x                  $parts = self::elements($extension, self::NOT_DER);
++   335   642x              foreach (self::elements(self::whole($field, self::NOT_DER)[1], self::NOT_DER) as [, $extension]) {
++   336   642x                  $parts = self::elements($extension, self::NOT_DER);
     337
-+   338   641x                  if (str_starts_with($extension, self::SUBJECT_ALT_NAME) && $parts !== []) {
-+   339   637x                      [$string, $value] = $parts[\count($parts) - 1];
-+   340   637x                      [$sequence, $generalNames] = self::whole($value, self::NAMES_NOT_DER);
++   338   642x                  if (str_starts_with($extension, self::SUBJECT_ALT_NAME) && $parts !== []) {
++   339   638x                      [$string, $value] = $parts[\count($parts) - 1];
++   340   638x                      [$sequence, $generalNames] = self::whole($value, self::NAMES_NOT_DER);
     341
-+   342   619x                      if ($string !== 0x04 || $sequence !== 0x30) {
++   342   620x                      if ($string !== 0x04 || $sequence !== 0x30) {
 +   343     6x                          throw new HandshakeFailure(Alert::BadCertificate, self::NAMES_NOT_DER);
     344                             }
     345
-+   346   614x                      $names = [...$names, ...array_values(array_filter(self::elements($generalNames, self::NAMES_NOT_DER), static fn(array $name): bool => $name[0] === 0x82 || $name[0] === 0x87))];
++   346   615x                      $names = [...$names, ...array_values(array_filter(self::elements($generalNames, self::NAMES_NOT_DER), static fn(array $name): bool => $name[0] === 0x82 || $name[0] === 0x87))];
     347                         }
     348                     }
     349                 }
     350
-+   351   615x          $read = array_map(self::entry(...), $names);
-+   352   615x          $reported = self::reported($certificate);
++   351   616x          $read = array_map(self::entry(...), $names);
++   352   616x          $reported = self::reported($certificate);
     353
-+   354   615x          if ($reported !== $read) {
++   354   616x          if ($reported !== $read) {
 +   355     5x              throw new HandshakeFailure(Alert::BadCertificate, sprintf("the server certificate's DNS and IP subjectAltName entries read as %s here but as %s by OpenSSL, so its names cannot be trusted. Ask the server operator to reissue the certificate", self::quoted($read), $reported === null ? 'something it cannot decode' : self::quoted($reported)));
     356                 }
     357
-+   358   611x          return $names;
++   358   612x          return $names;
     359             }
     360
     361             /** @param array{int, string} $name */
-+   362   610x      private static function entry(array $name): string
++   362   611x      private static function entry(array $name): string
     363             {
-+   364   610x          [$tag, $value] = $name;
++   364   611x          [$tag, $value] = $name;
     365
-+   366   610x          return $tag === 0x82 ? 'DNS:' . $value : 'IP Address:' . match (\strlen($value)) {
++   366   611x          return $tag === 0x82 ? 'DNS:' . $value : 'IP Address:' . match (\strlen($value)) {
 +   367   328x              4 => self::address($value),
 +   368    11x              16 => implode(':', array_map(static fn(string $group): string => strtoupper(dechex((int) hexdec($group))), str_split(bin2hex($value), 4))),
-+   369   610x              default => sprintf('<invalid length=%d>', \strlen($value)),
++   369   611x              default => sprintf('<invalid length=%d>', \strlen($value)),
     370                 };
     371             }
     372
     373             /** @return list<string>|null */
-+   374   615x      private static function reported(OpenSSLCertificate $certificate): ?array
++   374   616x      private static function reported(OpenSSLCertificate $certificate): ?array
     375             {
-+   376   615x          [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
-+   377   615x          OpenSslErrors::drain();
-+   378   615x          $listed = \is_array($parsed) && \is_array($parsed['extensions'] ?? null) ? $parsed['extensions']['subjectAltName'] ?? '' : null;
++   376   616x          [$parsed] = Quietly::run(static fn(): array|false => openssl_x509_parse($certificate));
++   377   616x          OpenSslErrors::drain();
++   378   616x          $listed = \is_array($parsed) && \is_array($parsed['extensions'] ?? null) ? $parsed['extensions']['subjectAltName'] ?? '' : null;
     379
-+   380   615x          if (!\is_string($listed)) {
++   380   616x          if (!\is_string($listed)) {
 +   381     2x              return null;
     382                 }
     383
-+   384   614x          return array_values(array_filter(explode(', ', $listed), static fn(string $entry): bool => str_starts_with($entry, 'DNS:') || str_starts_with($entry, 'IP Address:')));
++   384   615x          return array_values(array_filter(explode(', ', $listed), static fn(string $entry): bool => str_starts_with($entry, 'DNS:') || str_starts_with($entry, 'IP Address:')));
     385             }
     386
     387             /** @param list<string> $entries */
@@ -423,64 +423,64 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     398             }
     399
     400             /** @return list<array{int, string}> */
-+   401   642x      private static function elements(string $der, string $malformed): array
++   401   643x      private static function elements(string $der, string $malformed): array
     402             {
-+   403   642x          $elements = [];
++   403   643x          $elements = [];
     404
-+   405   642x          for ($offset = 0; $offset < \strlen($der); $offset = $next) {
-+   406   642x              [$tag, $content, $next] = self::element($der, $offset, $malformed);
-+   407   642x              $elements[] = [$tag, $content];
++   405   643x          for ($offset = 0; $offset < \strlen($der); $offset = $next) {
++   406   643x              [$tag, $content, $next] = self::element($der, $offset, $malformed);
++   407   643x              $elements[] = [$tag, $content];
     408                 }
     409
-+   410   641x          return $elements;
++   410   642x          return $elements;
     411             }
     412
     413             /** @return array{int, string} */
-+   414   642x      private static function whole(string $der, string $malformed): array
++   414   643x      private static function whole(string $der, string $malformed): array
     415             {
-+   416   642x          [$tag, $content, $end] = self::element($der, 0, $malformed);
++   416   643x          [$tag, $content, $end] = self::element($der, 0, $malformed);
     417
-+   418   642x          return $end === \strlen($der) ? [$tag, $content] : throw new HandshakeFailure(Alert::BadCertificate, $malformed);
++   418   643x          return $end === \strlen($der) ? [$tag, $content] : throw new HandshakeFailure(Alert::BadCertificate, $malformed);
     419             }
     420
     421             /** @return array{int, string, int} */
-+   422   642x      private static function element(string $der, int $offset, string $malformed): array
++   422   643x      private static function element(string $der, int $offset, string $malformed): array
     423             {
-+   424   642x          $header = substr($der, $offset, 2);
++   424   643x          $header = substr($der, $offset, 2);
     425
-+   426   642x          if (\strlen($header) !== 2 || (\ord($header[0]) & 0x1F) === 0x1F) {
++   426   643x          if (\strlen($header) !== 2 || (\ord($header[0]) & 0x1F) === 0x1F) {
 +   427     3x              throw new HandshakeFailure(Alert::BadCertificate, $malformed);
     428                 }
     429
-+   430   642x          $length = \ord($header[1]);
-+   431   642x          $start = $offset + 2;
++   430   643x          $length = \ord($header[1]);
++   431   643x          $start = $offset + 2;
     432
-+   433   642x          if ($length >= 0x80) {
-+   434   642x              $size = $length & 0x7F;
-+   435   642x              $bytes = substr($der, $start, $size);
++   433   643x          if ($length >= 0x80) {
++   434   643x              $size = $length & 0x7F;
++   435   643x              $bytes = substr($der, $start, $size);
     436
-+   437   642x              if ($size === 0 || $size > 4 || \strlen($bytes) !== $size || $bytes[0] === "\x00") {
++   437   643x              if ($size === 0 || $size > 4 || \strlen($bytes) !== $size || $bytes[0] === "\x00") {
 +   438    12x                  throw new HandshakeFailure(Alert::BadCertificate, $malformed);
     439                     }
     440
-+   441   642x              $length = (int) hexdec(bin2hex($bytes));
-+   442   642x              $start += $size;
++   441   643x              $length = (int) hexdec(bin2hex($bytes));
++   442   643x              $start += $size;
     443
-+   444   642x              if ($length < 0x80) {
++   444   643x              if ($length < 0x80) {
 +   445     2x                  throw new HandshakeFailure(Alert::BadCertificate, $malformed);
     446                     }
     447                 }
     448
-+   449   642x          if ($length > \strlen($der) - $start) {
++   449   643x          if ($length > \strlen($der) - $start) {
 +   450     5x              throw new HandshakeFailure(Alert::BadCertificate, $malformed);
     451                 }
     452
-+   453   642x          return [\ord($header[0]), substr($der, $start, $length), $start + $length];
++   453   643x          return [\ord($header[0]), substr($der, $start, $length), $start + $length];
     454             }
     455
-+   456   646x      private static function pem(string $der): string
++   456   647x      private static function pem(string $der): string
     457             {
-+   458   646x          return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
++   458   647x          return "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END CERTIFICATE-----\n";
     459             }
     460         }
 ```

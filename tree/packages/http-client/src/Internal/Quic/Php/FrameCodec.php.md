@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -66,172 +66,172 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      43             /**
      44              * @return list<object>
      45              */
-+    46   626x      public static function parse(string $payload, PacketType $type): array
++    46   627x      public static function parse(string $payload, PacketType $type): array
      47             {
-+    48   623x          $restricted = match ($type) {
-+    49   626x              PacketType::Initial, PacketType::Handshake => true,
-+    50   550x              PacketType::OneRtt => false,
++    48   624x          $restricted = match ($type) {
++    49   627x              PacketType::Initial, PacketType::Handshake => true,
++    50   551x              PacketType::OneRtt => false,
 +    51     3x              default => throw new LogicException(sprintf('%s packets carry no frames this client processes; do not pass them to FrameCodec::parse().', $type->name)),
      52                 };
      53
-+    54   623x          if ($payload === '') {
++    54   624x          if ($payload === '') {
 +    55     2x              throw new ProtocolError(TransportError::ProtocolViolation, 'The packet carried no frames; close the connection with PROTOCOL_VIOLATION.');
      56                 }
      57
-+    58   622x          $buffer = new Buffer($payload);
-+    59   622x          $frames = [];
++    58   623x          $buffer = new Buffer($payload);
++    59   623x          $frames = [];
      60
-+    61   622x          while (!$buffer->done()) {
-+    62   622x              $frames[] = self::frame($buffer, $payload, $restricted);
++    61   623x          while (!$buffer->done()) {
++    62   623x              $frames[] = self::frame($buffer, $payload, $restricted);
      63                 }
      64
-+    65   592x          return $frames;
++    65   593x          return $frames;
      66             }
      67
-+    68   602x      public static function encode(object $frame): string
++    68   603x      public static function encode(object $frame): string
      69             {
      70                 return match (true) {
-+    71   602x              $frame instanceof Padding => "\x00",
-+    72   601x              $frame instanceof Ping => "\x01",
-+    73   600x              $frame instanceof Ack => self::encodeAck($frame),
-+    74   595x              $frame instanceof ResetStream => "\x04" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode) . VarInt::encode($frame->finalSize),
-+    75   590x              $frame instanceof StopSending => "\x05" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode),
-+    76   582x              $frame instanceof Crypto => "\x06" . VarInt::encode($frame->offset) . Wire::vector($frame->data),
-+    77   539x              $frame instanceof NewToken => "\x07" . Wire::vector($frame->token),
-+    78   538x              $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . VarInt::encode($frame->streamId) . ($frame->offset > 0 ? VarInt::encode($frame->offset) : '') . Wire::vector($frame->data),
-+    79   327x              $frame instanceof MaxData => "\x10" . VarInt::encode($frame->maximum),
-+    80   326x              $frame instanceof MaxStreamData => "\x11" . VarInt::encode($frame->streamId) . VarInt::encode($frame->maximum),
-+    81   324x              $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . VarInt::encode($frame->maximum),
-+    82   322x              $frame instanceof DataBlocked => "\x14" . VarInt::encode($frame->limit),
-+    83   321x              $frame instanceof StreamDataBlocked => "\x15" . VarInt::encode($frame->streamId) . VarInt::encode($frame->limit),
-+    84   305x              $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . VarInt::encode($frame->limit),
-+    85   302x              $frame instanceof NewConnectionId => "\x18" . VarInt::encode($frame->sequence) . VarInt::encode($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
-+    86   299x              $frame instanceof RetireConnectionId => "\x19" . VarInt::encode($frame->sequence),
-+    87   297x              $frame instanceof PathChallenge => "\x1a" . $frame->data,
-+    88   296x              $frame instanceof PathResponse => "\x1b" . $frame->data,
-+    89   295x              $frame instanceof ConnectionClose => $frame->application
++    71   603x              $frame instanceof Padding => "\x00",
++    72   602x              $frame instanceof Ping => "\x01",
++    73   601x              $frame instanceof Ack => self::encodeAck($frame),
++    74   596x              $frame instanceof ResetStream => "\x04" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode) . VarInt::encode($frame->finalSize),
++    75   591x              $frame instanceof StopSending => "\x05" . VarInt::encode($frame->streamId) . VarInt::encode($frame->errorCode),
++    76   583x              $frame instanceof Crypto => "\x06" . VarInt::encode($frame->offset) . Wire::vector($frame->data),
++    77   540x              $frame instanceof NewToken => "\x07" . Wire::vector($frame->token),
++    78   539x              $frame instanceof Stream => chr(0x0a | ($frame->offset > 0 ? 0x04 : 0) | ($frame->fin ? 0x01 : 0)) . VarInt::encode($frame->streamId) . ($frame->offset > 0 ? VarInt::encode($frame->offset) : '') . Wire::vector($frame->data),
++    79   328x              $frame instanceof MaxData => "\x10" . VarInt::encode($frame->maximum),
++    80   327x              $frame instanceof MaxStreamData => "\x11" . VarInt::encode($frame->streamId) . VarInt::encode($frame->maximum),
++    81   325x              $frame instanceof MaxStreams => ($frame->bidi ? "\x12" : "\x13") . VarInt::encode($frame->maximum),
++    82   323x              $frame instanceof DataBlocked => "\x14" . VarInt::encode($frame->limit),
++    83   322x              $frame instanceof StreamDataBlocked => "\x15" . VarInt::encode($frame->streamId) . VarInt::encode($frame->limit),
++    84   306x              $frame instanceof StreamsBlocked => ($frame->bidi ? "\x16" : "\x17") . VarInt::encode($frame->limit),
++    85   303x              $frame instanceof NewConnectionId => "\x18" . VarInt::encode($frame->sequence) . VarInt::encode($frame->retirePriorTo) . pack('C', strlen($frame->connectionId)) . $frame->connectionId . $frame->resetToken,
++    86   300x              $frame instanceof RetireConnectionId => "\x19" . VarInt::encode($frame->sequence),
++    87   298x              $frame instanceof PathChallenge => "\x1a" . $frame->data,
++    88   297x              $frame instanceof PathResponse => "\x1b" . $frame->data,
++    89   296x              $frame instanceof ConnectionClose => $frame->application
 +    90    85x                  ? "\x1d" . VarInt::encode($frame->code) . Wire::vector($frame->reason)
 +    91   150x                  : "\x1c" . VarInt::encode($frame->code) . VarInt::encode($frame->frameType) . Wire::vector($frame->reason),
-+    92   167x              $frame instanceof HandshakeDone => "\x1e",
-+    93   602x              default => throw new LogicException(sprintf('%s is not a QUIC frame; encode only the classes in the Frames namespace.', $frame::class)),
++    92   168x              $frame instanceof HandshakeDone => "\x1e",
++    93   603x              default => throw new LogicException(sprintf('%s is not a QUIC frame; encode only the classes in the Frames namespace.', $frame::class)),
      94                 };
      95             }
      96
-+    97   622x      private static function frame(Buffer $buffer, string $payload, bool $restricted): object
++    97   623x      private static function frame(Buffer $buffer, string $payload, bool $restricted): object
      98             {
-+    99   622x          $start = $buffer->offset();
-+   100   622x          $type = $buffer->varint();
++    99   623x          $start = $buffer->offset();
++   100   623x          $type = $buffer->varint();
     101
-+   102   621x          if ($buffer->offset() - $start !== VarInt::length($type)) {
++   102   622x          if ($buffer->offset() - $start !== VarInt::length($type)) {
 +   103     4x              throw new ProtocolError(TransportError::ProtocolViolation, sprintf('Frame type 0x%x is not in its shortest encoding; close the connection with PROTOCOL_VIOLATION.', $type), $type);
     104                 }
     105
-+   106   618x          if ($type > self::HIGHEST_FRAME_TYPE) {
++   106   619x          if ($type > self::HIGHEST_FRAME_TYPE) {
 +   107     6x              throw new ProtocolError(TransportError::FrameEncodingError, sprintf('Unknown frame type 0x%x; close the connection with FRAME_ENCODING_ERROR.', $type), $type);
     108                 }
     109
-+   110   614x          if ($restricted && !in_array($type, self::HANDSHAKE_FRAME_TYPES, true)) {
++   110   615x          if ($restricted && !in_array($type, self::HANDSHAKE_FRAME_TYPES, true)) {
 +   111    25x              throw new ProtocolError(TransportError::ProtocolViolation, sprintf('Frame type 0x%x is not allowed in an Initial or Handshake packet; close the connection with PROTOCOL_VIOLATION.', $type), $type);
     112                 }
     113
     114                 return match (true) {
-+   115   614x              $type === 0x00 => self::padding($buffer, $payload, $start),
-+   116   612x              $type === 0x01 => new Ping(),
-+   117   609x              $type <= 0x03 => self::ack($buffer, $type),
-+   118   596x              $type === 0x04 => new ResetStream($buffer->varint(), $buffer->varint(), $buffer->varint()),
-+   119   592x              $type === 0x05 => new StopSending($buffer->varint(), $buffer->varint()),
-+   120   590x              $type === 0x06 => self::crypto($buffer),
-+   121   524x              $type === 0x07 => self::newToken($buffer),
-+   122   521x              $type <= 0x0f => self::stream($buffer, $type),
-+   123   504x              $type === 0x10 => new MaxData($buffer->varint()),
-+   124   502x              $type === 0x11 => new MaxStreamData($buffer->varint(), $buffer->varint()),
-+   125   500x              $type <= 0x13 => new MaxStreams(self::streamCount($buffer, $type), $type === 0x12),
-+   126   493x              $type === 0x14 => new DataBlocked($buffer->varint()),
-+   127   491x              $type === 0x15 => new StreamDataBlocked($buffer->varint(), $buffer->varint()),
-+   128   489x              $type <= 0x17 => new StreamsBlocked(self::streamCount($buffer, $type), $type === 0x16),
-+   129   483x              $type === 0x18 => self::newConnectionId($buffer),
-+   130   473x              $type === 0x19 => new RetireConnectionId($buffer->varint()),
-+   131   471x              $type === 0x1a => new PathChallenge($buffer->bytes(8)),
-+   132   468x              $type === 0x1b => new PathResponse($buffer->bytes(8)),
-+   133   466x              $type <= 0x1d => self::connectionClose($buffer, $type),
-+   134   592x              default => new HandshakeDone(),
++   115   615x              $type === 0x00 => self::padding($buffer, $payload, $start),
++   116   613x              $type === 0x01 => new Ping(),
++   117   610x              $type <= 0x03 => self::ack($buffer, $type),
++   118   597x              $type === 0x04 => new ResetStream($buffer->varint(), $buffer->varint(), $buffer->varint()),
++   119   593x              $type === 0x05 => new StopSending($buffer->varint(), $buffer->varint()),
++   120   591x              $type === 0x06 => self::crypto($buffer),
++   121   525x              $type === 0x07 => self::newToken($buffer),
++   122   522x              $type <= 0x0f => self::stream($buffer, $type),
++   123   505x              $type === 0x10 => new MaxData($buffer->varint()),
++   124   503x              $type === 0x11 => new MaxStreamData($buffer->varint(), $buffer->varint()),
++   125   501x              $type <= 0x13 => new MaxStreams(self::streamCount($buffer, $type), $type === 0x12),
++   126   494x              $type === 0x14 => new DataBlocked($buffer->varint()),
++   127   492x              $type === 0x15 => new StreamDataBlocked($buffer->varint(), $buffer->varint()),
++   128   490x              $type <= 0x17 => new StreamsBlocked(self::streamCount($buffer, $type), $type === 0x16),
++   129   484x              $type === 0x18 => self::newConnectionId($buffer),
++   130   474x              $type === 0x19 => new RetireConnectionId($buffer->varint()),
++   131   472x              $type === 0x1a => new PathChallenge($buffer->bytes(8)),
++   132   469x              $type === 0x1b => new PathResponse($buffer->bytes(8)),
++   133   467x              $type <= 0x1d => self::connectionClose($buffer, $type),
++   134   593x              default => new HandshakeDone(),
     135                 };
     136             }
     137
-+   138   229x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
++   138   230x      private static function padding(Buffer $buffer, string $payload, int $start): Padding
     139             {
-+   140   229x          $run = strspn($payload, "\0", $start);
-+   141   229x          $buffer->bytes($run - 1);
++   140   230x          $run = strspn($payload, "\0", $start);
++   141   230x          $buffer->bytes($run - 1);
     142
-+   143   229x          return new Padding();
++   143   230x          return new Padding();
     144             }
     145
-+   146   521x      private static function ack(Buffer $buffer, int $type): Ack
++   146   522x      private static function ack(Buffer $buffer, int $type): Ack
     147             {
-+   148   521x          $largest = $buffer->varint();
-+   149   521x          $delay = $buffer->varint();
-+   150   521x          $count = $buffer->varint();
-+   151   521x          $low = $largest - $buffer->varint();
++   148   522x          $largest = $buffer->varint();
++   149   522x          $delay = $buffer->varint();
++   150   522x          $count = $buffer->varint();
++   151   522x          $low = $largest - $buffer->varint();
     152
-+   153   521x          if ($low < 0) {
++   153   522x          if ($low < 0) {
 +   154     2x              throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's first range reaches below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     155                 }
     156
-+   157   520x          $ranges = [[$low, $largest]];
++   157   521x          $ranges = [[$low, $largest]];
     158
-+   159   520x          for ($i = 0; $i < $count; ++$i) {
-+   160    38x              $high = $low - $buffer->varint() - 2;
-+   161    38x              $low = $high - $buffer->varint();
++   159   521x          for ($i = 0; $i < $count; ++$i) {
++   160    46x              $high = $low - $buffer->varint() - 2;
++   161    46x              $low = $high - $buffer->varint();
     162
-+   163    38x              if ($low < 0) {
++   163    46x              if ($low < 0) {
 +   164     3x                  throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's ranges reach below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     165                     }
     166
-+   167    36x              $ranges[] = [$low, $high];
++   167    44x              $ranges[] = [$low, $high];
     168                 }
     169
-+   170   518x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);
++   170   519x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);
     171             }
     172
-+   173   515x      private static function encodeAck(Ack $ack): string
++   173   516x      private static function encodeAck(Ack $ack): string
     174             {
-+   175   515x          $low = $ack->ranges[0][0];
-+   176   515x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
++   175   516x          $low = $ack->ranges[0][0];
++   176   516x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
     177
-+   178   515x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-+   179    42x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
-+   180    42x              $low = $rangeLow;
++   178   516x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
++   179    52x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
++   180    52x              $low = $rangeLow;
     181                 }
     182
-+   183   515x          if ($ack->ecn === null) {
-+   184   513x              return "\x02" . $encoded;
++   183   516x          if ($ack->ecn === null) {
++   184   514x              return "\x02" . $encoded;
     185                 }
     186
 +   187     3x          return "\x03" . $encoded . VarInt::encode($ack->ecn[0]) . VarInt::encode($ack->ecn[1]) . VarInt::encode($ack->ecn[2]);
     188             }
     189
-+   190   527x      private static function crypto(Buffer $buffer): Crypto
++   190   528x      private static function crypto(Buffer $buffer): Crypto
     191             {
-+   192   527x          $offset = $buffer->varint();
-+   193   526x          $data = $buffer->bytes($buffer->varint());
-+   194   524x          self::checkEnd($offset, $data, 0x06);
++   192   528x          $offset = $buffer->varint();
++   193   527x          $data = $buffer->bytes($buffer->varint());
++   194   525x          self::checkEnd($offset, $data, 0x06);
     195
-+   196   523x          return new Crypto($offset, $data);
++   196   524x          return new Crypto($offset, $data);
     197             }
     198
-+   199   369x      private static function stream(Buffer $buffer, int $type): Stream
++   199   370x      private static function stream(Buffer $buffer, int $type): Stream
     200             {
-+   201   369x          $streamId = $buffer->varint();
-+   202   369x          $offset = ($type & 0x04) !== 0 ? $buffer->varint() : 0;
-+   203   369x          $data = ($type & 0x02) !== 0 ? $buffer->bytes($buffer->varint()) : $buffer->rest();
-+   204   368x          self::checkEnd($offset, $data, $type);
++   201   370x          $streamId = $buffer->varint();
++   202   370x          $offset = ($type & 0x04) !== 0 ? $buffer->varint() : 0;
++   203   370x          $data = ($type & 0x02) !== 0 ? $buffer->bytes($buffer->varint()) : $buffer->rest();
++   204   369x          self::checkEnd($offset, $data, $type);
     205
-+   206   367x          return new Stream($streamId, $offset, $data, ($type & 0x01) !== 0);
++   206   368x          return new Stream($streamId, $offset, $data, ($type & 0x01) !== 0);
     207             }
     208
-+   209   534x      private static function checkEnd(int $offset, string $data, int $type): void
++   209   535x      private static function checkEnd(int $offset, string $data, int $type): void
     210             {
-+   211   534x          if ($offset + strlen($data) > VarInt::MAX) {
++   211   535x          if ($offset + strlen($data) > VarInt::MAX) {
 +   212     2x              throw new ProtocolError(TransportError::FrameEncodingError, "A frame's offset plus length exceeds 2^62 - 1; close the connection with FRAME_ENCODING_ERROR.", $type);
     213                 }
     214             }

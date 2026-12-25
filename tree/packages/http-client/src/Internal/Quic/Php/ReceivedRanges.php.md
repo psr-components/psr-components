@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 43 of 43.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/ReceivedRanges.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -58,8 +58,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35                     }
      36
 +    37    33x              if (null !== $from) {
-+    38     3x                  $this->starts[] = $from;
-+    39     3x                  $this->ends[] = $to;
++    38     4x                  $this->starts[] = $from;
++    39     4x                  $this->ends[] = $to;
      40                     }
      41
 +    42    33x              $from = $start;
@@ -72,30 +72,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      49                 }
      50             }
      51
-+    52    18x      public function add(int $start, int $end): void
++    52    19x      public function add(int $start, int $end): void
      53             {
-+    54    18x          if ($start >= $end) {
++    54    19x          if ($start >= $end) {
 +    55     1x              return;
      56                 }
      57
-+    58    18x          $first = $this->firstEndingAtOrAfter($start);
-+    59    18x          $last = $first;
-+    60    18x          $count = \count($this->starts);
++    58    19x          $first = $this->firstEndingAtOrAfter($start);
++    59    19x          $last = $first;
++    60    19x          $count = \count($this->starts);
      61
-+    62    18x          while ($last < $count && $this->starts[$last] <= $end) {
-+    63    10x              ++$last;
++    62    19x          while ($last < $count && $this->starts[$last] <= $end) {
++    63    11x              ++$last;
      64                 }
      65
-+    66    18x          if ($last === $first + 1 && isset($this->starts[$first], $this->ends[$first])) {
-+    67     8x              $this->starts[$first] = min($start, $this->starts[$first]);
-+    68     8x              $this->ends[$first] = max($end, $this->ends[$first]);
++    66    19x          if ($last === $first + 1 && isset($this->starts[$first], $this->ends[$first])) {
++    67     9x              $this->starts[$first] = min($start, $this->starts[$first]);
++    68     9x              $this->ends[$first] = max($end, $this->ends[$first]);
      69
-+    70     8x              return;
++    70     9x              return;
      71                 }
      72
 +    73    15x          if ($last > $first) {
-+    74     5x              $start = min($start, $this->starts[$first]);
-+    75     5x              $end = max($end, $this->ends[$last - 1]);
++    74     6x              $start = min($start, $this->starts[$first]);
++    75     6x              $end = max($end, $this->ends[$last - 1]);
 +    76    15x          } elseif ($count >= Reassembly::MAX_SEGMENTS) {
 +    77     4x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent more than %d separate out-of-order fragments of a stream we stopped. Send data in order or fill gaps before sending further ahead.', Reassembly::MAX_SEGMENTS));
      78                 }
@@ -104,27 +104,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    81    15x          array_splice($this->ends, $first, $last - $first, [$end]);
      82             }
      83
-+    84    11x      public function covers(int $end): bool
++    84    10x      public function covers(int $end): bool
      85             {
-+    86    11x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
++    86    10x          return ($this->starts[0] ?? 0) === 0 && ($this->ends[0] ?? 0) >= $end;
      87             }
      88
-+    89    18x      private function firstEndingAtOrAfter(int $offset): int
++    89    19x      private function firstEndingAtOrAfter(int $offset): int
      90             {
-+    91    18x          $low = 0;
-+    92    18x          $high = \count($this->ends);
++    91    19x          $low = 0;
++    92    19x          $high = \count($this->ends);
      93
-+    94    18x          while ($low < $high) {
-+    95    10x              $mid = ($low + $high) >> 1;
++    94    19x          while ($low < $high) {
++    95    11x              $mid = ($low + $high) >> 1;
      96
-+    97    10x              if ($this->ends[$mid] >= $offset) {
-+    98    10x                  $high = $mid;
++    97    11x              if ($this->ends[$mid] >= $offset) {
++    98    11x                  $high = $mid;
      99                     } else {
 +   100     6x                  $low = $mid + 1;
     101                     }
     102                 }
     103
-+   104    18x          return $low;
++   104    19x          return $low;
     105             }
     106         }
 ```

@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,876 of 1,876.
+**100.0%** covered: 1,882 of 1,882.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -28,7 +28,7 @@
 | [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 58 | 58 | 0 |
 | [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 46 | 46 | 0 |
 | [ReceivedRanges.php](ReceivedRanges.php.md) | 100.0% | ██████████ | 43 | 43 | 0 |
-| [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 145 | 145 | 0 |
+| [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Rtt.php](Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |

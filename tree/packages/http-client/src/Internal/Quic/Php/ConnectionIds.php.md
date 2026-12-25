@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -56,26 +56,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   584x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   585x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   584x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   584x          $this->zeroLength = $initialPeerCid === '';
++    38   585x          $this->active = [0 => [$initialPeerCid, null]];
++    39   585x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   555x      public function current(): string
++    42   556x      public function current(): string
      43             {
-+    44   555x          return $this->active[$this->current][0];
++    44   556x          return $this->active[$this->current][0];
      45             }
      46
-+    47   509x      public function replaceInitial(string $cid): void
++    47   510x      public function replaceInitial(string $cid): void
      48             {
-+    49   509x          $this->active[0] = [$cid, $this->active[0][1]];
-+    50   509x          $this->zeroLength = $cid === '';
++    49   510x          $this->active[0] = [$cid, $this->active[0][1]];
++    50   510x          $this->zeroLength = $cid === '';
      51             }
      52
-+    53   481x      public function setInitialResetToken(string $token): void
++    53   482x      public function setInitialResetToken(string $token): void
      54             {
-+    55   481x          $this->active[0] = [$this->active[0][0], $token];
++    55   482x          $this->active[0] = [$this->active[0][0], $token];
      56             }
      57
 +    58     3x      public function resetToken(int $sequence): ?string
@@ -153,15 +153,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     130                 }
     131             }
     132
-+   133    56x      public function isStatelessReset(string $datagram): bool
++   133    58x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    56x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    58x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    13x              return false;
     137                 }
     138
-+   139    50x          $token = $this->active[$this->current][1];
++   139    52x          $token = $this->active[$this->current][1];
     140
-+   141    50x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    52x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

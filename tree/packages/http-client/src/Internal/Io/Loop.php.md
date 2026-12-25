@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/e0a16b11aeaeaf92954cc37583981416bd5b5799/packages/http-client/src/Internal/Io/Loop.php) at `e0a16b1`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c5a85479e03d7b4ac78bfb09d82f297372178c9f/packages/http-client/src/Internal/Io/Loop.php) at `c5a8547`
 
 ## Uncovered lines
 
@@ -168,9 +168,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145             }
     146
     147             /** @param resource $socket */
-+   148   810x      public function readable($socket, Deadline $deadline): void
++   148   811x      public function readable($socket, Deadline $deadline): void
     149             {
-+   150   810x          $this->await($socket, false, $deadline);
++   150   811x          $this->await($socket, false, $deadline);
     151             }
     152
     153             /** @param resource $socket */
@@ -242,13 +242,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     219              * @psalm-param Fiber $fiber
     220              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     221              */
-+   222     9x      public function interrupt(Fiber $fiber): void
++   222    10x      public function interrupt(Fiber $fiber): void
     223             {
-+   224     9x          $id = spl_object_id($fiber);
++   224    10x          $id = spl_object_id($fiber);
     225
-+   226     9x          if (isset($this->waiting[$id])) {
-+   227     9x              unset($this->waiting[$id]);
-+   228     9x              $this->ready[$id] = $fiber;
++   226    10x          if (isset($this->waiting[$id])) {
++   227    10x              unset($this->waiting[$id]);
++   228    10x              $this->ready[$id] = $fiber;
     229                 }
     230             }
     231
@@ -268,7 +268,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   245   849x          $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
     246
 +   247   849x          if (Fiber::suspend() !== true) {
-+   248    71x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   248    74x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     249                 }
     250             }
     251
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   883x          if ($read === [] && $write === []) {
-+   284   157x              if ($timeout === null) {
++   284   156x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   156x              if ($timeout > 0.0) {
-+   289    65x                  usleep((int) ceil($timeout * 1e6));
++   288   155x              if ($timeout > 0.0) {
++   289    64x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   156x              $readable = [];
-+   293   156x              $writable = [];
++   292   155x              $readable = [];
++   293   155x              $writable = [];
     294                 } else {
 +   295   848x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }
@@ -340,8 +340,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     317
 +   318   882x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   319   119x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    30x                  unset($this->parked[$id]);
-+   321    30x                  $resume[] = [$fiber, false];
++   320    31x                  unset($this->parked[$id]);
++   321    31x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324
