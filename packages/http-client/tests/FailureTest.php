@@ -105,6 +105,34 @@ it('reports a response its factory cannot build', function (): void {
         ->toThrow(ResponseError::class, 'no responses today');
 });
 
+it('reports any exception its factory throws while it builds the response, and keeps that exception as the previous', function (Exception $thrown): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]);
+    $factory = new class ($thrown) implements ResponseFactoryInterface {
+        public function __construct(private readonly Exception $thrown) {}
+
+        #[Override]
+        public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface
+        {
+            throw $this->thrown;
+        }
+    };
+    $caught = null;
+
+    try {
+        new Client(responseFactory: $factory)->sendRequest(new Request('GET', $server->uri()));
+    } catch (Throwable $error) {
+        $caught = $error;
+    }
+
+    expect($caught)->toBeInstanceOf(ResponseError::class)
+        ->and($caught?->getPrevious())->toBe($thrown)
+        ->and($caught?->getMessage())->toContain('received an invalid response: the factory is out of responses. Check that the server speaks HTTP correctly');
+})->with([
+    'an InvalidArgumentException' => [fn(): Exception => new InvalidArgumentException('the factory is out of responses')],
+    'a RuntimeException' => [fn(): Exception => new RuntimeException('the factory is out of responses.')],
+    'a LogicException' => [fn(): Exception => new LogicException('the factory is out of responses')],
+]);
+
 it('lets an error that is not about the response leave its factory as it is, without its file path in a ResponseError', function (): void {
     $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")]]);
     $factory = new class implements ResponseFactoryInterface {
