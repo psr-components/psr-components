@@ -174,7 +174,7 @@ final class Core
         } catch (ProtocolError $error) {
             $this->fail(Failures::local($error->getCode(), $error->getMessage()), $error);
         } catch (HandshakeFailure $failure) {
-            $this->fail(Failures::handshake($failure->alert->value, $failure->getMessage()), new ProtocolError(0x0100 + $failure->alert->value, '', self::CRYPTO_FRAME_TYPE));
+            $this->fail(Failures::handshake($failure->alert->value, $failure->getMessage(), $failure->getPrevious()), new ProtocolError(0x0100 + $failure->alert->value, '', self::CRYPTO_FRAME_TYPE));
         } catch (Throwable $error) {
             $this->fail(Failures::internal($error), new ProtocolError(TransportError::InternalError, ''));
         }

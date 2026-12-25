@@ -332,6 +332,20 @@ it('closes with INTERNAL_ERROR and no reason when an error of its own escapes wh
         ->and($client->failure()?->getMessage())->toBe('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (RuntimeException: boom). This is a defect in psr-components/http-client; please report it.');
 });
 
+it('keeps an error of its own that stopped the TLS handshake as the previous of the connection\'s failure', function (): void {
+    $error = new RuntimeException('boom');
+    $client = TestServer::core(keyLog: static fn(string $line): never => throw $error);
+    $server = new TestServer();
+    $link = new Link($client, $server);
+
+    expect($link->run(static fn(): bool => $server->close !== null, 5_000 * Link::MS))->toBeTrue()
+        ->and($server->close?->code)->toBe(0x100 + Alert::InternalError->value)
+        ->and($server->close?->reason)->toBe('')
+        ->and($client->failure()?->failure)->toBe(NetworkFailure::Tls)
+        ->and($client->failure()?->getPrevious())->toBe($error)
+        ->and($client->failure()?->getMessage())->toContain('CRYPTO_ERROR (0x150, TLS alert InternalError)')->toContain('on an error of this client\'s own (RuntimeException: boom)');
+});
+
 it('closes with CRYPTO_ERROR 0x12a for a bad certificate', function (): void {
     $client = TestServer::core();
     $server = new TestServer(new Tls13Server(trusted: false));

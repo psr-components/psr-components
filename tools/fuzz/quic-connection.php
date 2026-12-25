@@ -20,12 +20,14 @@ require __DIR__ . '/../../vendor/autoload.php';
 /** @var Config $config */
 /** @var (Closure(int): string)|null $applicationError */
 $applicationError ??= null;
+/** @var (Closure(string): void)|null $keyLog */
+$keyLog ??= null;
 
-$run = static function (string $input, bool $measured) use ($applicationError): void {
+$run = static function (string $input, bool $measured) use ($applicationError, $keyLog): void {
     static $initialKeys = InitialSecrets::for(TestServer::CLIENT_DCID)[1];
 
     $before = memory_get_usage();
-    $client = TestServer::core(applicationError: $applicationError, trust: Tls::insecure());
+    $client = TestServer::core(applicationError: $applicationError, trust: Tls::insecure(), keyLog: $keyLog);
     $server = new TestServer();
     $link = new Link($client, $server);
     $stage = ord($input[0] ?? "\0") % 3;
@@ -39,6 +41,12 @@ $run = static function (string $input, bool $measured) use ($applicationError): 
     $now = $link->now;
     $initialNumber = 100;
     $failure = $client->failure();
+    $own = static function (?Failure $failure): void {
+        if ($failure?->getPrevious() instanceof Throwable) {
+            throw new LogicException('The connection failed on an error of its own: ' . $failure->getMessage(), 0, $failure->getPrevious());
+        }
+    };
+    $own($failure);
     $offset = 1;
     $length = strlen($input);
 
@@ -106,10 +114,7 @@ $run = static function (string $input, bool $measured) use ($applicationError): 
         }
 
         $failure = $current;
-
-        if ($failure instanceof Failure && str_contains($failure->getMessage(), 'on an error of its own')) {
-            throw new LogicException('The connection closed with INTERNAL_ERROR on an error of its own: ' . $failure->getMessage(), 0, $failure->getPrevious());
-        }
+        $own($failure);
     }
 
     if ($measured && memory_get_usage() - $before >= 8 << 20) {
