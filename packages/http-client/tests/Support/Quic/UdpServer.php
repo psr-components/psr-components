@@ -31,6 +31,8 @@ final class UdpServer
 
     public readonly int $port;
 
+    private static bool $probing = true;
+
     /** @var resource */
     private $socket;
 
@@ -183,12 +185,24 @@ final class UdpServer
     public static function refuse(QuicConnection $connection): bool
     {
         $socket = $connection->socket();
-        Quietly::run(static fn(): int|false => stream_socket_sendto($socket, "\x00"));
-        $read = [$socket];
-        $write = null;
-        $except = null;
 
-        return stream_select($read, $write, $except, 0, 500_000) === 1;
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            [$sent] = Quietly::run(static fn(): int|false => stream_socket_sendto($socket, "\x00"));
+
+            if ($sent !== 1) {
+                continue;
+            }
+
+            $read = [$socket];
+            $write = null;
+            $except = null;
+
+            if (stream_select($read, $write, $except, 0, 100_000) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -291,7 +305,7 @@ final class UdpServer
         }
     }
 
-    private static function refuses(int $port): bool
+    private static function refuses(int $port, int $microseconds = 500_000): bool
     {
         $socket = stream_socket_client('udp://' . self::HOST . ':' . $port) ?: throw new RuntimeException(\sprintf('The closed-port probe could not open a UDP socket to port %d.', $port));
         stream_set_blocking($socket, false);
@@ -299,7 +313,7 @@ final class UdpServer
         $read = [$socket];
         $write = null;
         $except = null;
-        $ready = stream_select($read, $write, $except, 0, 500_000);
+        $ready = stream_select($read, $write, $except, 0, $microseconds);
         [$received] = Quietly::run(static fn(): string|false => stream_socket_recvfrom($socket, 1));
         fclose($socket);
 
@@ -308,6 +322,28 @@ final class UdpServer
 
     /** @return resource */
     private static function bind(string $host, int $port)
+    {
+        if ($port !== 0 || $host !== self::HOST || !self::$probing) {
+            return self::open($host, $port);
+        }
+
+        for ($attempt = 0; $attempt < 4; ++$attempt) {
+            $candidate = self::open($host, 0);
+            $free = self::port($candidate);
+            fclose($candidate);
+
+            if (self::refuses($free, 100_000)) {
+                return self::open($host, $free);
+            }
+        }
+
+        self::$probing = false;
+
+        return self::open($host, 0);
+    }
+
+    /** @return resource */
+    private static function open(string $host, int $port)
     {
         return stream_socket_server('udp://' . $host . ':' . $port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException(\sprintf('The test UDP server could not bind: %s', $message));
     }
