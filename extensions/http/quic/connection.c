@@ -352,12 +352,19 @@ static void psr_http_quic_receive(psr_http_quic_connection *connection, const ui
     ngtcp2_path path = psr_http_quic_path(connection);
     int read = ngtcp2_conn_read_pkt(connection->conn, &path, NULL, data, length, psr_http_quic_now());
 
-    if (psr_http_quic_opened != opened) {
+    if (psr_http_quic_opened != opened || negotiation || read == NGTCP2_ERR_RECV_VERSION_NEGOTIATION) {
         connection->answered = true;
-        connection->unreachable = false;
-        connection->silent_probes = 0;
-    } else if (negotiation || read == NGTCP2_ERR_RECV_VERSION_NEGOTIATION) {
-        connection->answered = true;
+    }
+
+    if (connection->unreachable) {
+        ngtcp2_conn_info after;
+
+        ngtcp2_conn_get_conn_info2(connection->conn, &after);
+
+        if (after.pkt_recv != info.pkt_recv) {
+            connection->unreachable = false;
+            connection->silent_probes = 0;
+        }
     }
 
     if (read != 0) {

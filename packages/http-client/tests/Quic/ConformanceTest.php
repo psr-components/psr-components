@@ -1625,6 +1625,53 @@ it('counts retransmission timeouts toward unreachable through datagrams that are
         ->and($elapsed)->toBeLessThan(2.0);
 })->with('implementations');
 
+it('counts retransmission timeouts toward unreachable through copies of a packet it has already processed after the network reports the server unreachable', function (Closure $connect): void {
+    [$failure, $elapsed] = new Loop()->run(static function () use ($connect): array {
+        $udp = UdpServer::start();
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        UdpServer::eventually(static function () use ($connection, $udp): bool {
+            $connection->process();
+
+            return $udp->server->handshakeDoneAcked;
+        });
+        $recorded = $udp->server->seal([new Ping()]);
+        $udp->deliver($recorded);
+        Loop::running()->sleep(0.02);
+        $connection->process();
+        $udp->stop();
+        $connection->write((int) $connection->openBidirectional(), 'anyone there?');
+        Loop::running()->sleep(0.02);
+        $connection->process();
+        $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
+        $client = (string) stream_socket_get_name($connection->socket(), false);
+        $started = hrtime(true);
+        $sent = 0;
+
+        try {
+            Driver::until($connection, static function () use ($impostor, $client, $recorded, &$sent): bool {
+                if (hrtime(true) - $sent >= 10_000_000) {
+                    stream_socket_sendto($impostor, $recorded, 0, $client);
+                    $sent = hrtime(true);
+                }
+
+                return false;
+            }, Deadline::in(3));
+            $failure = null;
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        fclose($impostor);
+
+        return [$failure, (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe('the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.')
+        ->and($elapsed)->toBeLessThan(2.0);
+})->with('implementations');
+
 it('returns what read() took and stays usable when the acknowledgement it sends meets an ICMP error from a closed port', function (Closure $connect): void {
     [$read, $later] = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
