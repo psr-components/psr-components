@@ -15,7 +15,7 @@ use Throwable;
  */
 final class Engine
 {
-    public const int API_VERSION = 1;
+    public const int API_VERSION = 2;
 
     private static bool $warned = false;
 

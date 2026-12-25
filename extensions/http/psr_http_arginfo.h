@@ -1,5 +1,5 @@
 /* This is a generated file, edit the .stub.php file instead.
- * Stub hash: 1a0d0b210b211909cc58416f352e4be800544420 */
+ * Stub hash: fd902031794c62db51fd70b9186dc1684577f662 */
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_class_PsrComponents_Http_Ext_Quic_Connection___construct, 0, 0, 0)
 ZEND_END_ARG_INFO()
@@ -61,6 +61,8 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_PsrComponents_Http_Ext_Qui
 	ZEND_ARG_TYPE_INFO(0, stream, IS_LONG, 0)
 ZEND_END_ARG_INFO()
 
+#define arginfo_class_PsrComponents_Http_Ext_Quic_Connection_resetFinalSize arginfo_class_PsrComponents_Http_Ext_Quic_Connection_resetReceived
+
 #define arginfo_class_PsrComponents_Http_Ext_Quic_Connection_stopReceived arginfo_class_PsrComponents_Http_Ext_Quic_Connection_resetReceived
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_PsrComponents_Http_Ext_Quic_Connection_reset, 0, 2, IS_VOID, 0)
@@ -106,6 +108,7 @@ ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, read);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, finished);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, incoming);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, resetReceived);
+ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, resetFinalSize);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, stopReceived);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, reset);
 ZEND_METHOD(PsrComponents_Http_Ext_Quic_Connection, stop);
@@ -133,6 +136,7 @@ static const zend_function_entry class_PsrComponents_Http_Ext_Quic_Connection_me
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, finished, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_finished, ZEND_ACC_PUBLIC)
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, incoming, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_incoming, ZEND_ACC_PUBLIC)
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, resetReceived, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_resetReceived, ZEND_ACC_PUBLIC)
+	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, resetFinalSize, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_resetFinalSize, ZEND_ACC_PUBLIC)
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, stopReceived, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_stopReceived, ZEND_ACC_PUBLIC)
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, reset, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_reset, ZEND_ACC_PUBLIC)
 	ZEND_ME(PsrComponents_Http_Ext_Quic_Connection, stop, arginfo_class_PsrComponents_Http_Ext_Quic_Connection_stop, ZEND_ACC_PUBLIC)
@@ -146,7 +150,7 @@ static const zend_function_entry class_PsrComponents_Http_Ext_Quic_Connection_me
 
 static void register_psr_http_symbols(int module_number)
 {
-	REGISTER_LONG_CONSTANT("PsrComponents\\Http\\Ext\\Quic\\API_VERSION", 1, CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("PsrComponents\\Http\\Ext\\Quic\\API_VERSION", 2, CONST_PERSISTENT);
 }
 
 static zend_class_entry *register_class_PsrComponents_Http_Ext_Quic_Connection(void)

@@ -348,8 +348,8 @@ it('fails Connect when the QUIC handshake does not finish within connectTimeout'
     }
 });
 
-it('sends a POST once when the server rejects it after starting the response', function (Closure $wrap): void {
-    $server = H3Server::start(array_fill(0, 12, H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('partial'), false)->thenLater(H3Reply::reset(0x10b), 20_000)));
+it('sends a POST once when the server rejects it after starting the response', function (Closure $wrap, int $gapMicros): void {
+    $server = H3Server::start(array_fill(0, 12, H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('partial'), false)->thenLater(H3Reply::reset(0x10b), $gapMicros)));
     $client = $wrap(new Client(tls: $server->tls(), http3: Http3::Only, timeout: 5));
     $error = null;
 
@@ -367,7 +367,7 @@ it('sends a POST once when the server rejects it after starting the response', f
 })->with([
     'Client' => [static fn(Client $client): Client => $client],
     'Client::resilient()' => [static fn(Client $client): Psr\Http\Client\ClientInterface => Client::resilient($client)],
-]);
+])->with(['the reset 20 ms after the head' => [20_000], 'the reset in the same flight as the head' => [0]]);
 
 it('sends a POST again when the server rejects it with H3_REQUEST_REJECTED before any response bytes', function (): void {
     $server = H3Server::start([H3Reply::reset(0x10b), H3Reply::response(200, [], 'second')]);

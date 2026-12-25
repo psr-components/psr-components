@@ -127,6 +127,11 @@ final class SpyQuic implements QuicConnection
         return $this->inner->resetReceived($stream);
     }
 
+    public function resetFinalSize(int $stream): ?int
+    {
+        return $this->inner->resetFinalSize($stream);
+    }
+
     public function stopReceived(int $stream): ?int
     {
         return $this->inner->stopReceived($stream);

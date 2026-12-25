@@ -136,6 +136,7 @@ final class UdpServer
             'finished' => static fn(): bool => $connection->finished($id),
             'incoming' => $connection->incoming(...),
             'resetReceived' => static fn(): ?int => $connection->resetReceived($id),
+            'resetFinalSize' => static fn(): ?int => $connection->resetFinalSize($id),
             'stopReceived' => static fn(): ?int => $connection->stopReceived($id),
             'reset' => static fn() => $connection->reset($id, 1),
             'stop' => static fn() => $connection->stop($id, 1),

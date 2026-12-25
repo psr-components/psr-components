@@ -76,6 +76,11 @@ final class ReceiveStream
         return $this->resetCode;
     }
 
+    public function resetFinalSize(): ?int
+    {
+        return null === $this->resetCode ? null : $this->finalSize;
+    }
+
     public function stop(int $code): ?StopSending
     {
         $this->reassembly = null;

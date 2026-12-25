@@ -380,6 +380,11 @@ final class Core
         return $this->buffered()->transfer->resetReceived($id);
     }
 
+    public function resetFinalSize(int $id): ?int
+    {
+        return $this->buffered()->transfer->resetFinalSize($id);
+    }
+
     public function stopReceived(int $id): ?int
     {
         return $this->connected()->transfer->stopReceived($id);

@@ -55,7 +55,7 @@ it('falls back with one warning per process when the versions differ', function 
 
     try {
         for ($attempt = 0; $attempt < 5; ++$attempt) {
-            $connections[] = Engine::connect(2, '127.0.0.1', 9, Tls::insecure(), ['h3']);
+            $connections[] = Engine::connect(1, '127.0.0.1', 9, Tls::insecure(), ['h3']);
         }
     } finally {
         restore_error_handler();
@@ -66,7 +66,7 @@ it('falls back with one warning per process when the versions differ', function 
     }
 
     expect($connections)->each->toBeInstanceOf(PhpQuicConnection::class)
-        ->and($warnings)->toBe([[E_USER_WARNING, 'The psr_http extension speaks QUIC API version 2 and this psr-components/http-client needs version 1, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".']]);
+        ->and($warnings)->toBe([[E_USER_WARNING, 'The psr_http extension speaks QUIC API version 1 and this psr-components/http-client needs version 2, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".']]);
 });
 
 it('falls back for every connection and logs the warning when the error handler throws it', function (): void {
@@ -82,7 +82,7 @@ it('falls back for every connection and logs the warning when the error handler 
 
     try {
         for ($attempt = 0; $attempt < 3; ++$attempt) {
-            $connections[] = Engine::connect(2, '127.0.0.1', 9, Tls::insecure(), ['h3']);
+            $connections[] = Engine::connect(1, '127.0.0.1', 9, Tls::insecure(), ['h3']);
         }
     } finally {
         restore_error_handler();
@@ -99,8 +99,8 @@ it('falls back for every connection and logs the warning when the error handler 
     expect($connections)->toHaveCount(3)
         ->each->toBeInstanceOf(PhpQuicConnection::class)
         ->and($calls)->toBe(1)
-        ->and(substr_count($logged, 'The psr_http extension speaks QUIC API version 2'))->toBe(1)
-        ->and($logged)->toContain('The psr_http extension speaks QUIC API version 2 and this psr-components/http-client needs version 1, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".');
+        ->and(substr_count($logged, 'The psr_http extension speaks QUIC API version 1'))->toBe(1)
+        ->and($logged)->toContain('The psr_http extension speaks QUIC API version 1 and this psr-components/http-client needs version 2, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".');
 });
 
 it('reports no extension when none is loaded', function (): void {

@@ -86,6 +86,7 @@ it('passes each seam call through and returns what the extension returns', funct
     'finished' => ['finished', [4], true],
     'incoming' => ['incoming', [], [4, 8]],
     'resetReceived' => ['resetReceived', [4], 9],
+    'resetFinalSize' => ['resetFinalSize', [4], 11],
     'stopReceived' => ['stopReceived', [4], 10],
     'reset' => ['reset', [4, 5], null],
     'stop' => ['stop', [4, 5], null],
@@ -344,6 +345,7 @@ it('still reads from the extension after a failure', function (): void {
         'finished' => [true],
         'incoming' => [[4]],
         'resetReceived' => [9],
+        'resetFinalSize' => [11],
     ]);
     $quic = extConnect($fake);
 
@@ -355,7 +357,8 @@ it('still reads from the extension after a failure', function (): void {
     expect($quic->read(4))->toBe('tail')
         ->and($quic->finished(4))->toBeTrue()
         ->and($quic->incoming())->toBe([4])
-        ->and($quic->resetReceived(4))->toBe(9);
+        ->and($quic->resetReceived(4))->toBe(9)
+        ->and($quic->resetFinalSize(4))->toBe(11);
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
 it('lets a misuse error through unchanged', function (): void {

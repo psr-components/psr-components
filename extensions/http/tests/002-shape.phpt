@@ -43,6 +43,7 @@ $expected = [
     'process',
     'read',
     'reset',
+    'resetFinalSize',
     'resetReceived',
     'socket',
     'stop',

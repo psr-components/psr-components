@@ -266,6 +266,35 @@ it('ignores a reset that arrives after the whole stream did', function (Closure 
     expect($result)->toBe([null, 'whole answer', true]);
 })->with('implementations');
 
+it('reports the final size of a reset stream, whether or not its bytes arrived, and null for a stream that was not reset', function (Closure $connect): void {
+    $server = new TestServer(new Tls13Server(ipAddress: true), echo: false);
+    $result = new Loop()->run(static function () use ($connect, $server): array {
+        $udp = UdpServer::start($server);
+        $connection = $udp->connect($connect);
+        Driver::until($connection, $connection->established(...), Deadline::in(5));
+        $ids = array_map(static fn(): int => (int) $connection->openBidirectional(), range(0, 3));
+
+        foreach ($ids as $id) {
+            $connection->write($id, 'ask');
+        }
+
+        $streams = $server->streams();
+        Driver::until($connection, static fn(): bool => \count(array_intersect_key($streams->data, array_flip($ids))) === 4, Deadline::in(5));
+        [$sent, $lost, $empty, $open] = $ids;
+        $udp->act(static function (TestServer $server, int $now) use ($sent, $lost, $empty): void {
+            $server->write($sent, 'partial', false, $now);
+            $server->send('Application', new ResetStream($sent, 0x10b, 7), $now);
+            $server->send('Application', new ResetStream($lost, 0x10b, 5), $now);
+            $server->send('Application', new ResetStream($empty, 0x10b, 0), $now);
+        });
+        Driver::until($connection, static fn(): bool => $connection->resetReceived($sent) !== null && $connection->resetReceived($lost) !== null && $connection->resetReceived($empty) !== null, Deadline::in(5));
+
+        return array_map($connection->resetFinalSize(...), $ids);
+    });
+
+    expect($result)->toBe([7, 5, 0, null]);
+})->with('implementations');
+
 it('throws LogicException with the PHP path\'s texts when a call names a stream it cannot use', function (Closure $connect): void {
     $messages = new Loop()->run(static function () use ($connect): array {
         $udp = UdpServer::start();
@@ -728,8 +757,8 @@ it('throws Closed naming the code once the server closes, and the same failure f
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toStartWith('the server closed the QUIC connection with FLOW_CONTROL_ERROR (0x3): too much data')
-        ->and(array_keys(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure)))->toBe(['finished', 'incoming', 'resetReceived'])
-        ->and([$outcomes['finished'], $outcomes['incoming'], $outcomes['resetReceived']])->toBe([false, [], null])
+        ->and(array_keys(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure)))->toBe(['finished', 'incoming', 'resetReceived', 'resetFinalSize'])
+        ->and([$outcomes['finished'], $outcomes['incoming'], $outcomes['resetReceived'], $outcomes['resetFinalSize']])->toBe([false, [], null, null])
         ->and($closed)->toBeTrue()
         ->and($socket)->toBeFalse();
 })->with('implementations');
@@ -762,7 +791,7 @@ it('throws the same failure from every call but close() after it closes the conn
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toStartWith($reset ? 'the server reset the connection with a QUIC stateless reset' : 'this client closed the QUIC connection with application error 0x101')
-        ->and(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure))->toBe($reset ? ['read' => 'buffered', 'finished' => false, 'incoming' => [], 'resetReceived' => null] : []);
+        ->and(array_filter($outcomes, static fn(mixed $outcome): bool => $outcome !== $failure))->toBe($reset ? ['read' => 'buffered', 'finished' => false, 'incoming' => [], 'resetReceived' => null, 'resetFinalSize' => null] : []);
 })->with('implementations')->with(['our close' => [false], 'a stateless reset' => [true]]);
 
 it('closes its UDP socket when it closes the connection, after sending CONNECTION_CLOSE or after the connection failed', function (Closure $connect, bool $reset): void {
@@ -865,6 +894,7 @@ it('reads a response the server sends together with its CONNECTION_CLOSE', funct
         $outcomes = UdpServer::outcomes([
             'incoming' => $connection->incoming(...),
             'resetReceived' => static fn() => $connection->resetReceived(3),
+            'resetFinalSize' => static fn() => $connection->resetFinalSize(3),
             'read' => static fn() => $connection->read(3),
             'finished' => static fn() => $connection->finished(3),
             'read again' => static fn() => $connection->read(3),
@@ -880,7 +910,8 @@ it('reads a response the server sends together with its CONNECTION_CLOSE', funct
         ->and($failure instanceof Failure ? [$failure->failure, $failure->getMessage()] : null)->toBe([NetworkFailure::Closed, 'the server closed the QUIC connection with application error 0x100: no reason given. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.'])
         ->and($outcomes['unseen stream'])->toBe($failure)
         ->and($outcomes['incoming'])->toBe([3])
-        ->and($outcomes['resetReceived'])->toBeNull();
+        ->and($outcomes['resetReceived'])->toBeNull()
+        ->and($outcomes['resetFinalSize'])->toBeNull();
 
     if ($fin) {
         expect($returned)->toBeNull()
@@ -1077,7 +1108,7 @@ it('fails as Connect after two retransmission timeouts when the network reports 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
         ->and($failure?->getMessage())->toBe('the server answered over UDP, then the network reported it unreachable and nothing more arrived from it through two retransmission timeouts, before the QUIC handshake finished; set http3: Http3::Off if UDP is blocked')
         ->and($elapsed)->toBeLessThan(2.0)
-        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null])
+        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null, 'resetFinalSize' => null])
         ->and($closed)->toBeTrue();
 })->with('implementations');
 
@@ -1122,7 +1153,7 @@ it('fails as Closed after two retransmission timeouts when the network reports t
         ->and($failure?->getMessage())->toBe('the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.')
         ->and($where)->toBe('process')
         ->and($elapsed)->toBeLessThan(2.0)
-        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null]);
+        ->and($later)->toBe(['finished' => false, 'incoming' => [], 'resetReceived' => null, 'resetFinalSize' => null]);
 })->with('implementations')->with(['noticed on receive' => [false], 'noticed on send' => [true]]);
 
 it('fails as Closed, with no internal error, once its socket is closed from outside', function (Closure $connect, Closure $then, string $message): void {

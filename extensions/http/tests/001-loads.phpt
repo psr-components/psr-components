@@ -8,6 +8,6 @@ var_dump(PsrComponents\Http\Ext\Quic\Exception::STATELESS_RESET);
 ?>
 --EXPECT--
 bool(true)
-int(1)
+int(2)
 bool(true)
 int(11)
