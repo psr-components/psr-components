@@ -9,11 +9,13 @@ use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\Setting;
+use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Stream;
 
@@ -294,6 +296,32 @@ it('holds about 1 MiB of a 16 MiB upload when the server grants any window and a
     expect($error?->failure)->toBe(NetworkFailure::Timeout)
         ->and($grown)->toBeLessThan(4 * 1_048_576);
 })->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
+
+it('answers a GET sent while an upload fills the send buffer before that upload has read its whole body', function (): void {
+    $size = 6 * 1_048_576;
+    $server = H3Server::start(array_fill(0, 3, H3Reply::response(200, [], 'ok')), window: VarInt::MAX);
+    $client = new Client(tls: $server->tls(), http3: Http3::Only, timeout: 30.0);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    $file = tmpfile();
+    ftruncate($file, $size);
+    $read = null;
+
+    $statuses = new Loop()->run(static function () use ($client, $server, $file, &$read): array {
+        return H3Session::concurrently([
+            static fn(): int => $client->sendRequest(new Request('POST', $server->uri('/upload'), [], new Stream($file)))->getStatusCode(),
+            static function () use ($client, $server, $file, &$read): int {
+                $status = $client->sendRequest(new Request('GET', $server->uri('/small')))->getStatusCode();
+                $read = is_resource($file) ? ftell($file) : null;
+
+                return $status;
+            },
+        ]);
+    });
+
+    expect($statuses)->toBe([200, 200])
+        ->and($read)->toBeInt()->toBeGreaterThan(0)->toBeLessThan($size)
+        ->and($server->connections())->toBe(1);
+});
 
 it('fails as a NetworkError when the server sends a HelloRetryRequest cookie too large to send back', function (): void {
     $server = H3Server::start([], retryCookie: 65_400);
