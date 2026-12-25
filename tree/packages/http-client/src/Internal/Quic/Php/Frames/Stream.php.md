@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Php/Frames/Stream.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Php/Frames/Stream.php) at `2eb68e9`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Stream
      11         {
-+    12   636x      public function __construct(public int $streamId, public int $offset, public string $data, public bool $fin) {}
++    12   652x      public function __construct(public int $streamId, public int $offset, public string $data, public bool $fin) {}
      13         }
 ```
 

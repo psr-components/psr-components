@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 317 of 317.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Http2/Session.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Http2/Session.php) at `2eb68e9`
 
 ## Uncovered lines
 
@@ -169,23 +169,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145                     }
     146
 +   147   191x              return [(int) $stream->status, $stream->fields, $stream->sink ?? throw new Malformed('the response ended without a body')];
-+   148    90x          } catch (ProtocolError $error) {
++   148    91x          } catch (ProtocolError $error) {
 +   149    20x              $this->fail($error);
     150
 +   151    20x              throw $error;
-+   152    72x          } catch (Failure $failure) {
++   152    73x          } catch (Failure $failure) {
 +   153    17x              $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
 +   154    17x              $this->cancel($stream);
     155
 +   156    17x              throw $error;
-+   157    55x          } catch (Throwable $error) {
++   157    56x          } catch (Throwable $error) {
 +   158    55x              $this->cancel($stream);
     159
 +   160    55x              throw $error;
     161                 } finally {
-+   162   237x              unset($this->streams[$stream->id]);
-+   163   237x              $this->closed[$stream->id] = $stream->unacked;
-+   164   237x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
++   162   238x              unset($this->streams[$stream->id]);
++   163   238x              $this->closed[$stream->id] = $stream->unacked;
++   164   238x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
     165                 }
     166             }
     167
@@ -331,8 +331,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     307                     try {
 +   308   229x                  $this->pump($deadline);
     309                     } finally {
-+   310   228x                  $this->reader = null;
-+   311   228x                  $this->wake();
++   310   229x                  $this->reader = null;
++   311   229x                  $this->wake();
     312                     }
     313                 }
     314             }
@@ -348,13 +348,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   324     1x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     325                     }
     326                 } finally {
-+   327    17x              unset($this->parked[$id]);
++   327    18x              unset($this->parked[$id]);
     328                 }
     329             }
     330
-+   331   228x      private function wake(): void
++   331   229x      private function wake(): void
     332             {
-+   333   228x          foreach ($this->parked as $fiber) {
++   333   229x          foreach ($this->parked as $fiber) {
 +   334    17x              Loop::running()->wake($fiber);
     335                 }
     336             }
@@ -442,7 +442,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     418                         }
     419
 +   420   232x                  if (!$frame instanceof Frame) {
-+   421   215x                      return;
++   421   216x                      return;
     422                         }
     423
 +   424   232x                  $this->dispatch($frame);

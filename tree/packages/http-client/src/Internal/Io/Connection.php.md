@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Io/Connection.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Io/Connection.php) at `2eb68e9`
 
 ## Uncovered lines
 
@@ -65,7 +65,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   225x                  return;
      43                     }
      44
-+    45     2x              $this->writable($deadline);
++    45     4x              $this->writable($deadline);
      46                 }
      47             }
      48
@@ -81,7 +81,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58                     }
      59
 +    60   457x              if ($written === 0) {
-+    61     5x                  return;
++    61     7x                  return;
      62                     }
      63
 +    64   457x              $this->wrote = true;
@@ -89,9 +89,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66                 }
      67             }
      68
-+    69     5x      public function writable(Deadline $deadline): void
++    69     7x      public function writable(Deadline $deadline): void
      70             {
-+    71     5x          Loop::running()->writable($this->socket, $deadline);
++    71     7x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
 +    74   449x      public function read(Deadline $deadline): string

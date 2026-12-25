@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Quic/Failures.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Failures.php) at `2eb68e9`
 
 ## Uncovered lines
 
@@ -43,9 +43,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18         {
      19             private const int MAX_REASON_LENGTH = 256;
      20
-+    21    33x      public static function local(int $code, string $message): Failure
++    21    35x      public static function local(int $code, string $message): Failure
      22             {
-+    23    33x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
++    23    35x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
      24             }
      25
 +    26     1x      public static function internal(Throwable $error): Failure
@@ -53,16 +53,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    28     1x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
      29             }
      30
-+    31    40x      public static function handshake(int $alert, string $message): Failure
++    31    42x      public static function handshake(int $alert, string $message): Failure
      32             {
-+    33    40x          $known = Alert::tryFrom($alert);
-+    34    40x          $reason = $message;
++    33    42x          $known = Alert::tryFrom($alert);
++    34    42x          $reason = $message;
      35
-+    36    40x          if ($alert === Alert::NoApplicationProtocol->value) {
++    36    42x          if ($alert === Alert::NoApplicationProtocol->value) {
 +    37    20x              $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
      38                 }
      39
-+    40    40x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason));
++    40    42x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason));
      41             }
      42
 +    43    22x      public static function versionNegotiation(): Failure
@@ -87,13 +87,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62    17x          return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
      63             }
      64
-+    65    26x      public static function idle(int $nanoseconds, bool $replied): Failure
++    65    28x      public static function idle(int $nanoseconds, bool $replied): Failure
      66             {
-+    67    26x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
++    67    28x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
      68
-+    69    26x          return $replied
-+    70    25x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
-+    71    26x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
++    69    28x          return $replied
++    70    27x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
++    71    28x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
      72             }
      73
 +    74    21x      public static function statelessReset(): Failure
@@ -101,13 +101,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    76    21x          return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
      77             }
      78
-+    79    23x      public static function unreachable(bool $established = true): Failure
++    79    25x      public static function unreachable(bool $established = true): Failure
      80             {
-+    81    23x          if (!$established) {
-+    82    15x              return new Failure(NetworkFailure::Connect, 'the server answered over UDP, then the network reported it unreachable and nothing more arrived from it through two retransmission timeouts, before the QUIC handshake finished; set http3: Http3::Off if UDP is blocked');
++    81    25x          if (!$established) {
++    82    16x              return new Failure(NetworkFailure::Connect, 'the server answered over UDP, then the network reported it unreachable and nothing more arrived from it through two retransmission timeouts, before the QUIC handshake finished; set http3: Http3::Off if UDP is blocked');
      83                 }
      84
-+    85    22x          return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
++    85    23x          return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
      86             }
      87
 +    88    41x      public static function refused(int $port): Failure
@@ -115,15 +115,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    90    41x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
      91             }
      92
-+    93   477x      public static function undialable(string $host, int $port): ?Failure
++    93   480x      public static function undialable(string $host, int $port): ?Failure
      94             {
-+    95   477x          $bare = trim($host, '[]');
++    95   480x          $bare = trim($host, '[]');
      96
-+    97   477x          if ($bare === '' || str_contains($bare, "\x00")) {
++    97   480x          if ($bare === '' || str_contains($bare, "\x00")) {
 +    98     6x              return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
      99                 }
     100
-+   101   472x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
++   101   475x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
     102             }
     103
 +   104    16x      public static function resolve(string $host, string $detail): Failure
@@ -147,9 +147,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   122   154x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
     123             }
     124
-+   125    39x      private static function name(int $code): string
++   125    41x      private static function name(int $code): string
     126             {
-+   127    39x          return TransportError::tryFrom($code)?->label() ?? ($code >= 0x100 && $code <= 0x1ff ? 'CRYPTO_ERROR' : 'an unknown transport error');
++   127    41x          return TransportError::tryFrom($code)?->label() ?? ($code >= 0x100 && $code <= 0x1ff ? 'CRYPTO_ERROR' : 'an unknown transport error');
     128             }
     129         }
 ```

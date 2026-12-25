@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Tls13/TrustStore.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Tls13/TrustStore.php) at `2eb68e9`
 
 ## Uncovered lines
 
@@ -35,41 +35,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class TrustStore
      13         {
      14             /** @return array{files: list<string>, dirs: list<string>}|null */
-+    15   670x      public static function for(Tls $tls): ?array
++    15   679x      public static function for(Tls $tls): ?array
      16             {
-+    17   670x          if ($tls->caFile !== null && !is_file($tls->caFile)) {
-+    18     2x              throw self::unusable('caFile', $tls->caFile, is_dir($tls->caFile) ? 'is now a directory, not a file' : 'no longer exists', 'a PEM file of trusted certificates');
++    17   679x          if ($tls->caFile !== null && !is_file($tls->caFile)) {
++    18     3x              throw self::unusable('caFile', $tls->caFile, is_dir($tls->caFile) ? 'is now a directory, not a file' : 'no longer exists', 'a PEM file of trusted certificates');
      19                 }
      20
-+    21   668x          if ($tls->caPath !== null && !is_dir($tls->caPath)) {
++    21   676x          if ($tls->caPath !== null && !is_dir($tls->caPath)) {
 +    22     2x              throw self::unusable('caPath', $tls->caPath, file_exists($tls->caPath) ? 'is now a file, not a directory' : 'no longer exists', 'a directory of trusted certificates');
      23                 }
      24
-+    25   666x          $file = $tls->caFile ?? self::setting('openssl.cafile');
-+    26   666x          $directories = $tls->caPath ?? self::setting('openssl.capath');
++    25   674x          $file = $tls->caFile ?? self::setting('openssl.cafile');
++    26   674x          $directories = $tls->caPath ?? self::setting('openssl.capath');
      27
-+    28   666x          if ($file === null && $directories === null) {
++    28   674x          if ($file === null && $directories === null) {
 +    29     9x              $locations = openssl_get_cert_locations();
 +    30     9x              $file = self::environment(self::location($locations, 'default_cert_file_env')) ?? self::location($locations, 'default_cert_file');
 +    31     9x              $directories = self::environment(self::location($locations, 'default_cert_dir_env')) ?? self::location($locations, 'default_cert_dir');
      32                 }
      33
-+    34   666x          $files = $file !== null && is_file($file) ? [$file] : [];
-+    35   666x          $dirs = array_values(array_filter(explode(PATH_SEPARATOR, $directories ?? ''), is_dir(...)));
++    34   674x          $files = $file !== null && is_file($file) ? [$file] : [];
++    35   674x          $dirs = array_values(array_filter(explode(PATH_SEPARATOR, $directories ?? ''), is_dir(...)));
      36
-+    37   666x          return $files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs];
++    37   674x          return $files === [] && $dirs === [] ? null : ['files' => $files, 'dirs' => $dirs];
      38             }
      39
-+    40     4x      private static function unusable(string $option, string $path, string $problem, string $what): HandshakeFailure
++    40     5x      private static function unusable(string $option, string $path, string $problem, string $what): HandshakeFailure
      41             {
-+    42     4x          return new HandshakeFailure(Alert::UnknownCa, sprintf('the %s option points to %s, which %s, so the server certificate cannot be checked. Pass the path of %s', $option, $path, $problem, $what));
++    42     5x          return new HandshakeFailure(Alert::UnknownCa, sprintf('the %s option points to %s, which %s, so the server certificate cannot be checked. Pass the path of %s', $option, $path, $problem, $what));
      43             }
      44
-+    45   666x      private static function setting(string $name): ?string
++    45   674x      private static function setting(string $name): ?string
      46             {
-+    47   666x          $value = \ini_get($name);
++    47   674x          $value = \ini_get($name);
      48
-+    49   666x          return $value === false || $value === '' ? null : $value;
++    49   674x          return $value === false || $value === '' ? null : $value;
      50             }
      51
      52             /** @param array<array-key, mixed> $locations */

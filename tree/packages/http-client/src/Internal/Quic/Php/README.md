@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,891 of 1,891.
+**100.0%** covered: 1,843 of 1,843.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -11,7 +11,7 @@
 | [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
 | [Buffer.php](Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ConnectionIds.php](ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 249 | 249 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 252 | 252 | 0 |
 | [FlowCredit.php](FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [FrameCodec.php](FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [InitialSecrets.php](InitialSecrets.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
@@ -21,13 +21,12 @@
 | [NewReno.php](NewReno.php.md) | 100.0% | ██████████ | 39 | 39 | 0 |
 | [Packet.php](Packet.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [PacketNumber.php](PacketNumber.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
-| [PacketSpace.php](PacketSpace.php.md) | 100.0% | ██████████ | 104 | 104 | 0 |
+| [PacketSpace.php](PacketSpace.php.md) | 100.0% | ██████████ | 105 | 105 | 0 |
 | [Packets.php](Packets.php.md) | 100.0% | ██████████ | 118 | 118 | 0 |
 | [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 75 | 75 | 0 |
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
-| [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 58 | 58 | 0 |
-| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 46 | 46 | 0 |
-| [ReceivedRanges.php](ReceivedRanges.php.md) | 100.0% | ██████████ | 43 | 43 | 0 |
+| [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
+| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
