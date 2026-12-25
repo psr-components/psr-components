@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 164 of 164.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -99,13 +99,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      74
      75             private static ?OpenSSLCertificate $placeholder = null;
      76
-+    77   812x      public function __construct(private readonly Tls $tls) {}
++    77   815x      public function __construct(private readonly Tls $tls) {}
      78
      79             /** @param list<string> $chainDer */
-+    80   708x      public function validate(array $chainDer, string $host): void
++    80   711x      public function validate(array $chainDer, string $host): void
      81             {
-+    82   708x          if (!$this->tls->verify) {
-+    83    32x              return;
++    82   711x          if (!$this->tls->verify) {
++    83    35x              return;
      84                 }
      85
 +    86   676x          $store = TrustStore::for($this->tls) ?? throw new HandshakeFailure(Alert::UnknownCa, 'there are no trusted certificate authorities to check the server certificate against: this system has no CA bundle that OpenSSL can find. Pass new Tls(caFile: …) with the path of a PEM file of trusted certificates');

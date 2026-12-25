@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Php/TransportError.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Php/TransportError.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -50,26 +50,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      27             case AeadLimitReached = 0x0f;
      28             case NoViablePath = 0x10;
      29
-+    30    40x      public function label(): string
++    30    43x      public function label(): string
      31             {
-+    32    40x          return match ($this) {
-+    33    40x              self::NoError => 'NO_ERROR',
-+    34    39x              self::InternalError => 'INTERNAL_ERROR',
-+    35    39x              self::ConnectionRefused => 'CONNECTION_REFUSED',
-+    36    39x              self::FlowControlError => 'FLOW_CONTROL_ERROR',
-+    37    19x              self::StreamLimitError => 'STREAM_LIMIT_ERROR',
-+    38    18x              self::StreamStateError => 'STREAM_STATE_ERROR',
-+    39    18x              self::FinalSizeError => 'FINAL_SIZE_ERROR',
-+    40    18x              self::FrameEncodingError => 'FRAME_ENCODING_ERROR',
-+    41    18x              self::TransportParameterError => 'TRANSPORT_PARAMETER_ERROR',
-+    42    12x              self::ConnectionIdLimitError => 'CONNECTION_ID_LIMIT_ERROR',
-+    43    12x              self::ProtocolViolation => 'PROTOCOL_VIOLATION',
++    32    43x          return match ($this) {
++    33    43x              self::NoError => 'NO_ERROR',
++    34    42x              self::InternalError => 'INTERNAL_ERROR',
++    35    42x              self::ConnectionRefused => 'CONNECTION_REFUSED',
++    36    42x              self::FlowControlError => 'FLOW_CONTROL_ERROR',
++    37    22x              self::StreamLimitError => 'STREAM_LIMIT_ERROR',
++    38    21x              self::StreamStateError => 'STREAM_STATE_ERROR',
++    39    21x              self::FinalSizeError => 'FINAL_SIZE_ERROR',
++    40    21x              self::FrameEncodingError => 'FRAME_ENCODING_ERROR',
++    41    21x              self::TransportParameterError => 'TRANSPORT_PARAMETER_ERROR',
++    42    15x              self::ConnectionIdLimitError => 'CONNECTION_ID_LIMIT_ERROR',
++    43    15x              self::ProtocolViolation => 'PROTOCOL_VIOLATION',
 +    44     5x              self::InvalidToken => 'INVALID_TOKEN',
 +    45     5x              self::ApplicationError => 'APPLICATION_ERROR',
 +    46     5x              self::CryptoBufferExceeded => 'CRYPTO_BUFFER_EXCEEDED',
 +    47     4x              self::KeyUpdateError => 'KEY_UPDATE_ERROR',
 +    48     3x              self::AeadLimitReached => 'AEAD_LIMIT_REACHED',
-+    49    40x              self::NoViablePath => 'NO_VIABLE_PATH',
++    49    43x              self::NoViablePath => 'NO_VIABLE_PATH',
      50                 };
      51             }
      52         }

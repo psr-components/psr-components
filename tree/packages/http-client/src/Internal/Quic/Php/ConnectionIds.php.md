@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `2d2c509`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -56,26 +56,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   625x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   628x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   625x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   625x          $this->zeroLength = $initialPeerCid === '';
++    38   628x          $this->active = [0 => [$initialPeerCid, null]];
++    39   628x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   596x      public function current(): string
++    42   599x      public function current(): string
      43             {
-+    44   596x          return $this->active[$this->current][0];
++    44   599x          return $this->active[$this->current][0];
      45             }
      46
-+    47   550x      public function replaceInitial(string $cid): void
++    47   553x      public function replaceInitial(string $cid): void
      48             {
-+    49   550x          $this->active[0] = [$cid, $this->active[0][1]];
-+    50   550x          $this->zeroLength = $cid === '';
++    49   553x          $this->active[0] = [$cid, $this->active[0][1]];
++    50   553x          $this->zeroLength = $cid === '';
      51             }
      52
-+    53   517x      public function setInitialResetToken(string $token): void
++    53   520x      public function setInitialResetToken(string $token): void
      54             {
-+    55   517x          $this->active[0] = [$this->active[0][0], $token];
++    55   520x          $this->active[0] = [$this->active[0][0], $token];
      56             }
      57
 +    58     3x      public function resetToken(int $sequence): ?string
@@ -86,45 +86,45 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      63             /**
      64              * @return list<RetireConnectionId>
      65              */
-+    66    23x      public function add(NewConnectionId $frame): array
++    66    26x      public function add(NewConnectionId $frame): array
      67             {
-+    68    23x          if ($this->zeroLength) {
++    68    26x          if ($this->zeroLength) {
 +    69     2x              throw new ProtocolError(TransportError::ProtocolViolation, 'The server sent NEW_CONNECTION_ID although it uses zero-length connection IDs; close the connection.');
      70                 }
      71
-+    72    21x          foreach ($this->active as $sequence => [$cid, $token]) {
-+    73    21x              if ($sequence === $frame->sequence) {
++    72    24x          foreach ($this->active as $sequence => [$cid, $token]) {
++    73    24x              if ($sequence === $frame->sequence) {
 +    74     3x                  if ($cid !== $frame->connectionId || $token !== null && $token !== $frame->resetToken) {
 +    75     2x                      throw new ProtocolError(TransportError::ProtocolViolation, sprintf('NEW_CONNECTION_ID repeated sequence %d with a different connection ID or reset token; close the connection.', $sequence));
      76                         }
-+    77    21x              } elseif ($cid === $frame->connectionId) {
++    77    24x              } elseif ($cid === $frame->connectionId) {
 +    78     1x                  throw new ProtocolError(TransportError::ProtocolViolation, sprintf('NEW_CONNECTION_ID repeated a connection ID under sequence %d; close the connection.', $frame->sequence));
      79                     }
      80                 }
      81
-+    82    21x          if ($frame->sequence < $this->watermark) {
++    82    24x          if ($frame->sequence < $this->watermark) {
 +    83     7x              return $this->retire($frame->sequence);
      84                 }
      85
-+    86    21x          $retired = [];
-+    87    21x          $this->watermark = max($this->watermark, $frame->retirePriorTo);
-+    88    21x          $this->active[$frame->sequence] = [$frame->connectionId, $frame->resetToken];
-+    89    21x          ksort($this->active);
++    86    24x          $retired = [];
++    87    24x          $this->watermark = max($this->watermark, $frame->retirePriorTo);
++    88    24x          $this->active[$frame->sequence] = [$frame->connectionId, $frame->resetToken];
++    89    24x          ksort($this->active);
      90
-+    91    21x          foreach (array_keys($this->active) as $sequence) {
-+    92    21x              if ($sequence < $this->watermark) {
++    91    24x          foreach (array_keys($this->active) as $sequence) {
++    92    24x              if ($sequence < $this->watermark) {
 +    93    13x                  unset($this->active[$sequence]);
 +    94    13x                  $retired = [...$retired, ...$this->retire($sequence)];
-+    95    21x              } elseif ($this->current < $this->watermark) {
++    95    24x              } elseif ($this->current < $this->watermark) {
 +    96    13x                  $this->current = $sequence;
      97                     }
      98                 }
      99
-+   100    21x          if (count($this->active) > $this->limit) {
-+   101     2x              throw new ProtocolError(TransportError::ConnectionIdLimitError, sprintf('The server issued more than %d active connection IDs; close the connection.', $this->limit));
++   100    24x          if (count($this->active) > $this->limit) {
++   101     5x              throw new ProtocolError(TransportError::ConnectionIdLimitError, sprintf('The server issued more than %d active connection IDs; close the connection.', $this->limit));
     102                 }
     103
-+   104    21x          return $retired;
++   104    24x          return $retired;
     105             }
     106
 +   107     8x      public function retirementAcked(int $sequence): void
@@ -153,15 +153,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     130                 }
     131             }
     132
-+   133    59x      public function isStatelessReset(string $datagram): bool
++   133    62x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    59x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    62x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    13x              return false;
     137                 }
     138
-+   139    53x          $token = $this->active[$this->current][1];
++   139    56x          $token = $this->active[$this->current][1];
     140
-+   141    53x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    56x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

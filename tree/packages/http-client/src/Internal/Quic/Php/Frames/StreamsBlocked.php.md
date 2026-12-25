@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/packages/http-client/src/Internal/Quic/Php/Frames/StreamsBlocked.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Php/Frames/StreamsBlocked.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class StreamsBlocked
      11         {
-+    12    14x      public function __construct(public int $limit, public bool $bidi) {}
++    12    17x      public function __construct(public int $limit, public bool $bidi) {}
      13         }
 ```
 

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 7 of 7.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/9babd60ca222fc7dfa5fb0299a26a8eedfe92053/tools/src/Fuzz/MutatorWarnings.php) at `9babd60`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/tools/src/Fuzz/MutatorWarnings.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -27,13 +27,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         {
      11             private ?Closure $previous = null;
      12
-+    13    11x      public static function ignore(): true
++    13    14x      public static function ignore(): true
      14             {
-+    15    11x          $warnings = new self();
-+    16    11x          $previous = set_error_handler($warnings->handle(...));
-+    17    11x          $warnings->previous = $previous === null ? null : $previous(...);
++    15    14x          $warnings = new self();
++    16    14x          $previous = set_error_handler($warnings->handle(...));
++    17    14x          $warnings->previous = $previous === null ? null : $previous(...);
      18
-+    19    11x          return true;
++    19    14x          return true;
      20             }
      21
 +    22     2x      private function handle(int $level, string $message, string $file, int $line): bool

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 103 of 103.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Client.php) at `2d2c509`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Client.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -244,12 +244,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   220   590x              $connection = $reused ?? $this->open($request, $origin, $deadline);
     221
 +   222   567x              return $this->over($connection, $request, $deadline, $target, !$reused instanceof Connection);
-+   223   189x          } catch (Retryable $retry) {
-+   224    24x              if (!($retry->unprocessed ? Safety::resendable($request) : $reused instanceof Connection && self::repeatable($request))) {
++   223   190x          } catch (Retryable $retry) {
++   224    25x              if (!($retry->unprocessed ? Safety::resendable($request) : $reused instanceof Connection && self::repeatable($request))) {
 +   225     7x                  throw $retry->error;
     226                     }
     227
-+   228    17x              $avoid = $retry->unprocessed ? $connection : null;
++   228    18x              $avoid = $retry->unprocessed ? $connection : null;
 +   229   165x          } catch (NetworkError $error) {
 +   230    63x              if (!$reused instanceof Connection || $reused->shared() || $error->failure !== NetworkFailure::Closed || $reused->received || !self::repeatable($request)) {
 +   231    50x                  throw $error;
@@ -257,9 +257,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     233                 }
     234
     235                 try {
-+   236    30x              $retried = $this->acquire($request, $origin, $deadline, !$avoid instanceof Connection, $avoid);
++   236    31x              $retried = $this->acquire($request, $origin, $deadline, !$avoid instanceof Connection, $avoid);
     237
-+   238    30x              return $this->over($retried ?? $this->open($request, $origin, $deadline), $request, $deadline, $target, !$retried instanceof Connection);
++   238    31x              return $this->over($retried ?? $this->open($request, $origin, $deadline), $request, $deadline, $target, !$retried instanceof Connection);
 +   239     3x          } catch (Retryable $retry) {
 +   240     2x              throw $retry->error;
     241                 }
@@ -299,17 +299,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     275
     276                 try {
 +   277   567x              $response = $this->exchange->send($request, $connection, $deadline, $target, $answered);
-+   278   163x          } catch (Throwable $error) {
-+   279   163x              $failed = $error instanceof Retryable && !$error->unprocessed ? $error->error : $error;
++   278   164x          } catch (Throwable $error) {
++   279   164x              $failed = $error instanceof Retryable && !$error->unprocessed ? $error->error : $error;
     280
-+   281   163x              if ($opened && !$answered && $failed instanceof NetworkError && $connection->protocol === '3' && $this->registry instanceof Registry) {
++   281   164x              if ($opened && !$answered && $failed instanceof NetworkError && $connection->protocol === '3' && $this->registry instanceof Registry) {
 +   282     4x                  $this->registry->broken($connection->origin);
 +   283     4x                  $connection->reusable = false;
     284                     }
     285
-+   286   163x              $connection->shared() ? $this->pool->finished($connection) : $this->pool->discard($connection);
++   286   164x              $connection->shared() ? $this->pool->finished($connection) : $this->pool->discard($connection);
     287
-+   288   163x              throw $error;
++   288   164x              throw $error;
     289                 }
     290
 +   291   484x          $connection->shared() ? $this->pool->finished($connection) : $this->pool->release($connection);
@@ -317,9 +317,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   293   484x          return $response;
     294             }
     295
-+   296    21x      private static function repeatable(RequestInterface $request): bool
++   296    22x      private static function repeatable(RequestInterface $request): bool
     297             {
-+   298    21x          return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true) && Safety::resendable($request);
++   298    22x          return in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'PUT', 'DELETE'], true) && Safety::resendable($request);
     299             }
     300         }
 ```

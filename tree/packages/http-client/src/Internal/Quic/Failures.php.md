@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Failures.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Failures.php) at `ad541fd`
 
 ## Uncovered lines
 
@@ -43,14 +43,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18         {
      19             private const int MAX_REASON_LENGTH = 256;
      20
-+    21    35x      public static function local(int $code, string $message): Failure
++    21    38x      public static function local(int $code, string $message): Failure
      22             {
-+    23    35x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
++    23    38x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with %s (0x%x) because the server broke the protocol: %s Retry the request; if this keeps happening, report it to the server operator.', self::name($code), $code, $message));
      24             }
      25
-+    26     1x      public static function internal(Throwable $error): Failure
++    26     2x      public static function internal(Throwable $error): Failure
      27             {
-+    28     1x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
++    28     2x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
      29             }
      30
 +    31    42x      public static function handshake(int $alert, string $message): Failure
@@ -71,9 +71,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46             }
      47
      48             /** @param (Closure(int): string)|null $applicationError */
-+    49    56x      public static function peerClosed(bool $application, int $code, string $reason, ?Closure $applicationError = null): Failure
++    49    59x      public static function peerClosed(bool $application, int $code, string $reason, ?Closure $applicationError = null): Failure
      50             {
-+    51    56x          return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($application, $code, $applicationError), self::reason($reason)));
++    51    59x          return new Failure(NetworkFailure::Closed, sprintf('the server closed the QUIC connection with %s: %s. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.', self::code($application, $code, $applicationError), self::reason($reason)));
      52             }
      53
      54             /** @param (Closure(int): string)|null $applicationError */
@@ -87,13 +87,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62    17x          return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
      63             }
      64
-+    65    28x      public static function idle(int $nanoseconds, bool $replied): Failure
++    65    31x      public static function idle(int $nanoseconds, bool $replied): Failure
      66             {
-+    67    28x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
++    67    31x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
      68
-+    69    28x          return $replied
-+    70    27x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
-+    71    28x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
++    69    31x          return $replied
++    70    30x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
++    71    31x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
      72             }
      73
 +    74    21x      public static function statelessReset(): Failure
@@ -137,19 +137,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     112             }
     113
     114             /** @param (Closure(int): string)|null $applicationError */
-+   115   155x      private static function code(bool $application, int $code, ?Closure $applicationError): string
++   115   158x      private static function code(bool $application, int $code, ?Closure $applicationError): string
     116             {
-+   117   155x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
++   117   158x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
     118             }
     119
-+   120   154x      private static function reason(string $reason): string
++   120   157x      private static function reason(string $reason): string
     121             {
-+   122   154x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
++   122   157x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
     123             }
     124
-+   125    41x      private static function name(int $code): string
++   125    44x      private static function name(int $code): string
     126             {
-+   127    41x          return TransportError::tryFrom($code)?->label() ?? ($code >= 0x100 && $code <= 0x1ff ? 'CRYPTO_ERROR' : 'an unknown transport error');
++   127    44x          return TransportError::tryFrom($code)?->label() ?? ($code >= 0x100 && $code <= 0x1ff ? 'CRYPTO_ERROR' : 'an unknown transport error');
     128             }
     129         }
 ```
