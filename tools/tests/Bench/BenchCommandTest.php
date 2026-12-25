@@ -71,8 +71,28 @@ it('exits 2 when a subject has none of the reported baselines', function (): voi
     ));
 
     expect($status)->toBe(2)
-        ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", "symfony", "guzzle", or "relay" results.' . PHP_EOL)
+        ->and($stderr)->toBe('TypoBench::benchB has no "nyholm", "monolog", "symfony", "guzzle", "relay", "revolt", or "amphp" results.' . PHP_EOL)
         ->and($stdout)->not->toContain('within');
+});
+
+it('prints subjects whose only variants are Revolt, AMPHP and ReactPHP against Revolt, or AMPHP where Revolt has none', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\PassBench', 'benchPass', ...['revolt' => '2', 'amphp' => '1', 'react' => '4']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\ChannelBench', 'benchPingPong', ...['amphp' => '3']),
+    ));
+
+    expect($status)->toBe(0)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toBe(implode(PHP_EOL, [
+            'Async\\PassBench::benchPass',
+            '  revolt             2.000μs  1.00x',
+            '  amphp              1.000μs  0.50x',
+            '  react              4.000μs  2.00x',
+            'Async\\ChannelBench::benchPingPong',
+            '  amphp              3.000μs  1.00x',
+            'The report has no benchmarks in a gated namespace, so nothing is gated.',
+            '',
+        ]));
 });
 
 it('fails a gated benchmark that has none of its competitors', function (): void {
