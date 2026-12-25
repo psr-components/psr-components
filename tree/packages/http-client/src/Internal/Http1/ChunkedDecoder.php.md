@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/85f4955a1e0e6b6306c72b3b5335fa5a7d7c1926/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `85f4955`
 
 ## Uncovered lines
 
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    36x                      $take = min($this->remaining, strlen($this->buffer) - $this->at);
      76
 +    77    36x                      if ($take === 0) {
-+    78     6x                          return $this->consumed($out);
++    78     5x                          return $this->consumed($out);
      79                             }
      80
 +    81    36x                      $out .= substr($this->buffer, $this->at, $take);
@@ -129,7 +129,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112    36x                      $line = $this->line(self::MAX_TRAILERS - $this->trailers, 'the trailer section is larger than 65536 bytes', 'a trailer line ends with a bare LF');
     113
 +   114    34x                      if ($line === null) {
-+   115     3x                          return $this->consumed($out);
++   115     4x                          return $this->consumed($out);
     116                             }
     117
 +   118    34x                      $this->trailers += strlen($line) + 2;
@@ -168,11 +168,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   151    55x          $end = strpos($this->buffer, "\n", $this->at);
     152
 +   153    55x          if ($end === false) {
-+   154     5x              if (strlen($this->buffer) - $this->at > $limit) {
++   154     6x              if (strlen($this->buffer) - $this->at > $limit) {
 +   155     2x                  throw new Malformed($tooLong);
     156                     }
     157
-+   158     3x              return null;
++   158     4x              return null;
     159                 }
     160
 +   161    54x          if ($end - $this->at > $limit) {

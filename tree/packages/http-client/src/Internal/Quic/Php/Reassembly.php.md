@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/85f4955a1e0e6b6306c72b3b5335fa5a7d7c1926/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `85f4955`
 
 ## Uncovered lines
 
@@ -56,12 +56,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   578x          if ($offset < $this->readOffset) {
-+    35    57x              $data = substr($data, $this->readOffset - $offset);
-+    36    57x              $offset = $this->readOffset;
++    35    58x              $data = substr($data, $this->readOffset - $offset);
++    36    58x              $offset = $this->readOffset;
      37                 }
      38
 +    39   578x          if ('' === $data) {
-+    40    58x              return;
++    40    59x              return;
      41                 }
      42
 +    43   578x          $cursor = $offset;
@@ -89,7 +89,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   558x          $taken = 0;
 +    66   558x          foreach ($this->starts as $start) {
 +    67   558x              if ($start !== $this->readOffset) {
-+    68    42x                  break;
++    68    43x                  break;
      69                     }
 +    70   557x              $segment = $this->segments[$start];
 +    71   557x              unset($this->segments[$start]);
@@ -153,7 +153,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   129   129x              $mid = ($low + $high) >> 1;
 +   130   129x              $start = $this->starts[$mid];
 +   131   129x              if ($start + \strlen($this->segments[$start]) > $offset) {
-+   132    53x                  $high = $mid;
++   132    54x                  $high = $mid;
     133                     } else {
 +   134   120x                  $low = $mid + 1;
     135                     }

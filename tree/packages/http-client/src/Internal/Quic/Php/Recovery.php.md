@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 145 of 145.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/85f4955a1e0e6b6306c72b3b5335fa5a7d7c1926/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `85f4955`
 
 ## Uncovered lines
 
@@ -180,15 +180,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   156   469x              return [[], 0, null];
     157                 }
     158
-+   159    84x          [, $space] = $this->probe($handshakeConfirmed);
-+   160    84x          ++$this->ptoCount;
-+   161    84x          $this->armedAt = $now;
++   159    85x          [, $space] = $this->probe($handshakeConfirmed);
++   160    85x          ++$this->ptoCount;
++   161    85x          $this->armedAt = $now;
     162
-+   163    84x          if (null === $space) {
++   163    85x          if (null === $space) {
 +   164     6x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
     165                 }
     166
-+   167    82x          return [[], self::PROBES, $space];
++   167    83x          return [[], self::PROBES, $space];
     168             }
     169
 +   170   477x      public function discard(Space $space): void
@@ -201,9 +201,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   177   477x          $this->ptoCount = 0;
     178             }
     179
-+   180    72x      public function oldest(Space $space): ?SentPacket
++   180    73x      public function oldest(Space $space): ?SentPacket
     181             {
-+   182    72x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
++   182    73x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
     183             }
     184
 +   185     1x      public function tracked(): int
@@ -380,7 +380,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   356   292x                      break;
     357                         }
     358
-+   359   248x                  $duration += $this->maxAckDelayNs * $backoff;
++   359   228x                  $duration += $this->maxAckDelayNs * $backoff;
     360                     }
     361
 +   362   544x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;
