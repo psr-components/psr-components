@@ -56,12 +56,23 @@ final class Recovery
 
     private bool $handshakeAcked = false;
 
+    private bool $complete = false;
+
     public function __construct(private readonly Rtt $rtt, private readonly NewReno $cc, private int $maxAckDelayNs) {}
 
     public function peerParameters(int $ackDelayExponent, int $maxAckDelayNs): void
     {
         $this->ackDelayExponent = $ackDelayExponent;
         $this->maxAckDelayNs = $maxAckDelayNs;
+    }
+
+    public function handshakeComplete(): void
+    {
+        $this->complete = true;
+
+        if ($this->handshakeAcked) {
+            $this->ptoCount = 0;
+        }
     }
 
     public function sent(SentPacket $packet): void
@@ -124,7 +135,7 @@ final class Recovery
         $this->lose($lost, $now);
         $this->cc->acked($acked);
 
-        if ($this->handshakeAcked || $handshakeConfirmed) {
+        if ($this->settled($handshakeConfirmed)) {
             $this->ptoCount = 0;
         }
 
@@ -140,7 +151,7 @@ final class Recovery
             return $lossTime;
         }
 
-        if (0 === array_sum($this->ackElicitingInFlight) && ($this->handshakeAcked || $handshakeConfirmed)) {
+        if (0 === array_sum($this->ackElicitingInFlight) && $this->settled($handshakeConfirmed)) {
             return null;
         }
 
@@ -382,6 +393,11 @@ final class Recovery
         }
 
         return [$time, $space];
+    }
+
+    private function settled(bool $handshakeConfirmed): bool
+    {
+        return $handshakeConfirmed || ($this->handshakeAcked && $this->complete);
     }
 
     private function ackDelay(Space $space, int $delay): int

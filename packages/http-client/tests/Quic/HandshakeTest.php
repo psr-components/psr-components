@@ -640,6 +640,141 @@ it('answers the server\'s ACK-only Initial with a PING and a fresh ACK while the
     'two milliseconds later, when the ACK would no longer be fresh' => [2 * Link::MS, false],
 ]);
 
+it('keeps probing after the server acknowledges its Handshake PING while the server\'s Handshake flight is missing, and acknowledges the server\'s ACK-only reply in the next probe', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+    $hello = '';
+    $flight = [];
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
+                $hello .= $packet;
+            } else {
+                $flight[] = $packet;
+            }
+        }
+    }
+
+    $client->receive($hello, 20 * Link::MS);
+    $server->receive((string) $client->transmit(20 * Link::MS), 30 * Link::MS);
+    $pingAt = (int) $client->timer();
+    $client->expire($pingAt);
+    $server->receive((string) $client->transmit($pingAt), $pingAt + 10 * Link::MS);
+    $client->receive((string) $server->transmit($pingAt + 10 * Link::MS), $pingAt + 20 * Link::MS);
+    $quiet = $client->transmit($pingAt + 20 * Link::MS);
+    $probeAt = (int) $client->timer();
+    $client->expire($probeAt);
+    $received = [];
+    $server->drop = static function (array $frames) use (&$received): bool {
+        $received[] = array_map(static fn(object $frame): string => $frame::class, array_values(array_filter($frames, static fn(object $frame): bool => $frame instanceof Ack || $frame instanceof Ping)));
+
+        return false;
+    };
+    $server->receive((string) $client->transmit($probeAt), $probeAt + 10 * Link::MS);
+    $server->drop = null;
+    $client->receive((string) $server->transmit($probeAt + 10 * Link::MS), $probeAt + 20 * Link::MS);
+    $nextAt = (int) $client->timer();
+    $client->receive(implode('', $flight), $probeAt + 30 * Link::MS);
+    $link = new Link($client, $server);
+    $link->now = $probeAt + 30 * Link::MS;
+
+    expect($flight)->not->toBe([])
+        ->and($quiet)->toBeNull()
+        ->and($probeAt - $pingAt)->toBeLessThan(5_000 * Link::MS)
+        ->and($received)->toBe([[Ack::class, Ping::class]])
+        ->and($nextAt - $probeAt)->toBeGreaterThan($probeAt - $pingAt)
+        ->and($nextAt - $probeAt)->toBeLessThan(10_000 * Link::MS)
+        ->and($link->run(static fn(): bool => $server->handshakeDoneAcked, $link->now + 5_000 * Link::MS))->toBeTrue()
+        ->and($client->failure())->toBeNull();
+});
+
+it('stops probing once its handshake is complete and the server has acknowledged its Finished, while HANDSHAKE_DONE has yet to arrive', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        $client->receive($datagram, 20 * Link::MS);
+    }
+
+    while (($datagram = $client->transmit(20 * Link::MS)) !== null) {
+        $server->receive($datagram, 30 * Link::MS);
+    }
+
+    $acknowledged = 0;
+
+    while (($datagram = $server->transmit(30 * Link::MS)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Handshake) {
+                $client->receive($packet, 40 * Link::MS);
+                ++$acknowledged;
+            }
+        }
+    }
+
+    $sent = 0;
+
+    while ($client->transmit(40 * Link::MS) !== null) {
+        ++$sent;
+    }
+
+    expect($acknowledged)->toBeGreaterThan(0)
+        ->and($client->established())->toBeTrue()
+        ->and($server->handshakeDoneAcked)->toBeFalse()
+        ->and($sent)->toBe(0)
+        ->and((int) $client->timer() - 40 * Link::MS)->toBeGreaterThan(20_000 * Link::MS);
+});
+
+it('reaches its idle timeout after a few backed-off probes when the server falls silent with its Handshake flight still missing', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+    $hello = '';
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            $hello .= (Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial ? $packet : '';
+        }
+    }
+
+    $client->receive($hello, 20 * Link::MS);
+    $server->receive((string) $client->transmit(20 * Link::MS), 30 * Link::MS);
+    $pingAt = (int) $client->timer();
+    $client->expire($pingAt);
+    $server->receive((string) $client->transmit($pingAt), $pingAt + 10 * Link::MS);
+    $last = $pingAt + 20 * Link::MS;
+    $client->receive((string) $server->transmit($pingAt + 10 * Link::MS), $last);
+    $probes = 0;
+    $times = [$last];
+    $now = $last;
+
+    while (!$client->failure() instanceof Failure && ($at = $client->timer()) !== null && $probes < 100) {
+        $now = $at;
+        $client->expire($now);
+
+        if ($client->transmit($now) !== null) {
+            $times[] = $now;
+
+            do {
+                ++$probes;
+            } while ($client->transmit($now) !== null);
+        }
+    }
+
+    $gaps = array_map(static fn(int $later, int $earlier): int => $later - $earlier, \array_slice($times, 1), \array_slice($times, 0, -1));
+    $sorted = $gaps;
+    sort($sorted);
+
+    expect($client->failure()?->failure)->toBe(NetworkFailure::Timeout)
+        ->and(\count($gaps))->toBeGreaterThanOrEqual(3)
+        ->and($gaps)->toBe($sorted)
+        ->and($gaps[\count($gaps) - 1])->toBeGreaterThanOrEqual(2 * $gaps[1])
+        ->and($probes)->toBeLessThanOrEqual(20)
+        ->and($now - $last)->toBeLessThanOrEqual(31_000 * Link::MS);
+});
+
 it('resends its Finished as soon as the server repeats its Handshake flight, before its own probe timer fires', function (): void {
     $client = TestServer::core();
     $server = new TestServer();
