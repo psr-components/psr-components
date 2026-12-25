@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 145 of 145.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `059ac6a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `6c61895`
 
 ## Uncovered lines
 
@@ -151,7 +151,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     127                 }
     128
 +   129   541x          if (0 === array_sum($this->ackElicitingInFlight) && ($this->handshakeAcked || $handshakeConfirmed)) {
-+   130   405x              return null;
++   130   404x              return null;
     131                 }
     132
 +   133   540x          return $this->probe($handshakeConfirmed)[0];
@@ -180,15 +180,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   156   466x              return [[], 0, null];
     157                 }
     158
-+   159    82x          [, $space] = $this->probe($handshakeConfirmed);
-+   160    82x          ++$this->ptoCount;
-+   161    82x          $this->armedAt = $now;
++   159    83x          [, $space] = $this->probe($handshakeConfirmed);
++   160    83x          ++$this->ptoCount;
++   161    83x          $this->armedAt = $now;
     162
-+   163    82x          if (null === $space) {
++   163    83x          if (null === $space) {
 +   164     6x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
     165                 }
     166
-+   167    80x          return [[], self::PROBES, $space];
++   167    81x          return [[], self::PROBES, $space];
     168             }
     169
 +   170   476x      public function discard(Space $space): void
@@ -201,9 +201,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   177   476x          $this->ptoCount = 0;
     178             }
     179
-+   180    70x      public function oldest(Space $space): ?SentPacket
++   180    71x      public function oldest(Space $space): ?SentPacket
     181             {
-+   182    70x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
++   182    71x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
     183             }
     184
 +   185     1x      public function tracked(): int
@@ -377,10 +377,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     353
 +   354   540x              if (Space::Application === $candidate) {
 +   355   365x                  if (!$handshakeConfirmed) {
-+   356   286x                      break;
++   356   289x                      break;
     357                         }
     358
-+   359   229x                  $duration += $this->maxAckDelayNs * $backoff;
++   359   240x                  $duration += $this->maxAckDelayNs * $backoff;
     360                     }
     361
 +   362   540x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;

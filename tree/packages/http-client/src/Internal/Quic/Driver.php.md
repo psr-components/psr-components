@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 13 of 13.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Driver.php) at `059ac6a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Quic/Driver.php) at `6c61895`
 
 ## Uncovered lines
 
@@ -51,7 +51,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28
      29                     try {
 +    30   365x                  Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-+    31    54x              } catch (Failure) {
++    31    56x              } catch (Failure) {
      32                     }
      33                 }
      34             }
@@ -61,11 +61,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      38             {
      39                 try {
 +    40   377x              $connection->process();
-+    41    73x          } catch (Failure $failure) {
++    41    74x          } catch (Failure $failure) {
      42                     try {
-+    43    73x                  $satisfied = $done();
-+    44    59x              } catch (Throwable) {
-+    45    59x                  throw $failure;
++    43    74x                  $satisfied = $done();
++    44    60x              } catch (Throwable) {
++    45    60x                  throw $failure;
      46                     }
      47
 +    48    15x              return $satisfied ? false : throw $failure;

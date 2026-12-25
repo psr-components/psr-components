@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 78 of 78.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/760e7bb24d45d7bf8ddb15d7369e5ddd50f02f02/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `760e7bb`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `6c61895`
 
 ## Uncovered lines
 
@@ -148,7 +148,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     123                 }
     124
 +   125   542x          if ($eliciting && $space->probes > 0) {
-+   126    70x              --$space->probes;
++   126    71x              --$space->probes;
     127                 }
     128
 +   129   542x          return [$space, $frames, $payload, $eliciting];

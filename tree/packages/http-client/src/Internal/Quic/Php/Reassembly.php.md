@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 58 of 58.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `059ac6a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `6c61895`
 
 ## Uncovered lines
 
@@ -89,7 +89,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   554x          $taken = 0;
 +    66   554x          foreach ($this->starts as $start) {
 +    67   554x              if ($start !== $this->readOffset) {
-+    68    43x                  break;
++    68    42x                  break;
      69                     }
 +    70   553x              $segment = $this->segments[$start];
 +    71   553x              unset($this->segments[$start]);
@@ -116,7 +116,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    92    57x          $ranges = [[0, $this->readOffset]];
      93
 +    94    57x          foreach ($this->starts as $start) {
-+    95     8x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
++    95     7x              $ranges[] = [$start, $start + \strlen($this->segments[$start])];
      96                 }
      97
 +    98    57x          return $ranges;
@@ -133,7 +133,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   574x          $previous = $index - 1;
     110
 +   111   574x          if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
-+   112   116x              $this->segments[$this->starts[$previous]] .= $piece;
++   112   117x              $this->segments[$this->starts[$previous]] .= $piece;
     113                 } else {
 +   114   574x              if (\count($this->starts) >= self::MAX_SEGMENTS) {
 +   115     5x                  throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
@@ -150,12 +150,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   126   574x          $low = 0;
 +   127   574x          $high = \count($this->starts);
 +   128   574x          while ($low < $high) {
-+   129   127x              $mid = ($low + $high) >> 1;
-+   130   127x              $start = $this->starts[$mid];
-+   131   127x              if ($start + \strlen($this->segments[$start]) > $offset) {
-+   132    53x                  $high = $mid;
++   129   128x              $mid = ($low + $high) >> 1;
++   130   128x              $start = $this->starts[$mid];
++   131   128x              if ($start + \strlen($this->segments[$start]) > $offset) {
++   132    52x                  $high = $mid;
     133                     } else {
-+   134   119x                  $low = $mid + 1;
++   134   120x                  $low = $mid + 1;
     135                     }
     136                 }
     137

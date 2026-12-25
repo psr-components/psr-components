@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/059ac6ad5a14e9143b5795dfb7037588ab3083d5/packages/http-client/src/Internal/Io/Loop.php) at `059ac6a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/6c618952a4ea398a32f6e4a07089384ab1caec5e/packages/http-client/src/Internal/Io/Loop.php) at `6c61895`
 
 ## Uncovered lines
 
@@ -228,11 +228,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     205              * @psalm-param Fiber $fiber
     206              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
     207              */
-+   208   139x      public function wake(Fiber $fiber): void
++   208   140x      public function wake(Fiber $fiber): void
     209             {
-+   210   139x          $id = spl_object_id($fiber);
++   210   140x          $id = spl_object_id($fiber);
     211
-+   212   139x          if (isset($this->parked[$id])) {
++   212   140x          if (isset($this->parked[$id])) {
 +   213   113x              unset($this->parked[$id]);
 +   214   113x              $this->ready[$id] = $fiber;
     215                 }
@@ -268,7 +268,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   245   844x          $this->waiting[spl_object_id($fiber)] = [$fiber, $socket, $write, $deadline];
     246
 +   247   844x          if (Fiber::suspend() !== true) {
-+   248    69x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   248    70x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     249                 }
     250             }
     251
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   878x          if ($read === [] && $write === []) {
-+   284   157x              if ($timeout === null) {
++   284   154x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   156x              if ($timeout > 0.0) {
-+   289    66x                  usleep((int) ceil($timeout * 1e6));
++   288   153x              if ($timeout > 0.0) {
++   289    65x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   156x              $readable = [];
-+   293   156x              $writable = [];
++   292   153x              $readable = [];
++   293   153x              $writable = [];
     294                 } else {
 +   295   843x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }
@@ -340,8 +340,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     317
 +   318   877x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   319   118x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    31x                  unset($this->parked[$id]);
-+   321    31x                  $resume[] = [$fiber, false];
++   320    30x                  unset($this->parked[$id]);
++   321    30x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324
@@ -400,7 +400,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     377
     378                         try {
 +   379   876x                      $task = self::next(Fiber::suspend(Signal::Finished));
-+   380    18x                  } catch (FiberError) {
++   380    19x                  } catch (FiberError) {
 +   381   933x                      return;
     382                         }
     383                     }
