@@ -241,7 +241,7 @@ final class Session implements Multiplexed
         }
 
         if ($this->lastStream !== null) {
-            throw $this->unprocessed();
+            throw $this->goingAway();
         }
 
         Oversized::check($fields, $this->maxHeaderList, 'SETTINGS_MAX_HEADER_LIST_SIZE');
@@ -626,10 +626,13 @@ final class Session implements Multiplexed
 
         if ($stream instanceof Stream) {
             $code = Frames::parseRst($frame);
+            $begun = $stream->answered;
             $stream->answered = true;
-            $stream->error = $code === ErrorCode::RefusedStream
-                ? new Unprocessed('the server refused the HTTP/2 stream (REFUSED_STREAM) without processing the request')
-                : new Failure(NetworkFailure::Closed, sprintf('the server reset the HTTP/2 stream with %s', $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code)), true);
+            $stream->error = match (true) {
+                $code !== ErrorCode::RefusedStream => new Failure(NetworkFailure::Closed, sprintf('the server reset the HTTP/2 stream with %s', $code instanceof ErrorCode ? $code->label() : sprintf('error code 0x%x', $code)), true),
+                $begun => new Failure(NetworkFailure::Closed, 'the server reset the HTTP/2 stream with REFUSED_STREAM after it had begun to answer, so sending the request again may repeat its effect', true),
+                default => new Unprocessed('the server refused the HTTP/2 stream (REFUSED_STREAM) without processing the request'),
+            };
         }
     }
 
@@ -712,14 +715,16 @@ final class Session implements Multiplexed
 
         foreach ($this->streams as $stream) {
             if ($stream->id > $this->lastStream && $this->stream($stream->id) instanceof Stream) {
-                $stream->error = $this->unprocessed();
+                $stream->error = $this->goingAway($stream->answered);
             }
         }
     }
 
-    private function unprocessed(): Unprocessed
+    private function goingAway(bool $begun = false): Unprocessed|Failure
     {
-        return new Unprocessed(sprintf('the server closed the HTTP/2 connection with %s (GOAWAY) before processing the request', $this->goaway));
+        return $begun
+            ? new Failure(NetworkFailure::Closed, sprintf('the server closed the HTTP/2 connection with %s (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect', $this->goaway), true)
+            : new Unprocessed(sprintf('the server closed the HTTP/2 connection with %s (GOAWAY) before processing the request', $this->goaway));
     }
 
     private function onWindowUpdate(Frame $frame): void

@@ -126,6 +126,42 @@ it('names the GOAWAY code when it cannot retry the request', function (): void {
     }
 });
 
+it('does not send a request again when the server refuses a stream it had begun to answer', function (string $begun): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2($begun . H2::rst(1, ErrorCode::RefusedStream))],
+        freshH2('again'),
+    ]);
+
+    try {
+        recovering()->sendRequest(new Request('GET', $server->uri()));
+        $this->fail('no error');
+    } catch (NetworkError $error) {
+        expect([$error->failure, $error->sent])->toBe([NetworkFailure::Closed, true])
+            ->and($error->getMessage())->toContain('the server reset the HTTP/2 stream with REFUSED_STREAM after it had begun to answer, so sending the request again may repeat its effect')
+            ->and($server->frames())->toHaveCount(1);
+    }
+})->with([
+    'an informational response' => [fn(): string => H2::headers(1, [[':status', '103']])],
+    'the response head' => [fn(): string => H2::headers(1, [[':status', '200']])],
+    'the response head and part of the body' => [fn(): string => H2::headers(1, [[':status', '200']]) . H2::data(1, 'part', false)],
+]);
+
+it('does not send a request again when a GOAWAY abandons a stream the server had begun to answer', function (): void {
+    $server = TestServer::start([
+        [Reply::h2(H2::settings()), Reply::h2(H2::headers(1, [[':status', '200']]) . H2::goaway(0, ErrorCode::NoError))],
+        freshH2('again'),
+    ]);
+
+    try {
+        recovering()->sendRequest(new Request('GET', $server->uri()));
+        $this->fail('no error');
+    } catch (NetworkError $error) {
+        expect([$error->failure, $error->sent])->toBe([NetworkFailure::Closed, true])
+            ->and($error->getMessage())->toContain('the server closed the HTTP/2 connection with NO_ERROR (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect')
+            ->and($server->frames())->toHaveCount(1);
+    }
+});
+
 it('reports any other reset as a sent request', function (): void {
     $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::rst(1, ErrorCode::InternalError))]]);
 
