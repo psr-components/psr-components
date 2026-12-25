@@ -6,7 +6,8 @@
     "apc.enable_cli": 1,
     "opcache.enable_cli": 1,
     "opcache.jit": "tracing",
-    "opcache.jit_buffer_size": "128M"
+    "opcache.jit_buffer_size": "128M",
+    "zend.assertions": -1
   },
   "runner.revs": 1000,
   "runner.iterations": 10,

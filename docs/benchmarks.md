@@ -1,12 +1,12 @@
 # Benchmarks
 
-Each package is measured against the most widely used implementations of its PSR with [phpbench](https://github.com/phpbench/phpbench), in the pinned `php:8.5-cli` Docker image with OPcache on and the JIT off. CI runs the same benchmarks on every change and fails one that makes psr-components take more than 1.10 times the fastest competitor's time on a gated row. Rows that compare different work are reported without gating, and each section says why.
+Each package is measured against the most widely used implementations of its PSR with [phpbench](https://github.com/phpbench/phpbench), in the pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out. CI runs the same benchmarks on every change and fails one that makes psr-components take more than 1.10 times the fastest competitor's time on a gated row. Rows that compare different work are reported without gating, and each section says why.
 
 Run them with `composer bench:linux`, or `composer bench:linux:jit` for the tracing JIT, which CI reports without gating.
 
 ## `http-message`
 
-The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on and the JIT off, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than the faster of nyholm and guzzle on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than the faster of nyholm and guzzle on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
