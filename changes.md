@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-25 20:59 | [#93 test\(http-client\): give the QUIC test server a port no other socket holds and make its ICMP refusal certain](https://github.com/psr-components/psr-components/pull/93) | 100.0% | no change |  |
 | 2026-12-25 19:20 | [#92 fix\(http-client\): fair HTTP/3 uploads, resets that prove a response began, ASCII-only certificate names](https://github.com/psr-components/psr-components/pull/92) | 100.0% | no change | [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) no change, [packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php.md) no change, [packages/http-client/src/Internal/Quic/Php/Core.php](tree/packages/http-client/src/Internal/Quic/Php/Core.php.md) no change and 4 more |
 | 2026-12-25 17:47 | [#91 test\(http-client\): fuzz an established QUIC connection with hostile frame sequences](https://github.com/psr-components/psr-components/pull/91) | 100.0% | no change |  |
 | 2026-12-25 07:00 | [#90 docs: state the review status of the HTTP/3 code](https://github.com/psr-components/psr-components/pull/90) | 100.0% | no change |  |

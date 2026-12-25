@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/Buffer.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/Buffer.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -99,9 +99,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    76   707x          return $this->offset;
      77             }
      78
-+    79   729x      public function done(): bool
++    79   730x      public function done(): bool
      80             {
-+    81   729x          return $this->offset === $this->length;
++    81   730x          return $this->offset === $this->length;
      82             }
      83         }
 ```

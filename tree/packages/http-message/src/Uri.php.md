@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 127 of 127.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-message/src/Uri.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-message/src/Uri.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -184,18 +184,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     167
     168             #[Override]
     169             #[NoDiscard]
-+   170   644x      public function withUserInfo(string $user, ?string $password = null): static
++   170   643x      public function withUserInfo(string $user, ?string $password = null): static
     171             {
-+   172   644x          $userInfo = $user === '' ? '' : self::encode($user, '');
++   172   643x          $userInfo = $user === '' ? '' : self::encode($user, '');
     173
-+   174   644x          if ($userInfo !== '' && $password !== null && $password !== '') {
++   174   643x          if ($userInfo !== '' && $password !== null && $password !== '') {
 +   175     6x              $userInfo .= ':' . self::encode($password, ':');
     176                 }
     177
-+   178   644x          $new = clone $this;
-+   179   644x          $new->userInfo = $userInfo;
++   178   643x          $new = clone $this;
++   179   643x          $new->userInfo = $userInfo;
     180
-+   181   644x          return $new;
++   181   643x          return $new;
     182             }
     183
     184             #[Override]
@@ -245,22 +245,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     228
     229             #[Override]
     230             #[NoDiscard]
-+   231   577x      public function withQuery(string $query): static
++   231   576x      public function withQuery(string $query): static
     232             {
-+   233   577x          $new = clone $this;
-+   234   577x          $new->query = self::encode($query, ':@\/?');
++   233   576x          $new = clone $this;
++   234   576x          $new->query = self::encode($query, ':@\/?');
     235
-+   236   577x          return $new;
++   236   576x          return $new;
     237             }
     238
     239             #[Override]
     240             #[NoDiscard]
-+   241   553x      public function withFragment(string $fragment): static
++   241   552x      public function withFragment(string $fragment): static
     242             {
-+   243   553x          $new = clone $this;
-+   244   553x          $new->fragment = self::encode($fragment, ':@\/?');
++   243   552x          $new = clone $this;
++   244   552x          $new->fragment = self::encode($fragment, ':@\/?');
     245
-+   246   553x          return $new;
++   246   552x          return $new;
     247             }
     248
     249             #[Override]
@@ -338,13 +338,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   321     4x          return $head . self::encode(substr($rest, 0, $hash), ':@\/?') . '#' . self::encode(substr($rest, $hash + 1), ':@\/?');
     322             }
     323
-+   324   602x      private static function encode(string $value, string $allowed): string
++   324   601x      private static function encode(string $value, string $allowed): string
     325             {
-+   326   602x          return (string) preg_replace_callback(
-+   327   602x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
-+   328   602x              static fn(array $match): string => rawurlencode($match[0]),
-+   329   602x              $value,
-+   330   602x          );
++   326   601x          return (string) preg_replace_callback(
++   327   601x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
++   328   601x              static fn(array $match): string => rawurlencode($match[0]),
++   329   601x              $value,
++   330   601x          );
     331             }
     332         }
 ```

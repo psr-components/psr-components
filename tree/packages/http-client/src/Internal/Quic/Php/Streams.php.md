@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/Streams.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/Streams.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -69,12 +69,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      44             /** @var list<int> */
      45             private array $incoming = [];
      46
-+    47   641x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
++    47   642x      public function __construct(private readonly Role $role, private readonly TransportParameters $local, private readonly TransportParameters $peer)
      48             {
-+    49   641x          $this->sendData = new FlowCredit($peer->initialMaxData);
-+    50   641x          $this->receiveData = new FlowCredit($local->initialMaxData);
-+    51   641x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
-+    52   641x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
++    49   642x          $this->sendData = new FlowCredit($peer->initialMaxData);
++    50   642x          $this->receiveData = new FlowCredit($local->initialMaxData);
++    51   642x          $this->opening = [new FlowCredit($peer->initialMaxStreamsBidi), new FlowCredit($peer->initialMaxStreamsUni)];
++    52   642x          $this->accepting = [new FlowCredit($local->initialMaxStreamsBidi), new FlowCredit($local->initialMaxStreamsUni)];
      53             }
      54
 +    55   416x      public function openBidirectional(): ?int
@@ -121,12 +121,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      96             /**
      97              * @return list<int>
      98              */
-+    99   516x      public function incoming(): array
++    99   517x      public function incoming(): array
     100             {
-+   101   516x          $incoming = $this->incoming;
-+   102   516x          $this->incoming = [];
++   101   517x          $incoming = $this->incoming;
++   102   517x          $this->incoming = [];
     103
-+   104   516x          return $incoming;
++   104   517x          return $incoming;
     105             }
     106
 +   107    22x      public function holds(int $id): bool
@@ -191,12 +191,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   166   425x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
     167             }
     168
-+   169     7x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
++   169     5x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     170             {
     171                 return match (true) {
-+   172     7x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
-+   173     5x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
-+   174     7x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
++   172     5x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
++   173     3x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
++   174     5x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
     175                 };
     176             }
     177

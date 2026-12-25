@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -56,21 +56,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   634x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   635x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   634x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   634x          $this->zeroLength = $initialPeerCid === '';
++    38   635x          $this->active = [0 => [$initialPeerCid, null]];
++    39   635x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   605x      public function current(): string
++    42   606x      public function current(): string
      43             {
-+    44   605x          return $this->active[$this->current][0];
++    44   606x          return $this->active[$this->current][0];
      45             }
      46
-+    47   559x      public function replaceInitial(string $cid): void
++    47   560x      public function replaceInitial(string $cid): void
      48             {
-+    49   559x          $this->active[0] = [$cid, $this->active[0][1]];
-+    50   559x          $this->zeroLength = $cid === '';
++    49   560x          $this->active[0] = [$cid, $this->active[0][1]];
++    50   560x          $this->zeroLength = $cid === '';
      51             }
      52
 +    53   526x      public function setInitialResetToken(string $token): void
@@ -153,15 +153,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     130                 }
     131             }
     132
-+   133    64x      public function isStatelessReset(string $datagram): bool
++   133    63x      public function isStatelessReset(string $datagram): bool
     134             {
-+   135    64x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
++   135    63x          if (strlen($datagram) < self::MIN_STATELESS_RESET) {
 +   136    13x              return false;
     137                 }
     138
-+   139    58x          $token = $this->active[$this->current][1];
++   139    57x          $token = $this->active[$this->current][1];
     140
-+   141    58x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
++   141    57x          return $token !== null && hash_equals($token, substr($datagram, -self::RESET_TOKEN_LENGTH));
     142             }
     143
     144             /**

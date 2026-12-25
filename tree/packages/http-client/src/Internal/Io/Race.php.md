@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 67 of 67.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Io/Race.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Io/Race.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -85,23 +85,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62    34x          $this->await(Deadline::in(self::DELAY), $quic);
      63
 +    64    34x          if ($quic->done) {
-+    65    19x              $outcome = self::outcome($quic);
++    65    20x              $outcome = self::outcome($quic);
      66
-+    67    19x              if ($outcome instanceof Connection) {
++    67    20x              if ($outcome instanceof Connection) {
 +    68    13x                  return $outcome;
      69                     }
      70
-+    71     6x              $this->blame();
++    71     7x              $this->blame();
      72
-+    73     6x              return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
++    73     7x              return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
      74                 }
      75
-+    76    15x          $this->racing = true;
-+    77    15x          $tcp = $this->attempt(static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
-+    78    15x          $this->tcpAttempt = $tcp;
-+    79    15x          $this->await(null, $quic, $tcp);
++    76    14x          $this->racing = true;
++    77    14x          $tcp = $this->attempt(static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
++    78    14x          $this->tcpAttempt = $tcp;
++    79    14x          $this->await(null, $quic, $tcp);
      80
-+    81    12x          return $this->connections[0] ?? self::connection(self::outcome($tcp));
++    81    11x          return $this->connections[0] ?? self::connection(self::outcome($tcp));
      82             }
      83
 +    84    34x      private function dialed(QuicConnection $quic): void
@@ -116,20 +116,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      93                 }
      94
 +    95    33x          if ($this->cancelled || !$this->racing || \count($this->connections) > 1) {
-+    96    21x              return;
++    96    22x              return;
      97                 }
      98
-+    99    12x          if ($outcome instanceof Connection) {
++    99    11x          if ($outcome instanceof Connection) {
 +   100     2x              $this->stop($this->tcpAttempt);
-+   101    10x          } elseif ($this->connections === []) {
-+   102     6x              $this->blame();
++   101     9x          } elseif ($this->connections === []) {
++   102     5x              $this->blame();
     103                 }
     104             }
     105
-+   106    14x      private function tcpDone(Connection|Failure $outcome): void
++   106    13x      private function tcpDone(Connection|Failure $outcome): void
     107             {
-+   108    14x          if (!$outcome instanceof Connection) {
-+   109     8x              return;
++   108    13x          if (!$outcome instanceof Connection) {
++   109     7x              return;
     110                 }
     111
 +   112     6x          $this->connections[] = $outcome;
@@ -205,8 +205,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     182             {
 +   183    34x          foreach ($tasks as $task) {
 +   184    34x              while (!$task->done) {
-+   185    33x                  if (!$this->loop->park($deadline)) {
-+   186    15x                      return;
++   185    32x                  if (!$this->loop->park($deadline)) {
++   186    14x                      return;
     187                         }
     188                     }
     189                 }
@@ -220,9 +220,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   197    24x          return $outcome;
     198             }
     199
-+   200     5x      private static function connection(Connection|Failure $outcome): Connection
++   200     4x      private static function connection(Connection|Failure $outcome): Connection
     201             {
-+   202     5x          return $outcome instanceof Connection ? $outcome : throw $outcome;
++   202     4x          return $outcome instanceof Connection ? $outcome : throw $outcome;
     203             }
     204         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 56 of 56.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Http3/PeerStreams.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Http3/PeerStreams.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -84,94 +84,94 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    61   273x      public function read(): void
      62             {
 +    63   273x          foreach ($this->quic->incoming() as $id) {
-+    64   260x              $this->untyped[$id] = '';
++    64   258x              $this->untyped[$id] = '';
      65                 }
      66
 +    67   273x          foreach ($this->untyped as $id => $buffer) {
-+    68   260x              $this->untyped[$id] = $buffer .= $this->quic->read($id);
-+    69   260x              $offset = 0;
-+    70   260x              $type = VarInt::read($buffer, $offset);
++    68   258x              $this->untyped[$id] = $buffer .= $this->quic->read($id);
++    69   258x              $offset = 0;
++    70   258x              $type = VarInt::read($buffer, $offset);
      71
-+    72   260x              if ($type !== null || $this->quic->finished($id)) {
-+    73   260x                  unset($this->untyped[$id]);
++    72   258x              if ($type !== null || $this->quic->finished($id)) {
++    73   258x                  unset($this->untyped[$id]);
      74                     }
      75
-+    76   260x              if ($type !== null) {
-+    77   260x                  $this->typed($id, $type, substr($buffer, $offset));
++    76   258x              if ($type !== null) {
++    77   258x                  $this->typed($id, $type, substr($buffer, $offset));
      78                     }
      79                 }
      80
 +    81   273x          foreach ($this->critical as $id => $type) {
-+    82   242x              $closed = $this->quic->resetReceived($id) !== null;
-+    83   242x              $this->deliver($type, $this->quic->read($id));
++    82   239x              $closed = $this->quic->resetReceived($id) !== null;
++    83   239x              $this->deliver($type, $this->quic->read($id));
      84
-+    85   242x              if ($closed || $this->quic->finished($id)) {
++    85   239x              if ($closed || $this->quic->finished($id)) {
 +    86     2x                  throw new ProtocolError(ErrorCode::ClosedCriticalStream, sprintf('the server closed its %s stream, which must stay open as long as the connection', self::NAMES[$type]));
      87                     }
      88                 }
      89             }
      90
-+    91   260x      private function typed(int $id, int $type, string $bytes): void
++    91   258x      private function typed(int $id, int $type, string $bytes): void
      92             {
-+    93   260x          if ($type === self::PUSH) {
++    93   258x          if ($type === self::PUSH) {
 +    94     1x              throw new ProtocolError(ErrorCode::IdError, 'the server opened a push stream, though this client allowed no pushes');
      95                 }
      96
-+    97   260x          if (!isset(self::NAMES[$type])) {
++    97   258x          if (!isset(self::NAMES[$type])) {
 +    98     2x              $this->quic->stop($id, ErrorCode::StreamCreationError->value);
      99
 +   100     2x              return;
     101                 }
     102
-+   103   260x          if (in_array($type, $this->critical, true)) {
++   103   258x          if (in_array($type, $this->critical, true)) {
 +   104     2x              throw new ProtocolError(ErrorCode::StreamCreationError, sprintf('the server opened a second %s stream; HTTP/3 allows one', self::NAMES[$type]));
     105                 }
     106
-+   107   260x          $this->critical[$id] = $type;
-+   108   260x          $this->deliver($type, $bytes);
++   107   258x          $this->critical[$id] = $type;
++   108   258x          $this->deliver($type, $bytes);
     109             }
     110
-+   111   260x      private function deliver(int $type, string $bytes): void
++   111   258x      private function deliver(int $type, string $bytes): void
     112             {
     113                 match ($type) {
-+   114   260x              self::CONTROL => $this->control($bytes),
++   114   258x              self::CONTROL => $this->control($bytes),
 +   115     3x              self::ENCODER => $this->encoder->feed($bytes),
 +   116     3x              default => $this->decoder->feed($bytes),
     117                 };
     118             }
     119
-+   120   260x      private function control(string $bytes): void
++   120   258x      private function control(string $bytes): void
     121             {
-+   122   260x          if ($this->head !== null) {
-+   123   260x              $bytes = $this->head .= $bytes;
-+   124   260x              $offset = 0;
-+   125   260x              $type = VarInt::read($bytes, $offset);
++   122   258x          if ($this->head !== null) {
++   123   258x              $bytes = $this->head .= $bytes;
++   124   258x              $offset = 0;
++   125   258x              $type = VarInt::read($bytes, $offset);
     126
-+   127   260x              if ($type === null) {
++   127   258x              if ($type === null) {
 +   128     2x                  return;
     129                     }
     130
-+   131   260x              if ($type !== FrameType::SETTINGS) {
++   131   258x              if ($type !== FrameType::SETTINGS) {
 +   132     6x                  throw new ProtocolError(ErrorCode::MissingSettings, sprintf('the server began its control stream with frame type 0x%x instead of SETTINGS', $type));
     133                     }
     134
-+   135   254x              $this->head = null;
++   135   252x              $this->head = null;
     136                 }
     137
-+   138   254x          $this->frames->push($bytes);
++   138   252x          $this->frames->push($bytes);
     139
-+   140   254x          while (($frame = $this->frames->next()) instanceof Frame) {
-+   141   253x              $this->frame($frame);
++   140   252x          while (($frame = $this->frames->next()) instanceof Frame) {
++   141   251x              $this->frame($frame);
     142                 }
     143             }
     144
-+   145   253x      private function frame(Frame $frame): void
++   145   251x      private function frame(Frame $frame): void
     146             {
-+   147   253x          if (!$this->settled) {
-+   148   253x              $this->maxFieldSection = Frames::parseSettings($frame->payload)[Setting::MAX_FIELD_SECTION_SIZE] ?? null;
-+   149   252x              $this->settled = true;
++   147   251x          if (!$this->settled) {
++   148   251x              $this->maxFieldSection = Frames::parseSettings($frame->payload)[Setting::MAX_FIELD_SECTION_SIZE] ?? null;
++   149   250x              $this->settled = true;
     150
-+   151   252x              return;
++   151   250x              return;
     152                 }
     153
 +   154    16x          match ($frame->type) {

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 13 of 13.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Driver.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Driver.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -40,27 +40,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17         final class Driver
      18         {
      19             /** @param Closure(): bool $done */
-+    20   420x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
++    20   421x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
      21             {
-+    22   420x          while (self::processed($connection, $done) && !$done()) {
++    22   421x          while (self::processed($connection, $done) && !$done()) {
 +    23   409x              if ($deadline->passed()) {
-+    24    28x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
++    24    27x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
      25                     }
      26
 +    27   409x              $timer = $connection->nextTimer();
      28
      29                     try {
 +    30   409x                  Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-+    31    60x              } catch (Failure) {
++    31    59x              } catch (Failure) {
      32                     }
      33                 }
      34             }
      35
      36             /** @param Closure(): bool $done */
-+    37   420x      private static function processed(QuicConnection $connection, Closure $done): bool
++    37   421x      private static function processed(QuicConnection $connection, Closure $done): bool
      38             {
      39                 try {
-+    40   420x              $connection->process();
++    40   421x              $connection->process();
 +    41    79x          } catch (Failure $failure) {
      42                     try {
 +    43    79x                  $satisfied = $done();

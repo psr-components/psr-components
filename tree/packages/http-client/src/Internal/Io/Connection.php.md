@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Io/Connection.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Io/Connection.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -139,15 +139,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116   493x          $this->received = false;
     117             }
     118
-+   119   123x      public function idleFor(): float
++   119   122x      public function idleFor(): float
     120             {
-+   121   123x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   122x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
-+   124    98x      public function alive(): bool
++   124    97x      public function alive(): bool
     125             {
-+   126    98x          if ($this->session instanceof Multiplexed) {
-+   127    58x              return $this->session->alive();
++   126    97x          if ($this->session instanceof Multiplexed) {
++   127    57x              return $this->session->alive();
     128                 }
     129
 +   130    40x          [$data] = Quietly::run(fn(): string|false => fread($this->socket, 1));

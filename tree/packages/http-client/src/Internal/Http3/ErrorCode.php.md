@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Http3/ErrorCode.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Http3/ErrorCode.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -53,18 +53,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30             case QpackEncoderStreamError = 0x201;
      31             case QpackDecoderStreamError = 0x202;
      32
-+    33   111x      public static function describe(int $code): string
++    33   110x      public static function describe(int $code): string
      34             {
-+    35   111x          $known = self::tryFrom($code);
++    35   110x          $known = self::tryFrom($code);
      36
-+    37   111x          return $known === null ? sprintf('error code 0x%x', $code) : sprintf('%s (0x%x)', $known->label(), $code);
++    37   110x          return $known === null ? sprintf('error code 0x%x', $code) : sprintf('%s (0x%x)', $known->label(), $code);
      38             }
      39
-+    40   111x      public function label(): string
++    40   110x      public function label(): string
      41             {
-+    42   111x          $name = strtoupper((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->name));
++    42   110x          $name = strtoupper((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->name));
      43
-+    44   111x          return $this->value >= 0x200 ? $name : 'H3_' . $name;
++    44   110x          return $this->value >= 0x200 ? $name : 'H3_' . $name;
      45             }
      46         }
 ```

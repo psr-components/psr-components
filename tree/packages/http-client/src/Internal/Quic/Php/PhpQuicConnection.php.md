@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 76 of 76.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -53,30 +53,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26
      27             private ?Failure $failure = null;
      28
-+    29   427x      private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
++    29   428x      private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
      30
      31             /**
      32              * @param list<string> $alpn
      33              * @param (Closure(string, int): Datagrams)|null $datagrams
      34              * @param (Closure(int): string)|null $applicationError
      35              */
-+    36   434x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
++    36   435x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
      37             {
-+    38   434x          $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
++    38   435x          $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
      39
      40                 try {
-+    41   427x              $scid = random_bytes(self::CONNECTION_ID_LENGTH);
-+    42   427x              $local = TransportParameters::client($scid);
-+    43   427x              $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
-+    44   427x              $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError, $interop?->keyUpdateAfter !== null, $interop?->integrityLimit), $transport);
-+    45   427x              $connection->flush();
++    41   428x              $scid = random_bytes(self::CONNECTION_ID_LENGTH);
++    42   428x              $local = TransportParameters::client($scid);
++    43   428x              $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
++    44   428x              $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError, $interop?->keyUpdateAfter !== null, $interop?->integrityLimit), $transport);
++    45   428x              $connection->flush();
 +    46     1x          } catch (Throwable $error) {
 +    47     1x              $transport->close();
      48
 +    49     1x              throw $error;
      50                 }
      51
-+    52   426x          return $connection;
++    52   427x          return $connection;
      53             }
      54
      55             #[Override]
@@ -94,17 +94,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      67             }
      68
      69             #[Override]
-+    70   422x      public function process(): void
++    70   423x      public function process(): void
      71             {
-+    72   422x          $core = $this->live();
-+    73   422x          $now = hrtime(true);
++    72   423x          $core = $this->live();
++    73   423x          $now = hrtime(true);
      74
-+    75   422x          for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
++    75   423x          for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
      76                     try {
-+    77   422x                  $datagram = $this->datagrams->receive();
-+    78    19x              } catch (Failure $unreachable) {
-+    79    19x                  $this->unreachable($unreachable);
-+    80    19x                  $this->live();
++    77   423x                  $datagram = $this->datagrams->receive();
++    78    20x              } catch (Failure $unreachable) {
++    79    20x                  $this->unreachable($unreachable);
++    80    20x                  $this->live();
      81
 +    82    11x                  continue;
      83                     }
@@ -133,9 +133,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     106             }
     107
     108             #[Override]
-+   109    33x      public function answered(): bool
++   109    34x      public function answered(): bool
     110             {
-+   111    33x          return $this->core->answered();
++   111    34x          return $this->core->answered();
     112             }
     113
     114             #[Override]
@@ -237,8 +237,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   210   133x      public function close(int $code, string $reason = ''): void
     211             {
 +   212   133x          if (!$this->closed()) {
-+   213    97x              $this->core->close($code, $reason);
-+   214    97x              $this->flush();
++   213    96x              $this->core->close($code, $reason);
++   214    96x              $this->flush();
     215                 }
     216
 +   217   133x          $this->datagrams->close();
@@ -259,15 +259,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   232   342x          return $this->core;
     233             }
     234
-+   235   423x      private function live(): Core
++   235   424x      private function live(): Core
     236             {
-+   237   423x          $failure = $this->failure ?? $this->core->failure();
++   237   424x          $failure = $this->failure ?? $this->core->failure();
     238
-+   239   423x          if ($failure instanceof Failure) {
-+   240    92x              throw $failure;
++   239   424x          if ($failure instanceof Failure) {
++   240    93x              throw $failure;
     241                 }
     242
-+   243   423x          return $this->core;
++   243   424x          return $this->core;
     244             }
     245
     246             /**
@@ -285,29 +285,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   258   346x          return $result;
     259             }
     260
-+   261   427x      private function flush(): void
++   261   428x      private function flush(): void
     262             {
-+   263   427x          $now = hrtime(true);
++   263   428x          $now = hrtime(true);
     264
     265                 try {
-+   266   427x              while (($datagram = $this->core->transmit($now)) !== null) {
-+   267   427x                  $this->datagrams->send($datagram);
++   266   428x              while (($datagram = $this->core->transmit($now)) !== null) {
++   267   428x                  $this->datagrams->send($datagram);
     268                     }
 +   269    17x          } catch (Failure $unreachable) {
 +   270    16x              $this->unreachable($unreachable);
     271                 }
     272             }
     273
-+   274    32x      private function unreachable(Failure $unreachable): void
++   274    33x      private function unreachable(Failure $unreachable): void
     275             {
-+   276    32x          if ($this->core->failure() instanceof Failure) {
++   276    33x          if ($this->core->failure() instanceof Failure) {
 +   277     5x              return;
     278                 }
     279
-+   280    27x          if ($unreachable->failure === NetworkFailure::Connect && $this->core->answered()) {
++   280    28x          if ($unreachable->failure === NetworkFailure::Connect && $this->core->answered()) {
 +   281    18x              $this->core->unreachable();
     282                 } else {
-+   283    10x              $this->failure = $unreachable;
++   283    11x              $this->failure = $unreachable;
     284                 }
     285             }
     286         }

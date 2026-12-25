@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -38,7 +38,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private ?int $reported = null;
      17
-+    18   671x      public function __construct(private int $limit) {}
++    18   673x      public function __construct(private int $limit) {}
      19
 +    20   436x      public function limit(): int
      21             {
@@ -50,15 +50,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    27   466x          return $this->used;
      28             }
      29
-+    30   648x      public function available(): int
++    30   649x      public function available(): int
      31             {
-+    32   648x          return $this->limit - $this->used;
++    32   649x          return $this->limit - $this->used;
      33             }
      34
-+    35   640x      public function want(int $amount): int
++    35   641x      public function want(int $amount): int
      36             {
-+    37   640x          if ($amount <= $this->available()) {
-+    38   640x              return $amount;
++    37   641x          if ($amount <= $this->available()) {
++    38   641x              return $amount;
      39                 }
      40
 +    41    48x          $this->starved = true;
@@ -66,9 +66,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    43    48x          return $this->available();
      44             }
      45
-+    46   650x      public function consume(int $amount): void
++    46   651x      public function consume(int $amount): void
      47             {
-+    48   650x          $this->used += $amount;
++    48   651x          $this->used += $amount;
      49             }
      50
 +    51    51x      public function raise(int $limit): void

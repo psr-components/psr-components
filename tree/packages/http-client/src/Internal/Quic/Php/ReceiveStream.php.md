@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `01e106b`
 
 ## Uncovered lines
 
@@ -68,17 +68,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   427x          return $grown;
      43             }
      44
-+    45    80x      public function reset(ResetStream $frame): int
++    45    79x      public function reset(ResetStream $frame): int
      46             {
-+    47    80x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    48    80x          $grown = $this->account($frame->finalSize, true);
++    47    79x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    48    79x          $grown = $this->account($frame->finalSize, true);
      49
-+    50    76x          if (!$whole) {
-+    51    71x              $this->resetCode = $frame->errorCode;
-+    52    71x              $this->reassembly = null;
++    50    75x          if (!$whole) {
++    51    70x              $this->resetCode = $frame->errorCode;
++    52    70x              $this->reassembly = null;
      53                 }
      54
-+    55    76x          return $grown;
++    55    75x          return $grown;
      56             }
      57
 +    58   403x      public function read(): string
@@ -136,9 +136,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   110   428x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     111             }
     112
-+   113     3x      public function maximum(): ?MaxStreamData
++   113     2x      public function maximum(): ?MaxStreamData
     114             {
-+   115     3x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   115     2x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     116             }
     117
 +   118   448x      public function consumed(): int
