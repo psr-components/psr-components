@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/Packet.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/Packet.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Packet
      11         {
-+    12   559x      public function __construct(
++    12   566x      public function __construct(
      13                 public PacketType $type,
      14                 public int $version,
      15                 public string $dcid,
@@ -41,7 +41,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18                 public int $packetNumber,
      19                 public bool $keyPhase,
      20                 public string $payload,
-+    21   559x      ) {}
++    21   566x      ) {}
      22         }
 ```
 

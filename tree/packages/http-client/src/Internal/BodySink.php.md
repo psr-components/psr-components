@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/BodySink.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/BodySink.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -37,60 +37,60 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20
      21             private int $stored = 0;
      22
-+    23   614x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
++    23   622x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
      24
-+    25   618x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
++    25   626x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
      26             {
      27                 try {
-+    28   618x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
++    28   626x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
 +    29     5x          } catch (Throwable $error) {
 +    30     5x              throw self::unstored($error);
      31                 }
      32             }
      33
-+    34   472x      public function push(string $bytes): void
++    34   477x      public function push(string $bytes): void
      35             {
-+    36   472x          $this->received += strlen($bytes);
++    36   477x          $this->received += strlen($bytes);
      37
-+    38   472x          if ($this->decoder instanceof Decoder) {
++    38   477x          if ($this->decoder instanceof Decoder) {
 +    39    19x              $this->decoder->push($bytes, $this->write(...));
      40                 } else {
-+    41   453x              $this->write($bytes);
++    41   458x              $this->write($bytes);
      42                 }
      43             }
      44
-+    45   293x      public function decodes(): bool
++    45   295x      public function decodes(): bool
      46             {
-+    47   293x          return $this->decoder instanceof Decoder;
++    47   295x          return $this->decoder instanceof Decoder;
      48             }
      49
-+    50   581x      public function finish(): StreamInterface
++    50   588x      public function finish(): StreamInterface
      51             {
-+    52   581x          $this->decoder?->finish($this->write(...));
++    52   588x          $this->decoder?->finish($this->write(...));
      53
      54                 try {
-+    55   579x              $this->body->rewind();
++    55   586x              $this->body->rewind();
 +    56     1x          } catch (Throwable $error) {
 +    57     1x              throw self::unstored($error);
      58                 }
      59
-+    60   578x          return $this->body;
++    60   585x          return $this->body;
      61             }
      62
-+    63   471x      private function write(string $bytes): void
++    63   476x      private function write(string $bytes): void
      64             {
-+    65   471x          $this->stored += strlen($bytes);
++    65   476x          $this->stored += strlen($bytes);
      66
-+    67   471x          if ($this->limit !== null && $this->stored > $this->limit) {
++    67   476x          if ($this->limit !== null && $this->stored > $this->limit) {
 +    68    10x              throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $this->limit));
      69                 }
      70
-+    71   466x          if ($this->ratio !== null && $this->stored > self::UNCHECKED && $this->stored > $this->ratio * $this->received) {
++    71   471x          if ($this->ratio !== null && $this->stored > self::UNCHECKED && $this->stored > $this->ratio * $this->received) {
 +    72     6x              throw new Malformed(sprintf('the response body decompresses to more than the maxCompressionRatio option of %d times its compressed size', $this->ratio));
      73                 }
      74
      75                 try {
-+    76   466x              $this->body->write($bytes);
++    76   471x              $this->body->write($bytes);
 +    77     1x          } catch (Throwable $error) {
 +    78     1x              throw self::unstored($error);
      79                 }

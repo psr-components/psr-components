@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Internal/RetryAfter.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/RetryAfter.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -31,22 +31,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14          */
      15         final class RetryAfter
      16         {
-+    17    39x      public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float
++    17    43x      public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float
      18             {
-+    19    39x          $value = trim($response->getHeaderLine('Retry-After'));
++    19    43x          $value = trim($response->getHeaderLine('Retry-After'), " \t");
      20
-+    21    39x          if ($value === '') {
++    21    43x          if ($value === '') {
 +    22    22x              return null;
      23                 }
      24
-+    25    17x          if (preg_match('/^\d+(?:\.\d+)?$/', $value) === 1) {
++    25    21x          if (preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1) {
 +    26     9x              return (float) $value;
      27                 }
      28
-+    29     8x          $date = DateTimeImmutable::createFromFormat('!D, d M Y H:i:s \G\M\T', $value, new DateTimeZone('UTC'));
++    29    12x          $date = DateTimeImmutable::createFromFormat('!D, d M Y H:i:s \G\M\T', $value, new DateTimeZone('UTC'));
      30
-+    31     8x          if (!$date instanceof DateTimeImmutable || DateTimeImmutable::getLastErrors() !== false) {
-+    32     4x              return null;
++    31    12x          if (!$date instanceof DateTimeImmutable || DateTimeImmutable::getLastErrors() !== false) {
++    32     8x              return null;
      33                 }
      34
 +    35     4x          return max(0.0, (float) $date->format('U.u') - (float) $clock->now()->format('U.u'));

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 181 of 181.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Io/Pool.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Io/Pool.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -77,52 +77,52 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      54             private array $handed = [];
      55
      56             /** @param list<string> $credentials */
-+    57   644x      public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off, private readonly array $credentials = [], private readonly Http3 $http3 = Http3::Off) {}
++    57   648x      public function __construct(private readonly float $idleSeconds = 30, private readonly int $perOrigin = 8, private readonly Http2 $http2 = Http2::Off, private readonly array $credentials = [], private readonly Http3 $http3 = Http3::Off) {}
      58
-+    59   602x      public function acquire(string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
++    59   606x      public function acquire(string $origin, Deadline $deadline, bool $fresh = false, ?Connection $avoid = null): ?Connection
      60             {
-+    61   602x          if (!$fresh) {
-+    62   602x              $available = $this->stream($origin, $avoid) ?? $this->take($origin);
++    61   606x          if (!$fresh) {
++    62   606x              $available = $this->stream($origin, $avoid) ?? $this->take($origin);
      63
-+    64   602x              if ($available instanceof Connection) {
++    64   606x              if ($available instanceof Connection) {
 +    65    80x                  return $available;
      66                     }
 +    67    22x          } elseif (($this->open[$origin] ?? 0) >= $this->perOrigin) {
 +    68     4x              $this->spare($origin);
      69                 }
      70
-+    71   602x          if (($fresh || !isset($this->pending[$origin])) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
-+    72   602x              $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
++    71   606x          if (($fresh || !isset($this->pending[$origin])) && ($this->open[$origin] ?? 0) < $this->perOrigin) {
++    72   606x              $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
      73
-+    74   602x              if (!$fresh && ($this->sharing[$origin] ?? true) && $this->mayShare($origin)) {
-+    75   365x                  $this->pending[$origin] = true;
++    74   606x              if (!$fresh && ($this->sharing[$origin] ?? true) && $this->mayShare($origin)) {
++    75   367x                  $this->pending[$origin] = true;
      76                     }
      77
-+    78   602x              return null;
++    78   606x              return null;
      79                 }
      80
 +    81    33x          return $this->wait($origin, $deadline, $fresh, $avoid);
      82             }
      83
-+    84   570x      public function opened(Connection $connection): void
++    84   574x      public function opened(Connection $connection): void
      85             {
-+    86   570x          $session = $connection->shared() ? $this->sessionFor($connection) : null;
-+    87   569x          $origin = $connection->origin;
-+    88   569x          unset($this->pending[$origin]);
-+    89   569x          $this->sharing[$origin] = $connection->shared();
++    86   574x          $session = $connection->shared() ? $this->sessionFor($connection) : null;
++    87   573x          $origin = $connection->origin;
++    88   573x          unset($this->pending[$origin]);
++    89   573x          $this->sharing[$origin] = $connection->shared();
      90
-+    91   569x          if (!$session instanceof Multiplexed) {
-+    92   231x              while (($this->open[$origin] ?? 0) < $this->perOrigin && $this->hand($origin, true)) {
++    91   573x          if (!$session instanceof Multiplexed) {
++    92   233x              while (($this->open[$origin] ?? 0) < $this->perOrigin && $this->hand($origin, true)) {
 +    93     1x                  $this->open[$origin] = ($this->open[$origin] ?? 0) + 1;
      94                     }
      95
-+    96   231x              return;
++    96   233x              return;
      97                 }
      98
-+    99   341x          $this->shared[$origin][spl_object_id($connection)] = $connection;
-+   100   341x          $this->streams[spl_object_id($connection)] = 1;
-+   101   341x          $session->alive();
-+   102   341x          $this->share($connection);
++    99   343x          $this->shared[$origin][spl_object_id($connection)] = $connection;
++   100   343x          $this->streams[spl_object_id($connection)] = 1;
++   101   343x          $session->alive();
++   102   343x          $this->share($connection);
     103             }
     104
 +   105    26x      public function failed(string $origin, ?Failure $failure = null): void
@@ -140,32 +140,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   117    26x          $this->vacate($origin);
     118             }
     119
-+   120   338x      public function finished(Connection $connection): void
++   120   340x      public function finished(Connection $connection): void
     121             {
-+   122   338x          $id = spl_object_id($connection);
-+   123   338x          $this->streams[$id] = max(0, ($this->streams[$id] ?? 1) - 1);
-+   124   338x          $usable = $this->session($connection) instanceof Multiplexed;
++   122   340x          $id = spl_object_id($connection);
++   123   340x          $this->streams[$id] = max(0, ($this->streams[$id] ?? 1) - 1);
++   124   340x          $usable = $this->session($connection) instanceof Multiplexed;
     125
-+   126   338x          if ($usable && $this->streams[$id] === 0) {
-+   127   313x              $connection->idle();
++   126   340x          if ($usable && $this->streams[$id] === 0) {
++   127   315x              $connection->idle();
     128                 }
     129
-+   130   338x          $this->share($connection);
++   130   340x          $this->share($connection);
     131
-+   132   338x          if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], static fn(array $waiter): bool => $waiter[2]))) {
-+   133   312x              $this->trim();
++   132   340x          if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], static fn(array $waiter): bool => $waiter[2]))) {
++   133   314x              $this->trim();
     134
-+   135   312x              return;
++   135   314x              return;
     136                 }
     137
 +   138    51x          $this->discard($connection);
     139             }
     140
-+   141   611x      public function take(string $origin): ?Connection
++   141   615x      public function take(string $origin): ?Connection
     142             {
-+   143   611x          $this->sweep();
++   143   615x          $this->sweep();
     144
-+   145   611x          for ($i = count($this->idle) - 1; $i >= 0; --$i) {
++   145   615x          for ($i = count($this->idle) - 1; $i >= 0; --$i) {
 +   146    46x              $connection = $this->idle[$i];
     147
 +   148    46x              if ($connection->origin !== $origin) {
@@ -181,59 +181,59 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   158     3x              $this->discard($connection);
     159                 }
     160
-+   161   609x          return null;
++   161   613x          return null;
     162             }
     163
-+   164   213x      public function release(Connection $connection): void
++   164   214x      public function release(Connection $connection): void
     165             {
-+   166   213x          if (!$connection->reusable) {
++   166   214x          if (!$connection->reusable) {
 +   167    49x              $this->discard($connection);
     168
 +   169    49x              return;
     170                 }
     171
-+   172   173x          $connection->idle();
++   172   174x          $connection->idle();
     173
-+   174   173x          if ($this->hand($connection->origin, $connection)) {
++   174   174x          if ($this->hand($connection->origin, $connection)) {
 +   175     8x              return;
     176                 }
     177
-+   178   172x          $this->sweep();
-+   179   172x          $sameOrigin = array_keys(array_filter($this->idle, static fn(Connection $idle): bool => $idle->origin === $connection->origin));
++   178   173x          $this->sweep();
++   179   173x          $sameOrigin = array_keys(array_filter($this->idle, static fn(Connection $idle): bool => $idle->origin === $connection->origin));
     180
-+   181   172x          if (count($sameOrigin) >= $this->perOrigin) {
++   181   173x          if (count($sameOrigin) >= $this->perOrigin) {
 +   182     1x              $this->evict($sameOrigin[0]);
     183                 }
     184
-+   185   172x          $this->idle[] = $connection;
-+   186   172x          $this->trim();
++   185   173x          $this->idle[] = $connection;
++   186   173x          $this->trim();
     187             }
     188
-+   189   172x      public function discard(Connection $connection): void
++   189   173x      public function discard(Connection $connection): void
     190             {
-+   191   172x          $id = spl_object_id($connection);
-+   192   172x          unset($this->shared[$connection->origin][$id], $this->streams[$id]);
++   191   173x          $id = spl_object_id($connection);
++   192   173x          unset($this->shared[$connection->origin][$id], $this->streams[$id]);
     193
-+   194   172x          if (($this->shared[$connection->origin] ?? null) === []) {
++   194   173x          if (($this->shared[$connection->origin] ?? null) === []) {
 +   195    57x              unset($this->shared[$connection->origin]);
     196                 }
     197
-+   198   172x          $connection->close();
-+   199   172x          $this->vacate($connection->origin);
++   198   173x          $connection->close();
++   199   173x          $this->vacate($connection->origin);
     200             }
     201
-+   202   201x      public function vacate(string $origin): void
++   202   202x      public function vacate(string $origin): void
     203             {
-+   204   201x          if (!isset($this->pending[$origin]) && $this->hand($origin, true)) {
++   204   202x          if (!isset($this->pending[$origin]) && $this->hand($origin, true)) {
 +   205     4x              return;
     206                 }
     207
-+   208   198x          $open = ($this->open[$origin] ?? 0) - 1;
++   208   199x          $open = ($this->open[$origin] ?? 0) - 1;
     209
-+   210   198x          if ($open > 0) {
++   210   199x          if ($open > 0) {
 +   211     9x              $this->open[$origin] = $open;
     212                 } else {
-+   213   191x              unset($this->open[$origin]);
++   213   192x              unset($this->open[$origin]);
     214                 }
     215             }
     216
@@ -256,12 +256,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     233                 }
     234             }
     235
-+   236   342x      private function sessionFor(Connection $connection): Multiplexed
++   236   344x      private function sessionFor(Connection $connection): Multiplexed
     237             {
     238                 try {
-+   239   342x              return $connection->session ??= $connection->quic instanceof QuicConnection
-+   240   124x                  ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
-+   241   224x                  : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
++   239   344x              return $connection->session ??= $connection->quic instanceof QuicConnection
++   240   125x                  ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection))
++   241   225x                  : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
 +   242     1x          } catch (Throwable $error) {
 +   243     1x              $connection->close();
     244
@@ -269,23 +269,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     246                 }
     247             }
     248
-+   249   602x      private function mayShare(string $origin): bool
++   249   606x      private function mayShare(string $origin): bool
     250             {
-+   251   602x          return $this->http2 === Http2::PriorKnowledge || (($this->http2 === Http2::Negotiate || $this->http3 !== Http3::Off) && str_starts_with($origin, 'https://'));
++   251   606x          return $this->http2 === Http2::PriorKnowledge || (($this->http2 === Http2::Negotiate || $this->http3 !== Http3::Off) && str_starts_with($origin, 'https://'));
     252             }
     253
-+   254   339x      private function session(Connection $connection): ?Multiplexed
++   254   341x      private function session(Connection $connection): ?Multiplexed
     255             {
-+   256   339x          $session = $connection->session;
++   256   341x          $session = $connection->session;
     257
-+   258   339x          return $connection->reusable && $session instanceof Multiplexed && !$session->closed() && !$session->draining() ? $session : null;
++   258   341x          return $connection->reusable && $session instanceof Multiplexed && !$session->closed() && !$session->draining() ? $session : null;
     259             }
     260
-+   261   602x      private function stream(string $origin, ?Connection $avoid): ?Connection
++   261   606x      private function stream(string $origin, ?Connection $avoid): ?Connection
     262             {
-+   263   602x          $this->sweep();
++   263   606x          $this->sweep();
     264
-+   265   602x          foreach ($this->shared[$origin] ?? [] as $id => $connection) {
++   265   606x          foreach ($this->shared[$origin] ?? [] as $id => $connection) {
 +   266    73x              if ($connection === $avoid) {
 +   267    13x                  continue;
     268                     }
@@ -307,14 +307,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   284    52x              return $connection;
     285                 }
     286
-+   287   602x          return null;
++   287   606x          return null;
     288             }
     289
-+   290   341x      private function share(Connection $connection): void
++   290   343x      private function share(Connection $connection): void
     291             {
-+   292   341x          $id = spl_object_id($connection);
++   292   343x          $id = spl_object_id($connection);
     293
-+   294   341x          foreach ($this->waiting[$connection->origin] ?? [] as $waiter => [$fiber, $loop, $fresh, $avoid]) {
++   294   343x          foreach ($this->waiting[$connection->origin] ?? [] as $waiter => [$fiber, $loop, $fresh, $avoid]) {
 +   295    15x              $session = $this->session($connection);
     296
 +   297    15x              if (!$session instanceof Multiplexed || $this->streams[$id] >= $session->limit()) {
@@ -332,16 +332,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     309                 }
     310             }
     311
-+   312   483x      private function trim(): void
++   312   486x      private function trim(): void
     313             {
-+   314   483x          $open = count($this->idle);
++   314   486x          $open = count($this->idle);
     315
-+   316   483x          foreach ($this->shared as $connections) {
-+   317   313x              $open += count($connections);
++   316   486x          foreach ($this->shared as $connections) {
++   317   315x              $open += count($connections);
     318                 }
     319
-+   320   483x          if ($open <= self::TOTAL) {
-+   321   483x              return;
++   320   486x          if ($open <= self::TOTAL) {
++   321   486x              return;
     322                 }
     323
 +   324     3x          $idle = [...$this->idle, ...array_filter(array_merge(...array_values($this->shared)), fn(Connection $connection): bool => $this->streams[spl_object_id($connection)] === 0)];
@@ -422,9 +422,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     399                 }
     400             }
     401
-+   402   330x      private function hand(string $origin, Connection|Failure|true $what): bool
++   402   332x      private function hand(string $origin, Connection|Failure|true $what): bool
     403             {
-+   404   330x          foreach ($this->waiting[$origin] ?? [] as $id => [$fiber, $loop, $fresh]) {
++   404   332x          foreach ($this->waiting[$origin] ?? [] as $id => [$fiber, $loop, $fresh]) {
 +   405    13x              unset($this->waiting[$origin][$id]);
     406
 +   407    13x              if ($fresh && $what instanceof Connection) {
@@ -438,14 +438,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   415    13x              return true;
     416                 }
     417
-+   418   326x          return false;
++   418   328x          return false;
     419             }
     420
-+   421   611x      private function sweep(): void
++   421   615x      private function sweep(): void
     422             {
-+   423   611x          $kept = [];
++   423   615x          $kept = [];
     424
-+   425   611x          foreach ($this->idle as $connection) {
++   425   615x          foreach ($this->idle as $connection) {
 +   426    52x              if ($connection->idleFor() > $this->idleSeconds) {
 +   427     2x                  $this->discard($connection);
     428                     } else {
@@ -453,9 +453,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     430                     }
     431                 }
     432
-+   433   611x          $this->idle = $kept;
++   433   615x          $this->idle = $kept;
     434
-+   435   611x          foreach ($this->shared as $connections) {
++   435   615x          foreach ($this->shared as $connections) {
 +   436    77x              foreach ($connections as $id => $connection) {
 +   437    77x                  if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
 +   438     1x                      $this->discard($connection);

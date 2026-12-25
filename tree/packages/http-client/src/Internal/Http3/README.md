@@ -2,11 +2,11 @@
 
 # `packages/http-client/src/Internal/Http3/`
 
-**100.0%** covered: 452 of 452.
+**100.0%** covered: 456 of 456.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [Qpack/](Qpack/README.md) | 100.0% | ██████████ | 79 | 79 | 0 |
+| [Qpack/](Qpack/README.md) | 100.0% | ██████████ | 81 | 81 | 0 |
 | [ErrorCode.php](ErrorCode.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [Frame.php](Frame.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [FrameReader.php](FrameReader.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
@@ -14,7 +14,7 @@
 | [Frames.php](Frames.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [PeerStreams.php](PeerStreams.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [RequestStream.php](RequestStream.php.md) | 100.0% | ██████████ | 63 | 63 | 0 |
+| [RequestStream.php](RequestStream.php.md) | 100.0% | ██████████ | 65 | 65 | 0 |
 | [Requirements.php](Requirements.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [Session.php](Session.php.md) | 100.0% | ██████████ | 160 | 160 | 0 |
 

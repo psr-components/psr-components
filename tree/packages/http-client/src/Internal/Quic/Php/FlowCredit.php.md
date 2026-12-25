@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -38,27 +38,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private ?int $reported = null;
      17
-+    18   632x      public function __construct(private int $limit) {}
++    18   639x      public function __construct(private int $limit) {}
      19
-+    20   411x      public function limit(): int
++    20   418x      public function limit(): int
      21             {
-+    22   411x          return $this->limit;
++    22   418x          return $this->limit;
      23             }
      24
-+    25   438x      public function used(): int
++    25   445x      public function used(): int
      26             {
-+    27   438x          return $this->used;
++    27   445x          return $this->used;
      28             }
      29
-+    30   611x      public function available(): int
++    30   618x      public function available(): int
      31             {
-+    32   611x          return $this->limit - $this->used;
++    32   618x          return $this->limit - $this->used;
      33             }
      34
-+    35   606x      public function want(int $amount): int
++    35   613x      public function want(int $amount): int
      36             {
-+    37   606x          if ($amount <= $this->available()) {
-+    38   606x              return $amount;
++    37   613x          if ($amount <= $this->available()) {
++    38   613x              return $amount;
      39                 }
      40
 +    41    48x          $this->starved = true;
@@ -66,9 +66,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    43    48x          return $this->available();
      44             }
      45
-+    46   613x      public function consume(int $amount): void
++    46   620x      public function consume(int $amount): void
      47             {
-+    48   613x          $this->used += $amount;
++    48   620x          $this->used += $amount;
      49             }
      50
 +    51    48x      public function raise(int $limit): void
@@ -79,21 +79,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      56                 }
      57             }
      58
-+    59   544x      public function blocked(): ?int
++    59   551x      public function blocked(): ?int
      60             {
-+    61   544x          if (!$this->starved || $this->reported === $this->limit) {
-+    62   544x              return null;
++    61   551x          if (!$this->starved || $this->reported === $this->limit) {
++    62   551x              return null;
      63                 }
      64
 +    65    42x          return $this->reported = $this->limit;
      66             }
      67
-+    68   554x      public function advance(int $consumed, int $window): ?int
++    68   561x      public function advance(int $consumed, int $window): ?int
      69             {
-+    70   554x          $target = $consumed + $window;
++    70   561x          $target = $consumed + $window;
      71
-+    72   554x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
-+    73   554x              return null;
++    72   561x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
++    73   561x              return null;
      74                 }
      75
 +    76    50x          return $this->limit = $target;

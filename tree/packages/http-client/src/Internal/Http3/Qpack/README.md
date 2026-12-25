@@ -2,11 +2,11 @@
 
 # `packages/http-client/src/Internal/Http3/Qpack/`
 
-**100.0%** covered: 79 of 79.
+**100.0%** covered: 81 of 81.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 33 | 33 | 0 |
+| [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
 | [DecoderInstructions.php](DecoderInstructions.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [Encoder.php](Encoder.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [EncoderInstructions.php](EncoderInstructions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |

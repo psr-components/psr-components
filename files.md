@@ -140,12 +140,12 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Http3/Frames.php](tree/packages/http-client/src/Internal/Http3/Frames.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [packages/http-client/src/Internal/Http3/PeerStreams.php](tree/packages/http-client/src/Internal/Http3/PeerStreams.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
 | [packages/http-client/src/Internal/Http3/ProtocolError.php](tree/packages/http-client/src/Internal/Http3/ProtocolError.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [packages/http-client/src/Internal/Http3/Qpack/Decoder.php](tree/packages/http-client/src/Internal/Http3/Qpack/Decoder.php.md) | 100.0% | ██████████ | 33 | 33 | 0 |
+| [packages/http-client/src/Internal/Http3/Qpack/Decoder.php](tree/packages/http-client/src/Internal/Http3/Qpack/Decoder.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/DecoderInstructions.php](tree/packages/http-client/src/Internal/Http3/Qpack/DecoderInstructions.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/Encoder.php](tree/packages/http-client/src/Internal/Http3/Qpack/Encoder.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/EncoderInstructions.php](tree/packages/http-client/src/Internal/Http3/Qpack/EncoderInstructions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/http-client/src/Internal/Http3/Qpack/StaticTable.php](tree/packages/http-client/src/Internal/Http3/Qpack/StaticTable.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
-| [packages/http-client/src/Internal/Http3/RequestStream.php](tree/packages/http-client/src/Internal/Http3/RequestStream.php.md) | 100.0% | ██████████ | 63 | 63 | 0 |
+| [packages/http-client/src/Internal/Http3/RequestStream.php](tree/packages/http-client/src/Internal/Http3/RequestStream.php.md) | 100.0% | ██████████ | 65 | 65 | 0 |
 | [packages/http-client/src/Internal/Http3/Requirements.php](tree/packages/http-client/src/Internal/Http3/Requirements.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [packages/http-client/src/Internal/Http3/Session.php](tree/packages/http-client/src/Internal/Http3/Session.php.md) | 100.0% | ██████████ | 160 | 160 | 0 |
 | [packages/http-client/src/Internal/Io/Connection.php](tree/packages/http-client/src/Internal/Io/Connection.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |

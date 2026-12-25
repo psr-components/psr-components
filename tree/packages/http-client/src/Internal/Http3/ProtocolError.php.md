@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/http-client/src/Internal/Http3/ProtocolError.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Http3/ProtocolError.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -34,9 +34,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class ProtocolError extends RuntimeException
      13         {
-+    14    70x      public function __construct(public readonly ErrorCode $error, string $message)
++    14    75x      public function __construct(public readonly ErrorCode $error, string $message)
      15             {
-+    16    70x          parent::__construct($message);
++    16    75x          parent::__construct($message);
      17             }
      18         }
 ```

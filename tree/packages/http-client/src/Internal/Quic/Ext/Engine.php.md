@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Quic/Ext/Engine.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Ext/Engine.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -42,22 +42,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19
      20             private static bool $warned = false;
      21
-+    22   298x      public static function loaded(): ?int
++    22   305x      public static function loaded(): ?int
      23             {
-+    24   298x          return extension_loaded('psr_http') ? \PsrComponents\Http\Ext\Quic\API_VERSION : null;
++    24   305x          return extension_loaded('psr_http') ? \PsrComponents\Http\Ext\Quic\API_VERSION : null;
      25             }
      26
      27             /**
      28              * @param list<string> $alpn
      29              * @param (Closure(int): string)|null $applicationError
      30              */
-+    31   302x      public static function connect(?int $loaded, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection
++    31   309x      public static function connect(?int $loaded, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection
      32             {
-+    33   302x          if ($loaded === self::API_VERSION) {
++    33   309x          if ($loaded === self::API_VERSION) {
 +    34     2x              return ExtQuicConnection::connect($host, $port, $tls, $alpn, $applicationError);
      35                 }
      36
-+    37   300x          if ($loaded !== null && !self::$warned) {
++    37   307x          if ($loaded !== null && !self::$warned) {
 +    38     2x              self::$warned = true;
 +    39     2x              $warning = sprintf('The psr_http extension speaks QUIC API version %d and this psr-components/http-client needs version %d, so HTTP/3 runs on the PHP transport. Update whichever is older so they match: "pie install psr-components/ext-http" or "composer update psr-components/http-client".', $loaded, self::API_VERSION);
      40
@@ -68,7 +68,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      45                     }
      46                 }
      47
-+    48   300x          return PhpQuicConnection::connect($host, $port, $tls, $alpn, applicationError: $applicationError);
++    48   307x          return PhpQuicConnection::connect($host, $port, $tls, $alpn, applicationError: $applicationError);
      49             }
      50         }
 ```

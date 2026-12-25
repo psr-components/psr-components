@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/18f113a262f346c5826550808bfa2ea3af904fd9/packages/http-client/src/Internal/Http2/Hpack/StaticTable.php) at `18f113a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Http2/Hpack/StaticTable.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -98,9 +98,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      81             private static ?array $pairs = null;
      82
      83             /** @return array{int, bool} */
-+    84   246x      public static function find(string $name, string $value): array
++    84   247x      public static function find(string $name, string $value): array
      85             {
-+    86   246x          if (self::$names === null || self::$pairs === null) {
++    86   247x          if (self::$names === null || self::$pairs === null) {
 +    87     1x              $names = [];
 +    88     1x              $pairs = [];
      89
@@ -113,13 +113,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    96     1x              self::$pairs = $pairs;
      97                 }
      98
-+    99   246x          $pair = self::$pairs[$name . "\0" . $value] ?? null;
++    99   247x          $pair = self::$pairs[$name . "\0" . $value] ?? null;
     100
-+   101   246x          if ($pair !== null) {
-+   102   239x              return [$pair, true];
++   101   247x          if ($pair !== null) {
++   102   240x              return [$pair, true];
     103                 }
     104
-+   105   242x          return [self::$names[$name] ?? 0, false];
++   105   243x          return [self::$names[$name] ?? 0, false];
     106             }
     107         }
 ```

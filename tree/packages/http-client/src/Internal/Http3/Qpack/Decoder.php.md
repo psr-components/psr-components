@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Http3/Qpack/Decoder.php`
 
-**100.0%** of lines covered: 33 of 33.
+**100.0%** of lines covered: 35 of 35.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Http3/Qpack/Decoder.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Http3/Qpack/Decoder.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-25 | no change | 100.0% | [#86 fix\(http-client\): keep numeric field names, and refuse four malformed inputs it accepted](https://github.com/psr-components/psr-components/pull/86) |
 | 2026-12-22 | added | 100.0% | [#56 feat\(http-client\): HTTP/3 with Http3::Only](https://github.com/psr-components/psr-components/pull/56) |
 
 ## Source
@@ -41,91 +42,95 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18
      19             public const int MAX_LINES = 200;
      20
-+    21   449x      public function __construct(public int $maxSize = self::MAX_SIZE, public int $maxLines = self::MAX_LINES) {}
++    21   458x      public function __construct(public int $maxSize = self::MAX_SIZE, public int $maxLines = self::MAX_LINES) {}
      22
      23             /** @return list<array{string, string}>|null */
-+    24   409x      public function decode(string $section): ?array
++    24   416x      public function decode(string $section): ?array
      25             {
      26                 try {
-+    27   409x              return $this->fields($section);
-+    28    17x          } catch (EncodingError $error) {
++    27   416x              return $this->fields($section);
++    28    19x          } catch (EncodingError $error) {
 +    29     9x              return $error->tooLong ? null : throw new ProtocolError(ErrorCode::QpackDecompressionFailed, $error->of('the QPACK field section'));
      30                 }
      31             }
      32
      33             /** @return list<array{string, string}>|null */
-+    34   409x      private function fields(string $section): ?array
++    34   416x      private function fields(string $section): ?array
      35             {
-+    36   409x          $offset = 0;
++    36   416x          $offset = 0;
      37
-+    38   409x          if (Primitives::readInteger($section, $offset, 8) !== 0) {
++    38   416x          if (Primitives::readInteger($section, $offset, 8) !== 0) {
 +    39     2x              throw self::failure('has a Required Insert Count above 0, but this client keeps no dynamic table');
      40                 }
      41
-+    42   407x          Primitives::readInteger($section, $offset, 7);
-     43
-+    44   407x          $fields = [];
-+    45   407x          $size = 0;
-+    46   407x          $length = strlen($section);
++    42   414x          if (isset($section[$offset]) && $section[$offset] >= "\x80") {
++    43     3x              throw self::failure('has a negative Base: its Sign bit is set with a Required Insert Count of 0');
+     44                 }
+     45
++    46   412x          Primitives::readInteger($section, $offset, 7);
      47
-+    48   407x          while ($offset < $length) {
-+    49   407x              $field = $this->line($section, $offset);
-+    50   393x              $size += strlen($field[0]) + strlen($field[1]) + 32;
++    48   412x          $fields = [];
++    49   412x          $size = 0;
++    50   412x          $length = strlen($section);
      51
-+    52   393x              if ($size > $this->maxSize || count($fields) >= $this->maxLines) {
-+    53     7x                  return null;
-     54                     }
++    52   412x          while ($offset < $length) {
++    53   412x              $field = $this->line($section, $offset);
++    54   398x              $size += strlen($field[0]) + strlen($field[1]) + 32;
      55
-+    56   393x              $fields[] = $field;
-     57                 }
-     58
-+    59   393x          return $fields;
-     60             }
-     61
-     62             /** @return array{string, string} */
-+    63   407x      private function line(string $section, int &$offset): array
-     64             {
-+    65   407x          $byte = ord($section[$offset]);
-     66
-+    67   407x          if (($byte & 0x80) !== 0) {
-+    68   317x              return self::entry(self::staticIndex($byte & 0x40, Primitives::readInteger($section, $offset, 6)));
-     69                 }
++    56   398x              if ($size > $this->maxSize || count($fields) >= $this->maxLines) {
++    57     7x                  return null;
+     58                     }
+     59
++    60   398x              $fields[] = $field;
+     61                 }
+     62
++    63   398x          return $fields;
+     64             }
+     65
+     66             /** @return array{string, string} */
++    67   412x      private function line(string $section, int &$offset): array
+     68             {
++    69   412x          $byte = ord($section[$offset]);
      70
-+    71   185x          if (($byte & 0x40) !== 0) {
-+    72   135x              $name = self::entry(self::staticIndex($byte & 0x10, Primitives::readInteger($section, $offset, 4)))[0];
-     73
-+    74   133x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
-     75                 }
-     76
-+    77    54x          if (($byte & 0x20) !== 0) {
-+    78    52x              $name = Primitives::readString($section, $offset, $this->maxSize, 3);
-     79
-+    80    50x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
-     81                 }
-     82
-+    83     3x          throw self::failure('has a post-base reference, but this client keeps no dynamic table');
-     84             }
-     85
-+    86   395x      private static function staticIndex(int $static, int $index): int
-     87             {
-+    88   395x          if ($static === 0) {
-+    89     2x              throw self::failure('refers to the dynamic table, which this client keeps empty');
-     90                 }
-     91
-+    92   393x          return $index;
-     93             }
-     94
-     95             /** @return array{string, string} */
-+    96   393x      private static function entry(int $index): array
-     97             {
-+    98   393x          return StaticTable::ENTRIES[$index] ?? throw self::failure(sprintf('refers to static table index %d, past its %d entries', $index, count(StaticTable::ENTRIES)));
-     99             }
-    100
-+   101     9x      private static function failure(string $fragment): ProtocolError
-    102             {
-+   103     9x          return new ProtocolError(ErrorCode::QpackDecompressionFailed, 'the QPACK field section ' . $fragment);
-    104             }
-    105         }
++    71   412x          if (($byte & 0x80) !== 0) {
++    72   322x              return self::entry(self::staticIndex($byte & 0x40, Primitives::readInteger($section, $offset, 6)));
+     73                 }
+     74
++    75   189x          if (($byte & 0x40) !== 0) {
++    76   137x              $name = self::entry(self::staticIndex($byte & 0x10, Primitives::readInteger($section, $offset, 4)))[0];
+     77
++    78   135x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
+     79                 }
+     80
++    81    57x          if (($byte & 0x20) !== 0) {
++    82    55x              $name = Primitives::readString($section, $offset, $this->maxSize, 3);
+     83
++    84    53x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
+     85                 }
+     86
++    87     2x          throw self::failure('has a post-base reference, but this client keeps no dynamic table');
+     88             }
+     89
++    90   400x      private static function staticIndex(int $static, int $index): int
+     91             {
++    92   400x          if ($static === 0) {
++    93     2x              throw self::failure('refers to the dynamic table, which this client keeps empty');
+     94                 }
+     95
++    96   398x          return $index;
+     97             }
+     98
+     99             /** @return array{string, string} */
++   100   398x      private static function entry(int $index): array
+    101             {
++   102   398x          return StaticTable::ENTRIES[$index] ?? throw self::failure(sprintf('refers to static table index %d, past its %d entries', $index, count(StaticTable::ENTRIES)));
+    103             }
+    104
++   105    11x      private static function failure(string $fragment): ProtocolError
+    106             {
++   107    11x          return new ProtocolError(ErrorCode::QpackDecompressionFailed, 'the QPACK field section ' . $fragment);
+    108             }
+    109         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

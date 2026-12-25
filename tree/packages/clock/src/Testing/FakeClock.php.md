@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 74 of 74.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/clock/src/Testing/FakeClock.php) at `d2f0bda`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/clock/src/Testing/FakeClock.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -46,10 +46,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29
      30             private DateTimeImmutable $now;
      31
-+    32  1905x      public function __construct(DateTimeImmutable|string $now = 'now', DateTimeZone|string $timezone = 'UTC')
++    32  1909x      public function __construct(DateTimeImmutable|string $now = 'now', DateTimeZone|string $timezone = 'UTC')
      33             {
-+    34  1905x          $this->timezone = Timezone::from($timezone);
-+    35  1904x          $this->now = $this->instant($now);
++    34  1909x          $this->timezone = Timezone::from($timezone);
++    35  1908x          $this->now = $this->instant($now);
      36             }
      37
      38             #[Override]
@@ -157,18 +157,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   140    10x          Assertions::pass();
     141             }
     142
-+   143  1904x      private function instant(DateTimeImmutable|string $time): DateTimeImmutable
++   143  1908x      private function instant(DateTimeImmutable|string $time): DateTimeImmutable
     144             {
-+   145  1904x          if ($time instanceof DateTimeImmutable) {
++   145  1908x          if ($time instanceof DateTimeImmutable) {
 +   146     2x              return $time->setTimezone($this->timezone);
     147                 }
     148
-+   149  1903x          if ('' === trim($time)) {
++   149  1907x          if ('' === trim($time)) {
 +   150     1x              throw new InvalidTime($time);
     151                 }
     152
     153                 try {
-+   154  1903x              return new DateTimeImmutable($time, $this->timezone)->setTimezone($this->timezone);
++   154  1907x              return new DateTimeImmutable($time, $this->timezone)->setTimezone($this->timezone);
 +   155     2x          } catch (DateMalformedStringException $exception) {
 +   156     2x              throw new InvalidTime($time, $exception);
     157                 }

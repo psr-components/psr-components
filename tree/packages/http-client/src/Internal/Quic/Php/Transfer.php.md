@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 100 of 100.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2e4609a58424950c989b516974082310dd1314fc/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `2e4609a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -62,47 +62,47 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35             /** @var array<int, int> */
      36             private array $stops = [];
      37
-+    38   577x      public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
++    38   584x      public function __construct(private readonly TransportParameters $local, private readonly PacketSpace $space, private readonly ConnectionIds $cids)
      39             {
-+    40   577x          $this->streams = new Streams(Role::Client, $local, new TransportParameters());
++    40   584x          $this->streams = new Streams(Role::Client, $local, new TransportParameters());
      41             }
      42
-+    43   505x      public function establish(TransportParameters $peer): void
++    43   512x      public function establish(TransportParameters $peer): void
      44             {
-+    45   505x          $this->streams = new Streams(Role::Client, $this->local, $peer);
++    45   512x          $this->streams = new Streams(Role::Client, $this->local, $peer);
      46             }
      47
-+    48   376x      public function openBidirectional(): ?int
++    48   383x      public function openBidirectional(): ?int
      49             {
-+    50   376x          return $this->opened($this->streams->openBidirectional());
++    50   383x          return $this->opened($this->streams->openBidirectional());
      51             }
      52
-+    53   265x      public function availableBidirectional(): int
++    53   272x      public function availableBidirectional(): int
      54             {
-+    55   265x          return $this->streams->availableBidirectional();
++    55   272x          return $this->streams->availableBidirectional();
      56             }
      57
-+    58   267x      public function openUnidirectional(): ?int
++    58   274x      public function openUnidirectional(): ?int
      59             {
-+    60   267x          return $this->opened($this->streams->openUnidirectional());
++    60   274x          return $this->opened($this->streams->openUnidirectional());
      61             }
      62
-+    63   375x      public function write(int $id, string $bytes, bool $fin): int
++    63   382x      public function write(int $id, string $bytes, bool $fin): int
      64             {
-+    65   375x          $stream = $this->sending($id);
-+    66   373x          $written = 0;
++    65   382x          $stream = $this->sending($id);
++    66   380x          $written = 0;
      67
-+    68   373x          if ($stream instanceof SendStream) {
-+    69   373x              $room = self::SEND_BUFFER - $this->held;
-+    70   373x              $whole = \strlen($bytes) <= $room;
-+    71   373x              $written = $stream->write($whole ? $bytes : substr($bytes, 0, $room), $fin && $whole);
-+    72   373x              $this->held += $written;
++    68   380x          if ($stream instanceof SendStream) {
++    69   380x              $room = self::SEND_BUFFER - $this->held;
++    70   380x              $whole = \strlen($bytes) <= $room;
++    71   380x              $written = $stream->write($whole ? $bytes : substr($bytes, 0, $room), $fin && $whole);
++    72   380x              $this->held += $written;
      73                 }
      74
-+    75   373x          $this->active[$id] = true;
-+    76   373x          $this->flow();
++    75   380x          $this->active[$id] = true;
++    76   380x          $this->flow();
      77
-+    78   373x          return $written;
++    78   380x          return $written;
      79             }
      80
 +    81    24x      public function writable(int $id): int
@@ -110,35 +110,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    83    24x          return min($this->sending($id)?->writable() ?? 0, self::SEND_BUFFER - $this->held);
      84             }
      85
-+    86   355x      public function read(int $id): string
++    86   362x      public function read(int $id): string
      87             {
-+    88   355x          $bytes = $this->receiving($id)?->read() ?? '';
-+    89   353x          $this->flow();
++    88   362x          $bytes = $this->receiving($id)?->read() ?? '';
++    89   360x          $this->flow();
      90
-+    91   353x          return $bytes;
++    91   360x          return $bytes;
      92             }
      93
-+    94   348x      public function finished(int $id): bool
++    94   355x      public function finished(int $id): bool
      95             {
-+    96   348x          return $this->streams->known($id) && ($this->receiving($id)?->finished() ?? true);
++    96   355x          return $this->streams->known($id) && ($this->receiving($id)?->finished() ?? true);
      97             }
      98
      99             /**
     100              * @return list<int>
     101              */
-+   102   275x      public function incoming(): array
++   102   282x      public function incoming(): array
     103             {
-+   104   275x          return $this->streams->incoming();
++   104   282x          return $this->streams->incoming();
     105             }
     106
-+   107   288x      public function resetReceived(int $id): ?int
++   107   295x      public function resetReceived(int $id): ?int
     108             {
-+   109   288x          return $this->receiving($id)?->resetCode();
++   109   295x          return $this->receiving($id)?->resetCode();
     110             }
     111
-+   112   267x      public function stopReceived(int $id): ?int
++   112   274x      public function stopReceived(int $id): ?int
     113             {
-+   114   267x          return $this->stops[$id] ?? null;
++   114   274x          return $this->stops[$id] ?? null;
     115             }
     116
 +   117    57x      public function reset(int $id, int $code): void
@@ -160,10 +160,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   133    59x          $this->flow();
     134             }
     135
-+   136   390x      public function frame(object $frame): void
++   136   397x      public function frame(object $frame): void
     137             {
-+   138   390x          if ($frame instanceof Stream) {
-+   139   367x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
++   138   397x          if ($frame instanceof Stream) {
++   139   374x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
 +   140   120x          } elseif ($frame instanceof ResetStream) {
 +   141    59x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
 +   142    73x          } elseif ($frame instanceof StopSending) {
@@ -181,27 +181,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   154    15x              $this->streams->send($frame->streamId)?->credit($frame->maximum);
 +   155    40x          } elseif ($frame instanceof MaxStreams) {
 +   156    11x              $this->streams->maxStreams($frame);
-+   157    34x          } elseif ($frame instanceof StreamDataBlocked) {
++   157    35x          } elseif ($frame instanceof StreamDataBlocked) {
 +   158     5x              $this->streams->receive($frame->streamId);
-+   159    30x          } elseif ($frame instanceof NewConnectionId) {
++   159    31x          } elseif ($frame instanceof NewConnectionId) {
 +   160     3x              $this->queue(...$this->cids->add($frame));
-+   161    27x          } elseif ($frame instanceof PathChallenge) {
++   161    28x          } elseif ($frame instanceof PathChallenge) {
 +   162     3x              $this->queue(new PathResponse($frame->data));
     163                 }
     164             }
     165
-+   166   361x      public function acked(object $frame): void
++   166   368x      public function acked(object $frame): void
     167             {
-+   168   361x          if ($frame instanceof Stream) {
-+   169   342x              $stream = $this->streams->send($frame->streamId);
++   168   368x          if ($frame instanceof Stream) {
++   169   349x              $stream = $this->streams->send($frame->streamId);
     170
-+   171   342x              if ($stream instanceof SendStream) {
-+   172   342x                  $held = $stream->unacknowledged();
-+   173   342x                  $stream->acked($frame->offset, \strlen($frame->data), $frame->fin);
-+   174   342x                  $this->held -= $held - $stream->unacknowledged();
++   171   349x              if ($stream instanceof SendStream) {
++   172   349x                  $held = $stream->unacknowledged();
++   173   349x                  $stream->acked($frame->offset, \strlen($frame->data), $frame->fin);
++   174   349x                  $this->held -= $held - $stream->unacknowledged();
     175                     }
 +   176    91x          } elseif ($frame instanceof ResetStream) {
-+   177    23x              $this->streams->send($frame->streamId)?->resetAcknowledged();
++   177    22x              $this->streams->send($frame->streamId)?->resetAcknowledged();
 +   178    84x          } elseif ($frame instanceof RetireConnectionId) {
 +   179     3x              $this->cids->retirementAcked($frame->sequence);
     180                 }
@@ -223,45 +223,45 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     196                 }
     197             }
     198
-+   199   489x      public function nextStream(int $room): ?Stream
++   199   496x      public function nextStream(int $room): ?Stream
     200             {
-+   201   489x          foreach (array_keys($this->active) as $id) {
-+   202   359x              unset($this->active[$id]);
-+   203   359x              $frame = $this->streams->send($id)?->next($room);
++   201   496x          foreach (array_keys($this->active) as $id) {
++   202   366x              unset($this->active[$id]);
++   203   366x              $frame = $this->streams->send($id)?->next($room);
     204
-+   205   359x              if ($frame instanceof Stream) {
-+   206   358x                  $this->active[$id] = true;
++   205   366x              if ($frame instanceof Stream) {
++   206   365x                  $this->active[$id] = true;
     207
-+   208   358x                  return $frame;
++   208   365x                  return $frame;
     209                     }
     210                 }
     211
-+   212   489x          return null;
++   212   496x          return null;
     213             }
     214
-+   215   521x      public function flow(): void
++   215   528x      public function flow(): void
     216             {
-+   217   521x          foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
++   217   528x          foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
 +   218    59x              $this->queue($frame);
     219                 }
     220
-+   221   521x          $this->forgetStops();
++   221   528x          $this->forgetStops();
     222             }
     223
-+   224   521x      private function forgetStops(): void
++   224   528x      private function forgetStops(): void
     225             {
-+   226   521x          foreach (array_keys($this->stops) as $id) {
++   226   528x          foreach (array_keys($this->stops) as $id) {
 +   227    19x              if (!$this->streams->holds($id)) {
 +   228    11x                  unset($this->stops[$id]);
     229                     }
     230                 }
     231             }
     232
-+   233   375x      private function sending(int $id): ?SendStream
++   233   382x      private function sending(int $id): ?SendStream
     234             {
     235                 try {
-+   236   375x              if ($this->streams->known($id)) {
-+   237   375x                  return $this->streams->send($id);
++   236   382x              if ($this->streams->known($id)) {
++   237   382x                  return $this->streams->send($id);
     238                     }
 +   239     1x          } catch (ProtocolError) {
     240                 }
@@ -269,20 +269,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   242     3x          throw new LogicException(\sprintf('Stream %d is not a stream this client can send on; use an ID openBidirectional() or openUnidirectional() returned.', $id));
     243             }
     244
-+   245   369x      private function receiving(int $id): ?ReceiveStream
++   245   376x      private function receiving(int $id): ?ReceiveStream
     246             {
     247                 try {
-+   248   369x              return $this->streams->known($id) ? $this->streams->receive($id) : null;
++   248   376x              return $this->streams->known($id) ? $this->streams->receive($id) : null;
 +   249     2x          } catch (ProtocolError) {
 +   250     2x              throw new LogicException(\sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id));
     251                 }
     252             }
     253
-+   254   383x      private function opened(?int $id): ?int
++   254   390x      private function opened(?int $id): ?int
     255             {
-+   256   383x          $this->flow();
++   256   390x          $this->flow();
     257
-+   258   383x          return $id;
++   258   390x          return $id;
     259             }
     260
 +   261   132x      private function queue(?object ...$frames): void

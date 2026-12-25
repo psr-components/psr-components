@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 13 of 13.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f85633d4613a862d462449357137e9d9d8c6650d/packages/http-client/src/Internal/Http3/Qpack/Encoder.php) at `f85633d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Http3/Qpack/Encoder.php) at `c7ba817`
 
 ## Uncovered lines
 
@@ -36,36 +36,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         final readonly class Encoder
      14         {
      15             /** @param list<string> $credentials */
-+    16   440x      public function __construct(private array $credentials = []) {}
++    16   447x      public function __construct(private array $credentials = []) {}
      17
      18             /** @param list<array{string, string}> $fields */
-+    19   438x      public function encode(array $fields): string
++    19   445x      public function encode(array $fields): string
      20             {
-+    21   438x          $out = "\x00\x00";
++    21   445x          $out = "\x00\x00";
      22
-+    23   438x          foreach ($fields as [$name, $value]) {
-+    24   438x              $out .= $this->field($name, $value);
++    23   445x          foreach ($fields as [$name, $value]) {
++    24   445x              $out .= $this->field($name, $value);
      25                 }
      26
-+    27   438x          return $out;
++    27   445x          return $out;
      28             }
      29
-+    30   438x      private function field(string $name, string $value): string
++    30   445x      private function field(string $name, string $value): string
      31             {
-+    32   438x          $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
++    32   445x          $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
      33
-+    34   438x          if (!$sensitive && ($index = StaticTable::index($name, $value)) !== null) {
-+    35   368x              return Primitives::integer($index, 6, 0xc0);
++    34   445x          if (!$sensitive && ($index = StaticTable::index($name, $value)) !== null) {
++    35   375x              return Primitives::integer($index, 6, 0xc0);
      36                 }
      37
-+    38   343x          $never = $sensitive ? 0x10 : 0x00;
-+    39   343x          $nameIndex = StaticTable::nameIndex($name);
++    38   350x          $never = $sensitive ? 0x10 : 0x00;
++    39   350x          $nameIndex = StaticTable::nameIndex($name);
      40
-+    41   343x          if ($nameIndex !== null) {
-+    42   335x              return Primitives::integer($nameIndex, 4, 0x50 | ($never << 1)) . Primitives::string($value);
++    41   350x          if ($nameIndex !== null) {
++    42   342x              return Primitives::integer($nameIndex, 4, 0x50 | ($never << 1)) . Primitives::string($value);
      43                 }
      44
-+    45    78x          return Primitives::string($name, 3, 0x20 | $never) . Primitives::string($value);
++    45    81x          return Primitives::string($name, 3, 0x20 | $never) . Primitives::string($value);
      46             }
      47         }
 ```
