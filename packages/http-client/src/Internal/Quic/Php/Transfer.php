@@ -180,6 +180,8 @@ final class Transfer
             }
         } elseif ($frame instanceof ResetStream) {
             $this->streams->send($frame->streamId)?->resetAcknowledged();
+        } elseif ($frame instanceof StopSending) {
+            $this->streams->receive($frame->streamId)?->stopAcknowledged();
         } elseif ($frame instanceof RetireConnectionId) {
             $this->cids->retirementAcked($frame->sequence);
         }

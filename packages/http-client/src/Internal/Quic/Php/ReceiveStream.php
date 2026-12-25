@@ -28,6 +28,10 @@ final class ReceiveStream
 
     private ?StopSending $stop = null;
 
+    private bool $stopAcknowledged = false;
+
+    private int $contiguous = 0;
+
     public function __construct(public readonly int $id, private readonly int $window)
     {
         $this->credit = new FlowCredit($window);
@@ -36,8 +40,13 @@ final class ReceiveStream
 
     public function data(Stream $frame): int
     {
-        $grown = $this->account($frame->offset + \strlen($frame->data), $frame->fin);
+        $end = $frame->offset + \strlen($frame->data);
+        $grown = $this->account($end, $frame->fin);
         $this->reassembly?->add($frame->offset, $frame->data);
+
+        if ($frame->offset <= $this->contiguous && $end > $this->contiguous) {
+            $this->contiguous = $end;
+        }
 
         return $grown;
     }
@@ -83,7 +92,10 @@ final class ReceiveStream
 
     public function stop(int $code): ?StopSending
     {
-        $this->reassembly = null;
+        if ($this->reassembly instanceof Reassembly) {
+            $this->contiguous = $this->reassembly->readOffset() + \strlen($this->reassembly->read());
+            $this->reassembly = null;
+        }
 
         if ($this->stop instanceof StopSending) {
             return null;
@@ -96,7 +108,12 @@ final class ReceiveStream
 
     public function lostStop(): ?StopSending
     {
-        return $this->finished() ? null : $this->stop;
+        return $this->settled() ? null : $this->stop;
+    }
+
+    public function stopAcknowledged(): void
+    {
+        $this->stopAcknowledged = true;
     }
 
     public function update(): ?MaxStreamData
@@ -122,7 +139,12 @@ final class ReceiveStream
 
     public function done(): bool
     {
-        return $this->finished() && (null === $this->resetCode || $this->resetRead || $this->stop instanceof StopSending);
+        return $this->finished() && (null === $this->resetCode ? !$this->stop instanceof StopSending || $this->settled() : $this->resetRead || $this->stop instanceof StopSending);
+    }
+
+    private function settled(): bool
+    {
+        return null !== $this->resetCode || $this->stopAcknowledged || $this->contiguous === $this->finalSize;
     }
 
     private function account(int $end, bool $fin): int

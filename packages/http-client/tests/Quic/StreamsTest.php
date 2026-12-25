@@ -441,7 +441,7 @@ it('sends STOP_SENDING once however often the application stops the stream', fun
         ->and($stream->read())->toBe('');
 });
 
-it('finishes and releases a stopped stream as soon as its final size is known, with gaps outstanding', function (Closure $end): void {
+it('finishes and releases a stopped stream as soon as the peer resets it, with gaps outstanding', function (): void {
     $client = StreamPeers::client(StreamPeers::params());
     $stream = $client->receive(3) ?? throw new LogicException();
     $client->connectionData($stream->data(new Stream(3, 0, 'ab', false)));
@@ -453,7 +453,7 @@ it('finishes and releases a stopped stream as soon as its final size is known, w
         ->and($stream->done())->toBeFalse()
         ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
 
-    $client->connectionData($end($stream));
+    $client->connectionData($stream->reset(new ResetStream(3, 0x10c, 10)));
 
     expect($stream->finished())->toBeTrue()
         ->and($stream->done())->toBeTrue()
@@ -461,9 +461,51 @@ it('finishes and releases a stopped stream as soon as its final size is known, w
         ->and($stream->consumed())->toBe(10)
         ->and($client->updates())->toBe([])
         ->and($client->receive(3))->toBeNull();
+});
+
+it('finishes a stopped stream as soon as its final size is known, and keeps it and its STOP_SENDING until that is acknowledged while bytes below the final size are missing', function (): void {
+    $client = StreamPeers::client(StreamPeers::params());
+    $stream = $client->receive(3) ?? throw new LogicException();
+    $client->connectionData($stream->data(new Stream(3, 0, 'ab', false)));
+    $client->connectionData($stream->data(new Stream(3, 6, 'gh', false)));
+    $stream->stop(0x10b);
+    $client->connectionData($stream->data(new Stream(3, 9, 'j', true)));
+
+    expect($stream->finished())->toBeTrue()
+        ->and($stream->done())->toBeFalse()
+        ->and($stream->lostStop())->toEqual(new StopSending(3, 0x10b))
+        ->and($stream->consumed())->toBe(10)
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBe($stream);
+
+    $stream->stopAcknowledged();
+
+    expect($stream->done())->toBeTrue()
+        ->and($stream->lostStop())->toBeNull()
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBeNull();
+});
+
+it('releases a stopped stream without an acknowledgement once every byte below its final size has arrived in order', function (Closure $before): void {
+    $client = StreamPeers::client(StreamPeers::params());
+    $stream = $client->receive(3) ?? throw new LogicException();
+    $client->connectionData($stream->data(new Stream(3, 0, 'ab', false)));
+    $before($stream);
+    $stream->stop(0x10b);
+    $client->connectionData($stream->data(new Stream(3, 2, 'cdef', false)));
+
+    expect($stream->lostStop())->toEqual(new StopSending(3, 0x10b));
+
+    $client->connectionData($stream->data(new Stream(3, 4, 'efghij', true)));
+
+    expect($stream->finished())->toBeTrue()
+        ->and($stream->done())->toBeTrue()
+        ->and($stream->lostStop())->toBeNull()
+        ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBeNull();
 })->with([
-    'a FIN' => [static fn(ReceiveStream $stream): int => $stream->data(new Stream(3, 9, 'j', true))],
-    'a RESET_STREAM' => [static fn(ReceiveStream $stream): int => $stream->reset(new ResetStream(3, 0x10c, 10))],
+    'nothing read before the stop' => [static fn(ReceiveStream $stream): null => null],
+    'the first bytes read before the stop' => [static fn(ReceiveStream $stream): string => $stream->read()],
 ]);
 
 it('takes 5,000 separate fragments on a stopped stream without an error', function (bool $buffered): void {
@@ -507,6 +549,11 @@ it('returns connection credit for a stopped stream up to its highest offset, onc
     expect($grown)->toBe(0)
         ->and($stream->consumed())->toBe(2000)
         ->and($client->updates())->toBe([])
+        ->and($client->receive(3))->toBe($stream);
+
+    $stream->stopAcknowledged();
+
+    expect($client->updates())->toBe([])
         ->and($client->receive(3))->toBeNull()
         ->and($client->updates())->toBe([]);
 });
