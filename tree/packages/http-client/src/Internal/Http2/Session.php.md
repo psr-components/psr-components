@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 317 of 317.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Http2/Session.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Http2/Session.php) at `2d2c509`
 
 ## Uncovered lines
 
@@ -442,7 +442,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     418                         }
     419
 +   420   232x                  if (!$frame instanceof Frame) {
-+   421   216x                      return;
++   421   215x                      return;
     422                         }
     423
 +   424   232x                  $this->dispatch($frame);

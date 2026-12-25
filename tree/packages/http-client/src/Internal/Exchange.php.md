@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 175 of 175.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-client/src/Internal/Exchange.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Exchange.php) at `2d2c509`
 
 ## Uncovered lines
 
@@ -132,12 +132,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   108   348x              [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
     109
 +   110   298x              return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
-+   111   109x          } catch (Unprocessed $unprocessed) {
++   111   108x          } catch (Unprocessed $unprocessed) {
 +   112    17x              throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
-+   113    92x          } catch (Failure $failure) {
-+   114    24x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
++   113    91x          } catch (Failure $failure) {
++   114    23x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
     115
-+   116    24x              throw $failure->stale ? new Retryable($error, false) : $error;
++   116    23x              throw $failure->stale ? new Retryable($error, false) : $error;
 +   117    69x          } catch (Oversized $oversized) {
 +   118     1x              throw new RequestError($request, $oversized->getMessage());
 +   119    68x          } catch (Malformed|ProtocolError|Http3ProtocolError $error) {

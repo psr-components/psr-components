@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Http3/FrameReader.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Http3/FrameReader.php) at `2d2c509`
 
 ## Uncovered lines
 
@@ -49,8 +49,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    26   291x      public function push(string $bytes): void
      27             {
 +    28   291x          if ($this->position > 0) {
-+    29   236x              $this->buffer = substr($this->buffer, $this->position);
-+    30   236x              $this->position = 0;
++    29   239x              $this->buffer = substr($this->buffer, $this->position);
++    30   239x              $this->position = 0;
      31                 }
      32
 +    33   291x          $this->buffer .= $bytes;

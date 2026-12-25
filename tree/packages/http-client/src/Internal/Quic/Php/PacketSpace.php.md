@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `2d2c509`
 
 ## Uncovered lines
 
@@ -257,9 +257,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   230   589x          return $this->elicited;
     231             }
     232
-+   233   422x      public function ackOnly(): int
++   233   425x      public function ackOnly(): int
     234             {
-+   235   422x          return $this->ackOnly;
++   235   425x          return $this->ackOnly;
     236             }
     237
 +   238   589x      public function sentAny(): bool
@@ -350,9 +350,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   323   601x          return null;
     324             }
     325
-+   326    77x      public function probe(int $count): void
++   326    76x      public function probe(int $count): void
     327             {
-+   328    77x          $this->probes = $count;
++   328    76x          $this->probes = $count;
     329             }
     330
 +   331     2x      public function ping(): void
@@ -360,9 +360,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   333     2x          $this->probes = max($this->probes, 1);
     334             }
     335
-+   336    93x      public function resendCrypto(): bool
++   336    95x      public function resendCrypto(): bool
     337             {
-+   338    93x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   338    95x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     339             }
     340
 +   341   469x      private function keys(bool $phase, int $number): ?Keys
@@ -371,12 +371,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   344   469x              return $this->read;
     345                 }
     346
-+   347    15x          return $this->previousFor($number) ? $this->previous : $this->next;
++   347    16x          return $this->previousFor($number) ? $this->previous : $this->next;
     348             }
     349
-+   350    15x      private function previousFor(int $number): bool
++   350    16x      private function previousFor(int $number): bool
     351             {
-+   352    15x          return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
++   352    16x          return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
     353             }
     354
 +   355   469x      private function opened(Packet $packet, int $keepPreviousUntil): void

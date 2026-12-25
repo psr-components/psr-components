@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2d2c5090700dd1818fa67ac712929eebdab69bc7/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `2d2c509`
 
 ## Uncovered lines
 
@@ -149,7 +149,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   124   577x          $index = 0;
 +   125   577x          $count = \count($this->ranges);
 +   126   577x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
-+   127    14x              ++$index;
++   127    15x              ++$index;
     128                 }
     129
 +   130   577x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
@@ -159,7 +159,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   134     8x              $this->ranges[$index - 1] = [$this->ranges[$index][0], $this->ranges[$index - 1][1]];
 +   135     8x              array_splice($this->ranges, $index, 1);
 +   136   577x          } elseif ($joinsAbove) {
-+   137     9x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
++   137    10x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
 +   138   577x          } elseif ($joinsBelow) {
 +   139   492x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
     140                 } else {
