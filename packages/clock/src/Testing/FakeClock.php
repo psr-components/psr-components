@@ -49,6 +49,7 @@ final class FakeClock implements VirtualClock
         $this->slept[] = (float) $microseconds / 1_000_000.0;
     }
 
+    #[Override]
     public function advance(float|int|DateInterval $by): void
     {
         if (!$by instanceof DateInterval) {
@@ -64,6 +65,12 @@ final class FakeClock implements VirtualClock
         }
 
         $this->now = $target;
+    }
+
+    #[Override]
+    public function record(float|int $seconds): void
+    {
+        $this->slept[] = (float) self::microseconds($seconds, Operation::Sleep) / 1_000_000.0;
     }
 
     public function set(DateTimeImmutable|string $to): void

@@ -23,6 +23,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 
 ### psr-components/clock
 
+- A clock of your own that implements `VirtualClock` must add `advance(float|int $by): void` and `record(float|int $seconds): void`
 - `FakeClock::$sleeps` → `FakeClock::slept()`: `$clock->slept()` returns the same list of seconds
 - `FakeClock::assertNeverSlept()` → `FakeClock::assertNothingSlept()`
 - `InvalidExpectation::$times` → `InvalidExpectation::$expectation`, which names the argument (`times` or `match`); the constructor is `(string $expectation, string $message)`

@@ -348,3 +348,15 @@ it('writes small durations as decimals in failure messages', function (): void {
     expect(fn() => sleptClock(0.00001)->assertSlept(0.00002))
         ->toThrow(AssertionFailed::class, 'Expected a sleep of 0.00002 seconds. Recorded sleeps: 0.00001.');
 });
+
+it('records a sleep without moving time', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $clock->record(2.5);
+
+    expect($clock->now()->format('H:i:s.u'))->toBe('00:00:00.000000')->and($clock->slept())->toBe([2.5]);
+    $clock->assertSlept(2.5, times: 1);
+});
+
+it('rejects a recorded sleep that is not a duration', function (): void {
+    expect(fn() => new FakeClock()->record(-1))->toThrow(InvalidDuration::class, 'Cannot sleep for -1 seconds.');
+});

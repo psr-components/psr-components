@@ -493,7 +493,7 @@ Type your code against `ClockInterface`, or `SleepingClock` when it waits, and p
 - `SystemClock::sleep()` sleeps at least the time you ask, even when a signal interrupts it.
 - A duration must be finite and from 0 to `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). A clock of your own may throw `new InvalidDuration($seconds, Operation::Sleep)` for one it can't take.
 - `Waiting::wait($clock, $seconds)` waits safely from code that may run in a fiber. Outside fibers it blocks; inside a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber; inside any other fiber it returns `false` without waiting.
-- Implement `VirtualClock`, a marker that extends `SleepingClock`, only on a clock whose `sleep()` moves its own time instead of blocking, as `FakeClock` does.
+- Implement `VirtualClock`, which extends `SleepingClock`, only on a clock whose `sleep()` moves its own time instead of blocking, as `FakeClock` does. `advance($by)` moves time without recording a sleep, so a scheduler that overlaps sleeps can jump to the next timer. `record($seconds)` records a sleep for `assertSlept()` without moving time, so the scheduler can report each sleep it overlapped.
 
 ### Testing
 
@@ -579,6 +579,8 @@ namespace PsrComponents\Clock;
 
 interface VirtualClock extends SleepingClock
 {
+    public function advance(float|int $by): void;
+    public function record(float|int $seconds): void;
 }
 ```
 
@@ -638,6 +640,7 @@ final class FakeClock implements \PsrComponents\Clock\VirtualClock
     public function now(): \DateTimeImmutable;
     public function sleep(float|int $seconds): void;
     public function advance(float|int|\DateInterval $by): void;
+    public function record(float|int $seconds): void;
     public function set(\DateTimeImmutable|string $to): void;
     public function slept(): array;
     public function reset(): void;
