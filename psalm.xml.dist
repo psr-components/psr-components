@@ -38,6 +38,11 @@
                 <file name="packages/http-client/src/Internal/Tls13/Hkdf.php" />
             </errorLevel>
         </TaintedHardcodedSecret>
+        <TaintedSleep>
+            <errorLevel type="suppress">
+                <file name="packages/async/src/Internal/SelectDriver.php" />
+            </errorLevel>
+        </TaintedSleep>
         <PossiblyNullFunctionCall>
             <errorLevel type="suppress">
                 <file name="packages/cache/src/Internal/Items.php" />
