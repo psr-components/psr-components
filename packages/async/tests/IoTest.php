@@ -421,6 +421,37 @@ it('calls a callback once, from the loop with no task running, when its stream i
     expect($calls)->toBe([[null, null]]);
 });
 
+it('leaves no callback of a finished run watched, and never calls it in the next run', function (): void {
+    [$a, $b] = Pairs::sockets();
+    $runtime = new Runtime();
+    $calls = 0;
+    $runtime->run(static function () use ($a, &$calls): void {
+        $strand = Loop::strand() ?? throw new LogicException('No strand.');
+        $strand->loop->callback($a, false, static function () use (&$calls): void {
+            ++$calls;
+        });
+    });
+    $between = Watched::count($runtime);
+    fwrite($b, 'x');
+    $runtime->run(static function (): void {
+        for ($i = 0; $i < 3; ++$i) {
+            Task::pass();
+        }
+    });
+
+    expect($between)->toBe(0)->and($calls)->toBe(0)->and(Watched::count($runtime))->toBe(0);
+});
+
+it('builds no driver for a run that never waits on a stream or sleeps', function (): void {
+    $runtime = new Runtime();
+    $runtime->run(static function (): void {
+        Task::pass();
+    });
+    $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+
+    expect(new ReflectionProperty(Loop::class, 'driver')->getValue($loop))->toBeNull();
+});
+
 it('ends the run with what a callback throws, unwinding every task and keeping no watch', function (): void {
     [$a, $b] = Pairs::sockets();
     $clock = new FakeClock('2026-01-01 00:00:00');
