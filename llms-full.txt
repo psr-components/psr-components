@@ -81,7 +81,7 @@ $reply = Scope::open(function () use ($socket): string {
 }, timeout: 2.5);
 ```
 
-The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server ([a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server. A real server bounds its connections with a `Semaphore` and catches `FiberLimit` from `spawn()`, which is thrown when the process cannot hold another Fiber, to drop that one connection ([a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
 
 ### Usage
 
@@ -144,7 +144,7 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
 | `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
 | `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
-| `FiberLimit` | the process cannot start another Fiber; `fibers` counts the live ones |
+| `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
@@ -187,12 +187,18 @@ A stream that other code closes while a task waits on it does not wake the task,
 
 A waiting task holds a Fiber, and each costs about 18 KB of `memory_limit`, PHP's 16 KB Fiber VM stack plus the task. At the default `memory_limit` of 128M, PHP's own memory-limit fatal error comes first, near 7,000 waiting tasks. Size `memory_limit` as what the program needs without them plus 18 KB for each task that waits at the same time: 10,000 tasks take about 180 MB more, and 100,000 about 1.8 GB.
 
-On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process, the ones it keeps for reuse included, at 7/16 of `vm.max_map_count`, and throws `FiberLimit` from the task it would have started instead: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. `FiberLimit` fails the scope like any other throwable, and the runtime goes on working. The runtime reads the limit once per process, when the process first holds 4,096 live Fibers. Where it cannot be read, on macOS and Windows, there is no cap.
+On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process at 7/16 of `vm.max_map_count`: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. A task counts from the moment it is spawned, since it takes a Fiber when it starts, and a Fiber the runtime keeps for reuse is room for the next task. The runtime reads the limit once per process, when the Fibers alive and the tasks waiting to start first number 4,096. Where it cannot be read, on macOS and Windows, there is no cap.
+
+At the cap, `$scope->spawn()` throws `FiberLimit` to its caller and starts nothing. The scope is not failed and no other task is disturbed, so the caller can catch it and drop that one piece of work. `Scope::all()` and `Scope::race()` cancel the tasks they had already spawned, wait for them to unwind and throw `FiberLimit` to their caller. `Runtime::run()`, and a call made outside any runtime, throws it when its own first task cannot start. `FiberLimit::$fibers` counts the Fibers in use and the tasks waiting to start.
+
+The cap cannot foresee PHP itself failing to allocate a Fiber's stack, which happens when the process runs out of address space, and wherever there is no cap. That failure arrives later, when the task would start: the task fails with `FiberLimit`, which fails its scope like any other throwable.
+
+A server should not lean on the cap to shed load. Bound the connections it serves at once with a `Semaphore`, and catch `FiberLimit` from `spawn()` to drop one connection if the cap is reached anyway, as [a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop) does.
 
 Two settings move the limit:
 
 - Raise `vm.max_map_count`, with `sysctl -w vm.max_map_count=262144` or higher, on the host when the program runs in a container.
-- Lower `fiber.stack_size`. Each Fiber reserves that much address space for its C stack, so a large value runs out of address space before mappings: with `fiber.stack_size=4G`, `FiberLimit` is thrown near 65,534 Fibers.
+- Lower `fiber.stack_size`. Each Fiber reserves that much address space for its C stack, so a large value runs out of address space before mappings: with `fiber.stack_size=4G`, a task that would start fails with `FiberLimit` near 65,534 Fibers.
 
 These figures were measured in the `php:8.5-cli` Docker image.
 
@@ -224,7 +230,7 @@ A scope is a block of code that owns the tasks started in it. This page covers h
 
 `Scope::open($body)` runs `$body($scope)` in the calling task and returns its value once every task spawned on `$scope` has finished. A task starts only through a scope, with `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so no task outlives the `open()` call that owns it, and `Runtime::run()` returns only when nothing is left. Scopes nest: a task can open scopes of its own, and those scopes and their tasks form a tree under it.
 
-A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`.
+A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`, and at the process's [Fiber limit](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#how-many-tasks) it throws `FiberLimit`; either way it starts nothing and leaves the scope as it was.
 
 A spawned task starts once the task that spawned it waits, and the runtime resumes every task from its own loop, never from inside another task, so stack depth stays the same however many tasks wake at once.
 
@@ -300,14 +306,17 @@ Every URL gets an outcome under its key, and one that fails leaves the others ru
 `Io` waits are level-triggered, so a listening socket reports readable for as long as a connection is waiting to be accepted, and a loop that waits and accepts one at a time misses none. Each connection runs in its own task and catches its own failures, so one bad client does not stop the server:
 
 ```php
-use PsrComponents\Async\{Io, Runtime, Scope};
+use PsrComponents\Async\Exceptions\FiberLimit;
+use PsrComponents\Async\{Io, Runtime, Scope, Semaphore};
 
 $server = stream_socket_server('tcp://127.0.0.1:8080');
 stream_set_blocking($server, false);
+$slots = new Semaphore(1_000);
 
-new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
-    Scope::open(function (Scope $scope) use ($server, $logger): void {
+new Runtime(logger: $logger)->run(function () use ($server, $slots, $logger): void {
+    Scope::open(function (Scope $scope) use ($server, $slots, $logger): void {
         for (;;) {
+            $slots->hold(static fn(): null => null);
             Io::readable($server);
             $connection = @stream_socket_accept($server, 0);
 
@@ -315,27 +324,35 @@ new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
                 continue;
             }
 
-            $scope->spawn(static function () use ($connection, $logger): void {
-                stream_set_blocking($connection, false);
+            try {
+                $scope->spawn(static function () use ($connection, $slots, $logger): void {
+                    stream_set_blocking($connection, false);
 
-                try {
-                    serve($connection);
-                } catch (Exception $exception) {
-                    $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
-                } finally {
-                    fclose($connection);
-                }
-            });
+                    try {
+                        $slots->hold(static fn() => serve($connection));
+                    } catch (Exception $exception) {
+                        $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
+                    } finally {
+                        fclose($connection);
+                    }
+                });
+            } catch (FiberLimit) {
+                fclose($connection);
+            }
         }
     });
 });
 ```
 
+The `Semaphore` bounds the server. A connection is served while its task holds a permit, and the empty `hold()` at the top of the loop waits until a permit is free before the loop accepts again. At most one connection is accepted and waiting for its permit, and the rest of a flood waits in the kernel's backlog instead of each taking a task. Size the `Semaphore` well under what the process can hold ([how many tasks](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#how-many-tasks)).
+
+Catching `FiberLimit` covers the case where the process reaches its Fiber limit anyway, because other parts of the program hold tasks too. `spawn()` then throws it to the loop and starts nothing, and no connection already being served is disturbed, so the loop closes that one connection and goes on. A loop that does not catch it fails the scope, and every connection is canceled with it.
+
 To stop the server, run the accept loop in a task of its own and cancel that task from another one: the accept loop and every connection get `Cancelled`, their `finally` blocks close their sockets, and the scope returns once they have all unwound.
 
 #### When a run is torn down
 
-A task usually unwinds through its waits, as described here. Two things tear tasks down instead. A task that suspends its own Fiber fails with `ForeignSuspension`, and every scope it still holds open is torn down with it. A run whose loop fails, such as when its clock throws, is torn down whole, and `run()` throws what failed; so is a run that deadlocks again while its first `Deadlock` unwinds, and `run()` still throws the first. Torn-down tasks are unwound deepest first and their `finally` blocks run, but every wait in them, a shield included, throws `Cancelled` at once. A throwable raised then is logged and dropped, as the failure rule says.
+A task usually unwinds through its waits, as described here. Three things tear tasks down instead. A task that suspends its own Fiber fails with `ForeignSuspension`, and every scope it still holds open is torn down with it. A run whose loop fails, such as when its clock throws, is torn down whole, and `run()` throws what failed; so is a run that deadlocks again while its first `Deadlock` unwinds, and `run()` still throws the first. A run that was started in a Fiber is torn down whole when that Fiber is destroyed before `run()` has returned. Torn-down tasks are unwound deepest first and their `finally` blocks run, but every wait in them, a shield included, throws `Cancelled` at once. A throwable raised then is logged and dropped, as the failure rule says.
 
 A value a channel has already handed to a receiver that is torn down before it runs is lost with that run. A `Semaphore` permit is never lost, even when it was handed to a task that is torn down before it runs. A run ends, by any path, with no stream watched.
 

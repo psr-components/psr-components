@@ -2,10 +2,18 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\FiberLimit;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Timers;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Pairs;
+use PsrComponents\Clock\Testing\FakeClock;
 
 function mappingsFile(string $contents): string
 {
@@ -31,6 +39,11 @@ function alive(): int
     return (int) new ReflectionProperty(Loop::class, 'alive')->getValue();
 }
 
+function unstarted(): int
+{
+    return (int) new ReflectionProperty(Loop::class, 'unstarted')->getValue();
+}
+
 function passing(int $count): array
 {
     return array_fill(0, $count, static function (): void {
@@ -38,11 +51,44 @@ function passing(int $count): array
     });
 }
 
+/** @return array{ready: int, timers: int, watching: int, unstarted: int} */
+function leftovers(Runtime $runtime): array
+{
+    $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+    $timers = new ReflectionProperty(Loop::class, 'timers')->getValue($loop);
+    $driver = new ReflectionProperty(Loop::class, 'driver')->getValue($loop);
+
+    return [
+        'ready' => count((array) new ReflectionProperty(Loop::class, 'ready')->getValue($loop)),
+        'timers' => $timers instanceof Timers ? $timers->count() : 0,
+        'watching' => $driver instanceof Driver ? $driver->watching() : 0,
+        'unstarted' => unstarted(),
+    ];
+}
+
+/** @return array{int, ?FiberLimit} */
+function spawnUntilRefused(Scope $scope, Closure $work): array
+{
+    $spawned = 0;
+
+    try {
+        while ($spawned < 1_000) {
+            $scope->spawn($work);
+            ++$spawned;
+        }
+    } catch (FiberLimit $limit) {
+        return [$spawned, $limit];
+    }
+
+    return [$spawned, null];
+}
+
 beforeEach(function (): void {
     Loop::drain();
     gc_collect_cycles();
     gc_disable();
     $this->base = alive();
+    $this->unstarted = unstarted();
 });
 
 afterEach(function (): void {
@@ -54,53 +100,300 @@ afterEach(function (): void {
     gc_enable();
     Loop::probe();
     Loop::drain();
+
+    expect(unstarted())->toBe(0);
 });
 
-it('throws FiberLimit with the live count before creating a Fiber past the cap', function (): void {
+it('counts no task as waiting to start when no run is under way', function (): void {
+    expect($this->unstarted)->toBe(0);
+});
+
+it('throws FiberLimit from spawn() at the cap, with the count, and leaves the scope and its tasks alone', function (): void {
+    $cap = $this->base + 14;
+    Loop::probe(capFile($cap), 1);
+    $runtime = new Runtime();
+    $finished = 0;
+
+    [$spawned, $limit, $more, $returned] = $runtime->run(static function () use (&$finished): array {
+        return Scope::open(static function (Scope $scope) use (&$finished): array {
+            $work = static function () use (&$finished): void {
+                Task::pass();
+                ++$finished;
+            };
+            [$spawned, $limit] = spawnUntilRefused($scope, $work);
+            Task::pass();
+            Task::pass();
+            [$more] = spawnUntilRefused($scope, $work);
+
+            return [$spawned, $limit, $more, 'the scope went on'];
+        });
+    });
+
+    expect($spawned)->toBe(13)
+        ->and($limit)->toBeInstanceOf(FiberLimit::class)
+        ->and($limit?->fibers)->toBe($cap)
+        ->and($more)->toBe(13)
+        ->and($returned)->toBe('the scope went on')
+        ->and($finished)->toBe(26)
+        ->and(leftovers($runtime))->toBe(['ready' => 0, 'timers' => 0, 'watching' => 0, 'unstarted' => 0]);
+});
+
+it('lets an accept loop drop the connection it cannot serve while every earlier one is served', function (): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $runtime = new Runtime();
+    $pairs = [];
+
+    for ($number = 0; $number < 20; ++$number) {
+        $pairs[] = Pairs::sockets();
+    }
+
+    $served = [];
+    $dropped = [];
+    $runtime->run(static function () use ($pairs, &$served, &$dropped): void {
+        Scope::open(static function (Scope $scope) use ($pairs, &$served, &$dropped): void {
+            foreach ($pairs as $number => [$connection]) {
+                try {
+                    $scope->spawn(static function () use ($number, $connection, &$served): void {
+                        Io::readable($connection);
+                        $served[$number] = fread($connection, 16);
+                    });
+                } catch (FiberLimit) {
+                    fclose($connection);
+                    $dropped[] = $number;
+                }
+
+                Task::pass();
+            }
+
+            foreach ($pairs as $number => [, $peer]) {
+                if (!in_array($number, $dropped, true)) {
+                    Pairs::send($peer, "hello {$number}");
+                }
+            }
+        });
+    });
+    ksort($served);
+
+    expect($dropped)->toBe(range(13, 19))
+        ->and($served)->toBe(array_map(static fn(int $number): string => "hello {$number}", range(0, 12)))
+        ->and(array_map(static fn(array $pair): bool => feof($pair[1]), array_slice($pairs, 13)))->toBe(array_fill(0, 7, true))
+        ->and(leftovers($runtime))->toBe(['ready' => 0, 'timers' => 0, 'watching' => 0, 'unstarted' => 0]);
+});
+
+it('cancels and joins what a group had spawned and throws FiberLimit to its caller, who can carry on', function (Closure $group): void {
+    $cap = $this->base + 14;
+    Loop::probe(capFile($cap), 1);
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+    $finished = 0;
+    $work = (static function () use (&$finished): Generator {
+        for ($number = 0; $number < 100; ++$number) {
+            yield static function () use (&$finished): void {
+                try {
+                    Task::sleep(60);
+                } finally {
+                    ++$finished;
+                }
+            };
+            Task::pass();
+        }
+    })();
+
+    [$limit, $unwound, $after] = $runtime->run(static function () use ($group, $work, &$finished): array {
+        try {
+            $group($work);
+        } catch (FiberLimit $limit) {
+            return [$limit, $finished, Scope::all(passing(10))];
+        }
+
+        return [null, $finished, []];
+    });
+
+    expect($limit)->toBeInstanceOf(FiberLimit::class)
+        ->and($limit?->fibers)->toBe($cap)
+        ->and($unwound)->toBe(13)
+        ->and($after)->toHaveCount(10)
+        ->and(leftovers($runtime))->toBe(['ready' => 0, 'timers' => 0, 'watching' => 0, 'unstarted' => 0]);
+})->with([
+    'Scope::all()' => [static fn(iterable $work): mixed => Scope::all($work)],
+    'Scope::race()' => [static fn(iterable $work): mixed => Scope::race($work)],
+]);
+
+it('throws FiberLimit from a group whose tasks never started, and counts none of them afterwards', function (Closure $group): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $ran = 0;
+    $work = array_fill(0, 30, static function () use (&$ran): void {
+        ++$ran;
+    });
+
+    expect(static fn() => $group($work))->toThrow(FiberLimit::class)
+        ->and($ran)->toBe(0)
+        ->and(unstarted())->toBe(0)
+        ->and(Scope::all(passing(13)))->toHaveCount(13);
+})->with([
+    'Scope::all()' => [static fn(iterable $work): mixed => Scope::all($work)],
+    'Scope::race()' => [static fn(iterable $work): mixed => Scope::race($work)],
+]);
+
+it('throws FiberLimit from run() when the root task cannot start', function (): void {
     $cap = $this->base + 14;
     Loop::probe(capFile($cap), 1);
 
-    try {
-        Scope::all(passing(30));
-    } catch (FiberLimit $limit) {
-        expect($limit->fibers)->toBe($cap);
+    [$limit, $ran, $later] = new Runtime()->run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $ran = false;
+        $limit = null;
 
-        return;
-    }
-
-    throw new RuntimeException('FiberLimit was not thrown.');
-});
-
-it('unwinds every parked task and stays usable after the cap', function (): void {
-    Loop::probe(capFile($this->base + 14), 1);
-    $finished = 0;
-    $work = array_fill(0, 30, static function () use (&$finished): void {
-        try {
-            Task::sleep(60);
-        } finally {
-            ++$finished;
+        for ($number = 0; $number < 13; ++$number) {
+            $scope->spawn(static function (): void {
+                Task::pass();
+            });
         }
-    });
 
-    expect(static fn() => Scope::all($work))->toThrow(FiberLimit::class)
-        ->and($finished)->toBe(13)
-        ->and(Scope::all(passing(10)))->toHaveCount(10);
+        try {
+            new Runtime()->run(static function () use (&$ran): void {
+                $ran = true;
+            });
+        } catch (FiberLimit $limit) {
+        }
+
+        Task::pass();
+        Task::pass();
+
+        return [$limit, $ran, new Runtime()->run(static fn(): string => 'room again')];
+    }));
+
+    expect($limit)->toBeInstanceOf(FiberLimit::class)
+        ->and($limit?->fibers)->toBe($cap)
+        ->and($ran)->toBeFalse()
+        ->and($later)->toBe('room again');
 });
 
-it('counts only the Fibers alive, not the ones ever created', function (): void {
+it('counts a task only until it has finished', function (): void {
     Loop::probe(capFile($this->base + 14), 1);
 
     for ($round = 0; $round < 3; ++$round) {
-        expect(Scope::all(passing(10)))->toHaveCount(10);
-        Loop::drain();
+        expect(Scope::all(passing(13)))->toHaveCount(13)->and(unstarted())->toBe(0);
     }
+
+    Loop::drain();
+
+    expect(Scope::all(passing(13)))->toHaveCount(13)->and(static fn() => Scope::all(passing(14)))->toThrow(FiberLimit::class);
 });
 
-it('counts pooled spare Fibers', function (): void {
-    Loop::probe(capFile($this->base + 14), 1);
+it('counts the Fibers it keeps for reuse as alive, and as room for the tasks that will take them', function (): void {
+    $cap = $this->base + 14;
+    Loop::probe(capFile($cap), 1);
     Scope::all(passing(10));
 
-    expect(alive())->toBe($this->base + 11)->and(static fn() => Scope::all(passing(20)))->toThrow(FiberLimit::class);
+    expect(alive())->toBe($this->base + 11);
+
+    [$spawned, $limit] = new Runtime()->run(static fn(): array => Scope::open(static fn(Scope $scope): array => spawnUntilRefused($scope, static function (): void {
+        Task::pass();
+    })));
+
+    expect($spawned)->toBe(13)->and($limit?->fibers)->toBe($cap)->and(alive())->toBe($cap);
+});
+
+it('stops counting a task that is torn down before it starts', function (): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $ran = 0;
+
+    expect(static fn() => new Runtime()->run(static function () use (&$ran): void {
+        Scope::open(static function (Scope $scope) use (&$ran): void {
+            for ($number = 0; $number < 5; ++$number) {
+                $scope->spawn(static function () use (&$ran): void {
+                    ++$ran;
+                });
+            }
+
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class)
+        ->and($ran)->toBe(0)
+        ->and(unstarted())->toBe(0)
+        ->and(Scope::all(passing(13)))->toHaveCount(13);
+});
+
+it('counts a started task once when it is torn down after it was woken', function (): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $condition = new Condition();
+    $woken = false;
+
+    expect(static fn() => new Runtime()->run(static function () use ($condition, &$woken): void {
+        Scope::open(static function (Scope $scope) use ($condition, &$woken): void {
+            $scope->spawn(static function () use ($condition, &$woken): void {
+                $condition->wait();
+                $woken = true;
+            });
+            Task::pass();
+            $condition->wakeAll();
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class)
+        ->and($woken)->toBeFalse()
+        ->and(unstarted())->toBe(0)
+        ->and(static fn() => Scope::all(passing(14)))->toThrow(FiberLimit::class)
+        ->and(Scope::all(passing(13)))->toHaveCount(13);
+});
+
+it('stops counting a task that a task being torn down runs in place', function (): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $seen = new ArrayObject();
+
+    expect(static fn() => new Runtime()->run(static function () use ($seen): void {
+        try {
+            Fiber::suspend();
+        } finally {
+            Scope::open(static function (Scope $scope) use ($seen): void {
+                $tasks = [];
+
+                for ($number = 0; $number < 3; ++$number) {
+                    $tasks[] = $scope->spawn(static function () use ($seen): void {
+                        $seen['ran'] = true;
+                    });
+                }
+
+                $seen['spawned'] = unstarted();
+                $seen['tasks'] = $tasks;
+            });
+            $seen['joined'] = unstarted();
+        }
+    }))->toThrow(ForeignSuspension::class)
+        ->and($seen['ran'] ?? false)->toBeFalse()
+        ->and(array_map(static fn(Task $task): bool => $task->done, $seen['tasks']))->toBe([true, true, true])
+        ->and([$seen['spawned'], $seen['joined']])->toBe([3, 0])
+        ->and(unstarted())->toBe(0)
+        ->and(Scope::all(passing(13)))->toHaveCount(13);
+});
+
+it('still fails the task, and its scope, with FiberLimit when PHP itself cannot allocate the stack of its Fiber', function (): void {
+    $base = $this->base;
+    $ran = 0;
+
+    $limit = new Runtime()->run(static function () use (&$ran): ?FiberLimit {
+        ini_set('fiber.stack_size', (string) (1 << 50));
+
+        try {
+            Scope::open(static function (Scope $scope) use (&$ran): void {
+                for ($number = 0; $number < 3; ++$number) {
+                    $scope->spawn(static function () use (&$ran): void {
+                        ++$ran;
+                    });
+                }
+            });
+        } catch (FiberLimit $limit) {
+            return $limit;
+        } finally {
+            ini_restore('fiber.stack_size');
+        }
+
+        return null;
+    });
+
+    expect($limit)->toBeInstanceOf(FiberLimit::class)
+        ->and($limit?->fibers)->toBe($base + 3)
+        ->and($ran)->toBe(0)
+        ->and(unstarted())->toBe(0)
+        ->and(alive())->toBe($base + 1);
 });
 
 it('sets no cap where the mapping limit cannot be read', function (string $contents): void {

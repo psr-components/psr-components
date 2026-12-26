@@ -32,12 +32,18 @@ A stream that other code closes while a task waits on it does not wake the task,
 
 A waiting task holds a Fiber, and each costs about 18 KB of `memory_limit`, PHP's 16 KB Fiber VM stack plus the task. At the default `memory_limit` of 128M, PHP's own memory-limit fatal error comes first, near 7,000 waiting tasks. Size `memory_limit` as what the program needs without them plus 18 KB for each task that waits at the same time: 10,000 tasks take about 180 MB more, and 100,000 about 1.8 GB.
 
-On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process, the ones it keeps for reuse included, at 7/16 of `vm.max_map_count`, and throws `FiberLimit` from the task it would have started instead: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. `FiberLimit` fails the scope like any other throwable, and the runtime goes on working. The runtime reads the limit once per process, when the process first holds 4,096 live Fibers. Where it cannot be read, on macOS and Windows, there is no cap.
+On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process at 7/16 of `vm.max_map_count`: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. A task counts from the moment it is spawned, since it takes a Fiber when it starts, and a Fiber the runtime keeps for reuse is room for the next task. The runtime reads the limit once per process, when the Fibers alive and the tasks waiting to start first number 4,096. Where it cannot be read, on macOS and Windows, there is no cap.
+
+At the cap, `$scope->spawn()` throws `FiberLimit` to its caller and starts nothing. The scope is not failed and no other task is disturbed, so the caller can catch it and drop that one piece of work. `Scope::all()` and `Scope::race()` cancel the tasks they had already spawned, wait for them to unwind and throw `FiberLimit` to their caller. `Runtime::run()`, and a call made outside any runtime, throws it when its own first task cannot start. `FiberLimit::$fibers` counts the Fibers in use and the tasks waiting to start.
+
+The cap cannot foresee PHP itself failing to allocate a Fiber's stack, which happens when the process runs out of address space, and wherever there is no cap. That failure arrives later, when the task would start: the task fails with `FiberLimit`, which fails its scope like any other throwable.
+
+A server should not lean on the cap to shed load. Bound the connections it serves at once with a `Semaphore`, and catch `FiberLimit` from `spawn()` to drop one connection if the cap is reached anyway, as [a server's accept loop](scopes.md#a-servers-accept-loop) does.
 
 Two settings move the limit:
 
 - Raise `vm.max_map_count`, with `sysctl -w vm.max_map_count=262144` or higher, on the host when the program runs in a container.
-- Lower `fiber.stack_size`. Each Fiber reserves that much address space for its C stack, so a large value runs out of address space before mappings: with `fiber.stack_size=4G`, `FiberLimit` is thrown near 65,534 Fibers.
+- Lower `fiber.stack_size`. Each Fiber reserves that much address space for its C stack, so a large value runs out of address space before mappings: with `fiber.stack_size=4G`, a task that would start fails with `FiberLimit` near 65,534 Fibers.
 
 These figures were measured in the `php:8.5-cli` Docker image.
 

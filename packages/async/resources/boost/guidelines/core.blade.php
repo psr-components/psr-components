@@ -41,7 +41,7 @@ $reply = Scope::open(function () use ($socket): string {
 }, timeout: 2.5);
 </code-snippet>
 
-The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server ([a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server. A real server bounds its connections with a `Semaphore` and catches `FiberLimit` from `spawn()`, which is thrown when the process cannot hold another Fiber, to drop that one connection ([a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
 
 ### Usage
 

@@ -54,6 +54,8 @@ final class Loop implements Scheduler
 
     private static int $alive = 0;
 
+    private static int $unstarted = 0;
+
     private static int $cap = self::PROBE;
 
     private static ?int $capacity = null;
@@ -157,6 +159,10 @@ final class Loop implements Scheduler
             $this->log(LogLevel::DEBUG, 'The async runtime uses the {backend} backend.', ['backend' => strtolower($this->backend->name)]);
         }
 
+        if (self::$alive + self::$unstarted >= self::$cap) {
+            self::admit();
+        }
+
         $root = new Strand($this, $main);
         $running = self::$current;
         self::$current = null;
@@ -172,6 +178,10 @@ final class Loop implements Scheduler
                     $this->discard($root);
 
                     throw $exception;
+                } finally {
+                    if (!$root->done) {
+                        $this->discard($root);
+                    }
                 }
             });
         } finally {
@@ -204,6 +214,11 @@ final class Loop implements Scheduler
 
     public function start(Frame $home, Closure $work): Strand
     {
+        if (self::$alive + self::$unstarted >= self::$cap) {
+            self::admit();
+        }
+
+        ++self::$unstarted;
         $strand = new Strand($this, $work, $home);
         $first = $home->firstChild;
 
@@ -219,6 +234,13 @@ final class Loop implements Scheduler
         $this->ready[] = $strand;
 
         return $strand;
+    }
+
+    public function inline(Strand $strand): void
+    {
+        --self::$unstarted;
+        $strand->cancel();
+        $strand->run();
     }
 
     public function drop(Throwable $error): void
@@ -412,6 +434,7 @@ final class Loop implements Scheduler
 
     private function drive(Strand $root): void
     {
+        ++self::$unstarted;
         $this->ready[] = $root;
 
         for (;;) {
@@ -622,6 +645,10 @@ final class Loop implements Scheduler
 
     private function forget(Strand $strand): void
     {
+        if ($strand->state === Strand::READY && !$strand->done && !$strand->fiber instanceof Fiber) {
+            --self::$unstarted;
+        }
+
         $this->detach($strand);
         $strand->error ??= new Cancelled();
         $strand->finish();
@@ -660,12 +687,16 @@ final class Loop implements Scheduler
 
             if ($fiber instanceof Fiber) {
                 $fiber->resume();
-            } elseif (self::$spare !== []) {
-                $fiber = array_pop(self::$spare);
-                $strand->fiber = $fiber;
-                $fiber->resume($strand);
             } else {
-                $this->launch($strand);
+                --self::$unstarted;
+
+                if (self::$spare !== []) {
+                    $fiber = array_pop(self::$spare);
+                    $strand->fiber = $fiber;
+                    $fiber->resume($strand);
+                } else {
+                    $this->launch($strand);
+                }
             }
         } finally {
             self::$current = $previous;
@@ -730,19 +761,18 @@ final class Loop implements Scheduler
         }
     }
 
+    private static function admit(): void
+    {
+        self::$cap = self::$capacity ??= self::capacity();
+        $fibers = self::$alive - count(self::$spare) + self::$unstarted;
+
+        if ($fibers >= self::$cap) {
+            throw new FiberLimit($fibers);
+        }
+    }
+
     private function launch(Strand $strand): void
     {
-        if (self::$alive >= self::$cap) {
-            self::$cap = self::$capacity ??= self::capacity();
-
-            if (self::$alive >= self::$cap) {
-                $strand->error = new FiberLimit(self::$alive);
-                $strand->end();
-
-                return;
-            }
-        }
-
         $fiber = new Fiber(self::$worker ??= self::worker());
         $strand->fiber = $fiber;
         ++self::$alive;
@@ -752,7 +782,7 @@ final class Loop implements Scheduler
         } catch (Exception $exception) {
             --self::$alive;
             $strand->fiber = null;
-            $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive) : $exception;
+            $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive + self::$unstarted) : $exception;
             $strand->end();
         }
     }

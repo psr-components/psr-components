@@ -9,9 +9,11 @@ use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
+use PsrComponents\Async\Tests\Support\Records;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
 
@@ -214,6 +216,56 @@ it('discards a run whose drive failed, so the next run on the loop starts clean'
     });
 
     expect($value)->toBe('second')->and($resumed)->toBeFalse()->and(Virtual::elapsed($clock->clock))->toBe(2.0);
+});
+
+it('tears down a run whose Fiber is destroyed while its loop is suspended, so the next run starts clean', function (): void {
+    Loop::drain();
+    gc_collect_cycles();
+    $alive = new ReflectionProperty(Loop::class, 'alive');
+    $unstarted = new ReflectionProperty(Loop::class, 'unstarted');
+    $base = $alive->getValue();
+    $log = [];
+    $runtime = new Runtime(logger: new Records(before: static function (): void {
+        Fiber::suspend('logger');
+    }), stall: 0.001);
+    $host = new Fiber(static function () use ($runtime, &$log): void {
+        $runtime->run(static function () use (&$log): void {
+            Scope::open(static function (Scope $scope) use (&$log): void {
+                $scope->spawn(static function () use (&$log): void {
+                    try {
+                        Task::sleep(5);
+                    } finally {
+                        $log[] = 'parked task unwound';
+                    }
+                });
+                Task::pass();
+
+                for ($number = 0; $number < 4; ++$number) {
+                    $scope->spawn(static function () use (&$log): void {
+                        $log[] = 'late task ran';
+                    });
+                }
+
+                usleep(5_000);
+
+                try {
+                    Task::pass();
+                } finally {
+                    $log[] = 'root unwound';
+                }
+            });
+        });
+    });
+
+    expect($host->start())->toBe('logger')->and($unstarted->getValue())->toBe(4);
+
+    unset($host);
+
+    expect($log)->toBe(['parked task unwound', 'root unwound'])
+        ->and($unstarted->getValue())->toBe(0)
+        ->and($alive->getValue())->toBe($base)
+        ->and($runtime->run(static fn(): array => Scope::all([static fn(): int => 1, static fn(): int => 2])))->toBe([1, 2])
+        ->and($log)->toBe(['parked task unwound', 'root unwound']);
 });
 
 it('leaves the root of a failed outside call off its queue and unwakeable', function (): void {

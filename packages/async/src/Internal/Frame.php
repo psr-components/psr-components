@@ -92,8 +92,7 @@ final class Frame extends Waiter
                 if ($owner->fiber instanceof Fiber) {
                     $this->loop->join($owner);
                 } else {
-                    $child->cancel();
-                    $child->run();
+                    $this->loop->inline($child);
                 }
             }
         } finally {

@@ -46,7 +46,7 @@ $reply = Scope::open(function () use ($socket): string {
 }, timeout: 2.5);
 ```
 
-The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server ([a server's accept loop](docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server. A real server bounds its connections with a `Semaphore` and catches `FiberLimit` from `spawn()`, which is thrown when the process cannot hold another Fiber, to drop that one connection ([a server's accept loop](docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
 
 ## Usage
 
@@ -109,7 +109,7 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
 | `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
 | `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
-| `FiberLimit` | the process cannot start another Fiber; `fibers` counts the live ones |
+| `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
