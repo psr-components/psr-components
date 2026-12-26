@@ -446,6 +446,39 @@ it('discards a shared connection that allows no streams once its server closes i
         ->and($connection->reusable)->toBeFalse();
 });
 
+it('gives one slot, not two, for a stalled shared connection that two waiting requests find closed', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    fwrite($server, H2::settings([3 => 0]));
+    $connection = new Connection('http://a:80', $client, '2');
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    $outcomes = Tasks::run(static function () use ($pool, $connection, $server): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $pool->finished($connection);
+        $waiters = [];
+
+        foreach ([0, 1] as $index) {
+            $waiters[] = Tasks::spawn(static function () use ($pool): string {
+                try {
+                    return var_export($pool->acquire('http://a:80', Deadline::in(0.3)), true);
+                } catch (Failure $failure) {
+                    return $failure->failure->name;
+                }
+            });
+        }
+
+        Task::sleep(0.01);
+        fclose($server);
+        $outcomes = array_map(static fn(Task $waiter): mixed => $waiter->await(), $waiters);
+        sort($outcomes);
+
+        return $outcomes;
+    });
+
+    expect($outcomes)->toBe(['NULL', 'Timeout']);
+});
+
 it('closes an idle connection when a request that needs a fresh one finds its origin full', function (string $protocol): void {
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = $protocol === '2' ? h2Pair() : pair()[0];

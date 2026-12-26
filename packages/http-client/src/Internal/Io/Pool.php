@@ -357,7 +357,7 @@ final class Pool
                 self::park($waiter, $deadline, $stalled !== []);
 
                 foreach ($stalled as $connection) {
-                    if (!$connection->alive()) {
+                    if (($this->streams[spl_object_id($connection)] ?? null) === 0 && !$connection->alive()) {
                         $this->discard($connection);
                     }
                 }
