@@ -2,16 +2,18 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
-use PsrComponents\Http\Client\Internal\Io\Poller;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Descriptors;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Uri;
@@ -21,56 +23,92 @@ afterEach(function (): void {
     H3Server::stopAll();
 });
 
-it('lets other fibers run while a connection opens', function (): void {
+it('lets other tasks run while a connection opens', function (): void {
     $server = TestServer::start([[]]);
-    $loop = new Loop();
     $order = [];
-    $loop->run(function () use ($loop, $server, &$order): void {
-        $loop->spawn(function () use ($server, &$order): void {
+    Tasks::run(static function () use ($server, &$order): void {
+        $opening = Tasks::spawn(static function () use ($server, &$order): void {
             Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1))->close();
             $order[] = 'connected';
         });
+        Task::pass();
         $order[] = 'other';
-        $loop->sleep(0.05);
+        $opening->await();
     });
 
     expect($order)->toBe(['other', 'connected']);
 });
 
 it('gives up on a connection that does not open within connectTimeout', function (): void {
-    $server = TestServer::start([[]]);
-    $loop = new Loop(new class implements Poller {
-        #[Override]
-        public function wait(array $read, array $write, ?float $seconds): array
-        {
-            usleep((int) ceil(($seconds ?? 0.0) * 1e6));
-
-            return [[], []];
+    [$client, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    $fill = str_repeat('x', 8 * 1_048_576);
+    new Connection('http://example.test:80', $client)->drain($fill);
+    $failure = Tasks::run(static function () use ($client): ?Failure {
+        try {
+            new ReflectionMethod(Connector::class, 'connected')->invoke(null, $client, 0.05, Deadline::in(0.05));
+        } catch (Failure $caught) {
+            return $caught;
         }
+
+        return null;
     });
 
-    try {
-        $loop->run(fn() => Connector::open(new Uri($server->uri()), new Tls(), 0.05, Deadline::in(1)));
-        $failure = null;
-    } catch (Failure $caught) {
-        $failure = $caught;
-    }
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toBe('the connection did not open within 0.05 seconds')
+        ->and(is_resource($client))->toBeFalse()
+        ->and(is_resource($peer))->toBeTrue();
+});
+
+it('says why when the socket it opened is numbered beyond what stream_select() can watch', function (): void {
+    $server = TestServer::start([[]]);
+    $failure = Descriptors::high(static function () use ($server): ?Failure {
+        try {
+            Tasks::run(static fn() => Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1))->close());
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure?->getMessage())->toBe('the connection did not open within 0.05 seconds');
+        ->and($failure?->getMessage())->toStartWith('the socket has descriptor 1024 or higher');
+})->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
+
+it('finishes a TLS handshake inside a task', function (): void {
+    $server = TestServer::start([[]], tls: true);
+    $connection = Tasks::run(static fn(): Connection => Connector::open(new Uri($server->uri()), Tls::insecure(), 1, Deadline::in(1)));
+    $connection->close();
+
+    expect($connection->origin)->toBe('https://localhost:' . $server->port())
+        ->and($connection->protocol)->toBe('1.1');
+});
+
+it('gives up on a TLS handshake that does not finish within connectTimeout', function (): void {
+    $server = TestServer::start([[Reply::noHandshake()]], tls: true);
+    $failure = Tasks::run(static function () use ($server): ?Failure {
+        try {
+            Connector::open(new Uri($server->uri()), Tls::insecure(), 0.2, Deadline::in(5));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Tls)
+        ->and($failure?->getMessage())->toBe('the TLS handshake did not finish within 0.2 seconds');
 });
 
 it('reports a refused connection in the words of the system', function (): void {
-    $loop = new Loop();
-
-    expect(fn() => $loop->run(fn() => Connector::open(new Uri('http://127.0.0.1:' . TestServer::closedPort() . '/'), new Tls(), 1, Deadline::in(1))))
+    expect(fn() => Tasks::run(fn() => Connector::open(new Uri('http://127.0.0.1:' . TestServer::closedPort() . '/'), new Tls(), 1, Deadline::in(1))))
         ->toThrow(Failure::class, 'Connection refused');
 });
 
 it('tries the other addresses of a host when the first refuses', function (): void {
     $server = TestServer::start([[]]);
-    $loop = new Loop();
-    $connection = $loop->run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1)));
+    $connection = Tasks::run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), 1, Deadline::in(1)));
 
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
 });
@@ -93,10 +131,10 @@ it('hands the QUIC connection to the dialed hook before the handshake', function
 
 it('reads all that has arrived at once, not 8 KiB at a time', function (): void {
     $server = TestServer::start([[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 60000\r\n\r\n" . str_repeat('x', 60_000))]]);
-    $read = new Loop()->run(static function () use ($server): string {
+    $read = Tasks::run(static function () use ($server): string {
         $connection = Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1));
         $connection->write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", Deadline::in(1));
-        Loop::running()->sleep(0.2);
+        Task::sleep(0.2);
         $read = $connection->read(Deadline::in(1));
         $connection->close();
 
@@ -108,7 +146,7 @@ it('reads all that has arrived at once, not 8 KiB at a time', function (): void 
 
 it('turns off Nagle so small frames go out at once', function (): void {
     $server = TestServer::start([[]]);
-    $connection = new Loop()->run(static fn(): Connection => Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1)));
+    $connection = Tasks::run(static fn(): Connection => Connector::open(new Uri($server->uri()), new Tls(), 1, Deadline::in(1)));
     $socket = socket_import_stream(new ReflectionProperty(Connection::class, 'socket')->getValue($connection));
 
     expect($socket instanceof Socket ? socket_get_option($socket, SOL_TCP, TCP_NODELAY) : null)->toBeGreaterThan(0);
