@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/Docs/Anchors.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/tools/src/Docs/Anchors.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -40,7 +40,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    23     5x              $text = (string) preg_replace_callback(
 +    24     5x                  '/(`+)(.*?)\1|([^`]+)/',
 +    25     5x                  static fn(array $parts): string => '' === ($parts[3] ?? '')
-+    26     2x                      ? $parts[2]
++    26     3x                      ? $parts[2]
 +    27     5x                      : (string) preg_replace('/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/u', '', str_replace('*', '', $parts[3])),
 +    28     5x                  $text,
 +    29     5x              );

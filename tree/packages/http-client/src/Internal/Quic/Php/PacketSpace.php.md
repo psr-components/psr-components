@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `d0ca37c`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -259,9 +259,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   232   617x          return $this->elicited;
     233             }
     234
-+   235   442x      public function ackOnly(): int
++   235   441x      public function ackOnly(): int
     236             {
-+   237   442x          return $this->ackOnly;
++   237   441x          return $this->ackOnly;
     238             }
     239
 +   240   617x      public function sentAny(): bool
@@ -373,12 +373,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   346   487x              return $this->read;
     347                 }
     348
-+   349    14x          return $this->previousFor($number) ? $this->previous : $this->next;
++   349    16x          return $this->previousFor($number) ? $this->previous : $this->next;
     350             }
     351
-+   352    14x      private function previousFor(int $number): bool
++   352    16x      private function previousFor(int $number): bool
     353             {
-+   354    14x          return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
++   354    16x          return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
     355             }
     356
 +   357   487x      private function opened(Packet $packet, int $keepPreviousUntil): void

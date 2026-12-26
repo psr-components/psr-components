@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 321 of 321.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Http2/Session.php) at `d0ca37c`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Http2/Session.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -184,9 +184,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     159
 +   160    57x              throw $error;
     161                 } finally {
-+   162   247x              unset($this->streams[$stream->id]);
-+   163   247x              $this->closed[$stream->id] = $stream->unacked;
-+   164   247x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
++   162   248x              unset($this->streams[$stream->id]);
++   163   248x              $this->closed[$stream->id] = $stream->unacked;
++   164   248x              $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);
     165                 }
     166             }
     167
@@ -332,8 +332,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     307                     try {
 +   308   239x                  $this->pump($deadline);
     309                     } finally {
-+   310   238x                  $this->reader = null;
-+   311   238x                  $this->wake();
++   310   239x                  $this->reader = null;
++   311   239x                  $this->wake();
     312                     }
     313                 }
     314             }
@@ -353,9 +353,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     328                 }
     329             }
     330
-+   331   238x      private function wake(): void
++   331   239x      private function wake(): void
     332             {
-+   333   238x          foreach ($this->parked as $fiber) {
++   333   239x          foreach ($this->parked as $fiber) {
 +   334    17x              Loop::running()->wake($fiber);
     335                 }
     336             }

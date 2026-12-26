@@ -2,13 +2,13 @@
 
 # `packages/clock/src/`
 
-**100.0%** covered: 140 of 140.
+**100.0%** covered: 141 of 141.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [Internal/](Internal/README.md) | 100.0% | ██████████ | 11 | 11 | 0 |
-| [Testing/](Testing/README.md) | 100.0% | ██████████ | 78 | 78 | 0 |
+| [Testing/](Testing/README.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [SystemClock.php](SystemClock.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [Waiting.php](Waiting.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 

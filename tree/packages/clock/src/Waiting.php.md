@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/clock/src/Waiting.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/clock/src/Waiting.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -38,48 +38,48 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21              * @param Closure(): T $task
      22              * @return T
      23              */
-+    24  1025x      public static function within(Scheduler $scheduler, Closure $task): mixed
++    24  1307x      public static function within(Scheduler $scheduler, Closure $task): mixed
      25             {
-+    26  1025x          $previous = self::$current;
-+    27  1025x          self::$current = $scheduler;
++    26  1307x          $previous = self::$current;
++    27  1307x          self::$current = $scheduler;
      28
      29                 try {
-+    30  1025x              return $task();
++    30  1307x              return $task();
      31                 } finally {
-+    32  1025x              self::$current = $previous;
++    32  1307x              self::$current = $previous;
      33                 }
      34             }
      35
      36             /**
      37              * @throws InvalidDuration
      38              */
-+    39    50x      public static function wait(ClockInterface $clock, float|int $seconds): bool
++    39    54x      public static function wait(ClockInterface $clock, float|int $seconds): bool
      40             {
-+    41    50x          $seconds = Duration::seconds($seconds, Operation::Wait);
-+    42    47x          $fiber = Fiber::getCurrent();
++    41    54x          $seconds = Duration::seconds($seconds, Operation::Wait);
++    42    51x          $fiber = Fiber::getCurrent();
      43
-+    44    47x          if (!$fiber instanceof Fiber) {
++    44    51x          if (!$fiber instanceof Fiber) {
 +    45    33x              $clock instanceof SleepingClock ? $clock->sleep($seconds) : usleep((int) round($seconds * 1_000_000.0));
      46
 +    47    33x              return true;
      48                 }
      49
-+    50    14x          $scheduler = self::$current;
++    50    18x          $scheduler = self::$current;
      51
-+    52    14x          if (!$scheduler instanceof Scheduler || !$scheduler->owns($fiber)) {
-+    53     4x              return false;
++    52    18x          if (!$scheduler instanceof Scheduler || !$scheduler->owns($fiber)) {
++    53     5x              return false;
      54                 }
      55
-+    56    11x          if ($clock instanceof VirtualClock) {
-+    57     5x              $clock->sleep($seconds);
-+    58     5x              $scheduler->pass();
++    56    15x          if ($clock instanceof VirtualClock) {
++    57     6x              $clock->sleep($seconds);
++    58     6x              $scheduler->pass();
      59
-+    60     5x              return true;
++    60     6x              return true;
      61                 }
      62
-+    63     6x          $scheduler->sleep($seconds);
++    63     9x          $scheduler->sleep($seconds);
      64
-+    65     6x          return true;
++    65     7x          return true;
      66             }
      67         }
 ```

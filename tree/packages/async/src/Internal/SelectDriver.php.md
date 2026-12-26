@@ -1,0 +1,234 @@
+[psr-components/psr-components](../../../../../README.md) / [packages](../../../README.md) / [async](../../README.md) / [src](../README.md) / [Internal](README.md) / `SelectDriver.php`
+
+# `packages/async/src/Internal/SelectDriver.php`
+
+**100.0%** of lines covered: 81 of 81.
+
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Internal/SelectDriver.php) at `2b67f72`
+
+## Uncovered lines
+
+None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-26 | added | 100.0% | [#102 feat\(async\): add the core runtime](https://github.com/psr-components/psr-components/pull/102) |
+
+## Source
+
+Lines starting with + (green) ran during the tests, lines starting with - (red) never ran, and unmarked lines are not executable. The column after the line number is how many times the line ran.
+
+```diff
+      1         <?php
+      2
+      3         declare(strict_types=1);
+      4
+      5         namespace PsrComponents\Async\Internal;
+      6
+      7         use Override;
+      8         use PsrComponents\Async\Exceptions\DescriptorLimit;
+      9         use PsrComponents\Async\Exceptions\InvalidOption;
+     10         use TypeError;
+     11         use ValueError;
+     12
+     13         /** @internal */
+     14         final class SelectDriver implements Driver
+     15         {
+     16             private const int LIMIT = 1_024;
+     17
+     18             private const int LONGEST = 86_400_000_000_000;
+     19
+     20             private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
+     21
+     22             /** @var array<int, resource> */
+     23             private array $read = [];
+     24
+     25             /** @var array<int, resource> */
+     26             private array $write = [];
+     27
+     28             /** @var array<int, array<int, object>> */
+     29             private array $waiters = [];
+     30
+     31             /** @var array<int, true> */
+     32             private array $checked = [];
+     33
+     34             private int $armed = 0;
+     35
+     36             private int $watching = 0;
+     37
+     38             #[Override]
++    39    69x      public function watch(mixed $stream, bool $write, object $waiter): void
+     40             {
++    41    69x          if (!isset(self::STREAMS[get_debug_type($stream)])) {
++    42    10x              throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
+     43                 }
+     44
++    45    68x          $id = (int) $stream;
+     46
++    47    68x          if (!isset($this->checked[$id])) {
++    48    68x              $this->check($stream, $id);
+     49                 }
+     50
++    51    68x          if ($write) {
++    52    27x              $this->write[$id] = $stream;
++    53    27x              $this->waiters[-$id][++$this->armed] = $waiter;
+     54                 } else {
++    55    56x              $this->read[$id] = $stream;
++    56    56x              $this->waiters[$id][++$this->armed] = $waiter;
+     57                 }
+     58
++    59    68x          ++$this->watching;
+     60             }
+     61
+     62             #[Override]
++    63    18x      public function unwatch(mixed $stream, bool $write, object $waiter): void
+     64             {
++    65    18x          $key = $write ? -(int) $stream : (int) $stream;
++    66    18x          $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
+     67
++    68    18x          if ($armed === false) {
++    69     9x              return;
+     70                 }
+     71
++    72    10x          unset($this->waiters[$key][$armed]);
++    73    10x          --$this->watching;
+     74
++    75    10x          if ($this->waiters[$key] !== []) {
++    76     1x              return;
+     77                 }
+     78
++    79    10x          unset($this->waiters[$key]);
+     80
++    81    10x          if ($write) {
++    82     5x              unset($this->write[-$key]);
+     83                 } else {
++    84     8x              unset($this->read[$key]);
+     85                 }
+     86             }
+     87
+     88             #[Override]
++    89    91x      public function watching(): int
+     90             {
++    91    91x          return $this->watching;
+     92             }
+     93
+     94             #[Override]
++    95    74x      public function wait(?int $nanoseconds): array
+     96             {
++    97    74x          if ($nanoseconds > self::LONGEST) {
++    98     1x              $nanoseconds = self::LONGEST;
+     99                 }
+    100
++   101    74x          if ($this->read === [] && $this->write === []) {
++   102    19x              self::idle($nanoseconds);
+    103
++   104    19x              return [];
+    105                 }
+    106
++   107    62x          $read = $this->read;
++   108    62x          $write = $this->write;
++   109    62x          $except = null;
+    110
+    111                 try {
++   112    62x              $ready = @stream_select($read, $write, $except, $nanoseconds === null ? null : intdiv($nanoseconds, 1_000_000_000), $nanoseconds === null ? null : intdiv($nanoseconds % 1_000_000_000 + 999, 1_000));
++   113     8x          } catch (TypeError) {
++   114     3x              $this->forget();
+    115
++   116     3x              return $this->wait(0);
++   117     5x          } catch (ValueError) {
++   118     5x              $this->forget();
++   119     5x              self::idle($nanoseconds);
+    120
++   121     5x              return [];
+    122                 }
+    123
++   124    57x          if ($ready === false || $ready === 0) {
++   125    13x              return [];
+    126                 }
+    127
++   128    53x          $waiters = [];
+    129
+    130                 /** @var array<int, resource> $read */
++   131    53x          foreach ($read as $id => $_) {
++   132    40x              $waiters += $this->waiters[$id];
++   133    40x              unset($this->waiters[$id], $this->read[$id]);
+    134                 }
+    135
+    136                 /** @var array<int, resource> $write */
++   137    53x          foreach ($write as $id => $_) {
++   138    20x              $waiters += $this->waiters[-$id];
++   139    20x              unset($this->waiters[-$id], $this->write[$id]);
+    140                 }
+    141
++   142    53x          $this->watching -= count($waiters);
+    143
++   144    53x          if ($ready > 1) {
++   145     6x              ksort($waiters);
+    146                 }
+    147
++   148    53x          return array_values($waiters);
+    149             }
+    150
+    151             /** @param resource $stream */
++   152    68x      private function check(mixed $stream, int $id): void
+    153             {
++   154    68x          $read = [$stream];
++   155    68x          $write = null;
++   156    68x          $except = null;
++   157    68x          $warned = false;
++   158    68x          set_error_handler(static function () use (&$warned): bool {
++   159     4x              $warned = true;
+    160
++   161     4x              return true;
++   162    68x          });
+    163
+    164                 try {
++   165    68x              $ready = stream_select($read, $write, $except, -1);
++   166    68x          } catch (ValueError) {
++   167    68x              $ready = null;
+    168                 } finally {
++   169    68x              restore_error_handler();
+    170                 }
+    171
++   172    68x          if ($ready === false) {
++   173     1x              throw new DescriptorLimit(self::LIMIT);
+    174                 }
+    175
++   176    68x          if ($warned) {
++   177     3x              throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
+    178                 }
+    179
++   180    68x          if (count($this->checked) === self::LIMIT) {
++   181     1x              $this->checked = [];
+    182                 }
+    183
++   184    68x          $this->checked[$id] = true;
+    185             }
+    186
++   187     8x      private function forget(): void
+    188             {
++   189     8x          $closed = static fn(mixed $stream): bool => !is_resource($stream);
+    190
++   191     8x          foreach (array_filter($this->read, $closed) as $id => $_) {
++   192     8x              $this->watching -= count($this->waiters[$id]);
++   193     8x              unset($this->waiters[$id], $this->read[$id]);
+    194                 }
+    195
++   196     8x          foreach (array_filter($this->write, $closed) as $id => $_) {
++   197     2x              $this->watching -= count($this->waiters[-$id]);
++   198     2x              unset($this->waiters[-$id], $this->write[$id]);
+    199                 }
+    200             }
+    201
++   202    23x      private static function idle(?int $nanoseconds): void
+    203             {
++   204    23x          if ($nanoseconds !== null && $nanoseconds > 0) {
++   205    13x              time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
+    206                 }
+    207             }
+    208         }
+```
+
+<sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

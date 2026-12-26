@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/clock/src/Testing/Internal/Assertions.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/clock/src/Testing/Internal/Assertions.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -29,10 +29,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class Assertions
      14         {
-+    15    27x      public static function pass(): void
++    15    29x      public static function pass(): void
      16             {
-+    17    27x          if (class_exists(Assert::class)) {
-+    18    27x              Assert::assertThat(true, Assert::isTrue());
++    17    29x          if (class_exists(Assert::class)) {
++    18    29x              Assert::assertThat(true, Assert::isTrue());
      19                 }
      20             }
      21

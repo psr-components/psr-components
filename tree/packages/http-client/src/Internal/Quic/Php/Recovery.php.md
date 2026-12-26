@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 155 of 155.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `d0ca37c`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -262,11 +262,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     236
 +   237   614x          foreach ($this->sent[$space] as $number => $packet) {
 +   238   614x              while ($index < $count && $ascending[$index][1] < $number) {
-+   239   370x                  ++$index;
++   239   368x                  ++$index;
     240                     }
     241
 +   242   614x              if ($index === $count) {
-+   243   366x                  break;
++   243   364x                  break;
     244                     }
     245
 +   246   614x              if ($number >= $ascending[$index][0]) {
@@ -289,8 +289,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   263   614x          $lost = [];
     264
 +   265   614x          foreach ($this->sent[$space] as $number => $packet) {
-+   266   384x              if ($number > $largest) {
-+   267   366x                  break;
++   266   382x              if ($number > $largest) {
++   267   364x                  break;
     268                     }
     269
 +   270    54x              if ($packet->timeSent <= $lostBefore || $largest >= $number + self::PACKET_THRESHOLD) {
@@ -408,7 +408,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   382   327x                      break;
     383                         }
     384
-+   385   255x                  $duration += $this->maxAckDelayNs * $backoff;
++   385   198x                  $duration += $this->maxAckDelayNs * $backoff;
     386                     }
     387
 +   388   615x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 54 of 54.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -69,11 +69,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    44   658x          $pieces = [];
 +    45   658x          $count = \count($this->starts);
 +    46   658x          for ($k = $this->firstEndingAfter($offset); $k < $count && $this->starts[$k] < $end; ++$k) {
-+    47    44x              $start = $this->starts[$k];
-+    48    44x              if ($start > $cursor) {
++    47    45x              $start = $this->starts[$k];
++    48    45x              if ($start > $cursor) {
 +    49    35x                  $pieces[$cursor] = substr($data, $cursor - $offset, $start - $cursor);
      50                     }
-+    51    44x              $cursor = $start + \strlen($this->segments[$start]);
++    51    45x              $cursor = $start + \strlen($this->segments[$start]);
      52                 }
 +    53   658x          if ($cursor < $end) {
 +    54   658x              $pieces[$cursor] = substr($data, $cursor - $offset);
@@ -90,7 +90,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   651x          $taken = 0;
 +    66   651x          foreach ($this->starts as $start) {
 +    67   643x              if ($start !== $this->readOffset) {
-+    68    54x                  break;
++    68    53x                  break;
      69                     }
 +    70   637x              $segment = $this->segments[$start];
 +    71   637x              unset($this->segments[$start]);
@@ -137,9 +137,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112   658x          $low = 0;
 +   113   658x          $high = \count($this->starts);
 +   114   658x          while ($low < $high) {
-+   115   140x              $mid = ($low + $high) >> 1;
-+   116   140x              $start = $this->starts[$mid];
-+   117   140x              if ($start + \strlen($this->segments[$start]) > $offset) {
++   115   141x              $mid = ($low + $high) >> 1;
++   116   141x              $start = $this->starts[$mid];
++   117   141x              if ($start + \strlen($this->segments[$start]) > $offset) {
 +   118    57x                  $high = $mid;
     119                     } else {
 +   120   131x                  $low = $mid + 1;

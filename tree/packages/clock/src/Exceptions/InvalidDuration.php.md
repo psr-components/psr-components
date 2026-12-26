@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/clock/src/Exceptions/InvalidDuration.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/clock/src/Exceptions/InvalidDuration.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -28,21 +28,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             public const int MAXIMUM_SECONDS = 9_223_372_036_854;
      13
-+    14    34x      public function __construct(
++    14    35x      public function __construct(
      15                 public readonly float $seconds,
      16                 public readonly Operation $operation = Operation::Sleep,
      17             ) {
-+    18    34x          parent::__construct(sprintf(
-+    19    34x              'Cannot %s %s seconds. Pass a finite number of seconds from 0 to %d.',
++    18    35x          parent::__construct(sprintf(
++    19    35x              'Cannot %s %s seconds. Pass a finite number of seconds from 0 to %d.',
      20                     match ($operation) {
-+    21    34x                  Operation::Sleep => 'sleep for',
++    21    35x                  Operation::Sleep => 'sleep for',
 +    22    13x                  Operation::Wait => 'wait for',
 +    23     9x                  Operation::Advance => 'advance the clock by',
-+    24    34x                  Operation::Expect => 'expect a sleep of',
++    24    35x                  Operation::Expect => 'expect a sleep of',
      25                     },
-+    26    34x              is_nan($seconds) ? 'NAN' : (string) $seconds,
-+    27    34x              self::MAXIMUM_SECONDS,
-+    28    34x          ));
++    26    35x              is_nan($seconds) ? 'NAN' : (string) $seconds,
++    27    35x              self::MAXIMUM_SECONDS,
++    28    35x          ));
      29             }
      30         }
 ```

@@ -1,11 +1,37 @@
 [psr-components/psr-components](README.md) / All files
 
-# All 353 files
+# All 379 files
 
 Most uncovered first.
 
 | File | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
+| [packages/async/src/Channel.php](tree/packages/async/src/Channel.php.md) | 100.0% | ██████████ | 93 | 93 | 0 |
+| [packages/async/src/Condition.php](tree/packages/async/src/Condition.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
+| [packages/async/src/Exceptions/Cancelled.php](tree/packages/async/src/Exceptions/Cancelled.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/ChannelClosed.php](tree/packages/async/src/Exceptions/ChannelClosed.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/async/src/Exceptions/Deadlock.php](tree/packages/async/src/Exceptions/Deadlock.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
+| [packages/async/src/Exceptions/DescriptorLimit.php](tree/packages/async/src/Exceptions/DescriptorLimit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/FiberLimit.php](tree/packages/async/src/Exceptions/FiberLimit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/ForeignSuspension.php](tree/packages/async/src/Exceptions/ForeignSuspension.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
+| [packages/async/src/Exceptions/InvalidOption.php](tree/packages/async/src/Exceptions/InvalidOption.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/ScopeClosed.php](tree/packages/async/src/Exceptions/ScopeClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/TimedOut.php](tree/packages/async/src/Exceptions/TimedOut.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Internal/Drivers.php](tree/packages/async/src/Internal/Drivers.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
+| [packages/async/src/Internal/Frame.php](tree/packages/async/src/Internal/Frame.php.md) | 100.0% | ██████████ | 108 | 108 | 0 |
+| [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) | 100.0% | ██████████ | 379 | 379 | 0 |
+| [packages/async/src/Internal/Options.php](tree/packages/async/src/Internal/Options.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
+| [packages/async/src/Internal/PollDriver.php](tree/packages/async/src/Internal/PollDriver.php.md) | 100.0% | ██████████ | 157 | 157 | 0 |
+| [packages/async/src/Internal/Queue.php](tree/packages/async/src/Internal/Queue.php.md) | 100.0% | ██████████ | 34 | 34 | 0 |
+| [packages/async/src/Internal/SelectDriver.php](tree/packages/async/src/Internal/SelectDriver.php.md) | 100.0% | ██████████ | 81 | 81 | 0 |
+| [packages/async/src/Internal/Selection.php](tree/packages/async/src/Internal/Selection.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Internal/Strand.php](tree/packages/async/src/Internal/Strand.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
+| [packages/async/src/Internal/Timers.php](tree/packages/async/src/Internal/Timers.php.md) | 100.0% | ██████████ | 55 | 55 | 0 |
+| [packages/async/src/Io.php](tree/packages/async/src/Io.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [packages/async/src/Runtime.php](tree/packages/async/src/Runtime.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/async/src/Scope.php](tree/packages/async/src/Scope.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
+| [packages/async/src/Semaphore.php](tree/packages/async/src/Semaphore.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
+| [packages/async/src/Task.php](tree/packages/async/src/Task.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
 | [packages/cache/src/ApcuPool.php](tree/packages/cache/src/ApcuPool.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/cache/src/CacheItem.php](tree/packages/cache/src/CacheItem.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |
 | [packages/cache/src/Events/CacheHit.php](tree/packages/cache/src/Events/CacheHit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -47,7 +73,7 @@ Most uncovered first.
 | [packages/clock/src/Internal/Duration.php](tree/packages/clock/src/Internal/Duration.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/clock/src/Internal/Timezone.php](tree/packages/clock/src/Internal/Timezone.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
 | [packages/clock/src/SystemClock.php](tree/packages/clock/src/SystemClock.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
-| [packages/clock/src/Testing/FakeClock.php](tree/packages/clock/src/Testing/FakeClock.php.md) | 100.0% | ██████████ | 74 | 74 | 0 |
+| [packages/clock/src/Testing/FakeClock.php](tree/packages/clock/src/Testing/FakeClock.php.md) | 100.0% | ██████████ | 75 | 75 | 0 |
 | [packages/clock/src/Testing/Internal/Assertions.php](tree/packages/clock/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/clock/src/Testing/InvalidExpectation.php](tree/packages/clock/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/clock/src/Waiting.php](tree/packages/clock/src/Waiting.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |

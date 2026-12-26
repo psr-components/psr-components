@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 177 of 177.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Exchange.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Exchange.php) at `2b67f72`
 
 ## Uncovered lines
 
@@ -386,13 +386,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   361     9x                  $body($decoder->feed($buffer));
     362
 +   363     7x                  while (!$decoder->done()) {
-+   364     3x                      $data = $connection->read($deadline);
++   364     2x                      $data = $connection->read($deadline);
     365
-+   366     3x                      if ($data === '') {
++   366     2x                      if ($data === '') {
 +   367     1x                          throw new Failure(NetworkFailure::Closed, 'the server closed the connection before the last chunk');
     368                             }
     369
-+   370     2x                      $body($decoder->feed($data));
++   370     1x                      $body($decoder->feed($data));
     371                         }
     372
 +   373     6x                  $buffer = $decoder->rest();
