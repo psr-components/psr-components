@@ -13,7 +13,9 @@ use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\Records;
 use PsrComponents\Async\Tests\Support\Virtual;
+use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
+use PsrComponents\Clock\Waiting;
 
 it('delivers Cancelled where a cancelled task waits, and its scope does not fail', function (): void {
     $log = [];
@@ -701,4 +703,94 @@ it('clears the deadline of a scope it tears down', function (): void {
 
             return 'second';
         }))->toBe('second')->and(Virtual::elapsed($clock))->toBe(10.0);
+});
+
+it('lets a task being torn down reach the loop through Waiting::wait()', function (bool $discarded): void {
+    $clock = new ProbeClock();
+    $reads = 0;
+    $clock->probe = static function () use ($clock, $discarded, &$reads): void {
+        if ($discarded && Loop::strand() === null && ++$reads === 2) {
+            $clock->probe = null;
+
+            throw new DomainException('clock failed');
+        }
+    };
+    $log = [];
+
+    try {
+        new Runtime($clock)->run(static function () use (&$log, $discarded): void {
+            Scope::open(static function (Scope $scope) use (&$log, $discarded): void {
+                $scope->spawn(static function () use (&$log): void {
+                    try {
+                        Task::sleep(5);
+                    } finally {
+                        try {
+                            $log[] = Waiting::wait(new SystemClock(), 60) ? 'waited' : 'refused';
+                        } catch (Cancelled) {
+                            $log[] = 'wait threw';
+                        }
+                    }
+                });
+                Task::pass();
+
+                if (!$discarded) {
+                    Fiber::suspend();
+                }
+
+                Task::sleep(5);
+            });
+        });
+    } catch (DomainException|ForeignSuspension) {
+    }
+
+    expect($log)->toBe(['wait threw']);
+})->with(['after a foreign suspension' => [false], 'while a failed run is discarded' => [true]]);
+
+it('keeps a task being torn down recognised after a run inside its finally tears down its own task', function (): void {
+    $log = [];
+    Virtual::run(static function () use (&$log): void {
+        try {
+            Scope::open(static function (Scope $scope) use (&$log): void {
+                $scope->spawn(static function () use (&$log): void {
+                    Scope::open(static function (Scope $inner) use (&$log): void {
+                        $inner->spawn(static function () use (&$log): void {
+                            try {
+                                Task::sleep(5);
+                            } finally {
+                                try {
+                                    new Runtime(new FakeClock('2026-01-01 00:00:00'))->run(static fn() => Fiber::suspend());
+                                } catch (ForeignSuspension) {
+                                    $log[] = 'nested run failed';
+                                }
+
+                                try {
+                                    Task::pass();
+                                    $log[] = 'passed';
+                                } catch (Cancelled) {
+                                    $log[] = 'pass threw';
+                                }
+                            }
+                        });
+                        Task::pass();
+                        Fiber::suspend();
+                    });
+                });
+            });
+        } catch (ForeignSuspension) {
+        }
+    });
+
+    expect($log)->toBe(['nested run failed', 'pass threw']);
+});
+
+it('does nothing when the frame of a scope that has closed is cancelled', function (): void {
+    [$value] = Virtual::run(static function (): string {
+        $kept = Scope::open(static fn(Scope $scope): Scope => $scope);
+        new ReflectionProperty(Scope::class, 'frame')->getValue($kept)->cancel();
+        Task::sleep(1);
+
+        return 'slept';
+    });
+
+    expect($value)->toBe('slept');
 });

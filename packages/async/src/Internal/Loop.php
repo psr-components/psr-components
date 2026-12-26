@@ -118,12 +118,14 @@ final class Loop implements Scheduler
 
         try {
             Waiting::within($this, function () use ($root): void {
-                $this->drive($root);
-            });
-        } catch (Throwable $exception) {
-            $this->discard($root);
+                try {
+                    $this->drive($root);
+                } catch (Throwable $exception) {
+                    $this->discard($root);
 
-            throw $exception;
+                    throw $exception;
+                }
+            });
         } finally {
             $this->driving = false;
             self::$current = $running;
@@ -296,7 +298,7 @@ final class Loop implements Scheduler
     {
         $strand = self::$current;
 
-        return $strand instanceof Strand && $strand->loop === $this && $strand->fiber === $fiber;
+        return $strand instanceof Strand && $strand->loop === $this && ($strand->fiber === $fiber || spl_object_id($fiber) === self::$dying);
     }
 
     private function drive(Strand $root): void
@@ -369,14 +371,14 @@ final class Loop implements Scheduler
     private function release(Strand $from): void
     {
         $strands = [$from];
-        $dying = [];
+        $fibers = [];
 
         while (($strand = array_pop($strands)) instanceof Strand) {
             $strand->halted = true;
             $strand->cancelled = true;
 
             if ($strand->fiber instanceof Fiber) {
-                $dying[spl_object_id($strand->fiber)] = $strand;
+                $fibers[spl_object_id($strand->fiber)] = $strand;
             }
 
             for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
@@ -397,16 +399,17 @@ final class Loop implements Scheduler
         }
 
         $running = self::$current;
+        $dying = self::$dying;
 
         try {
-            foreach ($dying as $id => $strand) {
+            foreach (array_reverse($fibers, true) as $id => $strand) {
                 self::$current = $strand;
                 self::$dying = $id;
                 $strand->fiber = null;
             }
         } finally {
             self::$current = $running;
-            self::$dying = 0;
+            self::$dying = $dying;
         }
     }
 

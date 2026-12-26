@@ -532,3 +532,43 @@ it('ends quietly when a task calls exit() while others are parked', function ():
     expect($status)->toBe(3)->and($stderr)->toBe('')
         ->and(explode("\n", trim($stdout)))->toEqualCanonicalizing(['finally 0', 'finally 1', 'finally 2']);
 });
+
+it('unwinds the tasks under a torn-down task before the task itself', function (): void {
+    $log = [];
+    $caught = null;
+
+    try {
+        new Runtime(new FakeClock('2026-01-01 00:00:00'))->run(static function () use (&$log): void {
+            Scope::open(static function (Scope $scope) use (&$log): void {
+                $scope->spawn(static function () use (&$log): void {
+                    Scope::open(static function (Scope $inner) use (&$log): void {
+                        $inner->spawn(static function () use (&$log): void {
+                            try {
+                                Task::sleep(5);
+                            } finally {
+                                $log[] = 'grandchild unwound';
+                            }
+                        });
+
+                        try {
+                            Task::sleep(5);
+                        } finally {
+                            $log[] = 'child unwound';
+                        }
+                    });
+                });
+                Task::pass();
+                Task::pass();
+
+                try {
+                    Fiber::suspend();
+                } finally {
+                    $log[] = 'root unwound';
+                }
+            });
+        });
+    } catch (ForeignSuspension $caught) {
+    }
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($log)->toBe(['grandchild unwound', 'child unwound', 'root unwound']);
+});
