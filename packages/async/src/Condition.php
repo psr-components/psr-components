@@ -20,7 +20,14 @@ final readonly class Condition
 
     public function wait(float|int|null $timeout = null): bool
     {
-        return $this->park($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $nanoseconds = $timeout === null ? null : Options::nanoseconds('timeout', $timeout);
+        $strand = Loop::strand();
+
+        if ($strand instanceof Strand) {
+            return $strand->loop->park($this->waiters, $nanoseconds) === $this->waiters;
+        }
+
+        return $this->outside($timeout);
     }
 
     public function wake(): void
@@ -39,14 +46,8 @@ final readonly class Condition
         }
     }
 
-    private function park(?int $nanoseconds): bool
+    private function outside(float|int|null $timeout): bool
     {
-        $strand = Loop::strand();
-
-        if ($strand instanceof Strand) {
-            return $strand->loop->park($this->waiters, $nanoseconds) === $this->waiters;
-        }
-
-        return Loop::outside(fn(): bool => $this->park($nanoseconds));
+        return Loop::outside(fn(): bool => $this->wait($timeout));
     }
 }
