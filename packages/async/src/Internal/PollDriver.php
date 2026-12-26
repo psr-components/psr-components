@@ -14,7 +14,7 @@ use Override;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use StreamPollHandle;
 use Time\Duration;
-use WeakReference;
+use WeakMap;
 
 /** @internal */
 final class PollDriver implements Driver
@@ -30,6 +30,9 @@ final class PollDriver implements Driver
     private const array EVENTS = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
 
     private const array UNPOLLABLE = [0o100000 => true, 0o020000 => true, 0o060000 => true];
+
+    /** @var ?WeakMap<self, true> */
+    private static ?WeakMap $live = null;
 
     private ?Context $context = null;
 
@@ -208,7 +211,12 @@ final class PollDriver implements Driver
         }
 
         if (!$this->context instanceof Context) {
-            register_shutdown_function(self::release(...), WeakReference::create($this));
+            if (!self::$live instanceof WeakMap) {
+                self::$live = new WeakMap();
+                register_shutdown_function(self::release(...));
+            }
+
+            self::$live[$this] = true;
         }
 
         $context = new Context();
@@ -278,14 +286,15 @@ final class PollDriver implements Driver
         }
     }
 
-    /** @param WeakReference<self> $driver */
-    private static function release(WeakReference $driver): void
+    private static function release(): void
     {
-        $self = $driver->get();
+        $process = (int) getmypid();
 
-        if ($self instanceof self && $self->process !== (int) getmypid()) {
-            $self->context = null;
-            $self->watchers = [];
+        foreach (self::$live ?? [] as $driver => $_) {
+            if ($driver->process !== $process) {
+                $driver->context = null;
+                $driver->watchers = [];
+            }
         }
     }
 
