@@ -7,7 +7,6 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Descriptors;
@@ -115,9 +114,8 @@ it('tries the other addresses of a host when the first refuses', function (): vo
 
 it('hands the QUIC connection to the dialed hook before the handshake', function (): void {
     $server = H3Server::start([]);
-    $loop = new Loop();
     $dialed = [];
-    $connection = $loop->run(static function () use ($server, &$dialed): Connection {
+    $connection = Tasks::run(static function () use ($server, &$dialed): Connection {
         return Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5), static function (QuicConnection $quic) use (&$dialed): void {
             $dialed[] = [$quic, $quic->established()];
         });

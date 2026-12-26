@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
 use Closure;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
-use PsrComponents\Http\Client\Internal\Io\Task;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 use RuntimeException;
@@ -68,7 +71,7 @@ final class UdpServer
     public static function start(?TestServer $server = null, ?Closure $hook = null, ?Closure $accept = null, int $port = 0, int $delayMs = 0, bool $stallHandshake = false, bool $blackHole = false, string $host = self::HOST): self
     {
         $udp = new self($server ?? self::testServer(), $hook, $accept, $port, $delayMs, $stallHandshake, $blackHole, $host);
-        $udp->task = Loop::running()->spawn($udp->serve(...));
+        $udp->task = Tasks::spawn($udp->serve(...));
 
         return $udp;
     }
@@ -100,7 +103,11 @@ final class UdpServer
                 return false;
             }
 
-            Loop::running()->sleep(self::POLL_SECONDS);
+            if (Runtime::running()) {
+                Task::sleep(self::POLL_SECONDS);
+            } else {
+                Loop::running()->sleep(self::POLL_SECONDS);
+            }
         }
 
         return true;
@@ -167,9 +174,7 @@ final class UdpServer
 
     public function stop(): void
     {
-        if ($this->task instanceof Task) {
-            Loop::running()->cancel($this->task->fiber);
-        }
+        $this->task?->cancel();
 
         fclose($this->socket);
     }
@@ -179,7 +184,7 @@ final class UdpServer
         $this->socket = self::bind(self::HOST, $this->port);
         stream_set_blocking($this->socket, false);
         $this->stallHandshake = false;
-        $this->task = Loop::running()->spawn($this->serve(...));
+        $this->task = Tasks::spawn($this->serve(...));
     }
 
     public static function refuse(QuicConnection $connection): bool
@@ -220,15 +225,17 @@ final class UdpServer
         return $result;
     }
 
-    private function serve(): never
+    private function serve(): void
     {
         for (;;) {
+            $socket = $this->socket;
             $timers = array_filter([...array_map(static fn(TestServer $server): ?int => $server->timer(), $this->servers()), $this->due], \is_int(...));
             $timer = $timers === [] ? null : min($timers);
 
-            try {
-                Loop::running()->readable($this->socket, Deadline::in($timer === null ? self::IDLE_SECONDS : (float) max(0, $timer - hrtime(true)) / 1e9));
-            } catch (Failure) {
+            Io::readable($socket, $timer === null ? self::IDLE_SECONDS : (float) max(0, $timer - hrtime(true)) / 1e9);
+
+            if (!\is_resource($socket)) {
+                return;
             }
 
             $now = hrtime(true);

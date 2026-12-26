@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\Containers;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 
 beforeEach(function (): void {
     if (getenv('QUIC_INTEROP') !== '1') {
@@ -24,7 +24,7 @@ afterEach(fn() => Containers::stopAll());
 
 it('completes a handshake with aioquic, verifying its certificate, and agrees on hq-interop', function (): void {
     $server = Containers::aioquic([]);
-    $result = new Loop()->run(static function () use ($server): array {
+    $result = Tasks::run(static function () use ($server): array {
         $connection = $server->connect(['hq-interop']);
         Driver::until($connection, $connection->established(...), Deadline::in(10));
         $result = [$connection->established(), $connection->alpn()];
@@ -46,7 +46,7 @@ it('fetches a 9 MiB file from aioquic over hq-interop, past the stream and conne
     }
 
     $server = Containers::aioquic($files);
-    [$first, $concurrent, $streams] = new Loop()->run(static function () use ($server): array {
+    [$first, $concurrent, $streams] = Tasks::run(static function () use ($server): array {
         $connection = $server->connect(['hq-interop']);
         Driver::until($connection, $connection->established(...), Deadline::in(10));
         $fetch = static function (array $paths) use ($connection): array {
@@ -92,7 +92,7 @@ it('fetches a 9 MiB file from aioquic over hq-interop, past the stream and conne
 
 it('completes a handshake with Caddy, verifying its certificate, and agrees on h3', function (): void {
     $server = Containers::caddy();
-    $result = new Loop()->run(static function () use ($server): array {
+    $result = Tasks::run(static function () use ($server): array {
         $connection = $server->connect(['h3']);
         Driver::until($connection, $connection->established(...), Deadline::in(10));
         $result = [$connection->established(), $connection->alpn()];
@@ -135,7 +135,7 @@ it('exchanges HTTP/3 control streams with Caddy, closes with H3_NO_ERROR and hea
             public function close(): void {}
         };
     };
-    [$control, $settings, $closed, $quiet] = new Loop()->run(static function () use ($server, $kept, &$udp): array {
+    [$control, $settings, $closed, $quiet] = Tasks::run(static function () use ($server, $kept, &$udp): array {
         $connection = $server->connect(['h3'], $kept);
         Driver::until($connection, $connection->established(...), Deadline::in(10));
         $control = $connection->openUnidirectional() ?? throw new RuntimeException('Caddy allowed no unidirectional stream.');

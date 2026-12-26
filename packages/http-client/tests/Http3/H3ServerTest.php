@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ResetStream;
@@ -20,6 +20,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Quic\Link;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer as Http1Server;
 
 afterEach(fn() => H3Server::stopAll());
@@ -27,7 +28,7 @@ afterEach(fn() => H3Server::stopAll());
 it('answers a hand-built GET with a response the frame reader and QPACK decoder read back', function (): void {
     $server = H3Server::start([H3Reply::response(200, ['x' => 'y'], 'hi')]);
     $get = H3::get($server);
-    $bytes = new Loop()->run(static function () use ($server, $get): string {
+    $bytes = Tasks::run(static function () use ($server, $get): string {
         $quic = H3::connect($server);
 
         return H3::receive($quic, H3::send($quic, $get));
@@ -40,7 +41,7 @@ it('answers a hand-built GET with a response the frame reader and QPACK decoder 
 it('records the fields and body of a request and echoes the body', function (): void {
     $server = H3Server::start([H3Reply::echo()]);
     $post = [[':method', 'POST'], [':scheme', 'https'], [':authority', '127.0.0.1'], [':path', '/upload'], ['content-type', 'text/plain']];
-    $bytes = new Loop()->run(static function () use ($server, $post): string {
+    $bytes = Tasks::run(static function () use ($server, $post): string {
         $quic = H3::connect($server);
 
         return H3::receive($quic, H3::send($quic, $post, 'payload'));
@@ -52,7 +53,7 @@ it('records the fields and body of a request and echoes the body', function (): 
 
 it('opens its control stream with SETTINGS and records the SETTINGS our control stream sent', function (): void {
     $server = H3Server::start([]);
-    [$incoming, $control, $settings] = new Loop()->run(static function () use ($server): array {
+    [$incoming, $control, $settings] = Tasks::run(static function () use ($server): array {
         $quic = H3::connect($server);
         $ours = (int) $quic->openUnidirectional();
         $quic->write($ours, "\x00" . Frames::settings([0x06 => 65_536]));
@@ -78,7 +79,7 @@ it('opens its control stream with SETTINGS and records the SETTINGS our control 
 it('resets a request stream with the scripted code', function (): void {
     $server = H3Server::start([H3Reply::reset(0x10b)]);
     $get = H3::get($server);
-    $code = new Loop()->run(static function () use ($server, $get): ?int {
+    $code = Tasks::run(static function () use ($server, $get): ?int {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get);
         Driver::until($quic, static fn(): bool => $quic->resetReceived($id) !== null, Deadline::in(5));
@@ -92,7 +93,7 @@ it('resets a request stream with the scripted code', function (): void {
 it('stops a request stream with the scripted code as soon as its HEADERS arrive', function (): void {
     $server = H3Server::start([H3Reply::stop(0x100)->early()]);
     $get = H3::get($server);
-    $code = new Loop()->run(static function () use ($server, $get): ?int {
+    $code = Tasks::run(static function () use ($server, $get): ?int {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get, fin: false);
         Driver::until($quic, static fn(): bool => $quic->stopReceived($id) !== null, Deadline::in(5));
@@ -106,7 +107,7 @@ it('stops a request stream with the scripted code as soon as its HEADERS arrive'
 
 it('grants the bidirectional streams it is told to', function (int $maxStreams): void {
     $server = H3Server::start([], $maxStreams);
-    $available = new Loop()->run(static fn(): int => H3::connect($server)->availableBidirectional());
+    $available = Tasks::run(static fn(): int => H3::connect($server)->availableBidirectional());
 
     expect($available)->toBe($maxStreams);
 })->with([2, 100]);
@@ -114,7 +115,7 @@ it('grants the bidirectional streams it is told to', function (int $maxStreams):
 it('answers on HEADERS before the request ends when early', function (): void {
     $server = H3Server::start([H3Reply::response(413)->early()]);
     $get = H3::get($server);
-    [$bytes, $requests] = new Loop()->run(static function () use ($server, $get): array {
+    [$bytes, $requests] = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get, 'part', fin: false);
         $bytes = H3::receive($quic, $id);
@@ -129,7 +130,7 @@ it('answers on HEADERS before the request ends when early', function (): void {
 it('records RESET_STREAM and STOP_SENDING from the client and keeps the abandoned request', function (): void {
     $server = H3Server::start([H3Reply::silent()]);
     $get = H3::get($server);
-    $events = new Loop()->run(static function () use ($server, $get): array {
+    $events = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get, 'abc', fin: false);
         Driver::until($quic, static fn(): bool => $server->requests() !== [], Deadline::in(5));
@@ -169,7 +170,7 @@ it('records a RESET_STREAM or STOP_SENDING the client retransmits once', functio
 it('writes raw bytes on the request stream, with or without FIN', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200']]) . H3::data('raw')), H3Reply::raw(H3::headers([[':status', '204']]), false)]);
     $get = H3::get($server);
-    [$first, $second, $finished] = new Loop()->run(static function () use ($server, $get): array {
+    [$first, $second, $finished] = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $first = H3::receive($quic, H3::send($quic, $get));
         $id = H3::send($quic, $get);
@@ -179,7 +180,7 @@ it('writes raw bytes on the request stream, with or without FIN', function (): v
 
             return $second !== '';
         }, Deadline::in(5));
-        Loop::running()->sleep(0.1);
+        Task::sleep(0.1);
         $quic->process();
 
         return [$first, $second . $quic->read($id), $quic->finished($id)];
@@ -193,7 +194,7 @@ it('writes raw bytes on the request stream, with or without FIN', function (): v
 it('writes control-stream bytes, opens further unidirectional streams and sends GOAWAY after the reply', function (): void {
     $server = H3Server::start([H3Reply::response(200)->control(Frames::encode(0x21, 'grease'))->uni(0x21, 'extra', true)->thenGoaway(4)]);
     $get = H3::get($server);
-    [$response, $streams] = new Loop()->run(static function () use ($server, $get): array {
+    [$response, $streams] = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get);
         $response = H3::receive($quic, $id);
@@ -222,7 +223,7 @@ it('writes control-stream bytes, opens further unidirectional streams and sends 
 it('closes the connection with an application code after the reply, or after reading the request when silent', function (H3Reply $reply, string $expected): void {
     $server = H3Server::start([$reply]);
     $get = H3::get($server);
-    [$bytes, $failure, $closed] = new Loop()->run(static function () use ($server, $get): array {
+    [$bytes, $failure, $closed] = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $id = H3::send($quic, $get);
         $bytes = '';
@@ -253,7 +254,7 @@ it('closes the connection with an application code after the reply, or after rea
 it('delays a reply by the given time', function (): void {
     $server = H3Server::start([H3Reply::response(200)->delayed(300_000)]);
     $get = H3::get($server);
-    [$bytes, $elapsed] = new Loop()->run(static function () use ($server, $get): array {
+    [$bytes, $elapsed] = Tasks::run(static function () use ($server, $get): array {
         $quic = H3::connect($server);
         $started = hrtime(true);
         $bytes = H3::receive($quic, H3::send($quic, $get));
@@ -266,7 +267,7 @@ it('delays a reply by the given time', function (): void {
 });
 
 it('runs its hook again when the time the hook asks for comes, not only on the idle poll', function (): void {
-    $stamps = new Loop()->run(static function (): array {
+    $stamps = Tasks::run(static function (): array {
         $stamps = [];
         $udp = UdpServer::start(hook: static function (TestServer $server, int $now) use (&$stamps): int {
             $stamps[] = $now;
@@ -289,7 +290,7 @@ it('runs its hook again when the time the hook asks for comes, not only on the i
 it('answers requests in arrival order across connections', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'first'), H3Reply::response(201, [], 'second')]);
     $get = H3::get($server);
-    [$first, $second] = new Loop()->run(static function () use ($server, $get): array {
+    [$first, $second] = Tasks::run(static function () use ($server, $get): array {
         $one = H3::connect($server);
         $first = H3::receive($one, H3::send($one, $get));
         $two = H3::connect($server);
@@ -306,7 +307,7 @@ it('answers requests in arrival order across connections', function (): void {
 it('stops the request stream after an early response when told to', function (): void {
     $server = H3Server::start([H3Reply::response(413)->early()->thenStop(0x100)]);
     $post = [[':method', 'POST'], [':scheme', 'https'], [':authority', '127.0.0.1'], [':path', '/upload']];
-    [$bytes, $code] = new Loop()->run(static function () use ($server, $post): array {
+    [$bytes, $code] = Tasks::run(static function () use ($server, $post): array {
         $quic = H3::connect($server);
         $id = H3::send($quic, $post, 'start of a large body', fin: false);
         $bytes = '';
@@ -326,7 +327,7 @@ it('stops the request stream after an early response when told to', function ():
 it('counts the QUIC connections it accepted', function (): void {
     $server = H3Server::start([H3Reply::response(200), H3Reply::response(200)]);
     $get = H3::get($server);
-    new Loop()->run(static function () use ($server, $get): void {
+    Tasks::run(static function () use ($server, $get): void {
         $one = H3::connect($server);
         H3::receive($one, H3::send($one, $get));
         $two = H3::connect($server);

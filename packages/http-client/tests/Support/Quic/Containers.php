@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
 use Closure;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http3;
-use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
@@ -144,14 +143,12 @@ final class Containers
     /** @param resource $socket */
     public static function quiet($socket, float $seconds): bool
     {
-        Loop::running()->sleep(0.2);
+        Task::sleep(0.2);
 
         while (\is_string(self::datagram($socket))) {
         }
 
-        try {
-            Loop::running()->readable($socket, Deadline::in($seconds));
-        } catch (Failure) {
+        if (!Io::readable($socket, $seconds)) {
             return true;
         }
 
