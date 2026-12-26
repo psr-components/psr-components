@@ -9,6 +9,7 @@ use Generator;
 use InvalidArgumentException;
 use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\ParamProviders;
+use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
@@ -57,6 +58,7 @@ final class ColdStartBench
 
     private static function psrComponents(): int
     {
+        Loop::drain();
         $work = [];
 
         for ($i = 0; $i < 2; ++$i) {
