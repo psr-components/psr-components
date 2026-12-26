@@ -155,22 +155,51 @@ it('rebuilds its context before it unwatches in a new process, leaving the inher
         ->and($driver->watching())->toBe(0);
 });
 
-it('lets go of its context at shutdown only in a process other than the one that built it', function (): void {
-    $driver = new PollDriver();
+it('lets go at shutdown of the context of every driver built in another process, and only of those', function (): void {
     [$a, $peer] = Pairs::sockets();
-    $driver->watch($a, false, new stdClass());
-    $release = function (): void {
-        self::release(WeakReference::create($this));
+    [$inherited, $own] = [new PollDriver(), new PollDriver()];
+    $inherited->watch($a, false, new stdClass());
+    $own->watch($a, true, new stdClass());
+    $release = static function (): void {
+        self::release();
     };
-    $release->call($driver);
-    $kept = (fn(): mixed => $this->context)->call($driver);
+    $state = fn(): array => [$this->context, $this->watchers];
+    Closure::bind($release, null, PollDriver::class)();
+    $kept = $state->call($inherited);
     (function (): void {
         $this->process = -1;
-    })->call($driver);
-    $release->call($driver);
+    })->call($inherited);
+    Closure::bind($release, null, PollDriver::class)();
 
-    expect($kept)->toBeInstanceOf(Context::class)
-        ->and((fn(): array => [$this->context, $this->watchers])->call($driver))->toBe([null, []]);
+    expect($kept[0])->toBeInstanceOf(Context::class)
+        ->and($state->call($inherited))->toBe([null, []])
+        ->and($state->call($own)[0])->toBeInstanceOf(Context::class)
+        ->and($state->call($own)[1])->toHaveCount(1);
+});
+
+it('leaves nothing behind for the drivers it has freed, however many there were', function (): void {
+    $use = static function (int $drivers): int {
+        gc_collect_cycles();
+        $before = memory_get_usage();
+
+        for ($i = 0; $i < $drivers; ++$i) {
+            $driver = new PollDriver();
+            [$a, $peer] = Pairs::sockets();
+            $waiter = new stdClass();
+            $driver->watch($a, false, $waiter);
+            $driver->unwatch($a, false, $waiter);
+            fclose($a);
+            fclose($peer);
+            unset($driver);
+        }
+
+        gc_collect_cycles();
+
+        return memory_get_usage() - $before;
+    };
+    $use(100);
+
+    expect($use(4_000) - $use(400))->toBeLessThan(65_536);
 });
 
 it('lets a failed wait reach the caller unchanged unless a signal interrupted it', function (): void {
