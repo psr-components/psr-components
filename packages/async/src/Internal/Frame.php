@@ -124,13 +124,6 @@ final class Frame extends Waiter
             return;
         }
 
-        try {
-            $this->loop->logger?->warning('A scope dropped {class} while it unwound: {message}', [
-                'class' => $error::class,
-                'message' => $error->getMessage(),
-                'exception' => $error,
-            ]);
-        } catch (Throwable) {
-        }
+        $this->loop->drop($error);
     }
 }
