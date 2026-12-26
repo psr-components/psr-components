@@ -2,23 +2,24 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 
 afterEach(fn() => H3Server::stopAll());
 
 it('fails a request the server resets with H3_REQUEST_REJECTED as Unprocessed and serves the next', function (): void {
     $server = H3Server::start([H3Reply::reset(0x10b), H3Reply::response(200, [], 'next')]);
     $get = H3::get($server);
-    [$failed, $next] = new Loop()->run(static function () use ($server, $get): array {
+    [$failed, $next] = Tasks::run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
 
         return [H3Session::send($session, $get), H3Session::send($session, $get)];
@@ -31,7 +32,7 @@ it('fails a request the server resets with H3_REQUEST_REJECTED as Unprocessed an
 
 it('fails a request the server resets with another code as Closed, sent, naming the code', function (): void {
     $server = H3Server::start([H3Reply::reset(0x102)]);
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), H3::get($server)));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), H3::get($server)));
 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, 'the server reset the request stream with H3_INTERNAL_ERROR (0x102). Retry the request; if it keeps happening, report it to the server operator.']);
 });
@@ -39,7 +40,7 @@ it('fails a request the server resets with another code as Closed, sent, naming 
 it('fails a request the server abandons after it began to answer as Closed and sent, never as Unprocessed', function (H3Reply $reply, string $message): void {
     $server = H3Server::start([$reply]);
     $post = H3Session::post($server, '/pay');
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, false, $message]);
 })->with([
@@ -72,7 +73,7 @@ it('fails a request the server abandons after it began to answer as Closed and s
 it('reports a request whose response began as sent and not stale when the connection then idles out', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenForgetOnceAcked()], idleTimeoutMs: 150);
     $post = H3Session::post($server, '/pay');
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Closed, true, false]);
 });
@@ -81,7 +82,7 @@ it('reports a request whose response began as sent and not stale when the server
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenFallSilentOnceAcked()], idleTimeoutMs: 150);
     $post = H3Session::post($server, '/pay');
     $started = hrtime(true);
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Timeout, true, false])
         ->and($failed instanceof Failure ? $failed->getMessage() : '')->toMatch('/^the server sent nothing for 0\.\d+ seconds, so the QUIC connection timed out\. Retry the request on a new connection\.$/')
@@ -91,7 +92,7 @@ it('reports a request whose response began as sent and not stale when the server
 it('returns a complete response the server follows at once with a reset or a GOAWAY that covers its stream', function (H3Reply $reply): void {
     $server = H3Server::start([$reply]);
     $post = H3Session::post($server, '/pay');
-    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
+    $result = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
 
     expect($result)->toBe([200, [], 'complete']);
 })->with([
@@ -103,7 +104,7 @@ it('stops uploading when the server answers early and stops the stream, returns 
     $server = H3Server::start([H3Reply::response(413)->early()->thenStop($code), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
     $body = str_repeat('x', 2 << 20);
-    [$early, $next, $closed] = new Loop()->run(static function () use ($server, $post, $body): array {
+    [$early, $next, $closed] = Tasks::run(static function () use ($server, $post, $body): array {
         $session = new Session(H3::connect($server));
         $early = H3Session::send($session, $post, $body);
 
@@ -128,7 +129,7 @@ it('returns the complete response when the server stops the request stream befor
     $server = H3Server::start([H3Reply::stop($code)->early()->thenLater(H3Reply::response(405, [], 'no uploads here'), 200_000), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
     $body = str_repeat('x', 2 << 20);
-    [$stopped, $next, $closed] = new Loop()->run(static function () use ($server, $post, $body): array {
+    [$stopped, $next, $closed] = Tasks::run(static function () use ($server, $post, $body): array {
         $session = new Session(H3::connect($server));
         $stopped = H3Session::send($session, $post, $body);
 
@@ -151,7 +152,7 @@ it('returns the complete response when the server stops the request stream befor
 it('fails promptly with the reset when the server stops the request stream and then resets it, and serves the next request', function (int $code, string $class, string|array $expected): void {
     $server = H3Server::start([H3Reply::stop($code)->early()->thenLater(H3Reply::reset($code), 200_000), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
-    [$failed, $seconds, $next] = new Loop()->run(static function () use ($server, $post): array {
+    [$failed, $seconds, $next] = Tasks::run(static function () use ($server, $post): array {
         $session = new Session(H3::connect($server));
         $started = hrtime(true);
         $failed = H3Session::send($session, $post, str_repeat('x', 1 << 20));
@@ -172,7 +173,7 @@ it('fails promptly with the reset when the server stops the request stream and t
 it('fails a request the server stops and never answers at its deadline, and serves the next request', function (int $code): void {
     $server = H3Server::start([H3Reply::stop($code)->early(), H3Reply::response(200, [], 'next')]);
     $post = H3Session::post($server);
-    [$failed, $next, $closed] = new Loop()->run(static function () use ($server, $post): array {
+    [$failed, $next, $closed] = Tasks::run(static function () use ($server, $post): array {
         $session = new Session(H3::connect($server));
         $failed = H3Session::send($session, $post, str_repeat('x', 1 << 20), timeout: 0.5);
 
@@ -191,12 +192,12 @@ it('fails a request the server stops and never answers at its deadline, and serv
 it('cancels a response whose sink refuses it mid-body while a concurrent request completes, and reuses the session', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], str_repeat('b', 5 << 20)), H3Reply::response(200, [], 'beside')->delayed(200_000), H3Reply::response(200, [], 'later')]);
     $get = H3::get($server);
-    [$results, $later, $closed] = new Loop()->run(static function () use ($server, $get): array {
+    [$results, $later, $closed] = Tasks::run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
         $results = H3Session::concurrently([
             static fn(): array|Throwable => H3Session::send($session, $get, sinkFor: H3Session::sink(100_000)),
             static function () use ($session, $get): array|Throwable {
-                Loop::running()->sleep(0.05);
+                Task::sleep(0.05);
 
                 return H3Session::send($session, $get);
             },
@@ -216,7 +217,7 @@ it('cancels a response whose sink refuses it mid-body while a concurrent request
 it('raises Timeout when the deadline passes mid-body, cancels the stream and reuses the session', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200']]) . H3::data(str_repeat('b', 100_000)), false), H3Reply::response(200, [], 'later')]);
     $get = H3::get($server);
-    [$failed, $later, $closed] = new Loop()->run(static function () use ($server, $get): array {
+    [$failed, $later, $closed] = Tasks::run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
         $failed = H3Session::send($session, $get, timeout: 0.5);
 
@@ -233,10 +234,10 @@ it('raises Timeout when the deadline passes mid-body, cancels the stream and reu
 it('finishes the streams below a GOAWAY ID, fails those at or above it as Unprocessed and opens no stream once draining', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'zero')->delayed(300_000), H3Reply::response(200, [], 'four')->delayed(300_000), H3Reply::silent()->thenGoaway(8)]);
     $get = H3::get($server);
-    [$results, $draining, $after, $alive] = new Loop()->run(static function () use ($server, $get): array {
+    [$results, $draining, $after, $alive] = Tasks::run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
         $results = H3Session::concurrently(array_map(static fn(int $n): Closure => static function () use ($session, $get, $n): array|Throwable {
-            Loop::running()->sleep(0.05 * $n);
+            Task::sleep(0.05 * $n);
 
             return H3Session::send($session, $get);
         }, range(0, 2)));
@@ -259,12 +260,12 @@ it('finishes the streams below a GOAWAY ID, fails those at or above it as Unproc
 it('fails open requests with the QUIC failure when the server closes the connection, stale only without response bytes', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false), H3Reply::silent()->thenClose(0x101)->delayed(200_000)]);
     $get = H3::get($server);
-    [$results, $closed] = new Loop()->run(static function () use ($server, $get): array {
+    [$results, $closed] = Tasks::run(static function () use ($server, $get): array {
         $session = new Session(H3::connect($server));
         $results = H3Session::concurrently([
             static fn(): array|Throwable => H3Session::send($session, $get),
             static function () use ($session, $get): array|Throwable {
-                Loop::running()->sleep(0.05);
+                Task::sleep(0.05);
 
                 return H3Session::send($session, $get);
             },
@@ -284,7 +285,7 @@ it('fails open requests with the QUIC failure when the server closes the connect
 it('returns a complete response the server follows at once with CONNECTION_CLOSE', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'body')->thenClose(0x100)]);
     $get = H3::get($server);
-    $result = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
+    $result = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
 
     expect($result)->toBe([200, [], 'body']);
 })->repeat(5);
@@ -292,7 +293,7 @@ it('returns a complete response the server follows at once with CONNECTION_CLOSE
 it('treats a request answered only with an interim response as not yet answered', function (H3Reply $reply, Closure $outcome, mixed $expected): void {
     $server = H3Server::start([$reply]);
     $get = H3::get($server);
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get, timeout: 2));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get, timeout: 2));
 
     expect($outcome($failed))->toBe($expected);
 })->with([
@@ -311,7 +312,7 @@ it('treats a request answered only with an interim response as not yet answered'
 it('fails a response the server cuts off with CONNECTION_CLOSE as Closed, sent and not stale', function (): void {
     $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '100']]) . H3::data('partial'), false)->thenClose(0x100)]);
     $get = H3::get($server);
-    $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
+    $failed = Tasks::run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $get));
 
     expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Closed, true, false, 'the server closed the QUIC connection with H3_NO_ERROR (0x100): no reason given. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.']);
 })->repeat(3);
@@ -319,7 +320,7 @@ it('fails a response the server cuts off with CONNECTION_CLOSE as Closed, sent a
 it('completes ten concurrent requests over two streams of credit, reporting each grant through onLimit', function (): void {
     $server = H3Server::start(array_map(static fn(int $n): H3Reply => H3Reply::response(200, [], 'reply ' . $n), range(0, 9)), 2);
     $get = H3::get($server);
-    [$results, $grants, $samples] = new Loop()->run(static function () use ($server, $get): array {
+    [$results, $grants, $samples] = Tasks::run(static function () use ($server, $get): array {
         $grants = 0;
         $samples = [];
         $session = null;
@@ -348,16 +349,16 @@ it('completes ten concurrent requests over two streams of credit, reporting each
 
 it('reports a session as dead after a GOAWAY, a server close or the QUIC idle timeout while idle', function (H3Reply $reply, int $idleTimeoutMs, float $idle): void {
     $server = H3Server::start([$reply], idleTimeoutMs: $idleTimeoutMs);
-    [$result, $alive] = new Loop()->run(static function () use ($server, $idle): array {
+    [$result, $alive] = Tasks::run(static function () use ($server, $idle): array {
         $session = new Session(H3::connect($server));
         $result = H3Session::send($session, H3::get($server));
-        Loop::running()->sleep($idle);
+        Task::sleep($idle);
 
         return [$result, H3Session::eventually(static function () use ($session): bool {
             $alive = $session->alive();
 
             if ($alive) {
-                Loop::running()->sleep(0.05);
+                Task::sleep(0.05);
             }
 
             return $alive;

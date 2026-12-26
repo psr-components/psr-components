@@ -8,6 +8,8 @@ use Closure;
 use Fiber;
 use LogicException;
 use Override;
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
@@ -58,12 +60,23 @@ final class Session implements Multiplexed
      */
     private array $parked = [];
 
+    private bool $reading = false;
+
+    private bool $stale = false;
+
+    private readonly Condition $waiters;
+
+    private readonly Condition $kick;
+
     public function __construct(
         private readonly QuicConnection $quic,
         private readonly Encoder $encoder = new Encoder(),
         private readonly Decoder $decoder = new Decoder(),
         private readonly ?Closure $onLimit = null,
+        ?Condition $kick = null,
     ) {
+        $this->waiters = new Condition();
+        $this->kick = $kick ?? new Condition();
         $this->peers = new PeerStreams($quic);
         $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => $decoder->maxSize]);
         $this->credit = $quic->availableBidirectional();
@@ -108,7 +121,9 @@ final class Session implements Multiplexed
             $this->quic->keepAlive($this->requests !== []);
             $this->drive();
 
-            if ($this->pumping instanceof Fiber) {
+            if (Runtime::running()) {
+                $this->interrupt();
+            } elseif ($this->pumping instanceof Fiber) {
                 Loop::running()->interrupt($this->pumping);
             }
         }
@@ -175,6 +190,7 @@ final class Session implements Multiplexed
 
         Oversized::check($fields, $this->peers->maxFieldSection, 'SETTINGS_MAX_FIELD_SECTION_SIZE');
         $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
+        $this->stale = true;
         $this->requests[$stream->id] = $stream;
         $this->quic->keepAlive(true);
         --$this->credit;
@@ -202,6 +218,7 @@ final class Session implements Multiplexed
             while ($stream->uploading()) {
                 if ($this->turn($stream)) {
                     $written = $this->quic->write($stream->id, $bytes, $fin);
+                    $this->stale = true;
                     $stream->wrote($written);
                     $bytes = substr($bytes, $written);
 
@@ -248,7 +265,9 @@ final class Session implements Multiplexed
         unset($this->writers[$stream->id]);
         $this->wake();
 
-        if ($this->pumping instanceof Fiber && $this->pumping !== Fiber::getCurrent()) {
+        if (Runtime::running()) {
+            $this->interrupt();
+        } elseif ($this->pumping instanceof Fiber && $this->pumping !== Fiber::getCurrent()) {
             Loop::running()->interrupt($this->pumping);
         }
     }
@@ -256,6 +275,14 @@ final class Session implements Multiplexed
     /** @param Closure(): bool $done */
     private function await(Closure $done, Deadline $deadline): void
     {
+        if (Runtime::running()) {
+            while (!$done()) {
+                $this->take($done, $deadline);
+            }
+
+            return;
+        }
+
         while (!$done()) {
             if ($this->pumping instanceof Fiber) {
                 $this->park($deadline);
@@ -275,6 +302,44 @@ final class Session implements Multiplexed
                 $this->pumping = null;
                 $this->wake();
             }
+        }
+    }
+
+    /** @param Closure(): bool $done */
+    private function take(Closure $done, Deadline $deadline): void
+    {
+        if ($this->reading) {
+            if ($this->stale) {
+                $this->stale = false;
+                $this->kick->wake();
+            }
+
+            if (!$this->waiters->wait($deadline->remaining())) {
+                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+            }
+
+            return;
+        }
+
+        $this->reading = true;
+
+        try {
+            $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
+                $this->pass();
+                $this->stale = false;
+
+                return $done();
+            }, $deadline, $this->kick));
+        } finally {
+            $this->reading = false;
+            $this->waiters->wakeAll();
+        }
+    }
+
+    private function interrupt(): void
+    {
+        if ($this->reading) {
+            $this->kick->wake();
         }
     }
 
@@ -368,6 +433,7 @@ final class Session implements Multiplexed
         }
 
         $this->wake();
+        $this->waiters->wakeAll();
         $available = $this->quic->availableBidirectional();
 
         if ($available > $this->credit && $this->onLimit instanceof Closure) {
@@ -384,6 +450,7 @@ final class Session implements Multiplexed
         }
 
         $this->control ??= $this->quic->openUnidirectional();
+        $this->stale = true;
 
         if ($this->control !== null) {
             $this->preface = substr($this->preface, $this->quic->write($this->control, $this->preface));
@@ -433,6 +500,7 @@ final class Session implements Multiplexed
     {
         $this->quic->stop($stream->id, $code->value);
         $this->quic->reset($stream->id, $code->value);
+        $this->stale = true;
         $stream->closeSending();
     }
 
@@ -440,6 +508,7 @@ final class Session implements Multiplexed
     {
         if ($stream->id >= 0 && !$stream->sendClosed && !$this->closed() && $this->quic->stopReceived($stream->id) === null) {
             $this->quic->reset($stream->id, $code->value);
+            $this->stale = true;
             $stream->closeSending();
         }
     }
@@ -455,6 +524,7 @@ final class Session implements Multiplexed
             }
         }
 
+        $this->kick->wake();
         $this->quic->close($error->error->value, $error->getMessage());
     }
 
