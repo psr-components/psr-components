@@ -39,27 +39,31 @@ final class Semaphore
             return Loop::outside(fn(): mixed => $this->hold($body));
         }
 
-        $free = $this->permits > 0;
+        $held = $this->permits > 0;
 
-        if ($free) {
+        if ($held) {
             --$this->permits;
-        } else {
-            $strand->loop->park($this->waiters);
         }
 
         try {
-            if ($free) {
+            if ($held) {
                 $strand->loop->tick();
+            } else {
+                $strand->loop->park($this->waiters);
+                $held = true;
             }
 
             return $body();
         } finally {
-            $next = $this->waiters->shift();
+            if ($held || $strand->value === $this) {
+                $strand->value = null;
+                $next = $this->waiters->shift();
 
-            if ($next instanceof Strand) {
-                $next->loop->wake($next);
-            } else {
-                ++$this->permits;
+                if ($next instanceof Strand) {
+                    $next->loop->wake($next, $this);
+                } else {
+                    ++$this->permits;
+                }
             }
         }
     }
