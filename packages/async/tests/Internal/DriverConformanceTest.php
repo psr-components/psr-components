@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Io\Poll\Context;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\PollDriver;
@@ -11,7 +12,21 @@ use PsrComponents\Async\Tests\Support\Pairs;
 dataset('drivers', [
     'select' => fn(): Driver => new SelectDriver(),
     'poll' => fn(): Driver => new PollDriver(),
+    'poll, deciding as it does outside Linux' => function (): Driver {
+        if (PHP_VERSION_ID < 80_600) {
+            Context::$kqueue = true;
+        }
+
+        return new PollDriver('Darwin');
+    },
+    ...(PHP_VERSION_ID < 80_600 && PHP_OS_FAMILY !== 'Linux' ? ['poll, deciding as it does on Linux' => fn(): Driver => new PollDriver('Linux')] : []),
 ]);
+
+afterEach(function (): void {
+    if (PHP_VERSION_ID < 80_600) {
+        Context::$kqueue = false;
+    }
+});
 
 it('reports nothing while nothing is ready', function (Closure $make): void {
     $driver = $make();
@@ -194,7 +209,39 @@ it('reports a file ready for reading and writing at once, as select() does', fun
 })->with('drivers')->with([
     'a regular file' => [fn(): mixed => fopen(__FILE__, 'r')],
     'php://temp' => [fn(): mixed => fopen('php://temp', 'r+')],
+    'a regular file at its end' => [function (): mixed {
+        $file = fopen(__FILE__, 'r');
+
+        if ($file !== false) {
+            fseek($file, 0, SEEK_END);
+        }
+
+        return $file;
+    }],
+    'an empty temporary file' => [fn(): mixed => tmpfile()],
 ]);
+
+it('watches a pipe until there is something to read, though PHP calls it a file', function (Closure $make): void {
+    $driver = $make();
+    $process = proc_open([PHP_BINARY, '-r', 'fgets(STDIN); echo "x";'], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+    $waiter = new stdClass();
+
+    expect($process)->toBeResource()->and(stream_get_meta_data($pipes[1])['stream_type'])->toBe('STDIO');
+
+    try {
+        $driver->watch($pipes[1], false, $waiter);
+
+        expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(1);
+
+        fwrite($pipes[0], "\n");
+
+        expect($driver->wait(5_000_000_000))->toBe([$waiter])->and(fread($pipes[1], 1))->toBe('x');
+    } finally {
+        fclose($pipes[0]);
+        fclose($pipes[1]);
+        proc_close($process);
+    }
+})->with('drivers')->skip(PHP_OS_FAMILY === 'Windows', 'needs pipes that can be polled');
 
 it('reports /dev/null readable and writable, as select() does', function (Closure $make, string $mode, bool $write): void {
     $driver = $make();
