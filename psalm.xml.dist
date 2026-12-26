@@ -41,6 +41,7 @@
         <TaintedSleep>
             <errorLevel type="suppress">
                 <file name="packages/async/src/Internal/SelectDriver.php" />
+                <file name="packages/async/src/Internal/PollDriver.php" />
             </errorLevel>
         </TaintedSleep>
         <PossiblyNullFunctionCall>

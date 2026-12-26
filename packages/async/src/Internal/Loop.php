@@ -13,6 +13,7 @@ use LogicException;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\FiberLimit;
@@ -65,12 +66,16 @@ final class Loop implements Scheduler
 
     private readonly int $origin;
 
+    public readonly Backend $backend;
+
     public function __construct(
         private readonly ClockInterface $clock,
         public readonly ?LoggerInterface $logger,
         public readonly int $stall,
         private ?Driver $driver = null,
+        ?Backend $backend = null,
     ) {
+        $this->backend = $backend ?? Drivers::detect();
         $this->virtual = $clock instanceof VirtualClock ? $clock : null;
         $this->origin = $this->virtual instanceof VirtualClock ? self::microseconds($this->virtual->now()) : 0;
     }
@@ -116,7 +121,7 @@ final class Loop implements Scheduler
     public function run(Closure $main): mixed
     {
         if ($this->driving) {
-            return new self($this->clock, $this->logger, $this->stall)->run($main);
+            return new self($this->clock, $this->logger, $this->stall, backend: $this->backend)->run($main);
         }
 
         $root = new Strand($this, $main);
@@ -319,7 +324,7 @@ final class Loop implements Scheduler
     public function ready(mixed $stream, bool $write): void
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
-        $driver = $this->driver ??= new SelectDriver();
+        $driver = $this->driver();
         $driver->watch($stream, $write, $strand);
 
         if ($strand->cancelled) {
@@ -336,7 +341,7 @@ final class Loop implements Scheduler
     /** @param resource $stream */
     public function callback(mixed $stream, bool $write, Closure $callback): void
     {
-        ($this->driver ??= new SelectDriver())->watch($stream, $write, $callback);
+        $this->driver()->watch($stream, $write, $callback);
     }
 
     /**
@@ -642,7 +647,7 @@ final class Loop implements Scheduler
 
     private function poll(?int $timeout): void
     {
-        foreach (($this->driver ??= new SelectDriver())->wait($timeout) as $waiter) {
+        foreach ($this->driver()->wait($timeout) as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;
                 $this->wake($waiter);
@@ -650,6 +655,11 @@ final class Loop implements Scheduler
                 $waiter();
             }
         }
+    }
+
+    private function driver(): Driver
+    {
+        return $this->driver ??= Drivers::make($this->backend);
     }
 
     private function now(): int

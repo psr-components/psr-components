@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Async\Internal;
+
+use Io\Poll\Context;
+use Io\Poll\Event;
+use Io\Poll\FailedHandleAddException;
+use Io\Poll\FailedPollWaitException;
+use Io\Poll\InvalidHandleException;
+use Io\Poll\Watcher;
+use Override;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use StreamPollHandle;
+use Time\Duration;
+
+/** @internal */
+final class PollDriver implements Driver
+{
+    private const int LONGEST = 86_400_000_000_000;
+
+    private const int BOUND = 1_000_000_000;
+
+    private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
+
+    private const array EVENTS = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
+
+    private ?Context $context = null;
+
+    private int $process = 0;
+
+    private readonly Duration $zero;
+
+    private readonly Duration $bound;
+
+    /** @var array<int, resource|closed-resource> */
+    private array $streams = [];
+
+    /** @var array<int, Watcher> */
+    private array $watchers = [];
+
+    /** @var array<int, true> */
+    private array $unpolled = [];
+
+    /** @var array<int, array<int, object>> */
+    private array $waiters = [];
+
+    private int $armed = 0;
+
+    private int $watching = 0;
+
+    public function __construct()
+    {
+        $this->zero = Duration::fromNanoseconds(0);
+        $this->bound = Duration::fromNanoseconds(self::BOUND);
+    }
+
+    #[Override]
+    public function watch(mixed $stream, bool $write, object $waiter): void
+    {
+        if (!isset(self::STREAMS[get_debug_type($stream)])) {
+            throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
+        }
+
+        $id = (int) $stream;
+        $key = $write ? -$id : $id;
+        $context = $this->context();
+        $added = !isset($this->streams[$id]);
+
+        if ($added) {
+            $this->add($context, $stream, $id, $write ? 2 : 1);
+        }
+
+        if (!$write && !isset($this->unpolled[$id])) {
+            self::fill($stream);
+        }
+
+        $widened = !$added && !isset($this->waiters[$key]);
+        $this->waiters[$key][++$this->armed] = $waiter;
+        ++$this->watching;
+
+        if ($widened) {
+            $this->arm($id);
+        }
+    }
+
+    #[Override]
+    public function unwatch(mixed $stream, bool $write, object $waiter): void
+    {
+        $id = (int) $stream;
+        $key = $write ? -$id : $id;
+        $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
+
+        if ($armed === false) {
+            return;
+        }
+
+        unset($this->waiters[$key][$armed]);
+        --$this->watching;
+
+        if ($this->waiters[$key] !== []) {
+            return;
+        }
+
+        unset($this->waiters[$key]);
+        $this->arm($id);
+    }
+
+    #[Override]
+    public function watching(): int
+    {
+        return $this->watching;
+    }
+
+    #[Override]
+    public function wait(?int $nanoseconds): array
+    {
+        if ($this->streams === []) {
+            self::idle($nanoseconds);
+
+            return [];
+        }
+
+        $context = $this->context();
+
+        if ($this->unpolled !== [] || $nanoseconds === 0) {
+            $timeout = $this->zero;
+        } elseif ($nanoseconds === null) {
+            $timeout = $this->bound;
+        } else {
+            $timeout = Duration::fromNanoseconds($nanoseconds < self::LONGEST ? $nanoseconds : self::LONGEST);
+        }
+
+        try {
+            $watchers = $context->wait($timeout);
+        } catch (FailedPollWaitException) {
+            return [];
+        }
+
+        $waiters = [];
+
+        foreach ($watchers as $watcher) {
+            /** @var int $id */
+            $id = $watcher->getData();
+
+            if (isset($this->waiters[$id], $this->waiters[-$id])) {
+                $write = $watcher->hasTriggered(Event::Write);
+                $read = !$write || $watcher->hasTriggered(Event::Read);
+            } else {
+                $read = isset($this->waiters[$id]);
+                $write = !$read;
+            }
+
+            if ($read) {
+                $waiters += $this->waiters[$id];
+                unset($this->waiters[$id]);
+            }
+
+            if ($write) {
+                $waiters += $this->waiters[-$id];
+                unset($this->waiters[-$id]);
+            }
+
+            $this->arm($id);
+        }
+
+        foreach ($this->unpolled as $id => $_) {
+            if (is_resource($this->streams[$id])) {
+                $waiters += ($this->waiters[$id] ?? []) + ($this->waiters[-$id] ?? []);
+            } else {
+                $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
+            }
+
+            unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->unpolled[$id]);
+        }
+
+        if ($waiters === []) {
+            if ($timeout === $this->bound) {
+                $this->forget();
+            }
+
+            return [];
+        }
+
+        $this->watching -= count($waiters);
+        ksort($waiters);
+
+        return array_values($waiters);
+    }
+
+    private function context(): Context
+    {
+        $process = (int) getmypid();
+
+        if ($this->context instanceof Context && $this->process === $process) {
+            return $this->context;
+        }
+
+        $context = new Context();
+        $this->context = $context;
+        $this->process = $process;
+
+        foreach ($this->watchers as $id => $_) {
+            $events = $this->events($id);
+
+            if ($events > 0 && is_resource($this->streams[$id])) {
+                $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), self::EVENTS[$events], $id);
+            }
+        }
+
+        return $context;
+    }
+
+    /** @param resource $stream */
+    private function add(Context $context, mixed $stream, int $id, int $events): void
+    {
+        try {
+            $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
+        } catch (InvalidHandleException) {
+            throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
+        } catch (FailedHandleAddException) {
+            $this->unpolled[$id] = true;
+        }
+
+        $this->streams[$id] = $stream;
+    }
+
+    private function arm(int $id): void
+    {
+        $events = $this->events($id);
+        $watcher = $this->watchers[$id] ?? null;
+
+        if ($watcher instanceof Watcher && $watcher->isActive()) {
+            if ($events === 0) {
+                $watcher->remove();
+            } else {
+                $watcher->modifyEvents(self::EVENTS[$events]);
+            }
+        }
+
+        if ($events === 0) {
+            unset($this->streams[$id], $this->watchers[$id], $this->unpolled[$id]);
+        }
+    }
+
+    /** @return int<0, 3> */
+    private function events(int $id): int
+    {
+        return (isset($this->waiters[$id]) ? 1 : 0) | (isset($this->waiters[-$id]) ? 2 : 0);
+    }
+
+    private function forget(): void
+    {
+        foreach ($this->streams as $id => $stream) {
+            if (!is_resource($stream)) {
+                $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
+                unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id]);
+            }
+        }
+    }
+
+    /** @param resource $stream */
+    private static function fill(mixed $stream): void
+    {
+        $meta = stream_get_meta_data($stream);
+
+        if (!isset($meta['crypto']) || $meta['unread_bytes'] > 0) {
+            return;
+        }
+
+        $read = [$stream];
+        $write = null;
+        $except = null;
+        @stream_select($read, $write, $except, 0);
+    }
+
+    private static function idle(?int $nanoseconds): void
+    {
+        if ($nanoseconds !== null && $nanoseconds > 0) {
+            time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
+        }
+    }
+}

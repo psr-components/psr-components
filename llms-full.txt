@@ -129,6 +129,7 @@ namespace PsrComponents\Async;
 
 final readonly class Runtime
 {
+    public Backend $backend;
     public function __construct(?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, float|int $stall = 0.1);
     public function run(\Closure $main): mixed;
 }
