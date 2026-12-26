@@ -31,6 +31,8 @@ final class PollDriver implements Driver
 
     private const array UNPOLLABLE = [0o100000 => true, 0o020000 => true, 0o060000 => true];
 
+    private const array FILES = ['STDIO' => true, 'TEMP' => true];
+
     /** @var ?WeakMap<self, true> */
     private static ?WeakMap $live = null;
 
@@ -41,6 +43,8 @@ final class PollDriver implements Driver
     private readonly Duration $zero;
 
     private readonly Duration $bound;
+
+    private readonly bool $foresees;
 
     /** @var array<int, resource|closed-resource> */
     private array $streams = [];
@@ -64,10 +68,11 @@ final class PollDriver implements Driver
 
     private int $watching = 0;
 
-    public function __construct()
+    public function __construct(string $family = PHP_OS_FAMILY)
     {
         $this->zero = Duration::fromNanoseconds(0);
         $this->bound = Duration::fromNanoseconds(self::BOUND);
+        $this->foresees = $family !== 'Linux';
     }
 
     #[Override]
@@ -295,6 +300,13 @@ final class PollDriver implements Driver
      */
     private function add(Context $context, mixed $stream, int $id, int $events): void
     {
+        if ($this->foresees && self::regular($stream)) {
+            $this->unpolled[$id] = true;
+            $this->streams[$id] = $stream;
+
+            return;
+        }
+
         try {
             $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
             $this->masks[$id] = $events;
@@ -357,6 +369,12 @@ final class PollDriver implements Driver
                 $driver->watchers = [];
             }
         }
+    }
+
+    /** @param resource $stream */
+    private static function regular(mixed $stream): bool
+    {
+        return isset(self::FILES[stream_get_meta_data($stream)['stream_type']]) && ((fstat($stream)['mode'] ?? 0) & 0o170000) === 0o100000;
     }
 
     /** @param resource $stream */

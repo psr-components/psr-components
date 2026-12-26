@@ -20,6 +20,8 @@ final class Context
 
     public static ?int $waitFailure = null;
 
+    public static bool $kqueue = false;
+
     /** @var array<int, Watcher> */
     private array $watchers = [];
 
@@ -38,7 +40,7 @@ final class Context
         $type = $meta['stream_type'];
         $mode = (fstat($stream)['mode'] ?? 0) & 0o170000;
 
-        if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true) && !stream_isatty($stream))) {
+        if (!(self::$kqueue && self::file($stream)) && ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true) && !stream_isatty($stream)))) {
             throw new FailedHandleAddException('Failed to add handle', self::UNSUPPORTED);
         }
 
@@ -50,6 +52,20 @@ final class Context
         $this->watchers[spl_object_id($watcher)] = $watcher;
 
         return $watcher;
+    }
+
+    /** @param resource $stream */
+    private static function file(mixed $stream): bool
+    {
+        $type = stream_get_meta_data($stream)['stream_type'];
+
+        return $type === 'TEMP' || ($type === 'STDIO' && ((fstat($stream)['mode'] ?? 0) & 0o170000) === 0o100000);
+    }
+
+    /** @param resource $stream */
+    private static function ended(mixed $stream): bool
+    {
+        return self::file($stream) && ftell($stream) >= (fstat($stream)['size'] ?? 0);
     }
 
     /** @param resource $stream */
@@ -100,7 +116,7 @@ final class Context
 
             $stream = $watcher->handle->stream;
 
-            if (in_array(Event::Read, $watcher->events, true)) {
+            if (in_array(Event::Read, $watcher->events, true) && !(self::$kqueue && self::ended($stream))) {
                 $read[$key] = $stream;
                 $meta = stream_get_meta_data($stream);
 
