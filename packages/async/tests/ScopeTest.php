@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ScopeClosed;
@@ -87,7 +88,7 @@ it('awaits a task from outside its runtime on the default loop', function (): vo
         $fiber = new Fiber(static function () use ($task): string {
             try {
                 $task->await();
-            } catch (LogicException) {
+            } catch (Deadlock) {
                 return 'nothing could wake it';
             }
 
