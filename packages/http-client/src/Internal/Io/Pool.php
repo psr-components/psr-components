@@ -191,6 +191,7 @@ final class Pool
     public function discard(Connection $connection): void
     {
         $id = spl_object_id($connection);
+        $held = !$connection->shared() || isset($this->shared[$connection->origin][$id]);
         unset($this->shared[$connection->origin][$id], $this->streams[$id]);
 
         if (($this->shared[$connection->origin] ?? null) === []) {
@@ -198,7 +199,10 @@ final class Pool
         }
 
         $connection->close();
-        $this->vacate($connection->origin);
+
+        if ($held) {
+            $this->vacate($connection->origin);
+        }
     }
 
     public function vacate(string $origin): void
@@ -269,8 +273,10 @@ final class Pool
                 continue;
             }
 
-            if ($this->streams[$id] === 0 && !$connection->alive()) {
-                $this->discard($connection);
+            if ($this->unused($connection) && !$connection->alive()) {
+                if ($this->unused($connection)) {
+                    $this->discard($connection);
+                }
 
                 continue;
             }
@@ -333,6 +339,12 @@ final class Pool
         }
     }
 
+    /** @phpstan-impure */
+    private function unused(Connection $connection): bool
+    {
+        return ($this->streams[spl_object_id($connection)] ?? null) === 0;
+    }
+
     /** @return list<Connection> */
     private function stalled(string $origin): array
     {
@@ -357,7 +369,7 @@ final class Pool
                 self::park($waiter, $deadline, $stalled !== []);
 
                 foreach ($stalled as $connection) {
-                    if (($this->streams[spl_object_id($connection)] ?? null) === 0 && !$connection->alive()) {
+                    if ($this->unused($connection) && !$connection->alive() && $this->unused($connection)) {
                         $this->discard($connection);
                     }
                 }
