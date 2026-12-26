@@ -14,6 +14,7 @@ use Override;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use StreamPollHandle;
 use Time\Duration;
+use WeakReference;
 
 /** @internal */
 final class PollDriver implements Driver
@@ -21,6 +22,8 @@ final class PollDriver implements Driver
     private const int LONGEST = 86_400_000_000_000;
 
     private const int BOUND = 1_000_000_000;
+
+    private const int INTERRUPTED = 7;
 
     private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
 
@@ -98,6 +101,7 @@ final class PollDriver implements Driver
             return;
         }
 
+        $this->context();
         unset($this->waiters[$key][$armed]);
         --$this->watching;
 
@@ -136,7 +140,11 @@ final class PollDriver implements Driver
 
         try {
             $watchers = $context->wait($timeout);
-        } catch (FailedPollWaitException) {
+        } catch (FailedPollWaitException $failure) {
+            if ($failure->getCode() !== self::INTERRUPTED) {
+                throw $failure;
+            }
+
             return [];
         }
 
@@ -197,6 +205,10 @@ final class PollDriver implements Driver
 
         if ($this->context instanceof Context && $this->process === $process) {
             return $this->context;
+        }
+
+        if (!$this->context instanceof Context) {
+            register_shutdown_function(self::release(...), WeakReference::create($this));
         }
 
         $context = new Context();
@@ -263,6 +275,17 @@ final class PollDriver implements Driver
                 $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
                 unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id]);
             }
+        }
+    }
+
+    /** @param WeakReference<self> $driver */
+    private static function release(WeakReference $driver): void
+    {
+        $self = $driver->get();
+
+        if ($self instanceof self && $self->process !== (int) getmypid()) {
+            $self->context = null;
+            $self->watchers = [];
         }
     }
 
