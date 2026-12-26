@@ -65,6 +65,8 @@ final class Loop implements Scheduler
 
     private bool $announced = false;
 
+    private bool $measured = true;
+
     private readonly ?VirtualClock $virtual;
 
     private readonly int $origin;
@@ -126,6 +128,7 @@ final class Loop implements Scheduler
         if ($this->driving) {
             $nested = new self($this->clock, $this->logger, $this->stall, backend: $this->backend);
             $nested->announced = true;
+            $nested->measured = false;
 
             return $nested->run($main);
         }
@@ -372,7 +375,7 @@ final class Loop implements Scheduler
             $ready = $this->ready;
             $this->ready = [];
 
-            if (!$this->logger instanceof \Psr\Log\LoggerInterface) {
+            if (!$this->logger instanceof \Psr\Log\LoggerInterface || !$this->measured) {
                 foreach ($ready as $strand) {
                     $this->step($strand);
                 }
@@ -613,7 +616,7 @@ final class Loop implements Scheduler
     {
         $work = new ReflectionFunction($strand->work);
         $this->log(LogLevel::WARNING, 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.', [
-            'seconds' => $elapsed / 1_000_000_000,
+            'seconds' => (float) $elapsed / 1e9,
             'file' => (string) $work->getFileName(),
             'line' => (int) $work->getStartLine(),
         ]);
