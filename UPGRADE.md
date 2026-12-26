@@ -23,15 +23,14 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 
 ### psr-components/clock
 
-- A clock of your own that implements `VirtualClock` must add `advance(float|int $by): void` and `record(float|int $seconds): void`
 - `FakeClock::$sleeps` → `FakeClock::slept()`: `$clock->slept()` returns the same list of seconds
 - `FakeClock::assertNeverSlept()` → `FakeClock::assertNothingSlept()`
 - `InvalidExpectation::$times` → `InvalidExpectation::$expectation`, which names the argument (`times` or `match`); the constructor is `(string $expectation, string $message)`
 - A match closure that returns something other than a bool throws `InvalidExpectation`; it used to count as no match, so `assertNotSlept(fn ($s) => 1)` passed
 - New: `FakeClock::reset()` forgets the recorded sleeps and keeps the current time
 - `new InvalidDuration($seconds, $action)` → `new InvalidDuration($seconds, $operation)`, where `$operation` is the new string-backed enum `Operation` instead of a string: `'advance'` → `Operation::Advance`, `'wait'` → `Operation::Wait`, `'expect a sleep'` → `Operation::Expect`, and `Operation::Sleep` is the default; `InvalidDuration::$operation` holds it
-- New: `VirtualClock`, an interface that extends `SleepingClock` with no methods of its own; `FakeClock` implements it
-- `Waiting::wait()` inside a scheduled fiber treats only a `VirtualClock` as virtual time. A `SleepingClock` of your own that wraps `SystemClock` used to block the whole batch and now hands the wait to the scheduler. A fake clock of your own that should move its time forward instead: `final class StepClock implements SleepingClock` → `final class StepClock implements VirtualClock`
+- New: `VirtualClock`, an interface that extends `SleepingClock` with `advance(float|int $by): void`, which moves time and records no sleep, and `record(float|int $seconds): void`, which records a sleep and moves no time; `FakeClock` implements it
+- `Waiting::wait()` inside a scheduled fiber treats only a `VirtualClock` as virtual time. A `SleepingClock` of your own that wraps `SystemClock` used to block the whole batch and now hands the wait to the scheduler. A fake clock of your own that should move its time forward instead: `final class StepClock implements SleepingClock` → `final class StepClock implements VirtualClock`, with `advance()` and `record()`
 - `Scheduler::sleep(float $seconds)` → `Scheduler::sleep(float|int $seconds)`: a scheduler of your own widens its parameter
 - `new Waiting()` → call `Waiting::wait()` and `Waiting::within()` statically; the constructor is private
 

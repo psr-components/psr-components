@@ -2,7 +2,7 @@
 
 [![Coverage](https://raw.githubusercontent.com/psr-components/psr-components/coverlint/coverage.svg)](https://github.com/psr-components/psr-components/blob/coverlint/README.md)
 
-Fast, strictly typed PSR implementations for PHP 8.5. The eleven packages work with `new` and no setup, and meet only at PSR interfaces, so you can mix them with any other implementation.
+Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The twelve packages work with `new` and no setup, and meet only at PSR interfaces, so you can mix them with any other implementation.
 
 ## Installation
 
@@ -17,6 +17,7 @@ Or install one package, such as `composer require psr-components/http-client`. R
 | Package | PSR | Highlights |
 | --- | --- | --- |
 | [`psr-components/all`](packages/all) | all | every package below in one install |
+| [`psr-components/async`](packages/async) | none | a Fiber runtime with structured concurrency |
 | [`psr-components/cache`](packages/cache) | PSR-6 | memory, filesystem, and APCu pools with tags |
 | [`psr-components/clock`](packages/clock) | PSR-20 | a system clock and a fake for tests |
 | [`psr-components/container`](packages/container) | PSR-11 | autowiring, scopes, and lazy services |

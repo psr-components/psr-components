@@ -1,12 +1,13 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "psr-components",
-  "description": "Implementations of eleven PHP-FIG standards for PHP 8.5, one Composer package each: PSR-3 logger (log), PSR-6 cache pools (cache), PSR-7 HTTP messages (http-message), PSR-11 container (container), PSR-13 links (link), PSR-14 event dispatcher (event-dispatcher), PSR-15 middleware pipeline (http-handlers), PSR-16 simple cache (simple-cache), PSR-17 HTTP factory (http-factory), PSR-18 HTTP client (http-client) and PSR-20 clock (clock). Packages with I/O or state include fakes for tests.",
+  "description": "Implementations of eleven PHP-FIG standards for PHP 8.5 and a Fiber runtime (async), one Composer package each: PSR-3 logger (log), PSR-6 cache pools (cache), PSR-7 HTTP messages (http-message), PSR-11 container (container), PSR-13 links (link), PSR-14 event dispatcher (event-dispatcher), PSR-15 middleware (http-handlers), PSR-16 simple cache (simple-cache), PSR-17 HTTP factory (http-factory), PSR-18 HTTP client (http-client) and PSR-20 clock (clock). Packages with I/O or state ship test fakes.",
   "folders": [
     "packages",
     "docs"
   ],
   "excludeFolders": [
+    "packages/async/tests",
     "packages/cache/tests",
     "packages/clock/tests",
     "packages/container/tests",

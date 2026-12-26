@@ -1,6 +1,6 @@
 # psr-components/async
 
-A Fiber runtime for PHP 8.5 with structured concurrency. Tasks live in scopes, a scope waits for every task in it, and canceling or timing out a scope unwinds all of them. It runs on `stream_select`, or on PHP 8.6's `Io\Poll` where available, and needs no extension.
+A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`, and spawns, switches and passes values between tasks faster than Revolt, AMPHP and ReactPHP ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async)).
 
 ## Installation
 
@@ -11,29 +11,97 @@ composer require psr-components/async
 ## Quickstart
 
 ```php
-use PsrComponents\Async\Scope;
+use PsrComponents\Async\{Io, Runtime, Scope};
 
 [$user, $orders] = Scope::all([
     fn() => $api->user(7),
     fn() => $api->orders(7),
 ]);
+
+new Runtime(logger: $logger)->run(function () use ($server): void {
+    Scope::open(function (Scope $scope) use ($server): void {
+        for (;;) {
+            Io::readable($server);
+            $connection = stream_socket_accept($server, 0);
+            $scope->spawn(static fn() => serve($connection));
+        }
+    });
+});
+
+$reply = Scope::open(function () use ($socket): string {
+    Io::readable($socket);
+
+    return fread($socket, 8192);
+}, timeout: 2.5);
 ```
 
-`Scope::all()` runs every closure at once and returns their values keyed like the input. The first one to throw cancels the rest and its exception comes out unchanged.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own. The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+
+## Usage
+
+- **Scopes.** A task starts only through `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so `Scope::open()` returns only when every task started in it has finished, and `Runtime::run()` only when nothing is left. A spawned task starts once the code that spawned it waits. `$task->await()` returns the task's value or rethrows what it threw, and `$task->done` says whether it has finished. Scopes and tasks can be handed to other tasks.
+- **Failure.** The first throwable from a scope's body or one of its tasks fails the scope: the rest are canceled, and `open()` waits for them to unwind, then rethrows that throwable unchanged. A throwable raised while the scope unwinds is logged and dropped. A task that must not bring its scope down catches its own exceptions.
+- **Cancellation.** `$task->cancel()` cancels a task and everything under it, and `$scope->cancel()` cancels the tasks of a scope but not its body. A canceled task gets `Cancelled` where it waits, and again at every later wait until it has left the canceled scope; a task canceled before it started never runs. `finally` blocks run, and clean-up that has to wait goes in `Scope::shield($body, timeout: 5)`, whose timeout is required. See [scopes and cancellation](docs/scopes.md).
+- **Timeouts.** `Scope::open($body, timeout: 2.5)` sets a deadline when the scope opens. When it passes, the scope is canceled, body included, and `open()` throws `TimedOut` once everything has unwound, unless nothing was interrupted. A blocking call is not interrupted: the deadline is enforced where the body and its tasks wait.
+- **Groups.** `Scope::all($work, limit: 10)` runs every closure, at most `limit` at once, and returns their values under the keys of the input; a generator is pulled only as slots free up. `Scope::race($work)` returns the value of the first closure to finish, or rethrows its throwable, and cancels the rest. The first to finish is final, and a race ignores keys.
+- **Channels.** `new Channel(capacity: 10)`: `send()` waits while the channel is full and `receive()` while it is empty, and with a capacity of 0 every send waits for a receiver. Once it is closed, receivers drain what it holds and then get `ChannelClosed`, where `foreach ($channel as $value)` stops. `Channel::select($a, $b)` waits on several channels and returns `[$key, $value]` for exactly one, `$key` being the argument's position or name, and no other channel loses a value.
+- **Condition and Semaphore.** `$condition->wait()` suspends until `wake()` resumes the task that has waited longest, or `wakeAll()` every waiter; a wake with no one waiting is not remembered. `new Semaphore(3)` lets at most three tasks into `hold($body)` at once, in arrival order, and `hold()` always gives its permit back.
+- **Streams.** `Io::readable($stream)` and `Io::writable($stream)` suspend the task until a read or a write would not block, counting bytes PHP or OpenSSL has already buffered. Readiness is level-triggered: a second wait without a read returns at once. Make the stream non-blocking, and bound the wait with a scope's timeout. A stream that other code closes while a task waits on it does not wake the task, so cancel the task first. [Backends and limits](docs/drivers.md) says which streams can be watched.
+- **With no runtime.** A call that can wait, made outside any task (in a script, a php-fpm request or another library's Fiber), runs on a default runtime with the system clock and no logger, and returns once it has finished; `Task::sleep()` there just sleeps. Create a `Runtime` to choose the clock and the logger. Inside a task, `run()` of the same runtime runs `$main` in place, and `run()` of another drives it to the end while the outer runtime waits. Code that suspends a task's Fiber itself, such as a Revolt or AMPHP library, fails the task with `ForeignSuspension`.
+- **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit.
+- **Blocking calls.** One task runs at a time, and the runtime switches only where a task waits through this package. PDO, curl, `file_get_contents()`, `sleep()` and long computations block every task. Call `Task::pass()` in a long loop to let the others run; it is also where a cancellation reaches the loop.
+
+### Logging
+
+Pass a PSR-3 logger to `Runtime`. The context keys are public API:
+
+| Level | Message | Context |
+| --- | --- | --- |
+| `debug` | `The async runtime uses the {backend} backend.` | `backend`: `poll` or `select` |
+| `warning` | `A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.` | `seconds` (float), `file`, `line` |
+| `warning` | `A scope dropped {class} while it unwound: {message}` | `class`, `message`, `exception` |
+
+The first record is written once per `Runtime`, at its first `run()`. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. Whatever the logger throws is ignored.
+
+## Testing
+
+```php
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\{Runtime, Scope, Task};
+use PsrComponents\Clock\Testing\FakeClock;
+
+$clock = new FakeClock('2026-01-01 09:00:00');
+
+new Runtime($clock)->run(function (): void {
+    Scope::open(function (Scope $scope): void {
+        $scope->spawn(fn() => Task::sleep(3));
+        Task::sleep(1);
+    });
+
+    expect(fn() => Scope::open(fn() => Task::sleep(60), timeout: 5))->toThrow(TimedOut::class);
+});
+
+expect($clock->now()->format('H:i:s'))->toBe('09:00:08');
+$clock->assertSlept(60, times: 1);
+```
+
+With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is virtual: when no task can run, the runtime moves the clock to the next timer instead of sleeping, so sleeps overlap as they would on a real clock and no real time passes. Every `Task::sleep()` is recorded for `assertSlept()`, including one a timeout cut short. Virtual time stands still while a task waits on a stream, so test timing against channels and other in-memory collaborators, not sockets.
 
 ## Errors
 
 | Exception | Thrown when |
-|---|---|
-| `Cancelled` | A task reaches a suspension point inside a canceled scope, or awaits a task that was canceled. It extends `Error`, so `catch (Exception)` lets it through |
-| `TimedOut` | A scope's `timeout` interrupted its work; carries `seconds` |
-| `ChannelClosed` | A send to a closed channel, or a receive from a closed and empty one |
-| `ScopeClosed` | `spawn()` on a scope that has already returned |
-| `Deadlock` | Every task is waiting and nothing can wake any of them; names where they wait |
-| `ForeignSuspension` | Code inside a task suspended its Fiber itself, so the runtime cannot resume it |
-| `DescriptorLimit` | The `stream_select` driver is asked to watch a descriptor numbered 1,024 or higher; run PHP 8.6 or install `psr_async` |
-| `FiberLimit` | The process cannot start another Fiber |
-| `InvalidOption` | An argument is out of range; names the option |
+| --- | --- |
+| `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
+| `TimedOut` | a scope's `timeout` interrupted its work; carries `seconds` |
+| `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
+| `ScopeClosed` | `spawn()` on a scope that has returned |
+| `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
+| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
+| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher |
+| `FiberLimit` | the process cannot start another Fiber; `fibers` counts the live ones |
+| `InvalidOption` | an argument is out of range or unusable; `option` names it |
+
+`Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
 ---
 

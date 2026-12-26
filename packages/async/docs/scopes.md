@@ -1,0 +1,122 @@
+# Scopes and cancellation
+
+A scope is a block of code that owns the tasks started in it. This page covers how scopes nest, what happens when something in one fails, how cancellation and timeouts reach a task, and how a server keeps one connection from taking down the rest.
+
+## Structure
+
+`Scope::open($body)` runs `$body($scope)` in the calling task and returns its value once every task spawned on `$scope` has finished. A task starts only through a scope, with `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so no task outlives the `open()` call that owns it, and `Runtime::run()` returns only when nothing is left. Scopes nest: a task can open scopes of its own, and those scopes and their tasks form a tree under it.
+
+A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`.
+
+A spawned task starts once the task that spawned it waits, and the runtime resumes every task from its own loop, never from inside another task, so stack depth stays the same however many tasks wake at once.
+
+## The failure rule
+
+The first throwable that escapes a scope's body or one of its tasks fails the scope. The scope cancels everything else in it, waits for it to unwind, and then `open()` rethrows that throwable unchanged. Because the throwable is the original, `catch (NetworkError)` around `Scope::all()` works as it would around one call. `$task->await()` likewise rethrows the same throwable the task threw.
+
+A throwable raised after that, while the scope unwinds, is written to the logger as a `warning`, `A scope dropped {class} while it unwound: {message}`, with the throwable under `exception`, and dropped. Without a logger it is dropped. It never replaces the failure that came first.
+
+A canceled task that ends with its `Cancelled` does not fail its scope. A `Cancelled` that escapes a task nobody canceled, such as one `await()` rethrew from a canceled task, is that task's failure like any other throwable.
+
+In `Scope::race()`, the first task to finish decides the outcome, whether it returned or threw, and the decision is final: a throwable a loser raises while it unwinds is logged and dropped like any other raised during an unwind.
+
+## Cancellation
+
+A task is canceled by `$task->cancel()`, by `$scope->cancel()` on the scope it runs in (which cancels the scope's tasks, not its body), by a failure or a timeout of a scope around it, or by the cancellation of the task that owns that scope. Canceling a task cancels everything under it. Canceling a task that has finished, or a scope that has returned, does nothing.
+
+A canceled task gets `Cancelled` at the point where it waits: `Task::sleep()`, `Task::pass()`, `await()`, `Io`, a channel, a `Condition`, or a `Semaphore` with no permit free. A task canceled while its `Scope::open()` waits for the scope's tasks goes on waiting until they have unwound. A task canceled before it started never runs.
+
+`Cancelled` extends `Error`, not `Exception`, so the `catch (Exception)` that code uses for its own failures lets it through. Python moved `CancelledError` out of `Exception` in 3.8 for the same reason.
+
+Cancellation repeats. Until the task has left the canceled scope, every later wait throws `Cancelled` again, at once and without suspending, so even `catch (Throwable)` only defers it. A scope canceled from outside rethrows `Cancelled` to the code that opened it, and the task goes on unwinding.
+
+`finally` blocks run as the task unwinds. A wait in one throws `Cancelled` like any other, so clean-up that has to wait goes in `Scope::shield()`:
+
+```php
+$scope->spawn(function () use ($connection): void {
+    try {
+        serve($connection);
+    } finally {
+        Scope::shield(function () use ($connection): void {
+            Io::writable($connection);
+            fwrite($connection, "closing\n");
+        }, timeout: 1);
+        fclose($connection);
+    }
+});
+```
+
+Inside a shield the task waits as if nothing had been canceled. A shield that is already running when its task is canceled runs to its end, and so do the tasks and scopes inside it. When it returns, the cancellation reaches the task at its next wait. The timeout is required, so clean-up cannot hang, and it is the shield's own: a deadline of a scope around it does not cut it short.
+
+## Timeouts
+
+`Scope::open($body, timeout: 2.5)` takes seconds as an int or a float, from 0 to 9,223,372,036. The deadline is fixed when the scope opens and enforced where the body and its tasks wait. Code that blocks without waiting through this package is not interrupted: a deadline that passes while it blocks takes effect at the next wait, which then throws at once. A timeout of 0 times out at the body's first wait.
+
+When the deadline passes, the scope is canceled, body included, and `open()` waits for everything in it to unwind. It then throws `TimedOut`, whose `$seconds` is the scope's timeout, if the timeout interrupted something: the body, or a task still running after the body returned. A body that catches the `Cancelled` of its timeout and returns keeps its value, and a scope whose body and tasks finished in time returns normally. If a task failed before the deadline, `open()` rethrows that failure instead.
+
+Nested scopes keep their own deadlines. When an inner deadline passes first, the inner `open()` throws `TimedOut`; when the outer one passes first, the inner scope is canceled with the rest, its `open()` throws `Cancelled`, and the outer `open()` throws `TimedOut`.
+
+`Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one, and they throw `TimedOut` when it passes.
+
+## Isolating a task
+
+A task that must not bring its scope down catches its own exceptions. Catching `Exception` leaves `Cancelled` to do its work:
+
+```php
+$outcomes = Scope::all(array_map(
+    static fn(string $url): Closure => static function () use ($url): array {
+        try {
+            return ['ok', fetch($url)];
+        } catch (Exception $exception) {
+            return ['failed', $exception];
+        }
+    },
+    $urls,
+));
+```
+
+Every URL gets an outcome under its key, and one that fails leaves the others running.
+
+## A server's accept loop
+
+`Io` waits are level-triggered, so a listening socket reports readable for as long as a connection is waiting to be accepted, and a loop that waits and accepts one at a time misses none. Each connection runs in its own task and catches its own failures, so one bad client does not stop the server:
+
+```php
+use PsrComponents\Async\{Io, Runtime, Scope};
+
+$server = stream_socket_server('tcp://127.0.0.1:8080');
+stream_set_blocking($server, false);
+
+new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
+    Scope::open(function (Scope $scope) use ($server, $logger): void {
+        for (;;) {
+            Io::readable($server);
+            $connection = @stream_socket_accept($server, 0);
+
+            if ($connection === false) {
+                continue;
+            }
+
+            $scope->spawn(static function () use ($connection, $logger): void {
+                stream_set_blocking($connection, false);
+
+                try {
+                    serve($connection);
+                } catch (Exception $exception) {
+                    $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
+                } finally {
+                    fclose($connection);
+                }
+            });
+        }
+    });
+});
+```
+
+To stop the server, run the accept loop in a task of its own and cancel that task from another one: the accept loop and every connection get `Cancelled`, their `finally` blocks close their sockets, and the scope returns once they have all unwound.
+
+## When a run is torn down
+
+A task usually unwinds through its waits, as described here. Two things tear tasks down instead. A task that suspends its own Fiber fails with `ForeignSuspension`, and every scope it still holds open is torn down with it. A run whose loop fails, such as when its clock throws, is torn down whole, and `run()` throws what failed; so is a run that deadlocks again while its first `Deadlock` unwinds, and `run()` still throws the first. Torn-down tasks are unwound deepest first and their `finally` blocks run, but every wait in them, a shield included, throws `Cancelled` at once. A throwable raised then is logged and dropped, as the failure rule says.
+
+A value a channel has already handed to a receiver that is torn down before it runs is lost with that run. A `Semaphore` permit is never lost, even when it was handed to a task that is torn down before it runs. A run ends, by any path, with no stream watched.

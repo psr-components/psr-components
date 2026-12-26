@@ -1,6 +1,6 @@
 # psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5. The packages meet only at PSR interfaces, so you can swap any of them for another implementation, and they release together at one version.
+Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The packages meet only at PSR interfaces, so you can swap any of them for another implementation, and they release together at one version.
 
 ## Installation
 
@@ -12,6 +12,7 @@ This installs every package below from the same release. It's meant for applicat
 
 | Package | PSR | Highlights |
 | --- | --- | --- |
+| [`psr-components/async`](https://github.com/psr-components/async) | none | a Fiber runtime with structured concurrency |
 | [`psr-components/cache`](https://github.com/psr-components/cache) | PSR-6 | memory, filesystem, and APCu pools with tags |
 | [`psr-components/clock`](https://github.com/psr-components/clock) | PSR-20 | a system clock and a fake for tests |
 | [`psr-components/container`](https://github.com/psr-components/container) | PSR-11 | autowiring, scopes, and lazy services |
