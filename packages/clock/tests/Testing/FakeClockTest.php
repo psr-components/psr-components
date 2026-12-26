@@ -357,6 +357,14 @@ it('records a sleep without moving time', function (): void {
     $clock->assertSlept(2.5, times: 1);
 });
 
+it('records a sleep of zero seconds', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $clock->record(0);
+
+    expect($clock->now()->format('H:i:s.u'))->toBe('00:00:00.000000')->and($clock->slept())->toBe([0.0]);
+    $clock->assertSlept(0, times: 1);
+});
+
 it('rejects a recorded sleep that is not a duration', function (): void {
     expect(fn() => new FakeClock()->record(-1))->toThrow(InvalidDuration::class, 'Cannot sleep for -1 seconds.');
 });
