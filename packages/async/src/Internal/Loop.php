@@ -144,6 +144,18 @@ final class Loop implements Scheduler
         return $strand;
     }
 
+    public function drop(Throwable $error): void
+    {
+        try {
+            $this->logger?->warning('A scope dropped {class} while it unwound: {message}', [
+                'class' => $error::class,
+                'message' => $error->getMessage(),
+                'exception' => $error,
+            ]);
+        } catch (Throwable) {
+        }
+    }
+
     public function park(?Queue $queue = null): mixed
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
@@ -235,6 +247,8 @@ final class Loop implements Scheduler
             }
 
             if ($root->done) {
+                $this->ready = [];
+
                 break;
             }
 
@@ -278,15 +292,19 @@ final class Loop implements Scheduler
 
     private function discard(Strand $root): void
     {
-        $strands = [$root];
+        $this->forget($root);
+        $this->release($root);
+        $this->ready = [];
+        $this->timers = null;
+        $this->driver = null;
+    }
+
+    private function release(Strand $from): void
+    {
+        $strands = [$from];
         $fibers = [];
 
         while (($strand = array_pop($strands)) instanceof Strand) {
-            $strand->queue?->remove($strand);
-            $strand->state = Strand::RUNNING;
-            $strand->cancelled = true;
-            $strand->error ??= new Cancelled();
-            $strand->done = true;
             $fibers[] = $strand->fiber;
             $strand->fiber = null;
 
@@ -294,20 +312,35 @@ final class Loop implements Scheduler
                 $frame->closed = true;
 
                 for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
+                    $this->forget($child);
                     $strands[] = $child;
                 }
 
                 $frame->firstChild = null;
             }
         }
+    }
 
-        $this->ready = [];
-        $this->timers = null;
-        $this->driver = null;
+    private function forget(Strand $strand): void
+    {
+        $strand->queue?->remove($strand);
+
+        if ($strand->slot >= 0) {
+            $this->timers?->clear($strand);
+        }
+
+        $strand->state = Strand::RUNNING;
+        $strand->cancelled = true;
+        $strand->error ??= new Cancelled();
+        $strand->finish();
     }
 
     private function step(Strand $strand): void
     {
+        if ($strand->done) {
+            return;
+        }
+
         $previous = self::$current;
         self::$current = $strand;
 
@@ -337,8 +370,8 @@ final class Loop implements Scheduler
         } elseif ($strand->state === Strand::RUNNING) {
             $work = new ReflectionFunction($strand->work);
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
+            $this->release($strand);
             $strand->end();
-            $strand->fiber = null;
         }
     }
 

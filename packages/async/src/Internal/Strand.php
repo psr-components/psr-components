@@ -56,7 +56,11 @@ final class Strand extends Waiter
             try {
                 $this->result = ($this->work)();
             } catch (Throwable $error) {
-                $this->error ??= $error;
+                if ($this->error instanceof Throwable) {
+                    $this->loop->drop($error);
+                } else {
+                    $this->error = $error;
+                }
             }
         }
 
@@ -69,6 +73,12 @@ final class Strand extends Waiter
             return;
         }
 
+        $this->finish();
+        $this->home?->leave($this);
+    }
+
+    public function finish(): void
+    {
         $this->done = true;
         $awaiters = $this->awaiters;
 
@@ -77,7 +87,5 @@ final class Strand extends Waiter
                 $awaiter->loop->wake($awaiter);
             }
         }
-
-        $this->home?->leave($this);
     }
 }

@@ -275,6 +275,7 @@ it('lets a task keep its own failure from its scope', function (): void {
 it('fails the scope of a task whose code suspends its Fiber itself, whatever its finally throws', function (): void {
     $task = null;
     $caught = null;
+    $awaited = null;
 
     try {
         Scope::open(static function (Scope $scope) use (&$task): void {
@@ -289,9 +290,124 @@ it('fails the scope of a task whose code suspends its Fiber itself, whatever its
     } catch (ForeignSuspension $caught) {
     }
 
-    expect($caught)->toBeInstanceOf(ForeignSuspension::class)
-        ->and(static fn() => $task?->await())->toThrow($caught ?? new RuntimeException('No failure.'));
+    try {
+        $task?->await();
+    } catch (ForeignSuspension $awaited) {
+    }
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($awaited)->toBe($caught);
 });
+
+it('tears down the scopes of a root task that suspends its Fiber itself', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $runtime = new Runtime($clock);
+    $log = [];
+    $tasks = [];
+    $caught = null;
+
+    try {
+        $runtime->run(static function () use (&$log, &$tasks): void {
+            Scope::open(static function (Scope $scope) use (&$log, &$tasks): void {
+                $tasks[] = $scope->spawn(static function () use (&$log): void {
+                    try {
+                        Task::sleep(5);
+                        $log[] = 'started task resumed';
+                    } finally {
+                        $log[] = 'started task unwound';
+                    }
+                });
+                Task::pass();
+                $tasks[] = $scope->spawn(static function () use (&$log): void {
+                    $log[] = 'queued task ran';
+                });
+                Fiber::suspend();
+            });
+        });
+    } catch (ForeignSuspension $caught) {
+    }
+
+    $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+    $state = static fn(string $name): mixed => new ReflectionProperty(Loop::class, $name)->getValue($loop);
+    $timers = $state('timers');
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($log)->toBe(['started task unwound'])
+        ->and($state('ready'))->toBe([])->and($timers?->count() ?? 0)->toBe(0)->and($tasks)->toHaveCount(2);
+
+    foreach ($tasks as $task) {
+        expect($task->done)->toBeTrue()->and(static fn() => $task->await())->toThrow(Cancelled::class);
+    }
+
+    expect($runtime->run(static function (): string {
+        Task::sleep(10);
+
+        return 'second';
+    }))->toBe('second')->and($log)->toBe(['started task unwound'])->and(Virtual::elapsed($clock))->toBe(10.0);
+});
+
+it('tears down every scope under a task that suspends its Fiber itself', function (bool $logs): void {
+    $records = new Records();
+    $log = [];
+    $caught = null;
+    $doneWhenOpenReturned = null;
+    Virtual::run(static function () use (&$log, &$caught, &$doneWhenOpenReturned): void {
+        $grandchild = null;
+        $last = null;
+
+        try {
+            Scope::open(static function (Scope $scope) use (&$log, &$grandchild, &$last): void {
+                $scope->spawn(static function () use (&$log, &$grandchild, &$last): void {
+                    Scope::open(static function (Scope $inner) use (&$log, &$grandchild, &$last): void {
+                        $grandchild = $inner->spawn(static function () use (&$log): void {
+                            Scope::open(static function (Scope $innermost) use (&$log): void {
+                                $innermost->spawn(static function () use (&$log): void {
+                                    try {
+                                        Task::sleep(5);
+                                        $log[] = 'great-grandchild resumed';
+                                    } finally {
+                                        $log[] = 'great-grandchild unwound';
+                                    }
+                                });
+
+                                try {
+                                    Task::sleep(5);
+                                    $log[] = 'grandchild resumed';
+                                } finally {
+                                    $log[] = 'grandchild unwound';
+
+                                    throw new LogicException('grandchild finally');
+                                }
+                            });
+                        });
+                        Task::pass();
+                        Task::pass();
+                        $last = $inner->spawn(static function () use (&$log): void {
+                            $log[] = 'spawned last ran';
+                        });
+                        Fiber::suspend();
+                    });
+                });
+                $scope->spawn(static function () use (&$log, &$grandchild): void {
+                    Task::pass();
+
+                    try {
+                        $grandchild?->await();
+                    } catch (Cancelled) {
+                        $log[] = 'awaiter saw Cancelled';
+                    }
+                });
+            });
+        } catch (ForeignSuspension $caught) {
+            $doneWhenOpenReturned = [$grandchild?->done, $last?->done];
+        }
+
+        Task::sleep(10);
+    }, $logs ? $records : null);
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($doneWhenOpenReturned)->toBe([true, true])
+        ->and($log)->toEqualCanonicalizing(['grandchild unwound', 'great-grandchild unwound', 'awaiter saw Cancelled'])
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->records))
+        ->toBe($logs ? [['warning', 'grandchild finally']] : []);
+})->with(['with a logger' => [true], 'without a logger' => [false]]);
 
 it('gives a task made ready during a turn the next turn', function (): void {
     $log = [];
@@ -335,9 +451,10 @@ it('rejects a timeout it cannot keep', function (float|int $timeout): void {
     throw new RuntimeException('InvalidOption was not thrown.');
 })->with([-1, NAN, INF]);
 
-it('lets the failure that ended a run win over finally blocks that throw while it is discarded', function (): void {
+it('lets the failure that ended a run win over finally blocks that throw while it is discarded', function (bool $logs): void {
     $clock = new ProbeClock();
-    $runtime = new Runtime($clock);
+    $records = new Records();
+    $runtime = new Runtime($clock, $logs ? $records : null);
     $boom = new DomainException('clock failed');
     $reads = 0;
     $log = [];
@@ -389,8 +506,10 @@ it('lets the failure that ended a run win over finally blocks that throw while i
             return 'second';
         }))->toBe('second')
         ->and(Virtual::elapsed($clock->clock))->toBe(2.0)
-        ->and($log)->toHaveCount(2);
-});
+        ->and($log)->toHaveCount(2)
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->records))
+        ->toEqualCanonicalizing($logs ? [['warning', 'root finally'], ['warning', 'child finally']] : []);
+})->with(['with a logger' => [true], 'without a logger' => [false]]);
 
 it('ends quietly when a task calls exit() while others are parked', function (): void {
     $script = <<<'PHP'
