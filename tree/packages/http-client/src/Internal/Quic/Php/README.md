@@ -2,16 +2,16 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,856 of 1,856.
+**100.0%** covered: 1,868 of 1,868.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Frames/](Frames/README.md) | 100.0% | ██████████ | 17 | 17 | 0 |
-| [AckTracker.php](AckTracker.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
-| [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
+| [AckTracker.php](AckTracker.php.md) | 100.0% | ██████████ | 59 | 59 | 0 |
+| [Assembler.php](Assembler.php.md) | 100.0% | ██████████ | 83 | 83 | 0 |
 | [Buffer.php](Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [ConnectionIds.php](ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [Core.php](Core.php.md) | 100.0% | ██████████ | 253 | 253 | 0 |
+| [Core.php](Core.php.md) | 100.0% | ██████████ | 254 | 254 | 0 |
 | [FlowCredit.php](FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [FrameCodec.php](FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [InitialSecrets.php](InitialSecrets.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
@@ -27,7 +27,7 @@
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
 | [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
-| [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
+| [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 155 | 155 | 0 |
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Rtt.php](Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |

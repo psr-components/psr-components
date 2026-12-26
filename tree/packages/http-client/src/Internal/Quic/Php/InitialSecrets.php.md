@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Quic/Php/InitialSecrets.php) at `5ff0aaf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/InitialSecrets.php) at `3256b07`
 
 ## Uncovered lines
 
@@ -38,15 +38,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15             private const string SALT = '38762cf7f55934b34d179ae6a4c80cadccbb7f0a';
      16
      17             /** @return array{Keys, Keys} */
-+    18   618x      public static function for(string $destinationConnectionId): array
++    18   629x      public static function for(string $destinationConnectionId): array
      19             {
-+    20   618x          $suite = CipherSuite::Aes128GcmSha256;
-+    21   618x          $initial = Hkdf::extract($suite->hash(), (string) hex2bin(self::SALT), $destinationConnectionId);
++    20   629x          $suite = CipherSuite::Aes128GcmSha256;
++    21   629x          $initial = Hkdf::extract($suite->hash(), (string) hex2bin(self::SALT), $destinationConnectionId);
      22
-+    23   618x          return [
-+    24   618x              Keys::derive($suite, Hkdf::expandLabel($suite->hash(), $initial, 'client in', '', 32)),
-+    25   618x              Keys::derive($suite, Hkdf::expandLabel($suite->hash(), $initial, 'server in', '', 32)),
-+    26   618x          ];
++    23   629x          return [
++    24   629x              Keys::derive($suite, Hkdf::expandLabel($suite->hash(), $initial, 'client in', '', 32)),
++    25   629x              Keys::derive($suite, Hkdf::expandLabel($suite->hash(), $initial, 'server in', '', 32)),
++    26   629x          ];
      27             }
      28         }
 ```

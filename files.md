@@ -166,11 +166,11 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Ext/Engine.php](tree/packages/http-client/src/Internal/Quic/Ext/Engine.php.md) | 100.0% | ██████████ | 10 | 10 | 0 |
 | [packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php.md) | 100.0% | ██████████ | 76 | 76 | 0 |
 | [packages/http-client/src/Internal/Quic/Failures.php](tree/packages/http-client/src/Internal/Quic/Failures.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/AckTracker.php](tree/packages/http-client/src/Internal/Quic/Php/AckTracker.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Assembler.php](tree/packages/http-client/src/Internal/Quic/Php/Assembler.php.md) | 100.0% | ██████████ | 78 | 78 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/AckTracker.php](tree/packages/http-client/src/Internal/Quic/Php/AckTracker.php.md) | 100.0% | ██████████ | 59 | 59 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Assembler.php](tree/packages/http-client/src/Internal/Quic/Php/Assembler.php.md) | 100.0% | ██████████ | 83 | 83 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Buffer.php](tree/packages/http-client/src/Internal/Quic/Php/Buffer.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ConnectionIds.php](tree/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php.md) | 100.0% | ██████████ | 53 | 53 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Core.php](tree/packages/http-client/src/Internal/Quic/Php/Core.php.md) | 100.0% | ██████████ | 253 | 253 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Core.php](tree/packages/http-client/src/Internal/Quic/Php/Core.php.md) | 100.0% | ██████████ | 254 | 254 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/FlowCredit.php](tree/packages/http-client/src/Internal/Quic/Php/FlowCredit.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/FrameCodec.php](tree/packages/http-client/src/Internal/Quic/Php/FrameCodec.php.md) | 100.0% | ██████████ | 117 | 117 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Frames/Ack.php](tree/packages/http-client/src/Internal/Quic/Php/Frames/Ack.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -203,7 +203,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/ProtocolError.php](tree/packages/http-client/src/Internal/Quic/Php/ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Reassembly.php](tree/packages/http-client/src/Internal/Quic/Php/Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ReceiveStream.php](tree/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Recovery.php](tree/packages/http-client/src/Internal/Quic/Php/Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Recovery.php](tree/packages/http-client/src/Internal/Quic/Php/Recovery.php.md) | 100.0% | ██████████ | 155 | 155 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php](tree/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Role.php](tree/packages/http-client/src/Internal/Quic/Php/Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Rtt.php](tree/packages/http-client/src/Internal/Quic/Php/Rtt.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |

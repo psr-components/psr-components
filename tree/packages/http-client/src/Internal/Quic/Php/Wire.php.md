@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Quic/Php/Wire.php) at `5ff0aaf`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/Wire.php) at `3256b07`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class Wire
      13         {
-+    14   642x      public static function vector(string $bytes): string
++    14   651x      public static function vector(string $bytes): string
      15             {
-+    16   642x          return VarInt::encode(strlen($bytes)) . $bytes;
++    16   651x          return VarInt::encode(strlen($bytes)) . $bytes;
      17             }
      18         }
 ```
