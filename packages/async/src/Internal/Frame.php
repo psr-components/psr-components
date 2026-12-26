@@ -150,7 +150,7 @@ final class Frame extends Waiter
 
         foreach ($work as $key => $item) {
             if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
-                throw self::unusable($key, $item, $position);
+                throw is_int($key) || is_string($key) ? self::unusable($item, $position) : self::unkeyed($key, $position);
             }
 
             $strands[$key] = $this->loop->start($this, $item);
@@ -172,9 +172,9 @@ final class Frame extends Waiter
         $position = 0;
 
         try {
-            foreach ($work as $key => $item) {
-                if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
-                    throw self::unusable($key, $item, $position);
+            foreach ($work as $item) {
+                if (!$item instanceof Closure) {
+                    throw self::unusable($item, $position);
                 }
 
                 $this->loop->start($this, $item);
@@ -229,10 +229,14 @@ final class Frame extends Waiter
         $error = $child->error;
 
         if ($error instanceof Throwable) {
-            if (!$child->cancelled || !$error instanceof Cancelled) {
+            if ($child->cancelled && $error instanceof Cancelled) {
+                if ($this->expired) {
+                    $this->timedOut = true;
+                }
+            } elseif ($this->winner instanceof Strand) {
+                $this->loop->drop($error);
+            } else {
                 $this->fail($error);
-            } elseif ($this->expired) {
-                $this->timedOut = true;
             }
         }
 
@@ -259,12 +263,13 @@ final class Frame extends Waiter
         }
     }
 
-    private static function unusable(mixed $key, mixed $item, int $position): InvalidOption
+    private static function unkeyed(mixed $key, int $position): InvalidOption
     {
-        if (!is_int($key) && !is_string($key)) {
-            return new InvalidOption('work', sprintf('must have int or string keys, but the key at position %d (counting from 0) is %s; yield the item under an int or a string key, or with none', $position, get_debug_type($key)));
-        }
+        return new InvalidOption('work', sprintf('must have int or string keys, but the key at position %d (counting from 0) is %s; yield the item under an int or a string key, or with none', $position, get_debug_type($key)));
+    }
 
+    private static function unusable(mixed $item, int $position): InvalidOption
+    {
         return new InvalidOption('work', sprintf('must hold only closures, but the item at position %d (counting from 0) is %s; pass a Closure, such as static fn() => ... or strlen(...)', $position, get_debug_type($item)));
     }
 
