@@ -290,7 +290,7 @@ it('does not resend a POST when the pooled connection closes before any response
 });
 
 it('resends the requests a GOAWAY left unprocessed on a new connection', function (): void {
-    $server = H3Server::start([H3Reply::response(200, [], 'ok')->thenGoaway(8), H3Reply::response(200, [], 'ok'), ...array_fill(0, 8, H3Reply::silent()), ...array_fill(0, 8, H3Reply::response(200, [], 'ok'))]);
+    $server = H3Server::start([H3Reply::response(200, [], 'ok'), H3Reply::response(200, [], 'ok'), ...array_fill(0, 7, H3Reply::silent()), H3Reply::silent()->thenGoaway(8), ...array_fill(0, 8, H3Reply::response(200, [], 'ok'))]);
     $requests = array_map(static fn(int $index): Request => new Request('GET', $server->uri('/' . $index)), range(0, 9));
     $responses = Client::concurrently(new Client(tls: $server->tls(), http3: Http3::Only), $requests);
 
