@@ -34,6 +34,8 @@ final class Loop implements Scheduler
 
     public const int PROBE = 4_096;
 
+    public const string MAPPINGS = '/proc/sys/vm/max_map_count';
+
     public const int BUDGET = 128;
 
     private const int LATEST = 9_223_372_036_854_775_000;
@@ -56,7 +58,7 @@ final class Loop implements Scheduler
 
     private static ?int $capacity = null;
 
-    private static string $mappings = '/proc/sys/vm/max_map_count';
+    private static string $mappings = self::MAPPINGS;
 
     private static ?Closure $worker = null;
 
@@ -682,7 +684,7 @@ final class Loop implements Scheduler
     }
 
     /** @internal */
-    public static function probe(string $mappings = '/proc/sys/vm/max_map_count', int $threshold = self::PROBE): void
+    public static function probe(string $mappings = self::MAPPINGS, int $threshold = self::PROBE): void
     {
         self::$mappings = $mappings;
         self::$capacity = null;
