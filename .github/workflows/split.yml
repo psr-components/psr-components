@@ -73,6 +73,12 @@ jobs:
       package: link
     secrets:
       key: ${{ secrets.SPLIT_KEY_LINK }}
+  async:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: async
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_ASYNC }}
   all:
     uses: ./.github/workflows/split-package.yml
     with:
