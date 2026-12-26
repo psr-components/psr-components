@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/Streams.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/Streams.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -191,12 +191,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   166   425x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
     167             }
     168
-+   169     5x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
++   169     6x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     170             {
     171                 return match (true) {
-+   172     5x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
-+   173     3x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
-+   174     5x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
++   172     6x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
++   173     4x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
++   174     6x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
     175                 };
     176             }
     177

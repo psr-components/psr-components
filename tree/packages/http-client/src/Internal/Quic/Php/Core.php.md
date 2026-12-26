@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 253 of 253.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/Core.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/Core.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -150,11 +150,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   119   572x      public function receive(string $datagram, int $now): void
     120             {
 +   121   572x          if ($this->lifecycle->ended($now)) {
-+   122    21x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
++   122    22x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
 +   123    20x                  $this->lifecycle->answer($now);
     124                     }
     125
-+   126    21x              return;
++   126    22x              return;
     127                 }
     128
 +   129   572x          $this->spaces['Application']->discardPrevious($now);
@@ -436,7 +436,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   405   515x          $failure = $this->lifecycle->failure();
     406
 +   407   515x          if ($failure instanceof Failure) {
-+   408    35x              throw $failure;
++   408    36x              throw $failure;
     409                 }
     410
 +   411   506x          return $this;
@@ -609,7 +609,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   578    81x              if ($space->space === $expired) {
 +   579    81x                  $space->probe($probes);
 +   580    81x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
-+   581     9x                  $space->probe(1);
++   581    11x                  $space->probe(1);
     582                     }
     583                 }
     584             }
@@ -618,7 +618,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     587             {
 +   588    80x          foreach ($packet->frames as $frame) {
 +   589    74x              if ($frame instanceof Crypto) {
-+   590    38x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
++   590    39x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
     591                     } else {
 +   592    53x                  $this->transfer->lost($frame);
     593                     }
@@ -634,7 +634,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   603   556x          $bytes = $space->receiveCrypto($frame);
     604
 +   605   556x          if ($bytes === '') {
-+   606     9x              return;
++   606    10x              return;
     607                 }
     608
 +   609   556x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {

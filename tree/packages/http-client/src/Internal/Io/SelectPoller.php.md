@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Io/SelectPoller.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Io/SelectPoller.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -29,30 +29,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class SelectPoller implements Poller
      13         {
      14             #[Override]
-+    15   889x      public function wait(array $read, array $write, ?float $seconds): array
++    15   893x      public function wait(array $read, array $write, ?float $seconds): array
      16             {
-+    17   889x          $except = null;
-+    18   889x          $microseconds = $seconds === null ? null : (int) ceil($seconds * 1e6);
-+    19   889x          [$ready] = Quietly::run(static function () use (&$read, &$write, &$except, $microseconds): int|false {
-+    20   889x              return stream_select($read, $write, $except, $microseconds === null ? null : intdiv($microseconds, 1_000_000), $microseconds === null ? null : $microseconds % 1_000_000);
-+    21   889x          });
++    17   893x          $except = null;
++    18   893x          $microseconds = $seconds === null ? null : (int) ceil($seconds * 1e6);
++    19   893x          [$ready] = Quietly::run(static function () use (&$read, &$write, &$except, $microseconds): int|false {
++    20   893x              return stream_select($read, $write, $except, $microseconds === null ? null : intdiv($microseconds, 1_000_000), $microseconds === null ? null : $microseconds % 1_000_000);
++    21   893x          });
      22
-+    23   889x          return $ready === false ? [[], []] : [self::listed($read), self::listed($write)];
++    23   893x          return $ready === false ? [[], []] : [self::listed($read), self::listed($write)];
      24             }
      25
      26             /**
      27              * @param array<array-key, resource> $sockets
      28              * @return list<resource>
      29              */
-+    30   889x      private static function listed(array $sockets): array
++    30   893x      private static function listed(array $sockets): array
      31             {
-+    32   889x          $listed = [];
++    32   893x          $listed = [];
      33
-+    34   889x          foreach ($sockets as $socket) {
-+    35   881x              $listed[] = $socket;
++    34   893x          foreach ($sockets as $socket) {
++    35   885x              $listed[] = $socket;
      36                 }
      37
-+    38   889x          return $listed;
++    38   893x          return $listed;
      39             }
      40         }
 ```

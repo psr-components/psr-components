@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -257,9 +257,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   230   599x          return $this->elicited;
     231             }
     232
-+   233   433x      public function ackOnly(): int
++   233   435x      public function ackOnly(): int
     234             {
-+   235   433x          return $this->ackOnly;
++   235   435x          return $this->ackOnly;
     236             }
     237
 +   238   599x      public function sentAny(): bool
@@ -312,9 +312,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   285   556x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
     286             }
     287
-+   288    38x      public function cryptoLost(Crypto $frame): void
++   288    39x      public function cryptoLost(Crypto $frame): void
     289             {
-+   290    38x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
++   290    39x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
     291             }
     292
 +   293   128x      public function queue(object $frame): void

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 11 of 11.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Exceptions/NetworkError.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Exceptions/NetworkError.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -30,24 +30,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13
      14         final class NetworkError extends RuntimeException implements NetworkExceptionInterface
      15         {
-+    16   134x      public function __construct(
++    16   139x      public function __construct(
      17                 public readonly RequestInterface $request,
      18                 public readonly NetworkFailure $failure,
      19                 public readonly bool $sent,
      20                 public readonly string $reason,
      21             ) {
-+    22   134x          parent::__construct(sprintf(
-+    23   134x              '%s failed: %s. %s.',
-+    24   134x              RequestValidator::describe($request),
-+    25   134x              addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177"),
++    22   139x          parent::__construct(sprintf(
++    23   139x              '%s failed: %s. %s.',
++    24   139x              RequestValidator::describe($request),
++    25   139x              addcslashes(preg_replace('/\.$/D', '', $reason) ?? $reason, "\0..\37\177"),
      26                     match ($failure) {
-+    27   134x                  NetworkFailure::Resolve => 'Check the host name, and that DNS works from this machine',
-+    28   130x                  NetworkFailure::Connect => 'Check that the server is running and reachable on that port',
-+    29    92x                  NetworkFailure::Tls => "Check the server's certificate; for a private authority, pass new Tls(caFile: ...)",
-+    30    84x                  NetworkFailure::Timeout => 'Raise the timeout option, or find out why the server is slow',
-+    31   134x                  NetworkFailure::Closed => 'Send it again only if it is safe to repeat',
++    27   139x                  NetworkFailure::Resolve => 'Check the host name, and that DNS works from this machine',
++    28   135x                  NetworkFailure::Connect => 'Check that the server is running and reachable on that port',
++    29    97x                  NetworkFailure::Tls => "Check the server's certificate; for a private authority, pass new Tls(caFile: ...)",
++    30    89x                  NetworkFailure::Timeout => 'Raise the timeout option, or find out why the server is slow',
++    31   139x                  NetworkFailure::Closed => 'Send it again only if it is safe to repeat',
      32                     },
-+    33   134x          ));
++    33   139x          ));
      34             }
      35
      36             #[Override]

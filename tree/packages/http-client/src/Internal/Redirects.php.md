@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Redirects.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Redirects.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -35,7 +35,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18         final readonly class Redirects
      19         {
      20             /** @param list<string> $credentials */
-+    21   675x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
++    21   679x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
      22
 +    23   293x      public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
      24             {

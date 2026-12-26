@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-message/src/Internal/Message.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-message/src/Internal/Message.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -51,15 +51,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34
      35             /** @return array<string, list<string>> */
      36             #[Override]
-+    37   941x      public function getHeaders(): array
++    37   945x      public function getHeaders(): array
      38             {
-+    39   941x          return $this->headers;
++    39   945x          return $this->headers;
      40             }
      41
      42             #[Override]
-+    43   894x      public function hasHeader(string $name): bool
++    43   898x      public function hasHeader(string $name): bool
      44             {
-+    45   894x          return isset($this->headerNames[strtolower($name)]);
++    45   898x          return isset($this->headerNames[strtolower($name)]);
      46             }
      47
      48             /** @return list<string> */
@@ -72,11 +72,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      55             }
      56
      57             #[Override]
-+    58   828x      public function getHeaderLine(string $name): string
++    58   832x      public function getHeaderLine(string $name): string
      59             {
-+    60   828x          $existing = $this->headerNames[strtolower($name)] ?? null;
++    60   832x          $existing = $this->headerNames[strtolower($name)] ?? null;
      61
-+    62   828x          return $existing === null ? '' : implode(', ', $this->headers[$existing]);
++    62   832x          return $existing === null ? '' : implode(', ', $this->headers[$existing]);
      63             }
      64
      65             #[Override]
@@ -150,9 +150,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     133             }
     134
     135             #[Override]
-+   136   949x      public function getBody(): StreamInterface
++   136   953x      public function getBody(): StreamInterface
     137             {
-+   138   949x          return $this->body ??= new Stream('');
++   138   953x          return $this->body ??= new Stream('');
     139             }
     140
     141             #[Override]

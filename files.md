@@ -131,7 +131,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Http2/Hpack/Hpack.php](tree/packages/http-client/src/Internal/Http2/Hpack/Hpack.php.md) | 100.0% | ██████████ | 77 | 77 | 0 |
 | [packages/http-client/src/Internal/Http2/Hpack/StaticTable.php](tree/packages/http-client/src/Internal/Http2/Hpack/StaticTable.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
 | [packages/http-client/src/Internal/Http2/ProtocolError.php](tree/packages/http-client/src/Internal/Http2/ProtocolError.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [packages/http-client/src/Internal/Http2/Session.php](tree/packages/http-client/src/Internal/Http2/Session.php.md) | 100.0% | ██████████ | 317 | 317 | 0 |
+| [packages/http-client/src/Internal/Http2/Session.php](tree/packages/http-client/src/Internal/Http2/Session.php.md) | 100.0% | ██████████ | 321 | 321 | 0 |
 | [packages/http-client/src/Internal/Http2/Stream.php](tree/packages/http-client/src/Internal/Http2/Stream.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Http3/ErrorCode.php](tree/packages/http-client/src/Internal/Http3/ErrorCode.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/http-client/src/Internal/Http3/Frame.php](tree/packages/http-client/src/Internal/Http3/Frame.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |

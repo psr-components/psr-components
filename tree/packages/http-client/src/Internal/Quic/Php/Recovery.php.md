@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 151 of 151.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -393,10 +393,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     368
 +   369   598x              if (Space::Application === $candidate) {
 +   370   406x                  if (!$handshakeConfirmed) {
-+   371   325x                      break;
++   371   322x                      break;
     372                         }
     373
-+   374   247x                  $duration += $this->maxAckDelayNs * $backoff;
++   374   280x                  $duration += $this->maxAckDelayNs * $backoff;
     375                     }
     376
 +   377   598x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;

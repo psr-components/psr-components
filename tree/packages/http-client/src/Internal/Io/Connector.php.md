@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 51 of 51.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Io/Connector.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Io/Connector.php) at `f73f301`
 
 ## Uncovered lines
 
@@ -45,29 +45,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21          */
      22         final readonly class Connector
      23         {
-+    24   733x      public static function origin(UriInterface $uri): string
++    24   737x      public static function origin(UriInterface $uri): string
      25             {
-+    26   733x          $scheme = strtolower($uri->getScheme());
++    26   737x          $scheme = strtolower($uri->getScheme());
      27
-+    28   733x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
++    28   737x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
      29             }
      30
-+    31   498x      public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
++    31   502x      public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
      32             {
-+    33   498x          $secure = strtolower($uri->getScheme()) === 'https';
-+    34   498x          $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
-+    35   498x          $origin = self::origin($uri);
-+    36   498x          $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
-+    37   498x          $context = stream_context_create(['socket' => ['tcp_nodelay' => true]] + ($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []));
-+    38   498x          $socket = self::dial($address, $context, $connectDeadline, true);
++    33   502x          $secure = strtolower($uri->getScheme()) === 'https';
++    34   502x          $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
++    35   502x          $origin = self::origin($uri);
++    36   502x          $address = sprintf('tcp://%s:%d', $uri->getHost(), $uri->getPort() ?? ($secure ? 443 : 80));
++    37   502x          $context = stream_context_create(['socket' => ['tcp_nodelay' => true]] + ($secure ? ['ssl' => TlsContext::options($tls, trim($uri->getHost(), '[]'), $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'])] : []));
++    38   502x          $socket = self::dial($address, $context, $connectDeadline, true);
      39
-+    40   497x          if (!self::connected($socket, $connectTimeout, $connectDeadline)) {
++    40   501x          if (!self::connected($socket, $connectTimeout, $connectDeadline)) {
 +    41    39x              fclose($socket);
 +    42    39x              $socket = self::dial($address, $context, $connectDeadline, false);
      43                 }
      44
-+    45   482x          if (!$secure) {
-+    46   428x              return new Connection($origin, $socket, $http2 === Http2::PriorKnowledge ? '2' : '1.1');
++    45   486x          if (!$secure) {
++    46   432x              return new Connection($origin, $socket, $http2 === Http2::PriorKnowledge ? '2' : '1.1');
      47                 }
      48
 +    49    54x          self::handshake($socket, $connectTimeout, $connectDeadline);
@@ -105,35 +105,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      81              * @param resource $context
      82              * @return resource
      83              */
-+    84   498x      private static function dial(string $address, $context, Deadline $deadline, bool $async)
++    84   502x      private static function dial(string $address, $context, Deadline $deadline, bool $async)
      85             {
-+    86   498x          [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client($address, $code, $message, $deadline->remaining(), $async ? STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT : STREAM_CLIENT_CONNECT, $context));
++    86   502x          [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client($address, $code, $message, $deadline->remaining(), $async ? STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT : STREAM_CLIENT_CONNECT, $context));
      87
-+    88   498x          if (!is_resource($socket)) {
++    88   502x          if (!is_resource($socket)) {
 +    89    16x              $detail = (string) $warning;
 +    90    16x              $resolve = str_contains($detail, 'getaddrinfo') || str_contains($detail, 'php_network_getaddresses');
      91
 +    92    16x              throw new Failure($resolve ? NetworkFailure::Resolve : NetworkFailure::Connect, $detail === '' ? 'the connection failed' : str_replace('stream_socket_client(): ', '', $detail));
      93                 }
      94
-+    95   497x          stream_set_blocking($socket, false);
-+    96   497x          stream_set_read_buffer($socket, 0);
++    95   501x          stream_set_blocking($socket, false);
++    96   501x          stream_set_read_buffer($socket, 0);
      97
-+    98   497x          return $socket;
++    98   501x          return $socket;
      99             }
     100
     101             /** @param resource $socket */
-+   102   497x      private static function connected($socket, float $connectTimeout, Deadline $deadline): bool
++   102   501x      private static function connected($socket, float $connectTimeout, Deadline $deadline): bool
     103             {
     104                 try {
-+   105   497x              Loop::running()->writable($socket, $deadline);
++   105   501x              Loop::running()->writable($socket, $deadline);
 +   106     1x          } catch (Failure) {
 +   107     1x              fclose($socket);
     108
 +   109     1x              throw new Failure(NetworkFailure::Connect, sprintf('the connection did not open within %s seconds', $connectTimeout));
     110                 }
     111
-+   112   496x          return stream_socket_get_name($socket, true) !== false;
++   112   500x          return stream_socket_get_name($socket, true) !== false;
     113             }
     114
     115             /** @param resource $socket */
