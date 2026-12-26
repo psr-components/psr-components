@@ -35,9 +35,10 @@ it('carries its context and says what to do next', function (Throwable $error, s
     expect($error->getMessage())->toContain($phrase);
 })->with('exceptions');
 
-it('names both fixes for a Fiber limit and a descriptor limit', function (): void {
-    expect(new FiberLimit(1)->getMessage())->toContain('fiber.stack_size')
-        ->and(new DescriptorLimit(1024)->getMessage())->toContain('PHP 8.6')->toContain('psr_async');
+it('names both settings for a Fiber limit, and for a descriptor limit only the PHP version that has none', function (): void {
+    expect(new FiberLimit(1)->getMessage())->toContain('vm.max_map_count')->toContain('fiber.stack_size')
+        ->and(new DescriptorLimit(1024)->getMessage())
+        ->toBe('stream_select cannot watch a descriptor numbered 1024 or higher. Run PHP 8.6 or later, where Io\Poll has no such limit.');
 });
 
 it('lets catch (Exception) pass Cancelled', function (): void {
