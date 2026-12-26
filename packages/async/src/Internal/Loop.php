@@ -69,8 +69,8 @@ final class Loop implements Scheduler
     /** @var list<Strand> */
     private array $ready = [];
 
-    /** @var list<array{LoggerInterface, Throwable}> */
-    private array $dropped = [];
+    /** @var list<array{LoggerInterface, string, string, array<string, mixed>}> */
+    private array $pending = [];
 
     private ?self $outer = null;
 
@@ -154,9 +154,19 @@ final class Loop implements Scheduler
             return $nested->run($main);
         }
 
+        $running = self::$current;
+        $outer = $running instanceof Strand ? $running->loop->outer ?? $running->loop : null;
+
         if (!$this->announced) {
             $this->announced = true;
-            $this->log(LogLevel::DEBUG, 'The async runtime uses the {backend} backend.', ['backend' => strtolower($this->backend->name)]);
+            $message = 'The async runtime uses the {backend} backend.';
+            $context = ['backend' => strtolower($this->backend->name)];
+
+            if ($outer instanceof self && $this->logger instanceof LoggerInterface) {
+                $outer->pending[] = [$this->logger, LogLevel::DEBUG, $message, $context];
+            } else {
+                $this->log(LogLevel::DEBUG, $message, $context);
+            }
         }
 
         if (self::$alive + self::$unstarted >= self::$cap) {
@@ -164,10 +174,9 @@ final class Loop implements Scheduler
         }
 
         $root = new Strand($this, $main);
-        $running = self::$current;
         self::$current = null;
         $this->measured = !$running instanceof Strand && !$this->nested;
-        $this->outer = $running instanceof Strand ? $running->loop->outer ?? $running->loop : null;
+        $this->outer = $outer;
         $this->driving = true;
 
         try {
@@ -185,13 +194,13 @@ final class Loop implements Scheduler
                 }
             });
         } finally {
-            if ($this->dropped !== []) {
-                $this->report();
-            }
-
             $this->outer = null;
             $this->driving = false;
             self::$current = $running;
+
+            if ($this->pending !== []) {
+                $this->report();
+            }
         }
 
         $deadlock = $this->deadlock;
@@ -247,7 +256,11 @@ final class Loop implements Scheduler
     {
         if ($this->logger instanceof LoggerInterface) {
             $loop = $this->outer ?? $this;
-            $loop->dropped[] = [$this->logger, $error];
+            $loop->pending[] = [$this->logger, LogLevel::WARNING, 'A scope dropped {class} while it unwound: {message}', [
+                'class' => $error::class,
+                'message' => $error->getMessage(),
+                'exception' => $error,
+            ]];
         }
     }
 
@@ -445,7 +458,7 @@ final class Loop implements Scheduler
                 foreach ($ready as $strand) {
                     $this->step($strand);
 
-                    if ($this->dropped !== []) {
+                    if ($this->pending !== []) {
                         $this->report();
                     }
                 }
@@ -459,7 +472,7 @@ final class Loop implements Scheduler
                         $this->stalled($strand, $elapsed);
                     }
 
-                    if ($this->dropped !== []) {
+                    if ($this->pending !== []) {
                         $this->report();
                     }
                 }
@@ -743,16 +756,12 @@ final class Loop implements Scheduler
 
     private function report(): void
     {
-        $dropped = $this->dropped;
-        $this->dropped = [];
+        $pending = $this->pending;
+        $this->pending = [];
 
-        foreach ($dropped as [$logger, $error]) {
+        foreach ($pending as [$logger, $level, $message, $context]) {
             try {
-                $logger->log(LogLevel::WARNING, 'A scope dropped {class} while it unwound: {message}', [
-                    'class' => $error::class,
-                    'message' => $error->getMessage(),
-                    'exception' => $error,
-                ]);
+                $logger->log($level, $message, $context);
             } catch (Throwable) {
             }
         }

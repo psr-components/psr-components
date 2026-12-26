@@ -69,6 +69,29 @@ it('logs nothing more for a run nested in a task', function (): void {
     expect($value)->toBe(7)->and($records->records)->toHaveCount(1);
 });
 
+it('writes its backend before the closure runs outside any task, and from the outermost loop once the task has switched out when its first run is inside one', function (Closure $start, int $before): void {
+    $records = new Records();
+    $seen = $start($records, static fn(): int => count($records->records));
+
+    expect($seen)->toBe($before)
+        ->and(array_column($records->records, 'message'))->toBe(['The async runtime uses the {backend} backend.'])
+        ->and($records->fibers)->toBe([null]);
+})->with([
+    'outside any task' => [static fn(Records $records, Closure $count): int => new Runtime(logger: $records)->run($count), 1],
+    'inside a task of another runtime' => [static fn(Records $records, Closure $count): int => new Runtime()->run(
+        static fn(): int => new Runtime(logger: $records)->run($count),
+    ), 0],
+    'two runs deep' => [static fn(Records $records, Closure $count): int => new Runtime()->run(
+        static fn(): int => new Runtime()->run(static fn(): int => new Runtime(logger: $records)->run($count)),
+    ), 0],
+    'in a Fiber a task made' => [static fn(Records $records, Closure $count): int => new Runtime()->run(static function () use ($records, $count): int {
+        $fiber = new Fiber(static fn(): int => new Runtime(logger: $records)->run($count));
+        $fiber->start();
+
+        return $fiber->getReturn();
+    }), 0],
+]);
+
 it('warns about a task that runs past the stall without suspending', function (): void {
     $records = new Records();
     $line = __LINE__ + 1;
@@ -493,6 +516,49 @@ it('writes what a run that is torn down dropped before run() rethrows, from the 
     }))->toThrow($failure)
         ->and(array_column(array_column($records->warnings(), 'context'), 'exception'))->toBe([$dropped])
         ->and($records->fibers)->toBe([null, null]);
+});
+
+it('resets a run before it writes what the run dropped, so the runtime still measures stalls once its logger has suspended the Fiber the run was in and that Fiber is destroyed', function (): void {
+    Loop::drain();
+    $records = new Records(before: static function (): void {
+        if (Fiber::getCurrent() instanceof Fiber) {
+            Fiber::suspend('logger');
+        }
+    });
+    $clock = new ProbeClock();
+    $reads = 0;
+    $clock->probe = static function () use ($clock, &$reads): void {
+        if (Loop::strand() === null && ++$reads === 2) {
+            $clock->probe = null;
+
+            throw new DomainException('The clock failed.');
+        }
+    };
+    $runtime = new Runtime($clock, $records, stall: 0.04);
+    $host = new Fiber(static function () use ($runtime): void {
+        $runtime->run(static function (): void {
+            try {
+                Task::sleep(1);
+            } finally {
+                throw new LogicException('dropped');
+            }
+        });
+    });
+
+    expect($host->start())->toBe('logger')->and($records->warnings())->toBe([]);
+
+    unset($host);
+    gc_collect_cycles();
+    $line = __LINE__ + 1;
+    $runtime->run(static function (): void {
+        usleep(160_000);
+    });
+
+    $warnings = $records->warnings();
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0]['message'])->toBe('A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.')
+        ->and($warnings[0]['context']['line'])->toBe($line)
+        ->and(new Runtime()->run(Dropping::unrelated(...)))->toBe(['a' => 'a', 'b' => 'b', 'c' => 'c']);
 });
 
 it('runs the destructor of an object only a finished task held from the loop, so one that waits or suspends cannot spoil a Fiber', function (Closure $act): void {
