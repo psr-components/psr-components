@@ -4,6 +4,4 @@ declare(strict_types=1);
 
 namespace Io\Poll;
 
-use Exception;
-
-final class FailedPollWaitException extends Exception {}
+final class FailedPollWaitException extends FailedPollOperationException {}

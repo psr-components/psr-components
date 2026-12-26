@@ -13,6 +13,7 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Pairs;
+use PsrComponents\Async\Tests\Support\Script;
 use Time\Duration;
 
 it('serves a reading and a writing waiter on one stream, each when its direction is ready', function (): void {
@@ -277,6 +278,48 @@ it('lets go at shutdown of the context of every driver built in another process,
         ->and($state->call($own)[1])->toHaveCount(1);
 });
 
+it('lets go at shutdown of what it armed in another process, so a wait there registers the stream again', function (): void {
+    $driver = new PollDriver();
+    [$a, $peer] = Pairs::sockets();
+    [$before, $after] = [new stdClass(), new stdClass()];
+    fwrite($peer, 'x');
+    $driver->watch($a, false, $before);
+
+    expect($driver->wait(0))->toBe([$before])->and((fn(): array => [$this->masks, $this->lingering])->call($driver))->toBe([[(int) $a => 1], [(int) $a => true]]);
+
+    (function (): void {
+        $this->process = -1;
+    })->call($driver);
+    Closure::bind(static function (): void {
+        self::release();
+    }, null, PollDriver::class)();
+
+    expect((fn(): array => [$this->context, $this->watchers, $this->masks, $this->lingering])->call($driver))->toBe([null, [], [], []]);
+
+    $driver->watch($a, false, $after);
+
+    expect($driver->wait(0))->toBe([$after])->and($driver->watching())->toBe(0)
+        ->and((fn(): int => $this->process)->call($driver))->toBe(getmypid());
+});
+
+it('reports nothing, and fails nothing, when a stream it armed fires with no one waiting on it', function (): void {
+    $driver = new PollDriver();
+    [$a, $peer] = Pairs::sockets();
+    [$gone, $later] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $gone);
+    (function () use ($a): void {
+        unset($this->waiters[(int) $a]);
+        $this->watching = 0;
+    })->call($driver);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(0);
+
+    $driver->watch($a, false, $later);
+
+    expect($driver->wait(0))->toBe([$later]);
+});
+
 it('leaves nothing behind for the drivers it has freed, however many there were', function (): void {
     $use = static function (int $drivers): int {
         gc_collect_cycles();
@@ -308,13 +351,13 @@ it('lets a failed wait reach the caller unchanged unless a signal interrupted it
     $driver->watch($a, false, new stdClass());
 
     try {
-        Context::$waitFailure = 3;
+        Context::$waitFailure = FailedPollWaitException::ERROR_INVALID;
 
         expect(fn() => $driver->wait(0))->toThrow(function (FailedPollWaitException $failure): void {
-            expect($failure->getMessage())->toBe('Poll wait failed')->and($failure->getCode())->toBe(3);
+            expect($failure->getMessage())->toBe('Poll wait failed')->and($failure->getCode())->toBe(FailedPollWaitException::ERROR_INVALID);
         });
 
-        Context::$waitFailure = 7;
+        Context::$waitFailure = FailedPollWaitException::ERROR_INTERRUPTED;
 
         expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(1);
     } finally {
@@ -322,7 +365,7 @@ it('lets a failed wait reach the caller unchanged unless a signal interrupted it
     }
 })->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in to fail a wait');
 
-it('fails a wait a signal interrupts with code 7', function (): void {
+it('fails a wait a signal interrupts with the code Io\Poll names ERROR_INTERRUPTED', function (): void {
     [$a, $peer] = Pairs::sockets();
     $context = new Context();
     $context->add(new StreamPollHandle($a), [Event::Read]);
@@ -333,7 +376,7 @@ it('fails a wait a signal interrupts with code 7', function (): void {
         pcntl_alarm(1);
 
         expect(fn() => $context->wait(Duration::fromNanoseconds(3_000_000_000)))->toThrow(function (FailedPollWaitException $failure): void {
-            expect($failure->getCode())->toBe(7);
+            expect($failure->getCode())->toBe(FailedPollWaitException::ERROR_INTERRUPTED);
         });
     } finally {
         pcntl_alarm(0);
@@ -361,24 +404,33 @@ it('keeps the parent watching a stream a forked child unwatches before anything 
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
 
 it('keeps the parent watching a stream a forked child still watches when it exits', function (): void {
-    $holder = new class {
-        public static ?PollDriver $driver = null;
-    };
-    $driver = $holder::$driver = new PollDriver();
-    [$a, $b] = Pairs::sockets();
-    $waiter = new stdClass();
-    $driver->watch($a, false, $waiter);
-    $pid = pcntl_fork();
+    $script = <<<'PHP'
+        use PsrComponents\Async\Internal\PollDriver;
 
-    if ($pid === 0) {
-        exit(0);
-    }
+        final class Holder
+        {
+            public static ?PollDriver $driver = null;
+        }
 
-    pcntl_waitpid($pid, $status);
-    fwrite($b, 'x');
-    $holder::$driver = null;
+        [$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        stream_set_blocking($a, false);
+        $driver = Holder::$driver = new PollDriver();
+        $waiter = new stdClass();
+        $driver->watch($a, false, $waiter);
+        $pid = pcntl_fork();
 
-    expect($driver->wait(0))->toBe([$waiter])->and(pcntl_wifexited($status))->toBeTrue();
+        if ($pid === 0) {
+            exit(0);
+        }
+
+        pcntl_waitpid($pid, $status);
+        fwrite($b, 'x');
+        Holder::$driver = null;
+        echo 'parent ', (int) ($driver->wait(0) === [$waiter]), ' after exit ', pcntl_wexitstatus($status), "\n";
+        PHP;
+    [$status, $stdout, $stderr] = Script::run($script);
+
+    expect([$status, $stdout, $stderr])->toBe([0, "parent 1 after exit 0\n", '']);
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
 
 it('keeps the parent watching a stream a forked child watches again and waits on', function (): void {
@@ -403,6 +455,37 @@ it('keeps the parent watching a stream a forked child watches again and waits on
     pcntl_waitpid($pid, $status);
 
     expect($child)->toBe('2')->and($driver->wait(0))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
+})->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
+
+it('lets a forked child wait again, at its shutdown, on a stream that was armed before the fork', function (): void {
+    $script = <<<'PHP'
+        use PsrComponents\Async\Internal\PollDriver;
+
+        [$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        stream_set_blocking($a, false);
+        $driver = new PollDriver();
+        fwrite($b, 'x');
+        $driver->watch($a, false, new stdClass());
+        echo 'armed ', count($driver->wait(0)), "\n";
+        $pid = pcntl_fork();
+
+        if ($pid === 0) {
+            register_shutdown_function(static function () use ($driver, $a): void {
+                $driver->watch($a, false, new stdClass());
+                echo 'child ', count($driver->wait(2_000_000_000)), "\n";
+            });
+
+            exit(0);
+        }
+
+        pcntl_waitpid($pid, $status);
+        $again = new stdClass();
+        $driver->watch($a, false, $again);
+        echo 'parent ', (int) ($driver->wait(0) === [$again]), ' after exit ', pcntl_wexitstatus($status), "\n";
+        PHP;
+    [$status, $stdout, $stderr] = Script::run($script);
+
+    expect([$status, $stdout, $stderr])->toBe([0, "armed 1\nchild 1\nparent 1 after exit 0\n", '']);
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
 
 it('finishes a parent task parked on a stream when the run of a forked child fails before it waits on anything', function (): void {
