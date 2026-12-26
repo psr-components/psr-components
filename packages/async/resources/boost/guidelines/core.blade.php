@@ -67,7 +67,7 @@ Pass a PSR-3 logger to `Runtime`. The context keys are public API:
 | `warning` | `A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.` | `seconds` (float), `file`, `line` |
 | `warning` | `A scope dropped {class} while it unwound: {message}` | `class`, `message`, `exception` |
 
-The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once that task has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task leaves its warnings to the loop of that task. Whatever the logger throws is ignored.
+The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once that task has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task hands its warnings to the outermost loop to write. Whatever the logger throws is ignored.
 
 ### Testing
 
