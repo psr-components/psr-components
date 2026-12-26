@@ -60,6 +60,8 @@ Nested scopes keep their own deadlines. When an inner deadline passes first, the
 
 `Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one: when its deadline passes they throw `Cancelled`, and that scope's `open()` throws `TimedOut`.
 
+A wait's own timeout is a different thing. `$condition->wait(timeout: 0.5)` returns `false` when half a second passes with no wake, counts real time whatever the runtime's clock, and cancels nothing: the task carries on from the wait. A scope's `timeout` cancels the scope and everything in it, makes `open()` throw `TimedOut`, and follows the runtime's clock, so under a `FakeClock` it passes in virtual time.
+
 ## Isolating a task
 
 A task that must not bring its scope down catches its own exceptions. Catching `Exception` leaves `Cancelled` to do its work:

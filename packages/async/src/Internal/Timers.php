@@ -30,6 +30,11 @@ final class Timers
         }
     }
 
+    public function holds(Waiter $waiter): bool
+    {
+        return $waiter->slot >= 0 && $waiter->slot < $this->size && $this->heap[$waiter->slot] === $waiter;
+    }
+
     public function due(): ?int
     {
         return $this->size === 0 ? null : $this->heap[0]->due;

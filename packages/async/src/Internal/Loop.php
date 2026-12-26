@@ -75,6 +75,8 @@ final class Loop implements Scheduler
 
     private ?Timers $timers = null;
 
+    private ?Timers $bounds = null;
+
     private bool $driving = false;
 
     private int $budget = self::BUDGET;
@@ -263,7 +265,7 @@ final class Loop implements Scheduler
         }
     }
 
-    public function park(?Queue $queue = null): mixed
+    public function park(?Queue $queue = null, ?int $nanoseconds = null): mixed
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
 
@@ -273,6 +275,11 @@ final class Loop implements Scheduler
 
         if ($strand->deadlines > 0) {
             $this->arm($strand);
+        }
+
+        if ($nanoseconds !== null) {
+            $timers = $this->virtual instanceof VirtualClock ? ($this->bounds ??= new Timers()) : ($this->timers ??= new Timers());
+            $timers->set($strand, self::after(hrtime(true), $nanoseconds));
         }
 
         $queue?->push($strand);
@@ -335,8 +342,7 @@ final class Loop implements Scheduler
 
     public function deadline(Frame $frame, int $nanoseconds): void
     {
-        $now = $this->virtual instanceof VirtualClock ? $this->now() : hrtime(true);
-        $frame->due = $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
+        $frame->due = self::after($this->now(), $nanoseconds);
         $frame->pending = true;
         ++$frame->owner->deadlines;
     }
@@ -377,8 +383,7 @@ final class Loop implements Scheduler
             $this->arm($strand);
         }
 
-        $now = $this->now();
-        ($this->timers ??= new Timers())->set($strand, $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST);
+        ($this->timers ??= new Timers())->set($strand, self::after($this->now(), $nanoseconds));
         $this->park();
     }
 
@@ -505,32 +510,54 @@ final class Loop implements Scheduler
                 $due = $timers->due();
             }
 
+            $bounds = $this->bounds;
+
+            if ($bounds instanceof Timers && $bounds->count() > 0) {
+                $real = hrtime(true);
+
+                while (($waiter = $bounds->take($real)) instanceof Strand) {
+                    $this->wake($waiter);
+                }
+            }
+
             $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
 
             if ($this->ready !== []) {
                 if ($watching) {
                     $this->poll(0);
                 }
-            } elseif ($due === null || ($watching && $this->virtual instanceof VirtualClock)) {
-                if (!$watching) {
-                    if ($this->deadlock instanceof Deadlock) {
-                        throw $this->deadlock;
-                    }
 
-                    $this->deadlock = $this->deadlocked($root);
+                continue;
+            }
+
+            if ($this->virtual instanceof VirtualClock) {
+                if (!$watching && $due !== null) {
+                    $microseconds = intdiv($due - $now + 999, 1_000);
+                    $this->virtual->advance(intdiv($microseconds, 1_000_000));
+                    $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
 
                     continue;
                 }
 
+                $due = $bounds?->due();
+                $now = hrtime(true);
+            }
+
+            if ($due !== null) {
+                $this->poll(max(0, $due - $now));
+            } elseif ($watching) {
                 $this->poll(null);
-            } elseif ($this->virtual instanceof VirtualClock) {
-                $microseconds = intdiv($due - $now + 999, 1_000);
-                $this->virtual->advance(intdiv($microseconds, 1_000_000));
-                $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
+            } elseif ($this->deadlock instanceof Deadlock) {
+                throw $this->deadlock;
             } else {
-                $this->poll($due - $now);
+                $this->deadlock = $this->deadlocked($root);
             }
         }
+    }
+
+    private static function after(int $now, int $nanoseconds): int
+    {
+        return $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
     }
 
     private function arm(Strand $strand): void
@@ -558,6 +585,7 @@ final class Loop implements Scheduler
         $this->release($root);
         $this->ready = [];
         $this->timers = null;
+        $this->bounds = null;
         $this->driver = null;
         $this->deadlock = null;
     }
@@ -677,7 +705,7 @@ final class Loop implements Scheduler
         $strand->queue?->remove($strand);
 
         if ($strand->slot >= 0) {
-            $this->timers?->clear($strand);
+            $this->disarm($strand);
         }
 
         $stream = $strand->stream;
@@ -850,7 +878,7 @@ final class Loop implements Scheduler
         $strand->queue?->remove($strand);
 
         if ($strand->slot >= 0) {
-            $this->timers?->clear($strand);
+            $this->disarm($strand);
         }
 
         $stream = $strand->stream;
@@ -862,6 +890,17 @@ final class Loop implements Scheduler
 
         $strand->state = Strand::READY;
         $this->ready[] = $strand;
+    }
+
+    private function disarm(Strand $strand): void
+    {
+        $bounds = $this->bounds;
+
+        if ($bounds instanceof Timers && $bounds->holds($strand)) {
+            $bounds->clear($strand);
+        } else {
+            $this->timers?->clear($strand);
+        }
     }
 
     private function poll(?int $timeout): void
