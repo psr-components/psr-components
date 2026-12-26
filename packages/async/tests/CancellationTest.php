@@ -725,7 +725,7 @@ it('lets a task being torn down reach the loop through Waiting::wait()', functio
                         Task::sleep(5);
                     } finally {
                         try {
-                            $log[] = Waiting::wait(new SystemClock(), 60) ? 'waited' : 'refused';
+                            $log[] = Waiting::wait(new SystemClock(), 1) ? 'waited' : 'refused';
                         } catch (Cancelled) {
                             $log[] = 'wait threw';
                         }
