@@ -71,6 +71,8 @@ it('rebuilds its context when its process id changes, leaving out streams closed
 });
 
 it('lets go of the context it inherited before it makes its own, so a kqueue made in a forked child is not closed under it', function (): void {
+    $table = new ReflectionProperty(Context::class, 'descriptors');
+    $saved = $table->getValue();
     Context::$kqueue = true;
 
     try {
@@ -89,7 +91,10 @@ it('lets go of the context it inherited before it makes its own, so a kqueue mad
 
         expect($driver->wait(0))->toBe([$inherited, $own]);
     } finally {
+        unset($driver);
+        gc_collect_cycles();
         Context::$kqueue = false;
+        $table->setValue(null, $saved);
     }
 })->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can stand for a kqueue a fork does not inherit');
 
