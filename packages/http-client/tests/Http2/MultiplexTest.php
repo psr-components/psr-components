@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Exchange;
@@ -13,10 +14,10 @@ use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -31,13 +32,13 @@ function h2Connection(TestServer $server): Connection
 
 function multiplexed(TestServer $server, array $requests, ?Connection $connection = null, ?Closure $meanwhile = null): array
 {
-    return new Loop()->run(static function () use ($server, $requests, $connection, $meanwhile): array {
+    return Tasks::run(static function () use ($server, $requests, $connection, $meanwhile): array {
         $connection ??= h2Connection($server);
         $exchange = new Exchange(new HttpFactory(), new HttpFactory(), true);
         $results = [];
 
         foreach ($requests as $key => [$request, $timeout]) {
-            Loop::running()->spawn(static function () use ($exchange, $connection, $request, $timeout, $key, &$results): void {
+            Tasks::spawn(static function () use ($exchange, $connection, $request, $timeout, $key, &$results): void {
                 try {
                     $results[$key] = $exchange->send($request, $connection, Deadline::in($timeout));
                 } catch (Throwable $error) {
@@ -47,7 +48,7 @@ function multiplexed(TestServer $server, array $requests, ?Connection $connectio
         }
 
         while (count($results) < count($requests)) {
-            Loop::running()->sleep(0.005);
+            Task::sleep(0.005);
 
             if ($meanwhile instanceof Closure) {
                 $meanwhile($connection);
@@ -60,7 +61,7 @@ function multiplexed(TestServer $server, array $requests, ?Connection $connectio
 
 it('never indexes credential headers on a connection that has no session yet', function (): void {
     $server = TestServer::start([[Reply::h2(H2::settings()), Reply::h2(H2::response(1, 200, [], 'ok'))]]);
-    $response = new Loop()->run(static fn() => new Exchange(new HttpFactory(), new HttpFactory(), true, credentials: ['x-jfrog-art-api'])
+    $response = Tasks::run(static fn() => new Exchange(new HttpFactory(), new HttpFactory(), true, credentials: ['x-jfrog-art-api'])
         ->send(new Request('GET', $server->uri(), ['X-JFrog-Art-Api' => 'k1']), h2Connection($server), Deadline::in(5)));
     $headers = streamFrames($server, FrameType::Headers);
 
@@ -167,7 +168,7 @@ it('times out a stream while another reads the socket', function (): void {
         ->and(array_map(static fn(Frame $frame): array => [$frame->stream, Frames::parseRst($frame)], streamFrames($server, FrameType::RstStream)))->toBe([[3, ErrorCode::Cancel]]);
 });
 
-it('cancels the streams of an abandoned loop and leaves the connection usable', function (): void {
+it('cancels the streams of abandoned tasks and leaves the connection usable', function (): void {
     $server = TestServer::start([[
         Reply::h2(H2::settings()),
         Reply::h2(H2::headers(1, [':status' => '200'])),
@@ -187,8 +188,10 @@ it('cancels the streams of an abandoned loop and leaves the connection usable', 
     }
 
     [$results] = multiplexed($server, [[new Request('GET', $server->uri('/after')), 5]], $kept);
+    $resets = array_map(static fn(Frame $frame): array => [$frame->stream, Frames::parseRst($frame)], streamFrames($server, FrameType::RstStream));
+    usort($resets, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
 
-    expect(array_map(static fn(Frame $frame): array => [$frame->stream, Frames::parseRst($frame)], streamFrames($server, FrameType::RstStream)))->toBe([[1, ErrorCode::Cancel], [3, ErrorCode::Cancel]])
+    expect($resets)->toBe([[1, ErrorCode::Cancel], [3, ErrorCode::Cancel]])
         ->and((string) $results[0]->getBody())->toBe('after');
 });
 
