@@ -123,7 +123,7 @@ final class Frame extends Waiter
 
     public function cancel(): void
     {
-        if (!$this->cancelled) {
+        if (!$this->cancelled && !$this->closed) {
             $this->cancelled = true;
             $this->cancelChildren();
             $this->owner->cancelFrames($this);
