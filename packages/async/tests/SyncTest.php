@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\Deadlock;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
@@ -12,6 +13,7 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Semaphore;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
@@ -121,6 +123,85 @@ it('hands a permit given back to the task that has waited longest', function ():
     });
 
     expect($log)->toBe(['holder', 'waiter', 'holder again']);
+});
+
+it('gives back a permit handed to a task that was torn down before it ran', function (Closure $teardown): void {
+    $semaphore = new Semaphore(1);
+    $clock = new ProbeClock();
+    $runtime = new Runtime($clock);
+    $armed = false;
+    $clock->probe = static function () use (&$armed): void {
+        if ($armed && Loop::strand() === null) {
+            $armed = false;
+
+            throw new DomainException('clock failed');
+        }
+    };
+
+    try {
+        $runtime->run(static function () use ($semaphore, $teardown, &$armed): void {
+            Scope::open(static function (Scope $scope) use ($semaphore, $teardown, &$armed): void {
+                $scope->spawn(static function () use ($semaphore, &$armed): void {
+                    $semaphore->hold(static fn() => Task::pass());
+                    $armed = true;
+                });
+                $scope->spawn(static fn(): string => $semaphore->hold(static fn(): string => 'never'));
+                $teardown();
+            });
+        });
+    } catch (DomainException|ForeignSuspension) {
+    }
+
+    expect($runtime->run(static fn(): string => $semaphore->hold(static fn(): string => 'again')))->toBe('again');
+})->with([
+    'by a foreign suspension' => [static function (): void {
+        Task::pass();
+        Task::pass();
+        Fiber::suspend();
+    }],
+    'by a failed drive' => [static fn() => Task::sleep(5)],
+]);
+
+it('takes a waiter torn down while queued off the queue, and keeps the order of later waiters', function (): void {
+    $semaphore = new Semaphore(1);
+    $condition = new Condition();
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+
+    try {
+        $runtime->run(static function () use ($semaphore, $condition): void {
+            Scope::open(static function (Scope $scope) use ($semaphore, $condition): void {
+                $scope->spawn(static fn() => $semaphore->hold(static fn() => Task::sleep(5)));
+                $scope->spawn(static fn() => $semaphore->hold(static fn(): string => 'never'));
+                $scope->spawn($condition->wait(...));
+                $scope->spawn($condition->wait(...));
+                Task::pass();
+                Fiber::suspend();
+            });
+        });
+    } catch (ForeignSuspension) {
+    }
+
+    $log = [];
+    $runtime->run(static function () use ($semaphore, $condition, &$log): void {
+        Scope::open(static function (Scope $scope) use ($semaphore, $condition, &$log): void {
+            foreach (['first', 'second', 'third'] as $name) {
+                $scope->spawn(static function () use ($semaphore, &$log, $name): void {
+                    $semaphore->hold(static function () use (&$log, $name): void {
+                        Task::pass();
+                        $log[] = $name;
+                    });
+                });
+            }
+            $scope->spawn(static function () use ($condition, &$log): void {
+                $condition->wait();
+                $log[] = 'woken';
+            });
+            Task::pass();
+            $condition->wake();
+        });
+    });
+
+    expect($log)->toBe(['first', 'woken', 'second', 'third']);
 });
 
 it('rejects fewer than one permit', function (int $permits): void {
