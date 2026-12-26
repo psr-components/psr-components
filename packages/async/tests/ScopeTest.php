@@ -406,7 +406,7 @@ it('tears down every scope under a task that suspends its Fiber itself', functio
 
     expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($doneWhenOpenReturned)->toBe([true, true])
         ->and($log)->toEqualCanonicalizing(['grandchild unwound', 'great-grandchild unwound', 'awaiter saw Cancelled'])
-        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->records))
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->warnings()))
         ->toBe($logs ? [['warning', 'grandchild finally']] : []);
 })->with(['with a logger' => [true], 'without a logger' => [false]]);
 
@@ -508,7 +508,7 @@ it('lets the failure that ended a run win over finally blocks that throw while i
         }))->toBe('second')
         ->and(Virtual::elapsed($clock->clock))->toBe(2.0)
         ->and($log)->toHaveCount(2)
-        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->records))
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['context']['message'] ?? null], $records->warnings()))
         ->toEqualCanonicalizing($logs ? [['warning', 'root finally'], ['warning', 'child finally']] : []);
 })->with(['with a logger' => [true], 'without a logger' => [false]]);
 

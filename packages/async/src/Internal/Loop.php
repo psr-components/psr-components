@@ -13,6 +13,7 @@ use LogicException;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\Deadlock;
@@ -61,6 +62,8 @@ final class Loop implements Scheduler
     private int $budget = self::BUDGET;
 
     private ?Deadlock $deadlock = null;
+
+    private bool $announced = false;
 
     private readonly ?VirtualClock $virtual;
 
@@ -121,7 +124,15 @@ final class Loop implements Scheduler
     public function run(Closure $main): mixed
     {
         if ($this->driving) {
-            return new self($this->clock, $this->logger, $this->stall, backend: $this->backend)->run($main);
+            $nested = new self($this->clock, $this->logger, $this->stall, backend: $this->backend);
+            $nested->announced = true;
+
+            return $nested->run($main);
+        }
+
+        if (!$this->announced) {
+            $this->announced = true;
+            $this->log(LogLevel::DEBUG, 'The async runtime uses the {backend} backend.', ['backend' => strtolower($this->backend->name)]);
         }
 
         $root = new Strand($this, $main);
@@ -183,14 +194,11 @@ final class Loop implements Scheduler
 
     public function drop(Throwable $error): void
     {
-        try {
-            $this->logger?->warning('A scope dropped {class} while it unwound: {message}', [
-                'class' => $error::class,
-                'message' => $error->getMessage(),
-                'exception' => $error,
-            ]);
-        } catch (Throwable) {
-        }
+        $this->log(LogLevel::WARNING, 'A scope dropped {class} while it unwound: {message}', [
+            'class' => $error::class,
+            'message' => $error->getMessage(),
+            'exception' => $error,
+        ]);
     }
 
     public function park(?Queue $queue = null): mixed
@@ -364,8 +372,20 @@ final class Loop implements Scheduler
             $ready = $this->ready;
             $this->ready = [];
 
-            foreach ($ready as $strand) {
-                $this->step($strand);
+            if (!$this->logger instanceof \Psr\Log\LoggerInterface) {
+                foreach ($ready as $strand) {
+                    $this->step($strand);
+                }
+            } else {
+                foreach ($ready as $strand) {
+                    $began = hrtime(true);
+                    $this->step($strand);
+                    $elapsed = hrtime(true) - $began;
+
+                    if ($elapsed > $this->stall) {
+                        $this->stalled($strand, $elapsed);
+                    }
+                }
             }
 
             if ($root->done) {
@@ -586,6 +606,25 @@ final class Loop implements Scheduler
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
             $this->release($strand);
             $strand->end();
+        }
+    }
+
+    private function stalled(Strand $strand, int $elapsed): void
+    {
+        $work = new ReflectionFunction($strand->work);
+        $this->log(LogLevel::WARNING, 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.', [
+            'seconds' => $elapsed / 1_000_000_000,
+            'file' => (string) $work->getFileName(),
+            'line' => (int) $work->getStartLine(),
+        ]);
+    }
+
+    /** @param array<string, mixed> $context */
+    private function log(string $level, string $message, array $context): void
+    {
+        try {
+            $this->logger?->log($level, $message, $context);
+        } catch (Throwable) {
         }
     }
 
