@@ -11,13 +11,14 @@ final class Script
     /** @return array{int, string, string} */
     public static function run(string $body): array
     {
-        $file = self::temporary();
-        $stdout = self::temporary();
-        $stderr = self::temporary();
-        $autoload = dirname(__DIR__, 4) . '/vendor/autoload.php';
-        file_put_contents($file, "<?php\n\ndeclare(strict_types=1);\n\nrequire " . var_export($autoload, true) . ";\n\nuse PsrComponents\\Async\\Scope;\nuse PsrComponents\\Async\\Task;\n\n" . $body . "\n");
+        $files = [];
 
         try {
+            $file = $files[] = self::temporary();
+            $stdout = $files[] = self::temporary();
+            $stderr = $files[] = self::temporary();
+            $autoload = dirname(__DIR__, 4) . '/vendor/autoload.php';
+            file_put_contents($file, "<?php\n\ndeclare(strict_types=1);\n\nrequire " . var_export($autoload, true) . ";\n\nuse PsrComponents\\Async\\Scope;\nuse PsrComponents\\Async\\Task;\n\n" . $body . "\n");
             $process = proc_open([PHP_BINARY, $file], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $stdout, 'w'], 2 => ['file', $stderr, 'w']], $pipes);
 
             if ($process === false) {
@@ -28,9 +29,9 @@ final class Script
 
             return [$status, (string) file_get_contents($stdout), (string) file_get_contents($stderr)];
         } finally {
-            unlink($file);
-            unlink($stdout);
-            unlink($stderr);
+            foreach ($files as $path) {
+                unlink($path);
+            }
         }
     }
 

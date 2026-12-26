@@ -424,6 +424,23 @@ it('does nothing when a finished task or a returned scope is cancelled', functio
     expect($task->await())->toBe(4);
 });
 
+it('leaves the scope and its other tasks running when a finished task is cancelled', function (): void {
+    [$result] = Virtual::run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $first = $scope->spawn(static fn(): int => 4);
+        $second = $scope->spawn(static function (): int {
+            Task::sleep(1);
+
+            return 5;
+        });
+        Task::pass();
+        $first->cancel();
+
+        return [$first->await(), $second->await()];
+    }));
+
+    expect($result)->toBe([4, 5]);
+});
+
 it('rejects a shield timeout it cannot keep', function (float|int $timeout): void {
     try {
         Scope::shield(static fn(): int => 1, $timeout);
