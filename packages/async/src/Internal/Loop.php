@@ -98,14 +98,29 @@ final class Loop implements Scheduler
         }
 
         $root = new Strand($this, $main);
+        $running = self::$current;
+        self::$current = null;
         $this->driving = true;
 
         try {
-            /** @var T $result */
-            $result = Waiting::within($this, fn(): mixed => $this->drive($root));
+            Waiting::within($this, function () use ($root): void {
+                $this->drive($root);
+            });
+        } catch (Throwable $exception) {
+            $this->discard($root);
+
+            throw $exception;
         } finally {
             $this->driving = false;
+            self::$current = $running;
         }
+
+        if ($root->error instanceof Throwable) {
+            throw $root->error;
+        }
+
+        /** @var T $result */
+        $result = $root->result;
 
         return $result;
     }
@@ -188,7 +203,7 @@ final class Loop implements Scheduler
         return $strand instanceof Strand && $strand->loop === $this && $strand->fiber === $fiber;
     }
 
-    private function drive(Strand $root): mixed
+    private function drive(Strand $root): void
     {
         $this->ready[] = $root;
 
@@ -240,12 +255,17 @@ final class Loop implements Scheduler
                 $this->poll($due - $now);
             }
         }
+    }
 
-        if ($root->error instanceof Throwable) {
-            throw $root->error;
-        }
-
-        return $root->result;
+    private function discard(Strand $root): void
+    {
+        $this->ready = [];
+        $this->timers = null;
+        $this->driver = null;
+        $root->queue?->remove($root);
+        $root->state = Strand::RUNNING;
+        $root->done = true;
+        $root->fiber = null;
     }
 
     private function step(Strand $strand): void

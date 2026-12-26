@@ -5,52 +5,14 @@ declare(strict_types=1);
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
-use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\ProbeClock;
+use PsrComponents\Async\Tests\Support\ProbeDriver;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
-
-final class LoopProbeDriver implements Driver
-{
-    public int $watching = 0;
-
-    /** @var list<object> */
-    public array $returns = [];
-
-    /** @var list<?int> */
-    public array $timeouts = [];
-
-    #[Override]
-    public function watch(mixed $stream, bool $write, object $waiter): void {}
-
-    #[Override]
-    public function unwatch(mixed $stream, bool $write, object $waiter): void {}
-
-    #[Override]
-    public function watching(): int
-    {
-        return $this->watching;
-    }
-
-    #[Override]
-    public function wait(?int $nanoseconds): array
-    {
-        $this->timeouts[] = $nanoseconds;
-        $returns = $this->returns;
-        $this->returns = [];
-        $this->watching = 0;
-
-        return $returns;
-    }
-}
-
-function probeLoop(LoopProbeDriver $driver, ?FakeClock $clock = null): Loop
-{
-    return new Loop($clock ?? new FakeClock('2026-01-01 00:00:00'), null, 100_000_000, $driver);
-}
 
 it('returns what the root task returns', function (): void {
     expect(new Runtime()->run(static fn(): int => 42))->toBe(42);
@@ -112,14 +74,14 @@ it('drives a one-off loop when its loop is already driving further up the stack'
 });
 
 it('throws a LogicException for a root that nothing can wake', function (): void {
-    $loop = probeLoop(new LoopProbeDriver());
+    $loop = new ProbeDriver()->loop();
 
     expect(static fn() => $loop->run(static fn(): mixed => $loop->park()))->toThrow(LogicException::class);
 });
 
 it('resumes a parked task once, with the value it is woken with, and off its queue', function (): void {
-    $driver = new LoopProbeDriver();
-    $loop = probeLoop($driver);
+    $driver = new ProbeDriver();
+    $loop = $driver->loop();
     $queue = new Queue();
     $seen = $loop->run(static function () use ($loop, $driver, $queue): array {
         $strand = Loop::strand() ?? throw new LogicException('No strand.');
@@ -136,8 +98,8 @@ it('resumes a parked task once, with the value it is woken with, and off its que
 });
 
 it('throws into a parked task what it is failed with, off its queue', function (): void {
-    $driver = new LoopProbeDriver();
-    $loop = probeLoop($driver);
+    $driver = new ProbeDriver();
+    $loop = $driver->loop();
     $queue = new Queue();
     $boom = new DomainException('boom');
     $seen = $loop->run(static function () use ($loop, $driver, $queue, $boom): array {
@@ -160,8 +122,8 @@ it('throws into a parked task what it is failed with, off its queue', function (
 });
 
 it('wakes a task the driver hands back', function (): void {
-    $driver = new LoopProbeDriver();
-    $loop = probeLoop($driver);
+    $driver = new ProbeDriver();
+    $loop = $driver->loop();
     $value = $loop->run(static function () use ($loop, $driver): string {
         $driver->watching = 1;
         $driver->returns = [Loop::strand() ?? throw new LogicException('No strand.')];
@@ -173,8 +135,8 @@ it('wakes a task the driver hands back', function (): void {
 });
 
 it('polls the driver without blocking while a task is ready', function (): void {
-    $driver = new LoopProbeDriver();
-    $loop = probeLoop($driver);
+    $driver = new ProbeDriver();
+    $loop = $driver->loop();
     $loop->run(static function () use ($driver): void {
         $driver->watching = 1;
         Task::pass();
@@ -184,9 +146,9 @@ it('polls the driver without blocking while a task is ready', function (): void 
 });
 
 it('keeps virtual time still while the driver watches', function (): void {
-    $driver = new LoopProbeDriver();
+    $driver = new ProbeDriver();
     $clock = new FakeClock('2026-01-01 00:00:00');
-    probeLoop($driver, $clock)->run(static function () use ($driver): void {
+    $driver->loop($clock)->run(static function () use ($driver): void {
         $driver->watching = 1;
         Task::sleep(5);
     });
@@ -195,25 +157,26 @@ it('keeps virtual time still while the driver watches', function (): void {
 });
 
 it('forgets the timer of a sleeper woken early', function (): void {
-    $driver = new LoopProbeDriver();
+    $driver = new ProbeDriver();
     $clock = new FakeClock('2026-01-01 00:00:00');
-    $loop = probeLoop($driver, $clock);
-    $loop->run(static function () use ($loop, $driver): void {
+    $loop = $driver->loop($clock);
+
+    expect(static fn() => $loop->run(static function () use ($loop, $driver): void {
         $strand = Loop::strand() ?? throw new LogicException('No strand.');
         $driver->watching = 1;
         $driver->returns = [static function () use ($loop, $strand): void {
             $loop->wake($strand);
         }];
         Task::sleep(10);
-        Task::sleep(20);
-    });
+        $loop->park();
+    }))->toThrow(LogicException::class);
 
-    expect(Virtual::elapsed($clock))->toBe(20.0);
+    expect(Virtual::elapsed($clock))->toBe(0.0);
 });
 
 it('owns only the Fiber of the task it is running', function (): void {
-    $loop = probeLoop(new LoopProbeDriver());
-    $other = probeLoop(new LoopProbeDriver());
+    $loop = new ProbeDriver()->loop();
+    $other = new ProbeDriver()->loop();
     $seen = $loop->run(static function () use ($loop, $other): array {
         $fiber = Fiber::getCurrent() ?? throw new LogicException('No Fiber.');
 
@@ -221,4 +184,73 @@ it('owns only the Fiber of the task it is running', function (): void {
     });
 
     expect($seen)->toBe([true, false, false])->and($loop->owns(new Fiber(static fn() => null)))->toBeFalse();
+});
+
+it('discards a run whose drive failed, so the next run on the loop starts clean', function (): void {
+    $clock = new ProbeClock();
+    $runtime = new Runtime($clock);
+    $boom = new DomainException('clock failed');
+    $resumed = false;
+    $clock->probe = static function () use ($clock, $boom): void {
+        if (Loop::strand() === null) {
+            $clock->probe = null;
+
+            throw $boom;
+        }
+    };
+
+    expect(static function () use ($runtime, &$resumed): void {
+        $runtime->run(static function () use (&$resumed): void {
+            Task::sleep(1);
+            $resumed = true;
+        });
+    })->toThrow($boom);
+
+    $value = $runtime->run(static function (): string {
+        Task::sleep(2);
+
+        return 'second';
+    });
+
+    expect($value)->toBe('second')->and($resumed)->toBeFalse()->and(Virtual::elapsed($clock->clock))->toBe(2.0);
+});
+
+it('leaves the root of a failed outside call off its queue and unwakeable', function (): void {
+    $queue = new Queue();
+    $root = null;
+    $resumed = false;
+
+    expect(static function () use ($queue, &$root, &$resumed): void {
+        Loop::outside(static function () use ($queue, &$root, &$resumed): void {
+            $root = Loop::strand() ?? throw new LogicException('No strand.');
+            $root->loop->park($queue);
+            $resumed = true;
+        });
+    })->toThrow(LogicException::class);
+
+    $strand = $root ?? throw new LogicException('No root.');
+    $strand->loop->wake($strand);
+
+    expect($queue->isEmpty())->toBeTrue()->and(Loop::outside(static function (): string {
+        Task::pass();
+
+        return 'next';
+    }))->toBe('next')->and($resumed)->toBeFalse();
+});
+
+it('hides the running task from the frame of a loop it drives', function (): void {
+    $clock = new ProbeClock();
+    $seen = [];
+    [$outer] = Virtual::run(static function () use ($clock, &$seen): mixed {
+        $outer = Loop::strand();
+        $runtime = new Runtime($clock);
+        $clock->probe = static function () use (&$seen): void {
+            $seen[] = Loop::strand();
+        };
+        $runtime->run(static fn() => Task::sleep(1));
+
+        return $outer;
+    });
+
+    expect($outer)->not->toBeNull()->and($seen)->not->toContain($outer)->and($seen)->toContain(null);
 });

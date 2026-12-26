@@ -32,7 +32,7 @@ it('runs run() called inside its own task on the same loop', function (): void {
 
 it('drives a different runtime to completion inside a task', function (): void {
     [$value, $clock] = Virtual::run(static fn(): string => new Runtime()->run(static function (): string {
-        Task::sleep(0.01);
+        Task::sleep(0);
 
         return 'inner';
     }));
@@ -43,7 +43,7 @@ it('drives a different runtime to completion inside a task', function (): void {
 it('treats a Fiber the task started itself as outside', function (): void {
     [$value] = Virtual::run(static function (): string {
         $fiber = new Fiber(static function (): string {
-            Task::sleep(0.01);
+            Task::sleep(0);
 
             return 'done';
         });

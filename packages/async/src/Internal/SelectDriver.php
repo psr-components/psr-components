@@ -15,6 +15,8 @@ final class SelectDriver implements Driver
 {
     private const int LIMIT = 1_024;
 
+    private const int LONGEST = 86_400_000_000_000;
+
     private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
 
     /** @var array<int, resource> */
@@ -92,6 +94,10 @@ final class SelectDriver implements Driver
     #[Override]
     public function wait(?int $nanoseconds): array
     {
+        if ($nanoseconds > self::LONGEST) {
+            $nanoseconds = self::LONGEST;
+        }
+
         if ($this->read === [] && $this->write === []) {
             self::idle($nanoseconds);
 
