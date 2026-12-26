@@ -6,7 +6,7 @@ A scope is a block of code that owns the tasks started in it. This page covers h
 
 `Scope::open($body)` runs `$body($scope)` in the calling task and returns its value once every task spawned on `$scope` has finished. A task starts only through a scope, with `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so no task outlives the `open()` call that owns it, and `Runtime::run()` returns only when nothing is left. Scopes nest: a task can open scopes of its own, and those scopes and their tasks form a tree under it.
 
-A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`.
+A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`, and at the process's [Fiber limit](drivers.md#how-many-tasks) it throws `FiberLimit`; either way it starts nothing and leaves the scope as it was.
 
 A spawned task starts once the task that spawned it waits, and the runtime resumes every task from its own loop, never from inside another task, so stack depth stays the same however many tasks wake at once.
 
@@ -82,14 +82,17 @@ Every URL gets an outcome under its key, and one that fails leaves the others ru
 `Io` waits are level-triggered, so a listening socket reports readable for as long as a connection is waiting to be accepted, and a loop that waits and accepts one at a time misses none. Each connection runs in its own task and catches its own failures, so one bad client does not stop the server:
 
 ```php
-use PsrComponents\Async\{Io, Runtime, Scope};
+use PsrComponents\Async\Exceptions\FiberLimit;
+use PsrComponents\Async\{Io, Runtime, Scope, Semaphore};
 
 $server = stream_socket_server('tcp://127.0.0.1:8080');
 stream_set_blocking($server, false);
+$slots = new Semaphore(1_000);
 
-new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
-    Scope::open(function (Scope $scope) use ($server, $logger): void {
+new Runtime(logger: $logger)->run(function () use ($server, $slots, $logger): void {
+    Scope::open(function (Scope $scope) use ($server, $slots, $logger): void {
         for (;;) {
+            $slots->hold(static fn(): null => null);
             Io::readable($server);
             $connection = @stream_socket_accept($server, 0);
 
@@ -97,26 +100,34 @@ new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
                 continue;
             }
 
-            $scope->spawn(static function () use ($connection, $logger): void {
-                stream_set_blocking($connection, false);
+            try {
+                $scope->spawn(static function () use ($connection, $slots, $logger): void {
+                    stream_set_blocking($connection, false);
 
-                try {
-                    serve($connection);
-                } catch (Exception $exception) {
-                    $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
-                } finally {
-                    fclose($connection);
-                }
-            });
+                    try {
+                        $slots->hold(static fn() => serve($connection));
+                    } catch (Exception $exception) {
+                        $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
+                    } finally {
+                        fclose($connection);
+                    }
+                });
+            } catch (FiberLimit) {
+                fclose($connection);
+            }
         }
     });
 });
 ```
 
+The `Semaphore` bounds the server. A connection is served while its task holds a permit, and the empty `hold()` at the top of the loop waits until a permit is free before the loop accepts again. At most one connection is accepted and waiting for its permit, and the rest of a flood waits in the kernel's backlog instead of each taking a task. Size the `Semaphore` well under what the process can hold ([how many tasks](drivers.md#how-many-tasks)).
+
+Catching `FiberLimit` covers the case where the process reaches its Fiber limit anyway, because other parts of the program hold tasks too. `spawn()` then throws it to the loop and starts nothing, and no connection already being served is disturbed, so the loop closes that one connection and goes on. A loop that does not catch it fails the scope, and every connection is canceled with it.
+
 To stop the server, run the accept loop in a task of its own and cancel that task from another one: the accept loop and every connection get `Cancelled`, their `finally` blocks close their sockets, and the scope returns once they have all unwound.
 
 ## When a run is torn down
 
-A task usually unwinds through its waits, as described here. Two things tear tasks down instead. A task that suspends its own Fiber fails with `ForeignSuspension`, and every scope it still holds open is torn down with it. A run whose loop fails, such as when its clock throws, is torn down whole, and `run()` throws what failed; so is a run that deadlocks again while its first `Deadlock` unwinds, and `run()` still throws the first. Torn-down tasks are unwound deepest first and their `finally` blocks run, but every wait in them, a shield included, throws `Cancelled` at once. A throwable raised then is logged and dropped, as the failure rule says.
+A task usually unwinds through its waits, as described here. Three things tear tasks down instead. A task that suspends its own Fiber fails with `ForeignSuspension`, and every scope it still holds open is torn down with it. A run whose loop fails, such as when its clock throws, is torn down whole, and `run()` throws what failed; so is a run that deadlocks again while its first `Deadlock` unwinds, and `run()` still throws the first. A run that was started in a Fiber is torn down whole when that Fiber is destroyed before `run()` has returned. Torn-down tasks are unwound deepest first and their `finally` blocks run, but every wait in them, a shield included, throws `Cancelled` at once. A throwable raised then is logged and dropped, as the failure rule says.
 
 A value a channel has already handed to a receiver that is torn down before it runs is lost with that run. A `Semaphore` permit is never lost, even when it was handed to a task that is torn down before it runs. A run ends, by any path, with no stream watched.
