@@ -79,7 +79,6 @@ final class PollDriver implements Driver
 
         $id = (int) $stream;
         $bit = $write ? 2 : 1;
-        $this->context();
 
         if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
             $this->widen($stream, $id, $bit);
@@ -104,7 +103,6 @@ final class PollDriver implements Driver
             return;
         }
 
-        $this->context();
         unset($this->waiters[$key][$armed]);
         --$this->watching;
 

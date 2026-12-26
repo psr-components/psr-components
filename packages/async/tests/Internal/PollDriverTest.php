@@ -137,10 +137,11 @@ it('lets a failure to add a stream of a kind that can be polled reach the caller
     expect($driver->watching())->toBe(2)->and($driver->wait(0))->toBe([$open, $later]);
 })->skip(PHP_VERSION_ID >= 80_600 && !is_dir('/proc/self/fd'), 'needs /proc to find the epoll descriptor to add to itself');
 
-it('rebuilds its context before it unwatches in a new process, leaving the inherited watcher alone', function (): void {
+it('touches nothing inherited when it unwatches in a new process, and rebuilds its context at the next wait', function (): void {
     $driver = new PollDriver();
     [$a, $peer] = Pairs::sockets();
-    $waiter = new stdClass();
+    [$c, $cPeer] = Pairs::sockets();
+    [$waiter, $other] = [new stdClass(), new stdClass()];
     $driver->watch($a, false, $waiter);
     $inherited = (fn(): array => [$this->context, $this->watchers[(int) $a]])->call($driver);
     (function (): void {
@@ -150,9 +151,39 @@ it('rebuilds its context before it unwatches in a new process, leaving the inher
 
     expect($inherited[1])->toBeInstanceOf(Watcher::class)
         ->and($inherited[1] instanceof Watcher && $inherited[1]->isActive())->toBeTrue()
+        ->and((fn(): mixed => $this->context)->call($driver))->toBe($inherited[0])
+        ->and($driver->watching())->toBe(0);
+
+    $driver->watch($c, false, $other);
+    fwrite($peer, 'x');
+    fwrite($cPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$other])
+        ->and($inherited[1] instanceof Watcher && $inherited[1]->isActive())->toBeTrue()
         ->and((fn(): mixed => $this->context)->call($driver))->not->toBe($inherited[0])
         ->and((fn(): int => $this->process)->call($driver))->toBe(getmypid())
-        ->and($driver->watching())->toBe(0);
+        ->and((fn(): array => array_keys($this->watchers))->call($driver))->toBe([(int) $c]);
+});
+
+it('rebuilds its context at the next wait in a new process when a watch there changed nothing that is armed', function (): void {
+    $driver = new PollDriver();
+    [$a, $peer] = Pairs::sockets();
+    [$first, $second] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $first);
+    $inherited = (fn(): array => [$this->context, $this->watchers[(int) $a]])->call($driver);
+    (function (): void {
+        $this->process = -1;
+    })->call($driver);
+    $driver->watch($a, false, $second);
+
+    expect((fn(): mixed => $this->context)->call($driver))->toBe($inherited[0]);
+
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([$first, $second])
+        ->and($inherited[1] instanceof Watcher && $inherited[1]->isActive())->toBeTrue()
+        ->and((fn(): mixed => $this->context)->call($driver))->not->toBe($inherited[0])
+        ->and((fn(): int => $this->process)->call($driver))->toBe(getmypid());
 });
 
 it('keeps a stream armed after it is reported until the loop next asks what it watches with no new waiter on it', function (): void {
@@ -348,6 +379,30 @@ it('keeps the parent watching a stream a forked child still watches when it exit
     $holder::$driver = null;
 
     expect($driver->wait(0))->toBe([$waiter])->and(pcntl_wifexited($status))->toBeTrue();
+})->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
+
+it('keeps the parent watching a stream a forked child watches again and waits on', function (): void {
+    $driver = new PollDriver();
+    [$a, $b] = Pairs::sockets();
+    [$report, $reported] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    $pid = pcntl_fork();
+
+    if ($pid === 0) {
+        $driver->watch($a, false, new stdClass());
+        fwrite($b, 'c');
+        fwrite($report, (string) count($driver->wait(5_000_000_000)));
+        posix_kill(posix_getpid(), SIGKILL);
+    }
+
+    $read = [$reported];
+    $write = $except = null;
+    stream_select($read, $write, $except, 5);
+    $child = (string) fread($reported, 1);
+    pcntl_waitpid($pid, $status);
+
+    expect($child)->toBe('2')->and($driver->wait(0))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
 
 it('finishes a parent task parked on a stream when the run of a forked child fails before it waits on anything', function (): void {
