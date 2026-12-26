@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Driver;
+use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
 use PsrComponents\Async\Tests\Support\Pairs;
 
 dataset('drivers', [
     'select' => fn(): Driver => new SelectDriver(),
+    'poll' => fn(): Driver => new PollDriver(),
 ]);
 
 it('reports nothing while nothing is ready', function (Closure $make): void {
@@ -158,6 +160,45 @@ it('refuses a stream it cannot watch for readiness and goes on working', functio
     'php://memory for writing' => [fn(): mixed => fopen('php://memory', 'r+'), true],
     'a directory handle' => [fn(): mixed => opendir(__DIR__), false],
 ]);
+
+it('reports a file ready for reading and writing at once, as select() does', function (Closure $make, Closure $open): void {
+    $driver = $make();
+    $file = $open();
+    [$reader, $writer] = [new stdClass(), new stdClass()];
+
+    expect($file)->toBeResource();
+
+    $driver->watch($file, false, $reader);
+    $driver->watch($file, true, $writer);
+
+    expect($driver->wait(null))->toBe([$reader, $writer])->and($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
+
+    $driver->watch($file, true, $writer);
+
+    expect($driver->wait(0))->toBe([$writer]);
+})->with('drivers')->with([
+    'a regular file' => [fn(): mixed => fopen(__FILE__, 'r')],
+    'php://temp' => [fn(): mixed => fopen('php://temp', 'r+')],
+]);
+
+it('passes over a file closed while it is watched', function (Closure $make): void {
+    $driver = $make();
+    $file = fopen(__FILE__, 'r');
+    [$a, $peer] = Pairs::sockets();
+    [$closed, $open] = [new stdClass(), new stdClass()];
+
+    expect($file)->toBeResource();
+
+    $driver->watch($file, false, $closed);
+    $driver->watch($a, true, $open);
+    fclose($file);
+
+    expect($driver->wait(0))->toBe([$open])->and($driver->watching())->toBe(0);
+
+    $driver->unwatch($file, false, $closed);
+
+    expect($driver->watching())->toBe(0);
+})->with('drivers');
 
 it('watches a persistent stream', function (Closure $make): void {
     $driver = $make();

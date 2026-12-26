@@ -93,6 +93,7 @@
       "PsrComponents\\Tools\\Tests\\": "tools/tests/"
     },
     "files": [
+      "packages/async/tests/Support/Poll/fakes.php",
       "packages/http-client/tests/Support/Ext/fakes.php",
       "packages/http-message/tests/Integration/Factories.php"
     ]
