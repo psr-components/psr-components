@@ -155,6 +155,75 @@ it('rebuilds its context before it unwatches in a new process, leaving the inher
         ->and($driver->watching())->toBe(0);
 });
 
+it('keeps a stream armed after it is reported until the loop next asks what it watches with no new waiter on it', function (): void {
+    $driver = new PollDriver();
+    [$a, $aPeer] = Pairs::sockets();
+    [$first, $second] = [new stdClass(), new stdClass()];
+    $armed = fn(): array => [array_keys($this->streams), $this->masks];
+    $driver->watch($a, false, $first);
+    fwrite($aPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$first])->and($armed->call($driver))->toBe([[(int) $a], [(int) $a => 1]]);
+
+    $driver->watch($a, false, $second);
+
+    expect($driver->watching())->toBe(1)->and($armed->call($driver))->toBe([[(int) $a], [(int) $a => 1]])
+        ->and($driver->wait(0))->toBe([$second])
+        ->and($driver->watching())->toBe(0)
+        ->and($armed->call($driver))->toBe([[], []]);
+});
+
+it('lets go of a file it cannot poll once no one waits on it', function (): void {
+    $driver = new PollDriver();
+    $file = fopen(__FILE__, 'r');
+    $waiter = new stdClass();
+
+    expect($file)->toBeResource();
+
+    $driver->watch($file, false, $waiter);
+    $driver->unwatch($file, false, $waiter);
+
+    expect($driver->watching())->toBe(0)->and((fn(): array => [$this->streams, $this->unpolled])->call($driver))->toBe([[], []]);
+});
+
+it('leaves out of a context it rebuilds in a new process a stream it kept armed with no one waiting', function (): void {
+    $driver = new PollDriver();
+    [$a, $aPeer] = Pairs::sockets();
+    [$c, $cPeer] = Pairs::sockets();
+    [$served, $other] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $served);
+    fwrite($aPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$served]);
+
+    $inherited = (fn(): array => [$this->context, $this->watchers[(int) $a]])->call($driver);
+    (function (): void {
+        $this->process = -1;
+    })->call($driver);
+    $driver->watch($c, false, $other);
+    fwrite($cPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$other])
+        ->and($inherited[1] instanceof Watcher && $inherited[1]->isActive())->toBeTrue()
+        ->and((fn(): mixed => $this->context)->call($driver))->not->toBe($inherited[0])
+        ->and((fn(): array => array_keys($this->streams))->call($driver))->toBe([(int) $c]);
+});
+
+it('narrows a stream left armed for both directions to the one still waited on', function (): void {
+    $driver = new PollDriver();
+    [$a, $aPeer] = Pairs::sockets();
+    [$reader, $writer] = [new stdClass(), new stdClass()];
+    $driver->watch($a, false, $reader);
+    $driver->watch($a, true, $writer);
+    $driver->unwatch($a, true, $writer);
+
+    expect($driver->watching())->toBe(1)->and((fn(): array => $this->masks)->call($driver))->toBe([(int) $a => 1]);
+
+    fwrite($aPeer, 'x');
+
+    expect($driver->wait(0))->toBe([$reader]);
+});
+
 it('lets go at shutdown of the context of every driver built in another process, and only of those', function (): void {
     [$a, $peer] = Pairs::sockets();
     [$inherited, $own] = [new PollDriver(), new PollDriver()];
