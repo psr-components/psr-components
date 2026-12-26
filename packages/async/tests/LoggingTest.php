@@ -65,20 +65,20 @@ it('warns about a task that runs past the stall without suspending', function ()
     $records = new Records();
     $line = __LINE__ + 1;
     new Runtime(logger: $records, stall: 0.04)->run(static function (): void {
-        usleep(150_000);
+        usleep(160_000);
         Task::pass();
         usleep(100);
     });
 
     $warnings = $records->warnings();
-    expect($warnings)->toHaveCount(1)->and($warnings[0]['context']['seconds'])->toBeGreaterThanOrEqual(0.15)
+    expect($warnings)->toHaveCount(1)->and($warnings[0]['context']['seconds'])->toBeGreaterThanOrEqual(0.16)
         ->and($warnings[0]['context']['file'])->toBe(__FILE__)->and($warnings[0]['context']['line'])->toBe($line);
 });
 
 it('words the stall warning with the keys of its template', function (): void {
     $records = new Records();
     new Runtime(logger: $records, stall: 0.04)->run(static function (): void {
-        usleep(150_000);
+        usleep(160_000);
     });
 
     $warnings = $records->warnings();
@@ -103,9 +103,9 @@ it('does not warn about a task under the stall', function (): void {
 it('warns once for each slice that stalls', function (): void {
     $records = new Records();
     new Runtime(logger: $records, stall: 0.04)->run(static function (): void {
-        usleep(150_000);
+        usleep(160_000);
         Task::pass();
-        usleep(150_000);
+        usleep(160_000);
         Task::pass();
         usleep(100);
     });
@@ -118,7 +118,7 @@ it('counts a slice that ends in a failure', function (): void {
 
     try {
         new Runtime(logger: $records, stall: 0.04)->run(static function (): never {
-            usleep(150_000);
+            usleep(160_000);
 
             throw new DomainException('stalled');
         });
@@ -135,7 +135,7 @@ it('names the closure of the child that stalled', function (): void {
         Scope::open(static function (Scope $scope) use (&$line): void {
             $line = __LINE__ + 1;
             $scope->spawn(static function (): void {
-                usleep(150_000);
+                usleep(160_000);
             });
         });
     });
@@ -164,7 +164,7 @@ it('measures a stall in real time under a virtual clock', function (): void {
     $records = new Records();
     $clock = new FakeClock('2026-01-01 00:00:00');
     new Runtime($clock, $records, stall: 0.04)->run(static function (): void {
-        usleep(150_000);
+        usleep(160_000);
     });
 
     expect($records->warnings())->toHaveCount(1);
@@ -184,7 +184,7 @@ it('writes its warning from the loop, outside every task', function (): void {
     };
 
     new Runtime(logger: $logger, stall: 0.04)->run(static function (): void {
-        usleep(150_000);
+        usleep(160_000);
     });
 
     expect($fibers)->toHaveCount(2)->and($fibers[1][0])->toBe('warning')->and($fibers[1][1])->toBeNull();
@@ -192,7 +192,7 @@ it('writes its warning from the loop, outside every task', function (): void {
 
 it('finishes the run when its logger throws', function (): void {
     $value = new Runtime(logger: new Records(throws: true), stall: 0.04)->run(static function (): string {
-        usleep(150_000);
+        usleep(160_000);
         Task::pass();
 
         return 'finished';
@@ -217,7 +217,7 @@ it('finishes the run when its logger throws on every record', function (): void 
                     }
                 });
                 $scope->spawn(static function () use ($first): never {
-                    usleep(150_000);
+                    usleep(160_000);
 
                     throw $first;
                 });
@@ -257,7 +257,7 @@ it('measures no stall in a run nested in a task and reports the outer task once'
     $line = __LINE__ + 1;
     $runtime->run(static function () use ($runtime): void {
         $fiber = new Fiber(static fn(): int => $runtime->run(static function (): int {
-            usleep(150_000);
+            usleep(160_000);
 
             return 1;
         }));
@@ -267,4 +267,36 @@ it('measures no stall in a run nested in a task and reports the outer task once'
     $warnings = $records->warnings();
     expect($warnings)->toHaveCount(1)->and($warnings[0]['context']['line'])->toBe($line)
         ->and($fibers)->toHaveCount(2)->and($fibers[1])->toBeNull();
+});
+
+it('measures no stall in the run of another runtime started inside a task', function (): void {
+    $outer = new Records();
+    $inner = new Records();
+    $runtime = new Runtime(logger: $outer, stall: 0.04);
+    $line = __LINE__ + 1;
+    $runtime->run(static function () use ($inner): void {
+        $fiber = new Fiber(static fn(): int => new Runtime(logger: $inner, stall: 0.04)->run(static function (): int {
+            usleep(160_000);
+
+            return 1;
+        }));
+        $fiber->start();
+    });
+
+    expect($outer->warnings())->toHaveCount(1)->and($outer->warnings()[0]['context']['line'])->toBe($line)
+        ->and($inner->warnings())->toBe([])->and($inner->records)->toHaveCount(1);
+});
+
+it('measures a runtime again when it runs on its own after a run inside a task', function (): void {
+    $records = new Records();
+    $runtime = new Runtime(logger: $records, stall: 0.04);
+    new Runtime()->run(static function () use ($runtime): void {
+        $fiber = new Fiber(static fn(): int => $runtime->run(static fn(): int => 1));
+        $fiber->start();
+    });
+    $runtime->run(static function (): void {
+        usleep(160_000);
+    });
+
+    expect($records->warnings())->toHaveCount(1);
 });
