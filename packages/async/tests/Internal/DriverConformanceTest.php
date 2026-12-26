@@ -181,6 +181,21 @@ it('reports a file ready for reading and writing at once, as select() does', fun
     'php://temp' => [fn(): mixed => fopen('php://temp', 'r+')],
 ]);
 
+it('reports /dev/null readable and writable, as select() does', function (Closure $make, string $mode, bool $write): void {
+    $driver = $make();
+    $null = fopen('/dev/null', $mode);
+    $waiter = new stdClass();
+
+    expect($null)->toBeResource();
+
+    $driver->watch($null, $write, $waiter);
+
+    expect($driver->wait(null))->toBe([$waiter])->and($driver->watching())->toBe(0);
+})->with('drivers')->with([
+    'opened for reading' => ['r', false],
+    'opened for writing' => ['w', true],
+])->skip(PHP_OS_FAMILY === 'Windows', 'needs /dev/null');
+
 it('passes over a file closed while it is watched', function (Closure $make): void {
     $driver = $make();
     $file = fopen(__FILE__, 'r');

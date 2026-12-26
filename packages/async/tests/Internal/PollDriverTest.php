@@ -84,7 +84,7 @@ it('forgets the waiters of closed streams once a wait with no limit passes its b
     expect($driver->watching())->toBe(1)->and($driver->wait(null))->toBe([$open])->and($driver->watching())->toBe(0);
 });
 
-it('lets a failure to add a stream that is not a file reach the caller unchanged, keeping nothing of it', function (): void {
+it('lets a failure to add a stream of a kind that can be polled reach the caller unchanged, keeping nothing of it', function (): void {
     $driver = new PollDriver();
     [$a, $aPeer] = Pairs::sockets();
     [$b, $bPeer] = Pairs::sockets();
