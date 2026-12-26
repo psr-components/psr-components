@@ -26,6 +26,8 @@ final class PollDriver implements Driver
 
     private const array EVENTS = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
 
+    private const array UNPOLLABLE = [0o100000 => true, 0o020000 => true, 0o060000 => true];
+
     private ?Context $context = null;
 
     private int $process = 0;
@@ -220,7 +222,7 @@ final class PollDriver implements Driver
         } catch (InvalidHandleException) {
             throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
         } catch (FailedHandleAddException $failure) {
-            if (!self::regular($stream)) {
+            if (!self::unpollable($stream)) {
                 throw $failure;
             }
 
@@ -265,11 +267,11 @@ final class PollDriver implements Driver
     }
 
     /** @param resource $stream */
-    private static function regular(mixed $stream): bool
+    private static function unpollable(mixed $stream): bool
     {
         $stat = fstat($stream);
 
-        return $stat !== false && ($stat['mode'] & 0o170000) === 0o100000;
+        return $stat !== false && isset(self::UNPOLLABLE[$stat['mode'] & 0o170000]);
     }
 
     /** @param resource $stream */

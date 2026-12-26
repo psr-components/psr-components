@@ -36,7 +36,7 @@ final class Context
         $type = $meta['stream_type'];
         $mode = (fstat($stream)['mode'] ?? 0) & 0o170000;
 
-        if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000], true))) {
+        if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true))) {
             throw new FailedHandleAddException('Failed to add handle', self::UNSUPPORTED);
         }
 
