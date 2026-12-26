@@ -75,6 +75,8 @@ final class Loop implements Scheduler
 
     private bool $measured = true;
 
+    private bool $nested = false;
+
     private readonly ?VirtualClock $virtual;
 
     private readonly int $origin;
@@ -136,7 +138,7 @@ final class Loop implements Scheduler
         if ($this->driving) {
             $nested = new self($this->clock, $this->logger, $this->stall, backend: $this->backend);
             $nested->announced = true;
-            $nested->measured = false;
+            $nested->nested = true;
 
             return $nested->run($main);
         }
@@ -149,6 +151,7 @@ final class Loop implements Scheduler
         $root = new Strand($this, $main);
         $running = self::$current;
         self::$current = null;
+        $this->measured = !$running instanceof Strand && !$this->nested;
         $this->driving = true;
 
         try {
