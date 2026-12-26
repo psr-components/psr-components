@@ -11,13 +11,19 @@ function mappingsFile(string $contents): string
 {
     $path = tempnam(sys_get_temp_dir(), 'psr-async-maps-');
     file_put_contents($path, $contents);
+    $GLOBALS['psr_async_mappings'][] = $path;
 
     return $path;
 }
 
+function capValue(int $cap): string
+{
+    return (string) intdiv($cap * 16 + 6, 7);
+}
+
 function capFile(int $cap): string
 {
-    return mappingsFile((string) intdiv($cap * 16 + 6, 7));
+    return mappingsFile(capValue($cap));
 }
 
 function alive(): int
@@ -40,6 +46,11 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    foreach ($GLOBALS['psr_async_mappings'] ?? [] as $path) {
+        @unlink($path);
+    }
+
+    $GLOBALS['psr_async_mappings'] = [];
     gc_enable();
     Loop::probe();
     Loop::drain();
@@ -89,7 +100,7 @@ it('counts pooled spare Fibers', function (): void {
     Loop::probe(capFile($this->base + 14), 1);
     Scope::all(passing(10));
 
-    expect(static fn() => Scope::all(passing(20)))->toThrow(FiberLimit::class);
+    expect(alive())->toBe($this->base + 11)->and(static fn() => Scope::all(passing(20)))->toThrow(FiberLimit::class);
 });
 
 it('sets no cap where the mapping limit cannot be read', function (string $contents): void {
@@ -98,15 +109,32 @@ it('sets no cap where the mapping limit cannot be read', function (string $conte
     expect(Scope::all(passing(30)))->toHaveCount(30);
 })->with(['absent' => [''], 'text' => ['many'], 'zero' => ['0'], 'negative' => ['-5'], 'huge' => ['99999999999999999999'], 'blank' => [" \n"]]);
 
-it('reads the mapping limit once and not before the threshold', function (): void {
+it('does not read the mapping limit before the threshold', function (): void {
     $path = capFile($this->base + 7);
     Loop::probe($path, $this->base + 8);
     Scope::all(passing(4));
-    file_put_contents($path, (string) intdiv(($this->base + 14) * 16 + 6, 7));
+    file_put_contents($path, capValue($this->base + 14));
 
     expect(Scope::all(passing(12)))->toHaveCount(12);
+});
 
-    file_put_contents($path, (string) intdiv(($this->base + 7) * 16 + 6, 7));
+it('reads the mapping limit once', function (): void {
+    $cap = $this->base + 14;
+    $path = capFile($cap);
+    Loop::probe($path, 1);
 
-    expect(Scope::all(passing(12)))->toHaveCount(12);
+    expect(static fn() => Scope::all(passing(30)))->toThrow(FiberLimit::class);
+
+    file_put_contents($path, capValue($this->base + 100));
+    Loop::drain();
+
+    try {
+        Scope::all(passing(30));
+    } catch (FiberLimit $limit) {
+        expect($limit->fibers)->toBe($cap);
+
+        return;
+    }
+
+    throw new RuntimeException('FiberLimit was not thrown.');
 });
