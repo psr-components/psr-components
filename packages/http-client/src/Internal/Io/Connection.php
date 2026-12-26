@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -23,10 +25,15 @@ final class Connection
 
     public private(set) int $idleSince = 0;
 
+    public readonly Condition $closing;
+
     private bool $open = true;
 
     /** @param resource $socket */
-    public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
+    public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null)
+    {
+        $this->closing = new Condition();
+    }
 
     public function shared(): bool
     {
@@ -68,6 +75,12 @@ final class Connection
 
     public function writable(Deadline $deadline): void
     {
+        if (Runtime::running()) {
+            $this->settled(Ready::writable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
+
+            return;
+        }
+
         Loop::running()->writable($this->socket, $deadline);
     }
 
@@ -90,6 +103,12 @@ final class Connection
                 $this->reusable = false;
 
                 return '';
+            }
+
+            if (Runtime::running()) {
+                $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
+
+                continue;
             }
 
             Loop::running()->readable($this->socket, $deadline);
@@ -134,6 +153,7 @@ final class Connection
 
     public function close(): void
     {
+        $this->closing->wakeAll();
         $this->reusable = false;
 
         if ($this->open) {
@@ -148,5 +168,14 @@ final class Connection
             $socket = $this->socket;
             fclose($socket);
         }
+    }
+
+    private function settled(bool $ready): void
+    {
+        if ($ready) {
+            return;
+        }
+
+        throw $this->open ? new Failure(NetworkFailure::Timeout, 'the timeout passed') : new Failure(NetworkFailure::Closed, 'the connection was closed while the request waited on it');
     }
 }
