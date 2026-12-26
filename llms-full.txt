@@ -91,6 +91,18 @@ enum Backend
 ```php
 namespace PsrComponents\Async;
 
+final readonly class Condition
+{
+    public function __construct();
+    public function wait(): void;
+    public function wake(): void;
+    public function wakeAll(): void;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
 final readonly class Runtime
 {
     public function __construct(?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, float|int $stall = 0.1);
@@ -110,6 +122,16 @@ final readonly class Scope
     public static function race(iterable $work): mixed;
     public function spawn(\Closure $work): Task;
     public function cancel(): void;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
+final class Semaphore
+{
+    public function __construct(int $permits);
+    public function hold(\Closure $body): mixed;
 }
 ```
 

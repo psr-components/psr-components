@@ -1,0 +1,310 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\Deadlock;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Semaphore;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\ProbeDriver;
+use PsrComponents\Async\Tests\Support\Virtual;
+use PsrComponents\Clock\Testing\FakeClock;
+
+it('wakes the task that has waited longest', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $condition = new Condition();
+        $condition->wake();
+        foreach (['first', 'second', 'third'] as $name) {
+            $scope->spawn(static function () use ($condition, &$log, $name): void {
+                $condition->wait();
+                $log[] = $name;
+            });
+        }
+        Task::pass();
+        $condition->wake();
+        Task::pass();
+        $log[] = 'after one wake';
+        $condition->wakeAll();
+    });
+
+    expect($log)->toBe(['first', 'after one wake', 'second', 'third']);
+});
+
+it('skips a waiter that was cancelled', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $condition = new Condition();
+        $gone = $scope->spawn(static function () use ($condition, &$log): void {
+            $condition->wait();
+            $log[] = 'gone';
+        });
+        $scope->spawn(static function () use ($condition, &$log): void {
+            $condition->wait();
+            $log[] = 'stayed';
+        });
+        Task::pass();
+        $gone->cancel();
+        $condition->wake();
+    });
+
+    expect($log)->toBe(['stayed']);
+});
+
+it('lets at most its permits run at once, in arrival order', function (): void {
+    $running = 0;
+    $most = 0;
+    $semaphore = new Semaphore(2);
+    $work = [];
+    for ($i = 0; $i < 5; ++$i) {
+        $work[] = static function () use ($semaphore, &$running, &$most, $i): int {
+            return $semaphore->hold(static function () use (&$running, &$most, $i): int {
+                $most = max($most, ++$running);
+                Task::sleep(1);
+                --$running;
+
+                return $i;
+            });
+        };
+    }
+    [$order, $clock] = Virtual::run(static fn(): array => Scope::all($work));
+
+    expect($order)->toBe([0, 1, 2, 3, 4])->and($most)->toBe(2)->and(Virtual::elapsed($clock))->toBe(3.0);
+});
+
+it('gives the permit back when the body throws or is cancelled, and none to a cancelled waiter', function (): void {
+    [$value] = Virtual::run(static function (): string {
+        $semaphore = new Semaphore(1);
+        try {
+            $semaphore->hold(static fn() => throw new DomainException('x'));
+        } catch (DomainException) {
+        }
+
+        Scope::open(static function (Scope $scope) use ($semaphore): void {
+            $holder = $scope->spawn(static fn() => $semaphore->hold(static fn() => Task::sleep(10)));
+            $waiter = $scope->spawn(static fn() => $semaphore->hold(static fn(): string => 'never'));
+            Task::pass();
+            $waiter->cancel();
+            $holder->cancel();
+        });
+
+        return $semaphore->hold(static fn(): string => 'free again');
+    });
+
+    expect($value)->toBe('free again');
+});
+
+it('hands a permit given back to the task that has waited longest', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $semaphore = new Semaphore(1);
+        $scope->spawn(static function () use ($semaphore, &$log): void {
+            $semaphore->hold(static function () use (&$log): void {
+                Task::pass();
+                $log[] = 'holder';
+            });
+            $semaphore->hold(static function () use (&$log): void {
+                $log[] = 'holder again';
+            });
+        });
+        $scope->spawn(static function () use ($semaphore, &$log): void {
+            $semaphore->hold(static function () use (&$log): void {
+                $log[] = 'waiter';
+            });
+        });
+    });
+
+    expect($log)->toBe(['holder', 'waiter', 'holder again']);
+});
+
+it('rejects fewer than one permit', function (int $permits): void {
+    try {
+        new Semaphore($permits);
+    } catch (InvalidOption $invalid) {
+        expect($invalid->option)->toBe('permits');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidOption was not thrown.');
+})->with([0, -1]);
+
+it('holds a permit outside a runtime', function (): void {
+    expect(new Semaphore(1)->hold(static fn(): string => 'held'))->toBe('held');
+});
+
+it('passes once after an unbroken run of operations that did not suspend', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $semaphore = new Semaphore(1);
+        $scope->spawn(static function () use ($semaphore, &$log): void {
+            for ($i = 0; $i < Loop::BUDGET + 1; ++$i) {
+                $semaphore->hold(static function () use (&$log): void {
+                    $log[] = 'held';
+                });
+            }
+        });
+        $scope->spawn(static function () use (&$log): void {
+            $log[] = 'other';
+        });
+    });
+
+    expect(array_keys($log, 'other', true))->toBe([Loop::BUDGET - 1])->and(count($log))->toBe(Loop::BUDGET + 2);
+});
+
+it('starts the budget again each time a task is resumed', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $semaphore = new Semaphore(1);
+        $scope->spawn(static function () use ($semaphore, &$log): void {
+            for ($i = 0; $i < Loop::BUDGET - 1; ++$i) {
+                $semaphore->hold(static fn(): null => null);
+            }
+            Task::pass();
+            for ($i = 0; $i < Loop::BUDGET - 1; ++$i) {
+                $semaphore->hold(static fn(): null => null);
+            }
+            $log[] = 'busy';
+        });
+        $scope->spawn(static function () use (&$log): void {
+            Task::pass();
+            $log[] = 'other';
+        });
+    });
+
+    expect($log)->toBe(['busy', 'other']);
+});
+
+it('names where every task waits when none can be woken', function (): void {
+    $log = [];
+    $condition = new Condition();
+    $line = __LINE__ + 3;
+    $wait = static function () use ($condition, &$log): void {
+        try {
+            $condition->wait();
+        } finally {
+            $log[] = 'unwound';
+        }
+    };
+
+    try {
+        Scope::open(static function (Scope $scope) use ($wait): void {
+            $scope->spawn($wait);
+            $scope->spawn($wait);
+        });
+    } catch (Deadlock $deadlock) {
+        expect($deadlock->waiting)->toContain(__FILE__ . ':' . $line)->and(count($deadlock->waiting))->toBe(3)
+            ->and($log)->toBe(['unwound', 'unwound']);
+
+        return;
+    }
+
+    throw new RuntimeException('Deadlock was not thrown.');
+});
+
+it('deadlocks at once outside a runtime', function (): void {
+    expect(static fn() => new Condition()->wait())->toThrow(Deadlock::class);
+});
+
+it('names the innermost frame of a task with no frame of its own', function (): void {
+    $line = __LINE__ + 5;
+
+    try {
+        Virtual::run(static function (): void {
+            $condition = new Condition();
+            Scope::open(static fn(Scope $scope): Task => $scope->spawn($condition->wait(...)));
+        });
+    } catch (Deadlock $deadlock) {
+        $source = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR;
+
+        expect($deadlock->waiting)->toHaveCount(2)->and($deadlock->waiting[0])->toBe(__FILE__ . ':' . $line)
+            ->and($deadlock->waiting[1])->toStartWith(realpath($source) . DIRECTORY_SEPARATOR . 'Internal' . DIRECTORY_SEPARATOR . 'Loop.php:');
+
+        return;
+    }
+
+    throw new RuntimeException('Deadlock was not thrown.');
+});
+
+it('throws Deadlock in place of what the root ended with', function (Closure $after): void {
+    expect(static fn() => Virtual::run(static function () use ($after): mixed {
+        try {
+            new Condition()->wait();
+        } catch (Cancelled) {
+        }
+
+        return $after();
+    }))->toThrow(Deadlock::class);
+})->with([
+    'a value' => [static fn(): string => 'value'],
+    'a throwable' => [static fn(): never => throw new DomainException('after')],
+]);
+
+it('tears the run down when a task waits again while a deadlock unwinds, and still throws the first Deadlock', function (): void {
+    $driver = new ProbeDriver();
+    $loop = $driver->loop();
+    $log = [];
+
+    try {
+        $loop->run(static function () use ($loop, &$log): void {
+            try {
+                $loop->park();
+            } catch (Cancelled) {
+                $log[] = 'cancelled';
+            }
+
+            try {
+                $loop->join(Loop::strand() ?? throw new LogicException('No strand.'));
+                $log[] = 'resumed';
+            } finally {
+                $log[] = 'torn down';
+            }
+        });
+    } catch (Deadlock $deadlock) {
+        expect($deadlock->waiting)->toHaveCount(1)->and($log)->toBe(['cancelled', 'torn down'])
+            ->and($loop->run(static fn(): string => 'next'))->toBe('next');
+
+        return;
+    }
+
+    throw new RuntimeException('Deadlock was not thrown.');
+});
+
+it('leaves nothing of a deadlocked run for the next one', function (): void {
+    expect(static fn() => Loop::outside(static fn() => new Condition()->wait()))->toThrow(Deadlock::class);
+
+    $default = new ReflectionProperty(Loop::class, 'default')->getValue();
+    $state = static fn(string $name): mixed => new ReflectionProperty(Loop::class, $name)->getValue($default);
+    $timers = $state('timers');
+
+    expect($state('driving'))->toBeFalse()->and($state('ready'))->toBe([])->and($timers?->count() ?? 0)->toBe(0)
+        ->and($state('deadlock'))->toBeNull()->and(Loop::outside(static function (): string {
+            Task::pass();
+
+            return 'next';
+        }))->toBe('next');
+});
+
+it('is not deadlocked while a scope deadline is pending', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+
+    expect(static fn() => Virtual::scope(static fn() => new Condition()->wait(), clock: $clock, timeout: 5))->toThrow(TimedOut::class)
+        ->and(Virtual::elapsed($clock))->toBe(5.0);
+});
+
+it('runs again on the same runtime after a deadlock', function (): void {
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+
+    expect(static fn() => $runtime->run(static fn() => new Condition()->wait()))->toThrow(Deadlock::class)
+        ->and($runtime->run(static function (): string {
+            Task::sleep(1);
+
+            return 'again';
+        }))->toBe('again');
+});

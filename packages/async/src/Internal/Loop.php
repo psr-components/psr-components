@@ -14,12 +14,14 @@ use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Clock\Scheduler;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\VirtualClock;
 use PsrComponents\Clock\Waiting;
+use ReflectionFiber;
 use ReflectionFunction;
 use Throwable;
 
@@ -27,6 +29,8 @@ use Throwable;
 final class Loop implements Scheduler
 {
     public const int SPARE = 64;
+
+    public const int BUDGET = 128;
 
     private const int LATEST = 9_223_372_036_854_775_000;
 
@@ -52,6 +56,10 @@ final class Loop implements Scheduler
     private ?Timers $timers = null;
 
     private bool $driving = false;
+
+    private int $budget = self::BUDGET;
+
+    private ?Deadlock $deadlock = null;
 
     private readonly ?VirtualClock $virtual;
 
@@ -129,6 +137,14 @@ final class Loop implements Scheduler
         } finally {
             $this->driving = false;
             self::$current = $running;
+        }
+
+        $deadlock = $this->deadlock;
+
+        if ($deadlock instanceof Deadlock) {
+            $this->deadlock = null;
+
+            throw $deadlock;
         }
 
         if ($root->error instanceof Throwable) {
@@ -245,6 +261,15 @@ final class Loop implements Scheduler
         $this->timers?->clear($waiter);
     }
 
+    public function tick(): void
+    {
+        if (--$this->budget > 0) {
+            return;
+        }
+
+        $this->pass();
+    }
+
     #[Override]
     public function sleep(float|int $seconds): void
     {
@@ -346,7 +371,13 @@ final class Loop implements Scheduler
                 }
             } elseif ($due === null || ($watching && $this->virtual instanceof VirtualClock)) {
                 if (!$watching) {
-                    throw new LogicException('Every task is waiting and nothing can wake any of them.');
+                    if ($this->deadlock instanceof Deadlock) {
+                        throw $this->deadlock;
+                    }
+
+                    $this->deadlock = $this->deadlocked($root);
+
+                    continue;
                 }
 
                 $this->poll(null);
@@ -367,6 +398,55 @@ final class Loop implements Scheduler
         $this->ready = [];
         $this->timers = null;
         $this->driver = null;
+        $this->deadlock = null;
+    }
+
+    private function deadlocked(Strand $root): Deadlock
+    {
+        $waiting = [];
+        $strands = [$root];
+
+        while (($strand = array_pop($strands)) instanceof Strand) {
+            if ($strand->fiber instanceof Fiber) {
+                $waiting[] = self::where($strand->fiber);
+            }
+
+            for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
+                for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
+                    $strands[] = $child;
+                }
+            }
+        }
+
+        $root->cancel();
+
+        return new Deadlock($waiting);
+    }
+
+    /**
+     * @psalm-param Fiber $fiber
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+     */
+    private static function where(Fiber $fiber): string
+    {
+        $source = dirname(__DIR__) . DIRECTORY_SEPARATOR;
+        $innermost = null;
+
+        foreach (new ReflectionFiber($fiber)->getTrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $call) {
+            if (!is_array($call) || !isset($call['file'], $call['line']) || !is_string($call['file']) || !is_int($call['line'])) {
+                continue;
+            }
+
+            $where = $call['file'] . ':' . $call['line'];
+
+            if (!str_starts_with($where, $source)) {
+                return $where;
+            }
+
+            $innermost ??= $where;
+        }
+
+        return $innermost ?? 'an unknown place';
     }
 
     private function release(Strand $from): void
@@ -435,6 +515,7 @@ final class Loop implements Scheduler
 
         $previous = self::$current;
         self::$current = $strand;
+        $this->budget = self::BUDGET;
 
         try {
             $fiber = $strand->fiber;

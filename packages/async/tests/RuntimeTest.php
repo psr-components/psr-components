@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
@@ -73,10 +74,10 @@ it('drives a one-off loop when its loop is already driving further up the stack'
     expect($value)->toBe('inner')->and($clock->slept())->toBe([2.0])->and(Virtual::elapsed($clock))->toBe(2.0);
 });
 
-it('throws a LogicException for a root that nothing can wake', function (): void {
+it('throws Deadlock for a root that nothing can wake', function (): void {
     $loop = new ProbeDriver()->loop();
 
-    expect(static fn() => $loop->run(static fn(): mixed => $loop->park()))->toThrow(LogicException::class);
+    expect(static fn() => $loop->run(static fn(): mixed => $loop->park()))->toThrow(Deadlock::class);
 });
 
 it('resumes a parked task once, with the value it is woken with, and off its queue', function (): void {
@@ -169,7 +170,7 @@ it('forgets the timer of a sleeper woken early', function (): void {
         }];
         Task::sleep(10);
         $loop->park();
-    }))->toThrow(LogicException::class);
+    }))->toThrow(Deadlock::class);
 
     expect(Virtual::elapsed($clock))->toBe(0.0);
 });
@@ -226,7 +227,7 @@ it('leaves the root of a failed outside call off its queue and unwakeable', func
             $root->loop->park($queue);
             $resumed = true;
         });
-    })->toThrow(LogicException::class);
+    })->toThrow(Deadlock::class);
 
     $strand = $root ?? throw new LogicException('No root.');
     $strand->loop->wake($strand);
