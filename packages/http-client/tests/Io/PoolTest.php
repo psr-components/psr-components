@@ -6,6 +6,7 @@ use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\Internal\Http3\Session as Http3Session;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
@@ -669,4 +670,22 @@ it('closes a new HTTP/3 connection whose session cannot be set up, and gives its
         ->and($waited)->toBe($thrown)
         ->and($spy->closes)->toBe([[0x100, '']])
         ->and($spy->closed())->toBeTrue();
+});
+
+it("gives an HTTP/3 session its connection's closing condition as its kick", function (): void {
+    $server = H3Server::start([]);
+    $origin = 'https://127.0.0.1:' . $server->port();
+    [$kick, $closing] = Tasks::run(static function () use ($server, $origin): array {
+        $pool = new Pool(http3: Http3::Only);
+        $pool->acquire($origin, Deadline::in(1));
+        $connection = Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5));
+        $pool->opened($connection);
+        $kick = new ReflectionProperty(Http3Session::class, 'kick')->getValue($connection->session);
+        $closing = $connection->closing;
+        $connection->close();
+
+        return [$kick, $closing];
+    });
+
+    expect($kick)->toBe($closing);
 });
