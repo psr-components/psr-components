@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-26 05:26 | [#101 ci: give each split job only its own deploy key](https://github.com/psr-components/psr-components/pull/101) | 100.0% | no change | [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) no change |
 | 2026-12-26 04:30 | [#100 test\(http-client\): send the GOAWAY once every request has reached the first connection](https://github.com/psr-components/psr-components/pull/100) | 100.0% | no change |  |
 | 2026-12-26 04:22 | [#99 fix\(http-client\): help a QUIC server recover a handshake whose packets are lost](https://github.com/psr-components/psr-components/pull/99) | 100.0% | no change | [packages/http-client/src/Internal/Quic/Php/AckTracker.php](tree/packages/http-client/src/Internal/Quic/Php/AckTracker.php.md) no change, [packages/http-client/src/Internal/Quic/Php/Assembler.php](tree/packages/http-client/src/Internal/Quic/Php/Assembler.php.md) no change, [packages/http-client/src/Internal/Quic/Php/Core.php](tree/packages/http-client/src/Internal/Quic/Php/Core.php.md) no change and 1 more |
 | 2026-12-26 04:03 | [#98 fix\(tools\): flag a stray error inside the TLS handshake in the quic-connection fuzz target](https://github.com/psr-components/psr-components/pull/98) | 100.0% | no change |  |

@@ -355,7 +355,7 @@ Most uncovered first.
 | [tools/src/InteropRunner/Hq.php](tree/tools/src/InteropRunner/Hq.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [tools/src/InteropRunner/Matrix.php](tree/tools/src/InteropRunner/Matrix.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
 | [tools/src/InteropRunner/Plan.php](tree/tools/src/InteropRunner/Plan.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
-| [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 278 | 278 | 0 |
+| [tools/src/Monorepo/Validator.php](tree/tools/src/Monorepo/Validator.php.md) | 100.0% | ██████████ | 273 | 273 | 0 |
 | [tools/src/Monorepo/Violation.php](tree/tools/src/Monorepo/Violation.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [tools/src/Ngtcp2/Freshness.php](tree/tools/src/Ngtcp2/Freshness.php.md) | 100.0% | ██████████ | 44 | 44 | 0 |
 | [tools/src/Ngtcp2/Vendor.php](tree/tools/src/Ngtcp2/Vendor.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |

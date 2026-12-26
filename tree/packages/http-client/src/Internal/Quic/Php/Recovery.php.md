@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 155 of 155.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `d0ca37c`
 
 ## Uncovered lines
 
@@ -262,11 +262,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     236
 +   237   614x          foreach ($this->sent[$space] as $number => $packet) {
 +   238   614x              while ($index < $count && $ascending[$index][1] < $number) {
-+   239   368x                  ++$index;
++   239   370x                  ++$index;
     240                     }
     241
 +   242   614x              if ($index === $count) {
-+   243   364x                  break;
++   243   366x                  break;
     244                     }
     245
 +   246   614x              if ($number >= $ascending[$index][0]) {
@@ -289,8 +289,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   263   614x          $lost = [];
     264
 +   265   614x          foreach ($this->sent[$space] as $number => $packet) {
-+   266   382x              if ($number > $largest) {
-+   267   364x                  break;
++   266   384x              if ($number > $largest) {
++   267   366x                  break;
     268                     }
     269
 +   270    54x              if ($packet->timeSent <= $lostBefore || $largest >= $number + self::PACKET_THRESHOLD) {
@@ -346,7 +346,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     320                     }
     321
 +   322    28x              if (null !== $previous && $packet->number !== $previous + 1) {
-+   323     5x                  $start = null;
++   323     4x                  $start = null;
     324                     }
     325
 +   326    28x              $previous = $packet->number;
@@ -408,7 +408,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   382   327x                      break;
     383                         }
     384
-+   385   243x                  $duration += $this->maxAckDelayNs * $backoff;
++   385   255x                  $duration += $this->maxAckDelayNs * $backoff;
     386                     }
     387
 +   388   615x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;

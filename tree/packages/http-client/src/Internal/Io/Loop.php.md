@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Io/Loop.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Io/Loop.php) at `d0ca37c`
 
 ## Uncovered lines
 
@@ -309,7 +309,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     286                     }
     287
 +   288   157x              if ($timeout > 0.0) {
-+   289    69x                  usleep((int) ceil($timeout * 1e6));
++   289    68x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
 +   292   157x              $readable = [];

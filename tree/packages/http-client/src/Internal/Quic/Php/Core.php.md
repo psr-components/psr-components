@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 254 of 254.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Core.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/d0ca37c33804438b158c84d5ad6f31ce13c67bfd/packages/http-client/src/Internal/Quic/Php/Core.php) at `d0ca37c`
 
 ## Uncovered lines
 
@@ -151,11 +151,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   119   590x      public function receive(string $datagram, int $now): void
     120             {
 +   121   590x          if ($this->lifecycle->ended($now)) {
-+   122    20x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
++   122    21x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
 +   123    20x                  $this->lifecycle->answer($now);
     124                     }
     125
-+   126    20x              return;
++   126    21x              return;
     127                 }
     128
 +   129   590x          $this->spaces['Application']->discardPrevious($now);
