@@ -2,7 +2,7 @@
 
 # `packages/http-client/src/Internal/Quic/Php/`
 
-**100.0%** covered: 1,847 of 1,847.
+**100.0%** covered: 1,856 of 1,856.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -26,7 +26,7 @@
 | [PhpQuicConnection.php](PhpQuicConnection.php.md) | 100.0% | ██████████ | 76 | 76 | 0 |
 | [ProtocolError.php](ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [Reassembly.php](Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
-| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
+| [ReceiveStream.php](ReceiveStream.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
 | [Recovery.php](Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [RetryIntegrity.php](RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Role.php](Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -34,7 +34,7 @@
 | [SendStream.php](SendStream.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [SentPacket.php](SentPacket.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Streams.php](Streams.php.md) | 100.0% | ██████████ | 97 | 97 | 0 |
-| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 101 | 101 | 0 |
+| [Transfer.php](Transfer.php.md) | 100.0% | ██████████ | 103 | 103 | 0 |
 | [TransportError.php](TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [TransportParameters.php](TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
 | [UdpDatagrams.php](UdpDatagrams.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |

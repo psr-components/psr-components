@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `a76a3c9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Php/ConnectionIds.php) at `393411d`
 
 ## Uncovered lines
 
@@ -56,26 +56,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33
      34             private int $retiredBelow = 0;
      35
-+    36   635x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
++    36   645x      public function __construct(string $initialPeerCid, private readonly int $limit = 4)
      37             {
-+    38   635x          $this->active = [0 => [$initialPeerCid, null]];
-+    39   635x          $this->zeroLength = $initialPeerCid === '';
++    38   645x          $this->active = [0 => [$initialPeerCid, null]];
++    39   645x          $this->zeroLength = $initialPeerCid === '';
      40             }
      41
-+    42   606x      public function current(): string
++    42   613x      public function current(): string
      43             {
-+    44   606x          return $this->active[$this->current][0];
++    44   613x          return $this->active[$this->current][0];
      45             }
      46
-+    47   560x      public function replaceInitial(string $cid): void
++    47   567x      public function replaceInitial(string $cid): void
      48             {
-+    49   560x          $this->active[0] = [$cid, $this->active[0][1]];
-+    50   560x          $this->zeroLength = $cid === '';
++    49   567x          $this->active[0] = [$cid, $this->active[0][1]];
++    50   567x          $this->zeroLength = $cid === '';
      51             }
      52
-+    53   526x      public function setInitialResetToken(string $token): void
++    53   533x      public function setInitialResetToken(string $token): void
      54             {
-+    55   526x          $this->active[0] = [$this->active[0][0], $token];
++    55   533x          $this->active[0] = [$this->active[0][0], $token];
      56             }
      57
 +    58     3x      public function resetToken(int $sequence): ?string

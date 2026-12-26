@@ -112,7 +112,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Batch.php](tree/packages/http-client/src/Internal/Batch.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [packages/http-client/src/Internal/BodySink.php](tree/packages/http-client/src/Internal/BodySink.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [packages/http-client/src/Internal/Decoder.php](tree/packages/http-client/src/Internal/Decoder.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
-| [packages/http-client/src/Internal/Exchange.php](tree/packages/http-client/src/Internal/Exchange.php.md) | 100.0% | ██████████ | 175 | 175 | 0 |
+| [packages/http-client/src/Internal/Exchange.php](tree/packages/http-client/src/Internal/Exchange.php.md) | 100.0% | ██████████ | 177 | 177 | 0 |
 | [packages/http-client/src/Internal/Fields/EncodingError.php](tree/packages/http-client/src/Internal/Fields/EncodingError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [packages/http-client/src/Internal/Fields/Huffman.php](tree/packages/http-client/src/Internal/Fields/Huffman.php.md) | 100.0% | ██████████ | 48 | 48 | 0 |
 | [packages/http-client/src/Internal/Fields/Primitives.php](tree/packages/http-client/src/Internal/Fields/Primitives.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
@@ -202,7 +202,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php](tree/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php.md) | 100.0% | ██████████ | 76 | 76 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/ProtocolError.php](tree/packages/http-client/src/Internal/Quic/Php/ProtocolError.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Reassembly.php](tree/packages/http-client/src/Internal/Quic/Php/Reassembly.php.md) | 100.0% | ██████████ | 54 | 54 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/ReceiveStream.php](tree/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php.md) | 100.0% | ██████████ | 42 | 42 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/ReceiveStream.php](tree/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php.md) | 100.0% | ██████████ | 49 | 49 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Recovery.php](tree/packages/http-client/src/Internal/Quic/Php/Recovery.php.md) | 100.0% | ██████████ | 151 | 151 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php](tree/packages/http-client/src/Internal/Quic/Php/RetryIntegrity.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Role.php](tree/packages/http-client/src/Internal/Quic/Php/Role.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -210,7 +210,7 @@ Most uncovered first.
 | [packages/http-client/src/Internal/Quic/Php/SendStream.php](tree/packages/http-client/src/Internal/Quic/Php/SendStream.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/SentPacket.php](tree/packages/http-client/src/Internal/Quic/Php/SentPacket.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/Streams.php](tree/packages/http-client/src/Internal/Quic/Php/Streams.php.md) | 100.0% | ██████████ | 97 | 97 | 0 |
-| [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 101 | 101 | 0 |
+| [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) | 100.0% | ██████████ | 103 | 103 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportError.php](tree/packages/http-client/src/Internal/Quic/Php/TransportError.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/TransportParameters.php](tree/packages/http-client/src/Internal/Quic/Php/TransportParameters.php.md) | 100.0% | ██████████ | 143 | 143 | 0 |
 | [packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php](tree/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |

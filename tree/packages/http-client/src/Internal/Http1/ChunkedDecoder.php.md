@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `393411d`
 
 ## Uncovered lines
 
@@ -92,7 +92,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    75    36x                      $take = min($this->remaining, strlen($this->buffer) - $this->at);
      76
 +    77    36x                      if ($take === 0) {
-+    78     6x                          return $this->consumed($out);
++    78     5x                          return $this->consumed($out);
      79                             }
      80
 +    81    36x                      $out .= substr($this->buffer, $this->at, $take);

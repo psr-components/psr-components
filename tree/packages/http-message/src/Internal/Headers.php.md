@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-message/src/Internal/Headers.php) at `a76a3c9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-message/src/Internal/Headers.php) at `393411d`
 
 ## Uncovered lines
 
@@ -36,51 +36,51 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19              * @param array<array-key, mixed> $headers
      20              * @return array{array<string, list<string>>, array<string, string>}
      21              */
-+    22   410x      public static function parse(array $headers, string $host = ''): array
++    22   422x      public static function parse(array $headers, string $host = ''): array
      23             {
-+    24   410x          $values = [];
-+    25   410x          $names = [];
-+    26   410x          $seeded = $host !== '';
++    24   422x          $values = [];
++    25   422x          $names = [];
++    26   422x          $seeded = $host !== '';
      27
-+    28   410x          if ($seeded) {
-+    29   334x              $values['Host'] = [self::value('Host', $host)];
-+    30   332x              $names['host'] = 'Host';
++    28   422x          if ($seeded) {
++    29   346x              $values['Host'] = [self::value('Host', $host)];
++    30   344x              $names['host'] = 'Host';
      31                 }
      32
-+    33   408x          foreach ($headers as $key => $value) {
-+    34   408x              $name = (string) $key;
++    33   420x          foreach ($headers as $key => $value) {
++    34   420x              $name = (string) $key;
      35
-+    36   408x              if (is_string($value) && preg_match(self::TOKEN, $name) === 1) {
-+    37   401x                  $value = trim($value, " \t");
++    36   420x              if (is_string($value) && preg_match(self::TOKEN, $name) === 1) {
++    37   413x                  $value = trim($value, " \t");
      38
-+    39   401x                  if (preg_match(self::VALUE, $value) !== 1) {
++    39   413x                  if (preg_match(self::VALUE, $value) !== 1) {
 +    40     4x                      throw new InvalidHeader($name, $value);
      41                         }
      42
-+    43   397x                  $list = [$value];
++    43   409x                  $list = [$value];
      44                     } else {
 +    45    12x                  $list = self::values($name, $value);
      46                     }
      47
-+    48   400x              $lower = strtolower($name);
++    48   412x              $lower = strtolower($name);
      49
-+    50   400x              if ($seeded && $lower === 'host') {
++    50   412x              if ($seeded && $lower === 'host') {
 +    51    11x                  $seeded = false;
 +    52    11x                  unset($values['Host'], $names['host']);
      53                     }
      54
-+    55   400x              if (isset($names[$lower])) {
++    55   412x              if (isset($names[$lower])) {
 +    56     1x                  $original = $names[$lower];
 +    57     1x                  $values[$original] = [...$values[$original], ...$list];
      58
 +    59     1x                  continue;
      60                     }
      61
-+    62   400x              $names[$lower] = $name;
-+    63   400x              $values[$name] = $list;
++    62   412x              $names[$lower] = $name;
++    63   412x              $values[$name] = $list;
      64                 }
      65
-+    66   400x          return [$values, $names];
++    66   412x          return [$values, $names];
      67             }
      68
      69             /**
@@ -106,20 +106,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      89             }
      90
      91             /** @return non-empty-list<string> */
-+    92   532x      public static function values(string $name, mixed $value): array
++    92   544x      public static function values(string $name, mixed $value): array
      93             {
-+    94   532x          if (preg_match(self::TOKEN, $name) !== 1) {
++    94   544x          if (preg_match(self::TOKEN, $name) !== 1) {
 +    95    23x              throw new InvalidHeader($name);
      96                 }
      97
-+    98   510x          if (is_string($value)) {
-+    99   475x              $value = trim($value, " \t");
++    98   522x          if (is_string($value)) {
++    99   487x              $value = trim($value, " \t");
     100
-+   101   475x              if (preg_match(self::VALUE, $value) !== 1) {
++   101   487x              if (preg_match(self::VALUE, $value) !== 1) {
 +   102    11x                  throw new InvalidHeader($name, $value);
     103                     }
     104
-+   105   465x              return [$value];
++   105   477x              return [$value];
     106                 }
     107
 +   108    41x          if (!is_array($value)) {
@@ -133,9 +133,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116    20x          return array_map(static fn(mixed $item): string => self::value($name, $item), array_values($value));
     117             }
     118
-+   119   389x      private static function value(string $name, mixed $value): string
++   119   401x      private static function value(string $name, mixed $value): string
     120             {
-+   121   389x          if (!is_string($value)) {
++   121   401x          if (!is_string($value)) {
 +   122    14x              if (!is_int($value) && !is_float($value)) {
 +   123    13x                  throw new InvalidHeader($name, type: get_debug_type($value));
     124                     }
@@ -143,13 +143,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   126     1x              $value = (string) $value;
     127                 }
     128
-+   129   376x          $value = trim($value, " \t");
++   129   388x          $value = trim($value, " \t");
     130
-+   131   376x          if (preg_match(self::VALUE, $value) !== 1) {
++   131   388x          if (preg_match(self::VALUE, $value) !== 1) {
 +   132     8x              throw new InvalidHeader($name, $value);
     133                 }
     134
-+   135   376x          return $value;
++   135   388x          return $value;
     136             }
     137         }
 ```

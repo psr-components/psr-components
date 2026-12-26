@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Failures.php) at `a76a3c9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Failures.php) at `393411d`
 
 ## Uncovered lines
 
@@ -87,13 +87,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    62    17x          return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
      63             }
      64
-+    65    31x      public static function idle(int $nanoseconds, bool $replied): Failure
++    65    32x      public static function idle(int $nanoseconds, bool $replied): Failure
      66             {
-+    67    31x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
++    67    32x          $seconds = rtrim(rtrim(sprintf('%.3f', (float) $nanoseconds / 1e9), '0'), '.');
      68
-+    69    31x          return $replied
-+    70    30x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
-+    71    31x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
++    69    32x          return $replied
++    70    31x              ? new Failure(NetworkFailure::Timeout, sprintf('the server sent nothing for %s seconds, so the QUIC connection timed out. Retry the request on a new connection.', $seconds))
++    71    32x              : new Failure(NetworkFailure::Connect, sprintf('the server did not reply within %s seconds. Check that it accepts QUIC on this UDP port, or connect to it over TCP instead.', $seconds));
      72             }
      73
 +    74    21x      public static function statelessReset(): Failure
@@ -115,15 +115,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    90    41x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
      91             }
      92
-+    93   488x      public static function undialable(string $host, int $port): ?Failure
++    93   494x      public static function undialable(string $host, int $port): ?Failure
      94             {
-+    95   488x          $bare = trim($host, '[]');
++    95   494x          $bare = trim($host, '[]');
      96
-+    97   488x          if ($bare === '' || str_contains($bare, "\x00")) {
++    97   494x          if ($bare === '' || str_contains($bare, "\x00")) {
 +    98     5x              return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
      99                 }
     100
-+   101   483x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
++   101   489x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
     102             }
     103
 +   104    16x      public static function resolve(string $host, string $detail): Failure

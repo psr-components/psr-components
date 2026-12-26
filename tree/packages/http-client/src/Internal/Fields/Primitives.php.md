@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Fields/Primitives.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Fields/Primitives.php) at `393411d`
 
 ## Uncovered lines
 
@@ -34,92 +34,92 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             private const int MAX_INTEGER = 0x7fffffff;
      13
-+    14   706x      public static function integer(int $value, int $prefixBits, int $flags): string
++    14   718x      public static function integer(int $value, int $prefixBits, int $flags): string
      15             {
-+    16   706x          $max = (1 << $prefixBits) - 1;
++    16   718x          $max = (1 << $prefixBits) - 1;
      17
-+    18   706x          if ($value < $max) {
-+    19   671x              return chr(($flags | $value) & 0xff);
++    18   718x          if ($value < $max) {
++    19   683x              return chr(($flags | $value) & 0xff);
      20                 }
      21
-+    22   239x          $out = chr(($flags | $max) & 0xff);
-+    23   239x          $value -= $max;
++    22   244x          $out = chr(($flags | $max) & 0xff);
++    23   244x          $value -= $max;
      24
-+    25   239x          while ($value >= 128) {
++    25   244x          while ($value >= 128) {
 +    26    15x              $out .= chr(($value & 0x7f) | 0x80);
 +    27    15x              $value >>= 7;
      28                 }
      29
-+    30   239x          return $out . chr($value & 0x7f);
++    30   244x          return $out . chr($value & 0x7f);
      31             }
      32
-+    33   666x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
++    33   678x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
      34             {
-+    35   666x          if ($offset >= strlen($block)) {
++    35   678x          if ($offset >= strlen($block)) {
 +    36     3x              throw self::cut('an integer');
      37                 }
      38
-+    39   665x          $max = (1 << $prefixBits) - 1;
-+    40   665x          $value = ord($block[$offset++]) & $max;
++    39   677x          $max = (1 << $prefixBits) - 1;
++    40   677x          $value = ord($block[$offset++]) & $max;
      41
-+    42   665x          if ($value < $max) {
-+    43   652x              return $value;
++    42   677x          if ($value < $max) {
++    43   664x              return $value;
      44                 }
      45
-+    46   189x          for ($shift = 0; ; $shift += 7) {
-+    47   189x              if ($offset >= strlen($block)) {
++    46   190x          for ($shift = 0; ; $shift += 7) {
++    47   190x              if ($offset >= strlen($block)) {
 +    48     2x                  throw self::cut('an integer');
      49                     }
      50
-+    51   188x              if ($shift > 28) {
++    51   189x              if ($shift > 28) {
 +    52     2x                  throw new EncodingError('an integer is encoded in too many bytes');
      53                     }
      54
-+    55   188x              $byte = ord($block[$offset++]);
-+    56   188x              $value += ($byte & 0x7f) << $shift;
++    55   189x              $byte = ord($block[$offset++]);
++    56   189x              $value += ($byte & 0x7f) << $shift;
      57
-+    58   188x              if ($value > self::MAX_INTEGER) {
++    58   189x              if ($value > self::MAX_INTEGER) {
 +    59     4x                  throw new EncodingError('an integer is larger than 2^31 - 1');
      60                     }
      61
-+    62   188x              if (($byte & 0x80) === 0) {
-+    63   181x                  return $value;
++    62   189x              if (($byte & 0x80) === 0) {
++    63   182x                  return $value;
      64                     }
      65                 }
      66             }
      67
-+    68   603x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
++    68   615x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
      69             {
-+    70   603x          $coded = Huffman::length($value);
++    70   615x          $coded = Huffman::length($value);
      71
-+    72   603x          if ($coded < strlen($value)) {
-+    73   590x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
++    72   615x          if ($coded < strlen($value)) {
++    73   602x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
      74                 }
      75
-+    76   221x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
++    76   229x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
      77             }
      78
-+    79   334x      public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
++    79   343x      public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
      80             {
-+    81   334x          $huffman = $offset < strlen($block) && (ord($block[$offset]) & (1 << $prefixBits)) !== 0;
-+    82   334x          $length = self::readInteger($block, $offset, $prefixBits);
++    81   343x          $huffman = $offset < strlen($block) && (ord($block[$offset]) & (1 << $prefixBits)) !== 0;
++    82   343x          $length = self::readInteger($block, $offset, $prefixBits);
      83
-+    84   334x          if ($length > strlen($block) - $offset) {
++    84   343x          if ($length > strlen($block) - $offset) {
 +    85     7x              throw self::cut('a string');
      86                 }
      87
-+    88   327x          $raw = substr($block, $offset, $length);
-+    89   327x          $offset += $length;
++    88   336x          $raw = substr($block, $offset, $length);
++    89   336x          $offset += $length;
      90
-+    91   327x          if ($huffman) {
-+    92   280x              return Huffman::decode($raw, $maxLength);
++    91   336x          if ($huffman) {
++    92   287x              return Huffman::decode($raw, $maxLength);
      93                 }
      94
-+    95   184x          if ($length > $maxLength) {
++    95   192x          if ($length > $maxLength) {
 +    96     4x              throw new EncodingError(sprintf('a string is longer than %d bytes', $maxLength), true);
      97                 }
      98
-+    99   180x          return $raw;
++    99   188x          return $raw;
     100             }
     101
 +   102    11x      private static function cut(string $what): EncodingError

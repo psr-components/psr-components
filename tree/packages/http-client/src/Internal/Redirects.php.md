@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Redirects.php) at `a76a3c9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Redirects.php) at `393411d`
 
 ## Uncovered lines
 
@@ -35,15 +35,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18         final readonly class Redirects
      19         {
      20             /** @param list<string> $credentials */
-+    21   683x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
++    21   705x      public function __construct(private StreamFactoryInterface $streams, private array $credentials = []) {}
      22
-+    23   297x      public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
++    23   310x      public function next(RequestInterface $original, RequestInterface $current, ResponseInterface $response): ?RequestInterface
      24             {
-+    25   297x          $status = $response->getStatusCode();
-+    26   297x          $location = $response->getHeaderLine('Location');
++    25   310x          $status = $response->getStatusCode();
++    26   310x          $location = $response->getHeaderLine('Location');
      27
-+    28   297x          if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
-+    29   237x              return null;
++    28   310x          if (!in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
++    29   250x              return null;
      30                 }
      31
 +    32    70x          $uri = $this->resolve($current->getUri(), $location);

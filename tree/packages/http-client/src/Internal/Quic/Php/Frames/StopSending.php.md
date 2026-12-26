@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ad541fd30f54a801e51c1966934db1bb2ecaf492/packages/http-client/src/Internal/Quic/Php/Frames/StopSending.php) at `ad541fd`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Php/Frames/StopSending.php) at `393411d`
 
 ## Uncovered lines
 
@@ -32,7 +32,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class StopSending
      11         {
-+    12    85x      public function __construct(public int $streamId, public int $errorCode) {}
++    12    91x      public function __construct(public int $streamId, public int $errorCode) {}
      13         }
 ```
 

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Http2/Stream.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Http2/Stream.php) at `393411d`
 
 ## Uncovered lines
 
@@ -56,7 +56,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      39             public int $unacked = 0;
      40
      41             /** @param Closure(int, list<array{string, string}>): BodySink $sinkFor */
-+    42   242x      public function __construct(public readonly bool $head, public readonly Closure $sinkFor) {}
++    42   248x      public function __construct(public readonly bool $head, public readonly Closure $sinkFor) {}
      43         }
 ```
 

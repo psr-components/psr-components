@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 40 of 40.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Tls13/SignatureVerifier.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Tls13/SignatureVerifier.php) at `393411d`
 
 ## Uncovered lines
 
@@ -36,87 +36,87 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             private const string CONTEXT = "TLS 1.3, server CertificateVerify\x00";
      15
-+    16   590x      public static function verify(SignatureScheme $scheme, string $leafDer, string $transcriptHash, string $signature): void
++    16   597x      public static function verify(SignatureScheme $scheme, string $leafDer, string $transcriptHash, string $signature): void
      17             {
-+    18   590x          [$type, $curve, $algorithm, $padding] = match ($scheme) {
-+    19   590x              SignatureScheme::EcdsaSecp256r1Sha256 => [OPENSSL_KEYTYPE_EC, 'prime256v1', OPENSSL_ALGO_SHA256, 0],
++    18   597x          [$type, $curve, $algorithm, $padding] = match ($scheme) {
++    19   597x              SignatureScheme::EcdsaSecp256r1Sha256 => [OPENSSL_KEYTYPE_EC, 'prime256v1', OPENSSL_ALGO_SHA256, 0],
 +    20    19x              SignatureScheme::EcdsaSecp384r1Sha384 => [OPENSSL_KEYTYPE_EC, 'secp384r1', OPENSSL_ALGO_SHA384, 0],
 +    21    15x              SignatureScheme::RsaPssRsaeSha256 => [OPENSSL_KEYTYPE_RSA, null, OPENSSL_ALGO_SHA256, OPENSSL_PKCS1_PSS_PADDING],
 +    22    11x              SignatureScheme::RsaPssRsaeSha384 => [OPENSSL_KEYTYPE_RSA, null, OPENSSL_ALGO_SHA384, OPENSSL_PKCS1_PSS_PADDING],
 +    23     9x              SignatureScheme::RsaPssRsaeSha512 => [OPENSSL_KEYTYPE_RSA, null, OPENSSL_ALGO_SHA512, OPENSSL_PKCS1_PSS_PADDING],
-+    24   590x              SignatureScheme::Ed25519 => [OPENSSL_KEYTYPE_ED25519, null, 0, 0],
++    24   597x              SignatureScheme::Ed25519 => [OPENSSL_KEYTYPE_ED25519, null, 0, 0],
      25                 };
      26
-+    27   590x          $key = self::publicKey($leafDer);
++    27   597x          $key = self::publicKey($leafDer);
      28
-+    29   587x          if (!self::keyMatches($key, $type, $curve)) {
++    29   594x          if (!self::keyMatches($key, $type, $curve)) {
 +    30    12x              throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server signed with %s, which the key in its certificate cannot produce', $scheme->name));
      31                 }
      32
-+    33   575x          if ($curve !== null && !self::isMinimalDer($signature)) {
++    33   582x          if ($curve !== null && !self::isMinimalDer($signature)) {
 +    34    13x              throw new HandshakeFailure(Alert::DecryptError, 'the server sent an ECDSA signature that is not minimal DER');
      35                 }
      36
-+    37   575x          $verified = openssl_verify(str_repeat("\x20", 64) . self::CONTEXT . $transcriptHash, $signature, $key, $algorithm, $padding);
-+    38   575x          OpenSslErrors::drain();
++    37   582x          $verified = openssl_verify(str_repeat("\x20", 64) . self::CONTEXT . $transcriptHash, $signature, $key, $algorithm, $padding);
++    38   582x          OpenSslErrors::drain();
      39
-+    40   575x          if ($verified !== 1) {
++    40   582x          if ($verified !== 1) {
 +    41     8x              throw new HandshakeFailure(Alert::DecryptError, 'the server CertificateVerify signature does not verify against the key in its certificate');
      42                 }
      43             }
      44
-+    45   590x      private static function publicKey(string $leafDer): OpenSSLAsymmetricKey
++    45   597x      private static function publicKey(string $leafDer): OpenSSLAsymmetricKey
      46             {
-+    47   590x          $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($leafDer), 64, "\n") . "-----END CERTIFICATE-----\n";
-+    48   590x          $key = openssl_pkey_get_public($pem);
-+    49   590x          OpenSslErrors::drain();
++    47   597x          $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($leafDer), 64, "\n") . "-----END CERTIFICATE-----\n";
++    48   597x          $key = openssl_pkey_get_public($pem);
++    49   597x          OpenSslErrors::drain();
      50
-+    51   590x          if ($key === false) {
++    51   597x          if ($key === false) {
 +    52     3x              throw new HandshakeFailure(Alert::BadCertificate, 'the server certificate is not an X.509 certificate with a public key OpenSSL can read');
      53                 }
      54
-+    55   587x          return $key;
++    55   594x          return $key;
      56             }
      57
-+    58   587x      private static function keyMatches(OpenSSLAsymmetricKey $key, int $type, ?string $curve): bool
++    58   594x      private static function keyMatches(OpenSSLAsymmetricKey $key, int $type, ?string $curve): bool
      59             {
-+    60   587x          $details = openssl_pkey_get_details($key);
-+    61   587x          OpenSslErrors::drain();
++    60   594x          $details = openssl_pkey_get_details($key);
++    61   594x          OpenSslErrors::drain();
      62
-+    63   587x          if ($details === false || $details['type'] !== $type) {
++    63   594x          if ($details === false || $details['type'] !== $type) {
 +    64     9x              return false;
      65                 }
      66
-+    67   578x          return (isset($details['ec']) && \is_array($details['ec']) ? $details['ec']['curve_name'] ?? null : null) === $curve;
++    67   585x          return (isset($details['ec']) && \is_array($details['ec']) ? $details['ec']['curve_name'] ?? null : null) === $curve;
      68             }
      69
-+    70   570x      private static function isMinimalDer(string $signature): bool
++    70   577x      private static function isMinimalDer(string $signature): bool
      71             {
-+    72   570x          $length = \strlen($signature);
++    72   577x          $length = \strlen($signature);
      73
-+    74   570x          if ($length < 2 || $signature[0] !== "\x30" || \ord($signature[1]) !== $length - 2 || $length - 2 >= 0x80) {
++    74   577x          if ($length < 2 || $signature[0] !== "\x30" || \ord($signature[1]) !== $length - 2 || $length - 2 >= 0x80) {
 +    75     6x              return false;
      76                 }
      77
-+    78   570x          $sOffset = self::integerEnd($signature, 2);
++    78   577x          $sOffset = self::integerEnd($signature, 2);
      79
-+    80   570x          return $sOffset !== null && self::integerEnd($signature, $sOffset) === $length;
++    80   577x          return $sOffset !== null && self::integerEnd($signature, $sOffset) === $length;
      81             }
      82
-+    83   570x      private static function integerEnd(string $der, int $offset): ?int
++    83   577x      private static function integerEnd(string $der, int $offset): ?int
      84             {
-+    85   570x          $header = substr($der, $offset, 4);
++    85   577x          $header = substr($der, $offset, 4);
      86
-+    87   570x          if (\strlen($header) < 3 || $header[0] !== "\x02") {
++    87   577x          if (\strlen($header) < 3 || $header[0] !== "\x02") {
 +    88     2x              return null;
      89                 }
      90
-+    91   570x          $size = \ord($header[1]);
-+    92   570x          $first = \ord($header[2]);
-+    93   570x          $end = $offset + 2 + $size;
-+    94   570x          $minimal = $size >= 1 && $end <= \strlen($der) && $first < 0x80 && ($first !== 0 || ($size > 1 && \ord($header[3]) >= 0x80));
++    91   577x          $size = \ord($header[1]);
++    92   577x          $first = \ord($header[2]);
++    93   577x          $end = $offset + 2 + $size;
++    94   577x          $minimal = $size >= 1 && $end <= \strlen($der) && $first < 0x80 && ($first !== 0 || ($size > 1 && \ord($header[3]) >= 0x80));
      95
-+    96   570x          return $minimal ? $end : null;
++    96   577x          return $minimal ? $end : null;
      97             }
      98         }
 ```
