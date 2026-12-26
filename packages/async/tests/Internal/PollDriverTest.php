@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Io\Poll\Context;
+use Io\Poll\FailedHandleAddException;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
@@ -81,6 +83,50 @@ it('forgets the waiters of closed streams once a wait with no limit passes its b
 
     expect($driver->watching())->toBe(1)->and($driver->wait(null))->toBe([$open])->and($driver->watching())->toBe(0);
 });
+
+it('lets a failure to add a stream that is not a file reach the caller unchanged, keeping nothing of it', function (): void {
+    $driver = new PollDriver();
+    [$a, $aPeer] = Pairs::sockets();
+    [$b, $bPeer] = Pairs::sockets();
+    [$open, $refused, $later] = [new stdClass(), new stdClass(), new stdClass()];
+    $epolls = static function (): array {
+        $found = [];
+
+        foreach ((array) scandir('/proc/self/fd') as $fd) {
+            if (str_contains((string) @readlink("/proc/self/fd/{$fd}"), 'eventpoll')) {
+                $found[(string) $fd] = true;
+            }
+        }
+
+        return $found;
+    };
+    $standIn = PHP_VERSION_ID < 80_600;
+    $before = $standIn ? [] : $epolls();
+    $driver->watch($a, false, $open);
+
+    if ($standIn) {
+        Context::$maxUserWatches = 1;
+        $stream = $b;
+    } else {
+        $stream = fopen('php://fd/' . array_key_first(array_diff_key($epolls(), $before)), 'r');
+    }
+
+    try {
+        expect(fn() => $driver->watch($stream, false, $refused))->toThrow(FailedHandleAddException::class, 'Failed to add handle')
+            ->and($driver->watching())->toBe(1);
+    } finally {
+        if ($standIn) {
+            Context::$maxUserWatches = PHP_INT_MAX;
+        }
+    }
+
+    $driver->unwatch($stream, false, $refused);
+    $driver->watch($b, false, $later);
+    fwrite($aPeer, 'x');
+    fwrite($bPeer, 'x');
+
+    expect($driver->watching())->toBe(2)->and($driver->wait(0))->toBe([$open, $later]);
+})->skip(PHP_VERSION_ID >= 80_600 && !is_dir('/proc/self/fd'), 'needs /proc to find the epoll descriptor to add to itself');
 
 it('serves a child forked inside a run and its parent, each on its own', function (): void {
     [$a, $b] = Pairs::sockets();

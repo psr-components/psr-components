@@ -219,7 +219,11 @@ final class PollDriver implements Driver
             $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
         } catch (InvalidHandleException) {
             throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
-        } catch (FailedHandleAddException) {
+        } catch (FailedHandleAddException $failure) {
+            if (!self::regular($stream)) {
+                throw $failure;
+            }
+
             $this->unpolled[$id] = true;
         }
 
@@ -258,6 +262,14 @@ final class PollDriver implements Driver
                 unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id]);
             }
         }
+    }
+
+    /** @param resource $stream */
+    private static function regular(mixed $stream): bool
+    {
+        $stat = fstat($stream);
+
+        return $stat !== false && ($stat['mode'] & 0o170000) === 0o100000;
     }
 
     /** @param resource $stream */

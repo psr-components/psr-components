@@ -14,6 +14,10 @@ final class Context
 
     private const int INTERRUPTED = 7;
 
+    private const int SYSTEM = 1;
+
+    public static int $maxUserWatches = PHP_INT_MAX;
+
     /** @var array<int, Watcher> */
     private array $watchers = [];
 
@@ -34,6 +38,10 @@ final class Context
 
         if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000], true))) {
             throw new FailedHandleAddException('Failed to add handle', self::UNSUPPORTED);
+        }
+
+        if (count($this->watchers) >= self::$maxUserWatches) {
+            throw new FailedHandleAddException('Failed to add handle', self::SYSTEM);
         }
 
         $watcher = new Watcher($handle, $events, $data, $this);
