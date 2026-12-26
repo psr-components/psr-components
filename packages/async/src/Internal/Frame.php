@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Async\Internal;
 
 use Closure;
+use Fiber;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ScopeClosed;
+use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Scope;
 use Throwable;
 
@@ -23,7 +25,11 @@ final class Frame extends Waiter
 
     public bool $closed = false;
 
-    private bool $joining = false;
+    public bool $joining = false;
+
+    private bool $expired = false;
+
+    private bool $timedOut = false;
 
     public function __construct(
         public readonly Loop $loop,
@@ -40,30 +46,67 @@ final class Frame extends Waiter
     public function run(Closure $body, Scope $scope): mixed
     {
         $owner = $this->owner;
-        $this->outer = $owner->frame;
+        $outer = $owner->frame;
+        $this->outer = $outer;
         $owner->frame = $this;
+
+        $this->cancelled = $this->shield ? !$owner->fiber instanceof Fiber : $owner->cancelled;
+        $owner->cancelled = $this->cancelled;
+
+        if ($this->timeout !== null && !$this->cancelled) {
+            $this->loop->deadline($this, $this->timeout);
+        }
+
         $value = null;
+        $cancelled = null;
 
         try {
             try {
                 $value = $body($scope);
             } catch (Throwable $error) {
-                $this->fail($error);
+                if ($error instanceof Cancelled && $this->cancelled) {
+                    $cancelled = $error;
+
+                    if ($this->expired) {
+                        $this->timedOut = true;
+                    }
+                } else {
+                    $this->fail($error);
+                }
             }
 
             $this->joining = true;
 
-            while ($this->firstChild instanceof Strand) {
-                $this->loop->park();
+            while (($child = $this->firstChild) instanceof Strand) {
+                if ($owner->fiber instanceof Fiber) {
+                    $this->loop->join($owner);
+                } else {
+                    $child->cancel();
+                    $child->run();
+                }
             }
         } finally {
             $this->joining = false;
             $this->closed = true;
-            $owner->frame = $this->outer;
+
+            if ($this->slot >= 0) {
+                $this->loop->clear($this);
+            }
+
+            $owner->frame = $outer;
+            $owner->cancelled = $outer instanceof self ? $outer->cancelled : $owner->halted;
         }
 
         if ($this->failure instanceof Throwable) {
             throw $this->failure;
+        }
+
+        if ($this->timedOut) {
+            throw new TimedOut(($this->timeout ?? 0) / 1_000_000_000);
+        }
+
+        if ($cancelled instanceof Cancelled) {
+            throw $cancelled;
         }
 
         return $value;
@@ -80,10 +123,25 @@ final class Frame extends Waiter
 
     public function cancel(): void
     {
-        $this->cancelled = true;
+        if (!$this->cancelled) {
+            $this->cancelled = true;
+            $this->cancelChildren();
+            $this->owner->cancelFrames($this);
+        }
+    }
 
+    public function cancelChildren(): void
+    {
         for ($child = $this->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
-            $child->cancelled = true;
+            $child->cancel();
+        }
+    }
+
+    public function expire(): void
+    {
+        if (!$this->cancelled) {
+            $this->expired = true;
+            $this->cancel();
         }
     }
 
@@ -106,8 +164,12 @@ final class Frame extends Waiter
         $child->nextSibling = null;
         $error = $child->error;
 
-        if ($error instanceof Throwable && (!$child->cancelled || !$error instanceof Cancelled)) {
-            $this->fail($error);
+        if ($error instanceof Throwable) {
+            if (!$child->cancelled || !$error instanceof Cancelled) {
+                $this->fail($error);
+            } elseif ($this->expired) {
+                $this->timedOut = true;
+            }
         }
 
         if ($this->joining && !$this->firstChild instanceof Strand) {

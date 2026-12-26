@@ -15,6 +15,7 @@ final class Strand extends Waiter
     public const int RUNNING = 0;
     public const int WAITING = 1;
     public const int READY = 2;
+    public const int PASSING = 3;
 
     /**
      * @psalm-var ?Fiber
@@ -27,6 +28,8 @@ final class Strand extends Waiter
     public bool $done = false;
 
     public bool $cancelled = false;
+
+    public bool $halted = false;
 
     public mixed $result = null;
 
@@ -50,21 +53,55 @@ final class Strand extends Waiter
     {
         $this->state = self::RUNNING;
 
-        if ($this->cancelled) {
-            $this->error = new Cancelled();
-        } else {
-            try {
-                $this->result = ($this->work)();
-            } catch (Throwable $error) {
-                if ($this->error instanceof Throwable) {
-                    $this->loop->drop($error);
-                } else {
-                    $this->error = $error;
-                }
+        try {
+            if ($this->cancelled) {
+                throw new Cancelled();
+            }
+
+            $this->result = ($this->work)();
+        } catch (Throwable $error) {
+            if (!$this->error instanceof Throwable) {
+                $this->error = $error;
+            } elseif (!$error instanceof Cancelled || !$this->cancelled) {
+                $this->loop->drop($error);
             }
         }
 
         $this->end();
+    }
+
+    public function cancel(): void
+    {
+        if (!$this->done && !$this->halted) {
+            $this->halted = true;
+            $this->cancelFrames(null);
+        }
+    }
+
+    public function cancelFrames(?Frame $entry): void
+    {
+        $start = $this->frame;
+
+        for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
+            if ($frame->shield) {
+                $start = $frame->outer;
+            }
+        }
+
+        for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
+            if (!$frame->cancelled) {
+                $frame->cancelled = true;
+                $frame->cancelChildren();
+            }
+        }
+
+        if ($start === $this->frame) {
+            $this->cancelled = true;
+
+            if ($this->frame?->joining !== true) {
+                $this->loop->interrupt($this);
+            }
+        }
     }
 
     public function end(): void

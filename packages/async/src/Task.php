@@ -49,6 +49,11 @@ final class Task
         $strand->loop->pass();
     }
 
+    public function cancel(): void
+    {
+        $this->strand->cancel();
+    }
+
     /** @return T */
     public function await(): mixed
     {
