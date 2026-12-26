@@ -20,6 +20,8 @@ final class AckTracker
 
     private int $largestTime = 0;
 
+    private int $largestHeld = 0;
+
     private int $pending = 0;
 
     private ?int $firstPendingTime = null;
@@ -30,7 +32,7 @@ final class AckTracker
 
     private int $largestEliciting = -1;
 
-    public function received(int $packetNumber, bool $ackEliciting, int $now): bool
+    public function received(int $packetNumber, bool $ackEliciting, int $now, int $held = 0): bool
     {
         if ($packetNumber <= $this->floor || $this->contains($packetNumber)) {
             return false;
@@ -44,6 +46,7 @@ final class AckTracker
 
         if (null === $largest || $packetNumber > $largest) {
             $this->largestTime = $now;
+            $this->largestHeld = $held;
         }
 
         if ($ackEliciting) {
@@ -65,7 +68,7 @@ final class AckTracker
             return null;
         }
 
-        $micros = intdiv(max(0, $now - $this->largestTime), 1000);
+        $micros = intdiv(max(0, $this->largestHeld > 0 ? $this->largestHeld - Recovery::GRANULARITY : $now - $this->largestTime), 1000);
 
         return new Ack($this->ranges[0][1], $micros >> $ackDelayExponent, $this->ranges);
     }

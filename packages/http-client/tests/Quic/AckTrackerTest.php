@@ -59,6 +59,35 @@ it('measures the delay from the largest packet received', function (): void {
     expect($tracker->frame(1_000_000 + 16_000, 3)->delay)->toBe(2);
 });
 
+it('reports how long the largest packet waited for its keys as the ack delay, less one millisecond, whenever the ACK is sent', function (): void {
+    $tracker = new AckTracker();
+    $tracker->received(0, true, 6_000_000_000, 5_854_000_000);
+
+    expect($tracker->frame(6_000_000_000, 0)->delay)->toBe(5_853_000)
+        ->and($tracker->frame(6_004_700_000, 0)->delay)->toBe(5_853_000)
+        ->and($tracker->frame(6_004_700_000, 3)->delay)->toBe(5_853_000 >> 3);
+});
+
+it('reports no ack delay for a packet that waited a millisecond or less for its keys', function (int $held, int $delay): void {
+    $tracker = new AckTracker();
+    $tracker->received(0, true, 1_000_000, $held);
+
+    expect($tracker->frame(9_000_000, 0)->delay)->toBe($delay);
+})->with([
+    'just under a millisecond' => [999_999, 0],
+    'a millisecond' => [1_000_000, 0],
+    'a microsecond more' => [1_001_000, 1],
+]);
+
+it('measures the ack delay from arrival again once the largest packet is one that did not wait for keys', function (): void {
+    $tracker = new AckTracker();
+    $tracker->received(0, true, 1_000_000_000, 500_000_000);
+    $tracker->received(2, true, 1_000_000_000, 0);
+    $tracker->received(1, true, 1_000_008_000, 700_000_000);
+
+    expect($tracker->frame(1_000_016_000, 3)->delay)->toBe(2);
+});
+
 it('is due at the first unacknowledged packet plus max ack delay', function (): void {
     $tracker = new AckTracker();
     $tracker->received(0, true, 100);

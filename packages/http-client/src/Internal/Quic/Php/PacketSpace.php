@@ -74,7 +74,7 @@ final class PacketSpace
 
     private int $sealed = 0;
 
-    /** @var list<string> */
+    /** @var list<array{string, int}> */
     private array $pending = [];
 
     /** @var array<int|string, object> */
@@ -118,18 +118,18 @@ final class PacketSpace
         return $this->discarded;
     }
 
-    public function buffer(string $packet): bool
+    public function buffer(string $packet, int $now): bool
     {
         if (\count($this->pending) >= self::MAX_PENDING) {
             return false;
         }
 
-        $this->pending[] = $packet;
+        $this->pending[] = [$packet, $now];
 
         return true;
     }
 
-    /** @return list<string> */
+    /** @return list<array{string, int}> */
     public function ready(): array
     {
         if (!$this->read instanceof Keys) {
@@ -203,9 +203,9 @@ final class PacketSpace
         $this->phaseAcknowledged = $this->phaseAcknowledged || ($this->phaseReceived !== null && $ack->largest >= $this->phaseReceived);
     }
 
-    public function accept(Packet $packet, bool $ackEliciting, int $now): bool
+    public function accept(Packet $packet, bool $ackEliciting, int $now, int $held): bool
     {
-        if (!$this->acks->received($packet->packetNumber, $ackEliciting, $now)) {
+        if (!$this->acks->received($packet->packetNumber, $ackEliciting, $now, $held)) {
             return false;
         }
 
