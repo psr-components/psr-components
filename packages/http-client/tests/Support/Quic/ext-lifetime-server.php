@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Stream;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 
 require dirname(__DIR__, 5) . '/vendor/autoload.php';
@@ -57,8 +58,8 @@ $hooks = [
 $closing = static function () use ($once): UdpServer {
     $udp = null;
     $udp = UdpServer::start(UdpServer::testServer(), $once(static function () use (&$udp): void {
-        Loop::running()->spawn(static function () use (&$udp): void {
-            Loop::running()->sleep(0.01);
+        Tasks::spawn(static function () use (&$udp): void {
+            Task::sleep(0.01);
             $udp?->stop();
         });
     }));
@@ -75,7 +76,7 @@ $distinct = static function (Closure $start) use (&$taken): int {
     return $taken[] = $udp->port;
 };
 
-new Loop()->run(static function () use ($servers, $hooks, $closing, $distinct): void {
+Tasks::run(static function () use ($servers, $hooks, $closing, $distinct): void {
     $ports = [];
 
     foreach ($servers as $name => $accept) {
@@ -90,10 +91,7 @@ new Loop()->run(static function () use ($servers, $hooks, $closing, $distinct): 
     $deadline = Deadline::in(120);
 
     while (!$deadline->passed()) {
-        try {
-            Loop::running()->readable(STDIN, Deadline::in(1));
-        } catch (Failure) {
-        }
+        Io::readable(STDIN, 1);
 
         if (fread(STDIN, 1) === '' && feof(STDIN)) {
             break;

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Io;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Ext\Quic\Connection;
 use PsrComponents\Http\Ext\Quic\Exception;
@@ -47,10 +47,7 @@ function extLifetimeDrive(Connection $connection, Closure $done): void
 
         $timer = $connection->nextTimer();
 
-        try {
-            Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-        } catch (Failure) {
-        }
+        Io::readable($connection->socket(), $timer === null ? $deadline->remaining() : max(0.0, min($deadline->remaining(), $timer)));
 
         $connection->process();
     }
@@ -76,7 +73,7 @@ function extLifetimeHandshake(UdpServer $udp): bool
 }
 
 it('frees a connection whose handshake waits for a verdict', function (): void {
-    [$chain, $fresh] = new Loop()->run(static function (): array {
+    [$chain, $fresh] = Tasks::run(static function (): array {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $chain = $connection->pendingCertificates();
@@ -91,7 +88,7 @@ it('frees a connection whose handshake waits for a verdict', function (): void {
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('frees a connection that accepted its chain before it processed again', function (): void {
-    [$pending, $fresh] = new Loop()->run(static function (): array {
+    [$pending, $fresh] = Tasks::run(static function (): array {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $connection->verdict(null);
@@ -107,7 +104,7 @@ it('frees a connection that accepted its chain before it processed again', funct
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('fails the handshake for good after a rejecting verdict and sends the alert to the server', function (): void {
-    [$closed, $thrown, $again, $close, $established, $fresh] = new Loop()->run(static function (): array {
+    [$closed, $thrown, $again, $close, $established, $fresh] = Tasks::run(static function (): array {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $connection->verdict(48, 'no');
@@ -146,7 +143,7 @@ it('fails the handshake for good after a rejecting verdict and sends the alert t
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('sends the alert of each rejecting verdict as CRYPTO_ERROR', function (int $alert): void {
-    $close = new Loop()->run(static function () use ($alert): ?ConnectionClose {
+    $close = Tasks::run(static function () use ($alert): ?ConnectionClose {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $connection->verdict($alert, 'rejected');
@@ -159,7 +156,7 @@ it('sends the alert of each rejecting verdict as CRYPTO_ERROR', function (int $a
 })->with([40, 42, 43, 44, 45, 46, 47, 48, 49, 51, 80, 116])->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('refuses a second verdict', function (): void {
-    $message = new Loop()->run(static function (): string {
+    $message = Tasks::run(static function (): string {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $connection->verdict(null);
@@ -177,7 +174,7 @@ it('refuses a second verdict', function (): void {
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('holds the handshake while a chain waits for a verdict, however long the server keeps answering', function (): void {
-    [$rounds, $seconds, $states, $established] = new Loop()->run(static function (): array {
+    [$rounds, $seconds, $states, $established] = Tasks::run(static function (): array {
         $udp = extLifetimeServer();
         $connection = extLifetimePaused($udp);
         $chain = $connection->pendingCertificates();
@@ -186,10 +183,7 @@ it('holds the handshake while a chain waits for a verdict, however long the serv
         $states = [];
 
         while ($rounds < 100 || hrtime(true) - $started < 1_000_000_000) {
-            try {
-                Loop::running()->readable($connection->socket(), Deadline::in(0.01));
-            } catch (Failure) {
-            }
+            Io::readable($connection->socket(), 0.01);
 
             $connection->process();
             ++$rounds;
@@ -212,7 +206,7 @@ it('holds the handshake while a chain waits for a verdict, however long the serv
 })->skip(!extension_loaded('psr_http'), 'needs the psr_http extension');
 
 it('fails a server that selects no application protocol before it shows any certificate', function (): void {
-    [$chains, $thrown, $again, $closed, $close, $complete] = new Loop()->run(static function (): array {
+    [$chains, $thrown, $again, $closed, $close, $complete] = Tasks::run(static function (): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: null)));
         $connection = extLifetimeConnect($udp, ['h3', 'h3-29']);
         $chains = [];
@@ -222,10 +216,7 @@ it('fails a server that selects no application protocol before it shows any cert
         while ($thrown === null && !$deadline->passed()) {
             $chains[] = $connection->pendingCertificates();
 
-            try {
-                Loop::running()->readable($connection->socket(), Deadline::in(0.05));
-            } catch (Failure) {
-            }
+            Io::readable($connection->socket(), 0.05);
 
             try {
                 $connection->process();

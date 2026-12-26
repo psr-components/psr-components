@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 
 it('never starts on a port that another open UDP socket holds', function (): void {
-    $result = new Loop()->run(static function (): array {
+    $result = Tasks::run(static function (): array {
         $held = [];
 
         for ($i = 0; $i < 300; ++$i) {
@@ -46,7 +46,7 @@ it('never starts on a port that another open UDP socket holds', function (): voi
 })->skip(PHP_OS_FAMILY !== 'Linux', 'only Linux gives a port-0 bind a port that another socket bound with SO_REUSEADDR holds');
 
 it('reports a refusal when an earlier ICMP error is already waiting on the socket', function (): void {
-    $refused = new Loop()->run(static function (): bool {
+    $refused = Tasks::run(static function (): bool {
         $udp = UdpServer::start(stallHandshake: true);
         $connection = $udp->connect(PhpQuicConnection::connect(...));
         Driver::until($connection, $connection->answered(...), Deadline::in(5));

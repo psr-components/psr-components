@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\ConnectionClose;
 use PsrComponents\Http\Client\Internal\Quic\Php\Frames\Ping;
@@ -15,12 +14,13 @@ use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 
 it('completes a handshake over ChaCha20 only and exchanges data', function (): void {
     $payload = Pump::bytes(5, 20_000);
-    [$received, $suites, $closed] = new Loop()->run(static function () use ($payload): array {
+    [$received, $suites, $closed] = Tasks::run(static function () use ($payload): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(CipherSuite::ChaCha20Poly1305Sha256, ipAddress: true)));
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(suites: [CipherSuite::ChaCha20Poly1305Sha256]));
         $received = Pump::echo($connection, $payload);
@@ -36,7 +36,7 @@ it('completes a handshake over ChaCha20 only and exchanges data', function (): v
 
 it('initiates exactly one key update, after the given number of packets', function (): void {
     $payload = Pump::bytes(6, 160 * 1024);
-    [$received, $phases, $closed] = new Loop()->run(static function () use ($payload): array {
+    [$received, $phases, $closed] = Tasks::run(static function () use ($payload): array {
         $udp = UdpServer::start();
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(keyUpdateAfter: 50));
         $received = Pump::echo($connection, $payload);
@@ -52,7 +52,7 @@ it('initiates exactly one key update, after the given number of packets', functi
 });
 
 it('closes with AEAD_LIMIT_REACHED at the integrity limit it is given', function (): void {
-    [$failure, $close] = new Loop()->run(static function (): array {
+    [$failure, $close] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(integrityLimit: 2));
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -84,7 +84,7 @@ it('closes with AEAD_LIMIT_REACHED at the integrity limit it is given', function
 });
 
 it('logs the secrets Wireshark needs for a connection', function (): void {
-    [$lines, $random, $closed] = new Loop()->run(static function (): array {
+    [$lines, $random, $closed] = Tasks::run(static function (): array {
         $lines = [];
         $udp = UdpServer::start();
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], interop: new Interop(keyLog: static function (string $line) use (&$lines): void {

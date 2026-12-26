@@ -77,9 +77,13 @@ final class UdpDatagrams implements Datagrams
         $read = [$this->socket];
         $write = null;
         $except = null;
-        [$ready] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
+        [$ready, $warning] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
             return stream_select($read, $write, $except, 0);
         });
+
+        if ($ready === false && str_contains((string) $warning, 'FD_SETSIZE')) {
+            throw Failures::descriptorLimit();
+        }
 
         if ($ready !== 1) {
             return null;

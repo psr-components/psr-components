@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\ExtQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
@@ -26,6 +26,7 @@ use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 use PsrComponents\Http\Client\Tests\Support\Quic\RefusingDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 
@@ -35,7 +36,7 @@ dataset('implementations', [
 ]);
 
 it('completes the handshake and agrees on the application protocol', function (Closure $connect): void {
-    $result = new Loop()->run(static function () use ($connect): array {
+    $result = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -48,7 +49,7 @@ it('completes the handshake and agrees on the application protocol', function (C
 
 it('echoes a bidirectional stream and its FIN', function (Closure $connect): void {
     $payload = Pump::bytes(31, 200_000);
-    [$id, $received, $server] = new Loop()->run(static function () use ($connect, $payload): array {
+    [$id, $received, $server] = Tasks::run(static function () use ($connect, $payload): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -70,7 +71,7 @@ it('echoes a bidirectional stream and its FIN', function (Closure $connect): voi
 })->with('implementations');
 
 it('reads a unidirectional stream the server opens', function (Closure $connect): void {
-    [$incoming, $data] = new Loop()->run(static function () use ($connect): array {
+    [$incoming, $data] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -93,7 +94,7 @@ it('reads a unidirectional stream the server opens', function (Closure $connect)
 
 it('accepts only what flow control allows and becomes writable once the server reads', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamDataBidiRemote' => 1_000]));
-    $result = new Loop()->run(static function () use ($connect, $server): array {
+    $result = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -102,7 +103,7 @@ it('accepts only what flow control allows and becomes writable once the server r
         $before = $connection->writable($id);
         $written = $connection->write($id, str_repeat('a', 5_000));
         $blocked = $connection->writable($id);
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
         $still = $connection->writable($id);
         $udp->act(static fn(TestServer $server, int $now) => $server->read(true, $now));
@@ -116,7 +117,7 @@ it('accepts only what flow control allows and becomes writable once the server r
 
 it('holds no more than 1 MiB of unacknowledged stream data however large the windows the server grants', function (Closure $connect): void {
     $server = new TestServer(new Tls13Server(ipAddress: true), parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxData' => VarInt::MAX, 'initialMaxStreamDataBidiRemote' => VarInt::MAX]), echo: false);
-    [$accepted, $full, $drained, $delivered] = new Loop()->run(static function () use ($connect, $server): array {
+    [$accepted, $full, $drained, $delivered] = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -152,7 +153,7 @@ it('holds no more than 1 MiB of unacknowledged stream data however large the win
 
 it('gives back at once the send buffer a stream holds when it resets that stream', function (Closure $connect): void {
     $server = new TestServer(new Tls13Server(ipAddress: true), parameters: static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxData' => VarInt::MAX, 'initialMaxStreamDataBidiRemote' => VarInt::MAX]), echo: false);
-    [$full, $afterReset, $accepted, $drained, $delivered] = new Loop()->run(static function () use ($connect, $server): array {
+    [$full, $afterReset, $accepted, $drained, $delivered] = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -190,7 +191,7 @@ it('gives back at once the send buffer a stream holds when it resets that stream
 
 it('opens no bidirectional stream beyond the limit the server sets', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 2]));
-    $opened = new Loop()->run(static function () use ($connect, $server): array {
+    $opened = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -202,7 +203,7 @@ it('opens no bidirectional stream beyond the limit the server sets', function (C
 })->with('implementations');
 
 it('resets and stops streams in both directions', function (Closure $connect): void {
-    $result = new Loop()->run(static function () use ($connect): array {
+    $result = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -236,7 +237,7 @@ it('resets and stops streams in both directions', function (Closure $connect): v
 
 it('ignores a reset that arrives after the whole stream did', function (Closure $connect): void {
     $server = new TestServer(new Tls13Server(ipAddress: true), echo: false);
-    $result = new Loop()->run(static function () use ($connect, $server): array {
+    $result = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -268,7 +269,7 @@ it('ignores a reset that arrives after the whole stream did', function (Closure 
 
 it('reports the final size of a reset stream, whether or not its bytes arrived, and null for a stream that was not reset', function (Closure $connect): void {
     $server = new TestServer(new Tls13Server(ipAddress: true), echo: false);
-    $result = new Loop()->run(static function () use ($connect, $server): array {
+    $result = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -296,7 +297,7 @@ it('reports the final size of a reset stream, whether or not its bytes arrived, 
 })->with('implementations');
 
 it('throws LogicException with the PHP path\'s texts when a call names a stream it cannot use', function (Closure $connect): void {
-    $messages = new Loop()->run(static function () use ($connect): array {
+    $messages = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -331,7 +332,7 @@ it('throws LogicException with the PHP path\'s texts when a call names a stream 
 
 it('holds no more than the stream window when the reader is slow, and loses nothing', function (Closure $connect): void {
     $payload = Pump::bytes(7, 8 * 1_048_576);
-    [$sentBeforeRead, $received] = new Loop()->run(static function () use ($connect, $payload): array {
+    [$sentBeforeRead, $received] = Tasks::run(static function () use ($connect, $payload): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false));
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -361,7 +362,7 @@ it('holds no more than the stream window when the reader is slow, and loses noth
 
 it('frees a connection that still holds unread data', function (Closure $connect): void {
     $payload = Pump::bytes(72, 1_024);
-    $echoed = new Loop()->run(static function () use ($connect, $payload): array {
+    $echoed = Tasks::run(static function () use ($connect, $payload): array {
         $udp = UdpServer::start(accept: static fn(): TestServer => UdpServer::testServer());
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -396,7 +397,7 @@ it('frees a connection that still holds unread data', function (Closure $connect
 it('keeps no state for finished streams over a long connection', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 30_000]));
     $payload = Pump::bytes(73, 1_024);
-    [$echoed, $grown] = new Loop()->run(static function () use ($connect, $server, $payload): array {
+    [$echoed, $grown] = Tasks::run(static function () use ($connect, $server, $payload): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -461,7 +462,7 @@ it('keeps no state for finished streams over a long connection', function (Closu
 })->with('implementations')->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
 
 it('reports a real timer after each call that sends, never one due at once', function (Closure $connect): void {
-    $timers = new Loop()->run(static function () use ($connect): array {
+    $timers = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -503,7 +504,7 @@ it('reports a real timer after each call that sends, never one due at once', fun
 it('retains no more receive memory than the connection window however many streams once filled theirs', function (Closure $connect): void {
     $window = 4_194_304;
     $payload = Pump::bytes(91, $window);
-    [$intact, $grown] = new Loop()->run(static function () use ($connect, $payload, $window): array {
+    [$intact, $grown] = Tasks::run(static function () use ($connect, $payload, $window): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), echo: false, streamPayload: 8_000));
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -561,7 +562,7 @@ it('retains no more receive memory than the connection window however many strea
 })->with('implementations')->skip(str_contains((string) getenv('LD_PRELOAD'), 'libasan'), 'AddressSanitizer keeps freed memory in quarantine and adds shadow memory, which inflates the resident set size this test bounds');
 
 it('accepts 24 unidirectional streams the server opens over time, at most 16 at once, and lists each', function (Closure $connect): void {
-    [$first, $opened, $listed, $intact] = new Loop()->run(static function () use ($connect): array {
+    [$first, $opened, $listed, $intact] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -607,7 +608,7 @@ it('accepts 24 unidirectional streams the server opens over time, at most 16 at 
 it('gives back the credit of bodies it abandons, past the connection window, and still echoes on a fresh stream', function (Closure $connect, bool $serverResets): void {
     $body = Pump::bytes(55, 3 * 1_048_576);
     $payload = Pump::bytes(56, 262_144);
-    [$abandoned, $echoed] = new Loop()->run(static function () use ($connect, $serverResets, $body, $payload): array {
+    [$abandoned, $echoed] = Tasks::run(static function () use ($connect, $serverResets, $body, $payload): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true), streamPayload: 8_000));
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -673,7 +674,7 @@ it('gives back the credit of bodies it abandons, past the connection window, and
 })->with('implementations')->with(['the client stops them' => [false], 'the server resets them' => [true]]);
 
 it('fails as Closed with the transport error\'s name when the server breaks a limit it was given, and throws that failure from every call after it', function (Closure $connect, Stream $violation, string $start, int $code): void {
-    [$failure, $outcomes, $closed, $close] = new Loop()->run(static function () use ($connect, $violation): array {
+    [$failure, $outcomes, $closed, $close] = Tasks::run(static function () use ($connect, $violation): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -709,7 +710,7 @@ it('fails as Closed with the transport error\'s name when the server breaks a li
 ]);
 
 it('closes with a CONNECTION_CLOSE the server sees', function (Closure $connect): void {
-    [$close, $closed, $failure] = new Loop()->run(static function () use ($connect): array {
+    [$close, $closed, $failure] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -735,7 +736,7 @@ it('closes with a CONNECTION_CLOSE the server sees', function (Closure $connect)
 })->with('implementations');
 
 it('throws Closed naming the code once the server closes, and the same failure from every call but the receive side and close() after', function (Closure $connect): void {
-    [$failure, $outcomes, $closed, $socket] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $outcomes, $closed, $socket] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -764,13 +765,13 @@ it('throws Closed naming the code once the server closes, and the same failure f
 })->with('implementations');
 
 it('throws the same failure from every call but close() after it closes the connection itself, and keeps what arrived readable after a stateless reset', function (Closure $connect, bool $reset): void {
-    [$failure, $outcomes] = new Loop()->run(static function () use ($connect, $reset): array {
+    [$failure, $outcomes] = Tasks::run(static function () use ($connect, $reset): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $id = (int) $connection->openBidirectional();
         $udp->act(static fn(TestServer $server, int $now) => $server->write($id, 'buffered', false, $now));
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
 
         if ($reset) {
@@ -795,7 +796,7 @@ it('throws the same failure from every call but close() after it closes the conn
 })->with('implementations')->with(['our close' => [false], 'a stateless reset' => [true]]);
 
 it('closes its UDP socket when it closes the connection, after sending CONNECTION_CLOSE or after the connection failed', function (Closure $connect, bool $reset): void {
-    [$open, $close] = new Loop()->run(static function () use ($connect, $reset): array {
+    [$open, $close] = Tasks::run(static function () use ($connect, $reset): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -873,7 +874,7 @@ it('closes the datagram transport when setting up a connection fails after openi
 
 it('reads a response the server sends together with its CONNECTION_CLOSE', function (Closure $connect, bool $fin): void {
     $body = Pump::bytes(41, 900);
-    [$returned, $received, $outcomes] = new Loop()->run(static function () use ($connect, $fin, $body): array {
+    [$returned, $received, $outcomes] = Tasks::run(static function () use ($connect, $fin, $body): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -926,7 +927,7 @@ it('reads a response the server sends together with its CONNECTION_CLOSE', funct
 })->with('implementations')->with(['with FIN' => [true], 'without FIN' => [false]]);
 
 it('rethrows the connection failure when the done check itself throws after it', function (Closure $connect): void {
-    $failure = new Loop()->run(static function () use ($connect): Throwable {
+    $failure = Tasks::run(static function () use ($connect): Throwable {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -946,7 +947,7 @@ it('rethrows the connection failure when the done check itself throws after it',
 })->with('implementations');
 
 it('throws Tls when the server presents a certificate it cannot verify', function (Closure $connect): void {
-    $failure = new Loop()->run(static function () use ($connect): ?Failure {
+    $failure = Tasks::run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: false)));
         $connection = $udp->connect($connect);
 
@@ -964,7 +965,7 @@ it('throws Tls when the server presents a certificate it cannot verify', functio
 })->with('implementations');
 
 it('sends no reason phrase when it refuses the server certificate', function (Closure $connect): void {
-    [$failure, $close] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $close] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: false)));
         $connection = $udp->connect($connect);
         $failure = null;
@@ -988,7 +989,7 @@ it('sends no reason phrase when it refuses the server certificate', function (Cl
 })->with('implementations');
 
 it('refuses a server whose certificate no trusted authority issued, before any stream opens', function (Closure $connect): void {
-    [$failure, $again, $data, $close] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $again, $data, $close] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect, new Tls(caFile: Certificates::authority()['defaultCertFile']));
 
@@ -1021,7 +1022,7 @@ it('refuses a server whose certificate no trusted authority issued, before any s
 
 it('refuses a port outside 1 to 65,535 as Connect and a host it cannot name as Resolve, before it dials', function (Closure $connect, string $host, int $port, NetworkFailure $failure, string $message): void {
     $started = hrtime(true);
-    $caught = new Loop()->run(static function () use ($connect, $host, $port): ?Throwable {
+    $caught = Tasks::run(static function () use ($connect, $host, $port): ?Throwable {
         try {
             $connection = $connect($host, $port, Tls::insecure(), ['h3']);
             Driver::until($connection, $connection->established(...), Deadline::in(3));
@@ -1047,7 +1048,7 @@ it('refuses a port outside 1 to 65,535 as Connect and a host it cannot name as R
 
 it('throws Connect when nothing listens on the UDP port', function (Closure $connect): void {
     $port = UdpServer::closedPort();
-    $failure = new Loop()->run(static function () use ($connect, $port): array {
+    $failure = Tasks::run(static function () use ($connect, $port): array {
         $connection = $connect(UdpServer::HOST, $port, Tls::insecure(), ['h3']);
 
         try {
@@ -1067,7 +1068,7 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
 })->with('implementations');
 
 it('keeps handshaking after the network reports the server unreachable once the server has answered', function (Closure $connect): void {
-    $result = new Loop()->run(static function () use ($connect): array {
+    $result = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start(stallHandshake: true);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->answered(...), Deadline::in(5));
@@ -1085,7 +1086,7 @@ it('keeps handshaking after the network reports the server unreachable once the 
 })->with('implementations');
 
 it('fails as Connect after two retransmission timeouts when the network reports the server unreachable once it has answered and nothing more arrives', function (Closure $connect): void {
-    [$failure, $elapsed, $later, $closed] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $elapsed, $later, $closed] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start(stallHandshake: true);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->answered(...), Deadline::in(5));
@@ -1113,7 +1114,7 @@ it('fails as Connect after two retransmission timeouts when the network reports 
 })->with('implementations');
 
 it('fails as Closed after two retransmission timeouts when the network reports the server unreachable after the handshake and nothing arrives', function (Closure $connect, bool $sendAgain): void {
-    [$failure, $where, $later, $elapsed] = new Loop()->run(static function () use ($connect, $sendAgain): array {
+    [$failure, $where, $later, $elapsed] = Tasks::run(static function () use ($connect, $sendAgain): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1132,7 +1133,7 @@ it('fails as Closed after two retransmission timeouts when the network reports t
             $connection->write($id, 'anyone there?');
 
             if ($sendAgain) {
-                Loop::running()->sleep(0.05);
+                Task::sleep(0.05);
                 $where = 'second write';
                 $connection->write($id, 'hello?');
             }
@@ -1157,7 +1158,7 @@ it('fails as Closed after two retransmission timeouts when the network reports t
 })->with('implementations')->with(['noticed on receive' => [false], 'noticed on send' => [true]]);
 
 it('fails as Closed, with no internal error, once its socket is closed from outside', function (Closure $connect, Closure $then, string $message): void {
-    [$failure, $outcomes] = new Loop()->run(static function () use ($connect, $then): array {
+    [$failure, $outcomes] = Tasks::run(static function () use ($connect, $then): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1202,7 +1203,7 @@ it('fails as Closed, with no internal error, once its socket is closed from outs
 ]);
 
 it('keeps its own close as the failure when the server is gone by the time it closes', function (Closure $connect): void {
-    $failure = new Loop()->run(static function () use ($connect): ?Failure {
+    $failure = Tasks::run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1214,7 +1215,7 @@ it('keeps its own close as the failure when the server is gone by the time it cl
         $id = (int) $connection->openBidirectional();
         $udp->stop();
         $connection->write($id, 'anyone there?');
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->close(0x101, 'leaving');
 
         try {
@@ -1241,7 +1242,7 @@ it('throws Resolve when the host name does not resolve', function (Closure $conn
 it('throws Timeout at the deadline when the server never answers', function (Closure $connect): void {
     $server = new TestServer();
     $server->silent = true;
-    [$failure, $elapsed] = new Loop()->run(static function () use ($connect, $server): array {
+    [$failure, $elapsed] = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         $started = hrtime(true);
@@ -1262,7 +1263,7 @@ it('throws Timeout at the deadline when the server never answers', function (Clo
 
 it('keeps a quiet connection open with keep-alive and times it out after the idle timeout in force without it', function (Closure $connect, bool $keepAlive): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['maxIdleTimeout' => 400]));
-    [$failure, $after] = new Loop()->run(static function () use ($connect, $server, $keepAlive): array {
+    [$failure, $after] = Tasks::run(static function () use ($connect, $server, $keepAlive): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1287,7 +1288,7 @@ it('keeps a quiet connection open with keep-alive and times it out after the idl
 })->with('implementations')->with(['with keep-alive' => [true], 'without keep-alive' => [false]]);
 
 it('never reports a negative time to its next timer', function (Closure $connect): void {
-    [$seen, $overdue, $after] = new Loop()->run(static function () use ($connect): array {
+    [$seen, $overdue, $after] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         $seen = [];
@@ -1301,7 +1302,7 @@ it('never reports a negative time to its next timer', function (Closure $connect
         $connection->write($id, 'tick');
         $connection->process();
         $next = (float) $connection->nextTimer();
-        Loop::running()->sleep($next + 0.02);
+        Task::sleep($next + 0.02);
         $overdue = $connection->nextTimer();
         $connection->process();
 
@@ -1327,7 +1328,7 @@ it('reports a refused send as unreachable and drops every other failed send', fu
 });
 
 it('returns what read() took and stays usable when the acknowledgement it sends is refused', function (): void {
-    [$read, $refused, $later] = new Loop()->run(static function (): array {
+    [$read, $refused, $later] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
@@ -1365,7 +1366,7 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
 });
 
 it('keeps every response readable and the connection open when reading the last bytes of one triggers a refused send', function (): void {
-    [$bodies, $refused, $outcomes] = new Loop()->run(static function (): array {
+    [$bodies, $refused, $outcomes] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
@@ -1385,7 +1386,7 @@ it('keeps every response readable and the connection open when reading the last 
         });
         $streams = $udp->server->streams();
         Driver::until($connection, static fn(): bool => \count($streams->sentTo) === 9, Deadline::in(5));
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
         $bodies = [];
 
@@ -1414,7 +1415,7 @@ it('keeps every response readable and the connection open when reading the last 
 });
 
 it('keeps exchanging data after an ICMP error on send or receive once the handshake is done', function (bool $onSend): void {
-    [$echoed, $refused, $closed] = new Loop()->run(static function () use ($onSend): array {
+    [$echoed, $refused, $closed] = Tasks::run(static function () use ($onSend): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
@@ -1450,7 +1451,7 @@ it('keeps exchanging data after an ICMP error on send or receive once the handsh
 })->with(['on send' => [true], 'on receive' => [false]]);
 
 it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (): void {
-    [$failure, $closed] = new Loop()->run(static function (): array {
+    [$failure, $closed] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
@@ -1489,7 +1490,7 @@ it('stays open past a retransmission timeout when the server answers after an IC
 });
 
 it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (): void {
-    [$read, $closed] = new Loop()->run(static function (): array {
+    [$read, $closed] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
@@ -1499,7 +1500,7 @@ it('reads the datagrams queued behind an ICMP error in the same call once the ha
         $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
         $id = (int) $connection->openBidirectional();
         $connection->write($id, 'echo this', true);
-        Loop::running()->sleep(0.1);
+        Task::sleep(0.1);
         $refusing->failingReceives = 1;
         $connection->process();
 
@@ -1511,7 +1512,7 @@ it('reads the datagrams queued behind an ICMP error in the same call once the ha
 });
 
 it('reads the datagrams that arrived before the network reported the server unreachable in the same call once the handshake is done', function (Closure $connect): void {
-    $result = new Loop()->run(static function () use ($connect): array {
+    $result = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1524,10 +1525,10 @@ it('reads the datagrams that arrived before the network reported the server unre
         $id = (int) $connection->openBidirectional();
         $connection->write($id, 'echo this', true);
         UdpServer::eventually(static fn(): bool => ($streams->sentTo[$id] ?? 0) === 9 && isset($streams->finished[$id]));
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'anyone there?');
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
 
         return [$connection->read($id), $connection->finished($id), $connection->closed()];
@@ -1537,7 +1538,7 @@ it('reads the datagrams that arrived before the network reported the server unre
 })->with('implementations');
 
 it('stays open after the network reports the server unreachable once the handshake is done when the server answers again, and past retransmission timeouts once it then goes quiet', function (Closure $connect): void {
-    [$open, $echoed, $failure, $closed] = new Loop()->run(static function () use ($connect): array {
+    [$open, $echoed, $failure, $closed] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1549,9 +1550,9 @@ it('stays open after the network reports the server unreachable once the handsha
         $udp->stop();
         $id = (int) $connection->openBidirectional();
         $connection->write($id, 'still there?', true);
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $again = UdpServer::start($udp->server, port: $udp->port);
-        Loop::running()->sleep(0.03);
+        Task::sleep(0.03);
         $connection->process();
         $open = !$connection->closed();
         $echoed = '';
@@ -1583,7 +1584,7 @@ it('stays open after the network reports the server unreachable once the handsha
 })->with('implementations');
 
 it('counts retransmission timeouts toward unreachable through datagrams that are not QUIC packets after the network reports the server unreachable', function (Closure $connect): void {
-    [$failure, $elapsed] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $elapsed] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1594,7 +1595,7 @@ it('counts retransmission timeouts toward unreachable through datagrams that are
         });
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'anyone there?');
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $connection->process();
         $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
         $client = (string) stream_socket_get_name($connection->socket(), false);
@@ -1626,7 +1627,7 @@ it('counts retransmission timeouts toward unreachable through datagrams that are
 })->with('implementations');
 
 it('counts retransmission timeouts toward unreachable through copies of a packet it has already processed after the network reports the server unreachable', function (Closure $connect): void {
-    [$failure, $elapsed] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $elapsed] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1637,11 +1638,11 @@ it('counts retransmission timeouts toward unreachable through copies of a packet
         });
         $recorded = $udp->server->seal([new Ping()]);
         $udp->deliver($recorded);
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $connection->process();
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'anyone there?');
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $connection->process();
         $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
         $client = (string) stream_socket_get_name($connection->socket(), false);
@@ -1673,7 +1674,7 @@ it('counts retransmission timeouts toward unreachable through copies of a packet
 })->with('implementations');
 
 it('returns what read() took and stays usable when the acknowledgement it sends meets an ICMP error from a closed port', function (Closure $connect): void {
-    [$read, $later] = new Loop()->run(static function () use ($connect): array {
+    [$read, $later] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1696,7 +1697,7 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
         UdpServer::eventually($acked);
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $read = $connection->read($id);
 
         return [\strlen($read), UdpServer::outcomes(['read' => static fn() => $connection->read($id), 'process' => $connection->process(...), 'closed' => $connection->closed(...)])];
@@ -1707,7 +1708,7 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
 })->with('implementations');
 
 it('keeps every response readable and the connection open when reading them meets an ICMP error from a closed port', function (Closure $connect): void {
-    [$bodies, $outcomes] = new Loop()->run(static function () use ($connect): array {
+    [$bodies, $outcomes] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1724,11 +1725,11 @@ it('keeps every response readable and the connection open when reading them meet
         });
         $streams = $udp->server->streams();
         Driver::until($connection, static fn(): bool => \count($streams->sentTo) === 9, Deadline::in(5));
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $bodies = [];
 
         foreach (\array_slice($ids, 0, 8) as $id) {
@@ -1752,7 +1753,7 @@ it('keeps every response readable and the connection open when reading them meet
 })->with('implementations');
 
 it('keeps exchanging data after an ICMP error from a closed port surfaces on send or on receive once the handshake is done', function (Closure $connect, bool $onSend): void {
-    [$echoed, $closed] = new Loop()->run(static function () use ($connect, $onSend): array {
+    [$echoed, $closed] = Tasks::run(static function () use ($connect, $onSend): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1763,9 +1764,9 @@ it('keeps exchanging data after an ICMP error from a closed port surfaces on sen
         });
         $udp->stop();
         $connection->write((int) $connection->openBidirectional(), 'draws an ICMP error');
-        Loop::running()->sleep(0.03);
+        Task::sleep(0.03);
         UdpServer::start($udp->server, port: $udp->port);
-        Loop::running()->sleep(0.01);
+        Task::sleep(0.01);
 
         if (!$onSend) {
             $connection->process();
@@ -1840,7 +1841,7 @@ it('sends its first flight through the datagram transport a caller injects', fun
 });
 
 it('arms its first retransmission 0.3 seconds after its first flight', function (Closure $connect): void {
-    $timer = new Loop()->run(static function () use ($connect): ?float {
+    $timer = Tasks::run(static function () use ($connect): ?float {
         $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
         $name = (string) stream_socket_get_name($server, false);
         $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
@@ -1855,12 +1856,12 @@ it('arms its first retransmission 0.3 seconds after its first flight', function 
 })->with('implementations');
 
 it('sends its first flight in datagrams of at least 1,200 bytes and reads past datagrams that are not QUIC packets', function (Closure $connect): void {
-    [$sizes, $state] = new Loop()->run(static function () use ($connect): array {
+    [$sizes, $state] = Tasks::run(static function () use ($connect): array {
         $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
         stream_set_blocking($server, false);
         $name = (string) stream_socket_get_name($server, false);
         $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $sizes = [];
         $client = '';
 
@@ -1873,7 +1874,7 @@ it('sends its first flight in datagrams of at least 1,200 bytes and reads past d
             stream_socket_sendto($server, $garbage, 0, $client);
         }
 
-        Loop::running()->sleep(0.02);
+        Task::sleep(0.02);
         $connection->process();
         $read = [$connection->socket()];
         $write = null;
@@ -1929,7 +1930,7 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
             return hrtime(true) < $this->until ? 'not a packet' : null;
         }
     };
-    [$batch, $failure, $elapsed] = new Loop()->run(static function () use ($transport): array {
+    [$batch, $failure, $elapsed] = Tasks::run(static function () use ($transport): array {
         $connection = PhpQuicConnection::connect(UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
         $connection->process();
         $batch = $transport->received;
@@ -1951,7 +1952,7 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
 });
 
 it('reads at most 64 datagrams per process() when the server floods it and leaves the rest readable for the next calls', function (Closure $connect): void {
-    $readable = new Loop()->run(static function () use ($connect): array {
+    $readable = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -1960,7 +1961,7 @@ it('reads at most 64 datagrams per process() when the server floods it and leave
 
             return $udp->server->handshakeDoneAcked;
         });
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
         $connection->process();
         $udp->act(static function (TestServer $server, int $now): void {
             for ($datagram = 0; $datagram < 200; ++$datagram) {
@@ -1985,7 +1986,7 @@ it('reads at most 64 datagrams per process() when the server floods it and leave
 })->with('implementations');
 
 it('finishes a stopped stream once the server has sent every byte up to its final size, and on the PHP transport as soon as it knows the final size', function (Closure $connect): void {
-    $result = new Loop()->run(static function () use ($connect): array {
+    $result = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -2020,7 +2021,7 @@ it('finishes a stopped stream once the server has sent every byte up to its fina
 
 it('reports how many bidirectional streams the server lets it open', function (Closure $connect): void {
     $server = UdpServer::testServer(static fn(TransportParameters $parameters): TransportParameters => TestServer::with($parameters, ['initialMaxStreamsBidi' => 2]));
-    $result = new Loop()->run(static function () use ($connect, $server): array {
+    $result = Tasks::run(static function () use ($connect, $server): array {
         $udp = UdpServer::start($server);
         $connection = $udp->connect($connect);
         $before = $connection->availableBidirectional();
@@ -2045,7 +2046,7 @@ it('reports how many bidirectional streams the server lets it open', function (C
 })->with('implementations');
 
 it('names an application error code the server closes with', function (Closure $connect, ?Closure $namer, string $expected): void {
-    $failure = new Loop()->run(static function () use ($connect, $namer): ?Failure {
+    $failure = Tasks::run(static function () use ($connect, $namer): ?Failure {
         $udp = UdpServer::start();
         $connection = $connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], $namer);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -2067,7 +2068,7 @@ it('names an application error code the server closes with', function (Closure $
 ]);
 
 it('names an application error code this client closes with', function (Closure $connect): void {
-    $failure = new Loop()->run(static function () use ($connect): ?Failure {
+    $failure = Tasks::run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();
         $connection = $connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static fn(int $code): string => 'NAMED (0x' . dechex($code) . ')');
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -2086,7 +2087,7 @@ it('names an application error code this client closes with', function (Closure 
 })->with('implementations');
 
 it('tells the user to fall back to TCP when the server selects no application protocol, before it checks the certificate', function (Closure $connect, string $authority): void {
-    [$failure, $again, $close, $complete] = new Loop()->run(static function () use ($connect, $authority): array {
+    [$failure, $again, $close, $complete] = Tasks::run(static function () use ($connect, $authority): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: null)));
         $connection = $udp->connect($connect, new Tls(caFile: Certificates::authority()[$authority]), ['h3', 'h3-29']);
 
@@ -2119,7 +2120,7 @@ it('tells the user to fall back to TCP when the server selects no application pr
 ]);
 
 it('fails as Connect when the server answers with a Version Negotiation that lacks version 1', function (Closure $connect): void {
-    [$failure, $after] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $after] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start(new TestServer(versions: [0x0a0a0a0a, 0xff00001d]));
         $connection = $udp->connect($connect);
 
@@ -2139,7 +2140,7 @@ it('fails as Connect when the server answers with a Version Negotiation that lac
 })->with('implementations');
 
 it('ignores a Version Negotiation whose connection IDs are not this connection\'s, and fails as Connect on one that names them', function (Closure $connect, Closure $forge): void {
-    [$ignored, $failure, $after] = new Loop()->run(static function () use ($connect, $forge): array {
+    [$ignored, $failure, $after] = Tasks::run(static function () use ($connect, $forge): array {
         $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND);
         $name = (string) stream_socket_get_name($server, false);
         $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
@@ -2156,7 +2157,7 @@ it('ignores a Version Negotiation whose connection IDs are not this connection\'
 
         while (microtime(true) < $until) {
             $connection->process();
-            Loop::running()->sleep(0.01);
+            Task::sleep(0.01);
         }
 
         $ignored = [$connection->answered(), $connection->closed()];
@@ -2186,7 +2187,7 @@ it('ignores a Version Negotiation whose connection IDs are not this connection\'
 ]);
 
 it('fails as Connect on a Version Negotiation that names this connection\'s Source Connection ID whatever Source Connection ID it carries', function (Closure $connect): void {
-    [$failure, $after] = new Loop()->run(static function () use ($connect): array {
+    [$failure, $after] = Tasks::run(static function () use ($connect): array {
         $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND);
         $name = (string) stream_socket_get_name($server, false);
         $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
@@ -2216,7 +2217,7 @@ it('fails as Connect on a Version Negotiation that names this connection\'s Sour
 })->with('implementations');
 
 it('fails as Tls when the server selects an application protocol the client did not offer', function (Closure $connect): void {
-    [$row, $failure, $close] = new Loop()->run(static function () use ($connect): array {
+    [$row, $failure, $close] = Tasks::run(static function () use ($connect): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(ipAddress: true, alpn: 'h2')));
         $connection = $udp->connect($connect);
 
@@ -2241,7 +2242,7 @@ it('fails as Tls when the server selects an application protocol the client did 
 })->with('implementations');
 
 it('says how long it waited when the deadline passes over QUIC', function (Closure $connect): void {
-    $failure = new Loop()->run(static function () use ($connect): ?Failure {
+    $failure = Tasks::run(static function () use ($connect): ?Failure {
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
@@ -2260,7 +2261,7 @@ it('says how long it waited when the deadline passes over QUIC', function (Closu
 })->with('implementations');
 
 it('reports an answer only once a datagram from the server opens, and keeps it after the connection fails without throwing', function (Closure $connect, bool $trusted): void {
-    $result = new Loop()->run(static function () use ($connect, $trusted): array {
+    $result = Tasks::run(static function () use ($connect, $trusted): array {
         $udp = UdpServer::start(new TestServer(new Tls13Server(trusted: $trusted, ipAddress: true)));
         $connection = $udp->connect($connect);
         $before = $connection->answered();
@@ -2282,7 +2283,7 @@ it('reports an answer only once a datagram from the server opens, and keeps it a
 
 it('reports no answer from a UDP port nothing listens on, also after the connection failed', function (Closure $connect): void {
     $port = UdpServer::closedPort();
-    $result = new Loop()->run(static function () use ($connect, $port): array {
+    $result = Tasks::run(static function () use ($connect, $port): array {
         $connection = $connect(UdpServer::HOST, $port, Tls::insecure(), ['h3']);
         $failure = null;
 
