@@ -19,6 +19,8 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 
 Readiness is level-triggered on both drivers. `Io::readable()` returns whenever a read would not block: data, the end of the stream, a remote close, or an error. Bytes PHP or OpenSSL has already buffered count, as they do for `stream_select()`. Waiting again without reading returns again at once. Several tasks may wait on one stream and direction, and all of them wake.
 
+`Io::readable()` and `Io::writable()` return `true` when the stream is ready. A `timeout` in seconds bounds the wait: it returns `false` when the timeout passes first, and cancels nothing, where a scope's timeout cancels the scope. The timeout is real time, also under a virtual clock, which stands still while a task waits on a stream. A stream that is ready when its timeout falls due counts as ready, so `Io::readable($stream, timeout: 0)` checks without waiting. `or: $condition` ends the wait with `false` when another task wakes the condition; as with every `Condition`, a wake before the wait began is not seen.
+
 What `Io` accepts:
 
 - A socket or a pipe is watched until it is ready.

@@ -125,7 +125,7 @@ it('throws into a parked task what it is failed with, off its queue', function (
     expect($seen)->toBe([$boom, true]);
 });
 
-it('wakes a task the driver hands back', function (): void {
+it('wakes a task the driver hands back with true', function (): void {
     $driver = new ProbeDriver();
     $loop = $driver->loop();
     $value = $loop->run(static function () use ($loop, $driver): string {
@@ -135,7 +135,7 @@ it('wakes a task the driver hands back', function (): void {
         return var_export($loop->park(), true);
     });
 
-    expect($value)->toBe('NULL');
+    expect($value)->toBe('true');
 });
 
 it('polls the driver without blocking while a task is ready', function (): void {

@@ -76,7 +76,7 @@ final class PollDriver implements Driver
     #[Override]
     public function watch(mixed $stream, bool $write, object $waiter): void
     {
-        if (!isset(self::STREAMS[get_debug_type($stream)])) {
+        if (!is_resource($stream) || (!isset($this->streams[(int) $stream]) && !isset(self::STREAMS[get_debug_type($stream)]))) {
             throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
         }
 

@@ -414,7 +414,7 @@ final class Loop implements Scheduler
     }
 
     /** @param resource $stream */
-    public function ready(mixed $stream, bool $write): void
+    public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null): bool
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
         $driver = $this->driver();
@@ -428,7 +428,8 @@ final class Loop implements Scheduler
 
         $strand->stream = $stream;
         $strand->writing = $write;
-        $this->park();
+
+        return $this->park($or, $nanoseconds) === true;
     }
 
     /** @param resource $stream */
@@ -494,6 +495,7 @@ final class Loop implements Scheduler
 
             $due = null;
             $now = 0;
+            $late = [];
             $timers = $this->timers;
 
             if ($timers instanceof Timers && $timers->count() > 0) {
@@ -501,7 +503,11 @@ final class Loop implements Scheduler
 
                 while (($waiter = $timers->take($now)) instanceof Waiter) {
                     if ($waiter instanceof Strand) {
-                        $this->wake($waiter);
+                        if ($waiter->stream === null) {
+                            $this->wake($waiter);
+                        } else {
+                            $late[] = $waiter;
+                        }
                     } elseif ($waiter instanceof Frame) {
                         $waiter->expire();
                     }
@@ -516,8 +522,22 @@ final class Loop implements Scheduler
                 $real = hrtime(true);
 
                 while (($waiter = $bounds->take($real)) instanceof Strand) {
+                    if ($waiter->stream === null) {
+                        $this->wake($waiter);
+                    } else {
+                        $late[] = $waiter;
+                    }
+                }
+            }
+
+            if ($late !== []) {
+                $this->poll(0);
+
+                foreach ($late as $waiter) {
                     $this->wake($waiter);
                 }
+
+                continue;
             }
 
             $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
@@ -916,7 +936,7 @@ final class Loop implements Scheduler
         foreach ($this->driver()->wait($timeout) as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;
-                $this->wake($waiter);
+                $this->wake($waiter, true);
             } elseif ($waiter instanceof Closure) {
                 $waiter();
             }

@@ -11,7 +11,8 @@ use PsrComponents\Async\Internal\Strand;
 
 final readonly class Condition
 {
-    private Queue $waiters;
+    /** @internal */
+    public Queue $waiters;
 
     public function __construct()
     {
