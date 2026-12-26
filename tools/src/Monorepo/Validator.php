@@ -27,7 +27,7 @@ final readonly class Validator
 
     private const string WORKFLOW = '.github/workflows/close-pull-request.yml';
 
-    private const string CI = '.github/workflows/ci.yml';
+    private const string SPLIT = '.github/workflows/split.yml';
 
     private const array SECTIONS = ['Installation', 'Quickstart', 'Usage', 'Testing', 'Errors'];
 
@@ -63,9 +63,9 @@ final readonly class Validator
         }
 
         $extensions = $this->extensions();
-        $matrix = $this->matrix();
+        $splits = $this->splits();
         $extensionEntries = array_map(static fn(string $extension): string => "ext-{$extension}", $extensions);
-        $published = array_values(array_diff(array_keys($matrix), $extensionEntries));
+        $published = array_values(array_diff(array_keys($splits), $extensionEntries));
         $metapackages = array_keys(array_filter($manifests, static fn(?array $manifest): bool => 'metapackage' === ($manifest['type'] ?? null)));
         $violations = [];
 
@@ -89,19 +89,19 @@ final readonly class Validator
         }
 
         foreach ($extensions as $extension) {
-            array_push($violations, ...$this->checkExtension($extension, $alias, $matrix, $required));
+            array_push($violations, ...$this->checkExtension($extension, $alias, $splits, $required));
         }
 
         return $violations;
     }
 
     /**
-     * @param array<string, string|null> $matrix
+     * @param array<string, string|null> $splits
      * @param array<string, list<array-key>> $required
      *
      * @return list<Violation>
      */
-    private function checkExtension(string $extension, ?string $alias, array $matrix, array $required): array
+    private function checkExtension(string $extension, ?string $alias, array $splits, array $required): array
     {
         $directory = "{$this->root}/extensions/{$extension}";
         $label = "extensions/{$extension}";
@@ -200,8 +200,8 @@ final readonly class Validator
             }
         }
 
-        if (array_key_exists("ext-{$extension}", $matrix) && "extensions/{$extension}" !== $matrix["ext-{$extension}"]) {
-            $add('split', "The split matrix entry for \"ext-{$extension}\" in " . self::CI . " must carry \"path: extensions/{$extension}\"; found " . (null === $matrix["ext-{$extension}"] ? 'none' : self::show($matrix["ext-{$extension}"])) . '.');
+        if (array_key_exists("ext-{$extension}", $splits) && "extensions/{$extension}" !== $splits["ext-{$extension}"]) {
+            $add('split', "The split job for \"ext-{$extension}\" in " . self::SPLIT . " must pass \"path: extensions/{$extension}\"; found " . (null === $splits["ext-{$extension}"] ? 'none' : self::show($splits["ext-{$extension}"])) . '.');
         }
 
         return $found;
@@ -294,14 +294,14 @@ final readonly class Validator
             sort($missing);
 
             if ([] !== $missing) {
-                $add('metapackage', 'A metapackage must require every package in the split matrix of ' . self::CI . '; missing ' . implode(', ', array_map(static fn(string $other): string => "\"psr-components/{$other}\"", $missing)) . '.');
+                $add('metapackage', 'A metapackage must require every package with a split job in ' . self::SPLIT . '; missing ' . implode(', ', array_map(static fn(string $other): string => "\"psr-components/{$other}\"", $missing)) . '.');
             }
 
             foreach (array_keys($require) as $dependency) {
                 $sibling = substr((string) $dependency, strlen('psr-components/'));
 
                 if (str_starts_with((string) $dependency, 'psr-components/') && in_array($sibling, $packages, true) && !in_array($sibling, $published, true)) {
-                    $add('metapackage', "A metapackage may require only published packages; \"{$dependency}\" has no entry in the split matrix of " . self::CI . '.');
+                    $add('metapackage', "A metapackage may require only published packages; \"{$dependency}\" has no split job in " . self::SPLIT . '.');
                 }
             }
         } elseif (1 !== count($psr4)) {
@@ -525,20 +525,16 @@ final readonly class Validator
     /**
      * @return array<string, string|null>
      */
-    private function matrix(): array
+    private function splits(): array
     {
-        $ci = is_file("{$this->root}/" . self::CI) ? (string) file_get_contents("{$this->root}/" . self::CI) : '';
+        $workflow = is_file("{$this->root}/" . self::SPLIT) ? (string) file_get_contents("{$this->root}/" . self::SPLIT) : '';
         $entries = [];
-        $current = null;
 
-        foreach (explode("\n", $ci) as $line) {
-            if (1 === preg_match('/^\s*-\s*package:\s*([a-z0-9-]+)\s*$/', $line, $matches)) {
-                $current = $matches[1];
-                $entries[$current] = null;
-            } elseif (null !== $current && 1 === preg_match('/^\s+path:\s*(\S+)\s*$/', $line, $matches)) {
-                $entries[$current] = $matches[1];
-            } elseif (1 === preg_match('/^\s*-\s/', $line)) {
-                $current = null;
+        $jobs = preg_split('/^  (?=[A-Za-z_][\w-]*:\s*$)/m', $workflow);
+
+        foreach (false === $jobs ? [] : $jobs as $job) {
+            if (1 === preg_match('/^\s+package:\s*([a-z0-9-]+)\s*$/m', $job, $package)) {
+                $entries[$package[1]] = 1 === preg_match('/^\s+path:\s*(\S+)\s*$/m', $job, $path) ? $path[1] : null;
             }
         }
 

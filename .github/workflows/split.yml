@@ -1,0 +1,88 @@
+name: Split
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  clock:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: clock
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_CLOCK }}
+  http-message:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: http-message
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_HTTP_MESSAGE }}
+  http-factory:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: http-factory
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_HTTP_FACTORY }}
+  log:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: log
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_LOG }}
+  event-dispatcher:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: event-dispatcher
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_EVENT_DISPATCHER }}
+  http-client:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: http-client
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_HTTP_CLIENT }}
+  cache:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: cache
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_CACHE }}
+  simple-cache:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: simple-cache
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_SIMPLE_CACHE }}
+  container:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: container
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_CONTAINER }}
+  http-handlers:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: http-handlers
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_HTTP_HANDLERS }}
+  link:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: link
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_LINK }}
+  all:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: all
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_ALL }}
+  ext-http:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: ext-http
+      path: extensions/http
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_EXT_HTTP }}

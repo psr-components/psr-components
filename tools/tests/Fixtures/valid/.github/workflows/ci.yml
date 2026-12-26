@@ -1,7 +1,0 @@
-jobs:
-  split:
-    strategy:
-      matrix:
-        include:
-          - package: widget
-            key: SPLIT_KEY_WIDGET

@@ -1,0 +1,55 @@
+name: Split package
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        required: true
+        type: string
+      path:
+        required: false
+        type: string
+    secrets:
+      key:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    name: Push
+    runs-on: ubuntu-latest
+    concurrency:
+      group: split-${{ inputs.package }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Split ${{ inputs.path || format('packages/{0}', inputs.package) }}
+        env:
+          PREFIX: ${{ inputs.path || format('packages/{0}', inputs.package) }}
+        run: git subtree split --prefix="${PREFIX}" -b split
+      - name: Configure the deploy key
+        env:
+          SPLIT_KEY: ${{ secrets.key }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SPLIT_KEY" > ~/.ssh/split_key
+          chmod 600 ~/.ssh/split_key
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
+      - name: Push main
+        if: github.ref_type == 'branch'
+        env:
+          PACKAGE: ${{ inputs.package }}
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: git push "git@github.com:psr-components/$PACKAGE.git" split:refs/heads/main
+      - name: Push tag
+        if: github.ref_type == 'tag'
+        env:
+          PACKAGE: ${{ inputs.package }}
+          TAG: ${{ github.ref_name }}
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: git push "git@github.com:psr-components/$PACKAGE.git" "split:refs/tags/$TAG"
