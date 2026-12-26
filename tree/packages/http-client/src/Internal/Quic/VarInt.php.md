@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 21 of 21.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/VarInt.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/VarInt.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -73,7 +73,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    50   324x          $value = $first & 0x3f;
      51
 +    52   324x          for ($i = 1; $i < $length; ++$i) {
-+    53   280x              $value = ($value << 8) | ord($bytes[$offset + $i]);
++    53   279x              $value = ($value << 8) | ord($bytes[$offset + $i]);
      54                 }
      55
 +    56   324x          $offset += $length;

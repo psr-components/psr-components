@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 83 of 83.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -123,8 +123,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97                 }
      98
 +    99   622x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
-+   100   114x              $frames[] = $control;
-+   101   114x              $payload .= FrameCodec::encode($control);
++   100   115x              $frames[] = $control;
++   101   115x              $payload .= FrameCodec::encode($control);
     102                 }
     103
 +   104   622x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
@@ -136,8 +136,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   110   622x          $answer = !$eliciting && $elicit && $due === null && $ack instanceof Ack && !$space->answered && $space->space !== Space::Application && $space->acks->unconfirmed();
     111
 +   112   622x          if (!$eliciting && ($answer || $space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   113    35x              $payload .= self::PING;
-+   114    35x              $eliciting = true;
++   113    36x              $payload .= self::PING;
++   114    36x              $eliciting = true;
     115                 }
     116
 +   117   622x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {

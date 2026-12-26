@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 107 of 107.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/SendStream.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -133,7 +133,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   107   588x      public function acked(int $offset, int $length, bool $fin): void
     108             {
 +   109   588x          if ($this->reset instanceof ResetStream) {
-+   110    21x              return;
++   110    22x              return;
     111                 }
     112
 +   113   587x          $end = $offset + $length;
@@ -163,44 +163,44 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     137                 }
     138             }
     139
-+   140   120x      public function lost(int $offset, int $length, bool $fin): bool
++   140   119x      public function lost(int $offset, int $length, bool $fin): bool
     141             {
-+   142   120x          if ($this->reset instanceof ResetStream) {
++   142   119x          if ($this->reset instanceof ResetStream) {
 +   143     1x              return false;
     144                 }
     145
-+   146   120x          if ($fin && !$this->finAcked) {
++   146   119x          if ($fin && !$this->finAcked) {
 +   147    22x              $this->finLost = true;
     148                 }
     149
-+   150   120x          $start = max($offset, $this->acked);
-+   151   120x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
++   150   119x          $start = max($offset, $this->acked);
++   151   119x          $pieces = $start < $offset + $length ? [[$start, $offset + $length]] : [];
     152
-+   153   120x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
++   153   119x          foreach ($this->ackedAbove as [$ackedStart, $ackedEnd]) {
 +   154    12x              $pieces = self::subtract($pieces, $ackedStart, $ackedEnd);
     155                 }
     156
-+   157   120x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
++   157   119x          foreach ($pieces as [$pieceStart, $pieceEnd]) {
 +   158   100x              $this->lost = self::merge($this->lost, $pieceStart, $pieceEnd);
     159                 }
     160
-+   161   120x          return $pieces !== [];
++   161   119x          return $pieces !== [];
     162             }
     163
 +   164    73x      public function reset(int $code): ?ResetStream
     165             {
 +   166    73x          if (!$this->reset instanceof ResetStream) {
 +   167    73x              if ($this->done()) {
-+   168    29x                  return null;
++   168    30x                  return null;
     169                     }
     170
-+   171    44x              $this->reset = new ResetStream($this->id, $code, $this->written);
-+   172    44x              $this->buffer = '';
-+   173    44x              $this->lost = [];
-+   174    44x              $this->ackedAbove = [];
++   171    43x              $this->reset = new ResetStream($this->id, $code, $this->written);
++   172    43x              $this->buffer = '';
++   173    43x              $this->lost = [];
++   174    43x              $this->ackedAbove = [];
     175                 }
     176
-+   177    44x          return $this->reset;
++   177    43x          return $this->reset;
     178             }
     179
 +   180    30x      public function stopped(int $code): ?ResetStream
@@ -213,9 +213,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   187     4x          return $this->resetAcked ? null : $this->reset;
     188             }
     189
-+   190    27x      public function resetAcknowledged(): void
++   190    26x      public function resetAcknowledged(): void
     191             {
-+   192    27x          $this->resetAcked = $this->reset instanceof ResetStream;
++   192    26x          $this->resetAcked = $this->reset instanceof ResetStream;
     193             }
     194
 +   195    24x      public function writable(): int
@@ -278,7 +278,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     252
 +   253   598x          foreach ($ranges as [$rangeStart, $rangeEnd]) {
 +   254    57x              if ($rangeEnd < $start) {
-+   255    11x                  $merged[] = [$rangeStart, $rangeEnd];
++   255    12x                  $merged[] = [$rangeStart, $rangeEnd];
 +   256    57x              } elseif ($rangeStart > $end) {
 +   257    13x                  if (!$placed) {
 +   258    13x                      $merged[] = [$start, $end];

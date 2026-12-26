@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 118 of 118.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/Packets.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Packets.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -53,7 +53,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    30   868x              $header = self::parse($datagram, $shortDcidLength);
      31
 +    32   868x              if ($header === null) {
-+    33   165x                  break;
++    33   164x                  break;
      34                     }
      35
 +    36   710x              $packets[] = substr($datagram, 0, $header['end']);
@@ -239,7 +239,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   216   755x          $version = $buffer->u32();
     217
 +   218   749x          if ($version !== 0 && $version !== self::VERSION) {
-+   219   128x              return null;
++   219   127x              return null;
     220                 }
     221
 +   222   626x          $dcid = $buffer->bytes($buffer->u8());

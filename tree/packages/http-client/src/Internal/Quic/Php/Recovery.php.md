@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 155 of 155.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -212,7 +212,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   186   103x          $this->armedAt = $now;
     187
 +   188   103x          if (null === $space) {
-+   189    15x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
++   189    16x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
     190                 }
     191
 +   192    98x          return [[], self::PROBES, $space];
@@ -346,7 +346,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     320                     }
     321
 +   322    28x              if (null !== $previous && $packet->number !== $previous + 1) {
-+   323     4x                  $start = null;
++   323     5x                  $start = null;
     324                     }
     325
 +   326    28x              $previous = $packet->number;
@@ -392,7 +392,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   366   616x          $duration = ($this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY)) * $backoff;
     367
 +   368   616x          if (0 === array_sum($this->ackElicitingInFlight)) {
-+   369   525x              return [null === $this->armedAt ? null : $this->armedAt + $duration, null];
++   369   526x              return [null === $this->armedAt ? null : $this->armedAt + $duration, null];
     370                 }
     371
 +   372   615x          $time = null;
@@ -405,10 +405,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     379
 +   380   615x              if (Space::Application === $candidate) {
 +   381   413x                  if (!$handshakeConfirmed) {
-+   382   328x                      break;
++   382   327x                      break;
     383                         }
     384
-+   385   279x                  $duration += $this->maxAckDelayNs * $backoff;
++   385   243x                  $duration += $this->maxAckDelayNs * $backoff;
     386                     }
     387
 +   388   615x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;
@@ -429,7 +429,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   403   610x      private function ackDelay(Space $space, int $delay): int
     404             {
 +   405   610x          if (Space::Initial === $space) {
-+   406   578x              return 0;
++   406   579x              return 0;
     407                 }
     408
 +   409   504x          if ($delay > intdiv(PHP_INT_MAX, 1_000) >> $this->ackDelayExponent) {

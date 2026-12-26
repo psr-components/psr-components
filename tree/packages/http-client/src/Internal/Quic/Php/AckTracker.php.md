@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 59 of 59.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -113,9 +113,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    87   624x          return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
      88             }
      89
-+    90    17x      public function unconfirmed(): bool
++    90    16x      public function unconfirmed(): bool
      91             {
-+    92    17x          return $this->largestEliciting > $this->floor;
++    92    16x          return $this->largestEliciting > $this->floor;
      93             }
      94
 +    95   585x      public function sent(): void
@@ -132,7 +132,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   106   481x          $kept = [];
 +   107   481x          foreach ($this->ranges as [$low, $high]) {
 +   108   481x              if ($high <= $this->floor) {
-+   109    23x                  break;
++   109    22x                  break;
     110                     }
 +   111   478x              $kept[] = [max($low, $this->floor + 1), $high];
     112                 }
@@ -158,7 +158,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   132   615x          $index = 0;
 +   133   615x          $count = \count($this->ranges);
 +   134   615x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
-+   135    16x              ++$index;
++   135    15x              ++$index;
     136                 }
     137
 +   138   615x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
@@ -168,7 +168,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   142     9x              $this->ranges[$index - 1] = [$this->ranges[$index][0], $this->ranges[$index - 1][1]];
 +   143     9x              array_splice($this->ranges, $index, 1);
 +   144   615x          } elseif ($joinsAbove) {
-+   145    10x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
++   145     9x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
 +   146   615x          } elseif ($joinsBelow) {
 +   147   524x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
     148                 } else {

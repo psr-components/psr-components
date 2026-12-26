@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Quic/Php/Streams.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Streams.php) at `02abb69`
 
 ## Uncovered lines
 
@@ -164,7 +164,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   139   614x          foreach ($this->receives as $stream) {
 +   140   450x              $frame = $stream->update();
 +   141   450x              if (null !== $frame) {
-+   142    37x                  $frames[] = $frame;
++   142    38x                  $frames[] = $frame;
     143                     }
 +   144   450x              $consumed += $stream->consumed();
     145                 }
