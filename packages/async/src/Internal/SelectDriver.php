@@ -39,7 +39,7 @@ final class SelectDriver implements Driver
     public function watch(mixed $stream, bool $write, object $waiter): void
     {
         if (!isset(self::STREAMS[get_debug_type($stream)])) {
-            throw new InvalidOption('stream', 'must be an open stream resource');
+            throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
         }
 
         $id = (int) $stream;
@@ -174,7 +174,7 @@ final class SelectDriver implements Driver
         }
 
         if ($warned) {
-            throw new InvalidOption('stream', 'cannot be watched for readiness, as a php://memory stream cannot. Watch a socket, a pipe or a file');
+            throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
         }
 
         if (count($this->checked) === self::LIMIT) {

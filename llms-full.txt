@@ -117,6 +117,16 @@ final readonly class Condition
 ```php
 namespace PsrComponents\Async;
 
+final class Io
+{
+    public static function readable(mixed $stream): void;
+    public static function writable(mixed $stream): void;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
 final readonly class Runtime
 {
     public function __construct(?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, float|int $stall = 0.1);

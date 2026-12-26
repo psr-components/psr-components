@@ -13,6 +13,8 @@ final class ProbeDriver implements Driver
 {
     public int $watching = 0;
 
+    public int $unwatched = 0;
+
     /** @var list<object> */
     public array $returns = [];
 
@@ -28,7 +30,10 @@ final class ProbeDriver implements Driver
     public function watch(mixed $stream, bool $write, object $waiter): void {}
 
     #[Override]
-    public function unwatch(mixed $stream, bool $write, object $waiter): void {}
+    public function unwatch(mixed $stream, bool $write, object $waiter): void
+    {
+        ++$this->unwatched;
+    }
 
     #[Override]
     public function watching(): int

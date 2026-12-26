@@ -315,6 +315,30 @@ final class Loop implements Scheduler
         }
     }
 
+    /** @param resource $stream */
+    public function ready(mixed $stream, bool $write): void
+    {
+        $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
+        $driver = $this->driver ??= new SelectDriver();
+        $driver->watch($stream, $write, $strand);
+
+        if ($strand->cancelled) {
+            $driver->unwatch($stream, $write, $strand);
+
+            throw new Cancelled();
+        }
+
+        $strand->stream = $stream;
+        $strand->writing = $write;
+        $this->park();
+    }
+
+    /** @param resource $stream */
+    public function callback(mixed $stream, bool $write, Closure $callback): void
+    {
+        ($this->driver ??= new SelectDriver())->watch($stream, $write, $callback);
+    }
+
     /**
      * @psalm-param Fiber $fiber
      * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
@@ -502,6 +526,13 @@ final class Loop implements Scheduler
             $this->timers?->clear($strand);
         }
 
+        $stream = $strand->stream;
+
+        if ($stream !== null) {
+            $strand->stream = null;
+            $this->driver?->unwatch($stream, $strand->writing, $strand);
+        }
+
         $strand->state = Strand::RUNNING;
         $strand->error ??= new Cancelled();
         $strand->finish();
@@ -594,6 +625,13 @@ final class Loop implements Scheduler
             $this->timers?->clear($strand);
         }
 
+        $stream = $strand->stream;
+
+        if ($stream !== null) {
+            $strand->stream = null;
+            $this->driver?->unwatch($stream, $strand->writing, $strand);
+        }
+
         $strand->state = Strand::READY;
         $this->ready[] = $strand;
     }
@@ -602,6 +640,7 @@ final class Loop implements Scheduler
     {
         foreach (($this->driver ??= new SelectDriver())->wait($timeout) as $waiter) {
             if ($waiter instanceof Strand) {
+                $waiter->stream = null;
                 $this->wake($waiter);
             } elseif ($waiter instanceof Closure) {
                 $waiter();

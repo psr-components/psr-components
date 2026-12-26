@@ -70,6 +70,20 @@ final class Pairs
     }
 
     /** @param resource $stream */
+    public static function fill(mixed $stream): void
+    {
+        $chunk = str_repeat('x', 65_536);
+
+        while ((int) @fwrite($stream, $chunk) > 0);
+    }
+
+    /** @param resource $stream */
+    public static function drain(mixed $stream): void
+    {
+        while (fread($stream, 65_536) !== '');
+    }
+
+    /** @param resource $stream */
     public static function send(mixed $stream, string $bytes): void
     {
         $deadline = hrtime(true) + 5_000_000_000;
