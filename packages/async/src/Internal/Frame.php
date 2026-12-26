@@ -7,6 +7,7 @@ namespace PsrComponents\Async\Internal;
 use Closure;
 use Fiber;
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ScopeClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Scope;
@@ -26,6 +27,14 @@ final class Frame extends Waiter
     public bool $closed = false;
 
     public bool $joining = false;
+
+    public int $children = 0;
+
+    public bool $pulling = false;
+
+    public bool $racing = false;
+
+    public ?Strand $winner = null;
 
     private bool $expired = false;
 
@@ -130,6 +139,60 @@ final class Frame extends Waiter
         }
     }
 
+    /**
+     * @param iterable<mixed, mixed> $work
+     * @return array<array-key, Strand>
+     */
+    public function gather(iterable $work, ?int $limit): array
+    {
+        $strands = [];
+        $position = 0;
+
+        foreach ($work as $key => $item) {
+            if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
+                throw self::unusable($key, $item, $position);
+            }
+
+            $strands[$key] = $this->loop->start($this, $item);
+
+            if ($limit !== null) {
+                $this->vacate($limit);
+            }
+
+            ++$position;
+        }
+
+        return $strands;
+    }
+
+    /** @param iterable<mixed, mixed> $work */
+    public function race(iterable $work): void
+    {
+        $this->racing = true;
+        $position = 0;
+
+        try {
+            foreach ($work as $key => $item) {
+                if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
+                    throw self::unusable($key, $item, $position);
+                }
+
+                $this->loop->start($this, $item);
+                ++$position;
+            }
+        } catch (Cancelled $cancelled) {
+            if (!$this->winner instanceof Strand) {
+                throw $cancelled;
+            }
+
+            return;
+        }
+
+        if ($position === 0) {
+            throw new InvalidOption('work', 'must hold at least one closure, since a race of nothing has no winner');
+        }
+    }
+
     public function cancelChildren(): void
     {
         for ($child = $this->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
@@ -162,6 +225,7 @@ final class Frame extends Waiter
 
         $child->previousSibling = null;
         $child->nextSibling = null;
+        --$this->children;
         $error = $child->error;
 
         if ($error instanceof Throwable) {
@@ -172,9 +236,36 @@ final class Frame extends Waiter
             }
         }
 
-        if ($this->joining && !$this->firstChild instanceof Strand) {
+        if ($this->racing && !$this->winner instanceof Strand) {
+            $this->winner = $child;
+            $this->cancel();
+        }
+
+        if ($this->pulling || ($this->joining && !$this->firstChild instanceof Strand)) {
             $this->loop->wake($this->owner);
         }
+    }
+
+    private function vacate(int $limit): void
+    {
+        while ($this->children >= $limit) {
+            $this->pulling = true;
+
+            try {
+                $this->loop->park();
+            } finally {
+                $this->pulling = false;
+            }
+        }
+    }
+
+    private static function unusable(mixed $key, mixed $item, int $position): InvalidOption
+    {
+        if (!is_int($key) && !is_string($key)) {
+            return new InvalidOption('work', sprintf('must have int or string keys, but the key at position %d (counting from 0) is %s; yield the item under an int or a string key, or with none', $position, get_debug_type($key)));
+        }
+
+        return new InvalidOption('work', sprintf('must hold only closures, but the item at position %d (counting from 0) is %s; pass a Closure, such as static fn() => ... or strlen(...)', $position, get_debug_type($item)));
     }
 
     private function fail(Throwable $error): void
