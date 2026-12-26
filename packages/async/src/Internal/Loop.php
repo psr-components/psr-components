@@ -62,8 +62,15 @@ final class Loop implements Scheduler
 
     private static ?Closure $worker = null;
 
+    private static bool $idle = false;
+
     /** @var list<Strand> */
     private array $ready = [];
+
+    /** @var list<array{LoggerInterface, Throwable}> */
+    private array $dropped = [];
+
+    private ?self $outer = null;
 
     private ?Timers $timers = null;
 
@@ -154,6 +161,7 @@ final class Loop implements Scheduler
         $running = self::$current;
         self::$current = null;
         $this->measured = !$running instanceof Strand && !$this->nested;
+        $this->outer = $running instanceof Strand ? $running->loop->outer ?? $running->loop : null;
         $this->driving = true;
 
         try {
@@ -167,6 +175,11 @@ final class Loop implements Scheduler
                 }
             });
         } finally {
+            if ($this->dropped !== []) {
+                $this->report();
+            }
+
+            $this->outer = null;
             $this->driving = false;
             self::$current = $running;
         }
@@ -210,11 +223,10 @@ final class Loop implements Scheduler
 
     public function drop(Throwable $error): void
     {
-        $this->log(LogLevel::WARNING, 'A scope dropped {class} while it unwound: {message}', [
-            'class' => $error::class,
-            'message' => $error->getMessage(),
-            'exception' => $error,
-        ]);
+        if ($this->logger instanceof LoggerInterface) {
+            $loop = $this->outer ?? $this;
+            $loop->dropped[] = [$this->logger, $error];
+        }
     }
 
     public function park(?Queue $queue = null): mixed
@@ -409,6 +421,10 @@ final class Loop implements Scheduler
             if (!$this->logger instanceof LoggerInterface || !$this->measured) {
                 foreach ($ready as $strand) {
                     $this->step($strand);
+
+                    if ($this->dropped !== []) {
+                        $this->report();
+                    }
                 }
             } else {
                 foreach ($ready as $strand) {
@@ -418,6 +434,10 @@ final class Loop implements Scheduler
 
                     if ($elapsed > $this->stall) {
                         $this->stalled($strand, $elapsed);
+                    }
+
+                    if ($this->dropped !== []) {
+                        $this->report();
                     }
                 }
             }
@@ -602,6 +622,13 @@ final class Loop implements Scheduler
 
     private function forget(Strand $strand): void
     {
+        $this->detach($strand);
+        $strand->error ??= new Cancelled();
+        $strand->finish();
+    }
+
+    private function detach(Strand $strand): void
+    {
         $strand->queue?->remove($strand);
 
         if ($strand->slot >= 0) {
@@ -616,8 +643,6 @@ final class Loop implements Scheduler
         }
 
         $strand->state = Strand::RUNNING;
-        $strand->error ??= new Cancelled();
-        $strand->finish();
     }
 
     private function step(Strand $strand): void
@@ -647,11 +672,18 @@ final class Loop implements Scheduler
         }
 
         if ($strand->done) {
-            $fiber = $strand->fiber;
-            $strand->fiber = null;
+            if (self::$idle) {
+                self::$idle = false;
+                $fiber = $strand->fiber;
+                $strand->fiber = null;
 
-            if ($fiber instanceof Fiber && count(self::$spare) < self::SPARE) {
-                self::$spare[] = $fiber;
+                if ($fiber instanceof Fiber && count(self::$spare) < self::SPARE) {
+                    self::$spare[] = $fiber;
+                }
+            } elseif ($strand->fiber instanceof Fiber) {
+                unset($fiber);
+                $this->detach($strand);
+                $this->release($strand);
             }
         } elseif ($strand->state === Strand::RUNNING) {
             unset($fiber);
@@ -670,6 +702,23 @@ final class Loop implements Scheduler
             'file' => (string) $work->getFileName(),
             'line' => (int) $work->getStartLine(),
         ]);
+    }
+
+    private function report(): void
+    {
+        $dropped = $this->dropped;
+        $this->dropped = [];
+
+        foreach ($dropped as [$logger, $error]) {
+            try {
+                $logger->log(LogLevel::WARNING, 'A scope dropped {class} while it unwound: {message}', [
+                    'class' => $error::class,
+                    'message' => $error->getMessage(),
+                    'exception' => $error,
+                ]);
+            } catch (Throwable) {
+            }
+        }
     }
 
     /** @param array<string, mixed> $context */
@@ -735,11 +784,14 @@ final class Loop implements Scheduler
                 for (;;) {
                     $strand->run();
                     unset($strand);
+                    self::$idle = true;
 
                     try {
                         /** @var Strand $strand */
                         $strand = Fiber::suspend();
                     } catch (FiberError) {
+                        self::$idle = false;
+
                         return;
                     }
                 }

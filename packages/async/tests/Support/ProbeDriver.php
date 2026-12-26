@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Async\Tests\Support;
 
+use Closure;
 use Override;
 use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\Loop;
@@ -14,6 +15,8 @@ final class ProbeDriver implements Driver
     public int $watching = 0;
 
     public int $unwatched = 0;
+
+    public ?Closure $unwatching = null;
 
     /** @var list<object> */
     public array $returns = [];
@@ -33,6 +36,10 @@ final class ProbeDriver implements Driver
     public function unwatch(mixed $stream, bool $write, object $waiter): void
     {
         ++$this->unwatched;
+
+        if ($this->unwatching instanceof Closure) {
+            ($this->unwatching)();
+        }
     }
 
     #[Override]
