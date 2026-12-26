@@ -249,6 +249,16 @@ it('forgets a waiter that is unwatched and ignores one it does not hold', functi
     expect($driver->wait(0))->toBe([$second]);
 })->with('drivers');
 
+it('returns a ready stream when given a limit beyond what select() takes', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'x');
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(PHP_INT_MAX))->toBe([$waiter]);
+})->with('drivers');
+
 it('sleeps for the time given when it watches nothing', function (Closure $make): void {
     $driver = $make();
     $start = hrtime(true);
