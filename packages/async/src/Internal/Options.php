@@ -23,4 +23,11 @@ final class Options
 
         throw new InvalidOption($option, sprintf('must be a finite number of seconds from 0 to %d, not %s', self::LONGEST, var_export($seconds, true)));
     }
+
+    public static function limit(?int $limit): void
+    {
+        if ($limit !== null && $limit < 1) {
+            throw new InvalidOption('limit', sprintf('must be at least 1, not %d; pass null to start every item at once', $limit));
+        }
+    }
 }

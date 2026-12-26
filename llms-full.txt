@@ -106,6 +106,8 @@ final readonly class Scope
     public function __construct(Internal\Frame $frame);
     public static function open(\Closure $body, float|int|null $timeout = null): mixed;
     public static function shield(\Closure $body, float|int $timeout): mixed;
+    public static function all(iterable $work, ?int $limit = null): array;
+    public static function race(iterable $work): mixed;
     public function spawn(\Closure $work): Task;
     public function cancel(): void;
 }

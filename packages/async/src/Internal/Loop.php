@@ -152,6 +152,7 @@ final class Loop implements Scheduler
         }
 
         $home->firstChild = $strand;
+        ++$home->children;
         $strand->halted = $home->cancelled;
         $strand->cancelled = $home->cancelled;
         $this->ready[] = $strand;
