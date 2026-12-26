@@ -8,10 +8,12 @@ use Closure;
 use DateTimeInterface;
 use Exception;
 use Fiber;
+use FiberError;
 use LogicException;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Clock\Scheduler;
@@ -123,6 +125,23 @@ final class Loop implements Scheduler
         $result = $root->result;
 
         return $result;
+    }
+
+    public function start(Frame $home, Closure $work): Strand
+    {
+        $strand = new Strand($this, $work, $home);
+        $first = $home->firstChild;
+
+        if ($first instanceof Strand) {
+            $strand->nextSibling = $first;
+            $first->previousSibling = $strand;
+        }
+
+        $home->firstChild = $strand;
+        $strand->cancelled = $home->cancelled;
+        $this->ready[] = $strand;
+
+        return $strand;
     }
 
     public function park(?Queue $queue = null): mixed
@@ -259,13 +278,32 @@ final class Loop implements Scheduler
 
     private function discard(Strand $root): void
     {
+        $strands = [$root];
+        $fibers = [];
+
+        while (($strand = array_pop($strands)) instanceof Strand) {
+            $strand->queue?->remove($strand);
+            $strand->state = Strand::RUNNING;
+            $strand->cancelled = true;
+            $strand->error ??= new Cancelled();
+            $strand->done = true;
+            $fibers[] = $strand->fiber;
+            $strand->fiber = null;
+
+            for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
+                $frame->closed = true;
+
+                for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
+                    $strands[] = $child;
+                }
+
+                $frame->firstChild = null;
+            }
+        }
+
         $this->ready = [];
         $this->timers = null;
         $this->driver = null;
-        $root->queue?->remove($root);
-        $root->state = Strand::RUNNING;
-        $root->done = true;
-        $root->fiber = null;
     }
 
     private function step(Strand $strand): void
@@ -299,7 +337,7 @@ final class Loop implements Scheduler
         } elseif ($strand->state === Strand::RUNNING) {
             $work = new ReflectionFunction($strand->work);
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
-            $strand->done = true;
+            $strand->end();
             $strand->fiber = null;
         }
     }
@@ -316,7 +354,7 @@ final class Loop implements Scheduler
             --self::$alive;
             $strand->fiber = null;
             $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive) : $exception;
-            $strand->done = true;
+            $strand->end();
         }
     }
 
@@ -327,8 +365,13 @@ final class Loop implements Scheduler
                 for (;;) {
                     $strand->run();
                     unset($strand);
-                    /** @var Strand $strand */
-                    $strand = Fiber::suspend();
+
+                    try {
+                        /** @var Strand $strand */
+                        $strand = Fiber::suspend();
+                    } catch (FiberError) {
+                        return;
+                    }
                 }
             } finally {
                 --self::$alive;

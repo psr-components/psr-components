@@ -101,10 +101,26 @@ final readonly class Runtime
 ```php
 namespace PsrComponents\Async;
 
+final readonly class Scope
+{
+    public function __construct(Internal\Frame $frame);
+    public static function open(\Closure $body, float|int|null $timeout = null): mixed;
+    public function spawn(\Closure $work): Task;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
 final class Task
 {
+    public bool $done {
+        get;
+    }
+    public function __construct(Internal\Strand $strand);
     public static function sleep(float|int $seconds): void;
     public static function pass(): void;
+    public function await(): mixed;
 }
 ```
 

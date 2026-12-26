@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
 use PsrComponents\Clock\Testing\FakeClock;
 
 final class Virtual
@@ -20,6 +21,14 @@ final class Virtual
         $clock = new FakeClock(self::START);
 
         return [new Runtime($clock, $logger)->run(static fn(): mixed => $main($clock)), $clock];
+    }
+
+    /** @return array{mixed, FakeClock} */
+    public static function scope(Closure $body, ?LoggerInterface $logger = null, ?FakeClock $clock = null, float|int|null $timeout = null): array
+    {
+        $clock ??= new FakeClock(self::START);
+
+        return [new Runtime($clock, $logger)->run(static fn(): mixed => Scope::open($body, $timeout)), $clock];
     }
 
     public static function elapsed(FakeClock $clock): float

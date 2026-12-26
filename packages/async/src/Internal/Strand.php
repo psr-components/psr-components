@@ -6,6 +6,7 @@ namespace PsrComponents\Async\Internal;
 
 use Closure;
 use Fiber;
+use PsrComponents\Async\Exceptions\Cancelled;
 use Throwable;
 
 /** @internal */
@@ -25,6 +26,8 @@ final class Strand extends Waiter
 
     public bool $done = false;
 
+    public bool $cancelled = false;
+
     public mixed $result = null;
 
     public ?Throwable $error = null;
@@ -33,18 +36,48 @@ final class Strand extends Waiter
 
     public ?Throwable $failure = null;
 
-    public function __construct(public readonly Loop $loop, public readonly Closure $work) {}
+    public ?Frame $frame = null;
+
+    public ?Strand $previousSibling = null;
+
+    public ?Strand $nextSibling = null;
+
+    public ?Queue $awaiters = null;
+
+    public function __construct(public readonly Loop $loop, public readonly Closure $work, public readonly ?Frame $home = null) {}
 
     public function run(): void
     {
         $this->state = self::RUNNING;
 
-        try {
-            $this->result = ($this->work)();
-        } catch (Throwable $error) {
-            $this->error = $error;
+        if ($this->cancelled) {
+            $this->error = new Cancelled();
+        } else {
+            try {
+                $this->result = ($this->work)();
+            } catch (Throwable $error) {
+                $this->error ??= $error;
+            }
+        }
+
+        $this->end();
+    }
+
+    public function end(): void
+    {
+        if ($this->done) {
+            return;
         }
 
         $this->done = true;
+        $awaiters = $this->awaiters;
+
+        if ($awaiters instanceof Queue) {
+            while (($awaiter = $awaiters->shift()) instanceof self) {
+                $awaiter->loop->wake($awaiter);
+            }
+        }
+
+        $this->home?->leave($this);
     }
 }

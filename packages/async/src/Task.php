@@ -5,10 +5,20 @@ declare(strict_types=1);
 namespace PsrComponents\Async;
 
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Internal\Strand;
+use Throwable;
 
+/** @template-covariant T */
 final class Task
 {
+    public bool $done {
+        get => $this->strand->done;
+    }
+
+    /** @internal */
+    public function __construct(private readonly Strand $strand) {}
+
     public static function sleep(float|int $seconds): void
     {
         $strand = Loop::strand();
@@ -37,5 +47,30 @@ final class Task
         }
 
         $strand->loop->pass();
+    }
+
+    /** @return T */
+    public function await(): mixed
+    {
+        $strand = $this->strand;
+
+        if (!$strand->done) {
+            $current = Loop::strand();
+
+            if (!$current instanceof Strand) {
+                return Loop::outside(fn(): mixed => $this->await());
+            }
+
+            $current->loop->park($strand->awaiters ??= new Queue());
+        }
+
+        if ($strand->error instanceof Throwable) {
+            throw $strand->error;
+        }
+
+        /** @var T $result */
+        $result = $strand->result;
+
+        return $result;
     }
 }
