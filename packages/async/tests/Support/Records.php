@@ -14,6 +14,12 @@ final class Records extends AbstractLogger
     /** @var list<array{level: string, message: string, context: array<array-key, mixed>}> */
     public array $records = [];
 
+    /** @return list<array{level: string, message: string, context: array<array-key, mixed>}> */
+    public function warnings(): array
+    {
+        return array_values(array_filter($this->records, static fn(array $record): bool => $record['level'] === 'warning'));
+    }
+
     public function __construct(private readonly bool $throws = false) {}
 
     /** @param array<array-key, mixed> $context */

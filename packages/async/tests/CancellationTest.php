@@ -367,7 +367,7 @@ it('interrupts the siblings and the body when a task fails', function (): void {
     }
 
     expect($log)->toEqualCanonicalizing(['sibling unwound', 'body unwound'])->and(Virtual::elapsed($clock))->toBe(1.0)
-        ->and($records->records)->toBe([]);
+        ->and($records->warnings())->toBe([]);
 });
 
 it('treats a Cancelled that escapes an uncancelled task as its failure', function (): void {
@@ -608,7 +608,7 @@ it('throws Cancelled at once from every suspending call of a task being torn dow
     expect($caught)->toBeInstanceOf(ForeignSuspension::class)
         ->and($log)->toBe(['sleep threw', 'pass threw', 'scope returned', 'shield body ran', 'sleep in the shield threw'])
         ->and($tasks)->toHaveCount(1)->and($tasks[0]->done)->toBeTrue()->and(static fn() => $tasks[0]->await())->toThrow(Cancelled::class)
-        ->and($clock->slept())->toBe([5.0])->and(Virtual::elapsed($clock))->toBe(0.0)->and($records->records)->toBe([]);
+        ->and($clock->slept())->toBe([5.0])->and(Virtual::elapsed($clock))->toBe(0.0)->and($records->warnings())->toBe([]);
 });
 
 it('throws Cancelled at once from a suspending call of a task that suspended its Fiber itself', function (): void {

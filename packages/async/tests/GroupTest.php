@@ -326,7 +326,7 @@ it('keeps the first finisher of a race final when a loser throws while it unwind
     }
 
     expect($outcome)->toBe($winnerFails ? $boom : 'winner')
-        ->and(array_map(static fn(array $record): array => [$record['level'], $record['message'], $record['context']['exception'] ?? null], $records->records))
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['message'], $record['context']['exception'] ?? null], $records->warnings()))
         ->toBe($logs ? [['warning', 'A scope dropped {class} while it unwound: {message}', $loser]] : []);
 })->with([
     'a value wins, with a logger' => [false, true],
