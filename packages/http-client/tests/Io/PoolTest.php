@@ -479,6 +479,89 @@ it('gives one slot, not two, for a stalled shared connection that two waiting re
     expect($outcomes)->toBe(['NULL', 'Timeout']);
 });
 
+/** @return array{Connection, resource} */
+function stalledH2(Pool $pool): array
+{
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    fwrite($server, H2::settings([3 => 0]));
+    $connection = new Connection('http://a:80', $client, '2');
+    $pool->acquire('http://a:80', Deadline::in(1));
+    $pool->opened($connection);
+    $pool->finished($connection);
+
+    return [$connection, $server];
+}
+
+function poolOutcome(Pool $pool, float $seconds, bool $fresh = false): string
+{
+    try {
+        $given = $pool->acquire('http://a:80', Deadline::in($seconds), $fresh);
+    } catch (Failure $failure) {
+        return $failure->failure->name;
+    }
+
+    if (!$given instanceof Connection) {
+        return 'slot';
+    }
+
+    $state = $given->reusable ? 'kept' : 'closed';
+    $pool->finished($given);
+
+    return "stream on a {$state} connection";
+}
+
+it('lends a stalled shared connection that a waiting request finds raising its limit and going away once, not twice', function (): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    [$outcomes, $after] = Tasks::run(static function () use ($pool): array {
+        [, $server] = stalledH2($pool);
+        $waiters = [
+            Tasks::spawn(static fn(): string => poolOutcome($pool, 0.5)),
+            Tasks::spawn(static fn(): string => poolOutcome($pool, 0.5)),
+        ];
+        Task::sleep(0.01);
+        fwrite($server, H2::settings([3 => 1]) . H2::goaway(0));
+        $outcomes = array_map(static fn(Task $waiter): mixed => $waiter->await(), $waiters);
+        sort($outcomes);
+
+        return [$outcomes, poolOutcome($pool, 0.05, true)];
+    });
+
+    expect($outcomes)->toBe(['slot', 'stream on a kept connection'])
+        ->and($after)->toBe('Timeout');
+});
+
+it('lends a stalled shared connection that a new request finds raising its limit and going away once, not twice', function (): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    [$waited, $asked, $after] = Tasks::run(static function () use ($pool): array {
+        [, $server] = stalledH2($pool);
+        $waiter = Tasks::spawn(static fn(): string => poolOutcome($pool, 0.5));
+        Task::pass();
+        fwrite($server, H2::settings([3 => 1]) . H2::goaway(0));
+        $asked = poolOutcome($pool, 0.5);
+
+        return [$waiter->await(), $asked, poolOutcome($pool, 0.05, true)];
+    });
+
+    expect([$waited, $asked, $after])->toBe(['stream on a kept connection', 'slot', 'Timeout']);
+});
+
+it('frees the slot of a shared connection once, however often it is discarded', function (): void {
+    $pool = new Pool(perOrigin: 2, http2: Http2::PriorKnowledge);
+    $connection = h2Pair();
+    $outcomes = Tasks::run(static function () use ($pool, $connection): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $pool->acquire('http://a:80', Deadline::in(1), true);
+        $pool->discard($connection);
+        $pool->discard($connection);
+
+        return [poolOutcome($pool, 0.05, true), poolOutcome($pool, 0.05, true)];
+    });
+
+    expect($outcomes)->toBe(['slot', 'Timeout']);
+});
+
 it('closes an idle connection when a request that needs a fresh one finds its origin full', function (string $protocol): void {
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = $protocol === '2' ? h2Pair() : pair()[0];
