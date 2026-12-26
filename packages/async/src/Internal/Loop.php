@@ -619,12 +619,15 @@ final class Loop implements Scheduler
                     $this->timers?->clear($frame);
                 }
 
-                for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
+                $child = $frame->firstChild;
+                $frame->firstChild = null;
+
+                while ($child instanceof Strand) {
+                    $next = $child->nextSibling;
                     $this->forget($child);
                     $strands[] = $child;
+                    $child = $next;
                 }
-
-                $frame->firstChild = null;
             }
         }
 
@@ -650,6 +653,9 @@ final class Loop implements Scheduler
         }
 
         $this->detach($strand);
+        $strand->previousSibling = null;
+        $strand->nextSibling = null;
+        $strand->failure = null;
         $strand->error ??= new Cancelled();
         $strand->finish();
     }

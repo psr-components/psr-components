@@ -8,6 +8,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Strand;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
@@ -931,3 +932,57 @@ it('puts a scope deadline on the timer heap only once its body waits', function 
 
     expect($counts)->toBe([0, 2, 1, 0]);
 });
+
+it('lets go of the siblings and the pending failure of a task it tears down, so a kept Task holds neither', function (Closure $tearDown, string $thrown): void {
+    $clock = new ProbeClock();
+    $seen = new ArrayObject();
+
+    expect(static fn() => new Runtime($clock)->run(static function () use ($clock, $tearDown, $seen): void {
+        Scope::open(static function (Scope $scope) use ($clock, $tearDown, $seen): void {
+            $held = new stdClass();
+            $seen['held'] = WeakReference::create($held);
+            $scope->spawn(static function () use ($held): void {
+                Task::sleep(5);
+                $held->reached = true;
+            });
+            $kept = $scope->spawn(static function (): void {
+                Task::sleep(5);
+            });
+            $scope->spawn(static function () use ($held): void {
+                Task::sleep(5);
+                $held->reached = true;
+            });
+            unset($held);
+            Task::pass();
+            $kept->cancel();
+            $strand = new ReflectionProperty(Task::class, 'strand')->getValue($kept);
+            $seen['kept'] = $kept;
+            $seen['links'] = [$strand->previousSibling instanceof Strand, $strand->nextSibling instanceof Strand];
+            $seen['failure'] = WeakReference::create($strand->failure ?? new stdClass());
+            $tearDown($clock);
+        });
+    }))->toThrow($thrown);
+
+    $strand = new ReflectionProperty(Task::class, 'strand')->getValue($seen['kept']);
+    gc_collect_cycles();
+
+    expect($seen['links'])->toBe([true, true])
+        ->and([$strand->previousSibling === null, $strand->nextSibling === null, $strand->failure === null])->toBe([true, true, true])
+        ->and($seen['held']->get())->toBeNull()
+        ->and($seen['failure']->get())->toBeNull()
+        ->and($seen['kept']->done)->toBeTrue();
+})->with([
+    'after a foreign suspension' => [static function (): void {
+        Fiber::suspend();
+    }, ForeignSuspension::class],
+    'when its run is discarded' => [static function (ProbeClock $clock): void {
+        $clock->probe = static function () use ($clock): void {
+            if (Loop::strand() === null) {
+                $clock->probe = null;
+
+                throw new DomainException('The clock failed.');
+            }
+        };
+        Task::sleep(1);
+    }, DomainException::class],
+]);
