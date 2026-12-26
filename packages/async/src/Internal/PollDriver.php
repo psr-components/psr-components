@@ -23,8 +23,6 @@ final class PollDriver implements Driver
 
     private const int BOUND = 1_000_000_000;
 
-    private const int INTERRUPTED = 7;
-
     private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
 
     private const array EVENTS = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
@@ -155,7 +153,7 @@ final class PollDriver implements Driver
         try {
             $watchers = $context->wait($timeout);
         } catch (FailedPollWaitException $failure) {
-            if ($failure->getCode() !== self::INTERRUPTED) {
+            if ($failure->getCode() !== FailedPollWaitException::ERROR_INTERRUPTED) {
                 throw $failure;
             }
 
@@ -182,7 +180,7 @@ final class PollDriver implements Driver
             }
 
             if ($write) {
-                $waiters += $this->waiters[-$id];
+                $waiters += $this->waiters[-$id] ?? [];
                 unset($this->waiters[-$id]);
             }
 
@@ -367,6 +365,8 @@ final class PollDriver implements Driver
             if ($driver->process !== $process) {
                 $driver->context = null;
                 $driver->watchers = [];
+                $driver->masks = [];
+                $driver->lingering = [];
             }
         }
     }

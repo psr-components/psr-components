@@ -10,12 +10,6 @@ use ValueError;
 
 final class Context
 {
-    private const int UNSUPPORTED = 11;
-
-    private const int INTERRUPTED = 7;
-
-    private const int SYSTEM = 1;
-
     public static int $maxUserWatches = PHP_INT_MAX;
 
     public static ?int $waitFailure = null;
@@ -41,11 +35,11 @@ final class Context
         $mode = (fstat($stream)['mode'] ?? 0) & 0o170000;
 
         if (!(self::$kqueue && self::file($stream)) && ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true) && !stream_isatty($stream)))) {
-            throw new FailedHandleAddException('Failed to add handle', self::UNSUPPORTED);
+            throw new FailedHandleAddException('Failed to add handle', FailedPollOperationException::ERROR_NOSUPPORT);
         }
 
         if (count($this->watchers) >= self::$maxUserWatches) {
-            throw new FailedHandleAddException('Failed to add handle', self::SYSTEM);
+            throw new FailedHandleAddException('Failed to add handle', FailedPollOperationException::ERROR_SYSTEM);
         }
 
         $watcher = new Watcher($handle, $events, $data, $this);
@@ -142,7 +136,7 @@ final class Context
         $ready = @stream_select($read, $write, $except, $timeout?->seconds, $timeout === null ? null : intdiv($timeout->nanoseconds + 999, 1_000));
 
         if ($ready === false) {
-            throw new FailedPollWaitException('Poll wait failed', self::INTERRUPTED);
+            throw new FailedPollWaitException('Poll wait failed', FailedPollOperationException::ERROR_INTERRUPTED);
         }
 
         $triggered = [];
