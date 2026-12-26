@@ -56,7 +56,7 @@ When the deadline passes, the scope is canceled, body included, and `open()` wai
 
 Nested scopes keep their own deadlines. When an inner deadline passes first, the inner `open()` throws `TimedOut`; when the outer one passes first, the inner scope is canceled with the rest, its `open()` throws `Cancelled`, and the outer `open()` throws `TimedOut`.
 
-`Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one, and they throw `TimedOut` when it passes.
+`Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one: when its deadline passes they throw `Cancelled`, and that scope's `open()` throws `TimedOut`.
 
 ## Isolating a task
 

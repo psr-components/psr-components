@@ -53,12 +53,23 @@ use PsrComponents\Async\{Io, Runtime, Scope};
     fn() => $api->orders(7),
 ]);
 
-new Runtime(logger: $logger)->run(function () use ($server): void {
-    Scope::open(function (Scope $scope) use ($server): void {
+new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
+    Scope::open(function (Scope $scope) use ($server, $logger): void {
         for (;;) {
             Io::readable($server);
-            $connection = stream_socket_accept($server, 0);
-            $scope->spawn(static fn() => serve($connection));
+            $connection = @stream_socket_accept($server, 0);
+
+            if ($connection !== false) {
+                $scope->spawn(static function () use ($connection, $logger): void {
+                    try {
+                        serve($connection);
+                    } catch (Exception $exception) {
+                        $logger->error('A connection failed.', ['exception' => $exception]);
+                    } finally {
+                        fclose($connection);
+                    }
+                });
+            }
         }
     });
 });
@@ -66,11 +77,11 @@ new Runtime(logger: $logger)->run(function () use ($server): void {
 $reply = Scope::open(function () use ($socket): string {
     Io::readable($socket);
 
-    return fread($socket, 8192);
+    return (string) fread($socket, 8192);
 }, timeout: 2.5);
 ```
 
-The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own. The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server ([a server's accept loop](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
 
 ### Usage
 
@@ -132,7 +143,7 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | `ScopeClosed` | `spawn()` on a scope that has returned |
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
 | `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
-| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher |
+| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
 | `FiberLimit` | the process cannot start another Fiber; `fibers` counts the live ones |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 
@@ -176,7 +187,7 @@ A stream that other code closes while a task waits on it does not wake the task,
 
 A waiting task holds a Fiber, and each costs about 18 KB of `memory_limit`, PHP's 16 KB Fiber VM stack plus the task. At the default `memory_limit` of 128M, PHP's own memory-limit fatal error comes first, near 7,000 waiting tasks. Size `memory_limit` as what the program needs without them plus 18 KB for each task that waits at the same time: 10,000 tasks take about 180 MB more, and 100,000 about 1.8 GB.
 
-On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process, the ones it keeps for reuse included, at 7/16 of `vm.max_map_count`, and throws `FiberLimit` from the task it would have started instead: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. `FiberLimit` fails the scope like any other throwable, and the runtime goes on working. The runtime reads the limit once per process, when a loop first holds 4,096 live Fibers. Where it cannot be read, on macOS and Windows, there is no cap.
+On Linux, each Fiber's C stack is a separate memory mapping, and the kernel's `vm.max_map_count` limits how many mappings a process may hold. Past that, PHP dies of an allocator fatal error, at about 130,500 Fibers when the limit is 262,144. The runtime caps the Fibers alive in the process, the ones it keeps for reuse included, at 7/16 of `vm.max_map_count`, and throws `FiberLimit` from the task it would have started instead: 114,688 Fibers at Docker Desktop's 262,144, and 28,669 at the kernel's classic default of 65,530. `FiberLimit` fails the scope like any other throwable, and the runtime goes on working. The runtime reads the limit once per process, when the process first holds 4,096 live Fibers. Where it cannot be read, on macOS and Windows, there is no cap.
 
 Two settings move the limit:
 
@@ -263,7 +274,7 @@ When the deadline passes, the scope is canceled, body included, and `open()` wai
 
 Nested scopes keep their own deadlines. When an inner deadline passes first, the inner `open()` throws `TimedOut`; when the outer one passes first, the inner scope is canceled with the rest, its `open()` throws `Cancelled`, and the outer `open()` throws `TimedOut`.
 
-`Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one, and they throw `TimedOut` when it passes.
+`Scope::all()` and `Scope::race()` take no timeout. Put them in a scope that has one: when its deadline passes they throw `Cancelled`, and that scope's `open()` throws `TimedOut`.
 
 #### Isolating a task
 
