@@ -405,6 +405,35 @@ it('wakes a task the driver hands back without asking the driver to unwatch it',
     expect($driver->timeouts)->toBe([null])->and($driver->unwatched)->toBe(0);
 });
 
+it('stops watching the streams of tasks a foreign suspension tears down while the run goes on', function (): void {
+    [$a, $b] = Pairs::sockets();
+    [$c, $d] = Pairs::sockets();
+    Pairs::fill($c);
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+    $seen = $runtime->run(static function () use ($a, $c): array {
+        $caught = null;
+
+        try {
+            Scope::open(static function (Scope $scope) use ($a, $c): void {
+                $scope->spawn(static function () use ($a, $c): void {
+                    Scope::open(static function (Scope $inner) use ($a, $c): void {
+                        $inner->spawn(static fn() => Io::readable($a));
+                        $inner->spawn(static fn() => Io::writable($c));
+                        Task::pass();
+                        Fiber::suspend();
+                    });
+                });
+            });
+        } catch (ForeignSuspension $error) {
+            $caught = $error::class;
+        }
+
+        return [$caught, Watched::count()];
+    });
+
+    expect($seen)->toBe([ForeignSuspension::class, 0]);
+});
+
 it('calls a callback once, from the loop with no task running, when its stream is ready', function (): void {
     [$a, $b] = Pairs::sockets();
     fwrite($b, 'x');
