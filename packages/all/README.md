@@ -1,6 +1,6 @@
 # psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The packages meet only at PSR interfaces, so you can swap any of them for another implementation, and they release together at one version.
+Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The PSR implementations meet only at PSR interfaces, so you can swap any of them for another implementation. The async runtime implements no PSR: it takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`. All of them release together at one version.
 
 ## Installation
 

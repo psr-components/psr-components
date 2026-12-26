@@ -18,7 +18,9 @@ A throwable raised after that, while the scope unwinds, is written to the logger
 
 A canceled task that ends with its `Cancelled` does not fail its scope. A `Cancelled` that escapes a task nobody canceled, such as one `await()` rethrew from a canceled task, is that task's failure like any other throwable.
 
-In `Scope::race()`, the first task to finish decides the outcome, whether it returned or threw, and the decision is final: a throwable a loser raises while it unwinds is logged and dropped like any other raised during an unwind.
+In `Scope::race()`, the first task to finish decides the outcome, whether it returned or threw, and a loser cannot change it: a throwable a loser raises while it unwinds is logged and dropped like any other raised during an unwind.
+
+One thing can replace a winner's value. `race()` pulls `$work` and starts its closures in the calling task, so when `$work` is a generator that waits, a task can finish while later items are still being pulled. The winner cancels the pull, and a generator that lets `Cancelled` through ends the pull quietly. Anything else thrown there after a task has won is the failure of the race, and `race()` throws it in place of the winner's value: what the generator's own `finally` block throws, the `InvalidOption` for an item that is not a closure, or `FiberLimit` for a closure that cannot start, the last two from a generator that caught `Cancelled` or waited inside a shield and went on yielding. A closure it yields after the race is won never runs. When the winner threw, its throwable stays the outcome, and the later one is logged and dropped.
 
 ## Cancellation
 

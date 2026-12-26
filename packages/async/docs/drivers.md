@@ -9,7 +9,7 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 | `Poll` | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
 | `Select` | `stream_select()` | everywhere else |
 
-`$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed and the forking rules below, a program sees no difference between the two.
+`$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream and the forking rules below, a program sees no difference between the two.
 
 ## The 1,024-descriptor limit of `stream_select()`
 
@@ -25,6 +25,8 @@ What `Io` accepts:
 - A regular file, `php://temp` and a device that cannot be polled, such as `/dev/null`, are ready at once for reading and writing on both drivers, as `select()` reports them.
 - A stream that cannot be watched for readiness at all, such as `php://memory` or a directory handle, throws `InvalidOption` naming `stream`.
 - Anything that is not an open stream, a closed one included, throws `InvalidOption` naming `stream` at once, in the calling task, and every other task goes on waiting.
+
+On `Io\Poll`, the kernel can refuse to watch a socket or a pipe, as Linux does at its limit on epoll watches for one user (`fs.epoll.max_user_watches`). `Io::readable()` or `Io::writable()` then throws PHP's own `Io\Poll\FailedHandleAddException`, unchanged, in the calling task, and every other task goes on waiting. A wait that the kernel fails, other than one a signal interrupts, is a failure of the loop: the run is [torn down](scopes.md#when-a-run-is-torn-down), and `run()` throws PHP's `Io\Poll\FailedPollWaitException`.
 
 A stream that other code closes while a task waits on it does not wake the task, on either driver. Cancel the task, then close the stream. If nothing else can wake anything, the run ends with `Deadlock` naming that task: at once on `stream_select()`, and within about a second on `Io\Poll`, which looks for closed streams after a second of waiting with nothing ready. A run ends, by any path, with no stream watched.
 
@@ -49,9 +51,11 @@ These figures were measured in the `php:8.5-cli` Docker image.
 
 ## Forking
 
-`stream_select()` keeps no state in the kernel, so a forked child of a `Select` runtime starts clean. `Io\Poll` keeps a poll context in the kernel, which a child inherits. A child gets a context of its own at its first wait, watch or unwatch, and lets go of what it inherited at exit without touching it, so the parent goes on watching what it watched.
+`stream_select()` keeps no state in the kernel, so a forked child of a `Select` runtime starts clean. `Io\Poll` keeps a poll context in the kernel, which a forked child inherits and, with epoll, shares with its parent. The child never changes that context. It makes one of its own when it first needs one, and lets go of what it inherited, then or at exit, without touching it, so the parent goes on watching what it watched. A child forked inside a run while streams are watched makes its own when the turn in which it was forked ends, which is once every task that was ready to run in it has suspended or finished, or sooner when a task in the child waits on a stream that was not being watched at the fork.
 
-One hazard remains. A child that closes, with `fclose()`, a stream it inherited that the parent is watching, before the child's own first `Io` call, removes the parent's registration for that stream. Leave inherited streams open in the child and let its exit close them.
+One hazard remains. Until the child has a context of its own, `fclose()` in the child on a stream the parent is watching removes the parent's registration, and the parent's wait on that stream is never woken. The usual way to meet it is a server that forks for each connection and closes the listening socket in the child at once: the parent's next `Io::readable($server)` never returns. Watching includes a stream the parent waited on earlier in the same turn, as that server did before it accepted, because the runtime leaves a stream registered until the turn ends. Dropping the last reference to a stream closes it as `fclose()` does. Leave inherited streams open in the child and let its exit close them.
+
+A child forked inside a run also inherits every task parked in that run, because PHP copies their Fibers: a wait in the child lets those tasks go on there as well as in the parent, and the child's exit runs their `finally` blocks.
 
 ## Deadlock reports
 

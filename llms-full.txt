@@ -1,10 +1,10 @@
 # psr-components
 
-> Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The twelve packages work with `new` and no setup, and meet only at PSR interfaces, so you can mix them with any other implementation.
+> Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The twelve packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
 
 ## psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The packages meet only at PSR interfaces, so you can swap any of them for another implementation, and they release together at one version.
+Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The PSR implementations meet only at PSR interfaces, so you can swap any of them for another implementation. The async runtime implements no PSR: it takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`. All of them release together at one version.
 
 ### Installation
 
@@ -35,7 +35,7 @@ Part of [psr-components](https://github.com/psr-components/psr-components) · [C
 
 ## psr-components/async
 
-A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`, and spawns, switches and passes values between tasks faster than Revolt, AMPHP and ReactPHP ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async)).
+A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`. In [its benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async) it switches between tasks faster than Revolt, AMPHP and ReactPHP, spawns and joins them faster than AMPHP and ReactPHP, and passes values between them faster than AMPHP.
 
 ### Installation
 
@@ -89,12 +89,12 @@ The first call needs no runtime: it runs both closures at once, overlapping thei
 - **Failure.** The first throwable from a scope's body or one of its tasks fails the scope: the rest are canceled, and `open()` waits for them to unwind, then rethrows that throwable unchanged. A throwable raised while the scope unwinds is logged and dropped. A task that must not bring its scope down catches its own exceptions.
 - **Cancellation.** `$task->cancel()` cancels a task and everything under it, and `$scope->cancel()` cancels the tasks of a scope but not its body. A canceled task gets `Cancelled` where it waits, and again at every later wait until it has left the canceled scope; a task canceled before it started never runs. `finally` blocks run, and clean-up that has to wait goes in `Scope::shield($body, timeout: 5)`, whose timeout is required. See [scopes and cancellation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md).
 - **Timeouts.** `Scope::open($body, timeout: 2.5)` sets a deadline when the scope opens. When it passes, the scope is canceled, body included, and `open()` throws `TimedOut` once everything has unwound, unless nothing was interrupted. A blocking call is not interrupted: the deadline is enforced where the body and its tasks wait.
-- **Groups.** `Scope::all($work, limit: 10)` runs every closure, at most `limit` at once, and returns their values under the keys of the input; a generator is pulled only as slots free up. `Scope::race($work)` returns the value of the first closure to finish, or rethrows its throwable, and cancels the rest. The first to finish is final, and a race ignores keys.
+- **Groups.** `Scope::all($work, limit: 10)` runs every closure, at most `limit` at once, and returns their values under the keys of the input; a generator is pulled only as slots free up. `Scope::race($work)` returns the value of the first closure to finish, or rethrows its throwable, and cancels the rest. A throwable a loser raises while it unwinds is logged and dropped. Any throwable but `Cancelled` raised while `$work` is still being pulled, after a closure has won with a value, is thrown in place of that value, which takes a generator that waits while it is pulled ([the failure rule](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#the-failure-rule)). A race ignores keys.
 - **Channels.** `new Channel(capacity: 10)`: `send()` waits while the channel is full and `receive()` while it is empty, and with a capacity of 0 every send waits for a receiver. Once it is closed, receivers drain what it holds and then get `ChannelClosed`, where `foreach ($channel as $value)` stops. `Channel::select($a, $b)` waits on several channels and returns `[$key, $value]` for exactly one, `$key` being the argument's position or name, and no other channel loses a value.
 - **Condition and Semaphore.** `$condition->wait()` suspends until `wake()` resumes the task that has waited longest, or `wakeAll()` every waiter; a wake with no one waiting is not remembered. `new Semaphore(3)` lets at most three tasks into `hold($body)` at once, in arrival order, and `hold()` always gives its permit back.
 - **Streams.** `Io::readable($stream)` and `Io::writable($stream)` suspend the task until a read or a write would not block, counting bytes PHP or OpenSSL has already buffered. Readiness is level-triggered: a second wait without a read returns at once. Make the stream non-blocking, and bound the wait with a scope's timeout. A stream that other code closes while a task waits on it does not wake the task, so cancel the task first. [Backends and limits](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md) says which streams can be watched.
 - **With no runtime.** A call that can wait, made outside any task (in a script, a php-fpm request or another library's Fiber), runs on a default runtime with the system clock and no logger, and returns once it has finished; `Task::sleep()` there just sleeps. Create a `Runtime` to choose the clock and the logger. Inside a task, `run()` of the same runtime runs `$main` in place, and `run()` of another drives it to the end while the outer runtime waits. Code that suspends a task's Fiber itself, such as a Revolt or AMPHP library, fails the task with `ForeignSuspension`.
-- **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit.
+- **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit, but under it a forked child must not close a stream its parent is watching, the listening socket of a server that forks for each connection included ([forking](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#forking)).
 - **Blocking calls.** One task runs at a time, and the runtime switches only where a task waits through this package. PDO, curl, `file_get_contents()`, `sleep()` and long computations block every task. Call `Task::pass()` in a long loop to let the others run; it is also where a cancellation reaches the loop.
 
 #### Logging
@@ -164,7 +164,7 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 | `Poll` | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
 | `Select` | `stream_select()` | everywhere else |
 
-`$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed and the forking rules below, a program sees no difference between the two.
+`$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream and the forking rules below, a program sees no difference between the two.
 
 #### The 1,024-descriptor limit of `stream_select()`
 
@@ -180,6 +180,8 @@ What `Io` accepts:
 - A regular file, `php://temp` and a device that cannot be polled, such as `/dev/null`, are ready at once for reading and writing on both drivers, as `select()` reports them.
 - A stream that cannot be watched for readiness at all, such as `php://memory` or a directory handle, throws `InvalidOption` naming `stream`.
 - Anything that is not an open stream, a closed one included, throws `InvalidOption` naming `stream` at once, in the calling task, and every other task goes on waiting.
+
+On `Io\Poll`, the kernel can refuse to watch a socket or a pipe, as Linux does at its limit on epoll watches for one user (`fs.epoll.max_user_watches`). `Io::readable()` or `Io::writable()` then throws PHP's own `Io\Poll\FailedHandleAddException`, unchanged, in the calling task, and every other task goes on waiting. A wait that the kernel fails, other than one a signal interrupts, is a failure of the loop: the run is [torn down](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#when-a-run-is-torn-down), and `run()` throws PHP's `Io\Poll\FailedPollWaitException`.
 
 A stream that other code closes while a task waits on it does not wake the task, on either driver. Cancel the task, then close the stream. If nothing else can wake anything, the run ends with `Deadlock` naming that task: at once on `stream_select()`, and within about a second on `Io\Poll`, which looks for closed streams after a second of waiting with nothing ready. A run ends, by any path, with no stream watched.
 
@@ -204,9 +206,11 @@ These figures were measured in the `php:8.5-cli` Docker image.
 
 #### Forking
 
-`stream_select()` keeps no state in the kernel, so a forked child of a `Select` runtime starts clean. `Io\Poll` keeps a poll context in the kernel, which a child inherits. A child gets a context of its own at its first wait, watch or unwatch, and lets go of what it inherited at exit without touching it, so the parent goes on watching what it watched.
+`stream_select()` keeps no state in the kernel, so a forked child of a `Select` runtime starts clean. `Io\Poll` keeps a poll context in the kernel, which a forked child inherits and, with epoll, shares with its parent. The child never changes that context. It makes one of its own when it first needs one, and lets go of what it inherited, then or at exit, without touching it, so the parent goes on watching what it watched. A child forked inside a run while streams are watched makes its own when the turn in which it was forked ends, which is once every task that was ready to run in it has suspended or finished, or sooner when a task in the child waits on a stream that was not being watched at the fork.
 
-One hazard remains. A child that closes, with `fclose()`, a stream it inherited that the parent is watching, before the child's own first `Io` call, removes the parent's registration for that stream. Leave inherited streams open in the child and let its exit close them.
+One hazard remains. Until the child has a context of its own, `fclose()` in the child on a stream the parent is watching removes the parent's registration, and the parent's wait on that stream is never woken. The usual way to meet it is a server that forks for each connection and closes the listening socket in the child at once: the parent's next `Io::readable($server)` never returns. Watching includes a stream the parent waited on earlier in the same turn, as that server did before it accepted, because the runtime leaves a stream registered until the turn ends. Dropping the last reference to a stream closes it as `fclose()` does. Leave inherited streams open in the child and let its exit close them.
+
+A child forked inside a run also inherits every task parked in that run, because PHP copies their Fibers: a wait in the child lets those tasks go on there as well as in the parent, and the child's exit runs their `finally` blocks.
 
 #### Deadlock reports
 
@@ -242,7 +246,9 @@ A throwable raised after that, while the scope unwinds, is written to the logger
 
 A canceled task that ends with its `Cancelled` does not fail its scope. A `Cancelled` that escapes a task nobody canceled, such as one `await()` rethrew from a canceled task, is that task's failure like any other throwable.
 
-In `Scope::race()`, the first task to finish decides the outcome, whether it returned or threw, and the decision is final: a throwable a loser raises while it unwinds is logged and dropped like any other raised during an unwind.
+In `Scope::race()`, the first task to finish decides the outcome, whether it returned or threw, and a loser cannot change it: a throwable a loser raises while it unwinds is logged and dropped like any other raised during an unwind.
+
+One thing can replace a winner's value. `race()` pulls `$work` and starts its closures in the calling task, so when `$work` is a generator that waits, a task can finish while later items are still being pulled. The winner cancels the pull, and a generator that lets `Cancelled` through ends the pull quietly. Anything else thrown there after a task has won is the failure of the race, and `race()` throws it in place of the winner's value: what the generator's own `finally` block throws, the `InvalidOption` for an item that is not a closure, or `FiberLimit` for a closure that cannot start, the last two from a generator that caught `Cancelled` or waited inside a shield and went on yielding. A closure it yields after the race is won never runs. When the winner threw, its throwable stays the outcome, and the later one is logged and dropped.
 
 #### Cancellation
 
