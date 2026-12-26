@@ -52,6 +52,8 @@ final class Strand extends Waiter
 
     public bool $writing = false;
 
+    public int $deadlines = 0;
+
     public function __construct(public readonly Loop $loop, public readonly Closure $work, public readonly ?Frame $home = null) {}
 
     public function run(): void

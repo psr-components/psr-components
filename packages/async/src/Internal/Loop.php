@@ -225,6 +225,10 @@ final class Loop implements Scheduler
             throw new Cancelled();
         }
 
+        if ($strand->deadlines > 0) {
+            $this->arm($strand);
+        }
+
         $queue?->push($strand);
         $strand->state = Strand::WAITING;
         Fiber::suspend();
@@ -246,6 +250,10 @@ final class Loop implements Scheduler
 
     public function join(Strand $strand): void
     {
+        if ($strand->deadlines > 0) {
+            $this->arm($strand);
+        }
+
         $strand->state = Strand::WAITING;
         Fiber::suspend();
         $strand->state = Strand::RUNNING;
@@ -281,8 +289,10 @@ final class Loop implements Scheduler
 
     public function deadline(Frame $frame, int $nanoseconds): void
     {
-        $now = $this->now();
-        ($this->timers ??= new Timers())->set($frame, $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST);
+        $now = $this->virtual instanceof VirtualClock ? $this->now() : hrtime(true);
+        $frame->due = $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
+        $frame->pending = true;
+        ++$frame->owner->deadlines;
     }
 
     public function clear(Waiter $waiter): void
@@ -317,6 +327,10 @@ final class Loop implements Scheduler
             return;
         }
 
+        if ($strand->deadlines > 0) {
+            $this->arm($strand);
+        }
+
         $now = $this->now();
         ($this->timers ??= new Timers())->set($strand, $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST);
         $this->park();
@@ -329,6 +343,10 @@ final class Loop implements Scheduler
 
         if ($strand->cancelled) {
             throw new Cancelled();
+        }
+
+        if ($strand->deadlines > 0) {
+            $this->arm($strand);
         }
 
         $strand->state = Strand::PASSING;
@@ -457,6 +475,25 @@ final class Loop implements Scheduler
             } else {
                 $this->poll($due - $now);
             }
+        }
+    }
+
+    private function arm(Strand $strand): void
+    {
+        $frames = [];
+
+        for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
+            if ($frame->pending) {
+                $frame->pending = false;
+                $frames[] = $frame;
+            }
+        }
+
+        $strand->deadlines = 0;
+        $timers = $this->timers ??= new Timers();
+
+        for ($index = count($frames) - 1; $index >= 0; --$index) {
+            $timers->set($frames[$index], $frames[$index]->due);
         }
     }
 
