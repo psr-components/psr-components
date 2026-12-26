@@ -80,7 +80,7 @@ final class Pairs
     /** @param resource $stream */
     public static function drain(mixed $stream): void
     {
-        while (fread($stream, 65_536) !== '');
+        while (!in_array(fread($stream, 65_536), ['', false], true));
     }
 
     /** @param resource $stream */
