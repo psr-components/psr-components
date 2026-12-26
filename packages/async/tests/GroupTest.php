@@ -8,6 +8,7 @@ use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Records;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
 
@@ -265,21 +266,73 @@ it('unwinds what it started when the work is not usable', function (Closure $tai
     }, DomainException::class],
 ]);
 
-it('rejects work a race cannot use', function (iterable $work, string $position): void {
+it('rejects an item a race cannot use', function (): void {
     try {
-        Scope::race($work);
+        Scope::race([static fn(): int => 1, 'strlen']);
     } catch (InvalidOption $exception) {
-        expect($exception->option)->toBe('work')->and($exception->getMessage())->toContain($position);
+        expect($exception->option)->toBe('work')->and($exception->getMessage())->toContain('position 1');
 
         return;
     }
 
     throw new RuntimeException('InvalidOption was not thrown.');
+});
+
+it('races work under any keys', function (): void {
+    $work = (static function (): Generator {
+        yield new stdClass() => static function (): string {
+            Task::sleep(2);
+
+            return 'object key';
+        };
+
+        yield 1.5 => static function (): string {
+            Task::sleep(1);
+
+            return 'float key';
+        };
+    })();
+    [$value] = Virtual::run(static fn(): string => Scope::race($work));
+
+    expect($value)->toBe('float key');
+});
+
+it('keeps the first finisher of a race final when a loser throws while it unwinds', function (bool $winnerFails, bool $logs): void {
+    $records = new Records();
+    $boom = new DomainException('winner failed');
+    $loser = new LogicException('loser finally');
+    $outcome = null;
+
+    try {
+        [$outcome] = Virtual::run(static fn(): string => Scope::race([
+            static function () use ($loser): string {
+                try {
+                    Task::sleep(5);
+                } finally {
+                    throw $loser;
+                }
+            },
+            static function () use ($boom, $winnerFails): string {
+                Task::sleep(1);
+
+                if ($winnerFails) {
+                    throw $boom;
+                }
+
+                return 'winner';
+            },
+        ]), $logs ? $records : null);
+    } catch (DomainException $outcome) {
+    }
+
+    expect($outcome)->toBe($winnerFails ? $boom : 'winner')
+        ->and(array_map(static fn(array $record): array => [$record['level'], $record['message'], $record['context']['exception'] ?? null], $records->records))
+        ->toBe($logs ? [['warning', 'A scope dropped {class} while it unwound: {message}', $loser]] : []);
 })->with([
-    'an item that is not a closure' => [[static fn(): int => 1, 'strlen'], 'position 1'],
-    'a key that is not an int or a string' => [(static function (): Generator {
-        yield 1.5 => static fn(): int => 1;
-    })(), 'position 0'],
+    'a value wins, with a logger' => [false, true],
+    'a value wins, without a logger' => [false, false],
+    'a failure wins, with a logger' => [true, true],
+    'a failure wins, without a logger' => [true, false],
 ]);
 
 it('returns an empty array for no work', function (): void {
