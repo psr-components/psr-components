@@ -7,11 +7,13 @@ use Io\Poll\Event;
 use Io\Poll\FailedHandleAddException;
 use Io\Poll\FailedPollWaitException;
 use Io\Poll\Watcher;
+use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Forks;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Script;
 use Time\Duration;
@@ -67,6 +69,29 @@ it('rebuilds its context when its process id changes, leaving out streams closed
         ->and((fn(): mixed => $this->context)->call($driver))->not->toBe($before)
         ->and((fn(): int => $this->process)->call($driver))->toBe(getmypid());
 });
+
+it('lets go of the context it inherited before it makes its own, so a kqueue made in a forked child is not closed under it', function (): void {
+    Context::$kqueue = true;
+
+    try {
+        $driver = new PollDriver();
+        [$a, $aPeer] = Pairs::sockets();
+        [$c, $cPeer] = Pairs::sockets();
+        [$inherited, $own] = [new stdClass(), new stdClass()];
+        $driver->watch($a, false, $inherited);
+        Context::fork();
+        (function (): void {
+            $this->process = -1;
+        })->call($driver);
+        $driver->watch($c, false, $own);
+        fwrite($aPeer, 'a');
+        fwrite($cPeer, 'c');
+
+        expect($driver->wait(0))->toBe([$inherited, $own]);
+    } finally {
+        Context::$kqueue = false;
+    }
+})->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can stand for a kqueue a fork does not inherit');
 
 it('forgets the waiters of closed streams once a wait with no limit passes its bound with nothing ready', function (): void {
     $driver = new PollDriver();
@@ -393,11 +418,14 @@ it('keeps the parent watching a stream a forked child unwatches before anything 
     $pid = pcntl_fork();
 
     if ($pid === 0) {
-        $driver->unwatch($a, false, $waiter);
-        posix_kill(posix_getpid(), SIGKILL);
+        try {
+            $driver->unwatch($a, false, $waiter);
+        } finally {
+            posix_kill(posix_getpid(), SIGKILL);
+        }
     }
 
-    pcntl_waitpid($pid, $status);
+    $status = Forks::reap($pid);
     fwrite($b, 'x');
 
     expect($driver->wait(0))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
@@ -442,17 +470,19 @@ it('keeps the parent watching a stream a forked child watches again and waits on
     $pid = pcntl_fork();
 
     if ($pid === 0) {
-        $driver->watch($a, false, new stdClass());
-        fwrite($b, 'c');
-        fwrite($report, (string) count($driver->wait(5_000_000_000)));
-        posix_kill(posix_getpid(), SIGKILL);
+        try {
+            $driver->watch($a, false, new stdClass());
+            fwrite($b, 'c');
+            fwrite($report, (string) count($driver->wait(5_000_000_000)));
+        } catch (Throwable $failure) {
+            Forks::tell($report, $failure);
+        } finally {
+            posix_kill(posix_getpid(), SIGKILL);
+        }
     }
 
-    $read = [$reported];
-    $write = $except = null;
-    stream_select($read, $write, $except, 5);
-    $child = (string) fread($reported, 1);
-    pcntl_waitpid($pid, $status);
+    $child = Forks::hear($reported);
+    $status = Forks::reap($pid);
 
     expect($child)->toBe('2')->and($driver->wait(0))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
@@ -507,7 +537,7 @@ it('finishes a parent task parked on a stream when the run of a forked child fai
                     throw new RuntimeException('The child failed.');
                 }
 
-                pcntl_waitpid($pid, $status);
+                Forks::reap($pid);
                 fwrite($b, 'p');
 
                 return $parent->await();
@@ -536,15 +566,27 @@ it('serves a child forked inside a run and its parent, each on its own', functio
         $pid = pcntl_fork();
 
         if ($pid === 0) {
-            fwrite($d, 'c');
-            Io::readable($c);
-            fwrite($report, (string) fread($c, 1));
-            posix_kill(posix_getpid(), SIGKILL);
+            try {
+                fwrite($d, 'c');
+                Io::readable($c);
+                fwrite($report, (string) fread($c, 1));
+            } catch (Throwable $failure) {
+                Forks::tell($report, $failure);
+            } finally {
+                posix_kill(posix_getpid(), SIGKILL);
+            }
         }
 
-        Io::readable($reported);
-        $child = (string) fread($reported, 1);
-        pcntl_waitpid($pid, $status);
+        try {
+            Scope::open(static function () use ($reported): void {
+                Io::readable($reported);
+            }, timeout: Forks::SECONDS);
+            $child = (string) fread($reported, 1_024);
+        } catch (TimedOut) {
+            $child = 'no report from the child within ' . Forks::SECONDS . ' seconds';
+        }
+
+        $status = Forks::reap($pid);
         fwrite($b, 'p');
 
         return [$pid > 0, $child, $parent->await(), pcntl_wifsignaled($status)];

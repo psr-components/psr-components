@@ -16,12 +16,50 @@ final class Context
 
     public static bool $kqueue = false;
 
+    /** @var array<int, int> */
+    private static array $descriptors = [];
+
+    private static int $made = 0;
+
     /** @var array<int, Watcher> */
     private array $watchers = [];
+
+    private readonly int $descriptor;
+
+    private readonly int $serial;
+
+    public function __construct()
+    {
+        $descriptor = 0;
+
+        while (isset(self::$descriptors[$descriptor])) {
+            ++$descriptor;
+        }
+
+        $this->descriptor = $descriptor;
+        $this->serial = ++self::$made;
+        self::$descriptors[$descriptor] = $this->serial;
+    }
+
+    public function __destruct()
+    {
+        unset(self::$descriptors[$this->descriptor]);
+    }
+
+    public static function fork(): void
+    {
+        if (self::$kqueue) {
+            self::$descriptors = [];
+        }
+    }
 
     /** @param list<Event> $events */
     public function add(StreamPollHandle $handle, array $events, mixed $data = null): Watcher
     {
+        if ($this->closed()) {
+            throw new FailedHandleAddException('Failed to add handle', FailedPollOperationException::ERROR_INVALID);
+        }
+
         $stream = $handle->stream;
         $meta = stream_get_meta_data($stream);
 
@@ -46,6 +84,11 @@ final class Context
         $this->watchers[spl_object_id($watcher)] = $watcher;
 
         return $watcher;
+    }
+
+    private function closed(): bool
+    {
+        return (self::$descriptors[$this->descriptor] ?? null) !== $this->serial;
     }
 
     /** @param resource $stream */
@@ -95,6 +138,10 @@ final class Context
     {
         if (self::$waitFailure !== null) {
             throw new FailedPollWaitException('Poll wait failed', self::$waitFailure);
+        }
+
+        if ($this->closed()) {
+            throw new FailedPollWaitException('Poll wait failed', FailedPollOperationException::ERROR_INVALID);
         }
 
         $read = [];

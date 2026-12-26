@@ -228,13 +228,16 @@ final class PollDriver implements Driver
             self::$live[$this] = true;
         }
 
+        $inherited = array_keys($this->watchers);
+        $this->context = null;
+        $this->watchers = [];
         $context = new Context();
         $this->context = $context;
         $this->process = $process;
 
-        foreach ($this->watchers as $id => $_) {
+        foreach ($inherited as $id) {
             $events = $this->events($id);
-            unset($this->watchers[$id], $this->masks[$id], $this->lingering[$id]);
+            unset($this->masks[$id], $this->lingering[$id]);
 
             if ($events === 0) {
                 unset($this->streams[$id]);
