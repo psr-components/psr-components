@@ -6,7 +6,7 @@ Run them with `composer bench:linux`, or `composer bench:linux:jit` for the trac
 
 ## `http-message`
 
-The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than the faster of nyholm and guzzle on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than the faster of nyholm and guzzle on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
@@ -19,7 +19,7 @@ The suite benchmarks six common operations against nyholm/psr7, the fastest wide
 
 ## `http-factory`
 
-The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times the faster of Nyholm's and Guzzle's times on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times the faster of Nyholm's and Guzzle's times on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Nyholm | Guzzle |
 |---|---|---|---|
@@ -33,7 +33,7 @@ The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastes
 
 ## `http-client`
 
-The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI fails a change that makes `Client` take more than 1.10 times the faster of Guzzle and Symfony on any row, and reports the resilient column without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI fails a change that makes `Client` take more than 1.10 times the faster of Guzzle and Symfony on any row, and reports the resilient column without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
@@ -48,7 +48,7 @@ When nothing fails, the decorators cost less than the run-to-run noise. The batc
 
 ### HTTP/3
 
-The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-23:
+The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-23:
 
 | Operation | psr-components | Guzzle | Symfony |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer
 
 ## `http-handlers`
 
-The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-19:
+The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-19:
 
 | Implementation | Time per request |
 | --- | --- |
@@ -80,7 +80,7 @@ CI fails a change that makes the plain pipeline take more than 1.10 times the fa
 
 ## `container`
 
-The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each request, get a request's service, and `get()` a service that's already built. For the request, psr-components and Illuminate open a scope and build a scoped `Request` that the scope keeps for its lifetime; Symfony, PHP-DI and League have no scopes, so they build a non-shared `Request` anew on each call. The plan file sits behind a release link, at `app/current/var/cache/plans.php` where `current` points to `releases/1`. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each request, get a request's service, and `get()` a service that's already built. For the request, psr-components and Illuminate open a scope and build a scoped `Request` that the scope keeps for its lifetime; Symfony, PHP-DI and League have no scopes, so they build a non-shared `Request` anew on each call. The plan file sits behind a release link, at `app/current/var/cache/plans.php` where `current` points to `releases/1`. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Container | Build | Request scope | `get()` of a built service |
 | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ Symfony and PHP-DI compile one container class for the whole app. `writePlans()`
 
 ## `cache`
 
-The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. Rows that end in "with an expiry" read or write an item that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any row except the APCu hit with an expiry, which it reports without gating: `ApcuPool` keeps the exact expiry in each APCu record and checks it against the pool's clock, where `ApcuAdapter` stores the bare value and leaves expiry to APCu. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. Rows that end in "with an expiry" read or write an item that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any row except the APCu hit with an expiry, which it reports without gating: `ApcuPool` keeps the exact expiry in each APCu record and checks it against the pool's clock, where `ApcuAdapter` stores the bare value and leaves expiry to APCu. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
@@ -114,7 +114,7 @@ The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading
 
 ## `simple-cache`
 
-The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20, and for `setMultiple()` from a run on 2026-12-23:
+The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20, and for `setMultiple()` from a run on 2026-12-23:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
@@ -130,7 +130,7 @@ The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, read
 
 ## `log`
 
-The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessageProcessor`, writing to `/dev/null` with one placeholder and one context value. CI fails a change that makes psr-components take more than 1.10 times monolog's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-17:
+The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessageProcessor`, writing to `/dev/null` with one placeholder and one context value. CI fails a change that makes psr-components take more than 1.10 times monolog's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-17:
 
 | Operation | psr-components | Monolog |
 |---|---|---|
@@ -140,7 +140,7 @@ The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessag
 
 ## `event-dispatcher`
 
-The benchmarks compare `EventDispatcher` with symfony/event-dispatcher, dispatching a fresh event each time. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare `EventDispatcher` with symfony/event-dispatcher, dispatching a fresh event each time. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
@@ -153,7 +153,7 @@ Over a `ListenerProvider`, `EventDispatcher` reads the listeners the provider ha
 
 ## `link`
 
-Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, and a link's href and string attribute values are checked together, so building a link usually costs one regular expression. Writing checks a link's attribute values for characters that need encoding in one pass too. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, and a link's href and string attribute values are checked together, so building a link usually costs one regular expression. Writing checks a link's attribute values for characters that need encoding in one pass too. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Implementation | Parse | Write | Build |
 | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ Build measures validation as well as building. `Link` checks the href, every rel
 
 ## `clock`
 
-The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI fails a change that makes `SystemClock` take more than 1.10 times Symfony's time on either `now()` row. It reports `sleep(0)` without gating, because both clocks return in about 27 ns, too close to the timer's resolution for a stable ratio, and the fake rows too, because test doubles' speed matters only in tests. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI fails a change that makes `SystemClock` take more than 1.10 times Symfony's time on either `now()` row. It reports `sleep(0)` without gating, because both clocks return in about 27 ns, too close to the timer's resolution for a stable ratio, and the fake rows too, because test doubles' speed matters only in tests. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
 | Operation | psr-components | Symfony |
 |---|---|---|
@@ -177,3 +177,20 @@ The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both i
 | `now()` on the fake | 0.04 μs | 0.07 μs |
 | `sleep(0.25)` on the fake | 0.35 μs | 0.39 μs |
 | Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.16 μs | 0.29 μs |
+
+## `async`
+
+The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the three on any row except setting and clearing a timeout, which it reports without gating. That row opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.84 times ReactPHP's time, 1.27 times Revolt's and 0.76 times AMPHP's. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-25:
+
+| Operation | psr-components | Revolt | AMPHP | React |
+|---|---|---|---|---|
+| Setting and clearing 10,000 timeouts | 5480 μs | 4299 μs | 7210 μs | 2971 μs |
+| 1,000 tasks sleeping 0 to 999 μs each | 6870 μs | 9155 μs | 13358 μs | 10234 μs |
+| Spawning and joining 1,000 tasks | 708 μs | none | 2758 μs | 5801 μs |
+| Starting a loop and running two tasks that each yield once | 4.2 μs | 34.5 μs | 45.4 μs | 22.4 μs |
+| Passing 10,000 values back and forth between two tasks | 7669 μs | none | 15104 μs | none |
+| 1,000 one-byte round trips over a socket pair | 3560 μs | 5179 μs | none | 7086 μs |
+| 1,000 round trips while 500 idle sockets are watched | 68490 μs | 66373 μs | none | 68184 μs |
+| 100 tasks yielding 1,000 times each | 26642 μs | 109252 μs | 114408 μs | 253769 μs |
+
+On PHP 8.6 the runtime and Revolt's `IoPollDriver` wait with `Io\Poll`, AMPHP runs on that Revolt driver, and ReactPHP keeps its `StreamSelectLoop`. A run in the `php:8.6-cli` image (PHP 8.6.0, OPcache, JIT off, assertions off), which CI reports without gating, kept every other gated row at 0.76 times the fastest competitor's time or less. With 500 idle sockets, psr-components took 1.06 to 1.11 times Revolt's time across four runs, 16.7 ms against 15.0 ms in the last. The gap is the row's own setup: each revolution psr-components spawns 500 tasks that wait on the idle sockets and cancels them, which takes about 5.7 ms, where Revolt registers and cancels 500 callbacks in about 0.9 ms, while the 1,000 round trips alone take about 12.0 ms against Revolt's 13.7 ms.

@@ -17,7 +17,7 @@ final class Queue
         $tail = $this->tail;
         $waiter->before = $tail;
 
-        if (!$tail instanceof \PsrComponents\Async\Internal\Waiter) {
+        if (!$tail instanceof Waiter) {
             $this->head = $waiter;
         } else {
             $tail->after = $waiter;
@@ -30,14 +30,14 @@ final class Queue
     {
         $head = $this->head;
 
-        if (!$head instanceof \PsrComponents\Async\Internal\Waiter) {
+        if (!$head instanceof Waiter) {
             return null;
         }
 
         $next = $head->after;
         $this->head = $next;
 
-        if (!$next instanceof \PsrComponents\Async\Internal\Waiter) {
+        if (!$next instanceof Waiter) {
             $this->tail = null;
         } else {
             $next->before = null;
@@ -63,13 +63,13 @@ final class Queue
         $before = $waiter->before;
         $after = $waiter->after;
 
-        if (!$before instanceof \PsrComponents\Async\Internal\Waiter) {
+        if (!$before instanceof Waiter) {
             $this->head = $after;
         } else {
             $before->after = $after;
         }
 
-        if (!$after instanceof \PsrComponents\Async\Internal\Waiter) {
+        if (!$after instanceof Waiter) {
             $this->tail = $before;
         } else {
             $after->before = $before;
@@ -82,6 +82,6 @@ final class Queue
 
     public function isEmpty(): bool
     {
-        return !$this->head instanceof \PsrComponents\Async\Internal\Waiter;
+        return !$this->head instanceof Waiter;
     }
 }

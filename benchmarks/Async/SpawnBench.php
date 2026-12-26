@@ -11,6 +11,7 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Scope;
 use React\Async;
 use React\EventLoop\Loop;
 use React\Promise;
@@ -31,6 +32,7 @@ final class SpawnBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
     }
@@ -46,10 +48,23 @@ final class SpawnBench
     public function benchSpawnJoin1000(): void
     {
         $this->values = match ($this->name) {
+            'psr-components' => self::psrComponents(),
             'amphp' => self::amphp(),
             'react' => self::react(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    /** @return array<mixed> */
+    private static function psrComponents(): array
+    {
+        $work = [];
+
+        for ($i = 0; $i < self::TASKS; ++$i) {
+            $work[] = static fn(): int => $i;
+        }
+
+        return Scope::all($work);
     }
 
     /** @return array<mixed> */

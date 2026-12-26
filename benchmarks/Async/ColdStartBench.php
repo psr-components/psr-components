@@ -9,6 +9,9 @@ use Generator;
 use InvalidArgumentException;
 use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\ParamProviders;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use React\Async;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise;
@@ -29,6 +32,7 @@ final class ColdStartBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'revolt' => ['name' => 'revolt'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
@@ -43,11 +47,27 @@ final class ColdStartBench
     public function benchColdStart(): void
     {
         $this->finished = match ($this->name) {
+            'psr-components' => self::psrComponents(),
             'revolt' => self::revolt(),
             'amphp' => self::amphp(),
             'react' => self::react(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private static function psrComponents(): int
+    {
+        $work = [];
+
+        for ($i = 0; $i < 2; ++$i) {
+            $work[] = static function (): bool {
+                Task::pass();
+
+                return true;
+            };
+        }
+
+        return new Runtime()->run(static fn(): int => \count(Scope::all($work)));
     }
 
     private static function revolt(): int

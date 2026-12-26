@@ -11,6 +11,8 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Scope;
 use React\Async;
 use React\EventLoop\Loop;
 use React\Promise;
@@ -47,6 +49,7 @@ final class IoBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'revolt' => ['name' => 'revolt'];
         yield 'react' => ['name' => 'react'];
     }
@@ -94,10 +97,49 @@ final class IoBench
     private function roundTrips(array $idle): int
     {
         return match ($this->name) {
+            'psr-components' => self::psrComponents($this->left, $this->right, $idle),
             'revolt' => self::revolt($this->left, $this->right, $idle),
             'react' => self::react($this->left, $this->right, $idle),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    /**
+     * @param resource $left
+     * @param resource $right
+     * @param list<resource> $idle
+     */
+    private static function psrComponents(mixed $left, mixed $right, array $idle): int
+    {
+        return Scope::open(static function (Scope $scope) use ($left, $right, $idle): int {
+            foreach ($idle as $stream) {
+                $scope->spawn(static function () use ($stream): void {
+                    Io::readable($stream);
+                });
+            }
+
+            $received = 0;
+
+            Scope::all([
+                static function () use ($right): void {
+                    for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                        Io::readable($right);
+                        fwrite($right, (string) fread($right, 1));
+                    }
+                },
+                static function () use ($left, &$received): void {
+                    for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                        fwrite($left, 'x');
+                        Io::readable($left);
+                        $received += \strlen((string) fread($left, 1));
+                    }
+                },
+            ]);
+
+            $scope->cancel();
+
+            return $received;
+        });
     }
 
     /**

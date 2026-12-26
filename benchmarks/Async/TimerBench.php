@@ -12,6 +12,8 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use React\Async;
 use React\EventLoop\Loop;
 use Revolt\EventLoop;
@@ -39,6 +41,7 @@ final class TimerBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'revolt' => ['name' => 'revolt'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
@@ -55,6 +58,7 @@ final class TimerBench
     public function benchTimeouts10000(): void
     {
         $this->cancelled = match ($this->name) {
+            'psr-components' => self::psrComponentsTimeouts(),
             'revolt' => self::revoltTimeouts(),
             'amphp' => self::amphpTimeouts(),
             'react' => self::reactTimeouts(),
@@ -67,11 +71,27 @@ final class TimerBench
     public function benchSleeps1000(): void
     {
         $this->order = match ($this->name) {
+            'psr-components' => self::psrComponentsSleeps(),
             'revolt' => self::revoltSleeps(),
             'amphp' => self::amphpSleeps(),
             'react' => self::reactSleeps(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private static function psrComponentsTimeouts(): int
+    {
+        return Scope::open(static function (): int {
+            $body = static function (): void {};
+            $cancelled = 0;
+
+            for ($i = 0; $i < self::TIMEOUTS; ++$i) {
+                Scope::open($body, timeout: self::TIMEOUT);
+                ++$cancelled;
+            }
+
+            return $cancelled;
+        });
     }
 
     private static function revoltTimeouts(): int
@@ -111,6 +131,24 @@ final class TimerBench
         }
 
         return $cancelled;
+    }
+
+    /** @return list<int> */
+    private static function psrComponentsSleeps(): array
+    {
+        $order = [];
+        $work = [];
+
+        for ($i = 0; $i < self::SLEEPERS; ++$i) {
+            $work[] = static function () use ($i, &$order): void {
+                Task::sleep($i / 1_000_000);
+                $order[] = $i;
+            };
+        }
+
+        Scope::all($work);
+
+        return $order;
     }
 
     /** @return list<int> */
