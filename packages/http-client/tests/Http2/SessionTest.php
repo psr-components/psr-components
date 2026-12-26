@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
@@ -11,11 +14,11 @@ use PsrComponents\Http\Client\Internal\Http2\Setting;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
 
 /** @return array{Session, Connection, resource} */
@@ -45,7 +48,7 @@ function sessionSend(Session $session, float $timeout, ?Closure $body = null, st
 it('breaks the session when a frame cannot be written', function (): void {
     [$session, $connection, $peer] = socketSession();
     fclose($peer);
-    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
+    $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
     expect($result)->toBeInstanceOf(Failure::class)
         ->and($result instanceof Failure ? [$result->failure, $result->sent, $result->stale] : [])->toBe([NetworkFailure::Closed, false, true])
@@ -59,33 +62,32 @@ it('reports an idle session dead when it cannot answer the server', function ():
     stream_socket_shutdown($peer, STREAM_SHUT_RD);
     fclose($peer);
 
-    expect(new Loop()->run(static fn(): bool => $session->alive()))->toBeFalse()
+    expect(Tasks::run(static fn(): bool => $session->alive()))->toBeFalse()
         ->and($session->closed())->toBeTrue();
 });
 
 it('times out streams queued behind a blocked frame without breaking the session', function (): void {
     [$session, $connection, $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
-    $results = new Loop()->run(static function () use ($session): array {
+    $results = Tasks::run(static function () use ($session): array {
         $results = [];
-        $loop = Loop::running();
-        $loop->spawn(static function () use ($session, &$results): void {
+        Tasks::spawn(static function () use ($session, &$results): void {
             $results['reader'] = sessionSend($session, 0.3);
         });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.05);
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.05);
             $sent = 0;
             $results['writer'] = sessionSend($session, 1, static function () use (&$sent): ?string {
                 return $sent++ < 256 ? str_repeat('w', 65_536) : null;
             }, 'POST');
         });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.1);
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.1);
             $results['queued'] = sessionSend($session, 0.1);
         });
 
         while (count($results) < 3) {
-            $loop->sleep(0.01);
+            Task::sleep(0.01);
         }
 
         return $results;
@@ -100,28 +102,27 @@ it('times out streams queued behind a blocked frame without breaking the session
 it('reads a response and answers a PING while another stream waits for the socket', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
-    $results = new Loop()->run(static function () use ($session, $peer): array {
+    $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
-        $loop = Loop::running();
-        $loop->spawn(static function () use ($session, &$results): void {
+        Tasks::spawn(static function () use ($session, &$results): void {
             $result = sessionSend($session, 0.3);
             $results['reader'] = [$result, $session->closed()];
         });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.05);
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.05);
             $sent = 0;
             $results['writer'] = sessionSend($session, 0.6, static function () use (&$sent): ?string {
                 return $sent++ < 256 ? str_repeat('w', 65_536) : null;
             }, 'POST');
         });
-        $loop->spawn(static function () use ($peer, &$results): void {
-            Loop::running()->sleep(0.15);
+        Tasks::spawn(static function () use ($peer, &$results): void {
+            Task::sleep(0.15);
             fwrite($peer, H2::response(1, 200) . H2::ping('blocked!'));
             $results['peer'] = [];
         });
 
         while (count($results) < 3) {
-            $loop->sleep(0.01);
+            Task::sleep(0.01);
         }
 
         return $results;
@@ -134,7 +135,7 @@ it('reads a response and answers a PING while another stream waits for the socke
 it('keeps no response body once a stream has finished', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings() . H2::response(1, 200, [], str_repeat('b', 1000)));
-    $sink = new Loop()->run(static function () use ($session): ?WeakReference {
+    $sink = Tasks::run(static function () use ($session): ?WeakReference {
         $result = sessionSend($session, 1);
 
         return is_array($result) ? WeakReference::create($result[2]) : null;
@@ -150,7 +151,7 @@ it('refuses a stream on a session that has broken, as not sent', function (): vo
     [$session, , $peer] = socketSession();
     fclose($peer);
     $alive = $session->alive();
-    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
+    $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
     expect($alive)->toBeFalse()
         ->and($result instanceof Failure ? [$result->failure, $result->sent, $result->stale] : $result)->toBe([NetworkFailure::Closed, false, true]);
@@ -160,7 +161,7 @@ it('reports a stream started after a GOAWAY as unprocessed', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::goaway(0));
     $alive = $session->alive();
-    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 1));
+    $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
     expect($alive)->toBeFalse()
         ->and($result)->toBeInstanceOf(Unprocessed::class);
@@ -170,7 +171,7 @@ it('fails a stream at its timeout while the server floods the connection', funct
     [$session, , $peer] = socketSession();
     $flood = proc_open([PHP_BINARY, '-r', '$s = fopen("php://fd/3", "w"); $f = str_repeat("\x00\x00\x00\xfa\x00\x00\x00\x00\x00", 10000); $end = microtime(true) + 3; while (microtime(true) < $end && @fwrite($s, $f)) {}'], [3 => $peer], $pipes);
     $start = hrtime(true);
-    $result = new Loop()->run(static fn(): Throwable|array => sessionSend($session, 0.3));
+    $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 0.3));
     $elapsed = (float) (hrtime(true) - $start) / 1e9;
 
     if (is_resource($flood)) {
@@ -187,30 +188,25 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     stream_set_blocking($peer, false);
-    $results = new Loop()->run(static function () use ($session, $peer): array {
+    $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
-        $loop = Loop::running();
-        $loop->spawn(static function () use ($session, &$results): void {
+        Tasks::spawn(static function () use ($session, &$results): void {
             $results['timed out'] = sessionSend($session, 0.3);
         });
-        $loop->spawn(static function () use ($session, &$results): void {
-            Loop::running()->sleep(0.05);
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.05);
             $sent = 0;
             $results['writer'] = sessionSend($session, 3, static function () use (&$sent): ?string {
                 return $sent++ < 64 ? str_repeat('w', 65_536) : null;
             }, 'POST');
         });
-        $loop->sleep(0.4);
+        Task::sleep(0.4);
         $received = 0;
         $responded = false;
         $start = hrtime(true);
 
         while (count($results) < 2 && hrtime(true) - $start < 4_000_000_000) {
-            try {
-                $loop->readable($peer, Deadline::in(0.05));
-            } catch (Failure) {
-            }
-
+            Io::readable($peer, 0.05);
             $received += strlen((string) fread($peer, 1_048_576));
 
             if (!$responded && $received >= 4_194_304) {
@@ -230,15 +226,14 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
 it('writes the HEADERS of streams opened together in one go', function (): void {
     [$session, , $peer] = socketSession();
     stream_set_blocking($peer, false);
-    [$before, $after] = new Loop()->run(static function () use ($session, $peer): array {
-        $loop = Loop::running();
+    [$before, $after] = Tasks::run(static function () use ($session, $peer): array {
 
         foreach ([1, 2, 3] as $stream) {
-            $loop->spawn(static fn(): Throwable|array => sessionSend($session, 0.05));
+            Tasks::spawn(static fn(): Throwable|array => sessionSend($session, 0.05));
         }
 
         $before = (string) fread($peer, 65_536);
-        $loop->pass();
+        Task::pass();
 
         return [$before, (string) fread($peer, 65_536)];
     });
@@ -258,7 +253,7 @@ it('writes the HEADERS of streams opened together in one go', function (): void 
 it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_LIST_SIZE of the server, and sends none of it', function (): void {
     [$session, , $peer] = socketSession();
     fwrite($peer, H2::settings([Setting::MaxHeaderListSize->value => 180]));
-    [$alive, $small, $large] = new Loop()->run(static function () use ($session): array {
+    [$alive, $small, $large] = Tasks::run(static function () use ($session): array {
         $alive = $session->alive();
 
         try {
@@ -281,5 +276,34 @@ it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_
         ->and($small)->toBeNull()
         ->and($large)->toBe('its header fields take 226 bytes counted as the server counts them (each name and value plus 32), above the 180 bytes the server accepts in SETTINGS_MAX_HEADER_LIST_SIZE. Send fewer or shorter headers')
         ->and($types)->not->toContain(FrameType::Headers->value)
+        ->and($session->closed())->toBeFalse();
+});
+
+it('hands the read to a parked request when the reader is cancelled', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $results = Tasks::run(static function () use ($session, $peer): array {
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, &$results): void {
+            $results['reader'] = sessionSend($session, 5);
+        });
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.02);
+            $results['parked'] = sessionSend($session, 5);
+        });
+        Task::sleep(0.05);
+        $reader->cancel();
+        Task::sleep(0.05);
+        fwrite($peer, H2::response(3, 200));
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results['reader'])->toBeInstanceOf(Cancelled::class)
+        ->and($results['parked'])->toBeArray()
         ->and($session->closed())->toBeFalse();
 });

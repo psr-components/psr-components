@@ -8,6 +8,8 @@ use Closure;
 use Fiber;
 use LogicException;
 use Override;
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
@@ -108,6 +110,10 @@ final class Session implements Multiplexed
      */
     private array $parked = [];
 
+    private bool $reading = false;
+
+    private readonly Condition $waiters;
+
     public function __construct(
         private readonly Connection $connection,
         private readonly HpackCodec $hpack = new Hpack(),
@@ -123,6 +129,7 @@ final class Session implements Multiplexed
             ]))
             . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
         $this->queued = strlen($this->outbox);
+        $this->waiters = new Condition();
     }
 
     /**
@@ -295,6 +302,14 @@ final class Session implements Multiplexed
     /** @param Closure(): bool $done */
     private function await(Closure $done, Deadline $deadline): void
     {
+        if (Runtime::running()) {
+            while (!$done()) {
+                $this->take($deadline);
+            }
+
+            return;
+        }
+
         while (!$done()) {
             if ($this->reader instanceof Fiber) {
                 $this->park($deadline);
@@ -310,6 +325,26 @@ final class Session implements Multiplexed
                 $this->reader = null;
                 $this->wake();
             }
+        }
+    }
+
+    private function take(Deadline $deadline): void
+    {
+        if ($this->reading) {
+            if (!$this->waiters->wait($deadline->remaining())) {
+                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+            }
+
+            return;
+        }
+
+        $this->reading = true;
+
+        try {
+            $this->pump($deadline);
+        } finally {
+            $this->reading = false;
+            $this->waiters->wakeAll();
         }
     }
 
