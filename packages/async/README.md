@@ -18,12 +18,23 @@ use PsrComponents\Async\{Io, Runtime, Scope};
     fn() => $api->orders(7),
 ]);
 
-new Runtime(logger: $logger)->run(function () use ($server): void {
-    Scope::open(function (Scope $scope) use ($server): void {
+new Runtime(logger: $logger)->run(function () use ($server, $logger): void {
+    Scope::open(function (Scope $scope) use ($server, $logger): void {
         for (;;) {
             Io::readable($server);
-            $connection = stream_socket_accept($server, 0);
-            $scope->spawn(static fn() => serve($connection));
+            $connection = @stream_socket_accept($server, 0);
+
+            if ($connection !== false) {
+                $scope->spawn(static function () use ($connection, $logger): void {
+                    try {
+                        serve($connection);
+                    } catch (Exception $exception) {
+                        $logger->error('A connection failed.', ['exception' => $exception]);
+                    } finally {
+                        fclose($connection);
+                    }
+                });
+            }
         }
     });
 });
@@ -31,11 +42,11 @@ new Runtime(logger: $logger)->run(function () use ($server): void {
 $reply = Scope::open(function () use ($socket): string {
     Io::readable($socket);
 
-    return fread($socket, 8192);
+    return (string) fread($socket, 8192);
 }, timeout: 2.5);
 ```
 
-The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own. The third throws `TimedOut` if nothing arrives within 2.5 seconds.
+The first call needs no runtime: it runs both closures at once, overlapping their waits, and returns their values when both have finished. The second serves each connection on a non-blocking server socket in a task of its own, which catches its own failures and closes its connection, so one client cannot stop the server ([a server's accept loop](docs/scopes.md#a-servers-accept-loop)). The third throws `TimedOut` if nothing arrives within 2.5 seconds.
 
 ## Usage
 
@@ -97,7 +108,7 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | `ScopeClosed` | `spawn()` on a scope that has returned |
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
 | `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
-| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher |
+| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
 | `FiberLimit` | the process cannot start another Fiber; `fibers` counts the live ones |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 
