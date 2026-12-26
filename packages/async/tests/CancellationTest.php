@@ -1,0 +1,704 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\ProbeClock;
+use PsrComponents\Async\Tests\Support\Records;
+use PsrComponents\Async\Tests\Support\Virtual;
+use PsrComponents\Clock\Testing\FakeClock;
+
+it('delivers Cancelled where a cancelled task waits, and its scope does not fail', function (): void {
+    $log = [];
+    [$value, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): string {
+        $task = $scope->spawn(static function () use (&$log): void {
+            try {
+                Task::sleep(10);
+            } catch (Cancelled $cancelled) {
+                $log[] = 'cancelled';
+
+                throw $cancelled;
+            }
+        });
+        Task::sleep(1);
+        $task->cancel();
+
+        try {
+            $task->await();
+        } catch (Cancelled) {
+            $log[] = 'await threw';
+        }
+
+        return 'body value';
+    });
+
+    expect($value)->toBe('body value')->and($log)->toBe(['cancelled', 'await threw'])->and(Virtual::elapsed($clock))->toBe(1.0);
+});
+
+it('repeats Cancelled at every later suspension point', function (): void {
+    $caught = 0;
+    Virtual::scope(static function (Scope $scope) use (&$caught): void {
+        $task = $scope->spawn(static function () use (&$caught): void {
+            for ($i = 0; $i < 3; ++$i) {
+                try {
+                    Task::sleep(10);
+                } catch (Throwable) {
+                    ++$caught;
+                }
+            }
+        });
+        Task::pass();
+        $task->cancel();
+    });
+
+    expect($caught)->toBe(3);
+});
+
+it('never runs a task cancelled before its first turn', function (): void {
+    $ran = false;
+    Scope::open(static function (Scope $scope) use (&$ran): void {
+        $scope->spawn(static function () use (&$ran): void {
+            $ran = true;
+        })->cancel();
+    });
+
+    expect($ran)->toBeFalse();
+});
+
+it('cancels the tasks of a scope, not its body', function (): void {
+    $log = [];
+    [$value] = Virtual::scope(static function (Scope $scope) use (&$log): string {
+        foreach ([1, 2] as $n) {
+            $scope->spawn(static function () use (&$log, $n): void {
+                try {
+                    Task::sleep(10);
+                } finally {
+                    $log[] = "task {$n} unwound";
+                }
+            });
+        }
+        Task::sleep(1);
+        $scope->cancel();
+        Task::sleep(1);
+        $late = $scope->spawn(static fn(): string => 'spawned after cancel');
+
+        return $late->await();
+    });
+
+    expect($value)->toBe('spawned after cancel')->and($log)->toEqualCanonicalizing(['task 1 unwound', 'task 2 unwound']);
+});
+
+it('cancels everything under a cancelled task', function (): void {
+    $log = [];
+    Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $task = $scope->spawn(static function () use (&$log): void {
+            Scope::open(static function (Scope $inner) use (&$log): void {
+                $inner->spawn(static function () use (&$log): void {
+                    try {
+                        Task::sleep(10);
+                    } finally {
+                        $log[] = 'grandchild unwound';
+                    }
+                });
+
+                try {
+                    Task::sleep(10);
+                } finally {
+                    $log[] = 'inner body unwound';
+                }
+            });
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toEqualCanonicalizing(['grandchild unwound', 'inner body unwound']);
+});
+
+it('runs clean-up that waits inside a shield, then cancels again', function (): void {
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $task = $scope->spawn(static function () use (&$log): void {
+            try {
+                Task::sleep(10);
+            } finally {
+                Scope::shield(static function () use (&$log): void {
+                    Task::sleep(2);
+                    $log[] = 'cleaned up';
+                }, timeout: 5);
+
+                try {
+                    Task::pass();
+                } catch (Cancelled) {
+                    $log[] = 'cancelled again';
+                }
+            }
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toBe(['cleaned up', 'cancelled again'])->and(Virtual::elapsed($clock))->toBe(3.0);
+});
+
+it('does not enter a shield that is running when its task is cancelled', function (): void {
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $task = $scope->spawn(static function () use (&$log): void {
+            Scope::open(static function () use (&$log): void {
+                Scope::shield(static function (Scope $shield) use (&$log): void {
+                    $shield->spawn(static function () use (&$log): void {
+                        Task::sleep(2);
+                        $log[] = 'task in the shield finished';
+                    });
+                    Scope::open(static function () use (&$log): void {
+                        Task::sleep(2);
+                        $log[] = 'scope in the shield finished';
+                    });
+                }, timeout: 5);
+
+                try {
+                    Task::pass();
+                } catch (Cancelled $cancelled) {
+                    $log[] = 'cancelled after the shield';
+
+                    throw $cancelled;
+                }
+            });
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toBe(['scope in the shield finished', 'task in the shield finished', 'cancelled after the shield'])
+        ->and(Virtual::elapsed($clock))->toBe(2.0);
+});
+
+it('times a shield out', function (): void {
+    [$seconds] = Virtual::run(static function (): float {
+        try {
+            Scope::shield(static fn() => Task::sleep(10), timeout: 2);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($seconds)->toBe(2.0);
+});
+
+it('throws TimedOut when the timeout interrupts the body', function (): void {
+    [$seconds, $clock] = Virtual::run(static function (): float {
+        try {
+            Scope::open(static fn() => Task::sleep(10), timeout: 2.5);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($seconds)->toBe(2.5)->and(Virtual::elapsed($clock))->toBe(2.5);
+});
+
+it('throws TimedOut when the timeout interrupts a task after the body returned', function (): void {
+    [$timedOut] = Virtual::run(static function (): bool {
+        try {
+            Scope::open(static function (Scope $scope): string {
+                $scope->spawn(static fn() => Task::sleep(10));
+
+                return 'body value';
+            }, timeout: 2);
+        } catch (TimedOut) {
+            return true;
+        }
+
+        return false;
+    });
+
+    expect($timedOut)->toBeTrue();
+});
+
+it('keeps the value when nothing was interrupted', function (): void {
+    [$value, $clock] = Virtual::run(static function (): string {
+        $value = Scope::open(static function (): string {
+            Task::sleep(1);
+
+            return 'in time';
+        }, timeout: 60);
+        Task::sleep(1);
+
+        return $value;
+    });
+
+    expect($value)->toBe('in time')->and(Virtual::elapsed($clock))->toBe(2.0);
+});
+
+it('keeps the value of a body that caught the Cancelled of its timeout', function (): void {
+    [$value, $clock] = Virtual::run(static fn(): string => Scope::open(static function (): string {
+        try {
+            Task::sleep(10);
+        } catch (Cancelled) {
+            return 'caught';
+        }
+
+        return 'slept';
+    }, timeout: 1));
+
+    expect($value)->toBe('caught')->and(Virtual::elapsed($clock))->toBe(1.0);
+});
+
+it('leaves no timer behind once open() has returned or thrown', function (): void {
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+    $timers = static function () use ($runtime): int {
+        $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+
+        return new ReflectionProperty(Loop::class, 'timers')->getValue($loop)?->count() ?? 0;
+    };
+    $counts = $runtime->run(static function () use ($timers): array {
+        $counts = [];
+        Scope::open(static fn(): int => 1, timeout: 60);
+        $counts[] = $timers();
+
+        try {
+            Scope::shield(static fn() => throw new DomainException('boom'), timeout: 60);
+        } catch (DomainException) {
+            $counts[] = $timers();
+        }
+
+        return $counts;
+    });
+
+    expect($counts)->toBe([0, 0]);
+});
+
+it('times out at the first suspension with a timeout of zero', function (Closure $suspend): void {
+    $log = [];
+    [$timedOut] = Virtual::run(static function () use (&$log, $suspend): bool {
+        try {
+            Scope::open(static function () use (&$log, $suspend): void {
+                $log[] = 'started';
+                $suspend();
+                $log[] = 'not reached';
+            }, timeout: 0);
+        } catch (TimedOut) {
+            return true;
+        }
+
+        return false;
+    });
+
+    expect($timedOut)->toBeTrue()->and($log)->toBe(['started']);
+})->with([
+    'sleep' => [static fn() => Task::sleep(1)],
+    'sleep(0)' => [static fn() => Task::sleep(0)],
+    'pass' => [static fn() => Task::pass()],
+]);
+
+it('rethrows the failure, not the timeout, when a task failed first', function (): void {
+    $boom = new DomainException('boom');
+
+    expect(static fn() => Virtual::scope(static function (Scope $scope) use ($boom): void {
+        $scope->spawn(static function () use ($boom): never {
+            Task::sleep(1);
+
+            throw $boom;
+        });
+        Task::sleep(10);
+    }, timeout: 2))->toThrow($boom);
+});
+
+it('rethrows Cancelled from a scope its parent cancelled', function (): void {
+    $log = [];
+    Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $task = $scope->spawn(static function () use (&$log): void {
+            try {
+                Scope::open(static fn() => Task::sleep(10));
+            } catch (Cancelled $cancelled) {
+                $log[] = 'open rethrew Cancelled';
+
+                throw $cancelled;
+            }
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toBe(['open rethrew Cancelled']);
+});
+
+it('interrupts the siblings and the body when a task fails', function (): void {
+    $log = [];
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $records = new Records();
+
+    try {
+        Virtual::scope(static function (Scope $scope) use (&$log): void {
+            $scope->spawn(static function () use (&$log): void {
+                try {
+                    Task::sleep(10);
+                } finally {
+                    $log[] = 'sibling unwound';
+                }
+            });
+            $scope->spawn(static function (): never {
+                Task::sleep(1);
+
+                throw new DomainException('boom');
+            });
+
+            try {
+                Task::sleep(10);
+            } finally {
+                $log[] = 'body unwound';
+            }
+        }, $records, $clock);
+    } catch (DomainException) {
+    }
+
+    expect($log)->toEqualCanonicalizing(['sibling unwound', 'body unwound'])->and(Virtual::elapsed($clock))->toBe(1.0)
+        ->and($records->records)->toBe([]);
+});
+
+it('treats a Cancelled that escapes an uncancelled task as its failure', function (): void {
+    $failed = false;
+
+    try {
+        Scope::open(static function (Scope $scope): void {
+            $victim = $scope->spawn(static fn() => Task::sleep(10));
+            $scope->spawn(static fn() => $victim->await());
+            Task::pass();
+            $victim->cancel();
+        });
+    } catch (Cancelled) {
+        $failed = true;
+    }
+
+    expect($failed)->toBeTrue();
+});
+
+it('delivers Cancelled as an Error that catch (Exception) lets through', function (): void {
+    $caught = [];
+    Virtual::scope(static function (Scope $scope) use (&$caught): void {
+        $task = $scope->spawn(static function () use (&$caught): void {
+            try {
+                try {
+                    Task::sleep(10);
+                } catch (Exception) {
+                    $caught[] = Exception::class;
+                }
+            } catch (Error $error) {
+                $caught[] = $error::class;
+            }
+        });
+        Task::pass();
+        $task->cancel();
+    });
+
+    expect($caught)->toBe([Cancelled::class]);
+});
+
+it('does nothing when a finished task or a returned scope is cancelled', function (): void {
+    [$kept] = Virtual::run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $task = $scope->spawn(static fn(): int => 4);
+        Task::pass();
+
+        return [$scope, $task];
+    }));
+    [$scope, $task] = $kept;
+    $scope->cancel();
+    $task->cancel();
+
+    expect($task->await())->toBe(4);
+});
+
+it('rejects a shield timeout it cannot keep', function (float|int $timeout): void {
+    try {
+        Scope::shield(static fn(): int => 1, $timeout);
+    } catch (InvalidOption $exception) {
+        expect($exception->option)->toBe('timeout');
+
+        return;
+    }
+
+    throw new RuntimeException('InvalidOption was not thrown.');
+})->with([-1, NAN, INF]);
+
+it('runs a shield outside any runtime', function (): void {
+    expect(Scope::shield(static fn(Scope $scope): int => $scope->spawn(static fn(): int => 6)->await(), timeout: 1))->toBe(6);
+});
+
+it('throws Cancelled from await() in a cancelled task without waiting', function (): void {
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $slow = $scope->spawn(static fn() => Task::sleep(5));
+        $task = $scope->spawn(static function () use ($slow, &$log): void {
+            try {
+                Task::sleep(10);
+            } finally {
+                try {
+                    $slow->await();
+                    $log[] = 'await returned';
+                } catch (Cancelled) {
+                    $log[] = 'await threw';
+                }
+            }
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toBe(['await threw'])->and(Virtual::elapsed($clock))->toBe(5.0);
+});
+
+it('takes a cancelled task off the queue it waited in', function (): void {
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $slow = $scope->spawn(static function (): string {
+            Task::sleep(2);
+
+            return 'slow finished';
+        });
+        $waiter = $scope->spawn(static function () use ($slow, &$log): void {
+            try {
+                $slow->await();
+            } finally {
+                Scope::shield(static function () use (&$log): void {
+                    Task::sleep(5);
+                    $log[] = 'slept in the shield';
+                }, timeout: 10);
+            }
+        });
+        Task::sleep(1);
+        $waiter->cancel();
+        $log[] = $slow->await();
+    });
+
+    expect($log)->toBe(['slow finished', 'slept in the shield'])->and(Virtual::elapsed($clock))->toBe(6.0);
+});
+
+it('waits in open() for the tasks of a scope whose task was cancelled', function (bool $bodyWaits): void {
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log, $bodyWaits): void {
+        $task = $scope->spawn(static function () use (&$log, $bodyWaits): void {
+            try {
+                Scope::open(static function (Scope $inner) use (&$log, $bodyWaits): void {
+                    $inner->spawn(static function () use (&$log): void {
+                        try {
+                            Task::sleep(10);
+                        } finally {
+                            Scope::shield(static function () use (&$log): void {
+                                Task::sleep(2);
+                                $log[] = 'task cleaned up';
+                            }, timeout: 5);
+                        }
+                    });
+
+                    if ($bodyWaits) {
+                        Task::sleep(10);
+                    }
+                });
+            } finally {
+                $log[] = 'open returned';
+            }
+        });
+        Task::sleep(1);
+        $task->cancel();
+    });
+
+    expect($log)->toBe(['task cleaned up', 'open returned'])->and(Virtual::elapsed($clock))->toBe(3.0);
+})->with(['while the body waits' => [true], 'while open() joins' => [false]]);
+
+it('waits in open() for the tasks of a scope whose own deadline passed during the join', function (): void {
+    $log = [];
+    [$seconds, $clock] = Virtual::run(static function () use (&$log): float {
+        try {
+            Scope::open(static function (Scope $scope) use (&$log): void {
+                $scope->spawn(static function () use (&$log): void {
+                    try {
+                        Task::sleep(10);
+                    } finally {
+                        Scope::shield(static function () use (&$log): void {
+                            Task::sleep(2);
+                            $log[] = 'task cleaned up';
+                        }, timeout: 5);
+                    }
+                });
+            }, timeout: 1);
+        } catch (TimedOut $timedOut) {
+            $log[] = 'open threw TimedOut';
+            Task::sleep(1);
+            $log[] = 'slept after';
+
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($seconds)->toBe(1.0)->and($log)->toBe(['task cleaned up', 'open threw TimedOut', 'slept after'])->and(Virtual::elapsed($clock))->toBe(4.0);
+});
+
+it('throws Cancelled at once from every suspending call of a task being torn down', function (): void {
+    $records = new Records();
+    $log = [];
+    $tasks = [];
+    $caught = null;
+    [, $clock] = Virtual::run(static function () use (&$log, &$tasks, &$caught): void {
+        try {
+            Scope::open(static function (Scope $scope) use (&$log, &$tasks): void {
+                $scope->spawn(static function () use (&$log, &$tasks): void {
+                    Scope::open(static function (Scope $inner) use (&$log, &$tasks): void {
+                        $inner->spawn(static function () use (&$log, &$tasks): void {
+                            try {
+                                Task::sleep(5);
+                            } finally {
+                                try {
+                                    Task::sleep(1);
+                                    $log[] = 'slept';
+                                } catch (Cancelled) {
+                                    $log[] = 'sleep threw';
+                                }
+
+                                try {
+                                    Task::pass();
+                                    $log[] = 'passed';
+                                } catch (Cancelled) {
+                                    $log[] = 'pass threw';
+                                }
+
+                                $log[] = Scope::open(static function (Scope $late) use (&$tasks): string {
+                                    $tasks[] = $late->spawn(static fn(): string => 'ran');
+
+                                    return 'scope returned';
+                                });
+                                $log[] = Scope::shield(static function () use (&$log): string {
+                                    $log[] = 'shield body ran';
+
+                                    try {
+                                        Task::sleep(1);
+                                    } catch (Cancelled) {
+                                        return 'sleep in the shield threw';
+                                    }
+
+                                    return 'slept in the shield';
+                                }, timeout: 1);
+                                Task::sleep(1);
+                            }
+                        });
+                        Task::pass();
+                        Fiber::suspend();
+                    });
+                });
+            });
+        } catch (ForeignSuspension $caught) {
+        }
+    }, $records);
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)
+        ->and($log)->toBe(['sleep threw', 'pass threw', 'scope returned', 'shield body ran', 'sleep in the shield threw'])
+        ->and($tasks)->toHaveCount(1)->and($tasks[0]->done)->toBeTrue()->and(static fn() => $tasks[0]->await())->toThrow(Cancelled::class)
+        ->and($clock->slept())->toBe([5.0])->and(Virtual::elapsed($clock))->toBe(0.0)->and($records->records)->toBe([]);
+});
+
+it('throws Cancelled at once from a suspending call of a task that suspended its Fiber itself', function (): void {
+    $log = [];
+    Virtual::run(static function () use (&$log): void {
+        try {
+            Scope::open(static function (Scope $scope) use (&$log): void {
+                $scope->spawn(static fn(): int => 1);
+                Task::pass();
+                $scope->spawn(static function () use (&$log): void {
+                    try {
+                        Fiber::suspend();
+                    } finally {
+                        try {
+                            Task::sleep(1);
+                            $log[] = 'slept';
+                        } catch (Cancelled) {
+                            $log[] = 'sleep threw';
+                        }
+                    }
+                });
+            });
+        } catch (ForeignSuspension) {
+            $log[] = 'scope failed';
+        }
+    });
+
+    expect($log)->toBe(['sleep threw', 'scope failed']);
+});
+
+it('throws Cancelled at once from a suspending call of a run being discarded', function (): void {
+    $clock = new ProbeClock();
+    $runtime = new Runtime($clock);
+    $boom = new DomainException('clock failed');
+    $reads = 0;
+    $log = [];
+    $clock->probe = static function () use ($clock, $boom, &$reads): void {
+        if (Loop::strand() === null && ++$reads === 2) {
+            $clock->probe = null;
+
+            throw $boom;
+        }
+    };
+
+    $caught = null;
+
+    try {
+        $runtime->run(static function () use (&$log): void {
+            try {
+                Task::sleep(1);
+            } finally {
+                try {
+                    Task::sleep(1);
+                } catch (Cancelled) {
+                    $log[] = 'sleep threw';
+                }
+            }
+        });
+    } catch (DomainException $caught) {
+    }
+
+    expect($caught)->toBe($boom)->and($log)->toBe(['sleep threw'])->and($clock->clock->slept())->toBe([1.0]);
+});
+
+it('clears the deadline of a scope it tears down', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $runtime = new Runtime($clock);
+    $kept = null;
+    $caught = null;
+
+    try {
+        $runtime->run(static function () use (&$kept): void {
+            Scope::open(static function (Scope $scope) use (&$kept): void {
+                $scope->spawn(static function () use (&$kept): void {
+                    Scope::open(static function () use (&$kept): void {
+                        $kept = Fiber::getCurrent();
+                        Fiber::suspend();
+                    }, timeout: 5);
+                });
+            });
+        });
+    } catch (ForeignSuspension $caught) {
+    }
+
+    $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+    $timers = new ReflectionProperty(Loop::class, 'timers')->getValue($loop);
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)->and($kept)->toBeInstanceOf(Fiber::class)
+        ->and($timers?->count() ?? 0)->toBe(0)
+        ->and($runtime->run(static function (): string {
+            Task::sleep(10);
+
+            return 'second';
+        }))->toBe('second')->and(Virtual::elapsed($clock))->toBe(10.0);
+});

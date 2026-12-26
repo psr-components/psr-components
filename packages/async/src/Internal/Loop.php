@@ -34,6 +34,8 @@ final class Loop implements Scheduler
 
     private static ?self $default = null;
 
+    private static int $dying = 0;
+
     /**
      * @psalm-var list<Fiber>
      * @phpstan-var list<Fiber<mixed, mixed, mixed, mixed>>
@@ -69,7 +71,17 @@ final class Loop implements Scheduler
     {
         $strand = self::$current;
 
-        return $strand instanceof Strand && $strand->fiber === Fiber::getCurrent() ? $strand : null;
+        if (!$strand instanceof Strand) {
+            return null;
+        }
+
+        $fiber = Fiber::getCurrent();
+
+        if ($strand->fiber === $fiber) {
+            return $strand;
+        }
+
+        return $fiber instanceof Fiber && spl_object_id($fiber) === self::$dying ? $strand : null;
     }
 
     /**
@@ -138,6 +150,7 @@ final class Loop implements Scheduler
         }
 
         $home->firstChild = $strand;
+        $strand->halted = $home->cancelled;
         $strand->cancelled = $home->cancelled;
         $this->ready[] = $strand;
 
@@ -159,6 +172,11 @@ final class Loop implements Scheduler
     public function park(?Queue $queue = null): mixed
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
+
+        if ($strand->cancelled) {
+            throw new Cancelled();
+        }
+
         $queue?->push($strand);
         $strand->state = Strand::WAITING;
         Fiber::suspend();
@@ -178,6 +196,13 @@ final class Loop implements Scheduler
         }
     }
 
+    public function join(Strand $strand): void
+    {
+        $strand->state = Strand::WAITING;
+        Fiber::suspend();
+        $strand->state = Strand::RUNNING;
+    }
+
     public function wake(Strand $strand, mixed $value = null): void
     {
         if ($strand->state === Strand::WAITING) {
@@ -194,11 +219,39 @@ final class Loop implements Scheduler
         }
     }
 
+    public function interrupt(Strand $strand): void
+    {
+        $state = $strand->state;
+
+        if ($state === Strand::WAITING) {
+            $strand->failure = new Cancelled();
+            $this->schedule($strand);
+        } elseif ($state === Strand::PASSING) {
+            $strand->failure = new Cancelled();
+        }
+    }
+
+    public function deadline(Frame $frame, int $nanoseconds): void
+    {
+        $now = $this->now();
+        ($this->timers ??= new Timers())->set($frame, $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST);
+    }
+
+    public function clear(Waiter $waiter): void
+    {
+        $this->timers?->clear($waiter);
+    }
+
     #[Override]
     public function sleep(float|int $seconds): void
     {
         $nanoseconds = Options::nanoseconds('seconds', $seconds);
         $strand = self::$current ?? throw new LogicException('Only a running task can sleep on the loop; call it from inside Runtime::run().');
+
+        if ($strand->cancelled) {
+            throw new Cancelled();
+        }
+
         $this->virtual?->record($seconds);
 
         if ($nanoseconds === 0) {
@@ -216,10 +269,22 @@ final class Loop implements Scheduler
     public function pass(): void
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can pass; call it from inside Runtime::run().');
-        $strand->state = Strand::READY;
+
+        if ($strand->cancelled) {
+            throw new Cancelled();
+        }
+
+        $strand->state = Strand::PASSING;
         $this->ready[] = $strand;
         Fiber::suspend();
         $strand->state = Strand::RUNNING;
+        $failure = $strand->failure;
+
+        if ($failure instanceof Throwable) {
+            $strand->failure = null;
+
+            throw $failure;
+        }
     }
 
     /**
@@ -262,6 +327,8 @@ final class Loop implements Scheduler
                 while (($waiter = $timers->take($now)) instanceof Waiter) {
                     if ($waiter instanceof Strand) {
                         $this->wake($waiter);
+                    } elseif ($waiter instanceof Frame) {
+                        $waiter->expire();
                     }
                 }
 
@@ -302,14 +369,23 @@ final class Loop implements Scheduler
     private function release(Strand $from): void
     {
         $strands = [$from];
-        $fibers = [];
+        $dying = [];
 
         while (($strand = array_pop($strands)) instanceof Strand) {
-            $fibers[] = $strand->fiber;
-            $strand->fiber = null;
+            $strand->halted = true;
+            $strand->cancelled = true;
+
+            if ($strand->fiber instanceof Fiber) {
+                $dying[spl_object_id($strand->fiber)] = $strand;
+            }
 
             for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
                 $frame->closed = true;
+                $frame->cancelled = true;
+
+                if ($frame->slot >= 0) {
+                    $this->timers?->clear($frame);
+                }
 
                 for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
                     $this->forget($child);
@@ -318,6 +394,19 @@ final class Loop implements Scheduler
 
                 $frame->firstChild = null;
             }
+        }
+
+        $running = self::$current;
+
+        try {
+            foreach ($dying as $id => $strand) {
+                self::$current = $strand;
+                self::$dying = $id;
+                $strand->fiber = null;
+            }
+        } finally {
+            self::$current = $running;
+            self::$dying = 0;
         }
     }
 
@@ -330,7 +419,6 @@ final class Loop implements Scheduler
         }
 
         $strand->state = Strand::RUNNING;
-        $strand->cancelled = true;
         $strand->error ??= new Cancelled();
         $strand->finish();
     }
@@ -368,6 +456,7 @@ final class Loop implements Scheduler
                 self::$spare[] = $fiber;
             }
         } elseif ($strand->state === Strand::RUNNING) {
+            unset($fiber);
             $work = new ReflectionFunction($strand->work);
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
             $this->release($strand);

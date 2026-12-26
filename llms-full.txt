@@ -105,7 +105,9 @@ final readonly class Scope
 {
     public function __construct(Internal\Frame $frame);
     public static function open(\Closure $body, float|int|null $timeout = null): mixed;
+    public static function shield(\Closure $body, float|int $timeout): mixed;
     public function spawn(\Closure $work): Task;
+    public function cancel(): void;
 }
 ```
 
@@ -120,6 +122,7 @@ final class Task
     public function __construct(Internal\Strand $strand);
     public static function sleep(float|int $seconds): void;
     public static function pass(): void;
+    public function cancel(): void;
     public function await(): mixed;
 }
 ```
