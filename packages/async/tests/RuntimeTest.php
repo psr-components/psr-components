@@ -11,6 +11,7 @@ use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
 use PsrComponents\Async\Tests\Support\Records;
@@ -307,3 +308,38 @@ it('hides the running task from the frame of a loop it drives', function (): voi
 
     expect($outer)->not->toBeNull()->and($seen)->not->toContain($outer)->and($seen)->toContain(null);
 });
+
+it('says whether the caller is a task', function (): void {
+    $inside = [];
+    $outside = Runtime::running();
+    new Runtime()->run(static function () use (&$inside): void {
+        $inside['root task'] = Runtime::running();
+        Scope::open(static function (Scope $scope) use (&$inside): void {
+            $scope->spawn(static function () use (&$inside): void {
+                $inside['spawned task'] = Runtime::running();
+            });
+        });
+        $inside['nested run'] = new Runtime()->run(static fn(): bool => Runtime::running());
+        $fiber = new Fiber(static fn(): bool => Runtime::running());
+        $fiber->start();
+        $inside['Fiber of another scheduler, started in a task'] = $fiber->getReturn();
+    });
+    $inside['default runtime'] = Scope::open(static fn(): bool => Runtime::running());
+
+    expect($outside)->toBeFalse()
+        ->and($inside)->toBe([
+            'root task' => true,
+            'spawned task' => true,
+            'nested run' => true,
+            'Fiber of another scheduler, started in a task' => false,
+            'default runtime' => true,
+        ])
+        ->and(Runtime::running())->toBeFalse();
+});
+
+it('is true in a task whatever the clock and the backend', function (Closure $run): void {
+    expect($run(static fn(): bool => Runtime::running()))->toBeTrue();
+})->with([
+    'virtual clock' => [static fn(Closure $main): mixed => Virtual::run($main)[0]],
+    ...Backends::runners(),
+]);

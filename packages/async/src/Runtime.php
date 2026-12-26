@@ -11,7 +11,7 @@ use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Drivers;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Options;
-use PsrComponents\Clock\SystemClock;
+use PsrComponents\Async\Internal\Strand;
 
 final readonly class Runtime
 {
@@ -28,7 +28,7 @@ final readonly class Runtime
         }
 
         $this->backend = Drivers::detect();
-        $this->loop = new Loop($clock ?? new SystemClock(), $logger, $nanoseconds, backend: $this->backend);
+        $this->loop = new Loop($clock, $logger, $nanoseconds, backend: $this->backend);
     }
 
     /**
@@ -39,5 +39,10 @@ final readonly class Runtime
     public function run(Closure $main): mixed
     {
         return Loop::strand()?->loop === $this->loop ? $main() : $this->loop->run($main);
+    }
+
+    public static function running(): bool
+    {
+        return Loop::strand() instanceof Strand;
     }
 }
