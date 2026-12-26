@@ -23,17 +23,7 @@ final readonly class Scope
      */
     public static function open(Closure $body, float|int|null $timeout = null): mixed
     {
-        $nanoseconds = $timeout === null ? null : Options::nanoseconds('timeout', $timeout);
-        $strand = Loop::strand();
-
-        if (!$strand instanceof Strand) {
-            return Loop::outside(static fn(): mixed => self::open($body, $timeout));
-        }
-
-        $frame = new Frame($strand->loop, $strand, $nanoseconds, false);
-
-        /** @var T */
-        return $frame->run($body, new self($frame));
+        return self::enter($body, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), false);
     }
 
     /**
@@ -43,14 +33,23 @@ final readonly class Scope
      */
     public static function shield(Closure $body, float|int $timeout): mixed
     {
-        $nanoseconds = Options::nanoseconds('timeout', $timeout);
+        return self::enter($body, Options::nanoseconds('timeout', $timeout), true);
+    }
+
+    /**
+     * @template T
+     * @param Closure(Scope): T $body
+     * @return T
+     */
+    private static function enter(Closure $body, ?int $nanoseconds, bool $shielded): mixed
+    {
         $strand = Loop::strand();
 
         if (!$strand instanceof Strand) {
-            return Loop::outside(static fn(): mixed => self::shield($body, $timeout));
+            return Loop::outside(static fn(): mixed => self::enter($body, $nanoseconds, $shielded));
         }
 
-        $frame = new Frame($strand->loop, $strand, $nanoseconds, true);
+        $frame = new Frame($strand->loop, $strand, $nanoseconds, $shielded);
 
         /** @var T */
         return $frame->run($body, new self($frame));

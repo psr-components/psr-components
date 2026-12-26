@@ -20,7 +20,6 @@ use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Clock\Scheduler;
-use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\VirtualClock;
 use PsrComponents\Clock\Waiting;
 use ReflectionFiber;
@@ -95,7 +94,7 @@ final class Loop implements Scheduler
     public readonly Backend $backend;
 
     public function __construct(
-        private readonly ClockInterface $clock,
+        private readonly ?ClockInterface $clock,
         public readonly ?LoggerInterface $logger,
         public readonly int $stall,
         private ?Driver $driver = null,
@@ -130,7 +129,7 @@ final class Loop implements Scheduler
      */
     public static function outside(Closure $call): mixed
     {
-        return (self::$default ??= new self(new SystemClock(), null, 100_000_000))->run($call);
+        return (self::$default ??= new self(null, null, 100_000_000))->run($call);
     }
 
     /** @internal */
