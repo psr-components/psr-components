@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -123,7 +123,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    98   465x          $kept = [];
 +    99   465x          foreach ($this->ranges as [$low, $high]) {
 +   100   465x              if ($high <= $this->floor) {
-+   101    20x                  break;
++   101    19x                  break;
     102                     }
 +   103   465x              $kept[] = [max($low, $this->floor + 1), $high];
     104                 }
@@ -149,7 +149,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   124   587x          $index = 0;
 +   125   587x          $count = \count($this->ranges);
 +   126   587x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
-+   127    14x              ++$index;
++   127    15x              ++$index;
     128                 }
     129
 +   130   587x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
@@ -159,7 +159,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   134     8x              $this->ranges[$index - 1] = [$this->ranges[$index][0], $this->ranges[$index - 1][1]];
 +   135     8x              array_splice($this->ranges, $index, 1);
 +   136   587x          } elseif ($joinsAbove) {
-+   137     9x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
++   137    10x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
 +   138   587x          } elseif ($joinsBelow) {
 +   139   501x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
     140                 } else {

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 37 of 37.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -53,7 +53,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    27   433x          $undialable = Failures::undialable($host, $port);
      28
 +    29   433x          if ($undialable instanceof Failure) {
-+    30     8x              throw $undialable;
++    30     7x              throw $undialable;
      31                 }
      32
 +    33   427x          [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $host . ':' . $port));

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Tls.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Tls.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -27,17 +27,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         {
      11             public bool $verify;
      12
-+    13  1290x      public function __construct(public ?string $caFile = null, public ?string $caPath = null)
++    13  1291x      public function __construct(public ?string $caFile = null, public ?string $caPath = null)
      14             {
-+    15  1290x          if ($caFile !== null && !is_file($caFile)) {
++    15  1291x          if ($caFile !== null && !is_file($caFile)) {
 +    16     1x              throw new InvalidOption('caFile', sprintf('points to %s, which does not exist. Pass the path of a PEM file of trusted certificates', $caFile));
      17                 }
      18
-+    19  1289x          if ($caPath !== null && !is_dir($caPath)) {
++    19  1290x          if ($caPath !== null && !is_dir($caPath)) {
 +    20     1x              throw new InvalidOption('caPath', sprintf('points to %s, which does not exist. Pass the path of a directory of trusted certificates', $caPath));
      21                 }
      22
-+    23  1288x          $this->verify = true;
++    23  1289x          $this->verify = true;
      24             }
      25
 +    26   107x      public static function insecure(): self

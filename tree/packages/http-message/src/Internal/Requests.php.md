@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 53 of 53.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-message/src/Internal/Requests.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-message/src/Internal/Requests.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -36,16 +36,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19             private const array METHODS = ['GET' => true, 'POST' => true, 'PUT' => true, 'PATCH' => true, 'DELETE' => true, 'HEAD' => true, 'OPTIONS' => true];
      20
      21             #[Override]
-+    22   929x      public function getRequestTarget(): string
++    22   930x      public function getRequestTarget(): string
      23             {
-+    24   929x          if ($this->target !== null) {
++    24   930x          if ($this->target !== null) {
 +    25     7x              return $this->target;
      26                 }
      27
-+    28   926x          $path = $this->uri->getPath();
-+    29   926x          $query = $this->uri->getQuery();
++    28   927x          $path = $this->uri->getPath();
++    29   927x          $query = $this->uri->getQuery();
      30
-+    31   926x          return ($path === '' ? '/' : $path) . ($query === '' ? '' : '?' . $query);
++    31   927x          return ($path === '' ? '/' : $path) . ($query === '' ? '' : '?' . $query);
      32             }
      33
      34             #[Override]
@@ -59,9 +59,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42             }
      43
      44             #[Override]
-+    45  1002x      public function getMethod(): string
++    45  1003x      public function getMethod(): string
      46             {
-+    47  1002x          return $this->method;
++    47  1003x          return $this->method;
      48             }
      49
      50             #[Override]
@@ -75,22 +75,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58             }
      59
      60             #[Override]
-+    61  1019x      public function getUri(): UriInterface
++    61  1023x      public function getUri(): UriInterface
      62             {
-+    63  1019x          return $this->uri;
++    63  1023x          return $this->uri;
      64             }
      65
      66             #[Override]
      67             #[NoDiscard]
-+    68    74x      public function withUri(UriInterface $uri, bool $preserveHost = false): static
++    68    73x      public function withUri(UriInterface $uri, bool $preserveHost = false): static
      69             {
-+    70    74x          $host = self::hostLine($uri);
++    70    73x          $host = self::hostLine($uri);
      71
-+    72    74x          if ($host === '' || ($preserveHost && $this->getHeaderLine('Host') !== '')) {
-+    73    44x              $new = clone $this;
-+    74    44x              $new->uri = $uri;
++    72    73x          if ($host === '' || ($preserveHost && $this->getHeaderLine('Host') !== '')) {
++    73    43x              $new = clone $this;
++    74    43x              $new->uri = $uri;
      75
-+    76    44x              return $new;
++    76    43x              return $new;
      77                 }
      78
 +    79    36x          [$headers, $names] = Headers::withHost($this->headers, $this->headerNames, $host);
@@ -106,25 +106,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      89             /**
      90              * @param array<array-key, mixed> $headers
      91              */
-+    92  1150x      private function seedHeaders(array $headers): void
++    92  1154x      private function seedHeaders(array $headers): void
      93             {
-+    94  1150x          $host = self::hostLine($this->uri);
++    94  1154x          $host = self::hostLine($this->uri);
      95
-+    96  1150x          if ($headers !== []) {
++    96  1154x          if ($headers !== []) {
 +    97   352x              [$this->headers, $this->headerNames] = Headers::parse($headers, $host);
      98
 +    99   342x              return;
     100                 }
     101
-+   102   807x          if ($host === '') {
++   102   811x          if ($host === '') {
 +   103   170x              $this->headers = [];
 +   104   170x              $this->headerNames = [];
     105
 +   106   170x              return;
     107                 }
     108
-+   109   644x          $this->headers = ['Host' => [$this->uri instanceof Uri ? $host : Headers::host($host)]];
-+   110   644x          $this->headerNames = ['host' => 'Host'];
++   109   648x          $this->headers = ['Host' => [$this->uri instanceof Uri ? $host : Headers::host($host)]];
++   110   648x          $this->headerNames = ['host' => 'Host'];
     111             }
     112
     113             /**
@@ -155,26 +155,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   138     6x          return $target;
     139             }
     140
-+   141  1152x      private static function method(string $method): string
++   141  1156x      private static function method(string $method): string
     142             {
-+   143  1152x          if (!isset(self::METHODS[$method]) && !Headers::isToken($method)) {
++   143  1156x          if (!isset(self::METHODS[$method]) && !Headers::isToken($method)) {
 +   144     7x              throw new InvalidMethod($method);
     145                 }
     146
-+   147  1151x          return $method;
++   147  1155x          return $method;
     148             }
     149
-+   150  1151x      private static function uri(UriInterface|string $uri): UriInterface
++   150  1155x      private static function uri(UriInterface|string $uri): UriInterface
     151             {
-+   152  1151x          return is_string($uri) ? new Uri($uri) : $uri;
++   152  1155x          return is_string($uri) ? new Uri($uri) : $uri;
     153             }
     154
-+   155  1150x      private static function hostLine(UriInterface $uri): string
++   155  1154x      private static function hostLine(UriInterface $uri): string
     156             {
-+   157  1150x          $host = $uri->getHost();
-+   158  1150x          $port = $uri->getPort();
++   157  1154x          $host = $uri->getHost();
++   158  1154x          $port = $uri->getPort();
     159
-+   160  1150x          return $host === '' || $port === null ? $host : $host . ':' . $port;
++   160  1154x          return $host === '' || $port === null ? $host : $host . ':' . $port;
     161             }
     162         }
 ```

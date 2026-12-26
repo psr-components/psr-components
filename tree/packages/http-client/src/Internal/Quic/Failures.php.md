@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Failures.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Failures.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -120,7 +120,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    95   488x          $bare = trim($host, '[]');
      96
 +    97   488x          if ($bare === '' || str_contains($bare, "\x00")) {
-+    98     6x              return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
++    98     5x              return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
      99                 }
     100
 +   101   483x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;

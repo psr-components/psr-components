@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -180,14 +180,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   157   571x          $ranges = [[$low, $largest]];
     158
 +   159   571x          for ($i = 0; $i < $count; ++$i) {
-+   160    40x              $high = $low - $buffer->varint() - 2;
-+   161    40x              $low = $high - $buffer->varint();
++   160    41x              $high = $low - $buffer->varint() - 2;
++   161    41x              $low = $high - $buffer->varint();
     162
-+   163    40x              if ($low < 0) {
++   163    41x              if ($low < 0) {
 +   164     3x                  throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's ranges reach below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     165                     }
     166
-+   167    38x              $ranges[] = [$low, $high];
++   167    39x              $ranges[] = [$low, $high];
     168                 }
     169
 +   170   569x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);

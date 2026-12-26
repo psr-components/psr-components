@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/01e106bcd634cb750b5b3bd62604ba6210bdccf6/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `01e106b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -68,17 +68,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    42   427x          return $grown;
      43             }
      44
-+    45    79x      public function reset(ResetStream $frame): int
++    45    80x      public function reset(ResetStream $frame): int
      46             {
-+    47    79x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    48    79x          $grown = $this->account($frame->finalSize, true);
++    47    80x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    48    80x          $grown = $this->account($frame->finalSize, true);
      49
-+    50    75x          if (!$whole) {
-+    51    70x              $this->resetCode = $frame->errorCode;
-+    52    70x              $this->reassembly = null;
++    50    76x          if (!$whole) {
++    51    71x              $this->resetCode = $frame->errorCode;
++    52    71x              $this->reassembly = null;
      53                 }
      54
-+    55    75x          return $grown;
++    55    76x          return $grown;
      56             }
      57
 +    58   403x      public function read(): string

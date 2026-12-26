@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/498f2cc857d4006fc2d07214ac7395068980c879/packages/http-message/src/Internal/Headers.php) at `498f2cc`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-message/src/Internal/Headers.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -106,20 +106,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      89             }
      90
      91             /** @return non-empty-list<string> */
-+    92   528x      public static function values(string $name, mixed $value): array
++    92   532x      public static function values(string $name, mixed $value): array
      93             {
-+    94   528x          if (preg_match(self::TOKEN, $name) !== 1) {
++    94   532x          if (preg_match(self::TOKEN, $name) !== 1) {
 +    95    23x              throw new InvalidHeader($name);
      96                 }
      97
-+    98   506x          if (is_string($value)) {
-+    99   471x              $value = trim($value, " \t");
++    98   510x          if (is_string($value)) {
++    99   475x              $value = trim($value, " \t");
     100
-+   101   471x              if (preg_match(self::VALUE, $value) !== 1) {
++   101   475x              if (preg_match(self::VALUE, $value) !== 1) {
 +   102    11x                  throw new InvalidHeader($name, $value);
     103                     }
     104
-+   105   461x              return [$value];
++   105   465x              return [$value];
     106                 }
     107
 +   108    41x          if (!is_array($value)) {

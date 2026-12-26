@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Http1/ResponseHead.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Http1/ResponseHead.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -30,27 +30,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13              * @param array<int|string, list<string>> $headers
      14              * @param array<string, string> $names
      15              */
-+    16   563x      public function __construct(
++    16   564x      public function __construct(
      17                 public int $status,
      18                 public string $reason,
      19                 public string $version,
      20                 public array $headers,
      21                 private array $names,
-+    22   563x      ) {}
++    22   564x      ) {}
      23
      24             /** @return list<string> */
-+    25   249x      public function header(string $name): array
++    25   250x      public function header(string $name): array
      26             {
-+    27   249x          $name = $this->names[strtolower($name)] ?? null;
++    27   250x          $name = $this->names[strtolower($name)] ?? null;
      28
-+    29   249x          return $name === null ? [] : $this->headers[$name];
++    29   250x          return $name === null ? [] : $this->headers[$name];
      30             }
      31
-+    32   206x      public function keepAlive(): bool
++    32   207x      public function keepAlive(): bool
      33             {
-+    34   206x          $tokens = array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', implode(',', $this->header('Connection'))));
++    34   207x          $tokens = array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', implode(',', $this->header('Connection'))));
      35
-+    36   206x          return $this->version === '1.1' ? !in_array('close', $tokens, true) : in_array('keep-alive', $tokens, true);
++    36   207x          return $this->version === '1.1' ? !in_array('close', $tokens, true) : in_array('keep-alive', $tokens, true);
      37             }
      38         }
 ```

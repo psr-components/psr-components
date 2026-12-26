@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -312,9 +312,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   285   556x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
     286             }
     287
-+   288    39x      public function cryptoLost(Crypto $frame): void
++   288    38x      public function cryptoLost(Crypto $frame): void
     289             {
-+   290    39x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
++   290    38x          $this->outgoing->lost($frame->offset, \strlen($frame->data), false);
     291             }
     292
 +   293   128x      public function queue(object $frame): void
@@ -350,9 +350,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   323   611x          return null;
     324             }
     325
-+   326    81x      public function probe(int $count): void
++   326    80x      public function probe(int $count): void
     327             {
-+   328    81x          $this->probes = $count;
++   328    80x          $this->probes = $count;
     329             }
     330
 +   331     2x      public function ping(): void
@@ -360,9 +360,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   333     2x          $this->probes = max($this->probes, 1);
     334             }
     335
-+   336    97x      public function resendCrypto(): bool
++   336    99x      public function resendCrypto(): bool
     337             {
-+   338    97x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   338    99x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     339             }
     340
 +   341   478x      private function keys(bool $phase, int $number): ?Keys

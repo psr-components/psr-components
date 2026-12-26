@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/BodySink.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/BodySink.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -37,12 +37,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20
      21             private int $stored = 0;
      22
-+    23   628x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
++    23   629x      private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
      24
-+    25   632x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
++    25   633x      public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
      26             {
      27                 try {
-+    28   632x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
++    28   633x              return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
 +    29     5x          } catch (Throwable $error) {
 +    30     5x              throw self::unstored($error);
      31                 }
@@ -64,17 +64,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    47   298x          return $this->decoder instanceof Decoder;
      48             }
      49
-+    50   591x      public function finish(): StreamInterface
++    50   592x      public function finish(): StreamInterface
      51             {
-+    52   591x          $this->decoder?->finish($this->write(...));
++    52   592x          $this->decoder?->finish($this->write(...));
      53
      54                 try {
-+    55   589x              $this->body->rewind();
++    55   590x              $this->body->rewind();
 +    56     1x          } catch (Throwable $error) {
 +    57     1x              throw self::unstored($error);
      58                 }
      59
-+    60   588x          return $this->body;
++    60   589x          return $this->body;
      61             }
      62
 +    63   478x      private function write(string $bytes): void

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Io/Connection.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Io/Connection.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -49,43 +49,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      26             private bool $open = true;
      27
      28             /** @param resource $socket */
-+    29   635x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
++    29   636x      public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null) {}
      30
-+    31   595x      public function shared(): bool
++    31   596x      public function shared(): bool
      32             {
-+    33   595x          return $this->protocol === '2' || $this->protocol === '3';
++    33   596x          return $this->protocol === '2' || $this->protocol === '3';
      34             }
      35
-+    36   226x      public function write(string $bytes, Deadline $deadline): void
++    36   227x      public function write(string $bytes, Deadline $deadline): void
      37             {
-+    38   226x          while (true) {
-+    39   226x              $this->drain($bytes);
++    38   227x          while (true) {
++    39   227x              $this->drain($bytes);
      40
-+    41   226x              if ($bytes === '') {
-+    42   225x                  return;
++    41   227x              if ($bytes === '') {
++    42   226x                  return;
      43                     }
      44
 +    45     4x              $this->writable($deadline);
      46                 }
      47             }
      48
-+    49   463x      public function drain(string &$bytes): void
++    49   464x      public function drain(string &$bytes): void
      50             {
-+    51   463x          while ($bytes !== '') {
-+    52   463x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
++    51   464x          while ($bytes !== '') {
++    52   464x              [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
      53
-+    54   463x              if ($written === false) {
++    54   464x              if ($written === false) {
 +    55     3x                  $this->reusable = false;
      56
 +    57     3x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection while the request was being sent');
      58                     }
      59
-+    60   461x              if ($written === 0) {
++    60   462x              if ($written === 0) {
 +    61     7x                  return;
      62                     }
      63
-+    64   461x              $this->wrote = true;
-+    65   461x              $bytes = substr($bytes, $written);
++    64   462x              $this->wrote = true;
++    65   462x              $bytes = substr($bytes, $written);
      66                 }
      67             }
      68
@@ -94,28 +94,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    71     7x          Loop::running()->writable($this->socket, $deadline);
      72             }
      73
-+    74   453x      public function read(Deadline $deadline): string
++    74   454x      public function read(Deadline $deadline): string
      75             {
-+    76   453x          if ($deadline->passed()) {
++    76   454x          if ($deadline->passed()) {
 +    77     2x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
      78                 }
      79
-+    80   452x          while (true) {
-+    81   452x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
++    80   453x          while (true) {
++    81   453x              [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
      82
-+    83   452x              if ($data !== false && $data !== '') {
-+    84   448x                  $this->received = true;
++    83   453x              if ($data !== false && $data !== '') {
++    84   449x                  $this->received = true;
      85
-+    86   448x                  return $data;
++    86   449x                  return $data;
      87                     }
      88
-+    89   449x              if ($data === false || feof($this->socket)) {
++    89   450x              if ($data === false || feof($this->socket)) {
 +    90    25x                  $this->reusable = false;
      91
 +    92    25x                  return '';
      93                     }
      94
-+    95   449x              Loop::running()->readable($this->socket, $deadline);
++    95   450x              Loop::running()->readable($this->socket, $deadline);
      96                 }
      97             }
      98
@@ -132,16 +132,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   232x          return $data;
     110             }
     111
-+   112   496x      public function idle(): void
++   112   497x      public function idle(): void
     113             {
-+   114   496x          $this->idleSince = hrtime(true);
-+   115   496x          $this->wrote = false;
-+   116   496x          $this->received = false;
++   114   497x          $this->idleSince = hrtime(true);
++   115   497x          $this->wrote = false;
++   116   497x          $this->received = false;
     117             }
     118
-+   119   123x      public function idleFor(): float
++   119   122x      public function idleFor(): float
     120             {
-+   121   123x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
++   121   122x          return (float) (hrtime(true) - $this->idleSince) / 1e9;
     122             }
     123
 +   124    98x      public function alive(): bool

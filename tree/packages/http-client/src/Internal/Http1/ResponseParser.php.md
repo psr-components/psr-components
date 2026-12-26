@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 40 of 40.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/Http1/ResponseParser.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Http1/ResponseParser.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -32,85 +32,85 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const string BARE = '/\r(?!\n)|(?<!\r)\n/';
      17
-+    18   284x      public static function head(string &$buffer): ?ResponseHead
++    18   285x      public static function head(string &$buffer): ?ResponseHead
      19             {
-+    20   284x          $end = strpos($buffer, "\r\n\r\n");
++    20   285x          $end = strpos($buffer, "\r\n\r\n");
      21
-+    22   284x          if ($end === false) {
-+    23   232x              $scanned = str_ends_with($buffer, "\r") ? substr($buffer, 0, -1) : $buffer;
++    22   285x          if ($end === false) {
++    23   233x              $scanned = str_ends_with($buffer, "\r") ? substr($buffer, 0, -1) : $buffer;
      24
-+    25   232x              if (preg_match(self::BARE, $scanned) === 1) {
++    25   233x              if (preg_match(self::BARE, $scanned) === 1) {
 +    26     3x                  throw new Malformed('a line in the response head contains a bare CR or LF');
      27                     }
      28
-+    29   231x              if (strlen($buffer) > self::MAX_HEAD) {
++    29   232x              if (strlen($buffer) > self::MAX_HEAD) {
 +    30     1x                  throw new Malformed(sprintf('the response head is larger than %d bytes', self::MAX_HEAD));
      31                     }
      32
-+    33   231x              if (substr_count($buffer, "\r\n") > self::MAX_FIELDS + 1) {
++    33   232x              if (substr_count($buffer, "\r\n") > self::MAX_FIELDS + 1) {
 +    34     1x                  throw new Malformed(sprintf('the response has more than %d header fields', self::MAX_FIELDS));
      35                     }
      36
-+    37   230x              return null;
++    37   231x              return null;
      38                 }
      39
-+    40   279x          if ($end + 4 > self::MAX_HEAD) {
++    40   280x          if ($end + 4 > self::MAX_HEAD) {
 +    41     1x              throw new Malformed(sprintf('the response head is larger than %d bytes', self::MAX_HEAD));
      42                 }
      43
-+    44   278x          $lines = explode("\r\n", substr($buffer, 0, $end));
++    44   279x          $lines = explode("\r\n", substr($buffer, 0, $end));
      45
-+    46   278x          if (preg_match(self::BARE, substr($buffer, 0, $end)) === 1) {
++    46   279x          if (preg_match(self::BARE, substr($buffer, 0, $end)) === 1) {
 +    47     2x              throw new Malformed('a line in the response head contains a bare CR or LF');
      48                 }
      49
-+    50   277x          if (count($lines) - 1 > self::MAX_FIELDS) {
++    50   278x          if (count($lines) - 1 > self::MAX_FIELDS) {
 +    51     1x              throw new Malformed(sprintf('the response has more than %d header fields', self::MAX_FIELDS));
      52                 }
      53
-+    54   276x          $buffer = substr($buffer, $end + 4);
-+    55   276x          $status = array_shift($lines);
++    54   277x          $buffer = substr($buffer, $end + 4);
++    55   277x          $status = array_shift($lines);
      56
-+    57   276x          if (preg_match('/^HTTP\/1\.([01]) (\d{3})(?: ([^\x00-\x08\x0a-\x1f\x7f]*))?$/D', $status, $match) !== 1) {
++    57   277x          if (preg_match('/^HTTP\/1\.([01]) (\d{3})(?: ([^\x00-\x08\x0a-\x1f\x7f]*))?$/D', $status, $match) !== 1) {
 +    58     6x              throw new Malformed(sprintf('the status line "%s" is not HTTP/1.x', self::clip($status)));
      59                 }
      60
-+    61   272x          $code = (int) $match[2];
++    61   273x          $code = (int) $match[2];
      62
-+    63   272x          if ($code < 100 || $code > 599) {
++    63   273x          if ($code < 100 || $code > 599) {
 +    64     2x              throw new Malformed(sprintf('the status code %d is outside 100 to 599', $code));
      65                 }
      66
-+    67   271x          $headers = [];
-+    68   271x          $names = [];
++    67   272x          $headers = [];
++    68   272x          $names = [];
      69
-+    70   271x          foreach ($lines as $line) {
-+    71   262x              [$field, $value] = self::field($line, 'header');
-+    72   258x              $name = $names[strtolower($field)] ??= $field;
-+    73   258x              $headers[$name][] = $value;
++    70   272x          foreach ($lines as $line) {
++    71   263x              [$field, $value] = self::field($line, 'header');
++    72   259x              $name = $names[strtolower($field)] ??= $field;
++    73   259x              $headers[$name][] = $value;
      74                 }
      75
-+    76   266x          return new ResponseHead($code, $match[3] ?? '', '1.' . $match[1], $headers, $names);
++    76   267x          return new ResponseHead($code, $match[3] ?? '', '1.' . $match[1], $headers, $names);
      77             }
      78
      79             /** @return array{string, string} */
-+    80   274x      public static function field(string $line, string $kind): array
++    80   275x      public static function field(string $line, string $kind): array
      81             {
-+    82   274x          if ($line !== '' && ($line[0] === ' ' || $line[0] === "\t")) {
++    82   275x          if ($line !== '' && ($line[0] === ' ' || $line[0] === "\t")) {
 +    83     3x              throw new Malformed(sprintf('the response folds a %s over two lines, which HTTP/1.1 forbids', $kind));
      84                 }
      85
-+    86   273x          if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):(.*)$/sD', $line, $field) !== 1) {
++    86   274x          if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+):(.*)$/sD', $line, $field) !== 1) {
 +    87     9x              throw new Malformed(sprintf('the %s line "%s" is not a valid field', $kind, self::clip($line)));
      88                 }
      89
-+    90   265x          $value = trim($field[2], " \t");
++    90   266x          $value = trim($field[2], " \t");
      91
-+    92   265x          if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
++    92   266x          if (preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $value) === 1) {
 +    93     5x              throw new Malformed(sprintf('the %s %s contains a control character', $kind, $field[1]));
      94                 }
      95
-+    96   261x          return [$field[1], $value];
++    96   262x          return [$field[1], $value];
      97             }
      98
 +    99    14x      private static function clip(string $line): string

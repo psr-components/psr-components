@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 127 of 127.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-message/src/Uri.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-message/src/Uri.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -54,18 +54,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      37
      38             private string $fragment;
      39
-+    40  1324x      public function __construct(string $uri = '')
++    40  1328x      public function __construct(string $uri = '')
      41             {
-+    42  1324x          if (preg_match(self::FAST, $uri, $matches) === 1) {
-+    43  1084x              $this->scheme = strtolower($matches[1]);
-+    44  1084x              $this->userInfo = $matches[2];
-+    45  1084x              $this->host = strtolower($matches[3]);
-+    46  1084x              $this->port = ($matches[4] ?? '') === '' ? null : self::port((int) $matches[4]);
-+    47  1080x              $this->path = $matches[5] ?? '';
-+    48  1080x              $this->query = $matches[6] ?? '';
-+    49  1080x              $this->fragment = $matches[7] ?? '';
++    42  1328x          if (preg_match(self::FAST, $uri, $matches) === 1) {
++    43  1088x              $this->scheme = strtolower($matches[1]);
++    44  1088x              $this->userInfo = $matches[2];
++    45  1088x              $this->host = strtolower($matches[3]);
++    46  1088x              $this->port = ($matches[4] ?? '') === '' ? null : self::port((int) $matches[4]);
++    47  1084x              $this->path = $matches[5] ?? '';
++    48  1084x              $this->query = $matches[6] ?? '';
++    49  1084x              $this->fragment = $matches[7] ?? '';
      50
-+    51  1080x              return;
++    51  1084x              return;
      52                 }
      53
 +    54   287x          $this->parse($uri);
@@ -115,51 +115,51 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      98             }
      99
     100             #[Override]
-+   101   987x      public function getScheme(): string
++   101   988x      public function getScheme(): string
     102             {
-+   103   987x          return $this->scheme;
++   103   988x          return $this->scheme;
     104             }
     105
     106             #[Override]
-+   107  1048x      public function getAuthority(): string
++   107  1052x      public function getAuthority(): string
     108             {
-+   109  1048x          if ($this->host === '') {
-+   110    33x              return '';
++   109  1052x          if ($this->host === '') {
++   110    32x              return '';
     111                 }
     112
-+   113  1020x          $port = $this->getPort();
++   113  1024x          $port = $this->getPort();
     114
-+   115  1020x          return ($this->userInfo === '' ? '' : $this->userInfo . '@') . $this->host . ($port === null ? '' : ':' . $port);
++   115  1024x          return ($this->userInfo === '' ? '' : $this->userInfo . '@') . $this->host . ($port === null ? '' : ':' . $port);
     116             }
     117
     118             #[Override]
-+   119   687x      public function getUserInfo(): string
++   119   688x      public function getUserInfo(): string
     120             {
-+   121   687x          return $this->userInfo;
++   121   688x          return $this->userInfo;
     122             }
     123
     124             #[Override]
-+   125  1264x      public function getHost(): string
++   125  1268x      public function getHost(): string
     126             {
-+   127  1264x          return $this->host;
++   127  1268x          return $this->host;
     128             }
     129
     130             #[Override]
-+   131  1298x      public function getPort(): ?int
++   131  1302x      public function getPort(): ?int
     132             {
-+   133  1298x          return $this->port === (self::DEFAULT_PORTS[$this->scheme] ?? null) ? null : $this->port;
++   133  1302x          return $this->port === (self::DEFAULT_PORTS[$this->scheme] ?? null) ? null : $this->port;
     134             }
     135
     136             #[Override]
-+   137  1032x      public function getPath(): string
++   137  1033x      public function getPath(): string
     138             {
-+   139  1032x          return str_starts_with($this->path, '//') ? '/' . ltrim($this->path, '/') : $this->path;
++   139  1033x          return str_starts_with($this->path, '//') ? '/' . ltrim($this->path, '/') : $this->path;
     140             }
     141
     142             #[Override]
-+   143   989x      public function getQuery(): string
++   143   990x      public function getQuery(): string
     144             {
-+   145   989x          return $this->query;
++   145   990x          return $this->query;
     146             }
     147
     148             #[Override]
@@ -170,119 +170,119 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     153
     154             #[Override]
     155             #[NoDiscard]
-+   156   136x      public function withScheme(string $scheme): static
++   156   135x      public function withScheme(string $scheme): static
     157             {
-+   158   136x          if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.\-]*$/iD', $scheme) !== 1) {
++   158   135x          if ($scheme !== '' && preg_match('/^[a-z][a-z0-9+.\-]*$/iD', $scheme) !== 1) {
 +   159     5x              throw new InvalidUri($scheme, 'scheme', 'use a letter followed by letters, digits, "+", "-" or "."');
     160                 }
     161
-+   162   132x          $new = clone $this;
-+   163   132x          $new->scheme = strtolower($scheme);
++   162   131x          $new = clone $this;
++   163   131x          $new->scheme = strtolower($scheme);
     164
-+   165   132x          return $new;
++   165   131x          return $new;
     166             }
     167
     168             #[Override]
     169             #[NoDiscard]
-+   170   648x      public function withUserInfo(string $user, ?string $password = null): static
++   170   652x      public function withUserInfo(string $user, ?string $password = null): static
     171             {
-+   172   648x          $userInfo = $user === '' ? '' : self::encode($user, '');
++   172   652x          $userInfo = $user === '' ? '' : self::encode($user, '');
     173
-+   174   648x          if ($userInfo !== '' && $password !== null && $password !== '') {
++   174   652x          if ($userInfo !== '' && $password !== null && $password !== '') {
 +   175     6x              $userInfo .= ':' . self::encode($password, ':');
     176                 }
     177
-+   178   648x          $new = clone $this;
-+   179   648x          $new->userInfo = $userInfo;
++   178   652x          $new = clone $this;
++   179   652x          $new->userInfo = $userInfo;
     180
-+   181   648x          return $new;
++   181   652x          return $new;
     182             }
     183
     184             #[Override]
     185             #[NoDiscard]
-+   186   126x      public function withHost(string $host): static
++   186   125x      public function withHost(string $host): static
     187             {
-+   188   126x          $host = strtolower($host);
-+   189   126x          $parsed = $host === '' ? null : Rfc3986::parse('//' . $host);
++   188   125x          $host = strtolower($host);
++   189   125x          $parsed = $host === '' ? null : Rfc3986::parse('//' . $host);
     190
-+   191   126x          if (preg_match(self::NON_ASCII, $host) === 1) {
++   191   125x          if (preg_match(self::NON_ASCII, $host) === 1) {
 +   192     2x              throw new InvalidUri($host, 'host', self::IDN);
     193                 }
     194
-+   195   124x          if (str_contains($host, '%')) {
++   195   123x          if (str_contains($host, '%')) {
 +   196     4x              throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
     197                 }
     198
-+   199   120x          if ($host !== '' && ($parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
++   199   119x          if ($host !== '' && ($parsed?->getRawHost() !== $host || $parsed->getRawPath() !== '' || $parsed->getPort() !== null || $parsed->getRawUserInfo() !== null)) {
 +   200     7x              throw new InvalidUri($host, 'host', 'use a registered name, an IPv4 address or a bracketed IPv6 address');
     201                 }
     202
-+   203   114x          $new = clone $this;
-+   204   114x          $new->host = $host;
++   203   113x          $new = clone $this;
++   204   113x          $new->host = $host;
     205
-+   206   114x          return $new;
++   206   113x          return $new;
     207             }
     208
     209             #[Override]
     210             #[NoDiscard]
-+   211   117x      public function withPort(?int $port): static
++   211   116x      public function withPort(?int $port): static
     212             {
-+   213   117x          $new = clone $this;
-+   214   117x          $new->port = self::port($port);
++   213   116x          $new = clone $this;
++   214   116x          $new->port = self::port($port);
     215
-+   216   111x          return $new;
++   216   110x          return $new;
     217             }
     218
     219             #[Override]
     220             #[NoDiscard]
-+   221   114x      public function withPath(string $path): static
++   221   113x      public function withPath(string $path): static
     222             {
-+   223   114x          $new = clone $this;
-+   224   114x          $new->path = self::encode($path, ':@\/');
++   223   113x          $new = clone $this;
++   224   113x          $new->path = self::encode($path, ':@\/');
     225
-+   226   114x          return $new;
++   226   113x          return $new;
     227             }
     228
     229             #[Override]
     230             #[NoDiscard]
-+   231   581x      public function withQuery(string $query): static
++   231   580x      public function withQuery(string $query): static
     232             {
-+   233   581x          $new = clone $this;
-+   234   581x          $new->query = self::encode($query, ':@\/?');
++   233   580x          $new = clone $this;
++   234   580x          $new->query = self::encode($query, ':@\/?');
     235
-+   236   581x          return $new;
++   236   580x          return $new;
     237             }
     238
     239             #[Override]
     240             #[NoDiscard]
-+   241   557x      public function withFragment(string $fragment): static
++   241   561x      public function withFragment(string $fragment): static
     242             {
-+   243   557x          $new = clone $this;
-+   244   557x          $new->fragment = self::encode($fragment, ':@\/?');
++   243   561x          $new = clone $this;
++   244   561x          $new->fragment = self::encode($fragment, ':@\/?');
     245
-+   246   557x          return $new;
++   246   561x          return $new;
     247             }
     248
     249             #[Override]
-+   250  1046x      public function __toString(): string
++   250  1050x      public function __toString(): string
     251             {
-+   252  1046x          $authority = $this->getAuthority();
-+   253  1046x          $hasAuthority = $authority !== '' || ($this->scheme === 'file' && str_starts_with($this->path, '/'));
-+   254  1046x          $path = $this->path;
++   252  1050x          $authority = $this->getAuthority();
++   253  1050x          $hasAuthority = $authority !== '' || ($this->scheme === 'file' && str_starts_with($this->path, '/'));
++   254  1050x          $path = $this->path;
     255
-+   256  1046x          if ($hasAuthority && $path !== '' && $path[0] !== '/') {
++   256  1050x          if ($hasAuthority && $path !== '' && $path[0] !== '/') {
 +   257     1x              $path = '/' . $path;
-+   258  1045x          } elseif (!$hasAuthority && str_starts_with($path, '//')) {
++   258  1049x          } elseif (!$hasAuthority && str_starts_with($path, '//')) {
 +   259     2x              $path = '/' . ltrim($path, '/');
-+   260  1043x          } elseif (!$hasAuthority && $this->scheme === '' && str_contains(explode('/', $path, 2)[0], ':')) {
++   260  1047x          } elseif (!$hasAuthority && $this->scheme === '' && str_contains(explode('/', $path, 2)[0], ':')) {
 +   261     1x              $path = './' . $path;
     262                 }
     263
-+   264  1046x          return ($this->scheme === '' ? '' : $this->scheme . ':')
-+   265  1046x              . ($hasAuthority ? '//' . $authority : '')
-+   266  1046x              . $path
-+   267  1046x              . ($this->query === '' ? '' : '?' . $this->query)
-+   268  1046x              . ($this->fragment === '' ? '' : '#' . $this->fragment);
++   264  1050x          return ($this->scheme === '' ? '' : $this->scheme . ':')
++   265  1050x              . ($hasAuthority ? '//' . $authority : '')
++   266  1050x              . $path
++   267  1050x              . ($this->query === '' ? '' : '?' . $this->query)
++   268  1050x              . ($this->fragment === '' ? '' : '#' . $this->fragment);
     269             }
     270
 +   271   287x      private function parse(string $uri): void
@@ -314,13 +314,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   297   263x          $this->fragment = $parsed->getRawFragment() ?? '';
     298             }
     299
-+   300   987x      private static function port(?int $port): ?int
++   300   988x      private static function port(?int $port): ?int
     301             {
-+   302   987x          if ($port !== null && ($port < 0 || $port > 65535)) {
++   302   988x          if ($port !== null && ($port < 0 || $port > 65535)) {
 +   303    13x              throw new InvalidUri((string) $port, 'port', 'use a number from 0 to 65535');
     304                 }
     305
-+   306   978x          return $port;
++   306   979x          return $port;
     307             }
     308
 +   309    26x      private static function escape(string $uri): string
@@ -338,13 +338,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   321     4x          return $head . self::encode(substr($rest, 0, $hash), ':@\/?') . '#' . self::encode(substr($rest, $hash + 1), ':@\/?');
     322             }
     323
-+   324   606x      private static function encode(string $value, string $allowed): string
++   324   610x      private static function encode(string $value, string $allowed): string
     325             {
-+   326   606x          return (string) preg_replace_callback(
-+   327   606x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
-+   328   606x              static fn(array $match): string => rawurlencode($match[0]),
-+   329   606x              $value,
-+   330   606x          );
++   326   610x          return (string) preg_replace_callback(
++   327   610x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
++   328   610x              static fn(array $match): string => rawurlencode($match[0]),
++   329   610x              $value,
++   330   610x          );
     331             }
     332         }
 ```

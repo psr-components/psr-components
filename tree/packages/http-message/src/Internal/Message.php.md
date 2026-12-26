@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-message/src/Internal/Message.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-message/src/Internal/Message.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -41,25 +41,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24
      25             #[Override]
      26             #[NoDiscard]
-+    27   510x      public function withProtocolVersion(string $version): static
++    27   511x      public function withProtocolVersion(string $version): static
      28             {
-+    29   510x          $new = clone $this;
-+    30   510x          $new->protocol = self::protocol($version);
++    29   511x          $new = clone $this;
++    30   511x          $new->protocol = self::protocol($version);
      31
-+    32   509x          return $new;
++    32   510x          return $new;
      33             }
      34
      35             /** @return array<string, list<string>> */
      36             #[Override]
-+    37   945x      public function getHeaders(): array
++    37   946x      public function getHeaders(): array
      38             {
-+    39   945x          return $this->headers;
++    39   946x          return $this->headers;
      40             }
      41
      42             #[Override]
-+    43   898x      public function hasHeader(string $name): bool
++    43   899x      public function hasHeader(string $name): bool
      44             {
-+    45   898x          return isset($this->headerNames[strtolower($name)]);
++    45   899x          return isset($this->headerNames[strtolower($name)]);
      46             }
      47
      48             /** @return list<string> */
@@ -72,42 +72,42 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      55             }
      56
      57             #[Override]
-+    58   832x      public function getHeaderLine(string $name): string
++    58   836x      public function getHeaderLine(string $name): string
      59             {
-+    60   832x          $existing = $this->headerNames[strtolower($name)] ?? null;
++    60   836x          $existing = $this->headerNames[strtolower($name)] ?? null;
      61
-+    62   832x          return $existing === null ? '' : implode(', ', $this->headers[$existing]);
++    62   836x          return $existing === null ? '' : implode(', ', $this->headers[$existing]);
      63             }
      64
      65             #[Override]
      66             #[NoDiscard]
-+    67   107x      public function withHeader(string $name, mixed $value): static
++    67   110x      public function withHeader(string $name, mixed $value): static
      68             {
-+    69   107x          $list = Headers::values($name, $value);
-+    70    79x          $lower = strtolower($name);
-+    71    79x          $new = clone $this;
++    69   110x          $list = Headers::values($name, $value);
++    70    82x          $lower = strtolower($name);
++    71    82x          $new = clone $this;
      72
-+    73    79x          if (isset($new->headerNames[$lower])) {
++    73    82x          if (isset($new->headerNames[$lower])) {
 +    74    11x              unset($new->headers[$new->headerNames[$lower]]);
      75                 }
      76
-+    77    79x          $new->headerNames[$lower] = $name;
-+    78    79x          $new->headers[$name] = $list;
++    77    82x          $new->headerNames[$lower] = $name;
++    78    82x          $new->headers[$name] = $list;
      79
-+    80    79x          return $new;
++    80    82x          return $new;
      81             }
      82
      83             #[Override]
      84             #[NoDiscard]
-+    85   408x      public function withAddedHeader(string $name, mixed $value): static
++    85   409x      public function withAddedHeader(string $name, mixed $value): static
      86             {
-+    87   408x          $list = Headers::values($name, $value);
-+    88   385x          $lower = strtolower($name);
-+    89   385x          $existing = $this->headerNames[$lower] ?? null;
++    87   409x          $list = Headers::values($name, $value);
++    88   386x          $lower = strtolower($name);
++    89   386x          $existing = $this->headerNames[$lower] ?? null;
      90
-+    91   385x          $headers = $this->headers;
++    91   386x          $headers = $this->headers;
      92
-+    93   385x          if ($existing !== null) {
++    93   386x          if ($existing !== null) {
 +    94    28x              $headers[$existing] = array_merge($headers[$existing], $list);
      95
 +    96    28x              $new = clone $this;
@@ -116,15 +116,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    99    28x              return $new;
     100                 }
     101
-+   102   384x          $names = $this->headerNames;
-+   103   384x          $headers[$name] = $list;
-+   104   384x          $names[$lower] = $name;
++   102   385x          $names = $this->headerNames;
++   103   385x          $headers[$name] = $list;
++   104   385x          $names[$lower] = $name;
     105
-+   106   384x          $new = clone $this;
-+   107   384x          $new->headers = $headers;
-+   108   384x          $new->headerNames = $names;
++   106   385x          $new = clone $this;
++   107   385x          $new->headers = $headers;
++   108   385x          $new->headerNames = $names;
     109
-+   110   384x          return $new;
++   110   385x          return $new;
     111             }
     112
     113             #[Override]
@@ -150,19 +150,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     133             }
     134
     135             #[Override]
-+   136   953x      public function getBody(): StreamInterface
++   136   954x      public function getBody(): StreamInterface
     137             {
-+   138   953x          return $this->body ??= new Stream('');
++   138   954x          return $this->body ??= new Stream('');
     139             }
     140
     141             #[Override]
     142             #[NoDiscard]
-+   143   505x      public function withBody(StreamInterface $body): static
++   143   506x      public function withBody(StreamInterface $body): static
     144             {
-+   145   505x          $new = clone $this;
-+   146   505x          $new->body = $body;
++   145   506x          $new = clone $this;
++   146   506x          $new->body = $body;
     147
-+   148   505x          return $new;
++   148   506x          return $new;
     149             }
     150
     151             /**
@@ -188,13 +188,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   171     4x          return new Error(sprintf('Invalid serialization data for %s object', self::class));
     172             }
     173
-+   174   518x      private static function protocol(string $version): string
++   174   519x      private static function protocol(string $version): string
     175             {
-+   176   518x          if ($version !== '1.1' && preg_match('/^\d(?:\.\d)?$/D', $version) !== 1) {
++   176   519x          if ($version !== '1.1' && preg_match('/^\d(?:\.\d)?$/D', $version) !== 1) {
 +   177     6x              throw new InvalidProtocolVersion($version);
     178                 }
     179
-+   180   518x          return $version;
++   180   519x          return $version;
     181             }
     182
     183         }

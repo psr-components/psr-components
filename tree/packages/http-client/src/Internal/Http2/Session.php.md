@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 321 of 321.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Http2/Session.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/a76a3c9ba03ce54dff632f941d398fa7aca397dd/packages/http-client/src/Internal/Http2/Session.php) at `a76a3c9`
 
 ## Uncovered lines
 
@@ -170,16 +170,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     145                     }
     146
 +   147   191x              return [(int) $stream->status, $stream->fields, $stream->sink ?? throw new Malformed('the response ended without a body')];
-+   148    95x          } catch (ProtocolError $error) {
++   148    94x          } catch (ProtocolError $error) {
 +   149    20x              $this->fail($error);
     150
 +   151    20x              throw $error;
-+   152    77x          } catch (Failure $failure) {
++   152    76x          } catch (Failure $failure) {
 +   153    21x              $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
 +   154    21x              $this->cancel($stream);
     155
 +   156    21x              throw $error;
-+   157    56x          } catch (Throwable $error) {
++   157    55x          } catch (Throwable $error) {
 +   158    55x              $this->cancel($stream);
     159
 +   160    55x              throw $error;
@@ -349,7 +349,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   324     1x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     325                     }
     326                 } finally {
-+   327    18x              unset($this->parked[$id]);
++   327    17x              unset($this->parked[$id]);
     328                 }
     329             }
     330
