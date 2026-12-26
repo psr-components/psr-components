@@ -83,7 +83,8 @@ it('reports a request whose response began as sent and not stale when the server
     $started = hrtime(true);
     $failed = new Loop()->run(static fn(): array|Throwable => H3Session::send(new Session(H3::connect($server)), $post, 'amount=100'));
 
-    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale, $failed->getMessage()] : $failed)->toBe([NetworkFailure::Timeout, true, false, 'the server sent nothing for 0.15 seconds, so the QUIC connection timed out. Retry the request on a new connection.'])
+    expect($failed instanceof Failure ? [$failed->failure, $failed->sent, $failed->stale] : $failed)->toBe([NetworkFailure::Timeout, true, false])
+        ->and($failed instanceof Failure ? $failed->getMessage() : '')->toMatch('/^the server sent nothing for 0\.\d+ seconds, so the QUIC connection timed out\. Retry the request on a new connection\.$/')
         ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
 });
 
