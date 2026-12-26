@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 151 of 151.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Php/Recovery.php) at `bffd0d3`
 
 ## Uncovered lines
 
@@ -81,104 +81,104 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      56
      57             private bool $handshakeAcked = false;
      58
-+    59   658x      public function __construct(private readonly Rtt $rtt, private readonly NewReno $cc, private int $maxAckDelayNs) {}
++    59   659x      public function __construct(private readonly Rtt $rtt, private readonly NewReno $cc, private int $maxAckDelayNs) {}
      60
-+    61   533x      public function peerParameters(int $ackDelayExponent, int $maxAckDelayNs): void
++    61   534x      public function peerParameters(int $ackDelayExponent, int $maxAckDelayNs): void
      62             {
-+    63   533x          $this->ackDelayExponent = $ackDelayExponent;
-+    64   533x          $this->maxAckDelayNs = $maxAckDelayNs;
++    63   534x          $this->ackDelayExponent = $ackDelayExponent;
++    64   534x          $this->maxAckDelayNs = $maxAckDelayNs;
      65             }
      66
-+    67   658x      public function sent(SentPacket $packet): void
++    67   659x      public function sent(SentPacket $packet): void
      68             {
-+    69   658x          $space = $packet->space->name;
-+    70   658x          $this->sent[$space][$packet->number] = $packet;
-+    71   658x          $this->largestSent[$space] = $packet->number;
++    69   659x          $space = $packet->space->name;
++    70   659x          $this->sent[$space][$packet->number] = $packet;
++    71   659x          $this->largestSent[$space] = $packet->number;
      72
-+    73   658x          if (!$packet->inFlight) {
-+    74   561x              if (!$packet->ackEliciting) {
-+    75   561x                  $this->ackOnly[$space][$packet->number] = true;
++    73   659x          if (!$packet->inFlight) {
++    74   562x              if (!$packet->ackEliciting) {
++    75   562x                  $this->ackOnly[$space][$packet->number] = true;
      76
-+    77   561x                  if (\count($this->ackOnly[$space]) > self::MAX_UNACKED_ACK_ONLY) {
-+    78     4x                      $oldest = array_key_first($this->ackOnly[$space]);
-+    79     4x                      unset($this->ackOnly[$space][$oldest], $this->sent[$space][$oldest]);
++    77   562x                  if (\count($this->ackOnly[$space]) > self::MAX_UNACKED_ACK_ONLY) {
++    78     5x                      $oldest = array_key_first($this->ackOnly[$space]);
++    79     5x                      unset($this->ackOnly[$space][$oldest], $this->sent[$space][$oldest]);
      80                         }
      81                     }
      82
-+    83   561x              return;
++    83   562x              return;
      84                 }
      85
-+    86   656x          if ($packet->ackEliciting) {
-+    87   654x              $this->lastAckEliciting[$space] = $packet->timeSent;
-+    88   654x              ++$this->ackElicitingInFlight[$space];
++    86   657x          if ($packet->ackEliciting) {
++    87   655x              $this->lastAckEliciting[$space] = $packet->timeSent;
++    88   655x              ++$this->ackElicitingInFlight[$space];
      89                 }
      90
-+    91   656x          $this->cc->sent($packet);
-+    92   656x          $this->armedAt = $packet->timeSent;
++    91   657x          $this->cc->sent($packet);
++    92   657x          $this->armedAt = $packet->timeSent;
      93             }
      94
      95             /**
      96              * @return array{list<SentPacket>, list<SentPacket>}
      97              */
-+    98   604x      public function acked(Space $space, Ack $ack, int $now, bool $handshakeConfirmed): array
++    98   605x      public function acked(Space $space, Ack $ack, int $now, bool $handshakeConfirmed): array
      99             {
-+   100   604x          $name = $space->name;
++   100   605x          $name = $space->name;
     101
-+   102   604x          if (!isset($this->largestSent[$name]) || $ack->largest > $this->largestSent[$name]) {
++   102   605x          if (!isset($this->largestSent[$name]) || $ack->largest > $this->largestSent[$name]) {
 +   103     3x              throw new ProtocolError(TransportError::ProtocolViolation, \sprintf('The peer acknowledged packet %d in the %s space, which we never sent; close the connection with PROTOCOL_VIOLATION.', $ack->largest, $name), null === $ack->ecn ? 0x02 : 0x03);
     104                 }
     105
-+   106   601x          $this->largestAcked[$name] = max($this->largestAcked[$name] ?? $ack->largest, $ack->largest);
++   106   602x          $this->largestAcked[$name] = max($this->largestAcked[$name] ?? $ack->largest, $ack->largest);
     107
-+   108   601x          if (Space::Handshake === $space) {
-+   109   473x              $this->handshakeAcked = true;
++   108   602x          if (Space::Handshake === $space) {
++   109   474x              $this->handshakeAcked = true;
     110                 }
     111
-+   112   601x          $acked = $this->removeAcked($name, $ack->ranges);
-+   113   601x          if ([] === $acked) {
++   112   602x          $acked = $this->removeAcked($name, $ack->ranges);
++   113   602x          if ([] === $acked) {
 +   114     5x              return [[], []];
     115                 }
     116
-+   117   601x          $newest = $acked[\count($acked) - 1];
-+   118   601x          if ($newest->number === $ack->largest && array_any($acked, static fn(SentPacket $packet): bool => $packet->ackEliciting)) {
-+   119   597x              $this->rtt->sample(min($now - $newest->timeSent, self::MAX_RTT), $this->ackDelay($space, $ack->delay), $handshakeConfirmed, $this->maxAckDelayNs);
-+   120   597x              $this->firstSampleAt ??= $now;
++   117   602x          $newest = $acked[\count($acked) - 1];
++   118   602x          if ($newest->number === $ack->largest && array_any($acked, static fn(SentPacket $packet): bool => $packet->ackEliciting)) {
++   119   598x              $this->rtt->sample(min($now - $newest->timeSent, self::MAX_RTT), $this->ackDelay($space, $ack->delay), $handshakeConfirmed, $this->maxAckDelayNs);
++   120   598x              $this->firstSampleAt ??= $now;
     121                 }
     122
-+   123   601x          $lost = $this->detectLost($name, $now);
-+   124   601x          $this->lose($lost, $now);
-+   125   601x          $this->cc->acked($acked);
++   123   602x          $lost = $this->detectLost($name, $now);
++   124   602x          $this->lose($lost, $now);
++   125   602x          $this->cc->acked($acked);
     126
-+   127   601x          if ($this->handshakeAcked || $handshakeConfirmed) {
-+   128   499x              $this->ptoCount = 0;
++   127   602x          if ($this->handshakeAcked || $handshakeConfirmed) {
++   128   500x              $this->ptoCount = 0;
     129                 }
     130
-+   131   601x          $this->armedAt = $now;
++   131   602x          $this->armedAt = $now;
     132
-+   133   601x          return [$acked, $lost];
++   133   602x          return [$acked, $lost];
     134             }
     135
-+   136   611x      public function timer(bool $handshakeConfirmed): ?int
++   136   612x      public function timer(bool $handshakeConfirmed): ?int
     137             {
-+   138   611x          [$lossTime] = $this->earliestLoss();
-+   139   611x          if (null !== $lossTime) {
-+   140    11x              return $lossTime;
++   138   612x          [$lossTime] = $this->earliestLoss();
++   139   612x          if (null !== $lossTime) {
++   140    10x              return $lossTime;
     141                 }
     142
-+   143   607x          if (0 === array_sum($this->ackElicitingInFlight) && ($this->handshakeAcked || $handshakeConfirmed)) {
-+   144   457x              return null;
++   143   608x          if (0 === array_sum($this->ackElicitingInFlight) && ($this->handshakeAcked || $handshakeConfirmed)) {
++   144   459x              return null;
     145                 }
     146
-+   147   605x          return $this->probe($handshakeConfirmed)[0];
++   147   606x          return $this->probe($handshakeConfirmed)[0];
     148             }
     149
     150             /**
     151              * @return array{list<SentPacket>, int, ?Space}
     152              */
-+   153   552x      public function timeout(int $now, bool $handshakeConfirmed, bool $hasHandshakeKeys): array
++   153   553x      public function timeout(int $now, bool $handshakeConfirmed, bool $hasHandshakeKeys): array
     154             {
-+   155   552x          [$lossTime, $lossSpace] = $this->earliestLoss();
-+   156   552x          if (null !== $lossTime) {
++   155   553x          [$lossTime, $lossSpace] = $this->earliestLoss();
++   156   553x          if (null !== $lossTime) {
 +   157     7x              if ($lossTime > $now) {
 +   158     6x                  return [[], 0, null];
     159                     }
@@ -190,36 +190,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   165     5x              return [$lost, 0, null];
     166                 }
     167
-+   168   551x          $at = $this->timer($handshakeConfirmed);
-+   169   551x          if (null === $at || $at > $now) {
-+   170   526x              return [[], 0, null];
++   168   552x          $at = $this->timer($handshakeConfirmed);
++   169   552x          if (null === $at || $at > $now) {
++   170   527x              return [[], 0, null];
     171                 }
     172
-+   173    96x          [, $space] = $this->probe($handshakeConfirmed);
-+   174    96x          ++$this->ptoCount;
-+   175    96x          $this->armedAt = $now;
++   173    94x          [, $space] = $this->probe($handshakeConfirmed);
++   174    94x          ++$this->ptoCount;
++   175    94x          $this->armedAt = $now;
     176
-+   177    96x          if (null === $space) {
-+   178    13x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
++   177    94x          if (null === $space) {
++   178    12x              return [[], 1, $hasHandshakeKeys ? Space::Handshake : Space::Initial];
     179                 }
     180
-+   181    93x          return [[], self::PROBES, $space];
++   181    91x          return [[], self::PROBES, $space];
     182             }
     183
-+   184   535x      public function discard(Space $space): void
++   184   536x      public function discard(Space $space): void
     185             {
-+   186   535x          $name = $space->name;
-+   187   535x          $this->cc->discard(array_values($this->sent[$name]));
-+   188   535x          $this->sent[$name] = [];
-+   189   535x          $this->ackOnly[$name] = [];
-+   190   535x          $this->ackElicitingInFlight[$name] = 0;
-+   191   535x          unset($this->lossTime[$name], $this->lastAckEliciting[$name]);
-+   192   535x          $this->ptoCount = 0;
++   186   536x          $name = $space->name;
++   187   536x          $this->cc->discard(array_values($this->sent[$name]));
++   188   536x          $this->sent[$name] = [];
++   189   536x          $this->ackOnly[$name] = [];
++   190   536x          $this->ackElicitingInFlight[$name] = 0;
++   191   536x          unset($this->lossTime[$name], $this->lastAckEliciting[$name]);
++   192   536x          $this->ptoCount = 0;
     193             }
     194
-+   195    84x      public function oldest(Space $space): ?SentPacket
++   195    82x      public function oldest(Space $space): ?SentPacket
     196             {
-+   197    84x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
++   197    82x          return array_find($this->sent[$space->name], static fn(SentPacket $packet): bool => $packet->ackEliciting && $packet->inFlight);
     198             }
     199
 +   200     5x      public function tracked(): int
@@ -227,9 +227,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   202     5x          return array_sum(array_map(\count(...), $this->sent));
     203             }
     204
-+   205   606x      public function pto(): int
++   205   607x      public function pto(): int
     206             {
-+   207   606x          return $this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY) + $this->maxAckDelayNs;
++   207   607x          return $this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY) + $this->maxAckDelayNs;
     208             }
     209
 +   210     9x      public function ptoCount(): int
@@ -241,44 +241,44 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     216              * @param list<array{int, int}> $ranges
     217              * @return list<SentPacket>
     218              */
-+   219   601x      private function removeAcked(string $space, array $ranges): array
++   219   602x      private function removeAcked(string $space, array $ranges): array
     220             {
-+   221   601x          $ascending = array_reverse($ranges);
-+   222   601x          $count = \count($ascending);
-+   223   601x          $index = 0;
-+   224   601x          $acked = [];
++   221   602x          $ascending = array_reverse($ranges);
++   222   602x          $count = \count($ascending);
++   223   602x          $index = 0;
++   224   602x          $acked = [];
     225
-+   226   601x          foreach ($this->sent[$space] as $number => $packet) {
-+   227   601x              while ($index < $count && $ascending[$index][1] < $number) {
-+   228   366x                  ++$index;
++   226   602x          foreach ($this->sent[$space] as $number => $packet) {
++   227   602x              while ($index < $count && $ascending[$index][1] < $number) {
++   228   364x                  ++$index;
     229                     }
     230
-+   231   601x              if ($index === $count) {
-+   232   362x                  break;
++   231   602x              if ($index === $count) {
++   232   360x                  break;
     233                     }
     234
-+   235   601x              if ($number >= $ascending[$index][0]) {
-+   236   601x                  $acked[] = $this->remove($packet);
++   235   602x              if ($number >= $ascending[$index][0]) {
++   236   602x                  $acked[] = $this->remove($packet);
     237                     }
     238                 }
     239
-+   240   601x          return $acked;
++   240   602x          return $acked;
     241             }
     242
     243             /**
     244              * @return list<SentPacket>
     245              */
-+   246   601x      private function detectLost(string $space, int $now): array
++   246   602x      private function detectLost(string $space, int $now): array
     247             {
-+   248   601x          unset($this->lossTime[$space]);
-+   249   601x          $largest = $this->largestAcked[$space] ?? -1;
-+   250   601x          $delay = max(intdiv(9 * max($this->rtt->latest(), $this->rtt->smoothed()), 8), self::GRANULARITY);
-+   251   601x          $lostBefore = $now - $delay;
-+   252   601x          $lost = [];
++   248   602x          unset($this->lossTime[$space]);
++   249   602x          $largest = $this->largestAcked[$space] ?? -1;
++   250   602x          $delay = max(intdiv(9 * max($this->rtt->latest(), $this->rtt->smoothed()), 8), self::GRANULARITY);
++   251   602x          $lostBefore = $now - $delay;
++   252   602x          $lost = [];
     253
-+   254   601x          foreach ($this->sent[$space] as $number => $packet) {
-+   255   380x              if ($number > $largest) {
-+   256   362x                  break;
++   254   602x          foreach ($this->sent[$space] as $number => $packet) {
++   255   378x              if ($number > $largest) {
++   256   360x                  break;
     257                     }
     258
 +   259    51x              if ($packet->timeSent <= $lostBefore || $largest >= $number + self::PACKET_THRESHOLD) {
@@ -290,27 +290,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   265    17x              $this->lossTime[$space] = min($this->lossTime[$space] ?? PHP_INT_MAX, $packet->timeSent + $delay);
     266                 }
     267
-+   268   601x          return $lost;
++   268   602x          return $lost;
     269             }
     270
-+   271   601x      private function remove(SentPacket $packet): SentPacket
++   271   602x      private function remove(SentPacket $packet): SentPacket
     272             {
-+   273   601x          $space = $packet->space->name;
-+   274   601x          unset($this->sent[$space][$packet->number], $this->ackOnly[$space][$packet->number]);
++   273   602x          $space = $packet->space->name;
++   274   602x          unset($this->sent[$space][$packet->number], $this->ackOnly[$space][$packet->number]);
     275
-+   276   601x          if ($packet->ackEliciting && $packet->inFlight) {
-+   277   598x              --$this->ackElicitingInFlight[$space];
++   276   602x          if ($packet->ackEliciting && $packet->inFlight) {
++   277   599x              --$this->ackElicitingInFlight[$space];
     278                 }
     279
-+   280   601x          return $packet;
++   280   602x          return $packet;
     281             }
     282
     283             /**
     284              * @param list<SentPacket> $lost
     285              */
-+   286   601x      private function lose(array $lost, int $now): void
++   286   602x      private function lose(array $lost, int $now): void
     287             {
-+   288   601x          if ([] !== $lost) {
++   288   602x          if ([] !== $lost) {
 +   289    45x              $this->cc->lost($lost, $now, $this->persistent($lost));
     290                 }
     291             }
@@ -356,70 +356,70 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     331             /**
     332              * @return array{?int, string}
     333              */
-+   334   611x      private function earliestLoss(): array
++   334   612x      private function earliestLoss(): array
     335             {
-+   336   611x          $time = null;
-+   337   611x          $space = Space::Initial->name;
++   336   612x          $time = null;
++   337   612x          $space = Space::Initial->name;
     338
-+   339   611x          foreach ($this->lossTime as $candidate => $at) {
-+   340    12x              if (null === $time || $at < $time) {
-+   341    12x                  $time = $at;
-+   342    12x                  $space = $candidate;
++   339   612x          foreach ($this->lossTime as $candidate => $at) {
++   340    11x              if (null === $time || $at < $time) {
++   341    11x                  $time = $at;
++   342    11x                  $space = $candidate;
     343                     }
     344                 }
     345
-+   346   611x          return [$time, $space];
++   346   612x          return [$time, $space];
     347             }
     348
     349             /**
     350              * @return array{?int, ?Space}
     351              */
-+   352   605x      private function probe(bool $handshakeConfirmed): array
++   352   606x      private function probe(bool $handshakeConfirmed): array
     353             {
-+   354   605x          $backoff = 1 << min($this->ptoCount, self::MAX_BACKOFF_EXPONENT);
-+   355   605x          $duration = ($this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY)) * $backoff;
++   354   606x          $backoff = 1 << min($this->ptoCount, self::MAX_BACKOFF_EXPONENT);
++   355   606x          $duration = ($this->rtt->smoothed() + max(4 * $this->rtt->variance(), self::GRANULARITY)) * $backoff;
     356
-+   357   605x          if (0 === array_sum($this->ackElicitingInFlight)) {
++   357   606x          if (0 === array_sum($this->ackElicitingInFlight)) {
 +   358   522x              return [null === $this->armedAt ? null : $this->armedAt + $duration, null];
     359                 }
     360
-+   361   605x          $time = null;
-+   362   605x          $space = null;
++   361   606x          $time = null;
++   362   606x          $space = null;
     363
-+   364   605x          foreach (Space::cases() as $candidate) {
-+   365   605x              if (0 === $this->ackElicitingInFlight[$candidate->name]) {
-+   366   604x                  continue;
++   364   606x          foreach (Space::cases() as $candidate) {
++   365   606x              if (0 === $this->ackElicitingInFlight[$candidate->name]) {
++   366   605x                  continue;
     367                     }
     368
-+   369   605x              if (Space::Application === $candidate) {
-+   370   412x                  if (!$handshakeConfirmed) {
++   369   606x              if (Space::Application === $candidate) {
++   370   413x                  if (!$handshakeConfirmed) {
 +   371   327x                      break;
     372                         }
     373
-+   374   279x                  $duration += $this->maxAckDelayNs * $backoff;
++   374   277x                  $duration += $this->maxAckDelayNs * $backoff;
     375                     }
     376
-+   377   605x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;
-+   378   605x              if (null === $time || $at < $time) {
-+   379   605x                  $time = $at;
-+   380   605x                  $space = $candidate;
++   377   606x              $at = ($this->lastAckEliciting[$candidate->name] ?? 0) + $duration;
++   378   606x              if (null === $time || $at < $time) {
++   379   606x                  $time = $at;
++   380   606x                  $space = $candidate;
     381                     }
     382                 }
     383
-+   384   605x          return [$time, $space];
++   384   606x          return [$time, $space];
     385             }
     386
-+   387   597x      private function ackDelay(Space $space, int $delay): int
++   387   598x      private function ackDelay(Space $space, int $delay): int
     388             {
-+   389   597x          if (Space::Initial === $space) {
++   389   598x          if (Space::Initial === $space) {
 +   390   568x              return 0;
     391                 }
     392
-+   393   498x          if ($delay > intdiv(PHP_INT_MAX, 1_000) >> $this->ackDelayExponent) {
++   393   499x          if ($delay > intdiv(PHP_INT_MAX, 1_000) >> $this->ackDelayExponent) {
 +   394     2x              return PHP_INT_MAX;
     395                 }
     396
-+   397   498x          return ($delay << $this->ackDelayExponent) * 1_000;
++   397   499x          return ($delay << $this->ackDelayExponent) * 1_000;
     398             }
     399         }
 ```

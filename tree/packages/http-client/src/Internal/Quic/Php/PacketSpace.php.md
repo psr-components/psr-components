@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `bffd0d3`
 
 ## Uncovered lines
 
@@ -105,42 +105,42 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      78             /** @var array<int|string, object> */
      79             private array $control = [];
      80
-+    81   626x      public function __construct(public readonly Space $space)
++    81   627x      public function __construct(public readonly Space $space)
      82             {
-+    83   626x          $this->acks = new AckTracker();
-+    84   626x          $this->incoming = new Reassembly(self::MAX_CRYPTO_BUFFER, TransportError::CryptoBufferExceeded);
-+    85   626x          $this->outgoing = new SendStream(0, VarInt::MAX, new FlowCredit(VarInt::MAX));
++    83   627x          $this->acks = new AckTracker();
++    84   627x          $this->incoming = new Reassembly(self::MAX_CRYPTO_BUFFER, TransportError::CryptoBufferExceeded);
++    85   627x          $this->outgoing = new SendStream(0, VarInt::MAX, new FlowCredit(VarInt::MAX));
      86             }
      87
-+    88   609x      public function install(Keys $read, Keys $write): void
++    88   610x      public function install(Keys $read, Keys $write): void
      89             {
-+    90   609x          $this->read = $read;
-+    91   609x          $this->write = $write;
-+    92   609x          $this->next = $this->space === Space::Application ? $read->next() : null;
++    90   610x          $this->read = $read;
++    91   610x          $this->write = $write;
++    92   610x          $this->next = $this->space === Space::Application ? $read->next() : null;
      93             }
      94
-+    95   608x      public function write(): ?Keys
++    95   609x      public function write(): ?Keys
      96             {
-+    97   608x          return $this->write;
++    97   609x          return $this->write;
      98             }
      99
-+   100   566x      public function readable(): bool
++   100   567x      public function readable(): bool
     101             {
-+   102   566x          return $this->read instanceof Keys;
++   102   567x          return $this->read instanceof Keys;
     103             }
     104
-+   105   530x      public function discard(): void
++   105   531x      public function discard(): void
     106             {
-+   107   530x          $this->read = null;
-+   108   530x          $this->write = null;
-+   109   530x          $this->discarded = true;
-+   110   530x          $this->pending = [];
-+   111   530x          $this->probes = 0;
++   107   531x          $this->read = null;
++   108   531x          $this->write = null;
++   109   531x          $this->discarded = true;
++   110   531x          $this->pending = [];
++   111   531x          $this->probes = 0;
     112             }
     113
-+   114   606x      public function discarded(): bool
++   114   607x      public function discarded(): bool
     115             {
-+   116   606x          return $this->discarded;
++   116   607x          return $this->discarded;
     117             }
     118
 +   119     8x      public function buffer(string $packet): bool
@@ -155,27 +155,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     128             }
     129
     130             /** @return list<string> */
-+   131   550x      public function ready(): array
++   131   551x      public function ready(): array
     132             {
-+   133   550x          if (!$this->read instanceof Keys) {
-+   134   496x              return [];
++   133   551x          if (!$this->read instanceof Keys) {
++   134   497x              return [];
     135                 }
     136
-+   137   535x          $pending = $this->pending;
-+   138   535x          $this->pending = [];
++   137   536x          $pending = $this->pending;
++   138   536x          $this->pending = [];
     139
-+   140   535x          return $pending;
++   140   536x          return $pending;
     141             }
     142
-+   143   566x      public function open(string $packet, int $dcidLength, int $keepPreviousUntil): ?Packet
++   143   567x      public function open(string $packet, int $dcidLength, int $keepPreviousUntil): ?Packet
     144             {
-+   145   566x          $opened = $this->read instanceof Keys ? Packets::open($packet, $this->read, $this->largestReceived, $dcidLength, $this->space === Space::Application ? $this->keys(...) : null) : null;
++   145   567x          $opened = $this->read instanceof Keys ? Packets::open($packet, $this->read, $this->largestReceived, $dcidLength, $this->space === Space::Application ? $this->keys(...) : null) : null;
     146
-+   147   566x          if ($opened instanceof Packet && $this->space === Space::Application) {
-+   148   485x              $this->opened($opened, $keepPreviousUntil);
++   147   567x          if ($opened instanceof Packet && $this->space === Space::Application) {
++   148   486x              $this->opened($opened, $keepPreviousUntil);
     149                 }
     150
-+   151   566x          return $opened;
++   151   567x          return $opened;
     152             }
     153
 +   154    11x      public function integrityLimit(): int
@@ -183,16 +183,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   156    11x          return ($this->read->suite ?? CipherSuite::Aes128GcmSha256)->integrityLimit();
     157             }
     158
-+   159   608x      public function phase(): bool
++   159   609x      public function phase(): bool
     160             {
-+   161   608x          return $this->phase;
++   161   609x          return $this->phase;
     162             }
     163
-+   164   606x      public function updateDue(?int $after, bool $confirmed): bool
++   164   607x      public function updateDue(?int $after, bool $confirmed): bool
     165             {
-+   166   606x          $limit = $after ?? ($this->write?->suite === CipherSuite::ChaCha20Poly1305Sha256 ? self::CHACHA20_KEY_UPDATE_AFTER : self::AES_GCM_KEY_UPDATE_AFTER);
++   166   607x          $limit = $after ?? ($this->write?->suite === CipherSuite::ChaCha20Poly1305Sha256 ? self::CHACHA20_KEY_UPDATE_AFTER : self::AES_GCM_KEY_UPDATE_AFTER);
     167
-+   168   606x          return $confirmed && $this->sealed >= $limit && $this->phaseSent !== null && $this->largestAcked >= $this->phaseSent;
++   168   607x          return $confirmed && $this->sealed >= $limit && $this->phaseSent !== null && $this->largestAcked >= $this->phaseSent;
     169             }
     170
 +   171    11x      public function update(): void
@@ -209,52 +209,52 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   182    11x          $this->sealed = 0;
     183             }
     184
-+   185   581x      public function keyDiscard(): ?int
++   185   582x      public function keyDiscard(): ?int
     186             {
-+   187   581x          return $this->previousUntil;
++   187   582x          return $this->previousUntil;
     188             }
     189
-+   190   586x      public function discardPrevious(int $now): void
++   190   587x      public function discardPrevious(int $now): void
     191             {
-+   192   586x          if ($this->previousUntil !== null && $now >= $this->previousUntil) {
++   192   587x          if ($this->previousUntil !== null && $now >= $this->previousUntil) {
 +   193     3x              $this->previous = null;
 +   194     3x              $this->previousUntil = null;
     195                 }
     196             }
     197
-+   198   535x      public function ackSent(Ack $ack): void
++   198   536x      public function ackSent(Ack $ack): void
     199             {
-+   200   535x          $this->acks->sent();
-+   201   535x          $this->phaseAcknowledged = $this->phaseAcknowledged || ($this->phaseReceived !== null && $ack->largest >= $this->phaseReceived);
++   200   536x          $this->acks->sent();
++   201   536x          $this->phaseAcknowledged = $this->phaseAcknowledged || ($this->phaseReceived !== null && $ack->largest >= $this->phaseReceived);
     202             }
     203
-+   204   564x      public function accept(Packet $packet, bool $ackEliciting, int $now): bool
++   204   565x      public function accept(Packet $packet, bool $ackEliciting, int $now): bool
     205             {
-+   206   564x          if (!$this->acks->received($packet->packetNumber, $ackEliciting, $now)) {
-+   207    10x              return false;
++   206   565x          if (!$this->acks->received($packet->packetNumber, $ackEliciting, $now)) {
++   207    11x              return false;
     208                 }
     209
-+   210   564x          $this->largestReceived = max($this->largestReceived, $packet->packetNumber);
++   210   565x          $this->largestReceived = max($this->largestReceived, $packet->packetNumber);
     211
-+   212   564x          return true;
++   212   565x          return true;
     213             }
     214
-+   215   608x      public function nextNumber(): int
++   215   609x      public function nextNumber(): int
     216             {
-+   217   608x          return $this->nextNumber++;
++   217   609x          return $this->nextNumber++;
     218             }
     219
-+   220   608x      public function recordSent(int $number, bool $ackEliciting): void
++   220   609x      public function recordSent(int $number, bool $ackEliciting): void
     221             {
-+   222   608x          $this->ackOnly = $ackEliciting ? 0 : $this->ackOnly + 1;
-+   223   608x          $this->elicited += $ackEliciting ? 1 : 0;
-+   224   608x          $this->phaseSent ??= $number;
-+   225   608x          ++$this->sealed;
++   222   609x          $this->ackOnly = $ackEliciting ? 0 : $this->ackOnly + 1;
++   223   609x          $this->elicited += $ackEliciting ? 1 : 0;
++   224   609x          $this->phaseSent ??= $number;
++   225   609x          ++$this->sealed;
     226             }
     227
-+   228   606x      public function elicited(): int
++   228   607x      public function elicited(): int
     229             {
-+   230   606x          return $this->elicited;
++   230   607x          return $this->elicited;
     231             }
     232
 +   233   440x      public function ackOnly(): int
@@ -262,54 +262,54 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   235   440x          return $this->ackOnly;
     236             }
     237
-+   238   606x      public function sentAny(): bool
++   238   607x      public function sentAny(): bool
     239             {
-+   240   606x          return $this->nextNumber > 0;
++   240   607x          return $this->nextNumber > 0;
     241             }
     242
-+   243   563x      public function peerAcked(int $largest): void
++   243   564x      public function peerAcked(int $largest): void
     244             {
-+   245   563x          $this->largestAcked = max($this->largestAcked, $largest);
++   245   564x          $this->largestAcked = max($this->largestAcked, $largest);
     246             }
     247
-+   248   608x      public function largestAcked(): int
++   248   609x      public function largestAcked(): int
     249             {
-+   250   608x          return $this->largestAcked;
++   250   609x          return $this->largestAcked;
     251             }
     252
-+   253   552x      public function repeated(Crypto $frame): bool
++   253   553x      public function repeated(Crypto $frame): bool
     254             {
-+   255   552x          return $frame->offset + \strlen($frame->data) <= $this->incoming->readOffset();
++   255   553x          return $frame->offset + \strlen($frame->data) <= $this->incoming->readOffset();
     256             }
     257
-+   258   564x      public function receiveCrypto(Crypto $frame): string
++   258   565x      public function receiveCrypto(Crypto $frame): string
     259             {
-+   260   564x          $this->incoming->add($frame->offset, $frame->data);
++   260   565x          $this->incoming->add($frame->offset, $frame->data);
     261
-+   262   564x          return $this->incoming->read();
++   262   565x          return $this->incoming->read();
     263             }
     264
-+   265   608x      public function sendCrypto(string $bytes): void
++   265   609x      public function sendCrypto(string $bytes): void
     266             {
-+   267   608x          $this->outgoing->write($bytes, false);
++   267   609x          $this->outgoing->write($bytes, false);
     268             }
     269
-+   270   607x      public function nextCrypto(int $maxBytes): ?Crypto
++   270   608x      public function nextCrypto(int $maxBytes): ?Crypto
     271             {
-+   272   607x          $frame = $maxBytes > 0 ? $this->outgoing->next($maxBytes) : null;
++   272   608x          $frame = $maxBytes > 0 ? $this->outgoing->next($maxBytes) : null;
     273
-+   274   607x          if (!$frame instanceof Stream) {
-+   275   607x              return null;
++   274   608x          if (!$frame instanceof Stream) {
++   275   608x              return null;
     276                 }
     277
-+   278   607x          $this->cryptoSent = max($this->cryptoSent, $frame->offset + \strlen($frame->data));
++   278   608x          $this->cryptoSent = max($this->cryptoSent, $frame->offset + \strlen($frame->data));
     279
-+   280   607x          return new Crypto($frame->offset, $frame->data);
++   280   608x          return new Crypto($frame->offset, $frame->data);
     281             }
     282
-+   283   563x      public function cryptoAcked(Crypto $frame): void
++   283   564x      public function cryptoAcked(Crypto $frame): void
     284             {
-+   285   563x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
++   285   564x          $this->outgoing->acked($frame->offset, \strlen($frame->data), false);
     286             }
     287
 +   288    38x      public function cryptoLost(Crypto $frame): void
@@ -337,9 +337,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     310                 }
     311             }
     312
-+   313   621x      public function nextControl(int $room): ?object
++   313   622x      public function nextControl(int $room): ?object
     314             {
-+   315   621x          foreach ($this->control as $key => $frame) {
++   315   622x          foreach ($this->control as $key => $frame) {
 +   316   128x              if (\strlen(FrameCodec::encode($frame)) <= $room) {
 +   317   128x                  unset($this->control[$key]);
     318
@@ -347,12 +347,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     320                     }
     321                 }
     322
-+   323   621x          return null;
++   323   622x          return null;
     324             }
     325
-+   326    82x      public function probe(int $count): void
++   326    80x      public function probe(int $count): void
     327             {
-+   328    82x          $this->probes = $count;
++   328    80x          $this->probes = $count;
     329             }
     330
 +   331     3x      public function ping(): void
@@ -360,15 +360,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   333     3x          $this->probes = max($this->probes, 1);
     334             }
     335
-+   336    98x      public function resendCrypto(): bool
++   336    97x      public function resendCrypto(): bool
     337             {
-+   338    98x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
++   338    97x          return !$this->discarded && $this->outgoing->lost(0, $this->cryptoSent, false);
     339             }
     340
-+   341   485x      private function keys(bool $phase, int $number): ?Keys
++   341   486x      private function keys(bool $phase, int $number): ?Keys
     342             {
-+   343   485x          if ($phase === $this->phase) {
-+   344   485x              return $this->read;
++   343   486x          if ($phase === $this->phase) {
++   344   486x              return $this->read;
     345                 }
     346
 +   347    16x          return $this->previousFor($number) ? $this->previous : $this->next;
@@ -379,9 +379,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   352    16x          return $this->previous instanceof Keys && ($this->phaseReceived === null || $number < $this->phaseReceived);
     353             }
     354
-+   355   485x      private function opened(Packet $packet, int $keepPreviousUntil): void
++   355   486x      private function opened(Packet $packet, int $keepPreviousUntil): void
     356             {
-+   357   485x          if ($packet->keyPhase !== $this->phase) {
++   357   486x          if ($packet->keyPhase !== $this->phase) {
 +   358    11x              if ($this->previousFor($packet->packetNumber)) {
 +   359     5x                  return;
     360                     }
@@ -393,9 +393,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   366     7x              $this->update();
     367                 }
     368
-+   369   485x          if ($this->phaseReceived === null) {
-+   370   485x              $this->phaseReceived = $packet->packetNumber;
-+   371   485x              $this->previousUntil = $this->previous instanceof Keys ? $keepPreviousUntil : null;
++   369   486x          if ($this->phaseReceived === null) {
++   370   486x              $this->phaseReceived = $packet->packetNumber;
++   371   486x              $this->previousUntil = $this->previous instanceof Keys ? $keepPreviousUntil : null;
     372                 }
     373             }
     374         }

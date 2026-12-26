@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `bffd0d3`
 
 ## Uncovered lines
 
@@ -59,10 +59,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32
      33             private int $contiguous = 0;
      34
-+    35   483x      public function __construct(public readonly int $id, private readonly int $window)
++    35   484x      public function __construct(public readonly int $id, private readonly int $window)
      36             {
-+    37   483x          $this->credit = new FlowCredit($window);
-+    38   483x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
++    37   484x          $this->credit = new FlowCredit($window);
++    38   484x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
      39             }
      40
 +    41   439x      public function data(Stream $frame): int
@@ -143,15 +143,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   116    37x          $this->stopAcknowledged = true;
     117             }
     118
-+   119   451x      public function update(): ?MaxStreamData
++   119   452x      public function update(): ?MaxStreamData
     120             {
-+   121   451x          if (null !== $this->finalSize) {
++   121   452x          if (null !== $this->finalSize) {
 +   122   355x              return null;
     123                 }
     124
-+   125   437x          $maximum = $this->credit->advance($this->consumed(), $this->window);
++   125   438x          $maximum = $this->credit->advance($this->consumed(), $this->window);
     126
-+   127   437x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
++   127   438x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     128             }
     129
 +   130     3x      public function maximum(): ?MaxStreamData
@@ -159,9 +159,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   132     3x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     133             }
     134
-+   135   459x      public function consumed(): int
++   135   460x      public function consumed(): int
     136             {
-+   137   459x          return $this->reassembly?->readOffset() ?? $this->highest;
++   137   460x          return $this->reassembly?->readOffset() ?? $this->highest;
     138             }
     139
 +   140   393x      public function done(): bool

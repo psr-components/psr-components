@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-26 03:51 | [#97 fix\(ext-http\): do not count a replayed packet as the server answering](https://github.com/psr-components/psr-components/pull/97) | 100.0% | no change |  |
 | 2026-12-26 03:26 | [#96 fix\(http-client\): resend a lost STOP\_SENDING and report factory and body sink failures precisely](https://github.com/psr-components/psr-components/pull/96) | 100.0% | no change | [packages/http-client/src/Internal/Exchange.php](tree/packages/http-client/src/Internal/Exchange.php.md) no change, [packages/http-client/src/Internal/Quic/Php/ReceiveStream.php](tree/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php.md) no change, [packages/http-client/src/Internal/Quic/Php/Transfer.php](tree/packages/http-client/src/Internal/Quic/Php/Transfer.php.md) no change |
 | 2026-12-26 03:14 | [#95 fix\(http-client\): return a redirect whose Location names no host instead of following it](https://github.com/psr-components/psr-components/pull/95) | 100.0% | no change |  |
 | 2026-12-26 00:57 | [#94 fix\(http-client\): do not send an HTTP/2 request again when its stream is refused after the response had begun](https://github.com/psr-components/psr-components/pull/94) | 100.0% | no change | [packages/http-client/src/Internal/Http2/Session.php](tree/packages/http-client/src/Internal/Http2/Session.php.md) no change |

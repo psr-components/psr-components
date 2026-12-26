@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Tls13/Certificate.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Tls13/Certificate.php) at `bffd0d3`
 
 ## Uncovered lines
 
@@ -33,39 +33,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final class Certificate
      11         {
      12             /** @return list<string> */
-+    13   582x      public static function parse(string $body): array
++    13   583x      public static function parse(string $body): array
      14             {
-+    15   582x          $reader = new Reader($body);
++    15   583x          $reader = new Reader($body);
      16
-+    17   582x          if ($reader->vector8() !== '') {
++    17   583x          if ($reader->vector8() !== '') {
 +    18     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server sent a certificate request context, which must be empty in a server Certificate');
      19                 }
      20
-+    21   581x          $entries = new Reader($reader->vector24());
-+    22   579x          $reader->end();
-+    23   579x          $chain = [];
++    21   582x          $entries = new Reader($reader->vector24());
++    22   580x          $reader->end();
++    23   580x          $chain = [];
      24
-+    25   579x          while (!$entries->done()) {
-+    26   578x              $certificate = $entries->vector24();
++    25   580x          while (!$entries->done()) {
++    26   579x              $certificate = $entries->vector24();
      27
-+    28   578x              if ($certificate === '') {
++    28   579x              if ($certificate === '') {
 +    29     1x                  throw new HandshakeFailure(Alert::DecodeError, 'the server sent an empty certificate');
      30                     }
      31
-+    32   577x              $extensions = $entries->extensions();
++    32   578x              $extensions = $entries->extensions();
      33
-+    34   577x              if ($extensions !== []) {
++    34   578x              if ($extensions !== []) {
 +    35     1x                  throw ExtensionType::refuse(array_key_first($extensions), 'a certificate entry');
      36                     }
      37
-+    38   576x              $chain[] = $certificate;
++    38   577x              $chain[] = $certificate;
      39                 }
      40
-+    41   577x          if ($chain === []) {
++    41   578x          if ($chain === []) {
 +    42     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server sent no certificate');
      43                 }
      44
-+    45   576x          return $chain;
++    45   577x          return $chain;
      46             }
      47         }
 ```

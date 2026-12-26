@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Quic/Failures.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Failures.php) at `bffd0d3`
 
 ## Uncovered lines
 
@@ -101,29 +101,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    76    21x          return new Failure(NetworkFailure::Closed, 'the server reset the connection with a QUIC stateless reset: it no longer holds state for it, for example after a restart. Retry the request on a new connection.');
      77             }
      78
-+    79    25x      public static function unreachable(bool $established = true): Failure
++    79    26x      public static function unreachable(bool $established = true): Failure
      80             {
-+    81    25x          if (!$established) {
++    81    26x          if (!$established) {
 +    82    16x              return new Failure(NetworkFailure::Connect, 'the server answered over UDP, then the network reported it unreachable and nothing more arrived from it through two retransmission timeouts, before the QUIC handshake finished; set http3: Http3::Off if UDP is blocked');
      83                 }
      84
-+    85    23x          return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
++    85    24x          return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
      86             }
      87
-+    88    41x      public static function refused(int $port): Failure
++    88    42x      public static function refused(int $port): Failure
      89             {
-+    90    41x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
++    90    42x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
      91             }
      92
-+    93   494x      public static function undialable(string $host, int $port): ?Failure
++    93   495x      public static function undialable(string $host, int $port): ?Failure
      94             {
-+    95   494x          $bare = trim($host, '[]');
++    95   495x          $bare = trim($host, '[]');
      96
-+    97   494x          if ($bare === '' || str_contains($bare, "\x00")) {
++    97   495x          if ($bare === '' || str_contains($bare, "\x00")) {
 +    98     5x              return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
      99                 }
     100
-+   101   489x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
++   101   490x          return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
     102             }
     103
 +   104    16x      public static function resolve(string $host, string $detail): Failure
