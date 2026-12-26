@@ -92,7 +92,7 @@ The first call needs no runtime: it runs both closures at once, overlapping thei
 - **Groups.** `Scope::all($work, limit: 10)` runs every closure, at most `limit` at once, and returns their values under the keys of the input; a generator is pulled only as slots free up. `Scope::race($work)` returns the value of the first closure to finish, or rethrows its throwable, and cancels the rest. A throwable a loser raises while it unwinds is logged and dropped. Any throwable but `Cancelled` raised while `$work` is still being pulled, after a closure has won with a value, is thrown in place of that value, which takes a generator that waits while it is pulled ([the failure rule](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#the-failure-rule)). A race ignores keys.
 - **Channels.** `new Channel(capacity: 10)`: `send()` waits while the channel is full and `receive()` while it is empty, and with a capacity of 0 every send waits for a receiver. Once it is closed, receivers drain what it holds and then get `ChannelClosed`, where `foreach ($channel as $value)` stops. `Channel::select($a, $b)` waits on several channels and returns `[$key, $value]` for exactly one, `$key` being the argument's position or name, and no other channel loses a value.
 - **Condition and Semaphore.** `$condition->wait()` suspends until `wake()` resumes the task that has waited longest, or `wakeAll()` every waiter; a wake with no one waiting is not remembered. `$condition->wait(timeout: 0.5)` returns `false` when half a second passes with no wake, and `true` when woken. The timeout is real time whatever the runtime's clock; it throws nothing and cancels nothing. `new Semaphore(3)` lets at most three tasks into `hold($body)` at once, in arrival order, and `hold()` always gives its permit back.
-- **Streams.** `Io::readable($stream)` and `Io::writable($stream)` suspend the task until a read or a write would not block, counting bytes PHP or OpenSSL has already buffered. Readiness is level-triggered: a second wait without a read returns at once. Make the stream non-blocking, and bound the wait with a scope's timeout. A stream that other code closes while a task waits on it does not wake the task, so cancel the task first. [Backends and limits](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md) says which streams can be watched.
+- **Streams.** `Io::readable($stream)` and `Io::writable($stream)` suspend the task until a read or a write would not block, counting bytes PHP or OpenSSL has already buffered. Readiness is level-triggered: a second wait without a read returns at once. Make the stream non-blocking, and bound the wait with its own `timeout`, which returns `false` when it passes, or with a scope's, which cancels. `Io::readable($stream, timeout: 0)` checks without waiting. `or: $condition` ends the wait with `false` when the condition is woken, which is how another task interrupts a wait. A stream that other code closes while a task waits on it does not wake the task, so cancel the task first. [Backends and limits](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md) says which streams can be watched.
 - **With no runtime.** A call that can wait, made outside any task (in a script, a php-fpm request or another library's Fiber), runs on a default runtime with the system clock and no logger, and returns once it has finished; `Task::sleep()` there just sleeps. Create a `Runtime` to choose the clock and the logger. Inside a task, `run()` of the same runtime runs `$main` in place, and `run()` of another drives it to the end while the outer runtime waits. `Runtime::running()` says whether the caller is a task of any runtime, nested runs among them. A library uses it to run in place inside a task and to start a run of its own outside one. Code that suspends a task's Fiber itself, such as a Revolt or AMPHP library, fails the task with `ForeignSuspension`.
 - **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit, but under it a forked child must not close a stream its parent is watching, the listening socket of a server that forks for each connection included ([forking](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#forking)).
 - **Blocking calls.** One task runs at a time, and the runtime switches only where a task waits through this package. PDO, curl, `file_get_contents()`, `sleep()` and long computations block every task. Call `Task::pass()` in a long loop to let the others run; it is also where a cancellation reaches the loop.
@@ -173,6 +173,8 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 #### Readiness
 
 Readiness is level-triggered on both drivers. `Io::readable()` returns whenever a read would not block: data, the end of the stream, a remote close, or an error. Bytes PHP or OpenSSL has already buffered count, as they do for `stream_select()`. Waiting again without reading returns again at once. Several tasks may wait on one stream and direction, and all of them wake.
+
+`Io::readable()` and `Io::writable()` return `true` when the stream is ready. A `timeout` in seconds bounds the wait: it returns `false` when the timeout passes first, and cancels nothing, where a scope's timeout cancels the scope. The timeout is real time, also under a virtual clock, which stands still while a task waits on a stream. A stream that is ready when its timeout falls due counts as ready, so `Io::readable($stream, timeout: 0)` checks without waiting. `or: $condition` ends the wait with `false` when another task wakes the condition; as with every `Condition`, a wake before the wait began is not seen.
 
 What `Io` accepts:
 
@@ -400,6 +402,7 @@ namespace PsrComponents\Async;
 
 final readonly class Condition
 {
+    public Internal\Queue $waiters;
     public function __construct();
     public function wait(float|int|null $timeout = null): bool;
     public function wake(): void;
@@ -412,8 +415,8 @@ namespace PsrComponents\Async;
 
 final class Io
 {
-    public static function readable(mixed $stream): void;
-    public static function writable(mixed $stream): void;
+    public static function readable(mixed $stream, float|int|null $timeout = null, ?Condition $or = null): bool;
+    public static function writable(mixed $stream, float|int|null $timeout = null, ?Condition $or = null): bool;
 }
 ```
 

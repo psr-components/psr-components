@@ -435,3 +435,32 @@ it('returns nothing, and warns of nothing, when a signal interrupts a wait', fun
         pcntl_async_signals($async);
     }
 })->with('drivers')->skip(!extension_loaded('pcntl'), 'needs pcntl to send a signal');
+
+it('does not return a waiter that was unwatched before its stream turned ready', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    $driver->wait(0);
+    $driver->unwatch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([])->and($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('returns once a waiter that was unwatched and watched again on the same stream', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+
+    for ($i = 0; $i < 3; ++$i) {
+        $driver->watch($a, false, $waiter);
+        $driver->wait(0);
+        $driver->unwatch($a, false, $waiter);
+    }
+
+    $driver->watch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([$waiter])->and($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
+})->with('drivers');

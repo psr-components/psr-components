@@ -15,6 +15,7 @@ use PsrComponents\Async\Io;
 use PsrComponents\Async\Scope;
 use React\Async;
 use React\EventLoop\Loop;
+use React\EventLoop\TimerInterface;
 use React\Promise;
 use React\Promise\Deferred;
 use Revolt\EventLoop;
@@ -29,6 +30,8 @@ final class IoBench
     private const int ROUND_TRIPS = 1_000;
 
     private const int IDLE = 500;
+
+    private const int TIMEOUT = 5;
 
     private string $name = '';
 
@@ -91,6 +94,18 @@ final class IoBench
     public function benchRoundTripsIdle500(): void
     {
         $this->received = $this->roundTrips($this->idle);
+    }
+
+    #[Revs(30)]
+    #[Iterations(10)]
+    public function benchRoundTripsTimed(): void
+    {
+        $this->received = match ($this->name) {
+            'psr-components' => self::psrComponentsTimed($this->left, $this->right),
+            'revolt' => self::revoltTimed($this->left, $this->right),
+            'react' => self::reactTimed($this->left, $this->right),
+            default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
+        };
     }
 
     /** @param list<resource> $idle */
@@ -269,6 +284,148 @@ final class IoBench
             $deferred = $waiting;
             $waiting = null;
             $deferred?->resolve(null);
+        });
+    }
+
+    /**
+     * @param resource $left
+     * @param resource $right
+     */
+    private static function psrComponentsTimed(mixed $left, mixed $right): int
+    {
+        $received = 0;
+
+        Scope::all([
+            static function () use ($right): void {
+                for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                    Io::readable($right, self::TIMEOUT);
+                    fwrite($right, (string) fread($right, 1));
+                }
+            },
+            static function () use ($left, &$received): void {
+                for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                    fwrite($left, 'x');
+                    Io::readable($left, self::TIMEOUT);
+                    $received += \strlen((string) fread($left, 1));
+                }
+            },
+        ]);
+
+        return $received;
+    }
+
+    /**
+     * @param resource $left
+     * @param resource $right
+     */
+    private static function revoltTimed(mixed $left, mixed $right): int
+    {
+        $received = 0;
+
+        EventLoop::queue(static function () use ($right): void {
+            $suspension = EventLoop::getSuspension();
+            [$watcher, $timer] = self::revoltTimedWatchers($right, $suspension);
+
+            for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                EventLoop::enable($watcher);
+                EventLoop::enable($timer);
+                $suspension->suspend();
+                fwrite($right, (string) fread($right, 1));
+            }
+
+            EventLoop::cancel($watcher);
+            EventLoop::cancel($timer);
+        });
+
+        EventLoop::queue(static function () use ($left, &$received): void {
+            $suspension = EventLoop::getSuspension();
+            [$watcher, $timer] = self::revoltTimedWatchers($left, $suspension);
+
+            for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                fwrite($left, 'x');
+                EventLoop::enable($watcher);
+                EventLoop::enable($timer);
+                $suspension->suspend();
+                $received += \strlen((string) fread($left, 1));
+            }
+
+            EventLoop::cancel($watcher);
+            EventLoop::cancel($timer);
+        });
+
+        EventLoop::run();
+
+        return $received;
+    }
+
+    /**
+     * @param resource $stream
+     * @param Suspension<mixed> $suspension
+     * @return array{string, string}
+     */
+    private static function revoltTimedWatchers(mixed $stream, Suspension $suspension): array
+    {
+        $timer = EventLoop::disable(EventLoop::delay(self::TIMEOUT, static function () use ($suspension): void {
+            $suspension->throw(new RuntimeException('The read timed out.'));
+        }));
+        $watcher = EventLoop::disable(EventLoop::onReadable($stream, static function (string $watcher) use ($suspension, $timer): void {
+            EventLoop::disable($watcher);
+            EventLoop::disable($timer);
+            $suspension->resume();
+        }));
+
+        return [$watcher, $timer];
+    }
+
+    /**
+     * @param resource $left
+     * @param resource $right
+     */
+    private static function reactTimed(mixed $left, mixed $right): int
+    {
+        $received = 0;
+
+        Async\async(static function () use ($right): void {
+            $waiting = null;
+            self::reactListener($right, $waiting);
+
+            for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                $waiting = new Deferred();
+                $timer = self::reactTimer($waiting);
+                Async\await($waiting->promise());
+                Loop::cancelTimer($timer);
+                fwrite($right, (string) fread($right, 1));
+            }
+
+            Loop::removeReadStream($right);
+        })();
+
+        Async\async(static function () use ($left, &$received): void {
+            $waiting = null;
+            self::reactListener($left, $waiting);
+
+            for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                fwrite($left, 'x');
+                $waiting = new Deferred();
+                $timer = self::reactTimer($waiting);
+                Async\await($waiting->promise());
+                Loop::cancelTimer($timer);
+                $received += \strlen((string) fread($left, 1));
+            }
+
+            Loop::removeReadStream($left);
+        })();
+
+        Loop::run();
+
+        return $received;
+    }
+
+    /** @param Deferred<mixed> $waiting */
+    private static function reactTimer(Deferred $waiting): TimerInterface
+    {
+        return Loop::addTimer(self::TIMEOUT, static function () use ($waiting): void {
+            $waiting->reject(new RuntimeException('The read timed out.'));
         });
     }
 

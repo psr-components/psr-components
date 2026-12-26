@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
@@ -106,4 +108,12 @@ it('leaves nothing of an outside call that failed for the next one', function ()
 
             return 'next';
         }))->toBe('next');
+});
+
+it('bounds a stream wait made outside any task with its timeout', function (): void {
+    [$idle, $peer] = Pairs::sockets();
+    [$ready, $writer] = Pairs::sockets();
+    fwrite($writer, 'x');
+
+    expect(Io::readable($idle, 0.01))->toBeFalse()->and(Io::readable($ready, 0))->toBeTrue()->and(is_resource($peer))->toBeTrue();
 });

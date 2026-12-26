@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
@@ -12,6 +13,7 @@ use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
@@ -517,4 +519,157 @@ it('ends the run with what a callback throws, unwinding every task and keeping n
 
             return (string) fread($a, 1);
         }))->toBe('x')->and(Virtual::elapsed($clock))->toBe(0.0);
+});
+
+it('returns true when the stream is ready and false when the timeout passes first', function (Closure $run): void {
+    [$a, $b] = Pairs::sockets();
+    $result = $run(static function () use ($a, $b): array {
+        $started = hrtime(true);
+        $idle = Io::readable($a, 0.05);
+        $waited = (hrtime(true) - $started) / 1e9;
+        fwrite($b, 'x');
+
+        return [$idle, $waited >= 0.05, $waited < 0.5, Io::readable($a, 5), Io::writable($a, 5), Io::readable($a)];
+    });
+
+    expect($result)->toBe([false, true, true, true, true, true]);
+})->with(Backends::runners());
+
+it('returns false when the condition given as or: is woken first', function (Closure $run): void {
+    [$a, $b] = Pairs::sockets();
+    $result = $run(static function () use ($a, $b): array {
+        $kick = new Condition();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $kick): array {
+            $scope->spawn(static function () use ($kick): void {
+                Task::sleep(0.01);
+                $kick->wake();
+            });
+            $started = hrtime(true);
+            $kicked = Io::readable($a, 5, $kick);
+            $waited = (hrtime(true) - $started) / 1e9;
+            fwrite($b, 'x');
+
+            return [$kicked, $waited < 0.5, Io::readable($a, 5, $kick), Io::readable($a, or: $kick)];
+        });
+    });
+
+    expect($result)->toBe([false, true, true, true]);
+})->with(Backends::runners());
+
+it('returns true when the stream is ready as its timeout falls due', function (): void {
+    [$ready, $writer] = Pairs::sockets();
+    [$idle, $peer] = Pairs::sockets();
+    fwrite($writer, 'x');
+
+    expect([Io::readable($ready, 0), Io::writable($ready, 0), Io::readable($idle, 0)])->toBe([true, true, false])
+        ->and(Watched::count())->toBe(0)
+        ->and(is_resource($peer))->toBeTrue();
+});
+
+it('returns true under a virtual clock when the stream is ready as its timeout falls due', function (): void {
+    [$ready, $writer] = Pairs::sockets();
+    [$idle, $peer] = Pairs::sockets();
+    fwrite($writer, 'x');
+    [$result, $clock] = Virtual::run(static fn(): array => [Io::readable($ready, 0), Io::writable($ready, 0), Io::readable($idle, 0)]);
+
+    expect($result)->toBe([true, true, false])->and(Virtual::elapsed($clock))->toBe(0.0)->and(is_resource($peer))->toBeTrue();
+});
+
+it('rejects a timeout that is not a number of seconds from 0 to 9,223,372,036, and watches nothing', function (float|int $timeout): void {
+    [$a, $peer] = Pairs::sockets();
+
+    expect(static fn() => Io::readable($a, $timeout))->toThrow(InvalidOption::class, 'timeout')
+        ->and(static fn() => Io::writable($a, $timeout))->toThrow(InvalidOption::class, 'timeout')
+        ->and(Watched::count())->toBe(0);
+})->with([-1, NAN, INF, 9_223_372_037]);
+
+it('accepts the longest timeout, 9,223,372,036 seconds, without overflow', function (Closure $run): void {
+    [$a, $b] = Pairs::sockets();
+    $result = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($a, $b): array {
+        $scope->spawn(static function () use ($b): void {
+            Task::sleep(0.01);
+            fwrite($b, 'x');
+        });
+
+        return [Io::readable($a, 9_223_372_036), Io::writable($a, 9_223_372_036.0)];
+    }));
+
+    expect($result)->toBe([true, true]);
+})->with(Backends::runners());
+
+it('does not see a wake of its condition that came before the wait began', function (): void {
+    [$a, $peer] = Pairs::sockets();
+    $kick = new Condition();
+    $kick->wake();
+    $started = hrtime(true);
+
+    expect(Io::readable($a, 0.02, $kick))->toBeFalse()
+        ->and((hrtime(true) - $started) / 1e9)->toBeGreaterThanOrEqual(0.02);
+});
+
+it('ends one wait for each wake when two waits share a condition', function (): void {
+    [$a, $aPeer] = Pairs::sockets();
+    [$b, $bPeer] = Pairs::sockets();
+    $log = [];
+    Scope::open(static function (Scope $scope) use ($a, $b, $bPeer, &$log): void {
+        $kick = new Condition();
+        $scope->spawn(static function () use ($a, $kick, &$log): void {
+            $log[] = Io::readable($a, 5, $kick) ? 'first ready' : 'first kicked';
+        });
+        $scope->spawn(static function () use ($b, $kick, &$log): void {
+            $log[] = Io::readable($b, 5, $kick) ? 'second ready' : 'second kicked';
+        });
+        Task::sleep(0.01);
+        $kick->wake();
+        Task::sleep(0.01);
+        fwrite($bPeer, 'x');
+    });
+
+    expect($log)->toBe(['first kicked', 'second ready'])->and(Watched::count())->toBe(0);
+});
+
+it('holds virtual time still while a task waits on a stream with a timeout', function (): void {
+    [$a, $peer] = Pairs::sockets();
+    $log = [];
+    [, $clock] = Virtual::scope(static function (Scope $scope) use ($a, &$log): void {
+        $scope->spawn(static function () use (&$log): void {
+            Task::sleep(3600);
+            $log[] = 'slept an hour';
+        });
+        $log[] = Io::readable($a, 0.05) ? 'readable' : 'timed out';
+    });
+
+    expect($log)->toBe(['timed out', 'slept an hour'])->and(Virtual::elapsed($clock))->toBe(3600.0);
+});
+
+it('polls no longer than the real bound while virtual time stands still', function (): void {
+    [$a, $peer] = Pairs::sockets();
+    $probe = new ProbeDriver();
+    $probe->watching = 1;
+    $ready = $probe->loop()->run(static fn(): bool => Io::readable($a, 0.01));
+
+    expect($ready)->toBeFalse()
+        ->and($probe->timeouts[0])->toBeInt()->toBeGreaterThan(0)->toBeLessThanOrEqual(10_000_000)
+        ->and(in_array(null, $probe->timeouts, true))->toBeFalse();
+});
+
+it('throws Cancelled from a wait with a timeout and a condition, and stops watching', function (): void {
+    [$a, $peer] = Pairs::sockets();
+    $caught = null;
+    Scope::open(static function (Scope $scope) use ($a, &$caught): void {
+        $task = $scope->spawn(static function () use ($a, &$caught): void {
+            try {
+                Io::readable($a, 5, new Condition());
+            } catch (Cancelled $cancelled) {
+                $caught = $cancelled;
+
+                throw $cancelled;
+            }
+        });
+        Task::pass();
+        $task->cancel();
+    });
+
+    expect($caught)->toBeInstanceOf(Cancelled::class)->and(Watched::count())->toBe(0);
 });
