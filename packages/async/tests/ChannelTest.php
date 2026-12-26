@@ -8,28 +8,13 @@ use PsrComponents\Async\Exceptions\ChannelClosed;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Loop;
-use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Nobody;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
-
-function nobodyWaitsOn(Channel ...$channels): bool
-{
-    foreach ($channels as $channel) {
-        foreach (['senders', 'receivers'] as $name) {
-            $queue = new ReflectionProperty(Channel::class, $name)->getValue($channel);
-
-            if (!$queue instanceof Queue || !$queue->isEmpty()) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
 
 it('makes an unbuffered send wait for its receiver', function (): void {
     $log = [];
@@ -168,7 +153,7 @@ it('wakes a waiting select with the first value only, so no other channel loses 
         Task::pass();
         $log[] = $selector->await();
         $log[] = $b->receive();
-        $log[] = nobodyWaitsOn($a, $b, $c);
+        $log[] = Nobody::waitsOn($a, $b, $c);
     });
 
     expect($log)->toBe([[0, 'a'], 'b', true]);
@@ -239,7 +224,7 @@ it('allows the same channel twice', function (): void {
         Task::pass();
         $a->send('waited');
         $log[] = $selector->await();
-        $log[] = nobodyWaitsOn($a);
+        $log[] = Nobody::waitsOn($a);
     });
 
     expect($log)->toBe([[0, 'ready'], [0, 'waited'], true]);
@@ -266,7 +251,7 @@ it('leaves no waiter behind when a waiting select is cancelled', function (): vo
         Task::pass();
         $selector->cancel();
         Task::pass();
-        $log[] = nobodyWaitsOn($a, $b);
+        $log[] = Nobody::waitsOn($a, $b);
         $sender = $scope->spawn(static fn() => $a->send('a'));
         Task::pass();
         Task::pass();
@@ -327,7 +312,7 @@ it('gives a value that reached a receiver to it, even when it is cancelled befor
         $receiver->cancel();
         $selector->cancel();
 
-        return [$receiver->await(), $selector->await(), nobodyWaitsOn($channel)];
+        return [$receiver->await(), $selector->await(), Nobody::waitsOn($channel)];
     });
 
     expect($received)->toBe(['received', [0, 'selected'], true]);
@@ -385,7 +370,7 @@ it('leaves no waiter of a torn-down run in a channel that outlives it', function
     }
 
     $armed = false;
-    $torn = nobodyWaitsOn($empty) && nobodyWaitsOn($full);
+    $torn = Nobody::waitsOn($empty) && Nobody::waitsOn($full);
     $log = $runtime->run(static fn(): array => Scope::open(static function (Scope $scope) use ($empty, $full): array {
         $receiver = $scope->spawn(static fn(): mixed => $empty->receive());
         $selector = $scope->spawn(static fn(): array => Channel::select($empty, $empty));
@@ -415,23 +400,68 @@ it('rejects a negative capacity', function (): void {
     throw new RuntimeException('InvalidOption was not thrown.');
 });
 
-it('makes a task that never has to wait give way', function (): void {
+it('makes a task that never has to wait give way', function (Closure $operation): void {
     $log = [];
-    Scope::open(static function (Scope $scope) use (&$log): void {
-        $channel = new Channel(1_000);
+    Scope::open(static function (Scope $scope) use ($operation, &$log): void {
+        $empty = new Channel(1_000);
+        $full = new Channel(1_000);
         for ($i = 0; $i < 1_000; ++$i) {
-            $channel->send($i);
+            $full->send($i);
         }
-        $scope->spawn(static function () use ($channel, &$log): void {
+        $scope->spawn(static function () use ($operation, $empty, $full, &$log): void {
             for ($i = 0; $i < 1_000; ++$i) {
-                $channel->receive();
+                $operation($empty, $full, $i);
             }
-            $log[] = 'consumer finished';
+            $log[] = 'busy task finished';
         });
         $scope->spawn(static function () use (&$log): void {
             $log[] = 'other task ran';
         });
     });
 
-    expect($log)->toBe(['other task ran', 'consumer finished']);
+    expect($log)->toBe(['other task ran', 'busy task finished']);
+})->with([
+    'receiving' => [static fn(Channel $empty, Channel $full): mixed => $full->receive()],
+    'sending' => [static fn(Channel $empty, Channel $full, int $i) => $empty->send($i)],
+    'selecting' => [static fn(Channel $empty, Channel $full): array => Channel::select($empty, $full)],
+]);
+
+it('loses no value when a cancellation reaches a task as its budget passes', function (Closure $take): void {
+    $full = new Channel(Loop::BUDGET * 2);
+    $taken = [];
+    Scope::open(static function (Scope $scope) use ($full, $take, &$taken): void {
+        for ($i = 0; $i < Loop::BUDGET * 2; ++$i) {
+            $full->send($i);
+        }
+        $busy = $scope->spawn(static function () use ($full, $take, &$taken): void {
+            for (;;) {
+                $taken[] = $take($full);
+            }
+        });
+        $scope->spawn(static function () use ($busy): void {
+            $busy->cancel();
+        });
+    });
+
+    expect($taken)->toBe(range(0, Loop::BUDGET - 2))->and($full->receive())->toBe(Loop::BUDGET - 1);
+})->with([
+    'receiving' => [static fn(Channel $channel): mixed => $channel->receive()],
+    'selecting' => [static fn(Channel $channel): mixed => Channel::select($channel)[1]],
+]);
+
+it('buffers nothing from a send that a cancellation reaches as its budget passes', function (): void {
+    $channel = new Channel(Loop::BUDGET * 2);
+    Scope::open(static function (Scope $scope) use ($channel): void {
+        $busy = $scope->spawn(static function () use ($channel): void {
+            for ($i = 0; ; ++$i) {
+                $channel->send($i);
+            }
+        });
+        $scope->spawn(static function () use ($busy): void {
+            $busy->cancel();
+        });
+    });
+    $channel->close();
+
+    expect(iterator_to_array($channel))->toBe(range(0, Loop::BUDGET - 2));
 });
