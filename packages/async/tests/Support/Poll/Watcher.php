@@ -39,7 +39,7 @@ final class Watcher
 
     public function isActive(): bool
     {
-        return !$this->removed && is_resource($this->handle->stream);
+        return !$this->removed && is_resource($this->handle->stream) && $this->context->get() !== null;
     }
 
     /** @param list<Event> $events */
@@ -54,7 +54,7 @@ final class Watcher
 
     public function remove(): void
     {
-        if ($this->removed) {
+        if ($this->removed || $this->context->get() === null) {
             throw new InactiveWatcherException('Cannot remove inactive watcher');
         }
 

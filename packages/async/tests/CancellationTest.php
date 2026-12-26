@@ -709,6 +709,7 @@ it('clears the deadline of a scope it tears down', function (bool $waited): void
             return 'second';
         }))->toBe('second')->and(Virtual::elapsed($clock))->toBe(10.0);
 })->with(['before its body waited' => [false], 'after its body waited' => [true]]);
+
 it('lets a task being torn down reach the loop through Waiting::wait()', function (bool $discarded): void {
     $clock = new ProbeClock();
     $reads = 0;
