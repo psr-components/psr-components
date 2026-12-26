@@ -18,6 +18,8 @@ final class Context
 
     public static int $maxUserWatches = PHP_INT_MAX;
 
+    public static ?int $waitFailure = null;
+
     /** @var array<int, Watcher> */
     private array $watchers = [];
 
@@ -36,7 +38,7 @@ final class Context
         $type = $meta['stream_type'];
         $mode = (fstat($stream)['mode'] ?? 0) & 0o170000;
 
-        if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true))) {
+        if ($type === 'TEMP' || ($type === 'STDIO' && in_array($mode, [0o100000, 0o020000, 0o060000], true) && !stream_isatty($stream))) {
             throw new FailedHandleAddException('Failed to add handle', self::UNSUPPORTED);
         }
 
@@ -81,6 +83,10 @@ final class Context
     /** @return list<Watcher> */
     public function wait(?Duration $timeout = null, ?int $maxEvents = null): array
     {
+        if (self::$waitFailure !== null) {
+            throw new FailedPollWaitException('Poll wait failed', self::$waitFailure);
+        }
+
         $read = [];
         $write = [];
         $sealed = [];
