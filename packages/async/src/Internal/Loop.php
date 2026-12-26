@@ -366,6 +366,10 @@ final class Loop implements Scheduler
             if ($root->done) {
                 $this->ready = [];
 
+                if ($this->driver instanceof Driver && $this->driver->watching() > 0) {
+                    $this->driver = null;
+                }
+
                 break;
             }
 
