@@ -573,3 +573,57 @@ it('never polls without a limit while a real bound is armed under a virtual cloc
         ->and($probe->timeouts[0])->toBeInt()->toBeGreaterThan(0)->toBeLessThanOrEqual(10_000_000)
         ->and(in_array(null, $probe->timeouts, true))->toBeFalse();
 });
+
+it('keeps a timeout under a virtual clock when a sleeping task at the same place in the other timer heap is cancelled', function (): void {
+    $log = [];
+    $started = hrtime(true);
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $sleeper = $scope->spawn(static function (): void {
+            Task::sleep(3600);
+        });
+        $scope->spawn(static function () use (&$log): void {
+            $log[] = new Condition()->wait(0.05) ? 'woken' : 'timed out';
+        });
+        Task::pass();
+        $sleeper->cancel();
+    });
+    $real = (hrtime(true) - $started) / 1e9;
+
+    expect($log)->toBe(['timed out'])
+        ->and(Virtual::elapsed($clock))->toBe(0.0)
+        ->and($real)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5);
+});
+
+it('clears a sleep and a timed wait from their own timer heaps when a run is torn down under a virtual clock', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $runtime = new Runtime($clock);
+    $caught = null;
+
+    try {
+        $runtime->run(static function (): void {
+            Scope::open(static function (Scope $scope): void {
+                $scope->spawn(static function (): void {
+                    Task::sleep(5);
+                });
+                $scope->spawn(static function (): void {
+                    new Condition()->wait(5);
+                });
+                Task::pass();
+                Fiber::suspend();
+            });
+        });
+    } catch (ForeignSuspension $caught) {
+    }
+
+    $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+    $count = static fn(string $name): int => new ReflectionProperty(Loop::class, $name)->getValue($loop)?->count() ?? 0;
+
+    expect($caught)->toBeInstanceOf(ForeignSuspension::class)
+        ->and([$count('timers'), $count('bounds')])->toBe([0, 0])
+        ->and($runtime->run(static function (): string {
+            Task::sleep(10);
+
+            return 'second';
+        }))->toBe('second')
+        ->and(Virtual::elapsed($clock))->toBe(10.0);
+});

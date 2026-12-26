@@ -705,7 +705,11 @@ final class Loop implements Scheduler
         $strand->queue?->remove($strand);
 
         if ($strand->slot >= 0) {
-            $this->disarm($strand);
+            if ($this->bounds instanceof Timers) {
+                $this->disarm($strand);
+            } else {
+                $this->timers?->clear($strand);
+            }
         }
 
         $stream = $strand->stream;
@@ -878,7 +882,11 @@ final class Loop implements Scheduler
         $strand->queue?->remove($strand);
 
         if ($strand->slot >= 0) {
-            $this->disarm($strand);
+            if ($this->bounds instanceof Timers) {
+                $this->disarm($strand);
+            } else {
+                $this->timers?->clear($strand);
+            }
         }
 
         $stream = $strand->stream;
