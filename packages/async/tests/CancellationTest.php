@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
@@ -673,17 +674,21 @@ it('throws Cancelled at once from a suspending call of a run being discarded', f
     expect($caught)->toBe($boom)->and($log)->toBe(['sleep threw'])->and($clock->clock->slept())->toBe([1.0]);
 });
 
-it('clears the deadline of a scope it tears down', function (): void {
+it('clears the deadline of a scope it tears down', function (bool $waited): void {
     $clock = new FakeClock('2026-01-01 00:00:00');
     $runtime = new Runtime($clock);
     $kept = null;
     $caught = null;
 
     try {
-        $runtime->run(static function () use (&$kept): void {
-            Scope::open(static function (Scope $scope) use (&$kept): void {
-                $scope->spawn(static function () use (&$kept): void {
-                    Scope::open(static function () use (&$kept): void {
+        $runtime->run(static function () use (&$kept, $waited): void {
+            Scope::open(static function (Scope $scope) use (&$kept, $waited): void {
+                $scope->spawn(static function () use (&$kept, $waited): void {
+                    Scope::open(static function () use (&$kept, $waited): void {
+                        if ($waited) {
+                            Task::pass();
+                        }
+
                         $kept = Fiber::getCurrent();
                         Fiber::suspend();
                     }, timeout: 5);
@@ -703,8 +708,7 @@ it('clears the deadline of a scope it tears down', function (): void {
 
             return 'second';
         }))->toBe('second')->and(Virtual::elapsed($clock))->toBe(10.0);
-});
-
+})->with(['before its body waited' => [false], 'after its body waited' => [true]]);
 it('lets a task being torn down reach the loop through Waiting::wait()', function (bool $discarded): void {
     $clock = new ProbeClock();
     $reads = 0;
@@ -793,4 +797,136 @@ it('does nothing when the frame of a scope that has closed is cancelled', functi
     });
 
     expect($value)->toBe('slept');
+});
+
+it('times a scope out at the next turn when its deadline passed before it first waited', function (Closure $wait): void {
+    [$seconds, $clock] = Virtual::run(static function (FakeClock $clock) use ($wait): float {
+        try {
+            Scope::open(static function (Scope $scope) use ($clock, $wait): void {
+                $clock->advance(3);
+                $wait($scope);
+            }, timeout: 2);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($seconds)->toBe(2.0)->and(Virtual::elapsed($clock))->toBe(3.0);
+})->with([
+    'sleep' => [static fn() => Task::sleep(10)],
+    'wait on a condition' => [static fn() => new Condition()->wait()],
+    'join a task' => [static fn(Scope $scope) => $scope->spawn(static fn() => Task::sleep(10))],
+]);
+
+it('times a scope out when its deadline and the sleep in its body fall due together', function (): void {
+    [$outcome, $clock] = Virtual::run(static function (): string {
+        try {
+            Scope::open(static fn() => Task::sleep(1), timeout: 1);
+        } catch (TimedOut) {
+            return 'timed out';
+        }
+
+        return 'slept';
+    });
+
+    expect($outcome)->toBe('timed out')->and(Virtual::elapsed($clock))->toBe(1.0);
+});
+
+it('times out the outer of two nested scopes whose deadlines fall due together, and cancels the inner', function (): void {
+    $inner = null;
+    [$seconds] = Virtual::run(static function () use (&$inner): float {
+        try {
+            Scope::open(static function () use (&$inner): void {
+                try {
+                    Scope::open(static fn() => Task::sleep(10), timeout: 1);
+                } catch (Cancelled|TimedOut $thrown) {
+                    $inner = $thrown::class;
+
+                    throw $thrown;
+                }
+            }, timeout: 1);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($inner)->toBe(Cancelled::class)->and($seconds)->toBe(1.0);
+});
+
+it('times out nested scopes at their own deadlines', function (int $outer, int $inner, string $thrown, float $seconds): void {
+    $log = [];
+    [$outerSeconds, $clock] = Virtual::run(static function () use ($outer, $inner, &$log): float {
+        try {
+            Scope::open(static function () use ($inner, &$log): void {
+                try {
+                    Scope::open(static fn() => Task::sleep(10), timeout: $inner);
+                } catch (Cancelled|TimedOut $thrown) {
+                    $log[] = $thrown::class;
+                }
+
+                Task::sleep(10);
+            }, timeout: $outer);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($log)->toBe([$thrown])->and($outerSeconds)->toBe((float) $outer)->and(Virtual::elapsed($clock))->toBe($seconds);
+})->with([
+    'the outer first' => [1, 2, Cancelled::class, 1.0],
+    'the inner first' => [2, 1, TimedOut::class, 2.0],
+]);
+
+it('keeps a shield to its own deadline inside a scope whose deadline passes first', function (): void {
+    $log = [];
+    [$seconds, $clock] = Virtual::run(static function () use (&$log): float {
+        try {
+            Scope::open(static function () use (&$log): void {
+                try {
+                    Scope::shield(static fn() => Task::sleep(10), timeout: 3);
+                } catch (TimedOut $timedOut) {
+                    $log[] = $timedOut->seconds;
+                }
+
+                Task::sleep(10);
+            }, timeout: 1);
+        } catch (TimedOut $timedOut) {
+            return $timedOut->seconds;
+        }
+
+        return -1.0;
+    });
+
+    expect($log)->toBe([3.0])->and($seconds)->toBe(1.0)->and(Virtual::elapsed($clock))->toBe(3.0);
+});
+
+it('puts a scope deadline on the timer heap only once its body waits', function (): void {
+    $runtime = new Runtime(new FakeClock('2026-01-01 00:00:00'));
+    $timers = static function () use ($runtime): int {
+        $loop = new ReflectionProperty(Runtime::class, 'loop')->getValue($runtime);
+
+        return new ReflectionProperty(Loop::class, 'timers')->getValue($loop)?->count() ?? 0;
+    };
+    $counts = $runtime->run(static function () use ($timers): array {
+        $counts = [];
+        Scope::open(static function () use ($timers, &$counts): void {
+            Scope::open(static function () use ($timers, &$counts): void {
+                $counts[] = $timers();
+                Task::pass();
+                $counts[] = $timers();
+            }, timeout: 30);
+            $counts[] = $timers();
+        }, timeout: 60);
+        $counts[] = $timers();
+
+        return $counts;
+    });
+
+    expect($counts)->toBe([0, 2, 1, 0]);
 });

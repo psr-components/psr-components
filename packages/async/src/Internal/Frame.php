@@ -36,6 +36,8 @@ final class Frame extends Waiter
 
     public ?Strand $winner = null;
 
+    public bool $pending = false;
+
     private bool $expired = false;
 
     private bool $timedOut = false;
@@ -100,6 +102,9 @@ final class Frame extends Waiter
 
             if ($this->slot >= 0) {
                 $this->loop->clear($this);
+            } elseif ($this->pending) {
+                $this->pending = false;
+                --$owner->deadlines;
             }
 
             $owner->frame = $outer;
