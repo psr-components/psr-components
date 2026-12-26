@@ -330,71 +330,8 @@ jobs:
           done
 
   split:
-    name: Split ${{ matrix.package }}
+    name: Split
     if: github.event_name == 'push'
     needs: [required]
-    runs-on: ubuntu-latest
-    concurrency:
-      group: split-${{ matrix.package }}
-      cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - package: clock
-            key: SPLIT_KEY_CLOCK
-          - package: http-message
-            key: SPLIT_KEY_HTTP_MESSAGE
-          - package: http-factory
-            key: SPLIT_KEY_HTTP_FACTORY
-          - package: log
-            key: SPLIT_KEY_LOG
-          - package: event-dispatcher
-            key: SPLIT_KEY_EVENT_DISPATCHER
-          - package: http-client
-            key: SPLIT_KEY_HTTP_CLIENT
-          - package: cache
-            key: SPLIT_KEY_CACHE
-          - package: simple-cache
-            key: SPLIT_KEY_SIMPLE_CACHE
-          - package: container
-            key: SPLIT_KEY_CONTAINER
-          - package: http-handlers
-            key: SPLIT_KEY_HTTP_HANDLERS
-          - package: link
-            key: SPLIT_KEY_LINK
-          - package: all
-            key: SPLIT_KEY_ALL
-          - package: ext-http
-            path: extensions/http
-            key: SPLIT_KEY_EXT_HTTP
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Split ${{ matrix.path || format('packages/{0}', matrix.package) }}
-        env:
-          PREFIX: ${{ matrix.path || format('packages/{0}', matrix.package) }}
-        run: git subtree split --prefix="${PREFIX}" -b split
-      - name: Configure the deploy key
-        env:
-          SPLIT_KEY: ${{ secrets[matrix.key] }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SPLIT_KEY" > ~/.ssh/split_key
-          chmod 600 ~/.ssh/split_key
-          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
-      - name: Push main
-        if: github.ref_type == 'branch'
-        env:
-          PACKAGE: ${{ matrix.package }}
-          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-        run: git push "git@github.com:psr-components/$PACKAGE.git" split:refs/heads/main
-      - name: Push tag
-        if: github.ref_type == 'tag'
-        env:
-          PACKAGE: ${{ matrix.package }}
-          TAG: ${{ github.ref_name }}
-          GIT_SSH_COMMAND: ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
-        run: git push "git@github.com:psr-components/$PACKAGE.git" "split:refs/tags/$TAG"
+    uses: ./.github/workflows/split.yml
+    secrets: inherit

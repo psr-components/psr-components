@@ -1,0 +1,7 @@
+jobs:
+  widget:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: widget
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_WIDGET }}

@@ -91,7 +91,7 @@ function addBundle(string $root, string $name = 'bundle', ?Closure $change = nul
 
 function publish(string $root, string $name): void
 {
-    file_put_contents($root . '/.github/workflows/ci.yml', "          - package: {$name}\n            key: SPLIT_KEY\n", FILE_APPEND);
+    file_put_contents($root . '/.github/workflows/split.yml', "  {$name}:\n    uses: ./.github/workflows/split-package.yml\n    with:\n      package: {$name}\n    secrets:\n      key: \${{ secrets.SPLIT_KEY }}\n", FILE_APPEND);
 }
 
 function addExtension(string $root, ?Closure $change = null, string $dir = 'gizmo'): void
@@ -122,7 +122,7 @@ function addExtension(string $root, ?Closure $change = null, string $dir = 'gizm
 
 function publishExtension(string $root, string $dir = 'gizmo', ?string $path = null): void
 {
-    file_put_contents($root . '/.github/workflows/ci.yml', "          - package: ext-{$dir}\n            path: " . ($path ?? 'extensions/' . $dir) . "\n            key: SPLIT_KEY_EXT\n", FILE_APPEND);
+    file_put_contents($root . '/.github/workflows/split.yml', "  ext-{$dir}:\n    uses: ./.github/workflows/split-package.yml\n    with:\n      package: ext-{$dir}\n      path: " . ($path ?? 'extensions/' . $dir) . "\n    secrets:\n      key: \${{ secrets.SPLIT_KEY_EXT }}\n", FILE_APPEND);
 }
 
 function widgetJson(Closure $change): Closure
@@ -626,7 +626,7 @@ it('rejects a metapackage that leaves out a published package', function (): voi
         addBundle($root);
     });
 
-    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in the split matrix of .github/workflows/ci.yml; missing "psr-components/gadget".']);
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package with a split job in .github/workflows/split.yml; missing "psr-components/gadget".']);
 });
 
 it('names every published package a metapackage leaves out', function (): void {
@@ -636,7 +636,7 @@ it('names every published package a metapackage leaves out', function (): void {
         addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
     });
 
-    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package in the split matrix of .github/workflows/ci.yml; missing "psr-components/gadget", "psr-components/widget".']);
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage must require every package with a split job in .github/workflows/split.yml; missing "psr-components/gadget", "psr-components/widget".']);
 });
 
 it('does not require a metapackage to list an unpublished package', function (): void {
@@ -654,13 +654,13 @@ it('rejects a metapackage that requires an unpublished package', function (): vo
         addBundle($root, change: fn(array $c): array => [...$c, 'require' => [...$c['require'], 'psr-components/gadget' => '~0.1.0']]);
     });
 
-    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage may require only published packages; "psr-components/gadget" has no entry in the split matrix of .github/workflows/ci.yml.']);
+    expect(violations($root))->toBe(['bundle: [metapackage] A metapackage may require only published packages; "psr-components/gadget" has no split job in .github/workflows/split.yml.']);
 });
 
-it('treats every package as unpublished without a CI workflow', function (): void {
+it('treats every package as unpublished without a split workflow', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addBundle($root, change: fn(array $c): array => [...$c, 'require' => ['php' => '^8.5']]);
-        unlink($root . '/.github/workflows/ci.yml');
+        unlink($root . '/.github/workflows/split.yml');
     });
 
     expect(violations($root))->toBe([]);
@@ -879,7 +879,7 @@ it('rejects a metapackage that requires an extension', function (): void {
     expect(violations($root))->toContain('extensions/gizmo: [all] "bundle" must not require "psr-components/ext-gizmo"; install an extension with PIE.');
 });
 
-it('does not require a metapackage to list an extension in the split matrix', function (): void {
+it('does not require a metapackage to list an extension that has a split job', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addExtension($root);
         addBundle($root);
@@ -890,7 +890,7 @@ it('does not require a metapackage to list an extension in the split matrix', fu
     expect(violations($root))->toBe([]);
 });
 
-it('rejects a split entry for an extension without its path', function (): void {
+it('rejects a split job for an extension without its path', function (): void {
     $without = monorepoFixture(function (string $root): void {
         addExtension($root);
         publish($root, 'ext-gizmo');
@@ -900,13 +900,13 @@ it('rejects a split entry for an extension without its path', function (): void 
         publishExtension($root, path: 'packages/gizmo');
     });
 
-    $message = 'extensions/gizmo: [split] The split matrix entry for "ext-gizmo" in .github/workflows/ci.yml must carry "path: extensions/gizmo"; found %s.';
+    $message = 'extensions/gizmo: [split] The split job for "ext-gizmo" in .github/workflows/split.yml must pass "path: extensions/gizmo"; found %s.';
 
     expect(violations($without))->toBe([sprintf($message, 'none')])
         ->and(violations($other))->toBe([sprintf($message, '"packages/gizmo"')]);
 });
 
-it('accepts a split entry for an extension with its path', function (): void {
+it('accepts a split job for an extension with its path', function (): void {
     $root = monorepoFixture(function (string $root): void {
         addExtension($root);
         publishExtension($root);
@@ -915,11 +915,26 @@ it('accepts a split entry for an extension with its path', function (): void {
     expect(violations($root))->toBe([]);
 });
 
-it('reads the path of the entry it belongs to', function (): void {
-    $root = monorepoFixture(function (string $root): void {
+it('reads the path of the job it belongs to, whichever of package and path comes first', function (): void {
+    $before = monorepoFixture(function (string $root): void {
         addExtension($root);
-        file_put_contents($root . '/.github/workflows/ci.yml', "          - package: ext-gizmo\n            key: SPLIT_KEY_EXT\n          - package: other\n            path: extensions/gizmo\n", FILE_APPEND);
+        file_put_contents($root . '/.github/workflows/split.yml', "  ext-gizmo:\n    with:\n      path: extensions/gizmo\n      package: ext-gizmo\n", FILE_APPEND);
+    });
+    $next = monorepoFixture(function (string $root): void {
+        addExtension($root);
+        file_put_contents($root . '/.github/workflows/split.yml', "  ext-gizmo:\n    with:\n      package: ext-gizmo\n  other:\n    with:\n      path: extensions/gizmo\n      package: other\n", FILE_APPEND);
     });
 
-    expect(violations($root))->toHaveCount(1);
+    expect(violations($before))->toBe([])
+        ->and(violations($next))->toBe(['extensions/gizmo: [split] The split job for "ext-gizmo" in .github/workflows/split.yml must pass "path: extensions/gizmo"; found none.']);
+});
+
+it('does not publish a job that names no package', function (): void {
+    $root = monorepoFixture(function (string $root): void {
+        addGadget($root);
+        addBundle($root);
+        file_put_contents($root . '/.github/workflows/split.yml', "  gadget:\n    runs-on: ubuntu-latest\n", FILE_APPEND);
+    });
+
+    expect(violations($root))->toBe([]);
 });
