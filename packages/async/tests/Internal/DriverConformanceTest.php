@@ -110,32 +110,34 @@ it('refuses a stream that is already closed', function (Closure $make): void {
     fclose($a);
 
     expect(fn() => $driver->watch($a, false, new stdClass()))->toThrow(function (InvalidOption $error): void {
-        expect($error->option)->toBe('stream');
+        expect($error->option)->toBe('stream')
+            ->and($error->reason)->toBe('must be an open stream resource, not resource (closed); pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()');
     });
 })->with('drivers');
 
-it('refuses what is not a stream and goes on working', function (Closure $make, Closure $value): void {
+it('refuses what is not a stream and goes on working', function (Closure $make, Closure $value, string $type): void {
     $driver = $make();
     [$a, $peer] = Pairs::sockets();
     $waiter = new stdClass();
 
-    expect(fn() => $driver->watch($value(), false, new stdClass()))->toThrow(function (InvalidOption $error): void {
-        expect($error->option)->toBe('stream');
+    expect(fn() => $driver->watch($value(), false, new stdClass()))->toThrow(function (InvalidOption $error) use ($type): void {
+        expect($error->option)->toBe('stream')
+            ->and($error->reason)->toBe("must be an open stream resource, not {$type}; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()");
     });
 
     $driver->watch($a, true, $waiter);
 
     expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$waiter]);
 })->with('drivers')->with([
-    'null' => fn(): mixed => null,
-    'an int' => fn(): mixed => 42,
-    'an object' => fn(): mixed => new stdClass(),
-    'a stream context' => fn(): mixed => stream_context_create(),
+    'null' => [fn(): mixed => null, 'null'],
+    'an int' => [fn(): mixed => 42, 'int'],
+    'an object' => [fn(): mixed => new stdClass(), 'stdClass'],
+    'a stream context' => [fn(): mixed => stream_context_create(), 'resource (stream-context)'],
 ]);
 
-it('refuses a stream it cannot watch for readiness and goes on working', function (Closure $make, string $path, bool $write): void {
+it('refuses a stream it cannot watch for readiness and goes on working', function (Closure $make, Closure $open, bool $write): void {
     $driver = $make();
-    $stream = fopen($path, 'r+');
+    $stream = $open();
     [$a, $peer] = Pairs::sockets();
     $waiter = new stdClass();
 
@@ -143,7 +145,8 @@ it('refuses a stream it cannot watch for readiness and goes on working', functio
 
     foreach ([1, 2] as $attempt) {
         expect(fn() => $driver->watch($stream, $write, new stdClass()))->toThrow(function (InvalidOption $error): void {
-            expect($error->option)->toBe('stream');
+            expect($error->option)->toBe('stream')
+                ->and($error->reason)->toBe('cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
         });
     }
 
@@ -151,8 +154,9 @@ it('refuses a stream it cannot watch for readiness and goes on working', functio
 
     expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$waiter]);
 })->with('drivers')->with([
-    'php://memory for reading' => ['php://memory', false],
-    'php://memory for writing' => ['php://memory', true],
+    'php://memory for reading' => [fn(): mixed => fopen('php://memory', 'r+'), false],
+    'php://memory for writing' => [fn(): mixed => fopen('php://memory', 'r+'), true],
+    'a directory handle' => [fn(): mixed => opendir(__DIR__), false],
 ]);
 
 it('watches a persistent stream', function (Closure $make): void {

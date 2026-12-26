@@ -47,6 +47,11 @@ final class Strand extends Waiter
 
     public ?Queue $awaiters = null;
 
+    /** @var resource|closed-resource|null */
+    public mixed $stream = null;
+
+    public bool $writing = false;
+
     public function __construct(public readonly Loop $loop, public readonly Closure $work, public readonly ?Frame $home = null) {}
 
     public function run(): void
