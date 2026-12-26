@@ -91,6 +91,20 @@ enum Backend
 ```php
 namespace PsrComponents\Async;
 
+final class Channel implements \IteratorAggregate
+{
+    public function __construct(int $capacity = 0);
+    public function send(mixed $value): void;
+    public function receive(): mixed;
+    public function close(): void;
+    public function getIterator(): \Generator;
+    public static function select(Channel ...$from): array;
+}
+```
+
+```php
+namespace PsrComponents\Async;
+
 final readonly class Condition
 {
     public function __construct();
