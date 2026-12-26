@@ -32,6 +32,8 @@ final class Loop implements Scheduler
 {
     public const int SPARE = 64;
 
+    public const int PROBE = 4_096;
+
     public const int BUDGET = 128;
 
     private const int LATEST = 9_223_372_036_854_775_000;
@@ -49,6 +51,12 @@ final class Loop implements Scheduler
     private static array $spare = [];
 
     private static int $alive = 0;
+
+    private static int $cap = self::PROBE;
+
+    private static ?int $capacity = null;
+
+    private static string $mappings = '/proc/sys/vm/max_map_count';
 
     private static ?Closure $worker = null;
 
@@ -633,6 +641,17 @@ final class Loop implements Scheduler
 
     private function launch(Strand $strand): void
     {
+        if (self::$alive >= self::$cap) {
+            self::$cap = self::$capacity ??= self::capacity();
+
+            if (self::$alive >= self::$cap) {
+                $strand->error = new FiberLimit(self::$alive);
+                $strand->end();
+
+                return;
+            }
+        }
+
         $fiber = new Fiber(self::$worker ??= self::worker());
         $strand->fiber = $fiber;
         ++self::$alive;
@@ -645,6 +664,26 @@ final class Loop implements Scheduler
             $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive) : $exception;
             $strand->end();
         }
+    }
+
+    private static function capacity(): int
+    {
+        $raw = @file_get_contents(self::$mappings);
+        $raw = is_string($raw) ? trim($raw) : '';
+
+        if (preg_match('/^[0-9]{1,15}$/', $raw) !== 1 || (int) $raw < 1) {
+            return PHP_INT_MAX;
+        }
+
+        return intdiv((int) $raw * 7, 16);
+    }
+
+    /** @internal */
+    public static function probe(string $mappings = '/proc/sys/vm/max_map_count', int $threshold = self::PROBE): void
+    {
+        self::$mappings = $mappings;
+        self::$capacity = null;
+        self::$cap = $threshold;
     }
 
     private static function worker(): Closure
