@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Tools\Bench;
 
+use PsrComponents\Benchmarks\Async\TimerBench;
 use PsrComponents\Benchmarks\Cache\ApcuBench;
 use PsrComponents\Benchmarks\Clock\ClockBench;
 use PsrComponents\Benchmarks\Container\ContainerBench;
@@ -27,6 +28,7 @@ const GATES = [
     'Link' => ['symfony', 'fig'],
     'Clock' => ['symfony'],
     'Container' => ['symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'],
+    'Async' => ['revolt', 'amphp', 'react'],
 ];
 
 const COMPILED_CONTAINERS = 'Symfony and PHP-DI compile one container class for the whole app, so';
@@ -41,6 +43,7 @@ const HTTP3_SUBJECTS = [
 ];
 
 const REPORTED_ONLY = [
+    TimerBench::class . '::benchTimeouts10000' => 'ReactPHP\'s and Revolt\'s variants set and cancel a bare timer, where a scope with a timeout also builds the Scope its body receives, calls the body and tracks cancellation',
     ApcuBench::class . '::benchApcuHitTtl' => 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu',
     FactoryBench::class . '::benchCreateStreamFromFile' => 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read',
     BuildBench::class . '::benchBuild' => 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it',

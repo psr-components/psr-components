@@ -12,6 +12,8 @@ use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
 use PhpBench\Attributes\Warmup;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use React\Async;
 use React\EventLoop\Loop;
 use React\Promise\Deferred;
@@ -34,6 +36,7 @@ final class PassBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'revolt' => ['name' => 'revolt'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
@@ -51,11 +54,31 @@ final class PassBench
     public function benchPass100x1000(): void
     {
         $this->passes = match ($this->name) {
+            'psr-components' => self::psrComponents(),
             'revolt' => self::revolt(),
             'amphp' => self::amphp(),
             'react' => self::react(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private static function psrComponents(): int
+    {
+        $passes = 0;
+        $work = [];
+
+        for ($i = 0; $i < self::TASKS; ++$i) {
+            $work[] = static function () use (&$passes): void {
+                for ($pass = 0; $pass < self::PASSES; ++$pass) {
+                    Task::pass();
+                    ++$passes;
+                }
+            };
+        }
+
+        Scope::all($work);
+
+        return $passes;
     }
 
     private static function revolt(): int

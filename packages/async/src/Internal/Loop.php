@@ -406,7 +406,7 @@ final class Loop implements Scheduler
             $ready = $this->ready;
             $this->ready = [];
 
-            if (!$this->logger instanceof \Psr\Log\LoggerInterface || !$this->measured) {
+            if (!$this->logger instanceof LoggerInterface || !$this->measured) {
                 foreach ($ready as $strand) {
                     $this->step($strand);
                 }

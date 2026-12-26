@@ -10,6 +10,8 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Channel;
+use PsrComponents\Async\Scope;
 use UnexpectedValueException;
 
 use function Amp\async;
@@ -28,6 +30,7 @@ final class ChannelBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
     }
 
@@ -42,9 +45,38 @@ final class ChannelBench
     public function benchPingPong10000(): void
     {
         $this->last = match ($this->name) {
+            'psr-components' => self::psrComponents(),
             'amphp' => self::amphp(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private static function psrComponents(): int
+    {
+        $requests = new Channel();
+        $replies = new Channel();
+
+        [$last] = Scope::all([
+            static function () use ($requests, $replies): int {
+                $last = 0;
+
+                for ($value = 1; $value < self::VALUES; $value += 2) {
+                    $requests->send($value);
+                    $last = self::int($replies->receive());
+                }
+
+                return $last;
+            },
+            static function () use ($requests, $replies): int {
+                for ($i = 0; $i < self::VALUES / 2; ++$i) {
+                    $replies->send(self::int($requests->receive()) + 1);
+                }
+
+                return 0;
+            },
+        ]);
+
+        return $last;
     }
 
     private static function amphp(): int

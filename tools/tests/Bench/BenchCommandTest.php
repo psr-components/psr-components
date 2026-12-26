@@ -75,24 +75,35 @@ it('exits 2 when a subject has none of the reported baselines', function (): voi
         ->and($stdout)->not->toContain('within');
 });
 
-it('prints subjects whose only variants are Revolt, AMPHP and ReactPHP against Revolt, or AMPHP where Revolt has none', function (): void {
+it('prints Async subjects against Revolt, or AMPHP where Revolt has none, and gates them on the fastest of the three', function (): void {
     [$status, $stdout, $stderr] = runBench(benchXml(
-        benchSubject('\\PsrComponents\\Benchmarks\\Async\\PassBench', 'benchPass', ...['revolt' => '2', 'amphp' => '1', 'react' => '4']),
-        benchSubject('\\PsrComponents\\Benchmarks\\Async\\ChannelBench', 'benchPingPong', ...['amphp' => '3']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\PassBench', 'benchPass', ...['psr-components' => '1.05', 'revolt' => '2', 'amphp' => '1', 'react' => '4']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\ChannelBench', 'benchPingPong', ...['psr-components' => '3', 'amphp' => '3']),
     ));
 
     expect($status)->toBe(0)
         ->and($stderr)->toBe('')
         ->and($stdout)->toBe(implode(PHP_EOL, [
             'Async\\PassBench::benchPass',
+            '  psr-components     1.050μs  0.53x',
             '  revolt             2.000μs  1.00x',
             '  amphp              1.000μs  0.50x',
             '  react              4.000μs  2.00x',
             'Async\\ChannelBench::benchPingPong',
+            '  psr-components     3.000μs  1.00x',
             '  amphp              3.000μs  1.00x',
-            'The report has no benchmarks in a gated namespace, so nothing is gated.',
+            'psr-components is within 1.10x of its fastest competitor on every gated benchmark.',
             '',
         ]));
+});
+
+it('fails an Async subject that has only competitor results', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\PassBench', 'benchPass', ...['revolt' => '2', 'amphp' => '1', 'react' => '4']),
+    ));
+
+    expect($status)->toBe(1)
+        ->and($stdout)->toEndWith('Async\\PassBench::benchPass has no "psr-components" results; a gated subject needs "psr-components" and "revolt", "amphp", or "react" results.' . PHP_EOL);
 });
 
 it('fails a gated benchmark that has none of its competitors', function (): void {
@@ -163,6 +174,7 @@ it('gates each benchmark namespace against the fastest of its competitors', func
         'Link' => ['symfony', 'fig'],
         'Clock' => ['symfony'],
         'Container' => ['symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'],
+        'Async' => ['revolt', 'amphp', 'react'],
     ];
 
     foreach ($gates as $namespace => $competitors) {
@@ -203,6 +215,7 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
             . 'psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL,
         );
 })->with([
+    'a timeout set and cleared' => ['Async\\TimerBench', 'benchTimeouts10000', 'revolt', 'ReactPHP\'s and Revolt\'s variants set and cancel a bare timer, where a scope with a timeout also builds the Scope its body receives, calls the body and tracks cancellation'],
     'APCu hit with an expiry' => ['Cache\\ApcuBench', 'benchApcuHitTtl', 'symfony', 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu'],
     'stream from a file' => ['HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', 'nyholm', 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read'],
     'building links' => ['Link\\BuildBench', 'benchBuild', 'symfony', 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it'],
