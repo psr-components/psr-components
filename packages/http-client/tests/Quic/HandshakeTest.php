@@ -244,17 +244,62 @@ it('buffers at most 8 undecryptable packets per level', function (): void {
     $space = new PacketSpace(Space::Handshake);
 
     for ($i = 0; $i < PacketSpace::MAX_PENDING; ++$i) {
-        expect($space->buffer("packet {$i}"))->toBeTrue();
+        expect($space->buffer("packet {$i}", $i * Link::MS))->toBeTrue();
     }
 
-    expect($space->buffer('one too many'))->toBeFalse()
+    expect($space->buffer('one too many', 9 * Link::MS))->toBeFalse()
         ->and($space->ready())->toBe([]);
 
     [$client, $server] = InitialSecrets::for('keys');
     $space->install($server, $client);
+    $ready = $space->ready();
 
-    expect($space->ready())->toHaveCount(PacketSpace::MAX_PENDING)
+    expect($ready)->toHaveCount(PacketSpace::MAX_PENDING)
+        ->and($ready[0])->toBe(['packet 0', 0])
+        ->and($ready[7])->toBe(['packet 7', 7 * Link::MS])
         ->and($space->ready())->toBe([]);
+});
+
+it('acknowledges a Handshake flight it held until the ServerHello arrived with the time the flight waited for its keys as the ACK delay, less one millisecond', function (): void {
+    $client = TestServer::core();
+    $server = new TestServer();
+    $server->receive((string) $client->transmit(0), 10 * Link::MS);
+    $hello = '';
+    $flight = [];
+
+    while (($datagram = $server->transmit(10 * Link::MS)) !== null) {
+        foreach (Packets::split($datagram, \strlen(TestServer::CLIENT_SCID)) as $packet) {
+            if ((Packets::peek($packet, \strlen(TestServer::CLIENT_SCID))[0] ?? null) === PacketType::Initial) {
+                $hello .= $packet;
+            } else {
+                $flight[] = $packet;
+            }
+        }
+    }
+
+    foreach ($flight as $i => $packet) {
+        $client->receive($packet, (20 + 1_000 * $i) * Link::MS);
+    }
+
+    $last = (20 + 1_000 * (\count($flight) - 1)) * Link::MS;
+    $unlocked = $last + 5_000 * Link::MS;
+    $client->receive($hello, $unlocked);
+    $delays = [];
+    $server->drop = static function (array $frames) use (&$delays): bool {
+        if (array_any($frames, static fn(object $frame): bool => $frame instanceof Crypto)) {
+            $delays = [...$delays, ...array_map(static fn(Ack $frame): int => $frame->delay, array_values(array_filter($frames, static fn(object $frame): bool => $frame instanceof Ack)))];
+        }
+
+        return false;
+    };
+
+    while (($datagram = $client->transmit($unlocked + 4 * Link::MS)) !== null) {
+        $server->receive($datagram, $unlocked + 10 * Link::MS);
+    }
+
+    expect($flight)->not->toBe([])
+        ->and($client->established())->toBeTrue()
+        ->and($delays)->toBe([(5_000_000 - 1_000) >> 3]);
 });
 
 it('buffers out-of-order CRYPTO data up to 65,536 bytes beyond the read offset', function (): void {

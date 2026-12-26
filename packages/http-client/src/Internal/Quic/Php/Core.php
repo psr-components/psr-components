@@ -145,7 +145,7 @@ final class Core
                 } elseif ($type === PacketType::Retry) {
                     $this->retry($packet);
                 } else {
-                    $opened = $this->packet($type, $packet, $now) || $opened;
+                    $opened = $this->packet($type, $packet, $now, 0) || $opened;
                 }
 
                 if ($this->lifecycle->failure() instanceof Failure) {
@@ -154,8 +154,8 @@ final class Core
             }
 
             foreach ([PacketType::Handshake, PacketType::OneRtt] as $type) {
-                foreach ($this->space($type)->ready() as $packet) {
-                    $opened = $this->packet($type, $packet, $now) || $opened;
+                foreach ($this->space($type)->ready() as [$packet, $arrived]) {
+                    $opened = $this->packet($type, $packet, $now, $now - $arrived) || $opened;
 
                     if ($this->lifecycle->failure() instanceof Failure) {
                         return;
@@ -463,14 +463,14 @@ final class Core
         return $this->serverScid !== null || $this->retryScid !== null;
     }
 
-    private function packet(PacketType $type, string $bytes, int $now): bool
+    private function packet(PacketType $type, string $bytes, int $now, int $held): bool
     {
         $space = $this->space($type);
         $repeated = $type === PacketType::Initial && $this->remember($bytes);
 
         if (!$space->readable()) {
             if (!$space->discarded()) {
-                $space->buffer($bytes);
+                $space->buffer($bytes, $now);
             } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
                 $this->initialHastenedAt = $now;
             }
@@ -508,7 +508,7 @@ final class Core
         $frames = FrameCodec::parse($packet->payload, $type);
         $eliciting = array_any($frames, static fn(object $frame): bool => !$frame instanceof Ack && !$frame instanceof Padding && !$frame instanceof ConnectionClose);
 
-        if (!$space->accept($packet, $eliciting, $now)) {
+        if (!$space->accept($packet, $eliciting, $now, $held)) {
             return true;
         }
 
