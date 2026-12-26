@@ -14,7 +14,6 @@ use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use Revolt\EventLoop;
 use Revolt\EventLoop\Suspension;
@@ -24,8 +23,6 @@ use function Amp\async;
 #[BeforeMethods('setUp')]
 final class WaitBench
 {
-    private const int CALLS = 10_000;
-
     private const int ROUNDS = 5_000;
 
     private const int TIMEOUT = 5;
@@ -38,15 +35,7 @@ final class WaitBench
     /** @var ?Suspension<mixed> */
     private ?Suspension $second = null;
 
-    public int $running = 0;
-
     public int $turns = 0;
-
-    /** @return Generator<string, array{name: string}> */
-    public function runningImplementations(): Generator
-    {
-        yield 'psr-components' => ['name' => 'psr-components'];
-    }
 
     /** @return Generator<string, array{name: string}> */
     public function conditionImplementations(): Generator
@@ -60,22 +49,6 @@ final class WaitBench
     public function setUp(array $params): void
     {
         $this->name = $params['name'];
-    }
-
-    #[ParamProviders('runningImplementations')]
-    #[Revs(10)]
-    #[Iterations(10)]
-    public function benchRunning10000(): void
-    {
-        $this->running = 0;
-
-        Scope::open(function (): void {
-            for ($i = 0; $i < self::CALLS; ++$i) {
-                if (Runtime::running()) {
-                    ++$this->running;
-                }
-            }
-        });
     }
 
     #[ParamProviders('conditionImplementations')]
