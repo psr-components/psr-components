@@ -125,8 +125,10 @@ it('hands a permit given back to the task that has waited longest', function ():
     expect($log)->toBe(['holder', 'waiter', 'holder again']);
 });
 
-it('gives back a permit handed to a task that was torn down before it ran', function (Closure $teardown): void {
+it('gives back a permit handed to a task that was torn down before it ran', function (Closure $teardown, string $expected): void {
     $semaphore = new Semaphore(1);
+    $caught = null;
+    $ran = false;
     $clock = new ProbeClock();
     $runtime = new Runtime($clock);
     $armed = false;
@@ -139,28 +141,86 @@ it('gives back a permit handed to a task that was torn down before it ran', func
     };
 
     try {
-        $runtime->run(static function () use ($semaphore, $teardown, &$armed): void {
-            Scope::open(static function (Scope $scope) use ($semaphore, $teardown, &$armed): void {
+        $runtime->run(static function () use ($semaphore, $teardown, &$armed, &$ran): void {
+            Scope::open(static function (Scope $scope) use ($semaphore, $teardown, &$armed, &$ran): void {
                 $scope->spawn(static function () use ($semaphore, &$armed): void {
                     $semaphore->hold(static fn() => Task::pass());
                     $armed = true;
                 });
-                $scope->spawn(static fn(): string => $semaphore->hold(static fn(): string => 'never'));
+                $scope->spawn(static fn(): string => $semaphore->hold(static function () use (&$ran): string {
+                    $ran = true;
+
+                    return 'never';
+                }));
                 $teardown();
             });
         });
-    } catch (DomainException|ForeignSuspension) {
+    } catch (DomainException|ForeignSuspension $error) {
+        $caught = $error::class;
     }
 
-    expect($runtime->run(static fn(): string => $semaphore->hold(static fn(): string => 'again')))->toBe('again');
+    expect($caught)->toBe($expected)->and($ran)->toBeFalse()
+        ->and($runtime->run(static fn(): string => $semaphore->hold(static fn(): string => 'again')))->toBe('again');
 })->with([
     'by a foreign suspension' => [static function (): void {
         Task::pass();
         Task::pass();
         Fiber::suspend();
-    }],
-    'by a failed drive' => [static fn() => Task::sleep(5)],
+    }, ForeignSuspension::class],
+    'by a failed drive' => [static fn() => Task::sleep(5), DomainException::class],
 ]);
+
+it('lets a waiter cancelled after a permit reached it run its body, then gives the permit back', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $semaphore = new Semaphore(1);
+        $scope->spawn(static fn() => $semaphore->hold(static fn() => Task::pass()));
+        $waiter = $scope->spawn(static function () use ($semaphore, &$log): string {
+            return $semaphore->hold(static function () use (&$log): string {
+                $log[] = 'waiter body';
+
+                return 'waiter done';
+            });
+        });
+        Task::pass();
+        Task::pass();
+        $waiter->cancel();
+        Task::pass();
+        $log[] = $waiter->await();
+        $log[] = $semaphore->hold(static fn(): string => 'free');
+    });
+
+    expect($log)->toBe(['waiter body', 'waiter done', 'free']);
+});
+
+it('gives the permit back when the budget passes a cancelled task', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $semaphore = new Semaphore(1);
+        $condition = new Condition();
+        $busy = $scope->spawn(static function () use ($semaphore, $condition, &$log): void {
+            $condition->wait();
+
+            try {
+                for ($i = 0; $i < Loop::BUDGET; ++$i) {
+                    $semaphore->hold(static function () use (&$log): void {
+                        $log[] = 'held';
+                    });
+                }
+            } catch (Cancelled) {
+                $log[] = 'cancelled';
+            }
+        });
+        Task::pass();
+        $condition->wake();
+        $busy->cancel();
+        Task::pass();
+        $log[] = $semaphore->hold(static fn(): string => 'free');
+    });
+
+    expect(array_count_values($log))->toBe(['held' => Loop::BUDGET - 1, 'cancelled' => 1, 'free' => 1])
+        ->and(array_slice($log, -2))->toBe(['cancelled', 'free']);
+});
 
 it('takes a waiter torn down while queued off the queue, and keeps the order of later waiters', function (): void {
     $semaphore = new Semaphore(1);
