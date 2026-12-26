@@ -56,7 +56,10 @@ final class IoBench
     {
         $this->name = $params['name'];
         [$this->left, $this->right] = self::pair();
+    }
 
+    public function openIdle(): void
+    {
         for ($i = 0; $i < self::IDLE; ++$i) {
             [$this->idle[], $this->quiet[]] = self::pair();
         }
@@ -79,6 +82,7 @@ final class IoBench
         $this->received = $this->roundTrips([]);
     }
 
+    #[BeforeMethods('openIdle')]
     #[Revs(2)]
     #[Iterations(10)]
     public function benchRoundTripsIdle500(): void
