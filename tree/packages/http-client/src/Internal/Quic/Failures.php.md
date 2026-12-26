@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 29 of 29.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Failures.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Quic/Failures.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -53,16 +53,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    28     2x          return new Failure(NetworkFailure::Closed, sprintf('the client closed the QUIC connection with INTERNAL_ERROR (0x1) on an error of its own while it read a packet (%s: %s). This is a defect in psr-components/http-client; please report it.', $error::class, $error->getMessage()), previous: $error);
      29             }
      30
-+    31    42x      public static function handshake(int $alert, string $message): Failure
++    31    45x      public static function handshake(int $alert, string $message, ?Throwable $previous = null): Failure
      32             {
-+    33    42x          $known = Alert::tryFrom($alert);
-+    34    42x          $reason = $message;
++    33    45x          $known = Alert::tryFrom($alert);
++    34    45x          $reason = $message;
      35
-+    36    42x          if ($alert === Alert::NoApplicationProtocol->value) {
++    36    45x          if ($alert === Alert::NoApplicationProtocol->value) {
 +    37    20x              $reason = rtrim($reason, '.') . '. The server does not accept the application protocol this client asked for on this UDP port; set http3: Http3::Off to reach it over TCP.';
      38                 }
      39
-+    40    42x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason));
++    40    45x          return new Failure(NetworkFailure::Tls, sprintf('the TLS handshake over QUIC failed with CRYPTO_ERROR (0x%x, TLS alert %s): %s', 0x0100 + $alert, $known instanceof Alert ? $known->name : (string) $alert, $reason), previous: $previous);
      41             }
      42
 +    43    22x      public static function versionNegotiation(): Failure

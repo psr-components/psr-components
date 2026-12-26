@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -70,7 +70,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    53    55x                      $line = $this->line(self::MAX_SIZE_LINE, 'a chunk-size line is longer than 1024 bytes', 'a chunk-size line ends with a bare LF');
      54
 +    55    52x                      if ($line === null) {
-+    56     3x                          return $this->consumed($out);
++    56     4x                          return $this->consumed($out);
      57                             }
      58
 +    59    52x                      $digits = strspn($line, self::HEX);
@@ -129,7 +129,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112    36x                      $line = $this->line(self::MAX_TRAILERS - $this->trailers, 'the trailer section is larger than 65536 bytes', 'a trailer line ends with a bare LF');
     113
 +   114    34x                      if ($line === null) {
-+   115     4x                          return $this->consumed($out);
++   115     3x                          return $this->consumed($out);
     116                             }
     117
 +   118    34x                      $this->trailers += strlen($line) + 2;

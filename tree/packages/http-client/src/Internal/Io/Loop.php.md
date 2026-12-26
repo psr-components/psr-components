@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 143 of 143.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Io/Loop.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Io/Loop.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -304,16 +304,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282
 +   283   954x          if ($read === [] && $write === []) {
-+   284   158x              if ($timeout === null) {
++   284   159x              if ($timeout === null) {
 +   285     1x                  throw new LogicException('A Fiber is parked on the loop with nothing left to wake it.');
     286                     }
     287
-+   288   157x              if ($timeout > 0.0) {
-+   289    65x                  usleep((int) ceil($timeout * 1e6));
++   288   158x              if ($timeout > 0.0) {
++   289    66x                  usleep((int) ceil($timeout * 1e6));
     290                     }
     291
-+   292   157x              $readable = [];
-+   293   157x              $writable = [];
++   292   158x              $readable = [];
++   293   158x              $writable = [];
     294                 } else {
 +   295   919x              [$readable, $writable] = $this->poller->wait($read, $write, $timeout);
     296                 }
@@ -340,8 +340,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     317
 +   318   953x          foreach ($this->parked as $id => [$fiber, $deadline]) {
 +   319   120x              if ($deadline instanceof Deadline && $deadline->passed()) {
-+   320    31x                  unset($this->parked[$id]);
-+   321    31x                  $resume[] = [$fiber, false];
++   320    30x                  unset($this->parked[$id]);
++   321    30x                  $resume[] = [$fiber, false];
     322                     }
     323                 }
     324

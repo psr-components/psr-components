@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -60,20 +60,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    37     8x          return $this->bytesInFlight;
      38             }
      39
-+    40   609x      public function canSend(int $bytes): bool
++    40   612x      public function canSend(int $bytes): bool
      41             {
-+    42   609x          return $this->bytesInFlight + $bytes <= $this->window;
++    42   612x          return $this->bytesInFlight + $bytes <= $this->window;
      43             }
      44
-+    45   665x      public function sent(SentPacket $packet): void
++    45   668x      public function sent(SentPacket $packet): void
      46             {
-+    47   665x          if (!$packet->inFlight) {
++    47   668x          if (!$packet->inFlight) {
 +    48     2x              return;
      49                 }
      50
-+    51   664x          $this->bytesInFlight += $packet->size;
++    51   667x          $this->bytesInFlight += $packet->size;
      52
-+    53   664x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
++    53   667x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
 +    54    48x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
      55                 }
      56             }
@@ -81,17 +81,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58             /**
      59              * @param list<SentPacket> $packets
      60              */
-+    61   609x      public function acked(array $packets): void
++    61   612x      public function acked(array $packets): void
      62             {
-+    63   609x          foreach ($packets as $packet) {
-+    64   609x              if (!$packet->inFlight) {
-+    65   122x                  continue;
++    63   612x          foreach ($packets as $packet) {
++    64   612x              if (!$packet->inFlight) {
++    65   123x                  continue;
      66                     }
      67
-+    68   604x              $this->bytesInFlight -= $packet->size;
++    68   607x              $this->bytesInFlight -= $packet->size;
      69
-+    70   604x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
-+    71   600x                  continue;
++    70   607x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
++    71   603x                  continue;
      72                     }
      73
 +    74    41x              if ($this->window < $this->threshold) {
@@ -147,9 +147,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     124                 }
     125             }
     126
-+   127   604x      private function limited(int $timeSent): bool
++   127   607x      private function limited(int $timeSent): bool
     128             {
-+   129   604x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
++   129   607x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
     130             }
     131
 +   132    83x      private function inRecovery(int $timeSent): bool

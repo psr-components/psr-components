@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Quic/Php/FlowCredit.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -38,7 +38,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private ?int $reported = null;
      17
-+    18   686x      public function __construct(private int $limit) {}
++    18   689x      public function __construct(private int $limit) {}
      19
 +    20   446x      public function limit(): int
      21             {
@@ -50,15 +50,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    27   479x          return $this->used;
      28             }
      29
-+    30   662x      public function available(): int
++    30   665x      public function available(): int
      31             {
-+    32   662x          return $this->limit - $this->used;
++    32   665x          return $this->limit - $this->used;
      33             }
      34
-+    35   652x      public function want(int $amount): int
++    35   655x      public function want(int $amount): int
      36             {
-+    37   652x          if ($amount <= $this->available()) {
-+    38   652x              return $amount;
++    37   655x          if ($amount <= $this->available()) {
++    38   655x              return $amount;
      39                 }
      40
 +    41    48x          $this->starved = true;
@@ -66,9 +66,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    43    48x          return $this->available();
      44             }
      45
-+    46   664x      public function consume(int $amount): void
++    46   667x      public function consume(int $amount): void
      47             {
-+    48   664x          $this->used += $amount;
++    48   667x          $this->used += $amount;
      49             }
      50
 +    51    51x      public function raise(int $limit): void
@@ -79,24 +79,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      56                 }
      57             }
      58
-+    59   590x      public function blocked(): ?int
++    59   593x      public function blocked(): ?int
      60             {
-+    61   590x          if (!$this->starved || $this->reported === $this->limit) {
-+    62   590x              return null;
++    61   593x          if (!$this->starved || $this->reported === $this->limit) {
++    62   593x              return null;
      63                 }
      64
 +    65    42x          return $this->reported = $this->limit;
      66             }
      67
-+    68   605x      public function advance(int $consumed, int $window): ?int
++    68   608x      public function advance(int $consumed, int $window): ?int
      69             {
-+    70   605x          $target = $consumed + $window;
++    70   608x          $target = $consumed + $window;
      71
-+    72   605x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
-+    73   605x              return null;
++    72   608x          if ($target - $this->limit < max(1, intdiv($window, 2))) {
++    73   608x              return null;
      74                 }
      75
-+    76    50x          return $this->limit = $target;
++    76    51x          return $this->limit = $target;
      77             }
      78         }
 ```

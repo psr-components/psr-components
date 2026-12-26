@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 168 of 168.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/5ff0aaf89540e8647b1a402976094ffea830cc80/packages/http-client/src/Internal/Tls13/CertificateValidator.php) at `5ff0aaf`
 
 ## Uncovered lines
 
@@ -100,7 +100,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      74
      75             private static ?OpenSSLCertificate $placeholder = null;
      76
-+    77   838x      public function __construct(private readonly Tls $tls) {}
++    77   841x      public function __construct(private readonly Tls $tls) {}
      78
      79             /** @param list<string> $chainDer */
 +    80   733x      public function validate(array $chainDer, string $host): void
