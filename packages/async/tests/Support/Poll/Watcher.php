@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Io\Poll;
 
 use StreamPollHandle;
+use WeakReference;
 
 final class Watcher
 {
@@ -13,13 +14,18 @@ final class Watcher
 
     private bool $removed = false;
 
+    /** @var WeakReference<Context> */
+    private readonly WeakReference $context;
+
     /** @param list<Event> $events */
     public function __construct(
         public readonly StreamPollHandle $handle,
         public array $events,
         private readonly mixed $data,
-        private readonly Context $context,
-    ) {}
+        Context $context,
+    ) {
+        $this->context = WeakReference::create($context);
+    }
 
     public function getData(): mixed
     {
@@ -53,6 +59,6 @@ final class Watcher
         }
 
         $this->removed = true;
-        $this->context->retire($this);
+        $this->context->get()?->retire($this);
     }
 }

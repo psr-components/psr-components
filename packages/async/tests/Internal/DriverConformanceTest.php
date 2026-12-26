@@ -43,6 +43,21 @@ it('reports a stream left unread again when watched again', function (Closure $m
     expect($driver->wait(0))->toBe([$waiter]);
 })->with('drivers');
 
+it('waits out the time when a stream it reported is left unread and no one waits on it', function (Closure $make): void {
+    $driver = $make();
+    [$a, $aPeer] = Pairs::sockets();
+    [$c, $cPeer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($aPeer, 'x');
+    $driver->watch($a, false, $waiter);
+    $driver->wait(0);
+    $driver->watch($c, false, new stdClass());
+    $start = hrtime(true);
+
+    expect($driver->wait(20_000_000))->toBe([])->and(hrtime(true) - $start)->toBeGreaterThanOrEqual(20_000_000)
+        ->and($driver->watching())->toBe(1);
+})->with('drivers');
+
 it('returns a writable stream', function (Closure $make): void {
     $driver = $make();
     [$a, $peer] = Pairs::sockets();

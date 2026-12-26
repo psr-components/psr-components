@@ -48,6 +48,12 @@ final class PollDriver implements Driver
     /** @var array<int, Watcher> */
     private array $watchers = [];
 
+    /** @var array<int, int<1, 3>> */
+    private array $masks = [];
+
+    /** @var array<int, true> */
+    private array $lingering = [];
+
     /** @var array<int, true> */
     private array $unpolled = [];
 
@@ -72,25 +78,19 @@ final class PollDriver implements Driver
         }
 
         $id = (int) $stream;
-        $key = $write ? -$id : $id;
-        $context = $this->context();
-        $added = !isset($this->streams[$id]);
+        $bit = $write ? 2 : 1;
+        $this->context();
 
-        if ($added) {
-            $this->add($context, $stream, $id, $write ? 2 : 1);
+        if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
+            $this->widen($stream, $id, $bit);
         }
 
         if (!$write && !isset($this->unpolled[$id])) {
             self::fill($stream);
         }
 
-        $widened = !$added && !isset($this->waiters[$key]);
-        $this->waiters[$key][++$this->armed] = $waiter;
+        $this->waiters[$write ? -$id : $id][++$this->armed] = $waiter;
         ++$this->watching;
-
-        if ($widened) {
-            $this->arm($id);
-        }
     }
 
     #[Override]
@@ -113,18 +113,26 @@ final class PollDriver implements Driver
         }
 
         unset($this->waiters[$key]);
-        $this->arm($id);
+        $this->lingering[$id] = true;
     }
 
     #[Override]
     public function watching(): int
     {
+        if ($this->lingering !== []) {
+            $this->settle();
+        }
+
         return $this->watching;
     }
 
     #[Override]
     public function wait(?int $nanoseconds): array
     {
+        if ($this->lingering !== []) {
+            $this->settle();
+        }
+
         if ($this->streams === []) {
             self::idle($nanoseconds);
 
@@ -175,7 +183,7 @@ final class PollDriver implements Driver
                 unset($this->waiters[-$id]);
             }
 
-            $this->arm($id);
+            $this->lingering[$id] = true;
         }
 
         foreach ($this->unpolled as $id => $_) {
@@ -225,20 +233,73 @@ final class PollDriver implements Driver
 
         foreach ($this->watchers as $id => $_) {
             $events = $this->events($id);
+            unset($this->watchers[$id], $this->masks[$id], $this->lingering[$id]);
 
-            if ($events > 0 && is_resource($this->streams[$id])) {
+            if ($events === 0) {
+                unset($this->streams[$id]);
+            } elseif (is_resource($this->streams[$id])) {
                 $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), self::EVENTS[$events], $id);
+                $this->masks[$id] = $events;
             }
         }
 
         return $context;
     }
 
-    /** @param resource $stream */
+    /**
+     * @param resource $stream
+     * @param int<1, 2> $bit
+     */
+    private function widen(mixed $stream, int $id, int $bit): void
+    {
+        $context = $this->context();
+        $watcher = $this->watchers[$id] ?? null;
+
+        if (!$watcher instanceof Watcher) {
+            $this->add($context, $stream, $id, $bit);
+
+            return;
+        }
+
+        $watcher->modifyEvents(self::EVENTS[3]);
+        $this->masks[$id] = 3;
+    }
+
+    private function settle(): void
+    {
+        $checked = false;
+
+        foreach ($this->lingering as $id => $_) {
+            $events = $this->events($id);
+
+            if ($events === ($this->masks[$id] ?? $events)) {
+                if ($events === 0) {
+                    unset($this->streams[$id], $this->unpolled[$id]);
+                }
+
+                continue;
+            }
+
+            if (!$checked) {
+                $checked = true;
+                $this->context();
+            }
+
+            $this->arm($id, $events);
+        }
+
+        $this->lingering = [];
+    }
+
+    /**
+     * @param resource $stream
+     * @param int<1, 3> $events
+     */
     private function add(Context $context, mixed $stream, int $id, int $events): void
     {
         try {
             $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
+            $this->masks[$id] = $events;
         } catch (InvalidHandleException) {
             throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
         } catch (FailedHandleAddException $failure) {
@@ -252,9 +313,9 @@ final class PollDriver implements Driver
         $this->streams[$id] = $stream;
     }
 
-    private function arm(int $id): void
+    /** @param int<0, 3> $events */
+    private function arm(int $id, int $events): void
     {
-        $events = $this->events($id);
         $watcher = $this->watchers[$id] ?? null;
 
         if ($watcher instanceof Watcher && $watcher->isActive()) {
@@ -266,7 +327,9 @@ final class PollDriver implements Driver
         }
 
         if ($events === 0) {
-            unset($this->streams[$id], $this->watchers[$id], $this->unpolled[$id]);
+            unset($this->streams[$id], $this->watchers[$id], $this->masks[$id], $this->unpolled[$id]);
+        } else {
+            $this->masks[$id] = $events;
         }
     }
 
@@ -281,7 +344,7 @@ final class PollDriver implements Driver
         foreach ($this->streams as $id => $stream) {
             if (!is_resource($stream)) {
                 $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
-                unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id]);
+                unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id], $this->masks[$id]);
             }
         }
     }
