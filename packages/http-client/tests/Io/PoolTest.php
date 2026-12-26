@@ -2,18 +2,20 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Message\Uri;
 
 afterEach(fn() => H3Server::stopAll());
@@ -129,9 +131,8 @@ it('keeps a quiet, open connection', function (): void {
 
 it('reserves a slot per origin until the limit', function (): void {
     $pool = new Pool(perOrigin: 2);
-    $loop = new Loop();
 
-    expect($loop->run(fn(): array => [
+    expect(Tasks::run(static fn(): array => [
         $pool->acquire('http://a:80', Deadline::in(1)),
         $pool->acquire('http://a:80', Deadline::in(1)),
         $pool->acquire('http://b:80', Deadline::in(1)),
@@ -140,8 +141,7 @@ it('reserves a slot per origin until the limit', function (): void {
 
 it('times out a wait for a slot and holds nothing afterwards', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
-    $outcome = $loop->run(function () use ($pool): string {
+    $outcome = Tasks::run(static function () use ($pool): string {
         $pool->acquire('http://a:80', Deadline::in(1));
 
         try {
@@ -160,27 +160,26 @@ it('times out a wait for a slot and holds nothing afterwards', function (): void
 
 it('hands released connections to waiting requests in arrival order', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
     [$connection] = pair();
-    $order = $loop->run(function () use ($pool, $loop, $connection): array {
-        $main = Fiber::getCurrent();
+    $order = Tasks::run(static function () use ($pool, $connection): array {
         $order = [];
+        $waiters = [];
         $pool->acquire('http://a:80', Deadline::in(1));
 
         foreach (['b', 'c'] as $name) {
-            $loop->spawn(function () use ($pool, $loop, $main, $name, &$order): void {
+            $waiters[] = Tasks::spawn(static function () use ($pool, $name, &$order): void {
                 $given = $pool->acquire('http://a:80', Deadline::in(1));
                 $order[] = $name;
                 $pool->release($given ?? throw new LogicException('no connection'));
-
-                if (count($order) === 2) {
-                    $loop->wake($main);
-                }
             });
         }
 
+        Task::pass();
         $pool->release($connection);
-        $loop->park(Deadline::in(1));
+
+        foreach ($waiters as $waiter) {
+            $waiter->await();
+        }
 
         return $order;
     });
@@ -191,17 +190,17 @@ it('hands released connections to waiting requests in arrival order', function (
 
 it('gives a vacated slot to the request waiting for it', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
-    $result = $loop->run(function () use ($pool, $loop): array {
+    $result = Tasks::run(static function () use ($pool): array {
         $pool->acquire('http://a:80', Deadline::in(1));
-        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        $waiter = Tasks::spawn(static fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        Task::pass();
         $pool->vacate('http://a:80');
-        $loop->sleep(0.01);
+        Task::sleep(0.01);
 
         try {
             $pool->acquire('http://a:80', Deadline::in(0.02));
         } catch (Failure) {
-            return [$waiter->done, $waiter->result, 'full'];
+            return [$waiter->done, $waiter->await(), 'full'];
         }
 
         return [];
@@ -212,11 +211,10 @@ it('gives a vacated slot to the request waiting for it', function (): void {
 
 it('returns a connection handed to a request whose deadline passed', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
     [$connection] = pair();
-    $outcome = $loop->run(function () use ($pool, $loop, $connection): string {
+    $outcome = Tasks::run(static function () use ($pool, $connection): string {
         $pool->acquire('http://a:80', Deadline::in(1));
-        $waiter = $loop->spawn(function () use ($pool): string {
+        $waiter = Tasks::spawn(static function () use ($pool): string {
             try {
                 $pool->acquire('http://a:80', Deadline::in(0.02));
             } catch (Failure) {
@@ -225,11 +223,12 @@ it('returns a connection handed to a request whose deadline passed', function ()
 
             return 'served';
         });
+        Task::pass();
         usleep(30_000);
         $pool->release($connection);
-        $loop->sleep(0.01);
+        Task::sleep(0.01);
 
-        return $waiter->result;
+        return $waiter->await();
     });
 
     expect($outcome)->toBe('timed out')
@@ -238,10 +237,9 @@ it('returns a connection handed to a request whose deadline passed', function ()
 
 it('frees a slot handed to a request whose deadline passed', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
-    $outcome = $loop->run(function () use ($pool, $loop): array {
+    $outcome = Tasks::run(static function () use ($pool): array {
         $pool->acquire('http://a:80', Deadline::in(1));
-        $waiter = $loop->spawn(function () use ($pool): string {
+        $waiter = Tasks::spawn(static function () use ($pool): string {
             try {
                 $pool->acquire('http://a:80', Deadline::in(0.02));
             } catch (Failure) {
@@ -250,40 +248,66 @@ it('frees a slot handed to a request whose deadline passed', function (): void {
 
             return 'served';
         });
+        Task::pass();
         usleep(30_000);
         $pool->vacate('http://a:80');
-        $loop->sleep(0.01);
+        Task::sleep(0.01);
 
-        return [$waiter->result, $pool->acquire('http://a:80', Deadline::in(0.02))];
+        return [$waiter->await(), $pool->acquire('http://a:80', Deadline::in(0.02))];
     });
 
     expect($outcome)->toBe(['timed out', null]);
 });
 
-it('gives back what was handed to a waiting request that is stopped', function (): void {
+it('keeps nothing for a waiting request that is cancelled', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
     [$connection] = pair();
-    $taken = $loop->run(function () use ($pool, $loop, $connection): ?Connection {
+    [$cancelled, $taken] = Tasks::run(static function () use ($pool, $connection): array {
         $pool->acquire('http://a:80', Deadline::in(1));
-        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        $cancelled = null;
+        $waiter = Tasks::spawn(static function () use ($pool, &$cancelled): void {
+            try {
+                $pool->acquire('http://a:80', Deadline::in(1));
+            } catch (Cancelled $caught) {
+                $cancelled = $caught;
+
+                throw $caught;
+            }
+        });
+        Task::pass();
+        $waiter->cancel();
+        Task::pass();
         $pool->release($connection);
 
-        try {
-            $waiter->fiber->throw(new RuntimeException('stopped'));
-        } catch (RuntimeException) {
-        }
-
-        return $pool->take('http://a:80');
+        return [$cancelled, $pool->take('http://a:80')];
     });
 
-    expect($taken)->toBe($connection);
+    expect($cancelled)->toBeInstanceOf(Cancelled::class)->and($taken)->toBe($connection);
+});
+
+it('hands a connection to a request that is woken and cancelled in the same turn', function (): void {
+    $pool = new Pool(perOrigin: 1);
+    [$connection] = pair();
+    [$got, $idle] = Tasks::run(static function () use ($pool, $connection): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $got = null;
+        $waiter = Tasks::spawn(static function () use ($pool, &$got): void {
+            $got = $pool->acquire('http://a:80', Deadline::in(1));
+        });
+        Task::pass();
+        $pool->release($connection);
+        $waiter->cancel();
+        Task::pass();
+
+        return [$got, $pool->take('http://a:80')];
+    });
+
+    expect($got)->toBe($connection)->and($idle)->toBeNull();
 });
 
 it('frees one slot of several', function (): void {
     $pool = new Pool(perOrigin: 2);
-    $loop = new Loop();
-    $outcome = $loop->run(function () use ($pool): array {
+    $outcome = Tasks::run(static function () use ($pool): array {
         $pool->acquire('http://a:80', Deadline::in(1));
         $pool->acquire('http://a:80', Deadline::in(1));
         $pool->vacate('http://a:80');
@@ -303,15 +327,15 @@ it('frees one slot of several', function (): void {
 
 it('gives a request that needs a new connection a slot, not a used connection', function (): void {
     $pool = new Pool(perOrigin: 1);
-    $loop = new Loop();
     [$connection] = pair();
-    $given = $loop->run(function () use ($pool, $loop, $connection): array {
+    $given = Tasks::run(static function () use ($pool, $connection): array {
         $pool->acquire('http://a:80', Deadline::in(1));
-        $waiter = $loop->spawn(fn() => $pool->acquire('http://a:80', Deadline::in(1), fresh: true));
+        $waiter = Tasks::spawn(static fn() => $pool->acquire('http://a:80', Deadline::in(1), fresh: true));
+        Task::pass();
         $pool->release($connection);
-        $loop->sleep(0.01);
+        Task::sleep(0.01);
 
-        return [$waiter->result, $connection->reusable];
+        return [$waiter->await(), $connection->reusable];
     });
 
     expect($given)->toBe([null, false]);
@@ -331,7 +355,7 @@ it('shares an HTTP/2 connection and closes it once idle past its expiry', functi
     $pool = new Pool(idleSeconds: 0.05, perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = h2Pair();
 
-    $results = new Loop()->run(static function () use ($pool, $connection): array {
+    $results = Tasks::run(static function () use ($pool, $connection): array {
         $first = $pool->acquire('http://a:80', Deadline::in(1));
         $pool->opened($connection);
         $shared = $pool->acquire('http://a:80', Deadline::in(1));
@@ -350,22 +374,22 @@ it('closes an idle HTTP/2 connection to make room for a waiting request that nee
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = h2Pair();
 
-    $result = new Loop()->run(static function () use ($pool, $connection): string {
+    $result = Tasks::run(static function () use ($pool, $connection): string {
         $pool->acquire('http://a:80', Deadline::in(1));
         $pool->opened($connection);
         $outcome = '';
-        Loop::running()->spawn(static function () use ($pool, &$outcome): void {
+        Tasks::spawn(static function () use ($pool, &$outcome): void {
             try {
                 $outcome = $pool->acquire('http://a:80', Deadline::in(0.1), true) === null ? 'slot' : 'handed';
             } catch (Failure $failure) {
                 $outcome = $failure->failure->name;
             }
         });
-        Loop::running()->sleep(0.01);
+        Task::sleep(0.01);
         $pool->finished($connection);
 
         while ($outcome === '') {
-            Loop::running()->sleep(0.01);
+            Task::sleep(0.01);
         }
 
         return $outcome;
@@ -375,11 +399,58 @@ it('closes an idle HTTP/2 connection to make room for a waiting request that nee
         ->and($connection->reusable)->toBeFalse();
 });
 
+it('hands a waiting request a stream on a shared connection once it opens, but not one that must avoid it', function (): void {
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    $connection = h2Pair();
+    $results = Tasks::run(static function () use ($pool, $connection): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $shared = Tasks::spawn(static fn() => $pool->acquire('http://a:80', Deadline::in(1)));
+        $avoiding = Tasks::spawn(static function () use ($pool, $connection): string {
+            try {
+                $pool->acquire('http://a:80', Deadline::in(0.1), avoid: $connection);
+            } catch (Failure $failure) {
+                return $failure->failure->name;
+            }
+
+            return 'handed';
+        });
+        Task::pass();
+        $pool->opened($connection);
+
+        return [$shared->await(), $avoiding->await()];
+    });
+
+    expect($results)->toBe([$connection, 'Timeout']);
+});
+
+it('discards a shared connection that allows no streams once its server closes it, and gives its slot to the waiting request', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    fwrite($server, H2::settings([3 => 0]));
+    $connection = new Connection('http://a:80', $client, '2');
+    $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
+    [$given, $elapsed] = Tasks::run(static function () use ($pool, $connection, $server): array {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        $pool->opened($connection);
+        $pool->finished($connection);
+        $started = hrtime(true);
+        $waiter = Tasks::spawn(static fn() => $pool->acquire('http://a:80', Deadline::in(2)));
+        Task::sleep(0.01);
+        fclose($server);
+
+        return [$waiter->await(), (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($given)->toBeNull()
+        ->and($elapsed)->toBeLessThan(0.5)
+        ->and($connection->reusable)->toBeFalse();
+});
+
 it('closes an idle connection when a request that needs a fresh one finds its origin full', function (string $protocol): void {
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $connection = $protocol === '2' ? h2Pair() : pair()[0];
 
-    $result = new Loop()->run(static function () use ($pool, $connection, $protocol): ?Connection {
+    $result = Tasks::run(static function () use ($pool, $connection, $protocol): ?Connection {
         $pool->acquire('http://a:80', Deadline::in(1));
         $pool->opened($connection);
         $protocol === '2' ? $pool->finished($connection) : $pool->release($connection);
@@ -451,11 +522,10 @@ it('reads the settings a server sent before an HTTP/2 connection is handed out',
 it('closes a new HTTP/3 connection whose session cannot be set up, and gives its failure to the requests waiting for it', function (): void {
     $server = H3Server::start([]);
     $pool = new Pool(http3: Http3::Only);
-    $loop = new Loop();
     $origin = 'https://127.0.0.1:' . $server->port();
-    [$thrown, $waited, $spy] = $loop->run(function () use ($server, $pool, $loop, $origin): array {
+    [$thrown, $waited, $spy] = Tasks::run(static function () use ($server, $pool, $origin): array {
         $pool->acquire($origin, Deadline::in(1));
-        $waiter = $loop->spawn(function () use ($pool, $origin): Failure|Connection|null {
+        $waiter = Tasks::spawn(static function () use ($pool, $origin): Failure|Connection|null {
             try {
                 return $pool->acquire($origin, Deadline::in(1));
             } catch (Failure $failure) {
@@ -474,9 +544,9 @@ it('closes a new HTTP/3 connection whose session cannot be set up, and gives its
             $pool->failed($origin, $failure);
         }
 
-        $loop->sleep(0.01);
+        Task::sleep(0.01);
 
-        return [$thrown, $waiter->result, $spy];
+        return [$thrown, $waiter->await(), $spy];
     });
 
     expect($thrown)->toBe($spy->unidirectionalFailure)
