@@ -13,6 +13,7 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Semaphore;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
 use PsrComponents\Async\Tests\Support\Virtual;
@@ -448,4 +449,127 @@ it('runs again on the same runtime after a deadlock', function (): void {
 
             return 'again';
         }))->toBe('again');
+});
+
+it('returns true when woken and false when its timeout passes first', function (Closure $run): void {
+    $result = $run(static function (): array {
+        $condition = new Condition();
+        $started = hrtime(true);
+        $alone = $condition->wait(0.05);
+        $waited = (hrtime(true) - $started) / 1e9;
+        $woken = Scope::open(static function (Scope $scope) use ($condition): array {
+            $scope->spawn(static function () use ($condition): void {
+                Task::sleep(0.01);
+                $condition->wake();
+                Task::sleep(0.01);
+                $condition->wake();
+            });
+
+            return [$condition->wait(5), $condition->wait()];
+        });
+
+        return [$alone, $waited >= 0.05, $waited < 0.5, ...$woken];
+    });
+
+    expect($result)->toBe([false, true, true, true, true]);
+})->with(Backends::runners());
+
+it('rejects a timeout that is not a number of seconds from 0 to 9,223,372,036', function (float|int $timeout): void {
+    expect(static fn() => new Condition()->wait($timeout))->toThrow(InvalidOption::class, 'timeout');
+})->with([-1, -0.001, NAN, INF, 9_223_372_037]);
+
+it('accepts the longest timeout, 9,223,372,036 seconds, without overflow', function (Closure $run): void {
+    $woken = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $condition = new Condition();
+        $scope->spawn(static function () use ($condition): void {
+            Task::sleep(0.01);
+            $condition->wake();
+            Task::sleep(0.01);
+            $condition->wake();
+        });
+
+        return [$condition->wait(9_223_372_036), $condition->wait(9_223_372_036.0)];
+    }));
+
+    expect($woken)->toBe([true, true]);
+})->with([
+    'virtual clock' => [static fn(Closure $main): mixed => Virtual::run($main)[0]],
+    ...Backends::runners(),
+]);
+
+it('lets a wake that arrives in the same turn win over a timeout of zero', function (): void {
+    $results = [];
+    Scope::open(static function (Scope $scope) use (&$results): void {
+        $condition = new Condition();
+        $scope->spawn(static function () use ($condition, &$results): void {
+            $results['woken in the same turn'] = $condition->wait(0);
+        });
+        $scope->spawn($condition->wake(...));
+    });
+    $results['alone'] = new Condition()->wait(0);
+
+    expect($results)->toBe(['woken in the same turn' => true, 'alone' => false]);
+});
+
+it('does not spend a wake on a waiter whose timeout has passed', function (): void {
+    $log = [];
+    Scope::open(static function (Scope $scope) use (&$log): void {
+        $condition = new Condition();
+        $scope->spawn(static function () use ($condition, &$log): void {
+            $log[] = $condition->wait(0.01) ? 'first woken' : 'first timed out';
+        });
+        $scope->spawn(static function () use ($condition, &$log): void {
+            $log[] = $condition->wait(5) ? 'second woken' : 'second timed out';
+        });
+        Task::sleep(0.05);
+        $condition->wake();
+    });
+
+    expect($log)->toBe(['first timed out', 'second woken']);
+});
+
+it('throws Cancelled, and leaves a scope timeout to the scope, while it waits with a timeout', function (): void {
+    $caught = null;
+    Scope::open(static function (Scope $scope) use (&$caught): void {
+        $task = $scope->spawn(static function () use (&$caught): void {
+            try {
+                new Condition()->wait(5);
+            } catch (Cancelled $cancelled) {
+                $caught = $cancelled;
+
+                throw $cancelled;
+            }
+        });
+        Task::pass();
+        $task->cancel();
+    });
+
+    expect($caught)->toBeInstanceOf(Cancelled::class)
+        ->and(static fn() => Scope::open(static fn(): bool => new Condition()->wait(5), timeout: 0.02))->toThrow(TimedOut::class);
+});
+
+it('bounds a wait in real time and lets virtual time jump meanwhile', function (): void {
+    $log = [];
+    $started = hrtime(true);
+    [, $clock] = Virtual::scope(static function (Scope $scope) use (&$log): void {
+        $scope->spawn(static function () use (&$log): void {
+            Task::sleep(3600);
+            $log[] = 'slept an hour';
+        });
+        $log[] = new Condition()->wait(0.05) ? 'woken' : 'timed out';
+    });
+    $real = (hrtime(true) - $started) / 1e9;
+
+    expect($log)->toBe(['slept an hour', 'timed out'])
+        ->and(Virtual::elapsed($clock))->toBe(3600.0)
+        ->and($real)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5);
+});
+
+it('never polls without a limit while a real bound is armed under a virtual clock', function (): void {
+    $probe = new ProbeDriver();
+    $woken = $probe->loop()->run(static fn(): bool => new Condition()->wait(0.01));
+
+    expect($woken)->toBeFalse()
+        ->and($probe->timeouts[0])->toBeInt()->toBeGreaterThan(0)->toBeLessThanOrEqual(10_000_000)
+        ->and(in_array(null, $probe->timeouts, true))->toBeFalse();
 });
