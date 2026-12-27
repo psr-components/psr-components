@@ -13,7 +13,6 @@ use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\ClientHandshake;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
-use Throwable;
 
 /**
  * @internal
@@ -37,16 +36,19 @@ final class PhpQuicConnection implements QuicConnection
     {
         $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
 
+        $connected = false;
+
         try {
             $scid = random_bytes(self::CONNECTION_ID_LENGTH);
             $local = TransportParameters::client($scid);
             $handshake = new ClientHandshake(trim($host, '[]'), $alpn, $local->encode(), new CertificateValidator($tls), Capabilities::detect(), null, null, $interop?->suites, $interop?->keyLog);
             $connection = new self(new Core($handshake, $local, random_bytes(self::CONNECTION_ID_LENGTH), $scid, $interop?->keyUpdateAfter, $applicationError, $interop?->keyUpdateAfter !== null, $interop?->integrityLimit), $transport);
             $connection->flush();
-        } catch (Throwable $error) {
-            $transport->close();
-
-            throw $error;
+            $connected = true;
+        } finally {
+            if (!$connected) {
+                $transport->close();
+            }
         }
 
         return $connection;

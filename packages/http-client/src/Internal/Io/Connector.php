@@ -14,7 +14,6 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\TlsContext;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
-use Throwable;
 
 /**
  * @internal
@@ -58,14 +57,19 @@ final readonly class Connector
         $quic = Engine::connect(Engine::loaded(), $host, $port, $tls, ['h3'], ErrorCode::describe(...));
         $dialed?->__invoke($quic);
 
+        $established = false;
+
         try {
             Driver::until($quic, $quic->established(...), $deadline->earlier(Deadline::in($connectTimeout)));
-        } catch (Throwable $error) {
-            $quic->close(ErrorCode::NoError->value);
-
-            throw $error instanceof Failure && $error->failure === NetworkFailure::Timeout
+            $established = true;
+        } catch (Failure $error) {
+            throw $error->failure === NetworkFailure::Timeout
                 ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $host, $port, $connectTimeout, $port))
                 : $error;
+        } finally {
+            if (!$established) {
+                self::abandon($quic);
+            }
         }
 
         return new Connection(self::origin($uri), $quic->socket(), '3', $quic);
@@ -134,18 +138,31 @@ final readonly class Connector
         }
     }
 
+    private static function abandon(QuicConnection $quic): void
+    {
+        try {
+            $quic->close(ErrorCode::NoError->value);
+        } catch (Failure) {
+        }
+    }
+
     /**
      * @param resource $socket
      * @param Closure(): bool $wait
      */
     private static function waited($socket, Closure $wait): bool
     {
-        try {
-            return $wait();
-        } catch (Throwable $error) {
-            fclose($socket);
+        $returned = false;
 
-            throw $error;
+        try {
+            $ready = $wait();
+            $returned = true;
+
+            return $ready;
+        } finally {
+            if (!$returned) {
+                fclose($socket);
+            }
         }
     }
 }
