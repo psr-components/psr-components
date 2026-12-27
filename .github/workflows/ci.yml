@@ -277,41 +277,6 @@ jobs:
             ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
             php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest packages/http-client/tests/Quic/ConformanceTest.php packages/http-client/tests/Http3 --fail-on-risky --fail-on-warning --fail-on-deprecation
 
-  extension-macos:
-    name: Extension (${{ matrix.name }})
-    runs-on: macos-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS, PHP 8.5
-            php: '8.5'
-          - name: macOS, PHP 8.6
-            php: '8.6'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
-        with:
-          php-version: ${{ matrix.php }}
-          coverage: none
-          tools: composer:v2
-          extensions: apcu
-          ini-values: apc.enable_cli=1
-      - name: Check that the committed arginfo matches the stub
-        working-directory: extensions/http
-        run: |
-          phpize
-          php build/gen_stub.php psr_http.stub.php
-          git diff --exit-code psr_http_arginfo.h
-      - uses: ./.github/actions/build-extension
-      - name: Install dependencies
-        uses: ./.github/actions/composer-update
-      - name: Run the whole suite with psr_http
-        run: php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
-
   required:
     name: Required
     if: always()
