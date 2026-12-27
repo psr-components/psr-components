@@ -92,6 +92,15 @@ it('writes its backend before the closure runs outside any task, and from the ou
     }), 0],
 ]);
 
+it('writes its backend from the outermost loop once a task spawned there has switched out when its first run is inside that task', function (): void {
+    $records = new Records();
+    $seen = new Runtime()->run(static fn(): int => Scope::open(static fn(Scope $scope): int => $scope->spawn(static fn(): int => new Runtime(logger: $records)->run(static fn(): int => count($records->records)))->await()));
+
+    expect($seen)->toBe(0)
+        ->and(array_column($records->records, 'message'))->toBe(['The async runtime uses the {backend} backend.'])
+        ->and($records->fibers)->toBe([null]);
+});
+
 it('warns about a task that runs past the stall without suspending', function (): void {
     $records = new Records();
     $line = __LINE__ + 1;
