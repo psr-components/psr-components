@@ -354,3 +354,30 @@ it('hands the read to a parked request when the reader is cancelled', function (
         ->and($results['parked'])->toBeArray()
         ->and($session->closed())->toBeFalse();
 });
+
+it('fails its reader and a parked request as Closed when the connection is closed under them', function (): void {
+    [$session, $connection, $peer] = socketSession();
+    fwrite($peer, H2::settings());
+    $results = Tasks::run(static function () use ($session, $connection): array {
+        $results = [];
+        Tasks::spawn(static function () use ($session, &$results): void {
+            $results['reader'] = sessionSend($session, 5);
+        });
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.02);
+            $results['parked'] = sessionSend($session, 5);
+        });
+        Task::sleep(0.05);
+        $connection->close();
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect(array_map(static fn(mixed $result): array => $result instanceof Failure ? [$result::class, $result->failure] : [get_debug_type($result), null], $results))
+        ->toBe(['reader' => [Failure::class, NetworkFailure::Closed], 'parked' => [Failure::class, NetworkFailure::Closed]])
+        ->and($session->closed())->toBeTrue();
+});
