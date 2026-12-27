@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
@@ -311,6 +313,23 @@ it('keeps nothing for a waiting request that is cancelled', function (): void {
     });
 
     expect($cancelled)->toBeInstanceOf(Cancelled::class)->and($taken)->toBe($connection);
+});
+
+it('gives up the place of a waiting request whose task is torn down, so the slot it waited for goes to the next request', function (): void {
+    $pool = new Pool(perOrigin: 1);
+
+    expect(static fn() => Tasks::run(static function () use ($pool): void {
+        $pool->acquire('http://a:80', Deadline::in(1));
+        Scope::open(static function (Scope $scope) use ($pool): void {
+            $scope->spawn(static fn(): ?Connection => $pool->acquire('http://a:80', Deadline::in(1)));
+            Task::pass();
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class);
+    gc_collect_cycles();
+    $pool->vacate('http://a:80');
+
+    expect(Tasks::run(static fn(): ?Connection => $pool->acquire('http://a:80', Deadline::in(0.2))))->toBeNull();
 });
 
 it('hands a connection to a request that is woken and cancelled in the same turn', function (): void {

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
@@ -163,4 +164,39 @@ it('refuses code that suspends its Fiber itself inside a request', function (): 
 
     expect(static fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
         ->toThrow(InvalidOption::class, "is a client, which suspends Fibers itself, so Client::concurrently() can't drive it");
+});
+
+it('frees the connection of a request whose task is torn down while it waits for the response', function (): void {
+    $server = TestServer::start([[slowOk(1_000_000)], [slowOk(0)]]);
+    $client = new Client(timeout: 1.5, connectionsPerOrigin: 1);
+
+    expect(static fn() => Scope::open(static function (Scope $scope) use ($client, $server): void {
+        $scope->spawn(static fn() => $client->sendRequest(new Request('GET', $server->uri('/held'))));
+        Task::sleep(0.05);
+        Fiber::suspend();
+    }))->toThrow(ForeignSuspension::class);
+    gc_collect_cycles();
+    $start = hrtime(true);
+
+    expect((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('ok')
+        ->and(secondsSince($start))->toBeLessThan(0.5);
+});
+
+it('lets the next request connect when the task of a request that was connecting is torn down', function (): void {
+    $listener = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('no listener');
+    $uri = 'https://' . stream_socket_get_name($listener, false) . '/';
+    $client = new Client(connectTimeout: 0.3, timeout: 1.0);
+
+    try {
+        expect(static fn() => Scope::open(static function (Scope $scope) use ($client, $uri): void {
+            $scope->spawn(static fn() => $client->sendRequest(new Request('GET', $uri)));
+            Task::sleep(0.05);
+            Fiber::suspend();
+        }))->toThrow(ForeignSuspension::class);
+        gc_collect_cycles();
+
+        expect(static fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class, 'the TLS handshake did not finish within 0.3 seconds');
+    } finally {
+        fclose($listener);
+    }
 });
