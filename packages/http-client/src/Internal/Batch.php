@@ -147,15 +147,23 @@ final class Batch
     {
         ++$this->unfinished;
         ++self::$inFlight;
-        $scope->spawn(function () use ($key, $request): void {
-            try {
-                $this->responses[$key] = $this->client->sendRequest($request);
-            } catch (ClientExceptionInterface $failure) {
-                $this->failures[$key] = $failure;
-            } finally {
-                $this->finish();
-            }
-        });
+
+        try {
+            $scope->spawn(function () use ($key, $request): void {
+                try {
+                    $this->responses[$key] = $this->client->sendRequest($request);
+                } catch (ClientExceptionInterface $failure) {
+                    $this->failures[$key] = $failure;
+                } finally {
+                    $this->finish();
+                }
+            });
+        } catch (Throwable $refused) {
+            --$this->unfinished;
+            --self::$inFlight;
+
+            throw $refused;
+        }
     }
 
     private function finish(): void
