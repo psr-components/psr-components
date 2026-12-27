@@ -10,10 +10,12 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
@@ -440,4 +442,27 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
     expect(fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
         ->toThrow(InvalidOption::class, 'which suspends Fibers itself, so Client::concurrently() can\'t drive it')
         ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
+});
+
+it('counts no request in flight once a batch is cancelled before its requests start', function (): void {
+    $before = Batch::$inFlight;
+    $started = [];
+    Tasks::run(static function () use (&$started): void {
+        $batch = Tasks::spawn(static fn(): Responses => Batch::send(new class ($started) implements ClientInterface {
+            /** @param list<string> $started */
+            public function __construct(private array &$started) {}
+
+            #[Override]
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->started[] = $request->getUri()->getPath();
+
+                return new Response();
+            }
+        }, [at('/one'), at('/two')], 2));
+        Task::pass();
+        $batch->cancel();
+    });
+
+    expect([$before, $started, Batch::$inFlight])->toBe([0, [], 0]);
 });
