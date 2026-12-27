@@ -143,15 +143,9 @@ final class Session implements Multiplexed
 
             throw $error;
         } catch (Failure $failure) {
-            $error = $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
-            $this->cancel($stream);
-
-            throw $error;
-        } catch (Throwable $error) {
-            $this->cancel($stream);
-
-            throw $error;
+            throw $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
         } finally {
+            $this->cancel($stream);
             unset($this->streams[$stream->id]);
             $this->closed[$stream->id] = $stream->unacked;
             $this->closed = array_slice($this->closed, -self::RECENT_STREAMS, null, true);

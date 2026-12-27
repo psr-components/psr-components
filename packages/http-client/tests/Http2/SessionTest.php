@@ -6,10 +6,13 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Io;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
@@ -380,4 +383,31 @@ it('fails its reader and a parked request as Closed when the connection is close
     expect(array_map(static fn(mixed $result): array => $result instanceof Failure ? [$result::class, $result->failure] : [get_debug_type($result), null], $results))
         ->toBe(['reader' => [Failure::class, NetworkFailure::Closed], 'parked' => [Failure::class, NetworkFailure::Closed]])
         ->and($session->closed())->toBeTrue();
+});
+
+it('resets the stream of a request whose task is torn down', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings());
+
+    expect(static fn() => Tasks::run(static function () use ($session): void {
+        Scope::open(static function (Scope $scope) use ($session): void {
+            $scope->spawn(static fn(): Throwable|array => sessionSend($session, 5));
+            Task::sleep(0.02);
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class);
+    gc_collect_cycles();
+    stream_set_blocking($peer, false);
+    $written = substr((string) fread($peer, 65_536), 24);
+    $offset = 0;
+    $resets = [];
+
+    while (($frame = new Frames()->decode($written, $offset, 16_384)) instanceof Frame) {
+        if ($frame->type === FrameType::RstStream) {
+            $resets[] = [$frame->stream, Frames::parseRst($frame)];
+        }
+    }
+
+    expect($resets)->toBe([[1, ErrorCode::Cancel]])
+        ->and($session->streams())->toBe(0);
 });
