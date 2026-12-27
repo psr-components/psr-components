@@ -6,7 +6,6 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Closure;
 use Psr\Http\Message\UriInterface;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
@@ -102,19 +101,7 @@ final readonly class Connector
     /** @param resource $socket */
     private static function connected($socket, float $connectTimeout, Deadline $deadline): bool
     {
-        if (Runtime::running()) {
-            if (!self::waited($socket, static fn(): bool => Ready::writable($socket, $deadline->remaining()))) {
-                fclose($socket);
-
-                throw new Failure(NetworkFailure::Connect, sprintf('the connection did not open within %s seconds', $connectTimeout));
-            }
-
-            return stream_socket_get_name($socket, true) !== false;
-        }
-
-        try {
-            Loop::running()->writable($socket, $deadline);
-        } catch (Failure) {
+        if (!self::waited($socket, static fn(): bool => Ready::writable($socket, $deadline->remaining()))) {
             fclose($socket);
 
             throw new Failure(NetworkFailure::Connect, sprintf('the connection did not open within %s seconds', $connectTimeout));
@@ -139,19 +126,7 @@ final readonly class Connector
                 throw new Failure(NetworkFailure::Tls, $warning === null ? 'the TLS handshake failed' : str_replace('stream_socket_enable_crypto(): ', '', $warning));
             }
 
-            if (Runtime::running()) {
-                if (!self::waited($socket, static fn(): bool => Ready::readable($socket, $deadline->remaining()))) {
-                    fclose($socket);
-
-                    throw new Failure(NetworkFailure::Tls, sprintf('the TLS handshake did not finish within %s seconds', $connectTimeout));
-                }
-
-                continue;
-            }
-
-            try {
-                Loop::running()->readable($socket, $deadline);
-            } catch (Failure) {
+            if (!self::waited($socket, static fn(): bool => Ready::readable($socket, $deadline->remaining()))) {
                 fclose($socket);
 
                 throw new Failure(NetworkFailure::Tls, sprintf('the TLS handshake did not finish within %s seconds', $connectTimeout));

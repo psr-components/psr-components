@@ -7,10 +7,10 @@ namespace PsrComponents\Tools\InteropRunner;
 use Closure;
 use InvalidArgumentException;
 use LogicException;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
@@ -80,7 +80,7 @@ final readonly class Client
             $keyLog->fflush();
         } : null);
 
-        $succeeded = new Loop()->run(function () use ($connections, $plan, $interop): bool {
+        $succeeded = new Runtime()->run(function () use ($connections, $plan, $interop): bool {
             $succeeded = true;
 
             foreach ($connections as $connection) {

@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Http2;
 
 use Closure;
-use Fiber;
-use LogicException;
 use Override;
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
@@ -18,7 +15,6 @@ use PsrComponents\Http\Client\Internal\Http2\Hpack\HpackCodec;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Multiplexed;
 use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
@@ -97,18 +93,6 @@ final class Session implements Multiplexed
     private int $controlSince = 0;
 
     private int $controlFrames = 0;
-
-    /**
-     * @psalm-var Fiber|null
-     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
-     */
-    private ?Fiber $reader = null;
-
-    /**
-     * @psalm-var array<int, Fiber>
-     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
-     */
-    private array $parked = [];
 
     private bool $reading = false;
 
@@ -264,11 +248,6 @@ final class Session implements Multiplexed
         }
 
         $this->queue($out);
-
-        if ($end) {
-            Loop::active()?->share();
-        }
-
         $this->flush($deadline);
     }
 
@@ -302,29 +281,8 @@ final class Session implements Multiplexed
     /** @param Closure(): bool $done */
     private function await(Closure $done, Deadline $deadline): void
     {
-        if (Runtime::running()) {
-            while (!$done()) {
-                $this->take($deadline);
-            }
-
-            return;
-        }
-
         while (!$done()) {
-            if ($this->reader instanceof Fiber) {
-                $this->park($deadline);
-
-                continue;
-            }
-
-            $this->reader = Fiber::getCurrent();
-
-            try {
-                $this->pump($deadline);
-            } finally {
-                $this->reader = null;
-                $this->wake();
-            }
+            $this->take($deadline);
         }
     }
 
@@ -345,28 +303,6 @@ final class Session implements Multiplexed
         } finally {
             $this->reading = false;
             $this->waiters->wakeAll();
-        }
-    }
-
-    private function park(Deadline $deadline): void
-    {
-        $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/2 stream waits only inside Loop::run().');
-        $id = spl_object_id($fiber);
-        $this->parked[$id] = $fiber;
-
-        try {
-            if (!Loop::running()->park($deadline)) {
-                throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
-            }
-        } finally {
-            unset($this->parked[$id]);
-        }
-    }
-
-    private function wake(): void
-    {
-        foreach ($this->parked as $fiber) {
-            Loop::running()->wake($fiber);
         }
     }
 
