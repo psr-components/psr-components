@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\HpackCodec;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -386,7 +387,7 @@ final class Session implements Multiplexed
 
         try {
             while (true) {
-                if ($paced) {
+                if ($paced && $this->connection->budget->stored > Budget::BYTES) {
                     $this->connection->budget->pace();
                 }
 

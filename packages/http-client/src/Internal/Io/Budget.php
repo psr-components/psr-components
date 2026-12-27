@@ -15,7 +15,7 @@ final class Budget
 
     private int $moved = 0;
 
-    private int $stored = 0;
+    public private(set) int $stored = 0;
 
     public function moved(int $bytes): void
     {

@@ -104,7 +104,9 @@ final readonly class Exchange
                 }
             }
 
-            return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null, $connection->budget);
+            $decoder = $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null;
+
+            return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder || $connection->protocol === '3' ? $connection->budget : null);
         };
 
         try {
@@ -177,8 +179,8 @@ final readonly class Exchange
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
 
-        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $connection->budget);
-        $this->readBody($bodyFraming, $connection, $buffer, self::storing($sink, $connection->budget), $deadline);
+        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder ? $connection->budget : null);
+        $this->readBody($bodyFraming, $connection, $buffer, $decoder instanceof Decoder ? self::storing($sink, $connection->budget) : $sink->push(...), $deadline);
         $body = $sink->finish();
 
         $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
@@ -336,10 +338,6 @@ final readonly class Exchange
     /** @return Closure(string): void */
     private static function storing(BodySink $sink, Budget $budget): Closure
     {
-        if (!$sink->decodes()) {
-            return $sink->push(...);
-        }
-
         return static function (string $bytes) use ($sink, $budget): void {
             foreach (str_split($bytes, Decoder::SLICE) as $slice) {
                 $sink->push($slice);

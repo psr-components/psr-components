@@ -135,6 +135,15 @@ it('lets another task run once for each 2 MiB it stores of a compressed download
         ->and($turns)->toBeGreaterThanOrEqual(intdiv($stored, Budget::BYTES) - 1);
 })->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2', 'HTTP/3' => '3']);
 
+it('lets another task run once for each 2 MiB it stores of an HTTP/3 download that is not compressed, however fast it arrives', function (): void {
+    $stored = 33_554_432;
+
+    [$size, $turns] = scriptedDownload('3', str_repeat('a', $stored));
+
+    expect($size)->toBe($stored)
+        ->and($turns)->toBeGreaterThanOrEqual(intdiv($stored, Budget::BYTES) - 1);
+});
+
 it('lets no other task run while it stores a body of 1 MiB that arrives at once', function (string $protocol, bool $compressed): void {
     $body = str_repeat('b', 1_048_576);
 
