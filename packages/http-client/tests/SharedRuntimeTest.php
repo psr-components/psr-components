@@ -8,11 +8,13 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
-use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
+use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Request;
 
 afterEach(fn() => TestServer::stopAll());
@@ -153,27 +155,37 @@ it('stalls a request sent under a nested runtime until its timeout when a frozen
         ->and($outcomes['outer'])->toBe('Timeout');
 });
 
-it('refuses code that suspends its Fiber itself inside a request', function (): void {
-    $server = TestServer::start([[slowOk(0)]]);
-    $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$server->uri('/next')}\r\nContent-Length: 0\r\n\r\n")]]);
-    $client = new Client(redirectPolicy: static function (): bool {
-        Fiber::suspend();
-
-        return true;
-    });
-
-    $request = new Request('GET', $redirecting->uri());
+it('refuses code that suspends its Fiber itself inside a request, naming what the caller can have passed', function (Closure $sent): void {
+    [$client, $request] = $sent();
     $thrown = null;
 
     try {
         $client->sendRequest($request);
-    } catch (RequestError $error) {
+    } catch (InvalidOption $error) {
         $thrown = $error;
     }
 
-    expect($thrown?->request)->toBe($request)
-        ->and($thrown?->getMessage())->toBe("GET {$redirecting->uri()} cannot be sent: code that ran for it suspended its Fiber outside psr-components/async, so the request cannot finish. Such code is a redirectPolicy, the streamFactory or a stream it makes, the responseFactory, the altSvc cache or the request body; make it wait through psr-components/async (Task::sleep(), Io or a Condition) instead.");
-});
+    expect($thrown?->option)->toBe('redirectPolicy, streamFactory, responseFactory or altSvc')
+        ->and($thrown?->getMessage())->toBe("The redirectPolicy, streamFactory, responseFactory or altSvc option or the request's body ran code that suspended its Fiber outside psr-components/async, so the request could not finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead.");
+})->with([
+    'a redirectPolicy, after the request was sent' => [static function (): array {
+        $server = TestServer::start([[slowOk(0)]]);
+        $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$server->uri('/next')}\r\nContent-Length: 0\r\n\r\n")]]);
+
+        return [new Client(redirectPolicy: static function (): bool {
+            Fiber::suspend();
+
+            return true;
+        }), new Request('GET', $redirecting->uri())];
+    }],
+    'the request body, before the request was sent' => [static function (): array {
+        $server = TestServer::start([[slowOk(0)]]);
+
+        return [new Client(), new Request('POST', $server->uri(), [], new BlockingStream(new HttpFactory()->createStream('body'), 0, onRead: static function (): void {
+            Fiber::suspend();
+        }))];
+    }],
+]);
 
 it('frees the connection of a request whose task is torn down while it waits for the response', function (): void {
     $server = TestServer::start([[slowOk(1_000_000)], [slowOk(0)]]);

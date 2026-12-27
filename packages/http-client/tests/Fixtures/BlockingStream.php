@@ -14,8 +14,11 @@ final class BlockingStream implements StreamInterface
 
     public private(set) int $read = 0;
 
-    /** @param ?Closure(int): void $onWrite */
-    public function __construct(private readonly StreamInterface $inner, private readonly int $micros, private readonly ?Closure $onWrite = null) {}
+    /**
+     * @param ?Closure(int): void $onWrite
+     * @param ?Closure(): void $onRead
+     */
+    public function __construct(private readonly StreamInterface $inner, private readonly int $micros, private readonly ?Closure $onWrite = null, private readonly ?Closure $onRead = null) {}
 
     #[Override]
     public function __toString(): string
@@ -101,6 +104,11 @@ final class BlockingStream implements StreamInterface
     public function read(int $length): string
     {
         usleep($this->micros);
+
+        if ($this->onRead instanceof Closure) {
+            ($this->onRead)();
+        }
+
         $bytes = $this->inner->read($length);
         $this->read += strlen($bytes);
 
