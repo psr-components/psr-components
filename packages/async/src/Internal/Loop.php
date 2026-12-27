@@ -467,32 +467,45 @@ final class Loop implements Scheduler
     private function drive(Strand $root): void
     {
         ++self::$unstarted;
-        $this->ready[] = $root;
+        $timed = $this->logger instanceof LoggerInterface && $this->measured;
 
-        for (;;) {
-            $ready = $this->ready;
-            $this->ready = [];
+        for ($first = true; ; $first = false) {
+            if ($first) {
+                $began = $timed ? hrtime(true) : 0;
+                $this->step($root);
 
-            if (!$this->logger instanceof LoggerInterface || !$this->measured) {
-                foreach ($ready as $strand) {
-                    $this->step($strand);
+                if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
+                    $this->stalled($root, $elapsed);
+                }
 
-                    if ($this->pending !== []) {
-                        $this->report();
-                    }
+                if ($this->pending !== []) {
+                    $this->report();
                 }
             } else {
-                foreach ($ready as $strand) {
-                    $began = hrtime(true);
-                    $this->step($strand);
-                    $elapsed = hrtime(true) - $began;
+                $ready = $this->ready;
+                $this->ready = [];
 
-                    if ($elapsed > $this->stall) {
-                        $this->stalled($strand, $elapsed);
+                if (!$timed) {
+                    foreach ($ready as $strand) {
+                        $this->step($strand);
+
+                        if ($this->pending !== []) {
+                            $this->report();
+                        }
                     }
+                } else {
+                    foreach ($ready as $strand) {
+                        $began = hrtime(true);
+                        $this->step($strand);
+                        $elapsed = hrtime(true) - $began;
 
-                    if ($this->pending !== []) {
-                        $this->report();
+                        if ($elapsed > $this->stall) {
+                            $this->stalled($strand, $elapsed);
+                        }
+
+                        if ($this->pending !== []) {
+                            $this->report();
+                        }
                     }
                 }
             }
@@ -774,58 +787,20 @@ final class Loop implements Scheduler
             if ($fiber instanceof Fiber) {
                 $fiber->resume();
             } else {
-                $this->begin($strand);
+                --self::$unstarted;
+
+                if (self::$spare !== []) {
+                    $fiber = array_pop(self::$spare);
+                    $strand->fiber = $fiber;
+                    $fiber->resume($strand);
+                } else {
+                    $this->launch($strand);
+                }
             }
         } finally {
             self::$current = $previous;
         }
 
-        if ($strand->done || $strand->state === Strand::RUNNING) {
-            unset($fiber);
-            $this->settle($strand);
-        }
-    }
-
-    private function lead(Strand $strand): void
-    {
-        $previous = self::$current;
-        $budget = $this->budget;
-        $timed = $this->measured && $this->logger instanceof LoggerInterface;
-        $began = $timed ? hrtime(true) : 0;
-        self::$current = $strand;
-        $this->budget = self::BUDGET;
-
-        try {
-            $this->begin($strand);
-        } finally {
-            self::$current = $previous;
-            $this->budget = $budget;
-        }
-
-        if ($strand->done || $strand->state === Strand::RUNNING) {
-            $this->settle($strand);
-        }
-
-        if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
-            $this->pending[] = [$this->logger, LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed)];
-        }
-    }
-
-    private function begin(Strand $strand): void
-    {
-        --self::$unstarted;
-
-        if (self::$spare !== []) {
-            $fiber = array_pop(self::$spare);
-            $strand->fiber = $fiber;
-            $fiber->resume($strand);
-        } else {
-            $this->launch($strand);
-        }
-    }
-
-    private function settle(Strand $strand): void
-    {
         if ($strand->done) {
             if (self::$idle) {
                 self::$idle = false;
@@ -836,14 +811,33 @@ final class Loop implements Scheduler
                     self::$spare[] = $fiber;
                 }
             } elseif ($strand->fiber instanceof Fiber) {
+                unset($fiber);
                 $this->detach($strand);
                 $this->release($strand);
             }
-        } else {
+        } elseif ($strand->state === Strand::RUNNING) {
+            unset($fiber);
             $work = new ReflectionFunction($strand->work);
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
             $this->release($strand);
             $strand->end();
+        }
+    }
+
+    private function lead(Strand $strand): void
+    {
+        $budget = $this->budget;
+        $timed = $this->measured && $this->logger instanceof LoggerInterface;
+        $began = $timed ? hrtime(true) : 0;
+
+        try {
+            $this->step($strand);
+        } finally {
+            $this->budget = $budget;
+        }
+
+        if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
+            $this->pending[] = [$this->logger, LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed)];
         }
     }
 
