@@ -326,7 +326,6 @@ it('gives up the place of a waiting request whose task is torn down, so the slot
             Fiber::suspend();
         });
     }))->toThrow(ForeignSuspension::class);
-    gc_collect_cycles();
     $pool->vacate('http://a:80');
 
     expect(Tasks::run(static fn(): ?Connection => $pool->acquire('http://a:80', Deadline::in(0.2))))->toBeNull();

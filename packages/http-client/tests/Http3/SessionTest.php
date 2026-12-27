@@ -760,7 +760,6 @@ it('cancels the stream of a request whose task is torn down with H3_REQUEST_CANC
             Fiber::suspend();
         });
     }))->toThrow(ForeignSuspension::class);
-    gc_collect_cycles();
 
     expect(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
 });
