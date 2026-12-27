@@ -186,6 +186,57 @@ it('keeps full signatures and drops bodies, comments, attributes and non-public 
     ]));
 });
 
+it('leaves out members marked @internal, and keeps the public properties an @internal constructor promotes', function (): void {
+    $source = referenceSource([
+        'Gate.php' => <<<'PHP'
+            <?php
+
+            namespace App;
+
+            final readonly class Gate
+            {
+                /** @internal */
+                public const int QUEUE = 1;
+
+                public const int LIMIT = 2;
+
+                /** @internal */
+                public Queue $waiters;
+
+                public int $opened;
+
+                /**
+                 * Built by the runtime only.
+                 *
+                 * @internal
+                 */
+                public function __construct(public readonly int $limit, private Frame $frame, int $plain = 0, readonly string $name = '') {}
+
+                /** @internal */
+                public function wakeOne(): void {}
+
+                /** @internalised */
+                public function wait(): bool {}
+            }
+            PHP,
+    ]);
+
+    expect(ApiReference::of($source))->toBe(implode("\n", [
+        '```php',
+        'namespace App;',
+        '',
+        'final readonly class Gate',
+        '{',
+        '    public const int LIMIT = 2;',
+        '    public int $opened;',
+        '    public readonly int $limit;',
+        '    readonly string $name;',
+        '    public function wait(): bool;',
+        '}',
+        '```',
+    ]));
+});
+
 it('returns nothing for a source without public types', function (): void {
     expect(ApiReference::of(referenceSource(['Internal/Helper.php' => '<?php namespace App\Internal; final class Helper {}'])))->toBe('');
 });

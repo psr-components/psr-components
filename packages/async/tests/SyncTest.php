@@ -9,6 +9,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Semaphore;
@@ -626,4 +627,12 @@ it('clears a sleep and a timed wait from their own timer heaps when a run is tor
             return 'second';
         }))->toBe('second')
         ->and(Virtual::elapsed($clock))->toBe(10.0);
+});
+
+it('keeps its queue of waiters from being replaced from outside the class', function (): void {
+    $condition = new Condition();
+    $queue = $condition->waiters;
+
+    expect(static fn(): Queue => $condition->waiters = new Queue())->toThrow(Error::class, 'Cannot modify readonly property PsrComponents\Async\Condition::$waiters')
+        ->and($condition->waiters)->toBe($queue);
 });
