@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Io;
 
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -15,8 +14,6 @@ use PsrComponents\Http\Client\NetworkFailure;
  */
 final class Connection
 {
-    private const int BUDGET = 2_097_152;
-
     public bool $reusable = true;
 
     public bool $wrote = false;
@@ -29,14 +26,15 @@ final class Connection
 
     public readonly Condition $closing;
 
-    private bool $open = true;
+    public readonly Budget $budget;
 
-    private int $moved = 0;
+    private bool $open = true;
 
     /** @param resource $socket */
     public function __construct(public readonly string $origin, private $socket, public readonly string $protocol = '1.1', public readonly ?QuicConnection $quic = null)
     {
         $this->closing = new Condition();
+        $this->budget = new Budget();
     }
 
     public function shared(): bool
@@ -62,7 +60,7 @@ final class Connection
         $this->sending();
 
         while ($bytes !== '') {
-            if ($paced && $this->pace()) {
+            if ($paced && $this->budget->pace()) {
                 $this->sending();
             }
 
@@ -79,7 +77,7 @@ final class Connection
             }
 
             $this->wrote = true;
-            $this->moved += $written;
+            $this->budget->moved($written);
             $bytes = substr($bytes, $written);
         }
     }
@@ -91,7 +89,7 @@ final class Connection
 
     public function read(Deadline $deadline): string
     {
-        $this->pace();
+        $this->budget->pace();
 
         if (!$this->open) {
             throw new Failure(NetworkFailure::Closed, 'the connection was closed while the request waited on it');
@@ -106,7 +104,7 @@ final class Connection
 
             if ($data !== false && $data !== '') {
                 $this->received = true;
-                $this->moved += strlen($data);
+                $this->budget->moved(strlen($data));
 
                 return $data;
             }
@@ -141,7 +139,7 @@ final class Connection
     public function idle(): void
     {
         $this->idleSince = hrtime(true);
-        $this->moved = 0;
+        $this->budget->rest();
         $this->wrote = false;
         $this->received = false;
     }
@@ -188,21 +186,9 @@ final class Connection
         }
     }
 
-    private function pace(): bool
-    {
-        if ($this->moved <= self::BUDGET) {
-            return false;
-        }
-
-        $this->moved = 0;
-        Task::pass();
-
-        return true;
-    }
-
     private function settled(bool $ready): void
     {
-        $this->moved = 0;
+        $this->budget->rest();
 
         if ($ready) {
             return;

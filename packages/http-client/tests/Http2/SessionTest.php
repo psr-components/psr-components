@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
@@ -13,6 +14,7 @@ use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Decoder;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
@@ -26,6 +28,8 @@ use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
+use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
+use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
@@ -602,5 +606,55 @@ it('throws Cancelled to a reader cancelled while it stores its own response body
     });
 
     expect($result)->toBeInstanceOf(Cancelled::class)
+        ->and(peerResets($peer))->toBe([[1, ErrorCode::Cancel]]);
+});
+
+it('hands the frames behind it, whole, to the next reader when the reader is cancelled at the pass it makes for the bytes it stored', function (): void {
+    [$session, $connection, $peer] = socketSession();
+    $stored = 50_331_648;
+    $body = str_repeat('a', $stored);
+    $bytes = H2::settings() . H2::headers(3, [[':status', '200']]) . H2::data(3, (string) gzencode($body)) . H2::response(1, 200, [], 'one');
+    $storing = false;
+    $sink = static function () use (&$storing, $connection): BodySink {
+        return BodySink::open(new FailingStreams(static function (string $filename, string $mode) use (&$storing): StreamInterface {
+            return new BlockingStream(new HttpFactory()->createStreamFromFile($filename, $mode), 0, static function () use (&$storing): void {
+                $storing = true;
+            });
+        }), null, null, Decoder::for('gzip'), $connection->budget);
+    };
+    $results = Tasks::run(static function () use ($session, $peer, $bytes, $sink, &$storing): array {
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, &$results): void {
+            $results[1] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 5);
+        });
+        Tasks::spawn(static function () use ($session, $sink, &$results): void {
+            Task::sleep(0.01);
+            $results[3] = sessionStore($session, $sink, 5);
+        });
+        Task::sleep(0.05);
+        Tasks::spawn(static function () use ($reader, &$storing): void {
+            while (!$storing) {
+                Task::pass();
+            }
+
+            $reader->cancel();
+        });
+        stream_set_blocking($peer, false);
+
+        while ($bytes !== '' && count($results) < 2) {
+            $bytes = substr($bytes, (int) fwrite($peer, $bytes));
+            Io::writable($peer, 0.1);
+        }
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+    $parked = $results[3];
+
+    expect($results[1])->toBeInstanceOf(Cancelled::class)
+        ->and(is_array($parked) ? [$parked[0], strlen($parked[1]), md5($parked[1])] : $parked)->toBe([200, $stored, md5($body)])
         ->and(peerResets($peer))->toBe([[1, ErrorCode::Cancel]]);
 });

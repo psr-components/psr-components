@@ -8,6 +8,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
@@ -23,12 +24,12 @@ final class BodySink
 
     private int $stored = 0;
 
-    private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder) {}
+    private function __construct(private readonly StreamInterface $body, private readonly ?int $limit, private readonly ?int $ratio, private readonly ?Decoder $decoder, private readonly ?Budget $budget) {}
 
-    public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder): self
+    public static function open(StreamFactoryInterface $factory, ?int $limit, ?int $ratio, ?Decoder $decoder, ?Budget $budget = null): self
     {
         try {
-            return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder);
+            return new self($factory->createStreamFromFile('php://temp/maxmemory:2097152', 'w+b'), $limit, $ratio, $decoder, $budget);
         } catch (Throwable $error) {
             throw self::unstored($error);
         }
@@ -71,6 +72,7 @@ final class BodySink
     private function write(string $bytes): void
     {
         $this->stored += strlen($bytes);
+        $this->budget?->stored(strlen($bytes));
 
         if ($this->limit !== null && $this->stored > $this->limit) {
             throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $this->limit));

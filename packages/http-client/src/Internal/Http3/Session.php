@@ -11,6 +11,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Multiplexed;
@@ -56,6 +57,7 @@ final class Session implements Multiplexed
         private readonly Decoder $decoder = new Decoder(),
         private readonly ?Closure $onLimit = null,
         ?Condition $kick = null,
+        private readonly Budget $budget = new Budget(),
     ) {
         $this->waiters = new Condition();
         $this->kick = $kick ?? new Condition();
@@ -271,10 +273,16 @@ final class Session implements Multiplexed
 
         try {
             $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
-                $this->pass();
+                $this->pass($this->budget->pace(...));
                 $this->stale = false;
 
-                return $done();
+                if ($done()) {
+                    return true;
+                }
+
+                $this->budget->rest();
+
+                return false;
             }, $deadline, $this->kick));
         } finally {
             $this->reading = false;
@@ -314,7 +322,8 @@ final class Session implements Multiplexed
         }
     }
 
-    private function pass(): void
+    /** @param ?Closure(): bool $pace */
+    private function pass(?Closure $pace = null): void
     {
         $this->settle();
 
@@ -327,7 +336,7 @@ final class Session implements Multiplexed
 
         foreach ($this->requests as $stream) {
             if ($stream->open()) {
-                $this->receive($stream);
+                $this->receive($stream, $pace);
             }
 
             if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
@@ -360,7 +369,8 @@ final class Session implements Multiplexed
         }
     }
 
-    private function receive(RequestStream $stream): void
+    /** @param ?Closure(): bool $pace */
+    private function receive(RequestStream $stream, ?Closure $pace): void
     {
         $reset = $this->quic->resetReceived($stream->id);
 
@@ -377,7 +387,7 @@ final class Session implements Multiplexed
         $received = false;
 
         try {
-            $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+            $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id), $pace);
             $received = true;
         } finally {
             if (!$received && !$stream->open() && isset($this->requests[$stream->id]) && !$this->closed()) {

@@ -29,6 +29,7 @@ use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
 use PsrComponents\Http\Client\Internal\Http2\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Http3\ProtocolError as Http3ProtocolError;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -92,7 +93,7 @@ final readonly class Exchange
 
             return $chunk;
         };
-        $sinkFor = function (int $status, array $fields) use ($decode, &$answered): BodySink {
+        $sinkFor = function (int $status, array $fields) use ($decode, $connection, &$answered): BodySink {
             /** @var list<array{string, string}> $fields */
             $answered = true;
             $codings = [];
@@ -103,7 +104,7 @@ final readonly class Exchange
                 }
             }
 
-            return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null);
+            return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null, $connection->budget);
         };
 
         try {
@@ -176,8 +177,8 @@ final readonly class Exchange
             ? Decoder::for(implode(',', $head->header('Content-Encoding')))
             : null;
 
-        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder);
-        $this->readBody($bodyFraming, $connection, $buffer, $sink->push(...), $deadline);
+        $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $connection->budget);
+        $this->readBody($bodyFraming, $connection, $buffer, self::storing($sink, $connection->budget), $deadline);
         $body = $sink->finish();
 
         $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
@@ -330,6 +331,21 @@ final readonly class Exchange
         } catch (Throwable $error) {
             throw new RequestError($request, 'the body could not be read: ' . rtrim($error->getMessage(), '.') . '. Pass a readable stream');
         }
+    }
+
+    /** @return Closure(string): void */
+    private static function storing(BodySink $sink, Budget $budget): Closure
+    {
+        if (!$sink->decodes()) {
+            return $sink->push(...);
+        }
+
+        return static function (string $bytes) use ($sink, $budget): void {
+            foreach (str_split($bytes, Decoder::SLICE) as $slice) {
+                $sink->push($slice);
+                $budget->pace();
+            }
+        };
     }
 
     /** @param Closure(string): void $body */

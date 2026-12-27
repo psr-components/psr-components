@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Http3;
 use Closure;
 use LogicException;
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Decoder as BodyDecoder;
 use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
@@ -18,6 +19,8 @@ use Throwable;
 final class RequestStream
 {
     public const int MAX_HEADERS = 65_536;
+
+    private const int PIECE = 65_536;
 
     public private(set) int $id = -1;
 
@@ -99,13 +102,24 @@ final class RequestStream
         return $this->open() && !$this->stopped;
     }
 
-    public function receive(string $bytes, bool $fin): ?ErrorCode
+    /** @param ?Closure(): mixed $pace */
+    public function receive(string $bytes, bool $fin, ?Closure $pace = null): ?ErrorCode
     {
         $this->frames->push($bytes);
         $this->begun = $this->begun || $bytes !== '';
 
         try {
-            while ($this->open() && ($frame = $this->frames->next()) instanceof Frame) {
+            while ($this->open()) {
+                if ($pace instanceof Closure) {
+                    $pace();
+                }
+
+                $frame = $this->open() ? $this->frames->next($this->sink?->decodes() === true ? BodyDecoder::SLICE : self::PIECE) : null;
+
+                if (!$frame instanceof Frame) {
+                    break;
+                }
+
                 $this->frame($frame);
             }
 
