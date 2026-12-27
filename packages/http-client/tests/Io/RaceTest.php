@@ -315,3 +315,27 @@ it('closes the connection that won when its caller is cancelled before the race 
         ->and($calls)->toBe(1)
         ->and($pair->tcp->awaitEnd()->accepted())->toBe(1);
 });
+
+it('fails only its caller when an attempt throws something other than a Failure, and closes the connection that attempt opened', function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[]]);
+    [$error, $sibling] = Tasks::run(static function () use ($pair): array {
+        $sibling = Tasks::spawn(static function (): string {
+            Task::sleep(0.6);
+
+            return 'finished';
+        });
+        $error = null;
+
+        try {
+            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, static fn(): never => throw new LogicException('the Alt-Svc cache broke'));
+        } catch (LogicException $caught) {
+            $error = $caught;
+        }
+
+        return [$error, $sibling->await()];
+    });
+
+    expect($error?->getMessage())->toBe('the Alt-Svc cache broke')
+        ->and($sibling)->toBe('finished')
+        ->and($pair->tcp->awaitEnd()->accepted())->toBe(1);
+});
