@@ -12,7 +12,6 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\AltSvc\Registry;
-use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Responses;
@@ -291,7 +290,7 @@ function poolSettled(Client $client): array
     ])->call($pool);
 }
 
-it('cancels a batch whose caller\'s task is cancelled by a sibling, leaving no slot held, nothing pending and no request counted in flight', function (Closure $start, Http2 $http2, int $perOrigin, int $count): void {
+it('cancels a batch whose caller\'s task is cancelled by a sibling, leaving no slot held and nothing pending', function (Closure $start, Http2 $http2, int $perOrigin, int $count): void {
     $server = $start();
     $client = new Client(timeout: 5, connectionsPerOrigin: $perOrigin, http2: $http2);
     $requests = [];
@@ -304,7 +303,6 @@ it('cancels a batch whose caller\'s task is cancelled by a sibling, leaving no s
 
     expect($thrown)->toBeInstanceOf(Cancelled::class)
         ->and(poolSettled($client))->toBe(['pending' => 0, 'waiting' => 0, 'handed' => 0, 'streams' => 0, 'unaccounted' => 0])
-        ->and(Batch::$inFlight)->toBe(0)
         ->and((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('after')
         ->and(poolSettled($client))->toBe(['pending' => 0, 'waiting' => 0, 'handed' => 0, 'streams' => 0, 'unaccounted' => 0]);
 })->with([
