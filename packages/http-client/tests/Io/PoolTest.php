@@ -19,15 +19,42 @@ use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Message\Uri;
 
-afterEach(fn() => H3Server::stopAll());
+afterEach(function (): void {
+    H3Server::stopAll();
+    $peers = &poolPeers();
+
+    foreach ($peers as $peer) {
+        if (is_resource($peer)) {
+            fclose($peer);
+        }
+    }
+
+    $peers = [];
+});
+
+/** @return list<resource> */
+function &poolPeers(): array
+{
+    static $peers = [];
+
+    return $peers;
+}
+
+/** @return array{resource, resource} */
+function socketPair(): array
+{
+    $ends = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('stream_socket_pair() failed');
+    $peers = &poolPeers();
+    array_push($peers, ...$ends);
+
+    return $ends;
+}
 
 /** @return array{Connection, resource} */
 function pair(string $origin = 'http://a:80'): array
 {
-    static $peers = [];
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client, $server] = socketPair();
     stream_set_blocking($client, false);
-    $peers[] = $server;
 
     return [new Connection($origin, $client), $server];
 }
@@ -344,10 +371,8 @@ it('gives a request that needs a new connection a slot, not a used connection', 
 
 function h2Pair(string $origin = 'http://a:80'): Connection
 {
-    static $peers = [];
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client] = socketPair();
     stream_set_blocking($client, false);
-    $peers[] = $server;
 
     return new Connection($origin, $client, '2');
 }
@@ -425,7 +450,7 @@ it('hands a waiting request a stream on a shared connection once it opens, but n
 });
 
 it('discards a shared connection that allows no streams once its server closes it, and gives its slot to the waiting request', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client, $server] = socketPair();
     stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
     $connection = new Connection('http://a:80', $client, '2');
@@ -448,7 +473,7 @@ it('discards a shared connection that allows no streams once its server closes i
 });
 
 it('gives one slot, not two, for a stalled shared connection that two waiting requests find closed', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client, $server] = socketPair();
     stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
     $connection = new Connection('http://a:80', $client, '2');
@@ -483,7 +508,7 @@ it('gives one slot, not two, for a stalled shared connection that two waiting re
 /** @return array{Connection, resource} */
 function stalledH2(Pool $pool): array
 {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client, $server] = socketPair();
     stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
     $connection = new Connection('http://a:80', $client, '2');
@@ -624,7 +649,7 @@ it('counts only idle connections toward the 64 it keeps', function (): void {
 });
 
 it('reads the settings a server sent before an HTTP/2 connection is handed out', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$client, $server] = socketPair();
     stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 1]));
     $connection = new Connection('http://a:80', $client, '2');
