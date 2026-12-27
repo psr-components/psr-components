@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Http3;
 
 use Closure;
-use Fiber;
 use LogicException;
 use Override;
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Multiplexed;
 use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
@@ -45,20 +42,6 @@ final class Session implements Multiplexed
     private ?int $control = null;
 
     private int $credit;
-
-    /**
-     * @psalm-var Fiber|null
-     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
-     */
-    private ?Fiber $pumping = null;
-
-    private int $passed = 0;
-
-    /**
-     * @psalm-var array<int, Fiber>
-     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
-     */
-    private array $parked = [];
 
     private bool $reading = false;
 
@@ -120,12 +103,7 @@ final class Session implements Multiplexed
             unset($this->requests[$stream->id]);
             $this->quic->keepAlive($this->requests !== []);
             $this->drive();
-
-            if (Runtime::running()) {
-                $this->interrupt();
-            } elseif ($this->pumping instanceof Fiber) {
-                Loop::running()->interrupt($this->pumping);
-            }
+            $this->interrupt();
         }
     }
 
@@ -263,45 +241,14 @@ final class Session implements Multiplexed
         }
 
         unset($this->writers[$stream->id]);
-        $this->wake();
-
-        if (Runtime::running()) {
-            $this->interrupt();
-        } elseif ($this->pumping instanceof Fiber && $this->pumping !== Fiber::getCurrent()) {
-            Loop::running()->interrupt($this->pumping);
-        }
+        $this->interrupt();
     }
 
     /** @param Closure(): bool $done */
     private function await(Closure $done, Deadline $deadline): void
     {
-        if (Runtime::running()) {
-            while (!$done()) {
-                $this->take($done, $deadline);
-            }
-
-            return;
-        }
-
         while (!$done()) {
-            if ($this->pumping instanceof Fiber) {
-                $this->park($deadline);
-
-                continue;
-            }
-
-            $this->pumping = Fiber::getCurrent();
-
-            try {
-                $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
-                    $this->pass();
-
-                    return $done();
-                }, $deadline));
-            } finally {
-                $this->pumping = null;
-                $this->wake();
-            }
+            $this->take($done, $deadline);
         }
     }
 
@@ -368,50 +315,8 @@ final class Session implements Multiplexed
         }
     }
 
-    private function park(Deadline $deadline): void
-    {
-        $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/3 stream waits only inside Loop::run().');
-        $id = spl_object_id($fiber);
-        $this->parked[$id] = $fiber;
-
-        $timer = $this->closed() ? null : $this->quic->nextTimer();
-        $due = $timer === null ? null : hrtime(true) + (int) ($timer * 1e9);
-
-        try {
-            $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-        } finally {
-            unset($this->parked[$id]);
-        }
-
-        if ($woken) {
-            return;
-        }
-
-        if ($deadline->passed()) {
-            throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
-        }
-
-        if ($due !== null && $this->passed >= $due) {
-            return;
-        }
-
-        $this->drive();
-
-        if ($this->pumping instanceof Fiber) {
-            Loop::running()->interrupt($this->pumping);
-        }
-    }
-
-    private function wake(): void
-    {
-        foreach ($this->parked as $fiber) {
-            Loop::running()->wake($fiber);
-        }
-    }
-
     private function pass(): void
     {
-        $this->passed = hrtime(true);
         $this->settle();
 
         if ($this->control !== null && $this->quic->stopReceived($this->control) !== null) {
@@ -432,7 +337,6 @@ final class Session implements Multiplexed
             }
         }
 
-        $this->wake();
         $this->waiters->wakeAll();
         $available = $this->quic->availableBidirectional();
 

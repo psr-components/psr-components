@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Tools\InteropRunner;
 
 use Closure;
-use Fiber;
-use LogicException;
+use PsrComponents\Async\Scope;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use RuntimeException;
 
@@ -23,24 +21,11 @@ final class H3
     public static function download(QuicConnection $quic, string $authority, array $files, Deadline $deadline, Closure $settle): void
     {
         $session = new Session($quic);
-        $loop = Loop::running();
-        $main = Fiber::getCurrent() ?? throw new LogicException('HTTP/3 downloads run only inside Loop::run().');
-        $left = \count($files);
 
-        foreach ($files as [$url, $path, $target]) {
-            $loop->spawn(static function () use ($session, $authority, $url, $path, $target, $deadline, $loop, $main, $settle, &$left): void {
-                try {
-                    $settle($url, self::fetch($session, [[':method', 'GET'], [':scheme', 'https'], [':authority', $authority], [':path', $path]], $target, $deadline));
-                } finally {
-                    --$left;
-                    $loop->wake($main);
-                }
-            });
-        }
-
-        while ($left > 0) {
-            $loop->park();
-        }
+        Scope::all(array_map(static fn(array $file): Closure => static function () use ($session, $authority, $file, $deadline, $settle): void {
+            [$url, $path, $target] = $file;
+            $settle($url, self::fetch($session, [[':method', 'GET'], [':scheme', 'https'], [':authority', $authority], [':path', $path]], $target, $deadline));
+        }, $files));
     }
 
     /** @param list<array{string, string}> $fields */

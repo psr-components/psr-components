@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Io;
 
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
@@ -75,13 +74,7 @@ final class Connection
 
     public function writable(Deadline $deadline): void
     {
-        if (Runtime::running()) {
-            $this->settled(Ready::writable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
-
-            return;
-        }
-
-        Loop::running()->writable($this->socket, $deadline);
+        $this->settled(Ready::writable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
     }
 
     public function read(Deadline $deadline): string
@@ -105,13 +98,7 @@ final class Connection
                 return '';
             }
 
-            if (Runtime::running()) {
-                $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
-
-                continue;
-            }
-
-            Loop::running()->readable($this->socket, $deadline);
+            $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
         }
     }
 

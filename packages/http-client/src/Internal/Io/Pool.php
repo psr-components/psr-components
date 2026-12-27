@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
-use Fiber;
-use LogicException;
 use PsrComponents\Async\Condition;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http2\Hpack\Hpack;
@@ -45,11 +42,7 @@ final class Pool
     /** @var array<string, true> */
     private array $pending = [];
 
-    /**
-     * @var array<string, array<int, array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection}>>
-     * @psalm-var array<string, array<int, array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection}>>
-     * @phpstan-var array<string, array<int, array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}|array{Condition, bool, ?Connection}>>
-     */
+    /** @var array<string, array<int, array{Condition, bool, ?Connection}>> */
     private array $waiting = [];
 
     /** @var array<int, Connection|Failure|true> */
@@ -109,7 +102,7 @@ final class Pool
         if (isset($this->pending[$origin]) && $failure instanceof Failure) {
             foreach ($this->waiting[$origin] ?? [] as $id => $waiter) {
                 $this->handed[$id] = $failure;
-                self::wake($waiter);
+                $waiter[0]->wake();
             }
 
             unset($this->waiting[$origin]);
@@ -131,7 +124,7 @@ final class Pool
 
         $this->share($connection);
 
-        if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], self::fresh(...)))) {
+        if ($this->streams[$id] > 0 || ($usable && !array_any($this->waiting[$connection->origin] ?? [], static fn(array $waiter): bool => $waiter[1]))) {
             $this->trim();
 
             return;
@@ -274,9 +267,7 @@ final class Pool
             }
 
             if ($this->unused($connection) && !$connection->alive()) {
-                if ($this->unused($connection)) {
-                    $this->discard($connection);
-                }
+                $this->discardIfStillUnused($connection);
 
                 continue;
             }
@@ -306,14 +297,14 @@ final class Pool
                 return;
             }
 
-            if (self::fresh($waiter) || self::avoid($waiter) === $connection) {
+            if ($waiter[1] || $waiter[2] === $connection) {
                 continue;
             }
 
             unset($this->waiting[$connection->origin][$key]);
             ++$this->streams[$id];
             $this->handed[$key] = $connection;
-            self::wake($waiter);
+            $waiter[0]->wake();
         }
     }
 
@@ -339,7 +330,13 @@ final class Pool
         }
     }
 
-    /** @phpstan-impure */
+    private function discardIfStillUnused(Connection $connection): void
+    {
+        if ($this->unused($connection)) {
+            $this->discard($connection);
+        }
+    }
+
     private function unused(Connection $connection): bool
     {
         return ($this->streams[spl_object_id($connection)] ?? null) === 0;
@@ -353,24 +350,18 @@ final class Pool
 
     private function wait(string $origin, Deadline $deadline, bool $fresh, ?Connection $avoid): ?Connection
     {
-        if (Runtime::running()) {
-            $waiter = [new Condition(), $fresh, $avoid];
-        } else {
-            $loop = Loop::running();
-            $waiter = [Fiber::getCurrent() ?? throw new LogicException('A loop wait runs only inside Loop::run().'), $loop, $fresh, $avoid];
-        }
-
-        $id = spl_object_id($waiter[0]);
-        $this->waiting[$origin][$id] = $waiter;
+        $condition = new Condition();
+        $id = spl_object_id($condition);
+        $this->waiting[$origin][$id] = [$condition, $fresh, $avoid];
 
         try {
             do {
                 $stalled = $this->stalled($origin);
-                self::park($waiter, $deadline, $stalled !== []);
+                $condition->wait($stalled !== [] ? min($deadline->remaining(), self::POLL) : $deadline->remaining());
 
                 foreach ($stalled as $connection) {
-                    if ($this->unused($connection) && !$connection->alive() && $this->unused($connection)) {
-                        $this->discard($connection);
+                    if ($this->unused($connection) && !$connection->alive()) {
+                        $this->discardIfStillUnused($connection);
                     }
                 }
             } while (!isset($this->handed[$id]) && !$deadline->passed());
@@ -423,66 +414,18 @@ final class Pool
         foreach ($this->waiting[$origin] ?? [] as $id => $waiter) {
             unset($this->waiting[$origin][$id]);
 
-            if (self::fresh($waiter) && $what instanceof Connection) {
+            if ($waiter[1] && $what instanceof Connection) {
                 $what->close();
                 $what = true;
             }
 
             $this->handed[$id] = $what;
-            self::wake($waiter);
+            $waiter[0]->wake();
 
             return true;
         }
 
         return false;
-    }
-
-    /**
-     * @param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @psalm-param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @phpstan-param array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     */
-    private static function park(array $waiter, Deadline $deadline, bool $stalled): void
-    {
-        if ($waiter[0] instanceof Condition) {
-            $waiter[0]->wait($stalled ? min($deadline->remaining(), self::POLL) : $deadline->remaining());
-        } else {
-            $waiter[1]->park($stalled ? $deadline->earlier(Deadline::in(self::POLL)) : $deadline);
-        }
-    }
-
-    /**
-     * @param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @psalm-param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @phpstan-param array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     */
-    private static function fresh(array $waiter): bool
-    {
-        return $waiter[0] instanceof Condition ? $waiter[1] : $waiter[2];
-    }
-
-    /**
-     * @param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @psalm-param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @phpstan-param array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     */
-    private static function avoid(array $waiter): ?Connection
-    {
-        return $waiter[0] instanceof Condition ? $waiter[2] : $waiter[3];
-    }
-
-    /**
-     * @param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @psalm-param array{Fiber, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     * @phpstan-param array{Fiber<mixed, mixed, mixed, mixed>, Loop, bool, ?Connection}|array{Condition, bool, ?Connection} $waiter
-     */
-    private static function wake(array $waiter): void
-    {
-        if ($waiter[0] instanceof Condition) {
-            $waiter[0]->wake();
-        } else {
-            $waiter[1]->wake($waiter[0]);
-        }
     }
 
     private function sweep(): void
