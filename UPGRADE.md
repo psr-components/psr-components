@@ -64,6 +64,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - `new NetworkError(…, detail: …)` → `new NetworkError(…, reason: …)`: `new NetworkError($request, NetworkFailure::Timeout, sent: true, reason: 'upstream timed out')`; the explanation is readable as `NetworkError::$reason`
 - `problem:` → `reason:` in `InvalidOption`, `RequestError` and `ResponseError`, readable as `InvalidOption::$reason`, `RequestError::$reason` and `ResponseError::$reason`
 - New: `BatchFailed::$total`, the number of requests in the batch
+- `Client::concurrently()` may pull up to `limit` requests from a generator before it sends the first, so a generator must not rely on a request having been sent before it pulls the next
 - A request made from a Fiber of another scheduler, such as Revolt, AMPHP or your own, blocks that Fiber until it returns
 - On PHP 8.5, a socket numbered 1,024 or higher fails at once with `NetworkError` instead of timing out
 - Composer installs `psr-components/async` with the client
