@@ -1821,7 +1821,7 @@ $responses->throwIfAnyFailed();
 $user = $responses->responses['user'];
 ```
 
-One failure never stops the others: it lands in `$responses->failures` under the request's key. A request is pulled from a generator only while fewer than `limit` are unfinished, and starts as soon as it is pulled, so through a client that never waits it is sent before the next is pulled.
+One failure never stops the others: it lands in `$responses->failures` under the request's key. A request is pulled from a generator only while fewer than `limit` are unfinished, and is sent when the batch next waits.
 
 ### Testing
 
