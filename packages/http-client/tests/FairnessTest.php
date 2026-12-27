@@ -8,9 +8,13 @@ use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
+use PsrComponents\Http\Client\Internal\Exchange;
 use PsrComponents\Http\Client\Internal\Http2\Setting;
+use PsrComponents\Http\Client\Internal\Io\Connection;
+use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
 use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
+use PsrComponents\Http\Client\Tests\Fixtures\ScriptedPeer;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
@@ -29,6 +33,32 @@ function bulkServer(string $protocol, int $bytes): TestServer
         : [Reply::with("HTTP/1.1 200 OK\r\nContent-Length: {$bytes}\r\n\r\n" . $body)->slowly(262_144)]]);
 }
 
+/** @return array{Connection, ScriptedPeer} */
+function scriptedConnection(string $protocol, string $replies, string $held = '', int $gate = 0): array
+{
+    [$socket, $peer] = ScriptedPeer::connect($replies, $held, $gate);
+
+    return [new Connection('http://example.test:80', $socket, $protocol), $peer];
+}
+
+/** @param array<string, string> $headers */
+function scriptedResponse(string $protocol, string $body, array $headers = []): string
+{
+    $headers = ['content-length' => (string) strlen($body), ...$headers];
+
+    if ($protocol === '2') {
+        return H2::response(1, 200, $headers, $body);
+    }
+
+    $head = "HTTP/1.1 200 OK\r\n";
+
+    foreach ($headers as $name => $value) {
+        $head .= "{$name}: {$value}\r\n";
+    }
+
+    return "{$head}\r\n{$body}";
+}
+
 /** @param ?Closure(int): void $onWrite */
 function bulkClient(string $protocol, ?BlockingStream &$sink = null, ?Closure $onWrite = null): Client
 {
@@ -43,11 +73,13 @@ function bulkClient(string $protocol, ?BlockingStream &$sink = null, ?Closure $o
 
 it('lets another task run at least once for each 2 MiB of a download that arrives faster than it is stored', function (string $protocol): void {
     $sink = null;
-    $server = bulkServer($protocol, 8_388_608);
-    $client = bulkClient($protocol, $sink);
+    $streams = new FailingStreams(static function (string $filename, string $mode) use (&$sink): BlockingStream {
+        return $sink = new BlockingStream(new HttpFactory()->createStreamFromFile($filename, $mode), 0);
+    });
+    [$connection] = scriptedConnection($protocol, scriptedResponse($protocol, str_repeat('b', 8_388_608)));
 
     [$size, $turns] = Tasks::counted(
-        static fn(): ?int => $client->sendRequest(new Request('GET', $server->uri('/bulk')))->getBody()->getSize(),
+        static fn(): ?int => new Exchange(new HttpFactory(), $streams, true)->send(new Request('GET', 'http://example.test/bulk'), $connection, Deadline::in(30))->getBody()->getSize(),
         static function () use (&$sink): bool {
             return $sink instanceof BlockingStream && $sink->written > 0 && $sink->written < 8_388_608;
         },
@@ -57,19 +89,19 @@ it('lets another task run at least once for each 2 MiB of a download that arrive
         ->and($turns)->toBeGreaterThanOrEqual(3);
 })->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2']);
 
-it('lets another task run at least once for each 2 MiB of an upload the server reads as fast as it is sent', function (string $protocol): void {
-    $server = TestServer::start([$protocol === '2'
-        ? [Reply::h2(H2::settings([Setting::InitialWindowSize->value => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535)), Reply::h2(H2::response(1, 200, [], 'ok'))]
-        : [Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")]]);
-    $client = new Client(timeout: 30, http2: $protocol === '2' ? Http2::PriorKnowledge : Http2::Off);
-    $body = new BlockingStream(new HttpFactory()->createStream(str_repeat('u', 10_485_760)), 500);
+it('lets another task run at least once for each 2 MiB of an upload the peer takes as fast as it is sent', function (string $protocol): void {
+    $body = new BlockingStream(new HttpFactory()->createStream(str_repeat('u', 10_485_760)), 0);
+    [$connection, $peer] = $protocol === '2'
+        ? scriptedConnection($protocol, H2::settings([Setting::InitialWindowSize->value => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535), scriptedResponse($protocol, 'ok'), 10_485_760)
+        : scriptedConnection($protocol, scriptedResponse($protocol, 'ok'));
 
     [$status, $turns] = Tasks::counted(
-        static fn(): int => $client->sendRequest(new Request('POST', $server->uri('/bulk'), [], $body))->getStatusCode(),
+        static fn(): int => new Exchange(new HttpFactory(), new HttpFactory(), true)->send(new Request('POST', 'http://example.test/bulk', [], $body), $connection, Deadline::in(30))->getStatusCode(),
         static fn(): bool => $body->read >= 1_048_576 && $body->read < 10_485_760,
     );
 
     expect($status)->toBe(200)
+        ->and($peer->written)->toBeGreaterThan(10_485_760)
         ->and($turns)->toBeGreaterThanOrEqual(3);
 })->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2']);
 
