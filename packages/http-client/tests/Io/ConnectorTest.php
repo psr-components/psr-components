@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
@@ -150,3 +152,77 @@ it('turns off Nagle so small frames go out at once', function (): void {
     expect($socket instanceof Socket ? socket_get_option($socket, SOL_TCP, TCP_NODELAY) : null)->toBeGreaterThan(0);
     $connection->close();
 })->skip(!extension_loaded('sockets'), 'needs ext-sockets');
+
+function tornDownWhileWaiting(Closure $work): void
+{
+    expect(static fn() => Tasks::run(static function () use ($work): void {
+        Scope::open(static function (Scope $scope) use ($work): void {
+            $scope->spawn($work);
+            Task::sleep(0.05);
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class);
+}
+
+it('closes the socket of a connection whose task is torn down while it waits for the connection to open', function (): void {
+    [$client, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    $fill = str_repeat('x', 8 * 1_048_576);
+    new Connection('http://example.test:80', $client)->drain($fill);
+    tornDownWhileWaiting(static fn(): mixed => new ReflectionMethod(Connector::class, 'connected')->invoke(null, $client, 5, Deadline::in(5)));
+
+    expect(is_resource($client))->toBeFalse()
+        ->and(is_resource($peer))->toBeTrue();
+});
+
+it('closes the socket of a connection whose task is torn down while it waits for the TLS handshake', function (): void {
+    $server = TestServer::start([[Reply::noHandshake()]], tls: true);
+    $socket = stream_socket_client('tcp://127.0.0.1:' . $server->port()) ?: throw new RuntimeException('no connection');
+    stream_set_blocking($socket, false);
+    tornDownWhileWaiting(static fn(): mixed => new ReflectionMethod(Connector::class, 'handshake')->invoke(null, $socket, 5, Deadline::in(5)));
+
+    expect(is_resource($socket))->toBeFalse();
+});
+
+it('closes a QUIC connection whose task is torn down during its handshake, sending CONNECTION_CLOSE to the server', function (): void {
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException('no UDP socket');
+    stream_set_blocking($peer, false);
+    $address = (string) stream_socket_get_name($peer, false);
+    $dialed = null;
+    $before = 0;
+    $thrown = null;
+
+    try {
+        Tasks::run(static function () use ($address, $peer, &$dialed, &$before): void {
+            Scope::open(static function (Scope $scope) use ($address, $peer, &$dialed, &$before): void {
+                $scope->spawn(static function () use ($address, &$dialed): Connection {
+                    return Connector::quic(new Uri("https://{$address}/"), new Tls(), 5, Deadline::in(5), static function (QuicConnection $quic) use (&$dialed): void {
+                        $dialed = $quic;
+                    });
+                });
+                Task::sleep(0.05);
+
+                while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
+                    ++$before;
+                }
+
+                Fiber::suspend();
+            });
+        });
+    } catch (ForeignSuspension $suspension) {
+        $thrown = $suspension;
+    }
+
+    $after = 0;
+
+    while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
+        ++$after;
+    }
+
+    fclose($peer);
+
+    expect($thrown)->toBeInstanceOf(ForeignSuspension::class)
+        ->and($before)->toBeGreaterThan(0)
+        ->and($dialed?->closed())->toBeTrue()
+        ->and($after)->toBeGreaterThan(0);
+});
