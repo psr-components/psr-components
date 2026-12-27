@@ -22,6 +22,8 @@ use Throwable;
  */
 final class Batch
 {
+    public private(set) static int $inFlight = 0;
+
     /** @var array<array-key, ResponseInterface> */
     private array $responses = [];
 
@@ -62,6 +64,8 @@ final class Batch
             $held = Scope::open(fn(Scope $scope): ?Throwable => $this->pull($scope, $requests));
         } catch (ForeignSuspension) {
             throw self::refusal(get_debug_type($this->client));
+        } finally {
+            self::$inFlight -= $this->unfinished;
         }
 
         if ($held instanceof Throwable) {
@@ -136,6 +140,7 @@ final class Batch
     private function start(Scope $scope, int|string $key, RequestInterface $request): void
     {
         ++$this->unfinished;
+        ++self::$inFlight;
         $scope->spawn(function () use ($key, $request): void {
             try {
                 $this->responses[$key] = $this->client->sendRequest($request);
@@ -143,6 +148,7 @@ final class Batch
                 $this->failures[$key] = $failure;
             } finally {
                 --$this->unfinished;
+                --self::$inFlight;
                 $this->finished->wake();
             }
         });

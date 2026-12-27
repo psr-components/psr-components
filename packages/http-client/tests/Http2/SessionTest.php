@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Task;
+use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
 use PsrComponents\Http\Client\Internal\Http2\Frames;
@@ -17,9 +21,12 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
+use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Response;
 
 /** @return array{Session, Connection, resource} */
 function socketSession(): array
@@ -34,6 +41,21 @@ function socketSession(): array
     $connection = new Connection('http://example.test:80', $pair[0], '2');
 
     return [new Session($connection), $connection, $pair[1]];
+}
+
+function sessionClient(Session $session): ClientInterface
+{
+    return new class ($session) implements ClientInterface {
+        public function __construct(private readonly Session $session) {}
+
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            sessionSend($this->session, 0.05);
+
+            return new Response();
+        }
+    };
 }
 
 function sessionSend(Session $session, float $timeout, ?Closure $body = null, string $method = 'GET'): Throwable|array
@@ -223,7 +245,7 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
         ->and($session->closed())->toBeFalse();
 });
 
-it('writes the HEADERS of streams opened together in one write', function (): void {
+it('writes the HEADERS of the requests a batch starts together in one write', function (bool $inTask): void {
     $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, STREAM_IPPROTO_IP);
 
     if ($pair === false) {
@@ -233,32 +255,46 @@ it('writes the HEADERS of streams opened together in one write', function (): vo
     [$socket, $peer] = $pair;
     stream_set_blocking($socket, false);
     stream_set_blocking($peer, false);
-    $session = new Session(new Connection('http://example.test:80', $socket, '2'));
-    $writes = Tasks::run(static function () use ($session, $peer): array {
-        foreach ([1, 2, 3] as $stream) {
-            Tasks::spawn(static fn(): Throwable|array => sessionSend($session, 0.05));
-        }
+    $client = sessionClient(new Session(new Connection('http://example.test:80', $socket, '2')));
+    $requests = [new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/')];
+    $inTask ? Tasks::run(static fn(): Responses => Batch::send($client, $requests, 3)) : Batch::send($client, $requests, 3);
+    $writes = [];
 
-        Io::readable($peer, 1);
-        $writes = [];
-
-        while (($datagram = (string) fread($peer, 65_536)) !== '') {
-            $writes[] = $datagram;
-        }
-
-        return $writes;
-    });
-    $codec = new Frames();
-    $offset = 24;
-    $types = [];
-
-    while (($frame = $codec->decode($writes[0] ?? '', $offset, 16_384)) instanceof Frame) {
-        $types[] = $frame->type;
+    while (($datagram = (string) fread($peer, 65_536)) !== '') {
+        $writes[] = $datagram;
     }
 
-    expect($writes)->toHaveCount(1)
-        ->and(substr($writes[0], 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-        ->and(array_values(array_filter($types, static fn(FrameType $type): bool => $type === FrameType::Headers)))->toHaveCount(3);
+    $codec = new Frames();
+    $headers = [];
+
+    foreach ($writes as $index => $write) {
+        $offset = $index === 0 ? 24 : 0;
+        $headers[$index] = 0;
+
+        while (($frame = $codec->decode($write, $offset, 16_384)) instanceof Frame) {
+            $headers[$index] += $frame->type === FrameType::Headers ? 1 : 0;
+        }
+    }
+
+    expect(substr($writes[0] ?? '', 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+        ->and(array_filter($headers))->toBe([0 => 3])
+        ->and(Batch::$inFlight)->toBe(0);
+})->with(['outside any task' => false, 'inside the caller\'s task' => true]);
+
+it('writes the HEADERS of a request on its own before another ready task gets a turn', function (): void {
+    [$session, , $peer] = socketSession();
+    stream_set_blocking($peer, false);
+    $seen = Tasks::run(static function () use ($session, $peer): ?string {
+        $seen = null;
+        Tasks::spawn(static function () use ($peer, &$seen): void {
+            $seen = (string) fread($peer, 65_536);
+        });
+        sessionSend($session, 0.05);
+
+        return $seen;
+    });
+
+    expect(substr((string) $seen, 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
 });
 
 it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_LIST_SIZE of the server, and sends none of it', function (): void {

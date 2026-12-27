@@ -8,6 +8,7 @@ use Closure;
 use Override;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Task;
+use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
@@ -250,7 +251,7 @@ final class Session implements Multiplexed
 
         $this->queue($out);
 
-        if ($end) {
+        if ($end && Batch::$inFlight > 1) {
             Task::pass();
         }
 
