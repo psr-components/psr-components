@@ -10,12 +10,16 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Exchange;
 use PsrComponents\Http\Client\Internal\Http2\Setting;
+use PsrComponents\Http\Client\Internal\Http3\Session as Http3Session;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
 use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\ScriptedPeer;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Http3\H3;
+use PsrComponents\Http\Client\Tests\Support\Http3\ScriptedQuic;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
@@ -57,6 +61,23 @@ function scriptedResponse(string $protocol, string $body, array $headers = []): 
     }
 
     return "{$head}\r\n{$body}";
+}
+
+/**
+ * @param array<string, string> $headers
+ * @return array{?int, int}
+ */
+function scriptedDownload(string $protocol, string $body, array $headers = []): array
+{
+    if ($protocol === '3') {
+        $quic = new ScriptedQuic(H3::headers([[':status', '200'], ['content-length', (string) strlen($body)], ...array_map(null, array_keys($headers), array_values($headers))]) . H3::data($body));
+        $connection = new Connection('https://example.test:443', $quic->socket(), '3', $quic);
+        $connection->session = new Http3Session($quic, budget: $connection->budget);
+    } else {
+        [$connection] = scriptedConnection($protocol, scriptedResponse($protocol, $body, $headers));
+    }
+
+    return Tasks::counted(static fn(): ?int => new Exchange(new HttpFactory(), new HttpFactory(), true)->send(new Request('GET', 'https://example.test/bulk'), $connection, Deadline::in(30))->getBody()->getSize());
 }
 
 /** @param ?Closure(int): void $onWrite */
@@ -104,6 +125,26 @@ it('lets another task run at least once for each 2 MiB of an upload the peer tak
         ->and($peer->written)->toBeGreaterThan(10_485_760)
         ->and($turns)->toBeGreaterThanOrEqual(3);
 })->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2']);
+
+it('lets another task run once for each 2 MiB it stores of a compressed download, however few bytes arrive', function (string $protocol): void {
+    $stored = 33_554_432;
+
+    [$size, $turns] = scriptedDownload($protocol, (string) gzencode(str_repeat('a', $stored)), ['content-encoding' => 'gzip']);
+
+    expect($size)->toBe($stored)
+        ->and($turns)->toBeGreaterThanOrEqual(intdiv($stored, Budget::BYTES) - 1);
+})->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2', 'HTTP/3' => '3']);
+
+it('lets no other task run while it stores a body of 1 MiB that arrives at once', function (string $protocol, bool $compressed): void {
+    $body = str_repeat('b', 1_048_576);
+
+    [$size, $turns] = $compressed
+        ? scriptedDownload($protocol, (string) gzencode($body), ['content-encoding' => 'gzip'])
+        : scriptedDownload($protocol, $body);
+
+    expect($size)->toBe(1_048_576)
+        ->and($turns)->toBe(0);
+})->with(['HTTP/1.1' => '1.1', 'HTTP/2' => '2', 'HTTP/3' => '3'])->with(['as it is' => false, 'compressed' => true]);
 
 it('lets a task cancel a download that arrives faster than it is stored, part-way through the body', function (string $protocol): void {
     $server = bulkServer($protocol, 8_388_608);

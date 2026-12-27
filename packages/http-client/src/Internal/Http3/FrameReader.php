@@ -33,7 +33,7 @@ final class FrameReader
         $this->buffer .= $bytes;
     }
 
-    public function next(): ?Frame
+    public function next(int $most = PHP_INT_MAX): ?Frame
     {
         while (true) {
             $type = $this->type ?? $this->readHeader();
@@ -62,7 +62,7 @@ final class FrameReader
             }
 
             if ($type === FrameType::DATA) {
-                return $this->takeData();
+                return $this->takeData($most);
             }
 
             if (strlen($this->buffer) - $this->position < $this->remaining) {
@@ -111,7 +111,7 @@ final class FrameReader
         return $type;
     }
 
-    private function takeData(): ?Frame
+    private function takeData(int $most): ?Frame
     {
         $available = strlen($this->buffer) - $this->position;
 
@@ -119,7 +119,7 @@ final class FrameReader
             return null;
         }
 
-        $length = min($available, $this->remaining);
+        $length = min($available, $this->remaining, $most);
         $piece = substr($this->buffer, $this->position, $length);
         $this->position += $length;
         $this->remaining -= $length;

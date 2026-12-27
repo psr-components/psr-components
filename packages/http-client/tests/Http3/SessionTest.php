@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Client\Internal\Decoder as BodyDecoder;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
@@ -15,20 +17,25 @@ use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\ProtocolError;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
 use PsrComponents\Http\Client\Internal\Http3\Session;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
+use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3App;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
+use PsrComponents\Http\Client\Tests\Support\Http3\ScriptedQuic;
 use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
 use PsrComponents\Http\Client\Tests\Support\Quic\DroppingDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
+use PsrComponents\Http\Factory\HttpFactory;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -822,4 +829,48 @@ it('throws Cancelled to a reader cancelled while it stores its own response body
     expect($result)->toBeInstanceOf(Cancelled::class)
         ->and($stops)->toBe([[0, ErrorCode::RequestCancelled->value]])
         ->and(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, ErrorCode::RequestCancelled->value]]);
+});
+
+it('hands a parked body whole to the next reader when the reader is cancelled at the pass it makes for the bytes it stored', function (): void {
+    $stored = 16_777_216;
+    $body = str_repeat('a', $stored);
+    $budget = new Budget();
+    $session = new Session(new ScriptedQuic('', H3::headers([[':status', '200']]) . H3::data((string) gzencode($body))), budget: $budget);
+    $get = [[':method', 'GET'], [':scheme', 'https'], [':authority', 'example.test'], [':path', '/']];
+    $storing = false;
+    $sink = static function () use (&$storing, $budget): BodySink {
+        return BodySink::open(new FailingStreams(static function (string $filename, string $mode) use (&$storing): StreamInterface {
+            return new BlockingStream(new HttpFactory()->createStreamFromFile($filename, $mode), 0, static function () use (&$storing): void {
+                $storing = true;
+            });
+        }), null, null, BodyDecoder::for('gzip'), $budget);
+    };
+    $results = Tasks::run(static function () use ($session, $get, $sink, &$storing): array {
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, $get, &$results): void {
+            $results['reader'] = H3Session::send($session, $get, timeout: 2);
+        });
+        Tasks::spawn(static function () use ($session, $get, $sink, &$results): void {
+            Task::sleep(0.01);
+            $results['parked'] = H3Session::send($session, $get, timeout: 2, sinkFor: $sink);
+        });
+        Tasks::spawn(static function () use ($reader, &$storing): void {
+            while (!$storing) {
+                Task::pass();
+            }
+
+            $reader->cancel();
+        });
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+    $parked = $results['parked'];
+
+    expect($results['reader'])->toBeInstanceOf(Cancelled::class)
+        ->and(is_array($parked) ? [$parked[0], strlen($parked[2]), md5($parked[2])] : $parked)->toBe([200, $stored, md5($body)])
+        ->and($session->closed())->toBeFalse();
 });

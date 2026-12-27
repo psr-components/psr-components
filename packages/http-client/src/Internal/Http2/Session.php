@@ -362,7 +362,7 @@ final class Session implements Multiplexed
         $this->nudge();
 
         if ($this->interrupted) {
-            $this->feed('');
+            $this->feed('', true);
 
             return;
         }
@@ -375,10 +375,10 @@ final class Session implements Multiplexed
             return;
         }
 
-        $this->feed($data);
+        $this->feed($data, true);
     }
 
-    private function feed(string $data): void
+    private function feed(string $data, bool $paced = false): void
     {
         $this->buffer .= $data;
         $offset = 0;
@@ -386,6 +386,10 @@ final class Session implements Multiplexed
 
         try {
             while (true) {
+                if ($paced) {
+                    $this->connection->budget->pace();
+                }
+
                 try {
                     $frame = $this->frames->decode($this->buffer, $offset, self::RECEIVE_FRAME_SIZE);
                 } catch (ProtocolError $error) {
