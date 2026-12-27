@@ -12,14 +12,14 @@ final class Timers
     private int $size = 0;
     private int $counter = 0;
 
-    public function set(Waiter $waiter, int $due, ?int $order = null): void
+    public function set(Waiter $waiter, int $due): void
     {
         if ($waiter->slot >= 0) {
             $this->removeAt($waiter->slot);
         }
 
         $waiter->due = $due;
-        $waiter->order = $order ?? $this->counter++;
+        $waiter->order = $this->counter++;
 
         if ($this->size === 0) {
             $this->heap[0] = $waiter;
@@ -30,11 +30,6 @@ final class Timers
         }
 
         $this->siftUp($this->size++, $waiter);
-    }
-
-    public function order(): int
-    {
-        return $this->counter++;
     }
 
     public function clear(Waiter $waiter): void
