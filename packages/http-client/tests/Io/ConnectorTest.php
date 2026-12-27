@@ -13,6 +13,7 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Descriptors;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Http3\ScriptedQuic;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
@@ -225,4 +226,13 @@ it('closes a QUIC connection whose task is torn down during its handshake, sendi
         ->and($before)->toBeGreaterThan(0)
         ->and($dialed?->closed())->toBeTrue()
         ->and($after)->toBeGreaterThan(0);
+});
+
+it('lets no failure to close a QUIC connection it gives up on escape', function (): void {
+    $quic = new ScriptedQuic();
+    $quic->closeFails = new Failure(NetworkFailure::Closed, 'the connection is already gone');
+
+    new ReflectionMethod(Connector::class, 'abandon')->invoke(null, $quic);
+
+    expect($quic->closed())->toBeFalse();
 });

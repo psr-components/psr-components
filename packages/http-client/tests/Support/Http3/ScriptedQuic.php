@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Tests\Support\Http3;
 use Override;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use RuntimeException;
+use Throwable;
 
 final class ScriptedQuic implements QuicConnection
 {
@@ -18,6 +19,8 @@ final class ScriptedQuic implements QuicConnection
 
     /** @var list<string> */
     private readonly array $responses;
+
+    public ?Throwable $closeFails = null;
 
     private int $nextBidirectional = 0;
 
@@ -159,6 +162,10 @@ final class ScriptedQuic implements QuicConnection
     #[Override]
     public function close(int $code, string $reason = ''): void
     {
+        if ($this->closeFails instanceof Throwable) {
+            throw $this->closeFails;
+        }
+
         $this->closed = true;
     }
 
