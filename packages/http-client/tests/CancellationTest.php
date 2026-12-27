@@ -228,7 +228,7 @@ it('leaves no connection open or held when the caller is cancelled once the conn
     $pair = Pair::silent(static fn(int $port): array => [[Reply::silent()]]);
     $cache = new RecordingCache();
     new Registry($cache)->learn(Connector::origin(new Uri($pair->uri())), 'h3=":' . $pair->port() . '"');
-    $client = new Client(tls: $pair->tls(), http2: Http2::Off, http3: Http3::Negotiate, altSvc: $cache);
+    $client = new Client(timeout: 2, tls: $pair->tls(), http2: Http2::Off, http3: Http3::Negotiate, altSvc: $cache);
     gc_collect_cycles();
     $before = openSockets();
     $thrown = null;
