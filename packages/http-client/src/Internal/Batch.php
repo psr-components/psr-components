@@ -51,7 +51,7 @@ final class Batch
             throw new InvalidOption('limit', sprintf('must be from 1 to 512; got %d. Pass how many requests may be in flight at once, such as 10', $limit));
         }
 
-        return Runner::run(static fn(): Responses => new self($client, $limit)->drive($requests), static fn(): InvalidOption => new InvalidOption('requests', "is an iterable whose code suspends its Fiber outside psr-components/async, such as a generator that calls Fiber::suspend(), so Client::concurrently() can't pull from it. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition), or pass the requests as an array"));
+        return Runner::run(static fn(): Responses => new self($client, $limit)->drive($requests), 'requests', "is an iterable whose code suspends its Fiber outside psr-components/async, such as a generator that calls Fiber::suspend(), so Client::concurrently() can't pull from it. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition), or pass the requests as an array");
     }
 
     private static function refusal(string $client): InvalidOption
