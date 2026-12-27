@@ -8,10 +8,12 @@ use FilesystemIterator;
 use Override;
 use PhpParser\Error;
 use PhpParser\Node;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Param;
 use PhpParser\Node\PropertyHook;
+use PhpParser\Node\PropertyItem;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
@@ -136,12 +138,39 @@ final readonly class ApiReference
                 continue;
             }
 
-            if ($member instanceof EnumCase || (($member instanceof ClassConst || $member instanceof Property || $member instanceof ClassMethod) && $member->isPublic())) {
+            if ($member instanceof ClassMethod && $member->isPublic() && self::internal($member)) {
+                array_push($members, ...self::promoted($member));
+
+                continue;
+            }
+
+            if ($member instanceof EnumCase || (($member instanceof ClassConst || $member instanceof Property || $member instanceof ClassMethod) && $member->isPublic() && !self::internal($member))) {
                 $members[] = $member;
             }
         }
 
         return $members;
+    }
+
+    private static function internal(Node $member): bool
+    {
+        return 1 === preg_match('/@internal\b/', $member->getDocComment()?->getText() ?? '');
+    }
+
+    /**
+     * @return list<Property>
+     */
+    private static function promoted(ClassMethod $method): array
+    {
+        $properties = [];
+
+        foreach ($method->params as $param) {
+            if ($param->isPublic() && $param->var instanceof Variable && is_string($param->var->name)) {
+                $properties[] = new Property($param->flags, [new PropertyItem($param->var->name)], [], $param->type, $param->attrGroups);
+            }
+        }
+
+        return $properties;
     }
 
     private static function stubber(string $namespace): NodeVisitorAbstract

@@ -402,7 +402,6 @@ namespace PsrComponents\Async;
 
 final readonly class Condition
 {
-    public Internal\Queue $waiters;
     public function __construct();
     public function wait(float|int|null $timeout = null): bool;
     public function wake(): void;
@@ -437,7 +436,6 @@ namespace PsrComponents\Async;
 
 final readonly class Scope
 {
-    public function __construct(Internal\Frame $frame);
     public static function open(\Closure $body, float|int|null $timeout = null): mixed;
     public static function shield(\Closure $body, float|int $timeout): mixed;
     public static function all(iterable $work, ?int $limit = null): array;
@@ -465,7 +463,6 @@ final class Task
     public bool $done {
         get;
     }
-    public function __construct(Internal\Strand $strand);
     public static function sleep(float|int $seconds): void;
     public static function pass(): void;
     public function cancel(): void;
@@ -478,7 +475,6 @@ namespace PsrComponents\Async\Exceptions;
 
 final class Cancelled extends \Error
 {
-    public function __construct();
 }
 ```
 
@@ -487,7 +483,7 @@ namespace PsrComponents\Async\Exceptions;
 
 final class ChannelClosed extends \RuntimeException
 {
-    public function __construct(public readonly bool $sending);
+    public readonly bool $sending;
 }
 ```
 
@@ -496,7 +492,7 @@ namespace PsrComponents\Async\Exceptions;
 
 final class Deadlock extends \RuntimeException
 {
-    public function __construct(public readonly array $waiting);
+    public readonly array $waiting;
 }
 ```
 
@@ -505,7 +501,7 @@ namespace PsrComponents\Async\Exceptions;
 
 final class DescriptorLimit extends \RuntimeException
 {
-    public function __construct(public readonly int $limit);
+    public readonly int $limit;
 }
 ```
 
@@ -514,7 +510,7 @@ namespace PsrComponents\Async\Exceptions;
 
 final class FiberLimit extends \RuntimeException
 {
-    public function __construct(public readonly int $fibers);
+    public readonly int $fibers;
 }
 ```
 
@@ -523,7 +519,8 @@ namespace PsrComponents\Async\Exceptions;
 
 final class ForeignSuspension extends \LogicException
 {
-    public function __construct(public readonly string $taskFile, public readonly int $taskLine);
+    public readonly string $taskFile;
+    public readonly int $taskLine;
 }
 ```
 
@@ -532,7 +529,8 @@ namespace PsrComponents\Async\Exceptions;
 
 final class InvalidOption extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $option, public readonly string $reason);
+    public readonly string $option;
+    public readonly string $reason;
 }
 ```
 
@@ -541,7 +539,6 @@ namespace PsrComponents\Async\Exceptions;
 
 final class ScopeClosed extends \LogicException
 {
-    public function __construct();
 }
 ```
 
@@ -550,7 +547,7 @@ namespace PsrComponents\Async\Exceptions;
 
 final class TimedOut extends \RuntimeException
 {
-    public function __construct(public readonly float $seconds);
+    public readonly float $seconds;
 }
 ```
 
@@ -843,7 +840,7 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class ApcuUnavailable extends \RuntimeException implements \Psr\Cache\CacheException
 {
-    public function __construct(public readonly bool $extensionLoaded);
+    public readonly bool $extensionLoaded;
 }
 ```
 
@@ -852,7 +849,7 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class DirectoryNotWritable extends \RuntimeException implements \Psr\Cache\CacheException
 {
-    public function __construct(public readonly string $directory);
+    public readonly string $directory;
 }
 ```
 
@@ -861,7 +858,7 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class InvalidBeta extends \InvalidArgumentException implements \Psr\Cache\InvalidArgumentException
 {
-    public function __construct(public readonly float $beta);
+    public readonly float $beta;
 }
 ```
 
@@ -870,7 +867,8 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class InvalidKey extends \InvalidArgumentException implements \Psr\Cache\InvalidArgumentException
 {
-    public function __construct(public readonly string $key, public readonly string $reason);
+    public readonly string $key;
+    public readonly string $reason;
 }
 ```
 
@@ -879,7 +877,8 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class InvalidOption extends \InvalidArgumentException implements \Psr\Cache\InvalidArgumentException
 {
-    public function __construct(public readonly string $option, public readonly string $reason);
+    public readonly string $option;
+    public readonly string $reason;
 }
 ```
 
@@ -888,7 +887,8 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class InvalidTag extends \InvalidArgumentException implements \Psr\Cache\InvalidArgumentException
 {
-    public function __construct(public readonly string $tag, public readonly string $reason);
+    public readonly string $tag;
+    public readonly string $reason;
 }
 ```
 
@@ -897,7 +897,6 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class PosixUnavailable extends \RuntimeException implements \Psr\Cache\CacheException
 {
-    public function __construct();
 }
 ```
 
@@ -906,7 +905,8 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class UnsafeDirectory extends \RuntimeException implements \Psr\Cache\CacheException
 {
-    public function __construct(public readonly string $directory, public readonly string $reason);
+    public readonly string $directory;
+    public readonly string $reason;
 }
 ```
 
@@ -915,7 +915,7 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class UnsupportedPlatform extends \RuntimeException implements \Psr\Cache\CacheException
 {
-    public function __construct(public readonly string $os);
+    public readonly string $os;
 }
 ```
 
@@ -924,7 +924,8 @@ namespace PsrComponents\Cache\Exceptions;
 
 final class ValueNotSerializable extends \InvalidArgumentException implements \Psr\Cache\InvalidArgumentException
 {
-    public function __construct(public readonly string $key, public readonly string $type, ?\Throwable $previous = null);
+    public readonly string $key;
+    public readonly string $type;
 }
 ```
 
@@ -1131,7 +1132,7 @@ namespace PsrComponents\Clock\Exceptions;
 
 final class InvalidTime extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $time, ?\Throwable $previous = null);
+    public readonly string $time;
 }
 ```
 
@@ -1140,7 +1141,7 @@ namespace PsrComponents\Clock\Exceptions;
 
 final class InvalidTimezone extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $timezone, ?\Throwable $previous = null);
+    public readonly string $timezone;
 }
 ```
 
@@ -1472,7 +1473,7 @@ namespace PsrComponents\Container\Exceptions;
 
 final class CircularDependency extends \RuntimeException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly array $cycle);
+    public readonly array $cycle;
 }
 ```
 
@@ -1481,7 +1482,7 @@ namespace PsrComponents\Container\Exceptions;
 
 final class InvalidContainer extends \LogicException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly array $problems);
+    public readonly array $problems;
 }
 ```
 
@@ -1490,7 +1491,8 @@ namespace PsrComponents\Container\Exceptions;
 
 final class InvalidDefinition extends \InvalidArgumentException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly string $id, public readonly string $reason);
+    public readonly string $id;
+    public readonly string $reason;
 }
 ```
 
@@ -1499,7 +1501,8 @@ namespace PsrComponents\Container\Exceptions;
 
 final class NotFound extends \RuntimeException implements \Psr\Container\NotFoundExceptionInterface
 {
-    public function __construct(public readonly string $id, public readonly string $reason);
+    public readonly string $id;
+    public readonly string $reason;
 }
 ```
 
@@ -1508,7 +1511,8 @@ namespace PsrComponents\Container\Exceptions;
 
 final class PlanFileNotReadable extends \RuntimeException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly string $path, public readonly string $reason);
+    public readonly string $path;
+    public readonly string $reason;
 }
 ```
 
@@ -1517,7 +1521,8 @@ namespace PsrComponents\Container\Exceptions;
 
 final class PlanFileNotWritable extends \RuntimeException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly string $path, public readonly string $reason);
+    public readonly string $path;
+    public readonly string $reason;
 }
 ```
 
@@ -1526,7 +1531,9 @@ namespace PsrComponents\Container\Exceptions;
 
 final class ResolutionFailed extends \RuntimeException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly string $id, public readonly array $path, public readonly string $reason, ?\Throwable $previous = null);
+    public readonly string $id;
+    public readonly array $path;
+    public readonly string $reason;
 }
 ```
 
@@ -1535,7 +1542,9 @@ namespace PsrComponents\Container\Exceptions;
 
 final class ScopeViolation extends \LogicException implements \Psr\Container\ContainerExceptionInterface
 {
-    public function __construct(public readonly ?string $shared, public readonly string $scoped, public readonly array $path);
+    public readonly ?string $shared;
+    public readonly string $scoped;
+    public readonly array $path;
 }
 ```
 
@@ -1707,7 +1716,8 @@ namespace PsrComponents\EventDispatcher\Exceptions;
 
 final class InvalidListener extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $listener, public readonly string $reason);
+    public readonly string $listener;
+    public readonly string $reason;
 }
 ```
 
@@ -2202,7 +2212,8 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class BatchFailed extends \RuntimeException implements \Psr\Http\Client\ClientExceptionInterface
 {
-    public function __construct(public readonly array $failures, public readonly int $total);
+    public readonly array $failures;
+    public readonly int $total;
 }
 ```
 
@@ -2211,7 +2222,10 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class CircuitOpen extends \RuntimeException implements \Psr\Http\Client\NetworkExceptionInterface
 {
-    public function __construct(public readonly \Psr\Http\Message\RequestInterface $request, public readonly string $origin, public readonly \DateTimeImmutable $until, public readonly bool $trial = false);
+    public readonly \Psr\Http\Message\RequestInterface $request;
+    public readonly string $origin;
+    public readonly \DateTimeImmutable $until;
+    public readonly bool $trial;
     public function getRequest(): \Psr\Http\Message\RequestInterface;
 }
 ```
@@ -2221,7 +2235,8 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class InvalidOption extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $option, public readonly string $reason);
+    public readonly string $option;
+    public readonly string $reason;
 }
 ```
 
@@ -2240,7 +2255,8 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class RequestError extends \RuntimeException implements \Psr\Http\Client\RequestExceptionInterface
 {
-    public function __construct(public readonly \Psr\Http\Message\RequestInterface $request, public readonly string $reason);
+    public readonly \Psr\Http\Message\RequestInterface $request;
+    public readonly string $reason;
     public function getRequest(): \Psr\Http\Message\RequestInterface;
 }
 ```
@@ -2250,7 +2266,8 @@ namespace PsrComponents\Http\Client\Exceptions;
 
 final class ResponseError extends \RuntimeException implements \Psr\Http\Client\ClientExceptionInterface
 {
-    public function __construct(public readonly \Psr\Http\Message\RequestInterface $request, public readonly string $reason, ?\Throwable $previous = null);
+    public readonly \Psr\Http\Message\RequestInterface $request;
+    public readonly string $reason;
     public function getRequest(): \Psr\Http\Message\RequestInterface;
 }
 ```
@@ -2363,7 +2380,9 @@ namespace PsrComponents\Http\Factory\Exceptions;
 
 final class FileNotOpened extends \RuntimeException
 {
-    public function __construct(public readonly string $filename, public readonly string $mode, public readonly string $reason);
+    public readonly string $filename;
+    public readonly string $mode;
+    public readonly string $reason;
 }
 ```
 
@@ -2372,7 +2391,7 @@ namespace PsrComponents\Http\Factory\Exceptions;
 
 final class InvalidFileMode extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $mode);
+    public readonly string $mode;
 }
 ```
 
@@ -2381,7 +2400,7 @@ namespace PsrComponents\Http\Factory\Exceptions;
 
 final class InvalidResource extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $type);
+    public readonly string $type;
 }
 ```
 
@@ -2390,7 +2409,7 @@ namespace PsrComponents\Http\Factory\Exceptions;
 
 final class InvalidUriType extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $type);
+    public readonly string $type;
 }
 ```
 
@@ -2506,7 +2525,9 @@ namespace PsrComponents\Http\Handlers\Exceptions;
 
 final class HeadersAlreadySent extends \RuntimeException
 {
-    public function __construct(public readonly ?string $outputFile, public readonly ?int $outputLine, public readonly string $reason);
+    public readonly ?string $outputFile;
+    public readonly ?int $outputLine;
+    public readonly string $reason;
 }
 ```
 
@@ -2515,7 +2536,7 @@ namespace PsrComponents\Http\Handlers\Exceptions;
 
 final class InvalidChunkSize extends \InvalidArgumentException
 {
-    public function __construct(public readonly int $chunkSize);
+    public readonly int $chunkSize;
 }
 ```
 
@@ -2524,7 +2545,9 @@ namespace PsrComponents\Http\Handlers\Exceptions;
 
 final class InvalidMiddleware extends \LogicException
 {
-    public function __construct(public readonly int $position, public readonly string $entry, public readonly string $reason);
+    public readonly int $position;
+    public readonly string $entry;
+    public readonly string $reason;
 }
 ```
 
@@ -2533,7 +2556,8 @@ namespace PsrComponents\Http\Handlers\Exceptions;
 
 final class InvalidResponse extends \InvalidArgumentException
 {
-    public function __construct(public readonly \Psr\Http\Message\ResponseInterface $response, public readonly string $reason);
+    public readonly \Psr\Http\Message\ResponseInterface $response;
+    public readonly string $reason;
 }
 ```
 
@@ -2542,7 +2566,7 @@ namespace PsrComponents\Http\Handlers\Exceptions;
 
 final class RequestNotHandled extends \RuntimeException
 {
-    public function __construct(public readonly \Psr\Http\Message\ServerRequestInterface $request);
+    public readonly \Psr\Http\Message\ServerRequestInterface $request;
 }
 ```
 
@@ -2808,7 +2832,9 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidHeader extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $name, public readonly ?string $value = null, public readonly ?string $type = null);
+    public readonly string $name;
+    public readonly ?string $value;
+    public readonly ?string $type;
 }
 ```
 
@@ -2817,7 +2843,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidMethod extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $method);
+    public readonly string $method;
 }
 ```
 
@@ -2826,7 +2852,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidParsedBody extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $type);
+    public readonly string $type;
 }
 ```
 
@@ -2835,7 +2861,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidProtocolVersion extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $version);
+    public readonly string $version;
 }
 ```
 
@@ -2844,7 +2870,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidReasonPhrase extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $phrase);
+    public readonly string $phrase;
 }
 ```
 
@@ -2853,7 +2879,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidRequestTarget extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $target);
+    public readonly string $target;
 }
 ```
 
@@ -2862,7 +2888,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidStatusCode extends \InvalidArgumentException
 {
-    public function __construct(public readonly int $status);
+    public readonly int $status;
 }
 ```
 
@@ -2871,7 +2897,7 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidStream extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $type);
+    public readonly string $type;
 }
 ```
 
@@ -2880,7 +2906,8 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidUploadedFile extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $given, public readonly string $reason);
+    public readonly string $given;
+    public readonly string $reason;
 }
 ```
 
@@ -2889,7 +2916,9 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class InvalidUri extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $value, public readonly string $component = 'URI', public readonly string $reason = '');
+    public readonly string $value;
+    public readonly string $component;
+    public readonly string $reason;
 }
 ```
 
@@ -2898,7 +2927,8 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class StreamFailed extends \RuntimeException
 {
-    public function __construct(public readonly string $operation, public readonly string $reason);
+    public readonly string $operation;
+    public readonly string $reason;
 }
 ```
 
@@ -2907,7 +2937,8 @@ namespace PsrComponents\Http\Message\Exceptions;
 
 final class UploadedFileMoveFailed extends \RuntimeException
 {
-    public function __construct(public readonly ?string $target, public readonly string $reason);
+    public readonly ?string $target;
+    public readonly string $reason;
 }
 ```
 
@@ -3011,7 +3042,7 @@ namespace PsrComponents\Link\Exceptions;
 
 final class InvalidBaseUri extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $base);
+    public readonly string $base;
 }
 ```
 
@@ -3020,7 +3051,8 @@ namespace PsrComponents\Link\Exceptions;
 
 final class InvalidLink extends \InvalidArgumentException
 {
-    public function __construct(public readonly ?string $attribute, public readonly string $reason);
+    public readonly ?string $attribute;
+    public readonly string $reason;
 }
 ```
 
@@ -3029,7 +3061,8 @@ namespace PsrComponents\Link\Exceptions;
 
 final class LinkNotWritable extends \LogicException
 {
-    public function __construct(public readonly \Psr\Link\LinkInterface $link, public readonly string $reason);
+    public readonly \Psr\Link\LinkInterface $link;
+    public readonly string $reason;
 }
 ```
 
@@ -3173,7 +3206,7 @@ namespace PsrComponents\Log\Exceptions;
 
 final class InvalidLogLevel extends \Psr\Log\InvalidArgumentException
 {
-    public function __construct(public readonly string $level);
+    public readonly string $level;
 }
 ```
 
@@ -3182,7 +3215,7 @@ namespace PsrComponents\Log\Exceptions;
 
 final class InvalidStream extends \Psr\Log\InvalidArgumentException
 {
-    public function __construct(public readonly string $type);
+    public readonly string $type;
 }
 ```
 
@@ -3191,7 +3224,8 @@ namespace PsrComponents\Log\Exceptions;
 
 final class StreamNotOpened extends \RuntimeException
 {
-    public function __construct(public readonly string $stream, public readonly string $reason);
+    public readonly string $stream;
+    public readonly string $reason;
 }
 ```
 
@@ -3334,7 +3368,8 @@ namespace PsrComponents\SimpleCache\Exceptions;
 
 final class InvalidKey extends \InvalidArgumentException implements \Psr\SimpleCache\InvalidArgumentException
 {
-    public function __construct(public readonly string $key, public readonly string $reason, ?\Throwable $previous = null);
+    public readonly string $key;
+    public readonly string $reason;
 }
 ```
 
@@ -3343,7 +3378,8 @@ namespace PsrComponents\SimpleCache\Exceptions;
 
 final class ValueNotSerializable extends \InvalidArgumentException implements \Psr\SimpleCache\InvalidArgumentException
 {
-    public function __construct(public readonly string $key, public readonly string $type, ?\Throwable $previous = null);
+    public readonly string $key;
+    public readonly string $type;
 }
 ```
 
