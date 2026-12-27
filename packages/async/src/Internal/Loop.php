@@ -91,14 +91,6 @@ final class Loop implements Scheduler
 
     private bool $nested = false;
 
-    private int $leading = 0;
-
-    private bool $polled = false;
-
-    private bool $final = false;
-
-    private ?Throwable $fault = null;
-
     private readonly ?VirtualClock $virtual;
 
     private readonly int $origin;
@@ -323,78 +315,6 @@ final class Loop implements Scheduler
         }
     }
 
-    private function linger(Strand $strand, Driver $driver, ?int $nanoseconds, ?Queue $or): mixed
-    {
-        $due = $nanoseconds === null ? null : self::after(hrtime(true), $nanoseconds);
-        $timers = $this->timers ??= new Timers();
-        $order = $timers->order();
-        $or?->push($strand);
-        $strand->state = Strand::WAITING;
-
-        do {
-            $timeout = $due === null ? null : $due - (int) hrtime(true);
-
-            if ($timeout !== null && $timeout <= 0) {
-                $this->poll(0);
-                $this->wake($strand);
-
-                break;
-            }
-
-            try {
-                $woken = $driver->wait($timeout);
-            } catch (Throwable $error) {
-                $this->fault = $error;
-
-                break;
-            }
-
-            if ($woken !== []) {
-                $strand->stream = null;
-
-                if ($this->ready === [] && $this->pending === [] && $timers->count() === 0) {
-                    $strand->queue?->remove($strand);
-                    $strand->state = Strand::RUNNING;
-                    $this->budget = self::BUDGET;
-
-                    return true;
-                }
-
-                $this->wake($strand, true);
-
-                break;
-            }
-        } while ($this->ready === [] && $this->pending === [] && $timers->count() === 0 && $driver->watching() === 1);
-
-        if ($strand->state === Strand::READY && $this->ready === [$strand] && $this->pending === [] && $timers->count() === 0) {
-            $this->ready = [];
-            $this->budget = self::BUDGET;
-        } else {
-            if ($strand->state === Strand::WAITING && $due !== null) {
-                $timers->set($strand, $due, $order);
-            }
-
-            $this->polled = $this->ready !== [];
-
-            Fiber::suspend();
-        }
-
-        $strand->state = Strand::RUNNING;
-        $failure = $strand->failure;
-
-        if ($failure instanceof Throwable) {
-            $strand->failure = null;
-
-            throw $failure;
-        }
-
-        try {
-            return $strand->value;
-        } finally {
-            $strand->value = null;
-        }
-    }
-
     public function join(Strand $strand): void
     {
         if ($strand->deadlines > 0) {
@@ -523,10 +443,6 @@ final class Loop implements Scheduler
         $strand->stream = $stream;
         $strand->writing = $write;
 
-        if ($this->final && $this->ready === [] && $this->leading === 0 && $strand->deadlines === 0 && $this->pending === [] && $driver->watching() === 1 && !$this->virtual instanceof VirtualClock && (!$this->timers instanceof Timers || $this->timers->count() === 0) && (!$this->measured || !$this->logger instanceof LoggerInterface)) {
-            return $this->linger($strand, $driver, $nanoseconds, $or) === true;
-        }
-
         return $this->park($or, $nanoseconds) === true;
     }
 
@@ -556,7 +472,6 @@ final class Loop implements Scheduler
         for ($first = true; ; $first = false) {
             if ($first) {
                 $began = $timed ? hrtime(true) : 0;
-                $this->final = true;
                 $this->step($root);
 
                 if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
@@ -570,11 +485,8 @@ final class Loop implements Scheduler
                 $ready = $this->ready;
                 $this->ready = [];
 
-                $last = count($ready) - 1;
-
                 if (!$timed) {
-                    foreach ($ready as $index => $strand) {
-                        $this->final = $index === $last;
+                    foreach ($ready as $strand) {
                         $this->step($strand);
 
                         if ($this->pending !== []) {
@@ -582,8 +494,7 @@ final class Loop implements Scheduler
                         }
                     }
                 } else {
-                    foreach ($ready as $index => $strand) {
-                        $this->final = $index === $last;
+                    foreach ($ready as $strand) {
                         $began = hrtime(true);
                         $this->step($strand);
                         $elapsed = hrtime(true) - $began;
@@ -597,16 +508,6 @@ final class Loop implements Scheduler
                         }
                     }
                 }
-            }
-
-            $polled = $this->polled;
-            $this->polled = false;
-
-            if ($this->fault instanceof Throwable) {
-                $fault = $this->fault;
-                $this->fault = null;
-
-                throw $fault;
             }
 
             if ($root->done) {
@@ -671,7 +572,7 @@ final class Loop implements Scheduler
             $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
 
             if ($this->ready !== []) {
-                if ($watching && !$polled) {
+                if ($watching) {
                     $this->poll(0);
                 }
 
@@ -928,12 +829,10 @@ final class Loop implements Scheduler
         $budget = $this->budget;
         $timed = $this->measured && $this->logger instanceof LoggerInterface;
         $began = $timed ? hrtime(true) : 0;
-        ++$this->leading;
 
         try {
             $this->step($strand);
         } finally {
-            --$this->leading;
             $this->budget = $budget;
         }
 
