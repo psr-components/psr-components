@@ -505,6 +505,32 @@ it('names the spawner, timed over its whole run, and then the eager task whose f
         ->and($records->fibers)->toBe([null, null, null]);
 });
 
+it('writes the records of nested eager tasks whose first legs stall innermost first, after the spawner\'s', function (): void {
+    $records = new Records();
+    $lines = new ArrayObject();
+    $spawner = __LINE__ + 1;
+    new Runtime(logger: $records, stall: 0.04)->run(static function () use ($lines): void {
+        Scope::open(static function (Scope $scope) use ($lines): void {
+            $lines['child'] = __LINE__ + 1;
+            $scope->spawn(static function () use ($scope, $lines): void {
+                $lines['grandchild'] = __LINE__ + 1;
+                $scope->spawn(static function (): void {
+                    usleep(100_000);
+                    Task::pass();
+                }, eager: true);
+                usleep(100_000);
+                Task::pass();
+            }, eager: true);
+        });
+    });
+
+    $warnings = $records->warnings();
+    expect(array_map(static fn(array $warning): mixed => $warning['context']['line'], $warnings))->toBe([$spawner, $lines['grandchild'], $lines['child']])
+        ->and($warnings[1]['context']['seconds'])->toBeGreaterThanOrEqual(0.1)
+        ->and($warnings[2]['context']['seconds'])->toBeGreaterThanOrEqual(0.2)
+        ->and($warnings[0]['context']['seconds'])->toBeGreaterThanOrEqual($warnings[2]['context']['seconds']);
+});
+
 it('names only the spawner when it stalls after an eager task whose first leg did not', function (): void {
     $records = new Records();
     $spawner = __LINE__ + 1;
