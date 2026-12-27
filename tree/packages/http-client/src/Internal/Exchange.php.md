@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 177 of 177.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Exchange.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Exchange.php) at `09add58`
 
 ## Uncovered lines
 
@@ -134,12 +134,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   366x              [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
     110
 +   111   308x              return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
-+   112   117x          } catch (Unprocessed $unprocessed) {
++   112   118x          } catch (Unprocessed $unprocessed) {
 +   113    17x              throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
-+   114   100x          } catch (Failure $failure) {
-+   115    29x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
++   114   101x          } catch (Failure $failure) {
++   115    30x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
     116
-+   117    29x              throw $failure->stale ? new Retryable($error, false) : $error;
++   117    30x              throw $failure->stale ? new Retryable($error, false) : $error;
 +   118    72x          } catch (Oversized $oversized) {
 +   119     1x              throw new RequestError($request, $oversized->getMessage());
 +   120    71x          } catch (Malformed|ProtocolError|Http3ProtocolError $error) {
@@ -386,13 +386,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   361     9x                  $body($decoder->feed($buffer));
     362
 +   363     7x                  while (!$decoder->done()) {
-+   364     2x                      $data = $connection->read($deadline);
++   364     3x                      $data = $connection->read($deadline);
     365
-+   366     2x                      if ($data === '') {
++   366     3x                      if ($data === '') {
 +   367     1x                          throw new Failure(NetworkFailure::Closed, 'the server closed the connection before the last chunk');
     368                             }
     369
-+   370     1x                      $body($decoder->feed($data));
++   370     2x                      $body($decoder->feed($data));
     371                         }
     372
 +   373     6x                  $buffer = $decoder->rest();

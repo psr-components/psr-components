@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/02abb694690723993067f68e3ca1f7c0da219a86/packages/http-client/src/Internal/Quic/Php/Streams.php) at `02abb69`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Quic/Php/Streams.php) at `09add58`
 
 ## Uncovered lines
 
@@ -164,7 +164,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   139   614x          foreach ($this->receives as $stream) {
 +   140   450x              $frame = $stream->update();
 +   141   450x              if (null !== $frame) {
-+   142    38x                  $frames[] = $frame;
++   142    37x                  $frames[] = $frame;
     143                     }
 +   144   450x              $consumed += $stream->consumed();
     145                 }
@@ -191,12 +191,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   166   435x          return $this->role->initiated($id) || $id >> 2 < $this->accepting[self::type($id)]->used();
     167             }
     168
-+   169     5x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
++   169     7x      public function current(MaxData|MaxStreamData|MaxStreams $frame): MaxData|MaxStreamData|MaxStreams|null
     170             {
     171                 return match (true) {
-+   172     5x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
-+   173     3x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
-+   174     5x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
++   172     7x              $frame instanceof MaxData => new MaxData($this->receiveData->limit()),
++   173     5x              $frame instanceof MaxStreams => new MaxStreams($this->accepting[$frame->bidi ? self::BIDI : self::UNI]->limit(), $frame->bidi),
++   174     7x              default => ($this->receives[$frame->streamId] ?? null)?->maximum(),
     175                 };
     176             }
     177

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 54 of 54.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `09add58`
 
 ## Uncovered lines
 
@@ -90,7 +90,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65   651x          $taken = 0;
 +    66   651x          foreach ($this->starts as $start) {
 +    67   643x              if ($start !== $this->readOffset) {
-+    68    53x                  break;
++    68    54x                  break;
      69                     }
 +    70   637x              $segment = $this->segments[$start];
 +    71   637x              unset($this->segments[$start]);
@@ -140,7 +140,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   115   141x              $mid = ($low + $high) >> 1;
 +   116   141x              $start = $this->starts[$mid];
 +   117   141x              if ($start + \strlen($this->segments[$start]) > $offset) {
-+   118    57x                  $high = $mid;
++   118    58x                  $high = $mid;
     119                     } else {
 +   120   131x                  $low = $mid + 1;
     121                     }
