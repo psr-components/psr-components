@@ -874,3 +874,22 @@ it('hands a parked body whole to the next reader when the reader is cancelled at
         ->and(is_array($parked) ? [$parked[0], strlen($parked[2]), md5($parked[2])] : $parked)->toBe([200, $stored, md5($body)])
         ->and($session->closed())->toBeFalse();
 });
+
+it('hands a plain response body that arrives at once to its sink in one piece', function (): void {
+    $body = str_repeat('b', 1_048_576);
+    $writes = 0;
+    $sink = static function () use (&$writes): BodySink {
+        return BodySink::open(new FailingStreams(static function (string $filename, string $mode) use (&$writes): StreamInterface {
+            return new BlockingStream(new HttpFactory()->createStreamFromFile($filename, $mode), 0, static function () use (&$writes): void {
+                ++$writes;
+            });
+        }), null, null, null);
+    };
+    $session = new Session(new ScriptedQuic(H3::headers([[':status', '200'], ['content-length', '1048576']]) . H3::data($body)));
+    $get = [[':method', 'GET'], [':scheme', 'https'], [':authority', 'example.test'], [':path', '/']];
+
+    $result = Tasks::run(static fn(): array|Throwable => H3Session::send($session, $get, sinkFor: $sink));
+
+    expect(is_array($result) ? [$result[0], md5($result[2])] : $result)->toBe([200, md5($body)])
+        ->and($writes)->toBe(1);
+});

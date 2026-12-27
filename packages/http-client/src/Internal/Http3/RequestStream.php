@@ -11,6 +11,7 @@ use PsrComponents\Http\Client\Internal\Decoder as BodyDecoder;
 use PsrComponents\Http\Client\Internal\Fields\ResponseFields;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
+use PsrComponents\Http\Client\Internal\Io\Budget;
 use Throwable;
 
 /**
@@ -20,7 +21,6 @@ final class RequestStream
 {
     public const int MAX_HEADERS = 65_536;
 
-    private const int PIECE = 65_536;
 
     public private(set) int $id = -1;
 
@@ -114,7 +114,7 @@ final class RequestStream
                     $pace();
                 }
 
-                $frame = $this->open() ? $this->frames->next($this->sink?->decodes() === true ? BodyDecoder::SLICE : self::PIECE) : null;
+                $frame = $this->open() ? $this->frames->next($this->sink?->decodes() === true ? BodyDecoder::SLICE : Budget::BYTES) : null;
 
                 if (!$frame instanceof Frame) {
                     break;
