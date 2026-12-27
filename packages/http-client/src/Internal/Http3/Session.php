@@ -374,7 +374,16 @@ final class Session implements Multiplexed
             $stream->stoppedByServer();
         }
 
-        $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+        $received = false;
+
+        try {
+            $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+            $received = true;
+        } finally {
+            if (!$received && !$stream->open() && isset($this->requests[$stream->id]) && !$this->closed()) {
+                $this->quietly(fn() => $this->abandon($stream, ErrorCode::RequestCancelled));
+            }
+        }
 
         if ($code instanceof ErrorCode) {
             $this->abandon($stream, $code);

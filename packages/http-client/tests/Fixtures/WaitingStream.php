@@ -4,13 +4,34 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Fixtures;
 
+use Closure;
 use Override;
 use Psr\Http\Message\StreamInterface;
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Task;
+use PsrComponents\Http\Client\Internal\BodySink;
+use PsrComponents\Http\Factory\HttpFactory;
 
 final class WaitingStream implements StreamInterface
 {
-    public function __construct(private readonly StreamInterface $inner, private readonly float $seconds) {}
+    public function __construct(private readonly StreamInterface $inner, private readonly float $seconds, private readonly ?Condition $writing = null) {}
+
+    /** @return Closure(int, list<array{string, string}>): BodySink */
+    public static function sinkFor(float $seconds, ?Condition $writing = null): Closure
+    {
+        return static fn(): BodySink => BodySink::open(new FailingStreams(static fn(string $filename, string $mode): StreamInterface => new self(new HttpFactory()->createStreamFromFile($filename, $mode), $seconds, $writing)), null, null, null);
+    }
+
+    /** @return Closure(int, list<array{string, string}>): BodySink */
+    public static function sinkOpenedAfter(float $seconds, Condition $opening): Closure
+    {
+        return static fn(): BodySink => BodySink::open(new FailingStreams(static function (string $filename, string $mode) use ($seconds, $opening): StreamInterface {
+            $opening->wake();
+            Task::sleep($seconds);
+
+            return new HttpFactory()->createStreamFromFile($filename, $mode);
+        }), null, null, null);
+    }
 
     #[Override]
     public function __toString(): string
@@ -75,6 +96,7 @@ final class WaitingStream implements StreamInterface
     #[Override]
     public function write(string $string): int
     {
+        $this->writing?->wake();
         Task::sleep($this->seconds);
 
         return $this->inner->write($string);

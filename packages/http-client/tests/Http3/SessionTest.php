@@ -19,6 +19,7 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3App;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
@@ -762,4 +763,64 @@ it('cancels the stream of a request whose task is torn down with H3_REQUEST_CANC
     gc_collect_cycles();
 
     expect(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
+});
+
+it('fails a parked request as Closed and cancels its stream when the reader is cancelled while it stores that request\'s body', function (Closure $sinkFor): void {
+    $server = H3Server::start([H3Reply::silent(), H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '6']]) . H3::data('abc') . H3::data('def'))]);
+    $get = H3::get($server);
+    $writing = new Condition();
+    [$results, $closed, $stops] = Tasks::run(static function () use ($server, $get, $writing, $sinkFor): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, $get, &$results): void {
+            $results['reader'] = H3Session::send($session, $get, timeout: 2);
+        });
+        Tasks::spawn(static function () use ($session, $get, $writing, $sinkFor, &$results): void {
+            Task::sleep(0.01);
+            $results['parked'] = H3Session::send($session, $get, timeout: 2, sinkFor: $sinkFor($writing));
+        });
+        $writing->wait();
+        $reader->cancel();
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return [$results, $session->closed(), $quic->stops];
+    });
+    $parked = $results['parked'];
+
+    expect($results['reader'])->toBeInstanceOf(Cancelled::class)
+        ->and($parked instanceof Failure ? [$parked->failure, $parked->sent, $parked->getMessage()] : $parked)->toBe([NetworkFailure::Closed, true, 'the response body could not be stored because the task storing it for the shared connection was cancelled'])
+        ->and($closed)->toBeFalse()
+        ->and($stops)->toBe([[4, ErrorCode::RequestCancelled->value], [0, ErrorCode::RequestCancelled->value]]);
+})->with([
+    'while it writes the body' => [static fn(Condition $writing): Closure => WaitingStream::sinkFor(0.2, $writing)],
+    'while it opens the stream for the body' => [static fn(Condition $opening): Closure => WaitingStream::sinkOpenedAfter(0.2, $opening)],
+]);
+
+it('throws Cancelled to a reader cancelled while it stores its own response body, and cancels its stream once', function (): void {
+    $server = H3Server::start([H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '6']]) . H3::data('abc') . H3::data('def'))]);
+    $get = H3::get($server);
+    $writing = new Condition();
+    [$result, $stops] = Tasks::run(static function () use ($server, $get, $writing): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
+        $result = null;
+        $reader = Tasks::spawn(static function () use ($session, $get, $writing, &$result): void {
+            $result = H3Session::send($session, $get, timeout: 2, sinkFor: WaitingStream::sinkFor(1.0, $writing));
+        });
+        $writing->wait();
+        $reader->cancel();
+
+        while ($result === null) {
+            Task::sleep(0.01);
+        }
+
+        return [$result, $quic->stops];
+    });
+
+    expect($result)->toBeInstanceOf(Cancelled::class)
+        ->and($stops)->toBe([[0, ErrorCode::RequestCancelled->value]]);
 });

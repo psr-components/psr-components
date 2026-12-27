@@ -8,6 +8,8 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
+use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
 /**
@@ -30,6 +32,11 @@ final class BodySink
         } catch (Throwable $error) {
             throw self::unstored($error);
         }
+    }
+
+    public static function interrupted(): Failure
+    {
+        return new Failure(NetworkFailure::Closed, 'the response body could not be stored because the task storing it for the shared connection was cancelled', true);
     }
 
     public function push(string $bytes): void
