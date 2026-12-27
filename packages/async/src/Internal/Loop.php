@@ -39,6 +39,8 @@ final class Loop implements Scheduler
 
     private const int LATEST = 9_223_372_036_854_775_000;
 
+    private const string STALLED = 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.';
+
     private static ?Strand $current = null;
 
     private static ?self $default = null;
@@ -222,7 +224,7 @@ final class Loop implements Scheduler
         return $result;
     }
 
-    public function start(Frame $home, Closure $work): Strand
+    public function start(Frame $home, Closure $work, bool $eager = false): Strand
     {
         if (self::$alive + self::$unstarted >= self::$cap) {
             self::admit();
@@ -241,6 +243,18 @@ final class Loop implements Scheduler
         ++$home->children;
         $strand->halted = $home->cancelled;
         $strand->cancelled = $home->cancelled;
+
+        if ($eager) {
+            $current = self::$current;
+            $fiber = Fiber::getCurrent();
+
+            if ($fiber instanceof Fiber && $current instanceof Strand && $current->fiber === $fiber && $current->loop === $this) {
+                $this->lead($strand);
+
+                return $strand;
+            }
+        }
+
         $this->ready[] = $strand;
 
         return $strand;
@@ -760,20 +774,58 @@ final class Loop implements Scheduler
             if ($fiber instanceof Fiber) {
                 $fiber->resume();
             } else {
-                --self::$unstarted;
-
-                if (self::$spare !== []) {
-                    $fiber = array_pop(self::$spare);
-                    $strand->fiber = $fiber;
-                    $fiber->resume($strand);
-                } else {
-                    $this->launch($strand);
-                }
+                $this->begin($strand);
             }
         } finally {
             self::$current = $previous;
         }
 
+        if ($strand->done || $strand->state === Strand::RUNNING) {
+            unset($fiber);
+            $this->settle($strand);
+        }
+    }
+
+    private function lead(Strand $strand): void
+    {
+        $previous = self::$current;
+        $budget = $this->budget;
+        $timed = $this->measured && $this->logger instanceof LoggerInterface;
+        $began = $timed ? hrtime(true) : 0;
+        self::$current = $strand;
+        $this->budget = self::BUDGET;
+
+        try {
+            $this->begin($strand);
+        } finally {
+            self::$current = $previous;
+            $this->budget = $budget;
+        }
+
+        if ($strand->done || $strand->state === Strand::RUNNING) {
+            $this->settle($strand);
+        }
+
+        if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
+            $this->pending[] = [$this->logger, LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed)];
+        }
+    }
+
+    private function begin(Strand $strand): void
+    {
+        --self::$unstarted;
+
+        if (self::$spare !== []) {
+            $fiber = array_pop(self::$spare);
+            $strand->fiber = $fiber;
+            $fiber->resume($strand);
+        } else {
+            $this->launch($strand);
+        }
+    }
+
+    private function settle(Strand $strand): void
+    {
         if ($strand->done) {
             if (self::$idle) {
                 self::$idle = false;
@@ -784,12 +836,10 @@ final class Loop implements Scheduler
                     self::$spare[] = $fiber;
                 }
             } elseif ($strand->fiber instanceof Fiber) {
-                unset($fiber);
                 $this->detach($strand);
                 $this->release($strand);
             }
-        } elseif ($strand->state === Strand::RUNNING) {
-            unset($fiber);
+        } else {
             $work = new ReflectionFunction($strand->work);
             $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
             $this->release($strand);
@@ -799,12 +849,19 @@ final class Loop implements Scheduler
 
     private function stalled(Strand $strand, int $elapsed): void
     {
+        $this->log(LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed));
+    }
+
+    /** @return array{seconds: float, file: string, line: int} */
+    private static function stall(Strand $strand, int $elapsed): array
+    {
         $work = new ReflectionFunction($strand->work);
-        $this->log(LogLevel::WARNING, 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.', [
+
+        return [
             'seconds' => (float) $elapsed / 1e9,
             'file' => (string) $work->getFileName(),
             'line' => (int) $work->getStartLine(),
-        ]);
+        ];
     }
 
     private function report(): void

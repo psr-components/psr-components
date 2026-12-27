@@ -125,13 +125,13 @@ final class Frame extends Waiter
         return $value;
     }
 
-    public function spawn(Closure $work): Strand
+    public function spawn(Closure $work, bool $eager): Strand
     {
         if ($this->closed) {
             throw new ScopeClosed();
         }
 
-        return $this->loop->start($this, $work);
+        return $this->loop->start($this, $work, $eager);
     }
 
     public function cancel(): void

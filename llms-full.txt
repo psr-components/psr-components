@@ -85,7 +85,7 @@ The first call needs no runtime: it runs both closures at once, overlapping thei
 
 ### Usage
 
-- **Scopes.** A task starts only through `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so `Scope::open()` returns only when every task started in it has finished, and `Runtime::run()` only when nothing is left. A spawned task starts once the code that spawned it waits. `$task->await()` returns the task's value or rethrows what it threw, and `$task->done` says whether it has finished. Scopes and tasks can be handed to other tasks.
+- **Scopes.** A task starts only through `$scope->spawn()`, `Scope::all()` or `Scope::race()`, so `Scope::open()` returns only when every task started in it has finished, and `Runtime::run()` only when nothing is left. A spawned task starts once the code that spawned it waits; `$scope->spawn($work, eager: true)` starts it inside the call instead and runs it until it first waits, for work whose first step usually finishes at once or should begin at once, such as sending a request ([eager start](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md#structure)). `$task->await()` returns the task's value or rethrows what it threw, and `$task->done` says whether it has finished. Scopes and tasks can be handed to other tasks.
 - **Failure.** The first throwable from a scope's body or one of its tasks fails the scope: the rest are canceled, and `open()` waits for them to unwind, then rethrows that throwable unchanged. A throwable raised while the scope unwinds is logged and dropped. A task that must not bring its scope down catches its own exceptions.
 - **Cancellation.** `$task->cancel()` cancels a task and everything under it, and `$scope->cancel()` cancels the tasks of a scope but not its body. A canceled task gets `Cancelled` where it waits, and again at every later wait until it has left the canceled scope; a task canceled before it started never runs. `finally` blocks run, and clean-up that has to wait goes in `Scope::shield($body, timeout: 5)`, whose timeout is required. See [scopes and cancellation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/scopes.md).
 - **Timeouts.** `Scope::open($body, timeout: 2.5)` sets a deadline when the scope opens. When it passes, the scope is canceled, body included, and `open()` throws `TimedOut` once everything has unwound, unless nothing was interrupted. A blocking call is not interrupted: the deadline is enforced where the body and its tasks wait.
@@ -107,7 +107,7 @@ Pass a PSR-3 logger to `Runtime`. The context keys are public API:
 | `warning` | `A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.` | `seconds` (float), `file`, `line` |
 | `warning` | `A scope dropped {class} while it unwound: {message}` | `class`, `message`, `exception` |
 
-The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once the outermost task around that run has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task hands its warnings to the outermost loop to write. Whatever the logger throws is ignored.
+The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once the outermost task around that run has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. A task spawned with `eager: true` runs until its first wait inside its spawner's run, so that time counts toward the spawner's; when that first stretch alone passes `stall`, a second record, written after the spawner's, names the eager task. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task hands its warnings to the outermost loop to write. Whatever the logger throws is ignored.
 
 ### Testing
 
@@ -241,6 +241,8 @@ A scope is a block of code that owns the tasks started in it. This page covers h
 A `Scope` and a `Task` can be handed to other tasks. Any task can spawn on a scope that is still open and await any task. `spawn()` on a scope that has returned throws `ScopeClosed`, and at the process's [Fiber limit](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#how-many-tasks) it throws `FiberLimit`; either way it starts nothing and leaves the scope as it was.
 
 A spawned task starts once the task that spawned it waits, and the runtime resumes every task from its own loop, never from inside another task, so stack depth stays the same however many tasks wake at once.
+
+`$scope->spawn($work, eager: true)` is the one exception, and only for the start. The task starts inside the call, on its own Fiber, and runs until it first waits through this package (a sleep, `Task::pass()`, `Io`, a `Condition` or a channel, `await()`, or a scope waiting for its tasks) or finishes; then `spawn()` returns its `Task`, already done when the work never waited. Use it for work whose first step usually finishes at once or should begin at once, such as sending a request, which then goes out before the spawner moves on instead of when the spawner next waits. Until it first waits, the task is the current task: `Task::pass()` there hands control back to the spawner inside `spawn()` and puts the task behind the tasks already ready. A task that throws before it waits fails its scope as any task does, and `spawn()` returns its `Task` without throwing. On a scope that is already canceled the task ends canceled without running, before `spawn()` returns. An eager spawn inside an eager task's first stretch nests one more start on the stack, but every later resume comes from the loop, so resumes still never nest. Called from anywhere but a task of the scope's own runtime, such as a task of a nested runtime or a Fiber the runtime does not own, `eager: true` starts the task once its spawner waits, as without it. `Scope::all()` and `Scope::race()` always start their tasks once the caller waits.
 
 #### The failure rule
 
@@ -440,7 +442,7 @@ final readonly class Scope
     public static function shield(\Closure $body, float|int $timeout): mixed;
     public static function all(iterable $work, ?int $limit = null): array;
     public static function race(iterable $work): mixed;
-    public function spawn(\Closure $work): Task;
+    public function spawn(\Closure $work, bool $eager = false): Task;
     public function cancel(): void;
 }
 ```

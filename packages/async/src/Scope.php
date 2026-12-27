@@ -125,9 +125,9 @@ final readonly class Scope
      * @param Closure(): T $work
      * @return Task<T>
      */
-    public function spawn(Closure $work): Task
+    public function spawn(Closure $work, bool $eager = false): Task
     {
-        return new Task($this->frame->spawn($work));
+        return new Task($this->frame->spawn($work, $eager));
     }
 
     public function cancel(): void
