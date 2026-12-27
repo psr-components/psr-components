@@ -342,7 +342,7 @@ final class Loop implements Scheduler
 
     public function deadline(Frame $frame, int $nanoseconds): void
     {
-        $frame->due = self::after($this->now(), $nanoseconds);
+        $frame->due = self::after($this->virtual instanceof VirtualClock ? $this->now() : hrtime(true), $nanoseconds);
         $frame->pending = true;
         ++$frame->owner->deadlines;
     }
@@ -498,22 +498,24 @@ final class Loop implements Scheduler
             $late = [];
             $timers = $this->timers;
 
-            if ($timers instanceof Timers && $timers->count() > 0) {
-                $now = $this->now();
+            if ($timers instanceof Timers && ($due = $timers->due()) !== null) {
+                $now = $this->virtual instanceof VirtualClock ? $this->now() : hrtime(true);
 
-                while (($waiter = $timers->take($now)) instanceof Waiter) {
-                    if ($waiter instanceof Strand) {
-                        if ($waiter->stream === null) {
-                            $this->wake($waiter);
-                        } else {
-                            $late[] = $waiter;
+                if ($due <= $now) {
+                    while (($waiter = $timers->take($now)) instanceof Waiter) {
+                        if ($waiter instanceof Strand) {
+                            if ($waiter->stream === null) {
+                                $this->wake($waiter);
+                            } else {
+                                $late[] = $waiter;
+                            }
+                        } elseif ($waiter instanceof Frame) {
+                            $waiter->expire();
                         }
-                    } elseif ($waiter instanceof Frame) {
-                        $waiter->expire();
                     }
-                }
 
-                $due = $timers->due();
+                    $due = $timers->due();
+                }
             }
 
             $bounds = $this->bounds;
