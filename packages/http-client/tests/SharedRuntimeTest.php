@@ -163,7 +163,7 @@ it('refuses code that suspends its Fiber itself inside a request', function (): 
     });
 
     expect(static fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
-        ->toThrow(InvalidOption::class, "is a client, which suspends Fibers itself, so Client::concurrently() can't drive it");
+        ->toThrow(InvalidOption::class, 'The client option is a client whose request ran code that suspends its Fiber itself, such as a redirect policy, an event listener or a stream that calls Fiber::suspend(), so the request cannot finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead.');
 });
 
 it('frees the connection of a request whose task is torn down while it waits for the response', function (): void {
