@@ -12,11 +12,14 @@ use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\AltSvc\Registry;
+use PsrComponents\Http\Client\Internal\Batch;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Pool;
+use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\RetryingClient;
 use PsrComponents\Http\Client\Testing\FakeClient;
 use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
+use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Pair;
 use PsrComponents\Http\Client\Tests\Support\RecordingCache;
@@ -272,4 +275,53 @@ it('leaves no connection open or held when the caller is cancelled once the conn
 })->with([
     'before the race returns its winner' => [false],
     'after the race has returned its winner' => [true],
+]);
+
+/** @return array{pending: int, waiting: int, handed: int, streams: int, unaccounted: int} */
+function poolSettled(Client $client): array
+{
+    $pool = (fn(): Pool => $this->pool)->call($client);
+
+    return (fn(): array => [
+        'pending' => count($this->pending),
+        'waiting' => array_sum(array_map(count(...), $this->waiting)),
+        'handed' => count($this->handed),
+        'streams' => array_sum($this->streams),
+        'unaccounted' => array_sum($this->open) - count($this->idle) - array_sum(array_map(count(...), $this->shared)),
+    ])->call($pool);
+}
+
+it('cancels a batch whose caller\'s task is cancelled by a sibling, leaving no slot held, nothing pending and no request counted in flight', function (Closure $start, Http2 $http2, int $perOrigin, int $count): void {
+    $server = $start();
+    $client = new Client(timeout: 5, connectionsPerOrigin: $perOrigin, http2: $http2);
+    $requests = [];
+
+    foreach (array_slice(['a', 'b', 'c', 'd', 'e'], 0, $count) as $key) {
+        $requests[$key] = new Request('GET', $server->uri("/{$key}"));
+    }
+
+    $thrown = cancelledAfter(0.2, static fn(): Responses => Client::concurrently($client, $requests, 4));
+
+    expect($thrown)->toBeInstanceOf(Cancelled::class)
+        ->and(poolSettled($client))->toBe(['pending' => 0, 'waiting' => 0, 'handed' => 0, 'streams' => 0, 'unaccounted' => 0])
+        ->and(Batch::$inFlight)->toBe(0)
+        ->and((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('after')
+        ->and(poolSettled($client))->toBe(['pending' => 0, 'waiting' => 0, 'handed' => 0, 'streams' => 0, 'unaccounted' => 0]);
+})->with([
+    'HTTP/2, four streams on one connection' => [
+        static fn(): TestServer => TestServer::start([[Reply::h2(H2::settings()), Reply::h2(''), Reply::h2(''), Reply::h2(''), Reply::h2(H2::response(9, 200, [], 'after'))->delayed(400_000)]]),
+        Http2::PriorKnowledge,
+        1,
+        4,
+    ],
+    'HTTP/1.1, two in flight, two waiting for a connection and one not pulled' => [
+        static fn(): TestServer => TestServer::start([
+            [Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")->delayed(2_000_000)],
+            [Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")->delayed(2_000_000)],
+            [Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nafter")],
+        ]),
+        Http2::Off,
+        2,
+        5,
+    ],
 ]);
