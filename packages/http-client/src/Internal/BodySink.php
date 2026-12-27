@@ -72,7 +72,7 @@ final class BodySink
     private function write(string $bytes): void
     {
         $this->stored += strlen($bytes);
-        $this->budget?->stored(strlen($bytes));
+        $this->budget?->store(strlen($bytes));
 
         if ($this->limit !== null && $this->stored > $this->limit) {
             throw new Malformed(sprintf('the response body is larger than the maxBodySize option of %d bytes', $this->limit));

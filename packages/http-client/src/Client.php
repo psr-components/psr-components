@@ -174,7 +174,7 @@ final readonly class Client implements ClientInterface
             }
         };
 
-        return Runner::run($send, static fn(): InvalidOption => new InvalidOption('redirectPolicy, streamFactory, responseFactory or altSvc', "or the request's body ran code that suspended its Fiber outside psr-components/async, so the request could not finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead"));
+        return Runner::run($send, 'redirectPolicy, streamFactory, responseFactory or altSvc', "or the request's body ran code that suspended its Fiber outside psr-components/async, so the request could not finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead");
     }
 
     private function allows(RequestInterface $next, ResponseInterface $redirect): bool

@@ -13,16 +13,11 @@ final class Budget
 {
     public const int BYTES = 2_097_152;
 
-    private int $moved = 0;
+    public int $moved = 0;
 
-    public private(set) int $stored = 0;
+    public int $stored = 0;
 
-    public function moved(int $bytes): void
-    {
-        $this->moved += $bytes;
-    }
-
-    public function stored(int $bytes): void
+    public function store(int $bytes): void
     {
         $this->stored += $bytes;
     }

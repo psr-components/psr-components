@@ -77,7 +77,7 @@ final class Connection
             }
 
             $this->wrote = true;
-            $this->budget->moved($written);
+            $this->budget->moved += $written;
             $bytes = substr($bytes, $written);
         }
     }
@@ -104,7 +104,7 @@ final class Connection
 
             if ($data !== false && $data !== '') {
                 $this->received = true;
-                $this->budget->moved(strlen($data));
+                $this->budget->moved += strlen($data);
 
                 return $data;
             }
@@ -139,7 +139,8 @@ final class Connection
     public function idle(): void
     {
         $this->idleSince = hrtime(true);
-        $this->budget->rest();
+        $this->budget->moved = 0;
+        $this->budget->stored = 0;
         $this->wrote = false;
         $this->received = false;
     }
@@ -188,7 +189,8 @@ final class Connection
 
     private function settled(bool $ready): void
     {
-        $this->budget->rest();
+        $this->budget->moved = 0;
+        $this->budget->stored = 0;
 
         if ($ready) {
             return;

@@ -7,7 +7,7 @@ namespace PsrComponents\Http\Client\Internal;
 use Closure;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Runtime;
-use Throwable;
+use PsrComponents\Http\Client\Exceptions\InvalidOption;
 
 /**
  * @internal
@@ -19,10 +19,9 @@ final class Runner
     /**
      * @template T
      * @param Closure(): T $work
-     * @param Closure(): Throwable $refusal
      * @return T
      */
-    public static function run(Closure $work, Closure $refusal): mixed
+    public static function run(Closure $work, string $option, string $refusal): mixed
     {
         if (Runtime::running()) {
             return $work();
@@ -31,7 +30,7 @@ final class Runner
         try {
             return (self::$runtime ??= new Runtime())->run($work);
         } catch (ForeignSuspension) {
-            throw $refusal();
+            throw new InvalidOption($option, $refusal);
         }
     }
 }
