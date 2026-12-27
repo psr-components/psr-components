@@ -6,6 +6,7 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Task;
@@ -111,7 +112,7 @@ it('never holds more requests pulled and unfinished than the limit', function ()
     expect($most)->toBeLessThanOrEqual(2)->and(array_keys($responses->responses))->toBe(['a', 'b', 'c', 'd', 'e']);
 });
 
-it('starts a request when the batch next waits', function (): void {
+it('sends a request as it is pulled', function (): void {
     $log = [];
     $requests = (function () use (&$log): Generator {
         foreach (['a', 'b', 'c'] as $name) {
@@ -128,7 +129,53 @@ it('starts a request when the batch next waits', function (): void {
     });
     Client::concurrently($fake, $requests, limit: 2);
 
-    expect(array_slice($log, 0, 4))->toBe(['yield a', 'yield b', 'send /a', 'send /b']);
+    expect($log)->toBe(['yield a', 'send /a', 'yield b', 'send /b', 'yield c', 'send /c']);
+});
+
+it('takes each response inside the start of its request when the client never waits, so the batch never waits', function (): void {
+    [$responses, $turns] = Tasks::counted(static fn(): Responses => Client::concurrently(answering(), ['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c')], 2));
+
+    expect(array_keys($responses->responses))->toBe(['a', 'b', 'c'])->and($turns)->toBe(0);
+});
+
+it('records a request that fails inside its start and sends the next one as it is pulled', function (): void {
+    $log = [];
+    $requests = (function () use (&$log): Generator {
+        foreach (['a', 'fail', 'c'] as $name) {
+            $log[] = 'yield ' . $name;
+
+            yield $name => at('/' . $name);
+        }
+    })();
+    $fake = new FakeClient();
+    $fake->respond('*', function (RequestInterface $request) use (&$log): Response {
+        $log[] = 'send ' . $request->getUri()->getPath();
+
+        if ($request->getUri()->getPath() === '/fail') {
+            throw new NetworkError($request, NetworkFailure::Connect, false, 'the connection was refused');
+        }
+
+        return new Response(200);
+    });
+    $responses = Client::concurrently($fake, $requests, limit: 2);
+
+    expect($log)->toBe(['yield a', 'send /a', 'yield fail', 'send /fail', 'yield c', 'send /c'])
+        ->and(array_keys($responses->responses))->toBe(['a', 'c'])
+        ->and(array_keys($responses->failures))->toBe(['fail']);
+});
+
+it('sends nothing after a request that throws an exception that is not a client exception inside its start', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET https://api.example.com/a', fn() => throw new LogicException('a bug in a listener'));
+    $fake->respond('*', fn(): Response => new Response(200));
+    $requests = (static function (): Generator {
+        foreach (['a', 'b', 'c', 'd', 'e'] as $name) {
+            yield $name => at('/' . $name);
+        }
+    })();
+
+    expect(fn() => Client::concurrently($fake, $requests, limit: 2))->toThrow(LogicException::class, 'a bug in a listener')
+        ->and(array_map(static fn(RequestInterface $request): string => $request->getUri()->getPath(), $fake->sent()))->toBe(['/a']);
 });
 
 it('waits for a free slot before pulling the next request', function (): void {
@@ -457,26 +504,45 @@ it('refuses a generator of requests that suspends its Fiber itself, naming the r
         ->toThrow(InvalidOption::class, "The requests option is an iterable whose code suspends its Fiber outside psr-components/async, such as a generator that calls Fiber::suspend(), so Client::concurrently() can't pull from it. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition), or pass the requests as an array.");
 });
 
-it('starts none of the requests of a batch cancelled before they start', function (): void {
-    $started = [];
-    Tasks::run(static function () use (&$started): void {
-        $batch = Tasks::spawn(static fn(): Responses => Batch::send(new class ($started) implements ClientInterface {
-            /** @param list<string> $started */
-            public function __construct(private array &$started) {}
+it('sends no request a batch pulls after it was cancelled', function (): void {
+    $sent = new ArrayObject();
+    $client = new class ($sent) implements ClientInterface {
+        /** @param ArrayObject<int, string> $sent */
+        public function __construct(private readonly ArrayObject $sent) {}
 
-            #[Override]
-            public function sendRequest(RequestInterface $request): ResponseInterface
-            {
-                $this->started[] = $request->getUri()->getPath();
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            $this->sent[] = $request->getUri()->getPath();
 
-                return new Response();
-            }
-        }, [at('/one'), at('/two')], 2));
+            return new Response();
+        }
+    };
+    $requests = (static function (): Generator {
+        yield 'one' => at('/one');
+
+        try {
+            Task::sleep(10);
+        } catch (Cancelled) {
+        }
+
+        yield 'two' => at('/two');
+    })();
+    $thrown = Tasks::run(static function () use ($client, $requests): ?Throwable {
+        $batch = Tasks::spawn(static fn(): Responses => Batch::send($client, $requests, 2));
         Task::pass();
         $batch->cancel();
+
+        try {
+            $batch->await();
+        } catch (Throwable $thrown) {
+            return $thrown;
+        }
+
+        return null;
     });
 
-    expect($started)->toBe([]);
+    expect($sent->getArrayCopy())->toBe(['/one'])->and($thrown)->toBeInstanceOf(Cancelled::class);
 });
 
 it('wakes a batch waiting for its last requests once, when the last one finishes', function (): void {
@@ -488,6 +554,8 @@ it('wakes a batch waiting for its last requests once, when the last one finishes
         #[Override]
         public function sendRequest(RequestInterface $request): ResponseInterface
         {
+            Task::pass();
+
             foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT) as $frame) {
                 $batch = $frame['object'] ?? null;
 
@@ -566,6 +634,19 @@ it('throws FiberLimit from a batch that reaches the Fiber limit, once the reques
     expect($thrown)->toBeInstanceOf(FiberLimit::class)
         ->and($client->started)->toBeGreaterThan(0)->toBeLessThan(30)
         ->and($client->finished)->toBe($client->started);
+});
+
+it('sends more requests at once than the Fiber limit allows when none of them waits, each giving its Fiber to the next', function (): void {
+    $path = fiberCap(2);
+
+    try {
+        $responses = Client::concurrently(answering(), manyRequests(30), 30);
+    } finally {
+        Loop::probe();
+        unlink($path);
+    }
+
+    expect($responses->responses)->toHaveCount(30)->and($responses->failures)->toBe([]);
 });
 
 it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber limit while a sibling task runs on', function (): void {
