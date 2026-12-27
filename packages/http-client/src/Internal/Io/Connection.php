@@ -123,6 +123,10 @@ final class Connection
 
     public function available(): ?string
     {
+        if (!$this->open) {
+            throw new Failure(NetworkFailure::Closed, 'the connection was closed while the request waited on it');
+        }
+
         [$data] = Quietly::run(fn(): string|false => fread($this->socket, 65_536));
 
         if ($data === false || ($data === '' && feof($this->socket))) {
