@@ -54,6 +54,10 @@ final class Connection
 
     public function drain(string &$bytes): void
     {
+        if (!$this->open) {
+            throw new Failure(NetworkFailure::Closed, 'the connection was closed while the request was being sent');
+        }
+
         while ($bytes !== '') {
             [$written] = Quietly::run(fn(): int|false => fwrite($this->socket, $bytes));
 
@@ -79,6 +83,10 @@ final class Connection
 
     public function read(Deadline $deadline): string
     {
+        if (!$this->open) {
+            throw new Failure(NetworkFailure::Closed, 'the connection was closed while the request waited on it');
+        }
+
         if ($deadline->passed()) {
             throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
         }
