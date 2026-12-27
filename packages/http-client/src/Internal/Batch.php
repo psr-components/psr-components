@@ -56,7 +56,7 @@ final class Batch
         return Runner::run(static fn(): Responses => new self($client, $limit)->drive($requests));
     }
 
-    public static function refusal(string $client): InvalidOption
+    private static function refusal(string $client): InvalidOption
     {
         return new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", $client));
     }
