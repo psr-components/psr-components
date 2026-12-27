@@ -457,7 +457,6 @@ it('resets the stream of a request whose task is torn down', function (): void {
             Fiber::suspend();
         });
     }))->toThrow(ForeignSuspension::class);
-    gc_collect_cycles();
     stream_set_blocking($peer, false);
     $written = substr((string) fread($peer, 65_536), 24);
     $offset = 0;

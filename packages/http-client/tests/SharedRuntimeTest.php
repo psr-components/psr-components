@@ -184,7 +184,6 @@ it('frees the connection of a request whose task is torn down while it waits for
         Task::sleep(0.05);
         Fiber::suspend();
     }))->toThrow(ForeignSuspension::class);
-    gc_collect_cycles();
     $start = hrtime(true);
 
     expect((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('ok')
@@ -202,7 +201,6 @@ it('lets the next request connect when the task of a request that was connecting
             Task::sleep(0.05);
             Fiber::suspend();
         }))->toThrow(ForeignSuspension::class);
-        gc_collect_cycles();
 
         expect(static fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class, 'the TLS handshake did not finish within 0.3 seconds');
     } finally {

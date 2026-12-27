@@ -359,7 +359,6 @@ it('frees the connections of a batch it refuses for a client that suspends Fiber
 
     expect(fn() => Client::concurrently($stack, ['slow' => new Request('GET', $slow->uri('/slow')), 'foreign' => new Request('GET', $fast->uri('/foreign'))]))
         ->toThrow(InvalidOption::class, 'suspends Fibers itself');
-    gc_collect_cycles();
     $start = hrtime(true);
 
     expect((string) $client->sendRequest(new Request('GET', $slow->uri('/after')))->getBody())->toBe('ok')
