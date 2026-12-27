@@ -33,36 +33,36 @@ The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastes
 
 ## `http-client`
 
-The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI fails a change that makes `Client` take more than 1.10 times the faster of Guzzle and Symfony on any row, and reports the resilient column without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
+The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI fails a change that makes `Client` take more than 1.10 times the faster of Guzzle and Symfony on any row, and reports the resilient column without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-27:
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
-| GET with a 1 KiB response | 22 μs | 22 μs | 47 μs | 56 μs |
-| POST a 64 KiB body | 45 μs | 46 μs | 89 μs | 87 μs |
-| GET with a 1 MiB response | 193 μs | 192 μs | 251 μs | 573 μs |
-| 20 GETs at once, 1 KiB each | 507 μs | 513 μs | 910 μs | 696 μs |
-| GET with a 1 KiB response, HTTP/2 | 76 μs | 79 μs | 103 μs | 109 μs |
-| 20 GETs at once, 1 KiB each, HTTP/2 | 552 μs | 558 μs | 1019 μs | 769 μs |
+| GET with a 1 KiB response | 22 μs | 23 μs | 45 μs | 54 μs |
+| POST a 64 KiB body | 45 μs | 45 μs | 85 μs | 84 μs |
+| GET with a 1 MiB response | 188 μs | 190 μs | 256 μs | 542 μs |
+| 20 GETs at once, 1 KiB each | 495 μs | 504 μs | 867 μs | 648 μs |
+| GET with a 1 KiB response, HTTP/2 | 82 μs | 83 μs | 105 μs | 114 μs |
+| 20 GETs at once, 1 KiB each, HTTP/2 | 510 μs | 505 μs | 988 μs | 773 μs |
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
 ### HTTP/3
 
-The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-23:
+The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-27:
 
 | Operation | psr-components | Guzzle | Symfony |
 |---|---|---|---|
-| GET with a 1 KiB response | 194 μs | 208 μs | 216 μs |
-| GET with a 1 MiB response | 1339 μs | 1525 μs | 1830 μs |
-| 20 GETs at once, 1 KiB each | 1117 μs | 1690 μs | 1362 μs |
+| GET with a 1 KiB response | 190 μs | 196 μs | 212 μs |
+| GET with a 1 MiB response | 1287 μs | 1496 μs | 1796 μs |
+| 20 GETs at once, 1 KiB each | 1072 μs | 1591 μs | 1326 μs |
 
 Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer bench:linux` measures the HTTP/3 rows again on that transport and reports them without gating. The same run gave:
 
 | Operation | psr-components, PHP transport | Guzzle | Symfony |
 |---|---|---|---|
-| GET with a 1 KiB response | 278 μs | 209 μs | 221 μs |
-| GET with a 1 MiB response | 8680 μs | 1528 μs | 1835 μs |
-| 20 GETs at once, 1 KiB each | 2454 μs | 1672 μs | 1391 μs |
+| GET with a 1 KiB response | 259 μs | 197 μs | 209 μs |
+| GET with a 1 MiB response | 8430 μs | 1492 μs | 1827 μs |
+| 20 GETs at once, 1 KiB each | 2344 μs | 1630 μs | 1362 μs |
 
 ## `http-handlers`
 
@@ -180,21 +180,21 @@ The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both i
 
 ## `async`
 
-The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the three on any row except setting and clearing a timeout, which it reports without gating. That row opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.98 times ReactPHP's time, 1.35 times Revolt's and 0.81 times AMPHP's. The rows with a timeout give each wait 5 seconds. Revolt's variants arm a delay callback beside the wait and ReactPHP's add a timer, and both take it out of their loop once the wait ends. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-26:
+The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the three on any row except setting and clearing a timeout, which it reports without gating. That row opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.94 times ReactPHP's time, 1.32 times Revolt's and 0.80 times AMPHP's. The rows with a timeout give each wait 5 seconds. Revolt's variants arm a delay callback beside the wait and ReactPHP's add a timer, and both take it out of their loop once the wait ends. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-26:
 
 | Operation | psr-components | Revolt | AMPHP | React |
 |---|---|---|---|---|
-| Setting and clearing 10,000 timeouts | 5732 μs | 4257 μs | 7095 μs | 2898 μs |
-| 1,000 tasks sleeping 0 to 999 μs each | 6444 μs | 8640 μs | 12411 μs | 9379 μs |
-| Spawning and joining 1,000 tasks | 730 μs | none | 2706 μs | 5351 μs |
-| Starting a loop and running two tasks that each yield once | 17.2 μs | 32.1 μs | 42.2 μs | 20.9 μs |
-| Passing 10,000 values back and forth between two tasks | 7621 μs | none | 15015 μs | none |
-| 1,000 one-byte round trips over a socket pair | 3415 μs | 5095 μs | none | 6959 μs |
-| 1,000 round trips with a timeout on each wait | 4483 μs | 6250 μs | none | 8266 μs |
-| 1,000 round trips while 500 idle sockets are watched | 63584 μs | 62423 μs | none | 62710 μs |
-| 100 tasks yielding 1,000 times each | 26036 μs | 106854 μs | 107633 μs | 244920 μs |
-| 10,000 hand-offs on a condition with a timeout | 8791 μs | 9943 μs | 25785 μs | none |
+| Setting and clearing 10,000 timeouts | 5625 μs | 4263 μs | 7070 μs | 2898 μs |
+| 1,000 tasks sleeping 0 to 999 μs each | 6402 μs | 8529 μs | 12155 μs | 9309 μs |
+| Spawning and joining 1,000 tasks | 731 μs | none | 2709 μs | 5381 μs |
+| Starting a loop and running two tasks that each yield once | 17.6 μs | 32.6 μs | 42.8 μs | 21.2 μs |
+| Passing 10,000 values back and forth between two tasks | 7690 μs | none | 15110 μs | none |
+| 1,000 one-byte round trips over a socket pair | 3452 μs | 5125 μs | none | 6986 μs |
+| 1,000 round trips with a timeout on each wait | 4493 μs | 6415 μs | none | 8297 μs |
+| 1,000 round trips while 500 idle sockets are watched | 63342 μs | 61889 μs | none | 63413 μs |
+| 100 tasks yielding 1,000 times each | 26418 μs | 114700 μs | 107978 μs | 247070 μs |
+| 10,000 hand-offs on a condition with a timeout | 8118 μs | 10056 μs | 26430 μs | none |
 
-On the row that starts a loop and runs two tasks that each yield once, AMPHP's variant calls `EventLoop::run()` a second time after its futures have resolved: without that call, Revolt refuses the new driver the variant sets at the start of the next revolution, with the error `Can't swap the event loop driver while the driver is running`. That second call is about 9 μs of AMPHP's 42.2 μs. AMPHP is not the fastest on that row, so the call does not move the gate. The row with 100 tasks yielding 1,000 times each runs one warm-up revolution before it is measured, where every other row runs the 2 that `phpbench.json` sets as `runner.warmup`.
+On the row that starts a loop and runs two tasks that each yield once, AMPHP's variant calls `EventLoop::run()` a second time after its futures have resolved: without that call, Revolt refuses the new driver the variant sets at the start of the next revolution, with the error `Can't swap the event loop driver while the driver is running`. That second call is about 9 μs of AMPHP's 42.8 μs. AMPHP is not the fastest on that row, so the call does not move the gate. The row with 100 tasks yielding 1,000 times each runs one warm-up revolution before it is measured, where every other row runs the 2 that `phpbench.json` sets as `runner.warmup`.
 
 On PHP 8.6 the runtime and Revolt's `IoPollDriver` wait with `Io\Poll`, AMPHP runs on that Revolt driver, and ReactPHP keeps its `StreamSelectLoop`. CI does not benchmark PHP 8.6: the figures for it come from running `docker run --rm -v "$PWD":/app -w /app php:8.6-cli php -d opcache.enable_cli=1 -d zend.assertions=-1 vendor/bin/phpbench run benchmarks/Async --report=aggregate` by hand several times in the `php:8.6-cli` image (PHP 8.6.0, OPcache, JIT off, assertions off), the latest on 2026-12-26. In the latest run every other gated row took 0.86 times the fastest competitor's time or less. On the 1,000 round trips while 500 idle sockets are watched, psr-components took 1.06 to 1.11 times Revolt's time across those runs, and 1.08 times in the latest, 15.4 ms against 14.2 ms. The difference is setup the row repeats every revolution: the psr-components variant spawns 500 tasks that wait on the idle sockets and cancels them, where Revolt's variant registers 500 callbacks and cancels them, which costs less per socket than a task.
