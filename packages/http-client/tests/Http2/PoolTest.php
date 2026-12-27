@@ -5,11 +5,11 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\H2;
@@ -84,7 +84,7 @@ it('lets waiting requests in once the server raises its stream limit', function 
         public function sendRequest(RequestInterface $request): ResponseInterface
         {
             if ($request->getUri()->getPath() !== '/slow') {
-                Loop::running()->sleep(0.05);
+                Task::sleep(0.05);
             }
 
             $response = $this->client->sendRequest($request);
@@ -150,7 +150,7 @@ it('opens a new connection once the old one drains, and closes the old one after
         public function sendRequest(RequestInterface $request): ResponseInterface
         {
             if ($request->getUri()->getPath() === '/new') {
-                Loop::running()->sleep(0.3);
+                Task::sleep(0.3);
             }
 
             return $this->client->sendRequest($request);

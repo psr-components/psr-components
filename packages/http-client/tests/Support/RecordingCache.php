@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Tests\Support;
 
+use Closure;
 use DateInterval;
 use Psr\SimpleCache\CacheInterface;
 use Throwable;
@@ -24,6 +25,8 @@ final class RecordingCache implements CacheInterface
     public ?Throwable $setError = null;
 
     public bool $refuseSet = false;
+
+    public ?Closure $onSet = null;
 
     public function get(string $key, mixed $default = null): mixed
     {
@@ -46,6 +49,10 @@ final class RecordingCache implements CacheInterface
 
         $this->values[$key] = $value;
         $this->ttls[$key] = \is_int($ttl) ? $ttl : null;
+
+        if ($this->onSet instanceof Closure) {
+            ($this->onSet)();
+        }
 
         return true;
     }

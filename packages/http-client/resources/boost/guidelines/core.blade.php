@@ -32,6 +32,8 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 - With ext-zlib loaded, the client asks for gzip and deflate and returns the decoded body, unless you set `Accept-Encoding` or `Range` yourself.
 - `Tls::insecure()` is the only way to turn off certificate verification.
 - There is no proxy support and no cookie jar.
+- Inside a task of `psr-components/async`, a request suspends only that task: other tasks run while it waits, and canceling the task, or a timeout of a scope around it, ends the request at its next wait and frees its connection. Anywhere else the call blocks until it returns, in a Fiber of another scheduler too. Use one `Client` from one runtime at a time: a request sent under a runtime nested inside a task waits, until its timeout, for a connection that a task of the outer runtime holds.
+- On PHP 8.6 the client waits on sockets with `Io\Poll`. On PHP 8.5 it uses `stream_select()`, which cannot watch a descriptor numbered 1,024 or higher: a request on such a socket throws `NetworkError`, which says so.
 
 #### Retries
 
@@ -57,7 +59,7 @@ $responses->throwIfAnyFailed();
 $user = $responses->responses['user'];
 </code-snippet>
 
-One failure never stops the others: it lands in `$responses->failures` under the request's key.
+One failure never stops the others: it lands in `$responses->failures` under the request's key. A request is pulled from a generator only while fewer than `limit` are unfinished, and is sent when the batch next waits.
 
 ### Testing
 

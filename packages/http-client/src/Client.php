@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client;
 
 use Closure;
-use Fiber;
 use Override;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -28,14 +27,13 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\Io\Race;
 use PsrComponents\Http\Client\Internal\Options;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
 use PsrComponents\Http\Client\Internal\Retryable;
+use PsrComponents\Http\Client\Internal\Runner;
 use PsrComponents\Http\Client\Internal\Safety;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -44,8 +42,6 @@ use Throwable;
 
 final readonly class Client implements ClientInterface
 {
-    private Loop $loop;
-
     private Exchange $exchange;
 
     private Pool $pool;
@@ -109,7 +105,6 @@ final readonly class Client implements ClientInterface
             throw new InvalidOption('http3', $problem);
         }
 
-        $this->loop = new Loop();
         $credentials = Options::credentialHeaders($credentialHeaders);
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio, $credentials);
         $this->follow = new Redirects($streamFactory, $credentials);
@@ -179,15 +174,7 @@ final readonly class Client implements ClientInterface
             }
         };
 
-        if (Loop::active() instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
-            return $send();
-        }
-
-        try {
-            return $this->loop->run($send);
-        } catch (ForeignSuspension $suspension) {
-            throw Batch::refusal($suspension);
-        }
+        return Runner::run($send);
     }
 
     private function allows(RequestInterface $next, ResponseInterface $redirect): bool

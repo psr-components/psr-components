@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
 use Closure;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
 use PsrComponents\Http\Client\Internal\Http3\Session;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
-use PsrComponents\Http\Client\Internal\Io\Loop;
-use PsrComponents\Http\Client\Internal\Io\Task;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -107,18 +104,7 @@ final class H3Session
      */
     public static function concurrently(array $work): array
     {
-        if (Runtime::running()) {
-            return array_values(Tasks::all($work));
-        }
-
-        $loop = Loop::running();
-        $tasks = array_map($loop->spawn(...), $work);
-
-        while (array_filter($tasks, static fn(Task $task): bool => !$task->done) !== []) {
-            $loop->sleep(0.01);
-        }
-
-        return array_map(static fn(Task $task): mixed => $task->result, $tasks);
+        return array_values(Tasks::all($work));
     }
 
     /**

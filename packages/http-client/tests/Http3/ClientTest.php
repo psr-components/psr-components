@@ -9,7 +9,6 @@ use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\Setting;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
@@ -17,6 +16,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Session;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Stream;
@@ -343,7 +343,7 @@ it('answers a GET sent while an upload fills the send buffer before that upload 
     ftruncate($file, $size);
     $read = null;
 
-    $statuses = new Loop()->run(static function () use ($client, $server, $file, &$read): array {
+    $statuses = Tasks::run(static function () use ($client, $server, $file, &$read): array {
         return H3Session::concurrently([
             static fn(): int => $client->sendRequest(new Request('POST', $server->uri('/upload'), [], new Stream($file)))->getStatusCode(),
             static function () use ($client, $server, $file, &$read): int {

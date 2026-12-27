@@ -5,13 +5,11 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
-use PsrComponents\Http\Client\Internal\Batch;
-use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Testing\FakeClient;
@@ -85,7 +83,30 @@ it('returns an empty collection for no requests', function (): void {
     expect($responses->responses)->toBe([])->and($responses->failures)->toBe([]);
 });
 
-it('pulls requests from a generator only as slots free up', function (): void {
+it('never holds more requests pulled and unfinished than the limit', function (): void {
+    $pulled = 0;
+    $finished = 0;
+    $most = 0;
+    $requests = (function () use (&$pulled, &$finished, &$most): Generator {
+        foreach (['a', 'b', 'c', 'd', 'e'] as $name) {
+            ++$pulled;
+            $most = max($most, $pulled - $finished);
+
+            yield $name => at('/' . $name);
+        }
+    })();
+    $fake = new FakeClient();
+    $fake->respond('*', function () use (&$finished): Response {
+        ++$finished;
+
+        return new Response(200);
+    });
+    $responses = Client::concurrently($fake, $requests, limit: 2);
+
+    expect($most)->toBeLessThanOrEqual(2)->and(array_keys($responses->responses))->toBe(['a', 'b', 'c', 'd', 'e']);
+});
+
+it('starts a request when the batch next waits', function (): void {
     $log = [];
     $requests = (function () use (&$log): Generator {
         foreach (['a', 'b', 'c'] as $name) {
@@ -100,10 +121,9 @@ it('pulls requests from a generator only as slots free up', function (): void {
 
         return new Response(200);
     });
-    $responses = Client::concurrently($fake, $requests, limit: 2);
+    Client::concurrently($fake, $requests, limit: 2);
 
-    expect($log)->toBe(['yield a', 'send /a', 'yield b', 'send /b', 'yield c', 'send /c'])
-        ->and(array_keys($responses->responses))->toBe(['a', 'b', 'c']);
+    expect(array_slice($log, 0, 4))->toBe(['yield a', 'yield b', 'send /a', 'send /b']);
 });
 
 it('waits for a free slot before pulling the next request', function (): void {
@@ -255,7 +275,7 @@ it('abandons a batch inside a batch that stops', function (): void {
     $outer = new FakeClient();
     $outer->respond('GET https://api.example.com/inner', fn(): Response => new Response(200, [], (string) count(Client::concurrently($client, [new Request('GET', $server->uri('/x')), new Request('GET', $server->uri('/y'))])->responses)));
     $outer->respond('GET https://api.example.com/broken', function (): never {
-        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
 
         throw new LogicException('a bug in the outer batch');
     });
@@ -294,16 +314,22 @@ it('lets a generator send its own request while the batch holds the connection',
     $pages = TestServer::start([[waitedOk(300_000), waitedOk(0)]]);
     $items = TestServer::start([[waitedOk(50_000), waitedOk(0)]]);
     $client = new Client(timeout: 5, connectionsPerOrigin: 1);
-    $requests = (function () use ($client, $pages, $items): Generator {
+    $start = hrtime(true);
+    $waited = 0.0;
+    $requests = (function () use ($client, $pages, $items, $start, &$waited): Generator {
         yield 'slow' => new Request('GET', $pages->uri('/slow'));
         yield 'other' => new Request('GET', $items->uri('/other'));
+        Task::sleep(0.05);
         $client->sendRequest(new Request('GET', $pages->uri('/page')));
+        $waited = (float) (hrtime(true) - $start) / 1e9;
 
         yield 'fromPage' => new Request('GET', $items->uri('/from-page'));
     })();
     $responses = Client::concurrently($client, $requests, limit: 5);
 
-    expect(array_keys($responses->responses))->toBe(['slow', 'other', 'fromPage']);
+    expect(array_keys($responses->responses))->toBe(['slow', 'other', 'fromPage'])
+        ->and($waited)->toBeGreaterThanOrEqual(0.3)
+        ->and(array_map(count(...), $pages->connections()))->toBe([2]);
 });
 
 it('frees the connections of a batch it refuses for a client that suspends Fibers itself', function (): void {
@@ -340,16 +366,16 @@ it('does not resume a request that waits again after its nested batch stopped', 
     $fake = new FakeClient();
     $fake->respond('GET https://api.example.com/stubborn', function () use (&$resumed): Response {
         try {
-            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(1);
+            Task::sleep(1);
         } catch (Throwable) {
-            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.02);
+            Task::sleep(0.02);
             $resumed = true;
         }
 
         return new Response(200);
     });
     $fake->respond('GET https://api.example.com/broken', function (): never {
-        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.01);
+        Task::sleep(0.01);
 
         throw new LogicException('a bug in the inner batch');
     });
@@ -360,7 +386,7 @@ it('does not resume a request that waits again after its nested batch stopped', 
         } catch (LogicException) {
         }
 
-        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.1);
+        Task::sleep(0.1);
 
         return new Response(200);
     });
@@ -376,7 +402,7 @@ it('abandons a nested batch whose generator is waiting when the outer batch stop
     $outer->respond('GET https://api.example.com/nested', function () use ($client, $slow): Response {
         $requests = (function () use ($slow): Generator {
             yield 'slow' => new Request('GET', $slow->uri('/slow'));
-            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.5);
+            Task::sleep(0.5);
 
             yield 'later' => new Request('GET', $slow->uri('/later'));
         })();
@@ -384,7 +410,7 @@ it('abandons a nested batch whose generator is waiting when the outer batch stop
         return new Response(200, [], (string) count(Client::concurrently($client, $requests)->responses));
     });
     $outer->respond('GET https://api.example.com/broken', function (): never {
-        PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
 
         throw new LogicException('a bug in the outer batch');
     });
@@ -401,7 +427,7 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
         #[Override]
         public function sendRequest(RequestInterface $request): ResponseInterface
         {
-            PsrComponents\Http\Client\Internal\Io\Loop::running()->sleep(0.01);
+            Task::sleep(0.01);
             Fiber::suspend();
 
             return new Response(200);
@@ -414,19 +440,4 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
     expect(fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
         ->toThrow(InvalidOption::class, 'which suspends Fibers itself, so Client::concurrently() can\'t drive it')
         ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
-});
-
-it('names no client for a fiber that suspends itself after it sent a batch request', function (): void {
-    Client::concurrently(answering(), [at('/a')]);
-    $loop = new Loop();
-    $refusal = null;
-
-    try {
-        $loop->run(static fn() => $loop->spawn(static fn() => Fiber::suspend()));
-    } catch (ForeignSuspension $suspension) {
-        $refusal = Batch::refusal($suspension)->getMessage();
-    }
-
-    expect($refusal)->toContain('is a client, which suspends Fibers itself')
-        ->and($refusal)->not->toContain(FakeClient::class);
 });

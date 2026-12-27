@@ -14,6 +14,7 @@ use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Clock\SystemClock;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
@@ -143,6 +144,8 @@ final readonly class RetryingClient implements ClientInterface
             if ($body->isSeekable()) {
                 $body->rewind();
             }
+        } catch (Cancelled $cancelled) {
+            throw $cancelled;
         } catch (Throwable) {
             return false;
         }

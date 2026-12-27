@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal;
 
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
 use Throwable;
 
@@ -81,6 +82,10 @@ final class BodySink
 
     private static function unstored(Throwable $error): Malformed
     {
+        if ($error instanceof Cancelled) {
+            throw $error;
+        }
+
         return new Malformed('the response body could not be stored: ' . rtrim($error->getMessage(), '.'), 0, $error);
     }
 }
