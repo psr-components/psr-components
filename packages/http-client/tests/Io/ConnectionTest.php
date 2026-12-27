@@ -104,3 +104,117 @@ it('fails a read as Closed, not with a TypeError, when the connection is already
     expect(fn() => $connection->read(Deadline::in(5)))->toThrow(Failure::class, 'the connection was closed while the request waited on it')
         ->and(is_resource($server))->toBeTrue();
 });
+
+/** @return resource */
+function filledFile(int $bytes)
+{
+    $file = tmpfile();
+
+    if ($file === false) {
+        throw new RuntimeException('no temporary file');
+    }
+
+    for ($left = $bytes; $left > 0; $left -= 1_048_576) {
+        fwrite($file, str_repeat('r', min($left, 1_048_576)));
+    }
+
+    rewind($file);
+
+    return $file;
+}
+
+function readThrough(Connection $connection, int $most = PHP_INT_MAX): int
+{
+    $read = 0;
+
+    while ($read < $most && ($data = $connection->read(Deadline::in(5))) !== '') {
+        $read += strlen($data);
+    }
+
+    return $read;
+}
+
+it('lets other tasks run once for each 2 MiB it reads without waiting, and not at all below that', function (int $bytes, int $passes): void {
+    $connection = new Connection('http://a:80', filledFile($bytes));
+
+    expect(Tasks::counted(static fn(): int => readThrough($connection)))->toBe([$bytes, $passes]);
+})->with([
+    '1 MiB' => [1_048_576, 0],
+    '2 MiB' => [2_097_152, 0],
+    '8 MiB' => [8_388_608, 3],
+]);
+
+it('lets other tasks run once for each 2 MiB it writes without waiting, and not at all below that', function (int $bytes, int $passes): void {
+    $file = tmpfile();
+    $connection = new Connection('http://a:80', $file);
+
+    expect(Tasks::counted(static function () use ($connection, $bytes): int {
+        for ($left = $bytes; $left > 0; $left -= 65_536) {
+            $connection->write(str_repeat('w', min($left, 65_536)), Deadline::in(5));
+        }
+
+        return $bytes;
+    }))->toBe([$bytes, $passes])
+        ->and(fstat($file)['size'] ?? 0)->toBe($bytes);
+})->with([
+    '64 KiB' => [65_536, 0],
+    '1 MiB' => [1_048_576, 0],
+    '8 MiB' => [8_388_608, 3],
+]);
+
+it('starts counting again for each request it carries', function (): void {
+    $connection = new Connection('http://a:80', filledFile(3_145_728));
+    $other = new Connection('http://a:80', filledFile(3_145_728));
+
+    expect(Tasks::counted(static function () use ($connection): int {
+        readThrough($connection, 1_572_864);
+        $connection->idle();
+
+        return readThrough($connection);
+    })[1])->toBe(0)
+        ->and(Tasks::counted(static function () use ($other): int {
+            readThrough($other, 1_572_864);
+
+            return readThrough($other);
+        })[1])->toBe(1);
+});
+
+it('fails a read as Closed when another task closes the connection while the reader lets it run', function (): void {
+    $connection = new Connection('http://a:80', filledFile(4_194_304));
+
+    $failure = Tasks::run(static function () use ($connection): ?Failure {
+        Tasks::spawn(static fn() => $connection->close());
+
+        try {
+            readThrough($connection);
+        } catch (Failure $failure) {
+            return $failure;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe('the connection was closed while the request waited on it');
+});
+
+it('fails a write as Closed when another task closes the connection while the writer lets it run', function (): void {
+    $connection = new Connection('http://a:80', tmpfile());
+
+    $failure = Tasks::run(static function () use ($connection): ?Failure {
+        Tasks::spawn(static fn() => $connection->close());
+
+        try {
+            for ($i = 0; $i < 64; ++$i) {
+                $connection->write(str_repeat('w', 65_536), Deadline::in(5));
+            }
+        } catch (Failure $failure) {
+            return $failure;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($failure?->getMessage())->toBe('the connection was closed while the request was being sent');
+});

@@ -325,7 +325,7 @@ final class Session implements Multiplexed
 
         try {
             while (true) {
-                $this->connection->drain($this->outbox);
+                $this->connection->drain($this->outbox, true);
 
                 if ($this->queued - strlen($this->outbox) >= $until) {
                     return;
