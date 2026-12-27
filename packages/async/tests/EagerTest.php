@@ -8,6 +8,7 @@ use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\ScopeClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
@@ -136,13 +137,69 @@ it('fails the scope of an eager task that throws before it waits, without throwi
         ->and($log)->toBe(['spawn returned a finished task', 'spawner cancelled at its next wait']);
 });
 
-it('throws ScopeClosed from an eager spawn() on a scope that has returned, and starts nothing', function (): void {
-    $ran = false;
+/** @return array{alive: int, unstarted: int} */
+function fiberCounts(): array
+{
+    return [
+        'alive' => (int) new ReflectionProperty(Loop::class, 'alive')->getValue(),
+        'unstarted' => (int) new ReflectionProperty(Loop::class, 'unstarted')->getValue(),
+    ];
+}
+
+it('throws ScopeClosed from an eager spawn() on a scope that has returned, starts nothing and leaves the counts as they were', function (): void {
+    $ran = new ArrayObject();
     $leaked = Scope::open(static fn(Scope $scope): Scope => $scope);
 
-    expect(static fn(): Task => Scope::open(static fn(): Task => $leaked->spawn(static function () use (&$ran): void {
-        $ran = true;
-    }, eager: true)))->toThrow(ScopeClosed::class)->and($ran)->toBeFalse();
+    [$before, $thrown, $after] = Scope::open(static function () use ($leaked, $ran): array {
+        $before = fiberCounts();
+        $thrown = null;
+
+        try {
+            $leaked->spawn(static function () use ($ran): void {
+                $ran['ran'] = true;
+            }, eager: true);
+        } catch (ScopeClosed $thrown) {
+        }
+
+        return [$before, $thrown, fiberCounts()];
+    });
+
+    expect($thrown)->toBeInstanceOf(ScopeClosed::class)
+        ->and($after)->toBe($before)
+        ->and($before['unstarted'])->toBe(0)
+        ->and($ran->getArrayCopy())->toBe([]);
+});
+
+it('ends an eager task on a scope whose timeout has passed cancelled, without running its work, and the scope throws TimedOut', function (): void {
+    $log = new ArrayObject();
+    $caught = null;
+    [, $clock] = Virtual::run(static function () use ($log, &$caught): void {
+        try {
+            Scope::open(static function (Scope $scope) use ($log): void {
+                try {
+                    Task::sleep(5);
+                } catch (Cancelled) {
+                    $log[] = 'deadline passed';
+                }
+
+                $child = $scope->spawn(static function () use ($log): void {
+                    $log[] = 'child ran';
+                }, eager: true);
+                $log[] = $child->done ? 'done at once' : 'not done yet';
+
+                try {
+                    $child->await();
+                } catch (Cancelled) {
+                    $log[] = 'child ended cancelled';
+                }
+            }, timeout: 1);
+        } catch (TimedOut $caught) {
+        }
+    });
+
+    expect($log->getArrayCopy())->toBe(['deadline passed', 'done at once', 'child ended cancelled'])
+        ->and($caught)->toBeInstanceOf(TimedOut::class)
+        ->and(Virtual::elapsed($clock))->toBe(1.0);
 });
 
 it('ends an eager task on a cancelled scope cancelled, without running its work, before spawn() returns', function (): void {
@@ -485,14 +542,17 @@ it('resumes eager tasks from the loop, at the depth of tasks started lazily', fu
     expect(count($depths))->toBe(400)->and(array_unique($depths))->toHaveCount(1);
 });
 
-it('runs every task of Scope::all() and Scope::race() after the caller waits, as before', function (): void {
-    $log = [];
-    Scope::all([static function () use (&$log): void {
-        $log[] = 'all ran';
-    }]);
-    Scope::race([static function () use (&$log): void {
-        $log[] = 'race ran';
-    }]);
+it('starts the tasks of Scope::all() and Scope::race() once the caller waits, after it has pulled on', function (): void {
+    $log = new ArrayObject();
+    $work = static function (string $name) use ($log): Generator {
+        yield static function () use ($log, $name): void {
+            $log[] = $name . ' ran';
+        };
 
-    expect($log)->toBe(['all ran', 'race ran']);
+        $log[] = $name . ' pulled on';
+    };
+    Scope::all($work('all'));
+    Scope::race($work('race'));
+
+    expect($log->getArrayCopy())->toBe(['all pulled on', 'all ran', 'race pulled on', 'race ran']);
 });
