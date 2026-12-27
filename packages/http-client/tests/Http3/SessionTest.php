@@ -775,8 +775,9 @@ it('fails a parked request as Closed and cancels its stream when the reader is c
     $server = H3Server::start([H3Reply::silent(), H3Reply::raw(H3::headers([[':status', '200'], ['content-length', '6']]) . H3::data('abc') . H3::data('def'), fin: false)]);
     $get = H3::get($server);
     $writing = new Condition();
-    [$results, $closed] = Tasks::run(static function () use ($server, $get, $writing, $sinkFor): array {
-        $session = new Session(H3::connect($server));
+    [$results, $closed, $stops] = Tasks::run(static function () use ($server, $get, $writing, $sinkFor): array {
+        $quic = new SpyQuic(H3::connect($server));
+        $session = new Session($quic);
         $results = [];
         $reader = Tasks::spawn(static function () use ($session, $get, &$results): void {
             $results['reader'] = H3Session::send($session, $get, timeout: 2);
@@ -792,13 +793,14 @@ it('fails a parked request as Closed and cancels its stream when the reader is c
             Task::sleep(0.01);
         }
 
-        return [$results, $session->closed()];
+        return [$results, $session->closed(), $quic->stops];
     });
     $parked = $results['parked'];
 
     expect($results['reader'])->toBeInstanceOf(Cancelled::class)
         ->and($parked instanceof Failure ? [$parked->failure, $parked->sent, $parked->getMessage()] : $parked)->toBe([NetworkFailure::Closed, true, 'the response body could not be stored because the task storing it for the shared connection was cancelled'])
         ->and($closed)->toBeFalse()
+        ->and($stops)->toEqualCanonicalizing([[4, ErrorCode::RequestCancelled->value], [0, ErrorCode::RequestCancelled->value]])
         ->and(H3Session::settled($server->events(...), static fn(array $events): bool => \count($events) >= 2))->toEqualCanonicalizing([['STOP_SENDING', 4, ErrorCode::RequestCancelled->value], ['STOP_SENDING', 0, ErrorCode::RequestCancelled->value]]);
 })->with([
     'while it writes the body' => [static fn(Condition $writing): Closure => WaitingStream::sinkFor(0.2, $writing)],
