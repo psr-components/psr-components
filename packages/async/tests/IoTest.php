@@ -14,6 +14,7 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\HookDriver;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\ProbeClock;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
@@ -672,4 +673,96 @@ it('throws Cancelled from a wait with a timeout and a condition, and stops watch
     });
 
     expect($caught)->toBeInstanceOf(Cancelled::class)->and(Watched::count())->toBe(0);
+});
+
+it('resumes a waiting task and a task a wait made ready in the order they became ready', function (): void {
+    $driver = new HookDriver();
+    [$a, $b] = Pairs::sockets();
+    $log = $driver->loop()->run(static function () use ($driver, $a, $b): array {
+        $log = [];
+        $condition = new Condition();
+        Scope::open(static function (Scope $scope) use ($driver, $condition, $a, $b, &$log): void {
+            $scope->spawn(static function () use ($condition, &$log): void {
+                $condition->wait();
+                $log[] = 'woken';
+            });
+            Task::pass();
+            fwrite($b, 'x');
+            $driver->waiting = static function () use ($condition): ?array {
+                $condition->wake();
+
+                return null;
+            };
+            $log[] = Io::readable($a) ? 'readable' : 'timed out';
+        });
+
+        return $log;
+    });
+
+    expect($log)->toBe(['woken', 'readable']);
+});
+
+it('cancels a task whose timed wait another task, made ready during that wait, cancels', function (): void {
+    $driver = new HookDriver();
+    [$a, $b] = Pairs::sockets();
+    $log = $driver->loop()->run(static function () use ($driver, $a): array {
+        $log = [];
+        $condition = new Condition();
+        Scope::open(static function (Scope $scope) use ($driver, $condition, $a, &$log): void {
+            $task = $scope->spawn(static function () use ($driver, $condition, $a, &$log): void {
+                $driver->waiting = static function () use ($condition): array {
+                    $condition->wake();
+
+                    return [];
+                };
+
+                try {
+                    Io::readable($a, 5);
+                    $log[] = 'returned';
+                } catch (Cancelled) {
+                    $log[] = 'cancelled';
+                }
+            });
+            $condition->wait();
+            $task->cancel();
+        });
+
+        return [$log, Watched::count()];
+    });
+
+    expect($log)->toBe([['cancelled'], 0]);
+});
+
+it('fails the run, and not the waiting task, when the driver fails a wait', function (): void {
+    $driver = new HookDriver();
+    [$a, $b] = Pairs::sockets();
+    $seen = [];
+    $driver->waiting = static fn(): never => throw new DomainException('the wait failed');
+
+    expect(static fn() => $driver->loop()->run(static function () use ($a, &$seen): void {
+        try {
+            Io::readable($a);
+        } catch (Throwable $error) {
+            $seen[] = $error::class;
+
+            throw $error;
+        }
+    }))->toThrow(DomainException::class, 'the wait failed')
+        ->and($seen)->not->toContain(DomainException::class);
+});
+
+it('times out two tasks waiting on streams at once', function (): void {
+    [$a, $b] = Pairs::sockets();
+    [$c, $d] = Pairs::sockets();
+    $log = [];
+    Scope::open(static function (Scope $scope) use ($a, $c, &$log): void {
+        $scope->spawn(static function () use ($a, &$log): void {
+            $log[] = Io::readable($a, 0.01);
+        });
+        $scope->spawn(static function () use ($c, &$log): void {
+            $log[] = Io::readable($c, 0.02);
+        });
+    });
+
+    expect($log)->toBe([false, false])->and(Watched::count())->toBe(0);
 });
