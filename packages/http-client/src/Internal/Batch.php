@@ -37,6 +37,8 @@ final class Batch
 
     private int $most = -1;
 
+    private bool $settled = false;
+
     private readonly Condition $finished;
 
     private function __construct(private readonly ClientInterface $client, private readonly int $limit)
@@ -67,6 +69,7 @@ final class Batch
         } catch (ForeignSuspension) {
             throw self::refusal(get_debug_type($this->client));
         } finally {
+            $this->settled = true;
             self::$inFlight -= $this->unfinished;
         }
 
@@ -150,13 +153,22 @@ final class Batch
             } catch (ClientExceptionInterface $failure) {
                 $this->failures[$key] = $failure;
             } finally {
-                --self::$inFlight;
-
-                if (--$this->unfinished <= $this->most) {
-                    $this->most = -1;
-                    $this->finished->wake();
-                }
+                $this->finish();
             }
         });
+    }
+
+    private function finish(): void
+    {
+        if ($this->settled) {
+            return;
+        }
+
+        --self::$inFlight;
+
+        if (--$this->unfinished <= $this->most) {
+            $this->most = -1;
+            $this->finished->wake();
+        }
     }
 }

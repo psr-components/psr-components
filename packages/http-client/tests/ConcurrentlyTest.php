@@ -468,6 +468,31 @@ it('counts no request in flight once a batch is cancelled before its requests st
     expect([$before, $started, Batch::$inFlight])->toBe([0, [], 0]);
 });
 
+it('counts no request in flight once a refused client lets go of the Fibers it kept', function (): void {
+    $kept = [];
+    $client = new class ($kept) implements ClientInterface {
+        /** @param list<mixed> $kept */
+        public function __construct(private array &$kept) {}
+
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            $this->kept[] = Fiber::getCurrent();
+            Fiber::suspend();
+
+            return new Response(200);
+        }
+    };
+
+    expect(fn() => Client::concurrently($client, [at('/a'), at('/b')], 2))->toThrow(InvalidOption::class, 'suspends Fibers itself');
+    $held = count($kept);
+    $kept = [];
+    gc_collect_cycles();
+
+    expect($held)->toBeGreaterThan(0)
+        ->and(Batch::$inFlight)->toBe(0);
+});
+
 it('wakes a batch waiting for its last requests once, when the last one finishes', function (): void {
     $parked = [];
     Batch::send(new class ($parked) implements ClientInterface {
