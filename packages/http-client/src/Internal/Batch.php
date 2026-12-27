@@ -35,6 +35,8 @@ final class Batch
 
     private int $most = -1;
 
+    private bool $broken = false;
+
     private readonly Condition $finished;
 
     private function __construct(private readonly ClientInterface $client, private readonly int $limit)
@@ -97,6 +99,10 @@ final class Batch
                 $this->check($key, $request);
                 $this->start($scope, $key, $request);
                 $this->await($this->limit - 1);
+
+                if ($this->broken) {
+                    break;
+                }
             }
         } catch (Cancelled $cancelled) {
             throw $cancelled;
@@ -147,6 +153,10 @@ final class Batch
                 } catch (ClientExceptionInterface $failure) {
                     $this->failures[$key] = $failure;
                 } finally {
+                    if (!isset($this->responses[$key]) && !isset($this->failures[$key])) {
+                        $this->broken = true;
+                    }
+
                     if (--$this->unfinished <= $this->most) {
                         $this->most = -1;
                         $this->finished->wake();

@@ -164,19 +164,26 @@ it('records a request that fails inside its start and sends the next one as it i
         ->and(array_keys($responses->failures))->toBe(['fail']);
 });
 
-it('sends nothing after a request that throws an exception that is not a client exception inside its start', function (): void {
+it('pulls nothing more once a request throws an exception that is not a client exception inside its start', function (string $broken, array $pulled): void {
     $fake = new FakeClient();
-    $fake->respond('GET https://api.example.com/a', fn() => throw new LogicException('a bug in a listener'));
+    $fake->respond('GET https://api.example.com/' . $broken, fn() => throw new LogicException('a bug in a listener'));
     $fake->respond('*', fn(): Response => new Response(200));
-    $requests = (static function (): Generator {
-        foreach (['a', 'b', 'c', 'd', 'e'] as $name) {
+    $log = new ArrayObject();
+    $requests = (static function () use ($log): Generator {
+        foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $name) {
+            $log[] = $name;
+
             yield $name => at('/' . $name);
         }
     })();
 
-    expect(fn() => Client::concurrently($fake, $requests, limit: 2))->toThrow(LogicException::class, 'a bug in a listener')
-        ->and(array_map(static fn(RequestInterface $request): string => $request->getUri()->getPath(), $fake->sent()))->toBe(['/a']);
-});
+    expect(fn() => Client::concurrently($fake, $requests, limit: 10))->toThrow(LogicException::class, 'a bug in a listener')
+        ->and($log->getArrayCopy())->toBe($pulled)
+        ->and(array_map(static fn(RequestInterface $request): string => $request->getUri()->getPath(), $fake->sent()))->toBe(array_map(static fn(string $name): string => '/' . $name, $pulled));
+})->with([
+    'in the first request' => ['a', ['a']],
+    'in a later request' => ['c', ['a', 'b', 'c']],
+]);
 
 it('waits for a free slot before pulling the next request', function (): void {
     $server = TestServer::start([[waitedOk(150_000)], [waitedOk(150_000)], [waitedOk(150_000)]]);
