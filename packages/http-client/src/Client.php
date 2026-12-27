@@ -230,6 +230,9 @@ final readonly class Client implements ClientInterface
 
     private function open(RequestInterface $request, string $origin, Deadline $deadline): Connection
     {
+        $opened = false;
+        $failure = null;
+
         try {
             $registry = $this->registry;
             $connection = match (true) {
@@ -238,10 +241,13 @@ final readonly class Client implements ClientInterface
                 default => Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2),
             };
             $this->pool->opened($connection);
-        } catch (Throwable $error) {
-            $this->pool->failed($origin, $error instanceof Failure ? $error : null);
-
-            throw $error instanceof Failure ? new NetworkError($request, $error->failure, false, $error->getMessage()) : $error;
+            $opened = true;
+        } catch (Failure $failure) {
+            throw new NetworkError($request, $failure->failure, false, $failure->getMessage());
+        } finally {
+            if (!$opened) {
+                $this->pool->failed($origin, $failure);
+            }
         }
 
         return $connection;
@@ -259,6 +265,7 @@ final readonly class Client implements ClientInterface
     private function over(Connection $connection, RequestInterface $request, Deadline $deadline, ?string $target, bool $opened): ResponseInterface
     {
         $answered = false;
+        $response = null;
 
         try {
             $response = $this->exchange->send($request, $connection, $deadline, $target, $answered);
@@ -270,12 +277,14 @@ final readonly class Client implements ClientInterface
                 $connection->reusable = false;
             }
 
-            $connection->shared() ? $this->pool->finished($connection) : $this->pool->discard($connection);
-
             throw $error;
+        } finally {
+            match (true) {
+                $connection->shared() => $this->pool->finished($connection),
+                $response instanceof ResponseInterface => $this->pool->release($connection),
+                default => $this->pool->discard($connection),
+            };
         }
-
-        $connection->shared() ? $this->pool->finished($connection) : $this->pool->release($connection);
 
         return $response;
     }

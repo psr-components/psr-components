@@ -353,6 +353,7 @@ final class Pool
         $condition = new Condition();
         $id = spl_object_id($condition);
         $this->waiting[$origin][$id] = [$condition, $fresh, $avoid];
+        $waited = false;
 
         try {
             do {
@@ -365,13 +366,15 @@ final class Pool
                     }
                 }
             } while (!isset($this->handed[$id]) && !$deadline->passed());
-        } catch (Throwable $error) {
-            $this->giveBack($origin, $this->claim($origin, $id));
 
-            throw $error;
+            $waited = true;
+        } finally {
+            $given = $this->claim($origin, $id);
+
+            if (!$waited) {
+                $this->giveBack($origin, $given);
+            }
         }
-
-        $given = $this->claim($origin, $id);
 
         if ($given instanceof Failure) {
             throw $given;
