@@ -139,7 +139,7 @@ it('writes a request on an idle connection before it pulls the next', function (
     $received = null;
     $requests = (function () use ($server, &$received): Generator {
         yield 'first' => new Request('GET', $server->uri('/first'));
-        $received = count($server->received());
+        $received = $server->awaitReceived(2);
 
         yield 'second' => new Request('GET', $server->uri('/second'));
     })();

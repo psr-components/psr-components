@@ -113,6 +113,17 @@ final class TestServer
         return array_merge(...$this->connections() ?: [[]]);
     }
 
+    public function awaitReceived(int $count): int
+    {
+        $deadline = microtime(true) + 10;
+
+        while (($received = $this->requestsLogged()) < $count && microtime(true) < $deadline) {
+            usleep(1_000);
+        }
+
+        return $received;
+    }
+
     /** @return list<list<string>> */
     public function connections(): array
     {
@@ -154,6 +165,21 @@ final class TestServer
     public function accepted(): int
     {
         return count($this->marked('accepted'));
+    }
+
+    private function requestsLogged(): int
+    {
+        $count = 0;
+
+        foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $entry = json_decode($line, true);
+
+            if (is_array($entry) && isset($entry['request'])) {
+                ++$count;
+            }
+        }
+
+        return $count;
     }
 
     /** @return list<int> */
