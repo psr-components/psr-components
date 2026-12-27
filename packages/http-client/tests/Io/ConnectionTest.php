@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Task;
+use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -217,4 +218,16 @@ it('fails a write as Closed when another task closes the connection while the wr
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toBe('the connection was closed while the request was being sent');
+});
+
+it('fails a check for waiting bytes as Closed, not with a TypeError, when the connection is already closed', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    $connection = new Connection('http://example.test:80', $client, '2');
+    $session = new Session($connection);
+    $connection->close();
+
+    expect(fn() => $connection->available())->toThrow(Failure::class, 'the connection was closed while the request waited on it')
+        ->and(fn() => $session->alive())->toThrow(Failure::class, 'the connection was closed while the request waited on it')
+        ->and(is_resource($server))->toBeTrue();
 });
