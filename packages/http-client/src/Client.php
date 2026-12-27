@@ -174,7 +174,7 @@ final readonly class Client implements ClientInterface
             }
         };
 
-        return Runner::run($send);
+        return Runner::run($send, static fn(): RequestError => new RequestError($request, 'code that ran for it suspended its Fiber outside psr-components/async, so the request cannot finish. Such code is a redirectPolicy, the streamFactory or a stream it makes, the responseFactory, the altSvc cache or the request body; make it wait through psr-components/async (Task::sleep(), Io or a Condition) instead'));
     }
 
     private function allows(RequestInterface $next, ResponseInterface $redirect): bool

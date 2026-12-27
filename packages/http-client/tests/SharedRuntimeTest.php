@@ -8,8 +8,8 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
-use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
@@ -162,8 +162,17 @@ it('refuses code that suspends its Fiber itself inside a request', function (): 
         return true;
     });
 
-    expect(static fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
-        ->toThrow(InvalidOption::class, 'The client option is a client whose request ran code that suspends its Fiber itself, such as a redirect policy, an event listener or a stream that calls Fiber::suspend(), so the request cannot finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead.');
+    $request = new Request('GET', $redirecting->uri());
+    $thrown = null;
+
+    try {
+        $client->sendRequest($request);
+    } catch (RequestError $error) {
+        $thrown = $error;
+    }
+
+    expect($thrown?->request)->toBe($request)
+        ->and($thrown?->getMessage())->toBe("GET {$redirecting->uri()} cannot be sent: code that ran for it suspended its Fiber outside psr-components/async, so the request cannot finish. Such code is a redirectPolicy, the streamFactory or a stream it makes, the responseFactory, the altSvc cache or the request body; make it wait through psr-components/async (Task::sleep(), Io or a Condition) instead.");
 });
 
 it('frees the connection of a request whose task is torn down while it waits for the response', function (): void {

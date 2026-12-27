@@ -447,6 +447,17 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
         ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
 });
 
+it('refuses a generator of requests that suspends its Fiber itself, naming the requests argument', function (): void {
+    $requests = (static function (): Generator {
+        Fiber::suspend();
+
+        yield at('/a');
+    })();
+
+    expect(static fn(): Responses => Client::concurrently(answering(), $requests))
+        ->toThrow(InvalidOption::class, "The requests option is an iterable whose code suspends its Fiber outside psr-components/async, such as a generator that calls Fiber::suspend(), so Client::concurrently() can't pull from it. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition), or pass the requests as an array.");
+});
+
 it('starts none of the requests of a batch cancelled before they start', function (): void {
     $started = [];
     Tasks::run(static function () use (&$started): void {

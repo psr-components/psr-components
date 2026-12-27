@@ -7,7 +7,7 @@ namespace PsrComponents\Http\Client\Internal;
 use Closure;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Runtime;
-use PsrComponents\Http\Client\Exceptions\InvalidOption;
+use Throwable;
 
 /**
  * @internal
@@ -19,9 +19,10 @@ final class Runner
     /**
      * @template T
      * @param Closure(): T $work
+     * @param Closure(): Throwable $refusal
      * @return T
      */
-    public static function run(Closure $work): mixed
+    public static function run(Closure $work, Closure $refusal): mixed
     {
         if (Runtime::running()) {
             return $work();
@@ -30,7 +31,7 @@ final class Runner
         try {
             return (self::$runtime ??= new Runtime())->run($work);
         } catch (ForeignSuspension) {
-            throw new InvalidOption('client', 'is a client whose request ran code that suspends its Fiber itself, such as a redirect policy, an event listener or a stream that calls Fiber::suspend(), so the request cannot finish. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition) instead');
+            throw $refusal();
         }
     }
 }
