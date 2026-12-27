@@ -35,6 +35,8 @@ final class Batch
 
     private int $unfinished = 0;
 
+    private int $most = -1;
+
     private readonly Condition $finished;
 
     private function __construct(private readonly ClientInterface $client, private readonly int $limit)
@@ -114,6 +116,7 @@ final class Batch
     private function await(int $most): void
     {
         while ($this->unfinished > $most) {
+            $this->most = $most;
             $this->finished->wait();
         }
     }
@@ -147,9 +150,12 @@ final class Batch
             } catch (ClientExceptionInterface $failure) {
                 $this->failures[$key] = $failure;
             } finally {
-                --$this->unfinished;
                 --self::$inFlight;
-                $this->finished->wake();
+
+                if (--$this->unfinished <= $this->most) {
+                    $this->most = -1;
+                    $this->finished->wake();
+                }
             }
         });
     }
