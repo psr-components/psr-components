@@ -230,9 +230,10 @@ it('leaves no connection open or held when the caller is cancelled once the conn
     gc_collect_cycles();
     $before = openSockets();
     $thrown = null;
+    $connecting = null;
     $won = new Condition();
 
-    Scope::open(static function (Scope $scope) use ($client, $pair, $cache, $won, $deferred, &$thrown): void {
+    Scope::open(static function (Scope $scope) use ($client, $pair, $cache, $won, $deferred, &$thrown, &$connecting): void {
         $caller = $scope->spawn(static function () use ($client, $pair, &$thrown): void {
             try {
                 $client->sendRequest(new Request('GET', $pair->uri('/raced')));
@@ -244,21 +245,31 @@ it('leaves no connection open or held when the caller is cancelled once the conn
                 }
             }
         });
-        $cache->onSet = $deferred ? $won->wake(...) : $caller->cancel(...);
+        $cancel = static function () use ($client, $caller, &$connecting): void {
+            $connecting = isset(poolHolds($client)['pending']);
+            $caller->cancel();
+        };
+        $cache->onSet = $deferred ? $won->wake(...) : $cancel;
 
         if ($deferred) {
-            $scope->spawn(static function () use ($won, $caller): void {
+            $scope->spawn(static function () use ($client, $won, $cancel): void {
                 $won->wait();
-                $caller->cancel();
+
+                while (isset(poolHolds($client)['pending'])) {
+                    Task::pass();
+                }
+
+                $cancel();
             });
         }
     });
     gc_collect_cycles();
 
-    expect($thrown)->toBeInstanceOf(Cancelled::class)
+    expect($connecting)->toBe(!$deferred)
+        ->and($thrown)->toBeInstanceOf(Cancelled::class)
         ->and(poolHolds($client))->toBe([])
         ->and(openSockets())->toBe($before);
 })->with([
     'before the race returns its winner' => [false],
-    'after the race has picked its winner' => [true],
+    'after the race has returned its winner' => [true],
 ]);
