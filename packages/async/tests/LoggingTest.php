@@ -483,6 +483,44 @@ it('lets go of the loop it ran inside once its run has returned', function (): v
     expect($kept->get())->toBeNull()->and($inner->run(static fn(): string => 'again'))->toBe('again');
 });
 
+it('names the spawner, timed over its whole run, and then the eager task whose first leg alone stalled', function (): void {
+    $records = new Records();
+    $child = 0;
+    $spawner = __LINE__ + 1;
+    new Runtime(logger: $records, stall: 0.04)->run(static function () use (&$child): void {
+        Scope::open(static function (Scope $scope) use (&$child): void {
+            $child = __LINE__ + 1;
+            $scope->spawn(static function (): void {
+                usleep(160_000);
+                Task::pass();
+            }, eager: true);
+        });
+    });
+
+    $warnings = $records->warnings();
+    expect(array_map(static fn(array $warning): mixed => $warning['context']['line'], $warnings))->toBe([$spawner, $child])
+        ->and($warnings[1]['context']['seconds'])->toBeGreaterThanOrEqual(0.16)
+        ->and($warnings[0]['context']['seconds'])->toBeGreaterThanOrEqual($warnings[1]['context']['seconds'])
+        ->and(array_column($warnings, 'message'))->toBe(array_fill(0, 2, 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.'))
+        ->and($records->fibers)->toBe([null, null, null]);
+});
+
+it('names only the spawner when it stalls after an eager task whose first leg did not', function (): void {
+    $records = new Records();
+    $spawner = __LINE__ + 1;
+    new Runtime(logger: $records, stall: 0.04)->run(static function (): void {
+        Scope::open(static function (Scope $scope): void {
+            $scope->spawn(static function (): void {
+                Task::pass();
+            }, eager: true);
+            usleep(160_000);
+        });
+    });
+
+    $warnings = $records->warnings();
+    expect($warnings)->toHaveCount(1)->and($warnings[0]['context']['line'])->toBe($spawner);
+});
+
 it('does not count the time its logger takes to write a dropped throwable as a stall', function (): void {
     $records = new Records(before: static function (): void {
         usleep(160_000);

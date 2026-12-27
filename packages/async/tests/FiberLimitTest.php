@@ -396,6 +396,132 @@ it('still fails the task, and its scope, with FiberLimit when PHP itself cannot 
         ->and(alive())->toBe($base + 1);
 });
 
+it('starts an eager task on a Fiber inside spawn(), counting it as alive and not as waiting to start', function (): void {
+    $base = $this->base;
+    $seen = new Runtime()->run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $before = [alive(), unstarted()];
+        $scope->spawn(static function (): void {
+            Task::pass();
+        }, eager: true);
+
+        return [$before, [alive(), unstarted()]];
+    }));
+
+    expect($seen)->toBe([[$base + 1, 0], [$base + 2, 0]]);
+});
+
+it('gives the Fiber of an eager task that finished in its first leg to the next task, so the cap is never reached', function (): void {
+    Loop::probe(capFile($this->base + 3), 1);
+    $spawned = new Runtime()->run(static fn(): int => Scope::open(static function (Scope $scope): int {
+        for ($spawned = 0; $spawned < 50; ++$spawned) {
+            $scope->spawn(static fn(): int => 1, eager: true);
+        }
+
+        return $spawned;
+    }));
+
+    expect($spawned)->toBe(50)->and(alive())->toBe($this->base + 2);
+});
+
+it('throws FiberLimit from an eager spawn() at the cap before the task starts, and leaves the counts as they were', function (): void {
+    $cap = $this->base + 14;
+    Loop::probe(capFile($cap), 1);
+
+    [$spawned, $limit, $before, $after] = new Runtime()->run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $ran = 0;
+        $spawned = 0;
+        $limit = null;
+        $before = [];
+
+        try {
+            while ($spawned < 1_000) {
+                $before = [alive(), unstarted(), $ran];
+                $scope->spawn(static function () use (&$ran): void {
+                    ++$ran;
+                    Task::pass();
+                }, eager: true);
+                ++$spawned;
+            }
+        } catch (FiberLimit $limit) {
+        }
+
+        return [$spawned, $limit, $before, [alive(), unstarted(), $ran]];
+    }));
+
+    expect($spawned)->toBe(13)
+        ->and($limit?->fibers)->toBe($cap)
+        ->and($after)->toBe($before)
+        ->and($before)->toBe([$cap, 0, 13]);
+});
+
+it('starts a task spawned eagerly by a task being torn down lazily, and runs it in place', function (): void {
+    Loop::probe(capFile($this->base + 14), 1);
+    $seen = new ArrayObject();
+
+    expect(static fn() => new Runtime()->run(static function () use ($seen): void {
+        try {
+            Fiber::suspend();
+        } finally {
+            Scope::open(static function (Scope $scope) use ($seen): void {
+                $tasks = [];
+
+                for ($number = 0; $number < 3; ++$number) {
+                    $tasks[] = $scope->spawn(static function () use ($seen): void {
+                        $seen['ran'] = true;
+                    }, eager: true);
+                }
+
+                $seen['spawned'] = unstarted();
+                $seen['tasks'] = $tasks;
+            });
+            $seen['joined'] = unstarted();
+        }
+    }))->toThrow(ForeignSuspension::class)
+        ->and($seen['ran'] ?? false)->toBeFalse()
+        ->and(array_map(static fn(Task $task): bool => $task->done, $seen['tasks']))->toBe([true, true, true])
+        ->and([$seen['spawned'], $seen['joined']])->toBe([3, 0])
+        ->and(unstarted())->toBe(0)
+        ->and(Scope::all(passing(13)))->toHaveCount(13);
+});
+
+it('leaves nothing ready, timed, watched or waiting to start when a run with eager tasks alive ends', function (Closure $end, ?string $thrown): void {
+    $runtime = new Runtime();
+    [$reader, $writer] = Pairs::sockets();
+    $caught = null;
+
+    try {
+        $runtime->run(static function () use ($end, $reader, $writer): void {
+            Scope::open(static function (Scope $scope) use ($end, $reader, $writer): void {
+                $scope->spawn(static function (): void {
+                    Task::sleep(0.05);
+                }, eager: true);
+                $scope->spawn(static function () use ($reader): void {
+                    Io::readable($reader, 1);
+                }, eager: true);
+                $scope->spawn(static function (): void {
+                    Task::pass();
+                    Task::pass();
+                }, eager: true);
+                $end($writer);
+            });
+        });
+    } catch (Throwable $caught) {
+    }
+
+    expect($caught === null ? null : $caught::class)->toBe($thrown)
+        ->and(leftovers($runtime))->toBe(['ready' => 0, 'timers' => 0, 'watching' => 0, 'unstarted' => 0]);
+})->with([
+    'return' => [static function (mixed $writer): void {
+        fwrite($writer, 'x');
+    }, null],
+    'exception' => [static function (): never {
+        throw new DomainException('the body broke');
+    }, DomainException::class],
+    'teardown' => [static function (): void {
+        Fiber::suspend();
+    }, ForeignSuspension::class],
+]);
+
 it('sets no cap where the mapping limit cannot be read', function (string $contents): void {
     Loop::probe($contents === '' ? sys_get_temp_dir() . '/psr-async-absent-' . bin2hex(random_bytes(4)) : mappingsFile($contents), 1);
 
