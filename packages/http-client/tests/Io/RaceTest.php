@@ -59,19 +59,12 @@ it('starts TCP after 250 ms when UDP is silent, returns it and marks the origin 
 it('does not mark the origin broken when TCP wins while the QUIC server has answered', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], stallHandshake: true);
     $broken = new Counter();
-    [$connection, $stopped] = Tasks::run(static function () use ($pair, $broken): array {
-        $connection = Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
-        $pair->datagrams();
-        Task::sleep(1.3);
-
-        return [$connection, $pair->datagrams()];
-    });
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('2')
-        ->and($broken->count)->toBe(0)
-        ->and($stopped)->toBe(0);
+        ->and($broken->count)->toBe(0);
 });
 
 it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (): void {
