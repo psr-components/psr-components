@@ -6,6 +6,8 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\FiberLimit;
+use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
@@ -516,4 +518,101 @@ it('wakes a batch waiting for its last requests once, when the last one finishes
     }, [at('/one'), at('/two'), at('/three')], 5);
 
     expect($parked)->toBe([true, true, true]);
+});
+
+function fiberCap(int $more): string
+{
+    Loop::drain();
+    $alive = new ReflectionProperty(Loop::class, 'alive')->getValue();
+    $path = (string) tempnam(sys_get_temp_dir(), 'psr-http-fibers-');
+    file_put_contents($path, (string) intdiv(((is_int($alive) ? $alive : 0) + $more) * 16 + 6, 7));
+    Loop::probe($path, 1);
+
+    return $path;
+}
+
+function sleepingClient(): ClientInterface
+{
+    return new class implements ClientInterface {
+        public int $started = 0;
+
+        public int $finished = 0;
+
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            ++$this->started;
+            Task::sleep(0.01);
+            ++$this->finished;
+
+            return new Response();
+        }
+    };
+}
+
+/** @return array<string, Request> */
+function manyRequests(int $count): array
+{
+    $requests = [];
+
+    for ($i = 0; $i < $count; ++$i) {
+        $requests["r{$i}"] = at("/{$i}");
+    }
+
+    return $requests;
+}
+
+it('throws FiberLimit from a batch that reaches the Fiber limit, once the requests it started have finished', function (): void {
+    $client = sleepingClient();
+    $path = fiberCap(6);
+
+    try {
+        $thrown = null;
+
+        try {
+            Client::concurrently($client, manyRequests(30), 30);
+        } catch (Throwable $caught) {
+            $thrown = $caught;
+        }
+    } finally {
+        Loop::probe();
+        unlink($path);
+    }
+
+    expect($thrown)->toBeInstanceOf(FiberLimit::class)
+        ->and($client->started)->toBeGreaterThan(0)->toBeLessThan(30)
+        ->and($client->finished)->toBe($client->started)
+        ->and(Batch::$inFlight)->toBe(0);
+});
+
+it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber limit while a sibling task runs on', function (): void {
+    $client = sleepingClient();
+    $path = fiberCap(8);
+
+    try {
+        [$thrown, $siblingRunning, $inFlight] = Tasks::run(static function () use ($client): array {
+            $sibling = Tasks::spawn(static function (): void {
+                for ($i = 0; $i < 300; ++$i) {
+                    Task::sleep(0.01);
+                }
+            });
+            $thrown = null;
+
+            try {
+                Client::concurrently($client, manyRequests(30), 30);
+            } catch (Throwable $caught) {
+                $thrown = $caught;
+            }
+
+            return [$thrown, !$sibling->done, Batch::$inFlight];
+        });
+    } finally {
+        Loop::probe();
+        unlink($path);
+    }
+
+    expect($thrown)->toBeInstanceOf(FiberLimit::class)
+        ->and($siblingRunning)->toBeTrue()
+        ->and($client->finished)->toBe($client->started)
+        ->and($inFlight)->toBe(0);
 });
