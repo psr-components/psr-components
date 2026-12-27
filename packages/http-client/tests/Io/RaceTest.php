@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Http2;
-use PsrComponents\Http\Client\Internal\Abandoned;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Race;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Counter;
@@ -15,6 +15,7 @@ use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Pair;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Uri;
@@ -30,24 +31,21 @@ it('waits 250 ms for QUIC before it starts TCP', function (): void {
 
 it('returns the QUIC connection when the server answers over UDP and never opens TCP', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], []);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('3')
         ->and($pair->tcp->accepted())->toBe(0)
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 });
 
 it('starts TCP after 250 ms when UDP is silent, returns it and marks the origin broken once', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[]]);
-    $loop = new Loop();
     $broken = new Counter();
     $started = hrtime(true);
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $elapsed = (hrtime(true) - $started) / 1e9;
     $protocol = $connection->protocol;
     $connection->close();
@@ -55,56 +53,55 @@ it('starts TCP after 250 ms when UDP is silent, returns it and marks the origin 
     expect($protocol)->toBe('2')
         ->and($elapsed)->toBeGreaterThanOrEqual(0.25)->toBeLessThan(1.0)
         ->and($broken->count)->toBe(1)
-        ->and($pair->datagrams())->toBeGreaterThan(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($pair->datagrams())->toBeGreaterThan(0);
 });
 
 it('does not mark the origin broken when TCP wins while the QUIC server has answered', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], stallHandshake: true);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    [$connection, $stopped] = Tasks::run(static function () use ($pair, $broken): array {
+        $connection = Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+        $pair->datagrams();
+        Task::sleep(1.3);
+
+        return [$connection, $pair->datagrams()];
+    });
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('2')
         ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($stopped)->toBe(0);
 });
 
 it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (): void {
     $pair = Pair::refused(static fn(int $port): array => [[]]);
-    $loop = new Loop();
     $broken = new Counter();
     $started = hrtime(true);
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $elapsed = (hrtime(true) - $started) / 1e9;
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('2')
         ->and($elapsed)->toBeLessThan(0.25)
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it('falls back to TCP and marks the origin broken when it rejects the HTTP/3 certificate', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], trusted: false);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('2')
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it('negotiates only HTTP/1.1 over the TCP it falls back to when HTTP/2 is off', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[]]);
-    $loop = new Loop();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Off, new Counter()(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Off, new Counter()(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -113,29 +110,25 @@ it('negotiates only HTTP/1.1 over the TCP it falls back to when HTTP/2 is off', 
 
 it('returns QUIC when it finishes first after TCP started, and closes the TCP attempt', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::noHandshake()]], [], handshakeDelayMs: 400);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('3')
         ->and($pair->tcp->awaitEnd()->accepted())->toBe(1)
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 });
 
 it('waits for a slow QUIC handshake when TCP is refused, without marking the origin broken', function (): void {
     $server = H3Server::start([], handshakeDelayMs: 400);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($server->uri()), $server->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($server->uri()), $server->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('3')
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 });
 
 it("throws TCP's failure and marks the origin broken when both refuse", function (): void {
@@ -143,9 +136,8 @@ it("throws TCP's failure and marks the origin broken when both refuse", function
     $name = (string) stream_socket_get_name($probe, false);
     $port = (int) substr($name, (int) strrpos($name, ':') + 1);
     fclose($probe);
-    $loop = new Loop();
     $broken = new Counter();
-    $failure = $loop->run(static function () use ($port, $broken): ?Failure {
+    $failure = Tasks::run(static function () use ($port, $broken): ?Failure {
         try {
             Race::connect(new Uri('https://127.0.0.1:' . $port . '/'), Tls::insecure(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
@@ -157,15 +149,13 @@ it("throws TCP's failure and marks the origin broken when both refuse", function
 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
         ->and($failure?->getMessage())->not->toContain('UDP')
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it("marks the origin broken when QUIC fails after TCP started, and throws TCP's failure when TCP fails too", function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::noHandshake()]], [], trusted: false, handshakeDelayMs: 400);
-    $loop = new Loop();
     $broken = new Counter();
-    $failure = $loop->run(static function () use ($pair, $broken): ?Failure {
+    $failure = Tasks::run(static function () use ($pair, $broken): ?Failure {
         try {
             Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
@@ -177,29 +167,25 @@ it("marks the origin broken when QUIC fails after TCP started, and throws TCP's 
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
         ->and($failure?->getMessage())->toBe('the TLS handshake did not finish within 2 seconds')
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it('marks the origin broken when QUIC fails after TCP started, and returns TCP when it connects later', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::handshakeAfter(3_500_000)]], [], trusted: false, handshakeDelayMs: 400);
-    $loop = new Loop();
     $broken = new Counter();
-    $connection = $loop->run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
     expect($protocol)->toBe('2')
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it("waits for QUIC when TCP is refused, then marks the origin broken and throws TCP's failure when QUIC fails too", function (): void {
     $server = H3Server::start([], trusted: false, handshakeDelayMs: 400);
-    $loop = new Loop();
     $broken = new Counter();
     $started = hrtime(true);
-    $failure = $loop->run(static function () use ($server, $broken): ?Failure {
+    $failure = Tasks::run(static function () use ($server, $broken): ?Failure {
         try {
             Race::connect(new Uri($server->uri()), $server->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
@@ -213,15 +199,13 @@ it("waits for QUIC when TCP is refused, then marks the origin broken and throws 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
         ->and($failure?->getMessage())->not->toContain('UDP')
         ->and($elapsed)->toBeGreaterThan(0.4)
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 });
 
 it("marks the origin broken when UDP stays silent until the caller's own deadline passes", function (float $timeout): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);
-    $loop = new Loop();
     $broken = new Counter();
-    $failure = $loop->run(static function () use ($pair, $broken, $timeout): ?Failure {
+    $failure = Tasks::run(static function () use ($pair, $broken, $timeout): ?Failure {
         try {
             Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
@@ -232,15 +216,13 @@ it("marks the origin broken when UDP stays silent until the caller's own deadlin
     });
 
     expect($failure)->toBeInstanceOf(Failure::class)
-        ->and($broken->count)->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(1);
 })->with(['before TCP starts' => [0.1], 'after TCP started' => [0.5]]);
 
 it("does not mark the origin broken when the QUIC server answered but the caller's own deadline passed before the handshake finished", function (float $timeout): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::noHandshake()]], [], stallHandshake: true);
-    $loop = new Loop();
     $broken = new Counter();
-    $failure = $loop->run(static function () use ($pair, $broken, $timeout): ?Failure {
+    $failure = Tasks::run(static function () use ($pair, $broken, $timeout): ?Failure {
         try {
             Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
@@ -251,48 +233,48 @@ it("does not mark the origin broken when the QUIC server answered but the caller
     });
 
     expect($failure)->toBeInstanceOf(Failure::class)
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 })->with(['before TCP starts' => [0.1], 'after TCP started' => [0.5]]);
 
-it('closes both attempts without marking the origin broken when its caller is abandoned mid-race', function (): void {
+it('closes both attempts without marking the origin broken when its caller is cancelled mid-race', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);
-    $loop = new Loop();
     $broken = new Counter();
-    [$thrown, $stopped] = $loop->run(static function () use ($loop, $pair, $broken): array {
-        $caller = $loop->spawn(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    [$thrown, $stopped] = Tasks::run(static function () use ($pair, $broken): array {
+        $thrown = null;
+        $caller = Tasks::spawn(static function () use ($pair, $broken, &$thrown): void {
+            try {
+                Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+            } catch (Cancelled $cancelled) {
+                $thrown = $cancelled;
+
+                throw $cancelled;
+            }
+        });
         UdpServer::eventually(static fn(): bool => $pair->tcp->accepted() === 1);
-        $loop->cancel($caller->fiber);
-
-        try {
-            $caller->fiber->throw(new Abandoned('The batch stopped.'));
-            $thrown = null;
-        } catch (Abandoned $caught) {
-            $thrown = $caught;
-        }
-
+        $caller->cancel();
+        UdpServer::eventually(static function () use (&$thrown): bool {
+            return $thrown instanceof Cancelled;
+        });
         $pair->datagrams();
-        Loop::running()->sleep(1.3);
+        Task::sleep(1.3);
 
         return [$thrown, $pair->datagrams()];
     });
 
-    expect($thrown)->toBeInstanceOf(Abandoned::class)
+    expect($thrown)->toBeInstanceOf(Cancelled::class)
         ->and($stopped)->toBe(0)
         ->and($pair->tcp->awaitEnd()->accepted())->toBe(1)
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 });
 
-it('lets the loop abandon both attempts without marking the origin broken when another task fails', function (): void {
+it('cancels both attempts without marking the origin broken when a sibling task fails', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);
-    $loop = new Loop();
     $broken = new Counter();
     $error = null;
 
     try {
-        $loop->run(static function () use ($loop, $pair, $broken): Connection {
-            $loop->spawn(static function () use ($pair): never {
+        Tasks::run(static function () use ($pair, $broken): Connection {
+            Tasks::spawn(static function () use ($pair): never {
                 UdpServer::eventually(static fn(): bool => $pair->tcp->accepted() === 1);
 
                 throw new RuntimeException('another task failed');
@@ -306,33 +288,37 @@ it('lets the loop abandon both attempts without marking the origin broken when a
 
     expect($error?->getMessage())->toBe('another task failed')
         ->and($pair->tcp->awaitEnd()->accepted())->toBe(1)
-        ->and($broken->count)->toBe(0)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($broken->count)->toBe(0);
 });
 
-it('closes the connection that won when its caller is abandoned before the race returns it', function (): void {
+it('closes the connection that won when its caller is cancelled before the race returns it', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[]]);
-    $loop = new Loop();
     $calls = 0;
-    $thrown = $loop->run(static function () use ($loop, $pair, &$calls): ?Abandoned {
-        $caller = Fiber::getCurrent() ?? throw new LogicException('no fiber');
-        $abandon = static function () use ($loop, $caller, &$calls): void {
-            ++$calls;
-            $loop->cancel($caller);
-            $caller->throw(new Abandoned('The batch stopped.'));
-        };
+    $thrown = Tasks::run(static function () use ($pair, &$calls): ?Cancelled {
+        $thrown = null;
+        $caller = null;
+        $caller = Tasks::spawn(static function () use ($pair, &$calls, &$caller, &$thrown): void {
+            $cancel = static function () use (&$calls, &$caller): void {
+                ++$calls;
+                $caller?->cancel();
+            };
 
-        try {
-            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $abandon);
-        } catch (Abandoned $caught) {
-            return $caught;
-        }
+            try {
+                Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $cancel);
+            } catch (Cancelled $cancelled) {
+                $thrown = $cancelled;
 
-        return null;
+                throw $cancelled;
+            }
+        });
+        UdpServer::eventually(static function () use (&$thrown): bool {
+            return $thrown instanceof Cancelled;
+        });
+
+        return $thrown;
     });
 
-    expect($thrown)->toBeInstanceOf(Abandoned::class)
+    expect($thrown)->toBeInstanceOf(Cancelled::class)
         ->and($calls)->toBe(1)
-        ->and($pair->tcp->awaitEnd()->accepted())->toBe(1)
-        ->and($loop->run(static fn(): int => 1))->toBe(1);
+        ->and($pair->tcp->awaitEnd()->accepted())->toBe(1);
 });
