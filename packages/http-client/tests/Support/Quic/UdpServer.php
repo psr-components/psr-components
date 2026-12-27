@@ -6,11 +6,9 @@ namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
 use Closure;
 use PsrComponents\Async\Io;
-use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Quic\Php\Packets;
 use PsrComponents\Http\Client\Internal\Quic\Php\PacketType;
@@ -103,11 +101,7 @@ final class UdpServer
                 return false;
             }
 
-            if (Runtime::running()) {
-                Task::sleep(self::POLL_SECONDS);
-            } else {
-                Loop::running()->sleep(self::POLL_SECONDS);
-            }
+            Task::sleep(self::POLL_SECONDS);
         }
 
         return true;

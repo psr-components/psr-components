@@ -8,6 +8,10 @@ use Closure;
 use Fiber;
 use LogicException;
 use Psr\Http\Message\UriInterface;
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task as AsyncTask;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -23,9 +27,11 @@ final class Race
 
     private ?QuicConnection $quic = null;
 
-    private ?Task $quicAttempt = null;
+    /** @var Task|AsyncTask<Connection|Failure>|null */
+    private Task|AsyncTask|null $quicAttempt = null;
 
-    private ?Task $tcpAttempt = null;
+    /** @var Task|AsyncTask<Connection|Failure>|null */
+    private Task|AsyncTask|null $tcpAttempt = null;
 
     private bool $racing = false;
 
@@ -34,30 +40,73 @@ final class Race
     /** @var list<Connection> */
     private array $connections = [];
 
-    /**
-     * @psalm-param Fiber $caller
-     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $caller
-     * @param Closure(): void $broken
-     */
-    private function __construct(private readonly Loop $loop, private readonly Fiber $caller, private readonly Closure $broken, private readonly Deadline $deadline) {}
+    private readonly Condition $settled;
+
+    /** @param Closure(): void $broken */
+    private function __construct(private readonly Closure $broken, private readonly Deadline $deadline)
+    {
+        $this->settled = new Condition();
+    }
 
     /** @param Closure(): void $broken */
     public static function connect(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
     {
-        $race = new self(Loop::running(), Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $broken, $deadline);
+        $race = new self($broken, $deadline);
         $kept = null;
 
         try {
-            return $kept = $race->run($uri, $tls, $connectTimeout, $http2);
+            return $kept = Runtime::running()
+                ? Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $tls, $connectTimeout, $http2))
+                : $race->run(Fiber::getCurrent() ?? throw new LogicException('A race runs only inside Loop::run().'), $uri, $tls, $connectTimeout, $http2);
         } finally {
             $race->release($kept);
         }
     }
 
-    private function run(UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
+    private function within(Scope $scope, UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
     {
         $deadline = $this->deadline;
-        $quic = $this->attempt(fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
+
+        try {
+            $quic = $this->spawn($scope, fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
+            $this->quicAttempt = $quic;
+            $this->settled->wait(min(self::DELAY, $deadline->remaining()));
+
+            if ($quic->done) {
+                $outcome = $quic->await();
+
+                if ($outcome instanceof Connection) {
+                    return $outcome;
+                }
+
+                $this->blame();
+
+                return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
+            }
+
+            $this->racing = true;
+            $tcp = $this->spawn($scope, static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
+            $this->tcpAttempt = $tcp;
+
+            while ($this->connections === [] && !array_all([$quic, $tcp], static fn(AsyncTask $attempt): bool => $attempt->done)) {
+                $this->settled->wait();
+            }
+
+            return $this->connections[0] ?? self::connection($tcp->await());
+        } finally {
+            $this->cancelled = true;
+            $scope->cancel();
+        }
+    }
+
+    /**
+     * @psalm-param Fiber $caller
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $caller
+     */
+    private function run(Fiber $caller, UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
+    {
+        $deadline = $this->deadline;
+        $quic = $this->attempt($caller, fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
         $this->quicAttempt = $quic;
         $this->await(Deadline::in(self::DELAY), $quic);
 
@@ -74,7 +123,7 @@ final class Race
         }
 
         $this->racing = true;
-        $tcp = $this->attempt(static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
+        $tcp = $this->attempt($caller, static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
         $this->tcpAttempt = $tcp;
         $this->await(null, $quic, $tcp);
 
@@ -119,7 +168,10 @@ final class Race
             $this->blame();
         }
 
-        $this->quic?->close(ErrorCode::NoError->value);
+        if ($this->quicAttempt instanceof Task) {
+            $this->quic?->close(ErrorCode::NoError->value);
+        }
+
         $this->stop($this->quicAttempt);
     }
 
@@ -148,23 +200,58 @@ final class Race
         }
     }
 
-    private function stop(?Task $attempt): void
+    /** @param Task|AsyncTask<Connection|Failure>|null $attempt */
+    private function stop(Task|AsyncTask|null $attempt): void
     {
+        if ($attempt instanceof AsyncTask) {
+            $attempt->cancel();
+
+            return;
+        }
+
         if (!$attempt instanceof Task || $attempt->done || !$attempt->fiber->isSuspended()) {
             return;
         }
 
-        $this->loop->cancel($attempt->fiber);
+        Loop::running()->cancel($attempt->fiber);
         $attempt->fiber->throw(new Failure(NetworkFailure::Connect, 'the connection race for this origin ended before this attempt finished'));
     }
 
     /**
      * @param Closure(): Connection $connect
      * @param Closure(Connection|Failure): void $done
+     * @return AsyncTask<Connection|Failure>
      */
-    private function attempt(Closure $connect, Closure $done): Task
+    private function spawn(Scope $scope, Closure $connect, Closure $done): AsyncTask
     {
-        return $this->loop->spawn(function () use ($connect, $done): Connection|Failure {
+        return $scope->spawn(function () use ($connect, $done): Connection|Failure {
+            try {
+                try {
+                    $outcome = $connect();
+                } catch (Failure $failure) {
+                    $outcome = $failure;
+                }
+
+                $done($outcome);
+
+                return $outcome;
+            } finally {
+                $this->settled->wake();
+            }
+        });
+    }
+
+    /**
+     * @psalm-param Fiber $caller
+     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $caller
+     * @param Closure(): Connection $connect
+     * @param Closure(Connection|Failure): void $done
+     */
+    private function attempt(Fiber $caller, Closure $connect, Closure $done): Task
+    {
+        $loop = Loop::running();
+
+        return $loop->spawn(static function () use ($loop, $caller, $connect, $done): Connection|Failure {
             try {
                 $outcome = $connect();
             } catch (Failure $failure) {
@@ -172,7 +259,7 @@ final class Race
             }
 
             $done($outcome);
-            $this->loop->wake($this->caller);
+            $loop->wake($caller);
 
             return $outcome;
         });
@@ -182,7 +269,7 @@ final class Race
     {
         foreach ($tasks as $task) {
             while (!$task->done) {
-                if (!$this->loop->park($deadline)) {
+                if (!Loop::running()->park($deadline)) {
                     return;
                 }
             }
