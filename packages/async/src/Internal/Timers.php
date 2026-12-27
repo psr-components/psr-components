@@ -20,14 +20,34 @@ final class Timers
 
         $waiter->due = $due;
         $waiter->order = $this->counter++;
+
+        if ($this->size === 0) {
+            $this->heap[0] = $waiter;
+            $waiter->slot = 0;
+            $this->size = 1;
+
+            return;
+        }
+
         $this->siftUp($this->size++, $waiter);
     }
 
     public function clear(Waiter $waiter): void
     {
-        if ($waiter->slot >= 0) {
-            $this->removeAt($waiter->slot);
+        $slot = $waiter->slot;
+
+        if ($slot < 0) {
+            return;
         }
+
+        if ($slot === $this->size - 1) {
+            $waiter->slot = -1;
+            unset($this->heap[--$this->size]);
+
+            return;
+        }
+
+        $this->removeAt($slot);
     }
 
     public function holds(Waiter $waiter): bool
