@@ -64,7 +64,7 @@ $responses->throwIfAnyFailed();
 $user = $responses->responses['user'];
 ```
 
-One failure never stops the others: it lands in `$responses->failures` under the request's key. A request is pulled from a generator only while fewer than `limit` are unfinished, and is sent when the batch next waits.
+One failure never stops the others: it lands in `$responses->failures` under the request's key. A request is pulled from a generator only while fewer than `limit` are unfinished and starts as soon as it is pulled, so through a client that never waits it is sent before the next is pulled. Through `Client`, a request that starts on an idle HTTP/1.1 connection, or on an HTTP/2 connection with no stream open, is written at once, and one that needs a new connection begins to connect. The rest of that connection's opening, a request on an HTTP/2 connection that already has a stream open, and a request that waits for a connection, because its origin has `connectionsPerOrigin` in use or may share one still opening, go out the next time the batch waits: when `limit` requests are unfinished, when the generator ends, or when the generator waits through `psr-components/async`.
 
 ## Testing
 

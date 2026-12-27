@@ -112,7 +112,7 @@ it('never holds more requests pulled and unfinished than the limit', function ()
     expect($most)->toBeLessThanOrEqual(2)->and(array_keys($responses->responses))->toBe(['a', 'b', 'c', 'd', 'e']);
 });
 
-it('starts a request when the batch next waits', function (): void {
+it('sends a request as it is pulled', function (): void {
     $log = [];
     $requests = (function () use (&$log): Generator {
         foreach (['a', 'b', 'c'] as $name) {
@@ -129,10 +129,32 @@ it('starts a request when the batch next waits', function (): void {
     });
     Client::concurrently($fake, $requests, limit: 2);
 
-    expect(array_slice($log, 0, 4))->toBe(['yield a', 'yield b', 'send /a', 'send /b']);
+    expect($log)->toBe(['yield a', 'send /a', 'yield b', 'send /b', 'yield c', 'send /c']);
 });
 
-it('records a request that fails with a client exception and goes on pulling', function (): void {
+it('writes a request on an idle connection before it pulls the next', function (): void {
+    $server = TestServer::start([[waitedOk(0), waitedOk(0)], [waitedOk(0)]]);
+    $client = new Client(timeout: 5);
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    $received = null;
+    $requests = (function () use ($server, &$received): Generator {
+        yield 'first' => new Request('GET', $server->uri('/first'));
+        $received = count($server->received());
+
+        yield 'second' => new Request('GET', $server->uri('/second'));
+    })();
+    $responses = Client::concurrently($client, $requests, limit: 2);
+
+    expect($received)->toBe(2)->and(array_keys($responses->responses))->toBe(['first', 'second']);
+});
+
+it('takes each response inside the start of its request when the client never waits, so the batch never waits', function (): void {
+    [$responses, $turns] = Tasks::counted(static fn(): Responses => Client::concurrently(answering(), ['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c')], 2));
+
+    expect(array_keys($responses->responses))->toBe(['a', 'b', 'c'])->and($turns)->toBe(0);
+});
+
+it('records a request that fails inside its start and sends the next one as it is pulled', function (): void {
     $log = [];
     $requests = (function () use (&$log): Generator {
         foreach (['a', 'fail', 'c'] as $name) {
@@ -153,12 +175,12 @@ it('records a request that fails with a client exception and goes on pulling', f
     });
     $responses = Client::concurrently($fake, $requests, limit: 2);
 
-    expect($log)->toBe(['yield a', 'yield fail', 'send /a', 'send /fail', 'yield c', 'send /c'])
+    expect($log)->toBe(['yield a', 'send /a', 'yield fail', 'send /fail', 'yield c', 'send /c'])
         ->and(array_keys($responses->responses))->toBe(['a', 'c'])
         ->and(array_keys($responses->failures))->toBe(['fail']);
 });
 
-it('pulls nothing more once a request throws an exception that is not a client exception', function (string $broken, array $pulled, array $sent): void {
+it('pulls nothing more once a request throws an exception that is not a client exception inside its start', function (string $broken, array $pulled): void {
     $fake = new FakeClient();
     $fake->respond('GET https://api.example.com/' . $broken, fn() => throw new LogicException('a bug in a listener'));
     $fake->respond('*', fn(): Response => new Response(200));
@@ -171,12 +193,12 @@ it('pulls nothing more once a request throws an exception that is not a client e
         }
     })();
 
-    expect(fn() => Client::concurrently($fake, $requests, limit: 2))->toThrow(LogicException::class, 'a bug in a listener')
+    expect(fn() => Client::concurrently($fake, $requests, limit: 10))->toThrow(LogicException::class, 'a bug in a listener')
         ->and($log->getArrayCopy())->toBe($pulled)
-        ->and(array_map(static fn(RequestInterface $request): string => $request->getUri()->getPath(), $fake->sent()))->toBe($sent);
+        ->and(array_map(static fn(RequestInterface $request): string => $request->getUri()->getPath(), $fake->sent()))->toBe(array_map(static fn(string $name): string => '/' . $name, $pulled));
 })->with([
-    'in the first request' => ['a', ['a', 'b'], ['/a']],
-    'in a later request' => ['c', ['a', 'b', 'c', 'd'], ['/a', '/b', '/c']],
+    'in the first request' => ['a', ['a']],
+    'in a later request' => ['c', ['a', 'b', 'c']],
 ]);
 
 it('waits for a free slot before pulling the next request', function (): void {
@@ -556,6 +578,8 @@ it('wakes a batch waiting for its last requests once, when the last one finishes
         #[Override]
         public function sendRequest(RequestInterface $request): ResponseInterface
         {
+            Task::pass();
+
             foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT) as $frame) {
                 $batch = $frame['object'] ?? null;
 
@@ -634,6 +658,19 @@ it('throws FiberLimit from a batch that reaches the Fiber limit, once the reques
     expect($thrown)->toBeInstanceOf(FiberLimit::class)
         ->and($client->started)->toBeGreaterThan(0)->toBeLessThan(30)
         ->and($client->finished)->toBe($client->started);
+});
+
+it('sends more requests at once than the Fiber limit allows when none of them waits, each giving its Fiber to the next', function (): void {
+    $path = fiberCap(2);
+
+    try {
+        $responses = Client::concurrently(answering(), manyRequests(30), 30);
+    } finally {
+        Loop::probe();
+        unlink($path);
+    }
+
+    expect($responses->responses)->toHaveCount(30)->and($responses->failures)->toBe([]);
 });
 
 it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber limit while a sibling task runs on', function (): void {

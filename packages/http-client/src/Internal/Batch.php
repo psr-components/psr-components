@@ -162,7 +162,7 @@ final class Batch
                         $this->finished->wake();
                     }
                 }
-            });
+            }, eager: true);
         } catch (Throwable $refused) {
             --$this->unfinished;
 
