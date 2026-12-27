@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\BatchFailed;
@@ -465,4 +466,29 @@ it('counts no request in flight once a batch is cancelled before its requests st
     });
 
     expect([$before, $started, Batch::$inFlight])->toBe([0, [], 0]);
+});
+
+it('wakes a batch waiting for its last requests once, when the last one finishes', function (): void {
+    $parked = [];
+    Batch::send(new class ($parked) implements ClientInterface {
+        /** @param list<bool> $parked */
+        public function __construct(private array &$parked) {}
+
+        #[Override]
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT) as $frame) {
+                $batch = $frame['object'] ?? null;
+
+                if ($batch instanceof Batch) {
+                    $finished = new ReflectionProperty(Batch::class, 'finished')->getValue($batch);
+                    $this->parked[] = $finished instanceof Condition && !$finished->waiters->isEmpty();
+                }
+            }
+
+            return new Response();
+        }
+    }, [at('/one'), at('/two'), at('/three')], 5);
+
+    expect($parked)->toBe([true, true, true]);
 });
