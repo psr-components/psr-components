@@ -94,3 +94,13 @@ it('fails a read at once when a shared connection is closed under it', function 
         ->and($elapsed)->toBeLessThan(1.0)
         ->and(is_resource($server))->toBeTrue();
 });
+
+it('fails a read as Closed, not with a TypeError, when the connection is already closed', function (): void {
+    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    stream_set_blocking($client, false);
+    $connection = new Connection('http://example.test:80', $client, '2');
+    $connection->close();
+
+    expect(fn() => $connection->read(Deadline::in(5)))->toThrow(Failure::class, 'the connection was closed while the request waited on it')
+        ->and(is_resource($server))->toBeTrue();
+});
