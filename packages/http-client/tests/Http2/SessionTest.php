@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Io;
@@ -25,6 +26,7 @@ use PsrComponents\Http\Client\Internal\Oversized;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
+use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -410,4 +412,137 @@ it('resets the stream of a request whose task is torn down', function (): void {
 
     expect($resets)->toBe([[1, ErrorCode::Cancel]])
         ->and($session->streams())->toBe(0);
+});
+
+/**
+ * @param Closure(int, list<array{string, string}>): BodySink $sinkFor
+ * @return array{int, string}|Throwable
+ */
+function sessionStore(Session $session, Closure $sinkFor, float $timeout): array|Throwable
+{
+    try {
+        [$status, , $sink] = $session->send([[':method', 'GET'], [':scheme', 'http'], [':authority', 'example.test'], [':path', '/']], static fn(): ?string => null, false, Deadline::in($timeout), $sinkFor);
+
+        return [$status, (string) $sink->finish()];
+    } catch (Throwable $error) {
+        return $error;
+    }
+}
+
+/**
+ * @param resource $peer
+ * @return list<array{int, ErrorCode|int}>
+ */
+function peerResets($peer): array
+{
+    stream_set_blocking($peer, false);
+    $written = substr((string) stream_get_contents($peer), 24);
+    $offset = 0;
+    $resets = [];
+
+    while (($frame = new Frames()->decode($written, $offset, 16_384)) instanceof Frame) {
+        if ($frame->type === FrameType::RstStream) {
+            $resets[] = [$frame->stream, Frames::parseRst($frame)];
+        }
+    }
+
+    return $resets;
+}
+
+/** @return list<mixed> */
+function unstoredOutcome(mixed $result): array
+{
+    return $result instanceof Failure ? [$result::class, $result->failure, $result->sent, $result->getMessage()] : [get_debug_type($result), $result];
+}
+
+it('fails a parked request as Closed when the reader is cancelled while it stores that request\'s body, and hands the frames behind it to the next reader', function (Closure $sinkFor): void {
+    [$session, , $peer] = socketSession();
+    $writing = new Condition();
+    $results = Tasks::run(static function () use ($session, $peer, $writing, $sinkFor): array {
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, &$results): void {
+            $results[1] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 1);
+        });
+        Tasks::spawn(static function () use ($session, $writing, $sinkFor, &$results): void {
+            Task::sleep(0.01);
+            $results[3] = sessionStore($session, $sinkFor($writing), 1);
+        });
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.02);
+            $results[5] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 1);
+        });
+        Task::sleep(0.05);
+        fwrite($peer, H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false) . H2::data(3, 'def', true) . H2::response(5, 200, [], 'xyz'));
+        $writing->wait();
+        $reader->cancel();
+
+        while (count($results) < 3) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results[1])->toBeInstanceOf(Cancelled::class)
+        ->and(unstoredOutcome($results[3]))->toBe([Failure::class, NetworkFailure::Closed, true, 'the response body could not be stored because the task storing it for the shared connection was cancelled'])
+        ->and($results[5])->toBe([200, 'xyz'])
+        ->and(peerResets($peer))->toBe([[3, ErrorCode::Cancel], [1, ErrorCode::Cancel]]);
+})->with([
+    'while it writes the body' => [static fn(Condition $writing): Closure => WaitingStream::sinkFor(1.0, $writing)],
+    'while it opens the stream for the body' => [static fn(Condition $opening): Closure => WaitingStream::sinkOpenedAfter(1.0, $opening)],
+]);
+
+it('fails a parked request as Closed, not with the rest of its body, when the reader is cancelled while it stores part of that body', function (): void {
+    [$session, , $peer] = socketSession();
+    $writing = new Condition();
+    $results = Tasks::run(static function () use ($session, $peer, $writing): array {
+        $results = [];
+        $reader = Tasks::spawn(static function () use ($session, &$results): void {
+            $results[1] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 2);
+        });
+        Tasks::spawn(static function () use ($session, $writing, &$results): void {
+            Task::sleep(0.01);
+            $results[3] = sessionStore($session, WaitingStream::sinkFor(0.2, $writing), 2);
+        });
+        Task::sleep(0.05);
+        fwrite($peer, H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false));
+        $writing->wait();
+        $reader->cancel();
+        Task::sleep(0.05);
+        fwrite($peer, H2::data(3, 'def', true));
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results[1])->toBeInstanceOf(Cancelled::class)
+        ->and(unstoredOutcome($results[3]))->toBe([Failure::class, NetworkFailure::Closed, true, 'the response body could not be stored because the task storing it for the shared connection was cancelled'])
+        ->and(peerResets($peer))->toBe([[3, ErrorCode::Cancel], [1, ErrorCode::Cancel]]);
+});
+
+it('throws Cancelled to a reader cancelled while it stores its own response body, and resets its stream once', function (): void {
+    [$session, , $peer] = socketSession();
+    $writing = new Condition();
+    $result = Tasks::run(static function () use ($session, $peer, $writing): mixed {
+        $result = null;
+        $reader = Tasks::spawn(static function () use ($session, $writing, &$result): void {
+            $result = sessionStore($session, WaitingStream::sinkFor(1.0, $writing), 1);
+        });
+        Task::sleep(0.02);
+        fwrite($peer, H2::settings() . H2::headers(1, [[':status', '200'], ['content-length', '6']]) . H2::data(1, 'abc', false));
+        $writing->wait();
+        $reader->cancel();
+
+        while ($result === null) {
+            Task::sleep(0.01);
+        }
+
+        return $result;
+    });
+
+    expect($result)->toBeInstanceOf(Cancelled::class)
+        ->and(peerResets($peer))->toBe([[1, ErrorCode::Cancel]]);
 });

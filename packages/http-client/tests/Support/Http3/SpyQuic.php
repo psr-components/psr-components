@@ -18,6 +18,9 @@ final class SpyQuic implements QuicConnection
     /** @var list<string> */
     public array $calls = [];
 
+    /** @var list<array{int, int}> */
+    public array $stops = [];
+
     public ?Throwable $processFailure = null;
 
     public ?Throwable $resetFailure = null;
@@ -151,6 +154,7 @@ final class SpyQuic implements QuicConnection
     public function stop(int $stream, int $code): void
     {
         $this->calls[] = 'stop';
+        $this->stops[] = [$stream, $code];
         $this->inner->stop($stream, $code);
     }
 

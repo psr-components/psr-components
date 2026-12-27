@@ -166,10 +166,18 @@ final class RequestStream
         $this->fields = $headers;
         $this->expected = ResponseFields::contentLength($headers);
 
+        $opened = false;
+
         try {
             $this->sink = ($this->sinkFor)($status, $headers);
+            $opened = true;
         } catch (Malformed $error) {
+            $opened = true;
             $this->error = $error;
+        } finally {
+            if (!$opened) {
+                $this->unstored();
+            }
         }
     }
 
@@ -193,10 +201,25 @@ final class RequestStream
             throw $this->mismatch();
         }
 
+        $stored = false;
+
         try {
             $this->sink->push($bytes);
+            $stored = true;
         } catch (Malformed $error) {
+            $stored = true;
             $this->error = $error;
+        } finally {
+            if (!$stored) {
+                $this->unstored();
+            }
+        }
+    }
+
+    private function unstored(): void
+    {
+        if ($this->open()) {
+            $this->error = BodySink::interrupted();
         }
     }
 

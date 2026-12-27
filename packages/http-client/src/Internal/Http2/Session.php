@@ -98,6 +98,8 @@ final class Session implements Multiplexed
 
     private bool $reading = false;
 
+    private bool $interrupted = false;
+
     private readonly Condition $waiters;
 
     public function __construct(
@@ -359,6 +361,13 @@ final class Session implements Multiplexed
     private function pump(Deadline $deadline): void
     {
         $this->nudge();
+
+        if ($this->interrupted) {
+            $this->feed('');
+
+            return;
+        }
+
         $data = $this->connection->read($deadline);
 
         if ($data === '') {
@@ -374,6 +383,7 @@ final class Session implements Multiplexed
     {
         $this->buffer .= $data;
         $offset = 0;
+        $this->interrupted = true;
 
         try {
             while (true) {
@@ -390,6 +400,8 @@ final class Session implements Multiplexed
                 }
 
                 if (!$frame instanceof Frame) {
+                    $this->interrupted = false;
+
                     return;
                 }
 
@@ -458,12 +470,20 @@ final class Session implements Multiplexed
             return;
         }
 
+        $stored = false;
+
         try {
             $stream->sink->push($bytes);
+            $stored = true;
         } catch (Malformed $error) {
+            $stored = true;
             $this->streamError($stream->id, ErrorCode::Cancel, $error);
 
             return;
+        } finally {
+            if (!$stored) {
+                $this->unstored($stream);
+            }
         }
 
         if ($frame->has(Frame::END_STREAM)) {
@@ -562,12 +582,20 @@ final class Session implements Multiplexed
         $stream->fields = $headers;
         $stream->expected = ResponseFields::contentLength($headers);
 
+        $opened = false;
+
         try {
             $stream->sink = ($stream->sinkFor)($status, $headers);
+            $opened = true;
         } catch (Malformed $error) {
+            $opened = true;
             $this->streamError($stream->id, ErrorCode::Cancel, $error);
 
             return;
+        } finally {
+            if (!$opened) {
+                $this->unstored($stream);
+            }
         }
 
         if ($this->blockEnds) {
@@ -766,6 +794,14 @@ final class Session implements Multiplexed
         }
 
         $this->reply(Frames::rst($id, $code));
+    }
+
+    private function unstored(Stream $stream): void
+    {
+        if (!$stream->ended && !$stream->error instanceof Throwable) {
+            $stream->error = BodySink::interrupted();
+            $this->reply(Frames::rst($stream->id, ErrorCode::Cancel));
+        }
     }
 
     private function cancel(Stream $stream): void
