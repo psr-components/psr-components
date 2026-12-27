@@ -447,8 +447,7 @@ it('refuses a client that suspends Fibers itself in a batch inside a redirect po
         ->and((string) $client->sendRequest(new Request('GET', $redirecting->uri('/plain')))->getBody())->toBe('ok');
 });
 
-it('counts no request in flight once a batch is cancelled before its requests start', function (): void {
-    $before = Batch::$inFlight;
+it('starts none of the requests of a batch cancelled before they start', function (): void {
     $started = [];
     Tasks::run(static function () use (&$started): void {
         $batch = Tasks::spawn(static fn(): Responses => Batch::send(new class ($started) implements ClientInterface {
@@ -467,32 +466,7 @@ it('counts no request in flight once a batch is cancelled before its requests st
         $batch->cancel();
     });
 
-    expect([$before, $started, Batch::$inFlight])->toBe([0, [], 0]);
-});
-
-it('counts no request in flight once a refused client lets go of the Fibers it kept', function (): void {
-    $kept = [];
-    $client = new class ($kept) implements ClientInterface {
-        /** @param list<mixed> $kept */
-        public function __construct(private array &$kept) {}
-
-        #[Override]
-        public function sendRequest(RequestInterface $request): ResponseInterface
-        {
-            $this->kept[] = Fiber::getCurrent();
-            Fiber::suspend();
-
-            return new Response(200);
-        }
-    };
-
-    expect(fn() => Client::concurrently($client, [at('/a'), at('/b')], 2))->toThrow(InvalidOption::class, 'suspends Fibers itself');
-    $held = count($kept);
-    $kept = [];
-    gc_collect_cycles();
-
-    expect($held)->toBeGreaterThan(0)
-        ->and(Batch::$inFlight)->toBe(0);
+    expect($started)->toBe([]);
 });
 
 it('wakes a batch waiting for its last requests once, when the last one finishes', function (): void {
@@ -581,8 +555,7 @@ it('throws FiberLimit from a batch that reaches the Fiber limit, once the reques
 
     expect($thrown)->toBeInstanceOf(FiberLimit::class)
         ->and($client->started)->toBeGreaterThan(0)->toBeLessThan(30)
-        ->and($client->finished)->toBe($client->started)
-        ->and(Batch::$inFlight)->toBe(0);
+        ->and($client->finished)->toBe($client->started);
 });
 
 it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber limit while a sibling task runs on', function (): void {
@@ -590,7 +563,7 @@ it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber 
     $path = fiberCap(8);
 
     try {
-        [$thrown, $siblingRunning, $inFlight] = Tasks::run(static function () use ($client): array {
+        [$thrown, $siblingRunning] = Tasks::run(static function () use ($client): array {
             $sibling = Tasks::spawn(static function (): void {
                 for ($i = 0; $i < 300; ++$i) {
                     Task::sleep(0.01);
@@ -604,7 +577,7 @@ it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber 
                 $thrown = $caught;
             }
 
-            return [$thrown, !$sibling->done, Batch::$inFlight];
+            return [$thrown, !$sibling->done];
         });
     } finally {
         Loop::probe();
@@ -613,6 +586,5 @@ it('throws FiberLimit to a caller in a task from a batch that reaches the Fiber 
 
     expect($thrown)->toBeInstanceOf(FiberLimit::class)
         ->and($siblingRunning)->toBeTrue()
-        ->and($client->finished)->toBe($client->started)
-        ->and($inFlight)->toBe(0);
+        ->and($client->finished)->toBe($client->started);
 });

@@ -22,8 +22,6 @@ use Throwable;
  */
 final class Batch
 {
-    public private(set) static int $inFlight = 0;
-
     /** @var array<array-key, ResponseInterface> */
     private array $responses = [];
 
@@ -36,8 +34,6 @@ final class Batch
     private int $unfinished = 0;
 
     private int $most = -1;
-
-    private bool $settled = false;
 
     private readonly Condition $finished;
 
@@ -68,9 +64,6 @@ final class Batch
             $held = Scope::open(fn(Scope $scope): ?Throwable => $this->pull($scope, $requests));
         } catch (ForeignSuspension) {
             throw self::refusal(get_debug_type($this->client));
-        } finally {
-            $this->settled = true;
-            self::$inFlight -= $this->unfinished;
         }
 
         if ($held instanceof Throwable) {
@@ -146,7 +139,6 @@ final class Batch
     private function start(Scope $scope, int|string $key, RequestInterface $request): void
     {
         ++$this->unfinished;
-        ++self::$inFlight;
 
         try {
             $scope->spawn(function () use ($key, $request): void {
@@ -155,28 +147,16 @@ final class Batch
                 } catch (ClientExceptionInterface $failure) {
                     $this->failures[$key] = $failure;
                 } finally {
-                    $this->finish();
+                    if (--$this->unfinished <= $this->most) {
+                        $this->most = -1;
+                        $this->finished->wake();
+                    }
                 }
             });
         } catch (Throwable $refused) {
             --$this->unfinished;
-            --self::$inFlight;
 
             throw $refused;
-        }
-    }
-
-    private function finish(): void
-    {
-        if ($this->settled) {
-            return;
-        }
-
-        --self::$inFlight;
-
-        if (--$this->unfinished <= $this->most) {
-            $this->most = -1;
-            $this->finished->wake();
         }
     }
 }

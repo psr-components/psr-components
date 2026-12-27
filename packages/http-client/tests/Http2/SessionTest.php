@@ -11,7 +11,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
-use PsrComponents\Http\Client\Internal\Batch;
+use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http2\ErrorCode;
 use PsrComponents\Http\Client\Internal\Http2\Frame;
@@ -250,7 +250,22 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
         ->and($session->closed())->toBeFalse();
 });
 
-it('writes the HEADERS of the requests a batch starts together in one write', function (bool $inTask): void {
+/** @return list<int> */
+function headersIn(string $written): array
+{
+    $offset = str_starts_with($written, Session::PREFACE) ? 24 : 0;
+    $streams = [];
+
+    while (($frame = new Frames()->decode($written, $offset, 16_384)) instanceof Frame) {
+        if ($frame->type === FrameType::Headers) {
+            $streams[] = $frame->stream;
+        }
+    }
+
+    return $streams;
+}
+
+it('writes the HEADERS of requests started together on one connection in two writes, the first request\'s alone and the rest together', function (Closure $send, bool $inTask): void {
     $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, STREAM_IPPROTO_IP);
 
     if ($pair === false) {
@@ -262,44 +277,88 @@ it('writes the HEADERS of the requests a batch starts together in one write', fu
     stream_set_blocking($peer, false);
     $client = sessionClient(new Session(new Connection('http://example.test:80', $socket, '2')));
     $requests = [new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/')];
-    $inTask ? Tasks::run(static fn(): Responses => Batch::send($client, $requests, 3)) : Batch::send($client, $requests, 3);
+    $inTask ? Tasks::run(static fn(): mixed => $send($client, $requests)) : $send($client, $requests);
     $writes = [];
 
     while (($datagram = (string) fread($peer, 65_536)) !== '') {
-        $writes[] = $datagram;
+        $writes[] = headersIn($datagram);
     }
 
-    $codec = new Frames();
-    $headers = [];
+    expect(array_values(array_filter($writes)))->toBe([[1], [3, 5]]);
+})->with([
+    'through Client::concurrently()' => [static fn(ClientInterface $client, array $requests): Responses => Client::concurrently($client, $requests, 3)],
+    'through Scope::all() over sendRequest()' => [static fn(ClientInterface $client, array $requests): array => Scope::all(array_map(static fn(RequestInterface $request): Closure => static fn(): ResponseInterface => $client->sendRequest($request), $requests))],
+])->with(['outside any task' => false, 'inside the caller\'s task' => true]);
 
-    foreach ($writes as $index => $write) {
-        $offset = $index === 0 ? 24 : 0;
-        $headers[$index] = 0;
-
-        while (($frame = $codec->decode($write, $offset, 16_384)) instanceof Frame) {
-            $headers[$index] += $frame->type === FrameType::Headers ? 1 : 0;
-        }
-    }
-
-    expect(substr($writes[0] ?? '', 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-        ->and(array_filter($headers))->toBe([0 => 3])
-        ->and(Batch::$inFlight)->toBe(0);
-})->with(['outside any task' => false, 'inside the caller\'s task' => true]);
-
-it('writes the HEADERS of a request on its own before another ready task gets a turn', function (): void {
+it('writes the HEADERS of a request before another ready task gets a turn when no other stream is open on the connection', function (bool $after): void {
     [$session, , $peer] = socketSession();
     stream_set_blocking($peer, false);
-    $seen = Tasks::run(static function () use ($session, $peer): ?string {
+    $seen = Tasks::run(static function () use ($session, $peer, $after): array {
+        if ($after) {
+            fwrite($peer, H2::settings() . H2::response(1, 200));
+            sessionSend($session, 1);
+            fread($peer, 65_536);
+        }
+
         $seen = null;
         Tasks::spawn(static function () use ($peer, &$seen): void {
-            $seen = (string) fread($peer, 65_536);
+            $seen = headersIn((string) fread($peer, 65_536));
         });
         sessionSend($session, 0.05);
 
-        return $seen;
+        return [$seen, $session->streams()];
     });
 
-    expect(substr((string) $seen, 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
+    expect($seen)->toBe([[$after ? 3 : 1], 0]);
+})->with(['on its own' => false, 'after an earlier request on the connection has returned' => true]);
+
+it('resets once a request cancelled while it gives up its turn after queueing its HEADERS, and leaves the session to the requests after it', function (): void {
+    [$session, $connection, $peer] = socketSession();
+    stream_set_blocking($peer, false);
+    $results = Tasks::run(static function () use ($session, $peer): array {
+        $results = [];
+        Tasks::spawn(static function () use ($session, &$results): void {
+            $results['first'] = sessionSend($session, 1);
+        });
+        $second = Tasks::spawn(static function () use ($session, &$results): void {
+            $results['second'] = sessionSend($session, 1);
+        });
+        Tasks::spawn(static function () use ($peer, $second, &$results): void {
+            $results['written before the cancel'] = headersIn((string) fread($peer, 65_536));
+            $second->cancel();
+        });
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        fwrite($peer, H2::settings() . H2::response(1, 200) . H2::response(5, 200));
+        $results['third'] = sessionSend($session, 1);
+
+        while (count($results) < 4) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+    $written = (string) stream_get_contents($peer);
+    $offset = 0;
+    $frames = [];
+
+    while (($frame = new Frames()->decode($written, $offset, 16_384)) instanceof Frame) {
+        if ($frame->type === FrameType::Headers || $frame->type === FrameType::RstStream) {
+            $frames[] = [$frame->type, $frame->stream];
+        }
+    }
+
+    expect($results['written before the cancel'])->toBe([1])
+        ->and($results['second'])->toBeInstanceOf(Cancelled::class)
+        ->and(is_array($results['first']) ? $results['first'][0] : $results['first'])->toBe(200)
+        ->and(is_array($results['third']) ? $results['third'][0] : $results['third'])->toBe(200)
+        ->and($frames)->toBe([[FrameType::Headers, 3], [FrameType::RstStream, 3], [FrameType::Headers, 5]])
+        ->and($session->streams())->toBe(0)
+        ->and($session->closed())->toBeFalse()
+        ->and($connection->reusable)->toBeTrue();
 });
 
 it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_LIST_SIZE of the server, and sends none of it', function (): void {
