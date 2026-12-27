@@ -223,30 +223,41 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
         ->and($session->closed())->toBeFalse();
 });
 
-it('writes the HEADERS of streams opened together in one go', function (): void {
-    [$session, , $peer] = socketSession();
-    stream_set_blocking($peer, false);
-    [$before, $after] = Tasks::run(static function () use ($session, $peer): array {
+it('writes the HEADERS of streams opened together in one write', function (): void {
+    $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, STREAM_IPPROTO_IP);
 
+    if ($pair === false) {
+        throw new RuntimeException('no socket pair');
+    }
+
+    [$socket, $peer] = $pair;
+    stream_set_blocking($socket, false);
+    stream_set_blocking($peer, false);
+    $session = new Session(new Connection('http://example.test:80', $socket, '2'));
+    $writes = Tasks::run(static function () use ($session, $peer): array {
         foreach ([1, 2, 3] as $stream) {
             Tasks::spawn(static fn(): Throwable|array => sessionSend($session, 0.05));
         }
 
-        $before = (string) fread($peer, 65_536);
-        Task::pass();
+        Io::readable($peer, 1);
+        $writes = [];
 
-        return [$before, (string) fread($peer, 65_536)];
+        while (($datagram = (string) fread($peer, 65_536)) !== '') {
+            $writes[] = $datagram;
+        }
+
+        return $writes;
     });
     $codec = new Frames();
     $offset = 24;
     $types = [];
 
-    while (($frame = $codec->decode($after, $offset, 16_384)) instanceof Frame) {
+    while (($frame = $codec->decode($writes[0] ?? '', $offset, 16_384)) instanceof Frame) {
         $types[] = $frame->type;
     }
 
-    expect($before)->toBe('')
-        ->and(substr($after, 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+    expect($writes)->toHaveCount(1)
+        ->and(substr($writes[0], 0, 24))->toBe("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
         ->and(array_values(array_filter($types, static fn(FrameType $type): bool => $type === FrameType::Headers)))->toHaveCount(3);
 });
 
