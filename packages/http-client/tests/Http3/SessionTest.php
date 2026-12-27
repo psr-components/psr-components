@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Http1\Malformed;
@@ -743,4 +745,21 @@ it('fails its reader at once when the connection is closed under it and its kick
     expect($result)->toBeInstanceOf(Failure::class)
         ->and($result instanceof Failure ? $result->failure : null)->toBe(NetworkFailure::Closed)
         ->and($elapsed)->toBeLessThan(1.0);
+});
+
+it('cancels the stream of a request whose task is torn down with H3_REQUEST_CANCELLED', function (): void {
+    $server = H3Server::start([H3Reply::silent()]);
+    $get = H3::get($server);
+
+    expect(static fn() => Tasks::run(static function () use ($server, $get): void {
+        $session = new Session(H3::connect($server));
+        Scope::open(static function (Scope $scope) use ($session, $get): void {
+            $scope->spawn(static fn(): array|Throwable => H3Session::send($session, $get));
+            Task::sleep(0.05);
+            Fiber::suspend();
+        });
+    }))->toThrow(ForeignSuspension::class);
+    gc_collect_cycles();
+
+    expect(H3Session::settled($server->events(...), static fn(array $events): bool => $events !== []))->toBe([['STOP_SENDING', 0, 0x10c]]);
 });

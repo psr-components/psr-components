@@ -20,7 +20,6 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\Internal\Unprocessed;
 use PsrComponents\Http\Client\NetworkFailure;
-use Throwable;
 
 /**
  * @internal
@@ -76,6 +75,7 @@ final class Session implements Multiplexed
     public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
     {
         $stream = new RequestStream($head, $sinkFor, $this->decoder);
+        $concluded = false;
 
         try {
             $this->open($stream, $fields, $deadline);
@@ -83,23 +83,22 @@ final class Session implements Multiplexed
             $this->await(static fn(): bool => !$stream->open(), $deadline);
             $result = $stream->result();
             $this->quietly(fn() => $this->conclude($stream, ErrorCode::NoError));
+            $concluded = true;
 
             return $result;
-        } catch (Throwable $error) {
-            $this->quietly(function () use ($stream): void {
-                if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
-                    $this->abandon($stream, ErrorCode::RequestCancelled);
-                }
+        } catch (Failure $error) {
+            throw $error->sent === null ? new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error) : $error;
+        } finally {
+            if (!$concluded) {
+                $this->quietly(function () use ($stream): void {
+                    if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
+                        $this->abandon($stream, ErrorCode::RequestCancelled);
+                    }
 
-                $this->conclude($stream, ErrorCode::RequestCancelled);
-            });
-
-            if ($error instanceof Failure && $error->sent === null) {
-                $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error);
+                    $this->conclude($stream, ErrorCode::RequestCancelled);
+                });
             }
 
-            throw $error;
-        } finally {
             unset($this->requests[$stream->id]);
             $this->quic->keepAlive($this->requests !== []);
             $this->drive();
