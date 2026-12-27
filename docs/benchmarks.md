@@ -37,12 +37,12 @@ The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Gu
 
 | Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
 |---|---|---|---|---|
-| GET with a 1 KiB response | 23 μs | 23 μs | 45 μs | 54 μs |
-| POST a 64 KiB body | 45 μs | 46 μs | 82 μs | 82 μs |
-| GET with a 1 MiB response | 191 μs | 193 μs | 256 μs | 541 μs |
-| 20 GETs at once, 1 KiB each | 498 μs | 506 μs | 884 μs | 663 μs |
-| GET with a 1 KiB response, HTTP/2 | 81 μs | 83 μs | 102 μs | 113 μs |
-| 20 GETs at once, 1 KiB each, HTTP/2 | 485 μs | 484 μs | 980 μs | 762 μs |
+| GET with a 1 KiB response | 22 μs | 23 μs | 45 μs | 54 μs |
+| POST a 64 KiB body | 46 μs | 46 μs | 85 μs | 83 μs |
+| GET with a 1 MiB response | 192 μs | 190 μs | 249 μs | 547 μs |
+| 20 GETs at once, 1 KiB each | 502 μs | 520 μs | 894 μs | 675 μs |
+| GET with a 1 KiB response, HTTP/2 | 83 μs | 82 μs | 106 μs | 114 μs |
+| 20 GETs at once, 1 KiB each, HTTP/2 | 490 μs | 500 μs | 1017 μs | 747 μs |
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
@@ -52,17 +52,17 @@ The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, o
 
 | Operation | psr-components | Guzzle | Symfony |
 |---|---|---|---|
-| GET with a 1 KiB response | 196 μs | 197 μs | 211 μs |
-| GET with a 1 MiB response | 1327 μs | 1501 μs | 1801 μs |
-| 20 GETs at once, 1 KiB each | 1082 μs | 1633 μs | 1352 μs |
+| GET with a 1 KiB response | 195 μs | 201 μs | 212 μs |
+| GET with a 1 MiB response | 1301 μs | 1481 μs | 1811 μs |
+| 20 GETs at once, 1 KiB each | 1088 μs | 1604 μs | 1383 μs |
 
 Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer bench:linux` measures the HTTP/3 rows again on that transport and reports them without gating. The same run gave:
 
 | Operation | psr-components, PHP transport | Guzzle | Symfony |
 |---|---|---|---|
-| GET with a 1 KiB response | 260 μs | 199 μs | 211 μs |
-| GET with a 1 MiB response | 8375 μs | 1517 μs | 1837 μs |
-| 20 GETs at once, 1 KiB each | 2369 μs | 1614 μs | 1348 μs |
+| GET with a 1 KiB response | 262 μs | 199 μs | 213 μs |
+| GET with a 1 MiB response | 8369 μs | 1528 μs | 1794 μs |
+| 20 GETs at once, 1 KiB each | 2399 μs | 1618 μs | 1359 μs |
 
 ## `http-handlers`
 
