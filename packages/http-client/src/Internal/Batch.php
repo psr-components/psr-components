@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal;
 
-use Fiber;
 use Generator;
-use LogicException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Scope;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
-use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\Responses;
 use Throwable;
-use WeakMap;
 
 /**
  * @internal
@@ -32,22 +31,14 @@ final class Batch
     /** @var array<array-key, true> */
     private array $keys = [];
 
-    /**
-     * @var array<int, Fiber>
-     * @psalm-var array<int, Fiber>
-     * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
-     */
-    private array $inFlight = [];
+    private int $unfinished = 0;
 
-    private ?Throwable $stop = null;
+    private readonly Condition $finished;
 
-    /**
-     * @psalm-var WeakMap<Fiber, string>|null
-     * @phpstan-var WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>|null
-     */
-    private static ?WeakMap $clients = null;
-
-    private function __construct(private readonly ClientInterface $client, private readonly Loop $loop, private readonly int $limit) {}
+    private function __construct(private readonly ClientInterface $client, private readonly int $limit)
+    {
+        $this->finished = new Condition();
+    }
 
     /** @param iterable<mixed, mixed> $requests */
     public static function send(ClientInterface $client, iterable $requests, int $limit): Responses
@@ -56,87 +47,25 @@ final class Batch
             throw new InvalidOption('limit', sprintf('must be from 1 to 512; got %d. Pass how many requests may be in flight at once, such as 10', $limit));
         }
 
-        try {
-            $active = Loop::active();
-
-            if ($active instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
-                return new self($client, $active, $limit)->drive($requests);
-            }
-
-            $loop = new Loop();
-
-            return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
-        } catch (ForeignSuspension $suspension) {
-            throw self::refusal($suspension);
-        }
+        return Runner::run(static fn(): Responses => new self($client, $limit)->drive($requests));
     }
 
-    public static function refusal(ForeignSuspension $suspension): InvalidOption
+    public static function refusal(string $client): InvalidOption
     {
-        $client = self::clients()[$suspension->fiber] ?? 'a client';
-
         return new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", $client));
-    }
-
-    /**
-     * @psalm-return WeakMap<Fiber, string>
-     * @phpstan-return WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>
-     */
-    private static function clients(): WeakMap
-    {
-        return self::$clients ??= new WeakMap();
     }
 
     /** @param iterable<mixed, mixed> $requests */
     private function drive(iterable $requests): Responses
     {
-        $controller = Fiber::getCurrent() ?? throw new LogicException('A batch runs only inside Loop::run().');
-        $pending = null;
-
-        $source = (static fn(): Generator => yield from $requests)();
-        $started = false;
-
         try {
-            while (true) {
-                while (count($this->inFlight) >= $this->limit && !$this->stop instanceof Throwable) {
-                    $this->await();
-                }
-
-                if ($this->stop instanceof Throwable) {
-                    break;
-                }
-
-                $started ? $source->next() : $started = true;
-
-                if (!$source->valid()) {
-                    break;
-                }
-
-                $key = self::key($source->key());
-                $request = $source->current();
-                $this->check($key, $request);
-                $this->start($controller, $key, $request);
-            }
-        } catch (Abandoned $abandoned) {
-            $this->stop ??= $abandoned;
-        } catch (Throwable $error) {
-            $pending = $error;
+            $held = Scope::open(fn(Scope $scope): ?Throwable => $this->pull($scope, $requests));
+        } catch (ForeignSuspension) {
+            throw self::refusal(get_debug_type($this->client));
         }
 
-        while ($this->inFlight !== [] && !$this->stop instanceof Throwable) {
-            $this->await();
-        }
-
-        $stop = $this->stop;
-
-        if ($stop instanceof Throwable) {
-            $this->abandon();
-
-            throw $stop;
-        }
-
-        if ($pending instanceof Throwable) {
-            throw $pending;
+        if ($held instanceof Throwable) {
+            throw $held;
         }
 
         $responses = [];
@@ -151,6 +80,38 @@ final class Batch
         }
 
         return new Responses($responses, $failures);
+    }
+
+    /** @param iterable<mixed, mixed> $requests */
+    private function pull(Scope $scope, iterable $requests): ?Throwable
+    {
+        $source = (static fn(): Generator => yield from $requests)();
+        $held = null;
+
+        try {
+            for ($source->current(); $source->valid(); $source->next()) {
+                $key = self::key($source->key());
+                $request = $source->current();
+                $this->check($key, $request);
+                $this->start($scope, $key, $request);
+                $this->await($this->limit - 1);
+            }
+        } catch (Cancelled $cancelled) {
+            throw $cancelled;
+        } catch (Throwable $error) {
+            $held = $error;
+        }
+
+        $this->await(0);
+
+        return $held;
+    }
+
+    private function await(int $most): void
+    {
+        while ($this->unfinished > $most) {
+            $this->finished->wait();
+        }
     }
 
     private static function key(mixed $key): int|string
@@ -172,62 +133,18 @@ final class Batch
         $this->keys[$key] = true;
     }
 
-    /**
-     * @psalm-param Fiber $controller
-     * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $controller
-     */
-    private function start(Fiber $controller, int|string $key, RequestInterface $request): void
+    private function start(Scope $scope, int|string $key, RequestInterface $request): void
     {
-        $spawned = $this->loop->spawn(function () use ($controller, $key, $request): void {
-            $self = Fiber::getCurrent();
-
-            if ($self instanceof Fiber) {
-                self::clients()->offsetSet($self, get_debug_type($this->client));
-            }
-
+        ++$this->unfinished;
+        $scope->spawn(function () use ($key, $request): void {
             try {
                 $this->responses[$key] = $this->client->sendRequest($request);
             } catch (ClientExceptionInterface $failure) {
                 $this->failures[$key] = $failure;
-            } catch (Throwable $error) {
-                $this->stop ??= $error;
             } finally {
-                $self = Fiber::getCurrent();
-
-                if ($self instanceof Fiber) {
-                    unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
-                }
-
-                $this->loop->wake($controller);
+                --$this->unfinished;
+                $this->finished->wake();
             }
         });
-
-        if (!$spawned->done) {
-            $this->inFlight[spl_object_id($spawned->fiber)] = $spawned->fiber;
-        }
-    }
-
-    private function await(): void
-    {
-        try {
-            $this->loop->park();
-        } catch (Abandoned $abandoned) {
-            $this->stop ??= $abandoned;
-        }
-    }
-
-    private function abandon(): void
-    {
-        foreach ($this->inFlight as $fiber) {
-            $this->loop->cancel($fiber);
-
-            $fiber->throw(new Abandoned('The batch stopped.'));
-
-            if (!$fiber->isTerminated()) {
-                $this->loop->cancel($fiber);
-            }
-        }
-
-        $this->inFlight = [];
     }
 }

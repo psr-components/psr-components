@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\RequestInterface;
+use PsrComponents\Async\Task;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 use PsrComponents\Http\Client\CircuitBreakingClient;
@@ -13,7 +14,6 @@ use PsrComponents\Http\Client\Events\CircuitOpened;
 use PsrComponents\Http\Client\Events\RetryScheduled;
 use PsrComponents\Http\Client\Exceptions\CircuitOpen;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\RetryingClient;
 use PsrComponents\Http\Client\Testing\FakeClient;
@@ -112,7 +112,7 @@ it('refuses other requests while a trial request is in flight', function (): voi
     $fake->respond('GET https://api.example.com/down', fn() => throw new PsrComponents\Http\Client\Exceptions\NetworkError(onApi('/down'), NetworkFailure::Connect, false, 'refused'));
     $fake->respond('GET https://api.example.com/trial', function () use (&$breaker, &$seen): Response {
         $seen = $breaker?->openUntil(onApi('/other'));
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
 
         return new Response(200);
     });
@@ -144,7 +144,7 @@ it('lets the next request be the trial when a trial ends without an answer', fun
     $fake->respond('GET https://api.example.com/down', fn() => throw new PsrComponents\Http\Client\Exceptions\NetworkError(onApi('/down'), NetworkFailure::Connect, false, 'refused'));
     $fake->respond('GET https://api.example.com/trial', fn() => $end());
     $fake->respond('GET https://api.example.com/broken', function (): never {
-        Loop::running()->sleep(0.01);
+        Task::sleep(0.01);
 
         throw new LogicException('a bug elsewhere in the batch');
     });
@@ -167,7 +167,7 @@ it('lets the next request be the trial when a trial ends without an answer', fun
 })->with([
     'a response error' => [fn() => throw new ResponseError(onApi('/trial'), 'malformed')],
     'abandoned by the batch' => [function (): never {
-        Loop::running()->sleep(1);
+        Task::sleep(1);
 
         throw new LogicException('unreachable');
     }],
@@ -176,7 +176,7 @@ it('lets the next request be the trial when a trial ends without an answer', fun
 it('ignores failures of requests that started before the circuit opened', function (): void {
     $fake = new FakeClient();
     $fake->respond('GET https://api.example.com/slow', function (): Response {
-        Loop::running()->sleep(0.05);
+        Task::sleep(0.05);
 
         return new Response(503);
     });

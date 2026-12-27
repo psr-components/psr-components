@@ -13,6 +13,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
@@ -324,6 +325,8 @@ final readonly class Exchange
     {
         try {
             return $call();
+        } catch (Cancelled $cancelled) {
+            throw $cancelled;
         } catch (Throwable $error) {
             throw new RequestError($request, 'the body could not be read: ' . rtrim($error->getMessage(), '.') . '. Pass a readable stream');
         }

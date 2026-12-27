@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Client;
+use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
-use PsrComponents\Http\Client\Internal\Io\Loop;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
@@ -23,32 +27,13 @@ function slowOk(int $micros): Reply
  */
 function together(array $tasks): array
 {
-    $loop = new Loop();
-
-    return $loop->run(function () use ($loop, $tasks): array {
-        $main = Fiber::getCurrent();
-        $results = [];
-
-        foreach ($tasks as $key => $task) {
-            $loop->spawn(function () use ($loop, $main, $task, $key, &$results, $tasks): void {
-                try {
-                    $results[$key] = $task();
-                } catch (Throwable $error) {
-                    $results[$key] = $error;
-                }
-
-                if (count($results) === count($tasks)) {
-                    $loop->wake($main);
-                }
-            });
+    return Scope::all(array_map(static fn(Closure $task): Closure => static function () use ($task): mixed {
+        try {
+            return $task();
+        } catch (Throwable $error) {
+            return $error;
         }
-
-        while (count($results) < count($tasks)) {
-            $loop->park();
-        }
-
-        return $results;
-    });
+    }, $tasks));
 }
 
 function secondsSince(int $start): float
@@ -56,7 +41,7 @@ function secondsSince(int $start): float
     return (float) (hrtime(true) - $start) / 1e9;
 }
 
-it('overlaps requests that share the running loop', function (): void {
+it('overlaps requests sent from the tasks of a scope', function (): void {
     $server = TestServer::start([[slowOk(200_000)], [slowOk(200_000)], [slowOk(200_000)]]);
     $client = new Client();
     $start = hrtime(true);
@@ -101,11 +86,10 @@ it('times out a request still waiting for a connection', function (): void {
     $busy = TestServer::start([[slowOk(3_000_000)]]);
     $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$busy->uri('/later')}\r\nContent-Length: 0\r\n\r\n")->delayed(600_000)]]);
     $client = new Client(timeout: 1.0, connectionsPerOrigin: 1);
-    $loop = new Loop();
     $results = together([
         'waiter' => fn() => $client->sendRequest(new Request('GET', $redirecting->uri())),
         'holder' => function () use ($client, $busy) {
-            Loop::running()->sleep(0.3);
+            Task::sleep(0.3);
 
             return $client->sendRequest(new Request('GET', $busy->uri('/held')));
         },
@@ -116,4 +100,67 @@ it('times out a request still waiting for a connection', function (): void {
         ->and($waiter instanceof NetworkError ? [$waiter->failure, $waiter->sent, $waiter->getMessage()] : [])->toMatchArray([NetworkFailure::Timeout, false])
         ->and($waiter instanceof NetworkError ? $waiter->getMessage() : '')->toContain('became free before the timeout passed')
         ->and($results['holder'])->toBeInstanceOf(NetworkError::class);
+});
+
+it('ends a request at its next wait when a scope timeout passes, and frees its connection', function (): void {
+    $server = TestServer::start([[slowOk(1_000_000)], [slowOk(0)]]);
+    $client = new Client(connectionsPerOrigin: 1);
+    $start = hrtime(true);
+
+    expect(static fn() => Scope::open(static fn() => $client->sendRequest(new Request('GET', $server->uri('/slow'))), timeout: 0.1))->toThrow(TimedOut::class)
+        ->and((string) $client->sendRequest(new Request('GET', $server->uri('/after')))->getBody())->toBe('ok')
+        ->and(secondsSince($start))->toBeLessThan(0.6)
+        ->and(count($server->connections()))->toBe(2);
+});
+
+it('runs a request from a Fiber that is not a task to its end, blocking that Fiber', function (): void {
+    $server = TestServer::start([[slowOk(50_000)]]);
+    $client = new Client();
+    $fiber = new Fiber(static fn(): string => (string) $client->sendRequest(new Request('GET', $server->uri()))->getBody());
+    $fiber->start();
+
+    expect($fiber->isTerminated())->toBeTrue()->and($fiber->getReturn())->toBe('ok');
+});
+
+it('stalls a request sent under a nested runtime until its timeout when a frozen task holds the only connection', function (): void {
+    $server = TestServer::start([[slowOk(2_000_000)], [slowOk(0)]]);
+    $client = new Client(timeout: 0.3, connectionsPerOrigin: 1);
+    $outcomes = Scope::all([
+        'outer' => static function () use ($client, $server): string {
+            try {
+                $client->sendRequest(new Request('GET', $server->uri('/held')));
+            } catch (NetworkError $error) {
+                return $error->failure->name;
+            }
+
+            return 'answered';
+        },
+        'inner' => static function () use ($client, $server): string {
+            Task::sleep(0.05);
+
+            try {
+                new Runtime()->run(static fn() => $client->sendRequest(new Request('GET', $server->uri('/nested'))));
+            } catch (NetworkError $error) {
+                return $error->failure->name . ': ' . $error->reason;
+            }
+
+            return 'answered';
+        },
+    ]);
+
+    expect($outcomes['inner'])->toStartWith('Timeout: no connection to ')->toEndWith(' became free before the timeout passed')
+        ->and($outcomes['outer'])->toBe('Timeout');
+});
+
+it('refuses code that suspends its Fiber itself inside a request', function (): void {
+    $server = TestServer::start([[slowOk(0)]]);
+    $redirecting = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: {$server->uri('/next')}\r\nContent-Length: 0\r\n\r\n")]]);
+    $client = new Client(redirectPolicy: static function (): bool {
+        Fiber::suspend();
+
+        return true;
+    });
+
+    expect(static fn() => $client->sendRequest(new Request('GET', $redirecting->uri())))
+        ->toThrow(InvalidOption::class, "is a client, which suspends Fibers itself, so Client::concurrently() can't drive it");
 });
