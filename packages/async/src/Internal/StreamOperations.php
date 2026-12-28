@@ -652,7 +652,9 @@ final readonly class StreamOperations implements Operations
             return false;
         }
 
-        self::ensureOpen($socket);
+        if ($socket->closed) {
+            throw new SocketClosed();
+        }
 
         return $ready || !$or instanceof Queue;
     }

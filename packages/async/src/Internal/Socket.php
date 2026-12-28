@@ -63,7 +63,9 @@ final class Socket
 
     public function begin(Strand $strand, bool $write, ?int $until, ?Queue $or = null): bool
     {
-        $this->ensureOpen();
+        if ($this->closed) {
+            throw new SocketClosed();
+        }
 
         $queue = $write ? $this->writers : $this->readers;
         $holder = $write ? $this->writing : $this->reading;
@@ -86,12 +88,16 @@ final class Socket
         $held = false;
 
         try {
-            if ($free) {
-                $this->hold($write, $strand);
-            } elseif (!$this->await($strand, $queue, $until, $or)) {
-                $this->ensureOpen();
+            if (!$free) {
+                if (!$this->await($strand, $queue, $until, $or)) {
+                    $this->ensureOpen();
 
-                return false;
+                    return false;
+                }
+            } elseif ($write) {
+                $this->writing = $strand;
+            } else {
+                $this->reading = $strand;
             }
 
             $strand->loop->tick();
@@ -122,7 +128,11 @@ final class Socket
             }
         }
 
-        $this->hold($write, null);
+        if ($write) {
+            $this->writing = null;
+        } else {
+            $this->reading = null;
+        }
     }
 
     public function close(): void
