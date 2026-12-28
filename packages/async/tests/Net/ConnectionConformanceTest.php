@@ -11,6 +11,7 @@ use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Carriers;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Watched;
 
 afterEach(function (): void {
@@ -607,15 +608,7 @@ it('throws ConnectionLost when a write finds the peer gone', function (Closure $
     $run(static function () use ($pair): void {
         [$a, $b] = $pair();
         $b->close();
-        $lost = null;
-
-        try {
-            $a->write('x');
-            Task::sleep(0.02);
-            $a->write('x');
-        } catch (ConnectionLost $error) {
-            $lost = $error;
-        }
+        $lost = Sockets::lose(static fn() => $a->write('x'));
 
         expect($lost)->toBeInstanceOf(ConnectionLost::class)
             ->and($lost?->remote)->toBe($a->remote)

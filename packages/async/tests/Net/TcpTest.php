@@ -14,6 +14,7 @@ use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Clock\Testing\FakeClock;
 
 it('connects, accepts and echoes', function (string $host, Closure $run): void {
@@ -145,16 +146,20 @@ it('tells a reset from a clean end', function (Closure $run): void {
 
             if ($ending === 'reset') {
                 $client->write('never read');
-                Task::sleep(0.02);
+                $server?->read(1, timeout: 1);
             }
 
             $server?->close();
-            Task::sleep(0.02);
+            $reads = [];
 
             try {
-                $seen[] = [$client->read(), $client->read(), $client->read()];
+                while (count($reads) < 3) {
+                    $reads[] = $client->read(timeout: 1);
+                }
+
+                $seen[] = $reads;
             } catch (ConnectionLost $lost) {
-                $seen[] = [$lost->remote === $client->remote, $lost->cut];
+                $seen[] = [in_array($reads, [[], ['last']], true), $lost->remote === $client->remote, $lost->cut];
 
                 try {
                     $client->read();
@@ -169,7 +174,7 @@ it('tells a reset from a clean end', function (Closure $run): void {
         return $seen;
     });
 
-    expect($seen)->toBe([['last', '', ''], [true, false], 'still lost']);
+    expect($seen)->toBe([['last', '', ''], [true, true, false], 'still lost']);
 })->with(Backends::runners());
 
 it('names the peer it lost', function (Closure $run): void {
@@ -179,13 +184,11 @@ it('names the peer it lost', function (Closure $run): void {
         $listener->accept(timeout: 1)?->close();
         $listener->close();
 
-        expect(static function () use ($client): void {
-            $client->write('x');
-            Task::sleep(0.02);
-            $client->write('x');
-        })->toThrow(static function (ConnectionLost $lost) use ($client): void {
-            expect($lost->remote)->toBe($client->remote)->and($lost->remote)->not->toBe('');
-        });
+        $lost = Sockets::lose(static fn() => $client->write('x'));
+
+        expect($lost)->toBeInstanceOf(ConnectionLost::class)
+            ->and($lost?->remote)->toBe($client->remote)
+            ->and($client->remote)->not->toBe('');
     });
 })->with(Backends::runners());
 
