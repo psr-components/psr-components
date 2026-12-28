@@ -5,8 +5,10 @@ declare(strict_types=1);
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\TlsFailed;
+use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Tests\Support\Backends;
@@ -155,4 +157,45 @@ it('throws TlsFailed carrying the handshake\'s warnings under an application han
     expect($failed)->toBeInstanceOf(TlsFailed::class)
         ->and($failed?->getMessage())->toContain('certificate verify failed')
         ->and($warnings)->toBe([]);
+})->with(Backends::runners())->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');
+
+it('throws TlsFailed from a server handshake on bytes that are not TLS under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?TlsFailed {
+        $certificate = Certificates::issue(['localhost']);
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $raw = Tls::dial((int) $listener->port);
+        fwrite($raw, "GET / HTTP/1.1\r\n\r\n");
+        $server = $listener->accept(timeout: 1);
+        $listener->close();
+
+        try {
+            $server?->secure(new TlsServer(new Certificate($certificate->chain, $certificate->key)), timeout: 1);
+        } catch (TlsFailed $failed) {
+            return $failed;
+        } finally {
+            fclose($raw);
+        }
+
+        return null;
+    }));
+
+    expect($failed)->toBeInstanceOf(TlsFailed::class)->and($warnings)->toBe([]);
+})->with(Backends::runners())->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');
+
+it('reads a ClientHello that arrives in pieces under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$alpn, $warnings] = Handled::warnings(static fn(): mixed => $run(static fn(): ?string => Scope::open(static function (Scope $scope): ?string {
+        $certificate = Certificates::issue(['localhost']);
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $relay = Tls::relay($scope, (int) $listener->port, hold: 50, pause: 0.01);
+        $raw = Tls::dial((int) $relay->port);
+        $client = $scope->spawn(static fn(): bool => Tls::connect($raw, ['peer_name' => 'localhost', 'cafile' => $certificate->chain, 'alpn_protocols' => 'h2']));
+        $server = $listener->accept(timeout: 1);
+        $listener->close();
+        $server?->secure(new TlsServer(new Certificate($certificate->chain, $certificate->key), alpn: ['h2']), timeout: 1);
+        $client->await();
+
+        return $server?->tls?->alpn;
+    }, timeout: 2)));
+
+    expect($alpn)->toBe('h2')->and($warnings)->toBe([]);
 })->with(Backends::runners())->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');

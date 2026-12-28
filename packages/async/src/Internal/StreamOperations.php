@@ -14,6 +14,7 @@ use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsInfo;
+use PsrComponents\Async\Net\TlsServer;
 
 /** @internal */
 final readonly class StreamOperations implements Operations
@@ -22,7 +23,11 @@ final readonly class StreamOperations implements Operations
 
     private const string UNANSWERED = 'refused or unreachable';
 
-    public function __construct(private string $family = PHP_OS_FAMILY) {}
+    private const int FIRST_PAUSE = 1_000_000;
+
+    private const int LONGEST_PAUSE = 50_000_000;
+
+    public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE) {}
 
     /** @param resource $stream */
     public function adopt(mixed $stream, ?string $path = null): Socket
@@ -215,7 +220,53 @@ final readonly class StreamOperations implements Operations
     }
 
     #[Override]
-    public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
+    public function peek(Strand $strand, Socket $socket, int $length, ?int $until): ?string
+    {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+        $pause = self::FIRST_PAUSE;
+
+        for (;;) {
+            Warnings::start();
+
+            try {
+                $bytes = stream_socket_recvfrom($stream, ClientHello::LONGEST, STREAM_PEEK);
+            } finally {
+                Warnings::stop();
+            }
+
+            if ($bytes === false) {
+                if (stream_socket_get_name($stream, true) === false) {
+                    $socket->lost = true;
+
+                    throw new ConnectionLost((string) $socket->remote);
+                }
+
+                if (!$this->wait($strand, $socket, false, $until)) {
+                    return null;
+                }
+
+                continue;
+            }
+
+            if ($bytes === '' || strlen($bytes) >= $length) {
+                return $bytes;
+            }
+
+            $left = $until === null ? $pause : $until - hrtime(true);
+
+            if ($until === 0 || $left <= 0) {
+                return null;
+            }
+
+            $strand->loop->park(null, min($pause, $left));
+            self::ensureOpen($socket);
+            $pause = min($pause * 2, self::LONGEST_PAUSE);
+        }
+    }
+
+    #[Override]
+    public function handshake(Strand $strand, Socket $socket, TlsClient|TlsServer $tls, ?int $until): ?TlsInfo
     {
         /** @var resource $stream */
         $stream = $socket->stream;
@@ -229,10 +280,34 @@ final readonly class StreamOperations implements Operations
         }
 
         $remote = (string) $socket->remote;
-        $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
-        $address = inet_pton($host) === false ? null : $host;
-        $policy = TlsPolicy::client($tls, $address);
-        TlsPolicy::refuseInherited($policy, stream_context_get_options($stream));
+
+        if ($tls instanceof TlsClient) {
+            $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
+            $address = inet_pton($host) === false ? null : $host;
+            $policy = TlsPolicy::client($tls, $address);
+            TlsPolicy::refuseInherited($policy, stream_context_get_options($stream));
+            $methods = TlsPolicy::CLIENT;
+            $peer = (string) ($tls->name ?? $address);
+        } else {
+            $hello = $this->hello($strand, $socket, $until);
+
+            if ($hello === false) {
+                if ($until !== null && ($until === 0 || hrtime(true) >= $until)) {
+                    return null;
+                }
+
+                $hello = null;
+            }
+
+            if ($hello instanceof ClientHello && $tls->alpn !== [] && $hello->protocols !== [] && array_intersect($tls->alpn, $hello->protocols) === []) {
+                throw new TlsFailed($remote, sprintf('the client offered only %s and this server speaks only %s, so it closed the connection before the handshake; add a protocol both sides speak', implode(', ', $hello->protocols), implode(', ', $tls->alpn)));
+            }
+
+            $policy = TlsPolicy::server($tls, $tls->choose($hello?->name));
+            $methods = TlsPolicy::SERVER;
+            $peer = '';
+        }
+
         $options = ['ssl' => $policy];
         $again = false;
 
@@ -241,7 +316,7 @@ final readonly class StreamOperations implements Operations
 
             try {
                 stream_context_set_options($stream, $options);
-                $done = stream_socket_enable_crypto($stream, true, TlsPolicy::CLIENT);
+                $done = stream_socket_enable_crypto($stream, true, $methods);
             } finally {
                 $warnings = Warnings::stop();
             }
@@ -254,7 +329,7 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($done === false) {
-                throw new TlsFailed($remote, self::refusal($warnings, $tls, (string) ($tls->name ?? $address)));
+                throw new TlsFailed($remote, self::refusal($warnings, $tls, $peer));
             }
 
             if ($until === 0) {
@@ -317,6 +392,33 @@ final readonly class StreamOperations implements Operations
         return null;
     }
 
+    private function hello(Strand $strand, Socket $socket, ?int $until): ClientHello|false|null
+    {
+        $patience = Loop::after(hrtime(true), $this->patience);
+        $looking = $until === null ? $patience : min($until, $patience);
+        $length = 5;
+
+        for (;;) {
+            $bytes = $this->peek($strand, $socket, $length, $looking);
+
+            if ($bytes === null) {
+                return false;
+            }
+
+            $span = ClientHello::span($bytes);
+
+            if ($span === null || strlen($bytes) < $length) {
+                return null;
+            }
+
+            if (strlen($bytes) >= $span) {
+                return ClientHello::read(substr($bytes, 0, $span));
+            }
+
+            $length = $span;
+        }
+    }
+
     /**
      * @param resource $stream
      * @return array<string, int|string>
@@ -327,11 +429,11 @@ final readonly class StreamOperations implements Operations
     }
 
     /** @param list<string> $warnings */
-    private static function refusal(array $warnings, TlsClient $tls, string $peer): string
+    private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer): string
     {
         $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], $warning), $warnings));
 
-        if (!$tls->verify) {
+        if ($tls instanceof TlsServer || !$tls->verify) {
             return $reason;
         }
 

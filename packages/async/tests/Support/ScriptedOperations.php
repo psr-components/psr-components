@@ -12,6 +12,7 @@ use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsInfo;
+use PsrComponents\Async\Net\TlsServer;
 
 final class ScriptedOperations implements Operations
 {
@@ -43,6 +44,12 @@ final class ScriptedOperations implements Operations
     }
 
     #[Override]
+    public function peek(Strand $strand, Socket $socket, int $length, ?int $until): ?string
+    {
+        return $this->inner->peek($strand, $socket, $length, $until);
+    }
+
+    #[Override]
     public function read(Strand $strand, Socket $socket, int $limit, ?int $until): ?string
     {
         return $this->inner->read($strand, $socket, $limit, $until);
@@ -55,7 +62,7 @@ final class ScriptedOperations implements Operations
     }
 
     #[Override]
-    public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
+    public function handshake(Strand $strand, Socket $socket, TlsClient|TlsServer $tls, ?int $until): ?TlsInfo
     {
         return $this->inner->handshake($strand, $socket, $tls, $until);
     }

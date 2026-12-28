@@ -25,6 +25,30 @@ final class Pairs
     }
 
     /** @return array{resource, resource} */
+    public static function tcp(): array
+    {
+        $listener = stream_socket_server('tcp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create());
+        $address = $listener === false ? false : stream_socket_get_name($listener, false);
+
+        if ($listener === false || $address === false) {
+            throw new RuntimeException("Cannot listen on 127.0.0.1: {$message}");
+        }
+
+        $near = stream_socket_client("tcp://{$address}", $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create());
+        $far = stream_socket_accept($listener, 5);
+        fclose($listener);
+
+        if ($near === false || $far === false) {
+            throw new RuntimeException("Cannot connect to {$address}: {$message}");
+        }
+
+        stream_set_blocking($near, false);
+        stream_set_blocking($far, false);
+
+        return [$near, $far];
+    }
+
+    /** @return array{resource, resource} */
     public static function tls(): array
     {
         $path = tempnam(sys_get_temp_dir(), 'psr-async-tls-');

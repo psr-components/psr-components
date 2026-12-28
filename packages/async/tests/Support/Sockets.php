@@ -21,9 +21,9 @@ final class Sockets
     }
 
     /** @param resource $stream */
-    public static function adopt(mixed $stream): Connection
+    public static function adopt(mixed $stream, ?StreamOperations $via = null): Connection
     {
-        return new Connection(new StreamOperations()->adopt($stream));
+        return new Connection(($via ?? new StreamOperations())->adopt($stream));
     }
 
     /** @param resource $stream */

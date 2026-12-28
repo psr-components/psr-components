@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Internal\ClientHello;
+use PsrComponents\Async\Tests\Support\Hellos;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
@@ -269,7 +271,26 @@ function altSvcSeeds(): array
     ];
 }
 
-$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection', 'qpack', 'h3-frames', 'alt-svc'];
+/** @return array<string, string> */
+function clientHelloSeeds(): array
+{
+    $padded = Hellos::record('b.test', ['h2'], padding: ClientHello::LONGEST - 4 - \strlen(Hellos::record('b.test', ['h2'])));
+    $split = Hellos::record('b.test', ['h2', 'http/1.1'], padding: 17_000);
+
+    return [
+        'name-and-protocols' => Hellos::record('b.test', ['h2', 'http/1.1']),
+        'neither' => Hellos::record(null),
+        'name-only' => Hellos::record('b.test'),
+        'protocols-only' => Hellos::record(null, ['h2', 'http/1.1']),
+        'longest-name' => Hellos::record(str_repeat('a', 63) . '.' . str_repeat('b', 63) . '.' . str_repeat('c', 63) . '.' . str_repeat('d', 61)),
+        'padded-to-one-record' => $padded,
+        'split-over-two-records' => $split,
+        'application-data' => "\x17\x03\x03\x00\x05hello",
+        'three-bytes' => "\x16\x03\x01",
+    ];
+}
+
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection', 'qpack', 'h3-frames', 'alt-svc', 'client-hello'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
@@ -296,6 +317,7 @@ $seeds = match ($target) {
     'qpack' => qpackSeeds(),
     'h3-frames' => h3FrameSeeds(),
     'alt-svc' => altSvcSeeds(),
+    'client-hello' => clientHelloSeeds(),
 };
 
 foreach ($seeds as $name => $bytes) {

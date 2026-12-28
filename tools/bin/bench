@@ -59,7 +59,6 @@ const REPORTED_ONLY = [
     ClockBench::class . '::benchFakeSleep' => TEST_DOUBLES,
     ClockBench::class . '::benchFakeAdvance' => TEST_DOUBLES,
     ClockBench::class . '::benchSleepZero' => 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio',
-    TlsBench::class . '::benchEcho1000' => AWAITING_SOCKETS,
     UdpBench::class . '::benchEcho1000' => AWAITING_SOCKETS,
     TcpBench::class . '::benchSecondAddress' => 'AMPHP and ReactPHP wait different times before the second attempt by design',
 ];

@@ -630,6 +630,15 @@ final class TlsFailed extends \RuntimeException
 ```php
 namespace PsrComponents\Async\Net;
 
+final readonly class Certificate
+{
+    public function __construct(public string $chainFile, public string $keyFile, public ?string $passphrase = null);
+}
+```
+
+```php
+namespace PsrComponents\Async\Net;
+
 final class Connection
 {
     public readonly string $local;
@@ -639,7 +648,7 @@ final class Connection
     }
     public function read(int $limit = 65536, float|int|null $timeout = null): ?string;
     public function write(string $bytes, float|int|null $timeout = null): void;
-    public function secure(TlsClient $tls, float|int|null $timeout = null): void;
+    public function secure(TlsClient|TlsServer $tls, float|int|null $timeout = null): void;
     public function close(): void;
 }
 ```
@@ -685,6 +694,17 @@ final readonly class TlsInfo
     public string $version;
     public string $cipher;
     public ?string $alpn;
+}
+```
+
+```php
+namespace PsrComponents\Async\Net;
+
+final readonly class TlsServer
+{
+    public array $names;
+    public array $alpn;
+    public function __construct(public Certificate $certificate, array $names = [], array $alpn = []);
 }
 ```
 
