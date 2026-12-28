@@ -200,3 +200,41 @@ On the row with 500 idle sockets, each library parks one Fiber on each idle sock
 On the row that starts a loop and runs two tasks that each yield once, AMPHP's variant calls `EventLoop::run()` a second time after its futures have resolved: without that call, Revolt refuses the new driver the variant sets at the start of the next revolution, with the error `Can't swap the event loop driver while the driver is running`. That second call is about 9 μs of AMPHP's 42.6 μs. CI reports that row without gating, because the runtime runs its main task in a Fiber, so a start makes three Fibers where ReactPHP's variant makes two, and making Fibers is most of the row: the ratio follows what a Fiber costs on the machine. The row with 100 tasks yielding 1,000 times each runs one warm-up revolution before it is measured, where every other row runs the 2 that `phpbench.json` sets as `runner.warmup`.
 
 On PHP 8.6 the runtime and Revolt's `IoPollDriver` wait with `Io\Poll`, AMPHP runs on that Revolt driver, and ReactPHP keeps its `StreamSelectLoop`. CI does not benchmark PHP 8.6: the figures for it come from running `docker run --rm -v "$PWD":/app -w /app php:8.6-cli php -d opcache.enable_cli=1 -d zend.assertions=-1 vendor/bin/phpbench run benchmarks/Async --report=aggregate` by hand several times in the `php:8.6-cli` image (PHP 8.6.0, OPcache, JIT off, assertions off), the latest on 2026-12-27. In the latest run every other gated row took 0.79 times the fastest competitor's time or less. On the 1,000 round trips while 500 idle sockets are watched, psr-components took 0.84 to 0.87 times Revolt's time and 0.22 times ReactPHP's across three runs, and 0.84 times Revolt's in the latest, 15.6 ms against 18.6 ms.
+
+On PHP 8.6 two cheaper ways for a socket operation to wait on `Io\Poll` after the system says it would block were measured on 2026-12-28, each against the commit before it, with the preceding command in the `php:8.6-cli` image on Linux and with Homebrew's PHP 8.6.0 on macOS, in five runs on each system that alternated between the two commits. A candidate was kept only if, on Linux, its median beat the baseline's on at least one gated row by more than the spread of the baseline's five runs (the highest minus the lowest), and no gated row rose by more than that spread on either system. Each figure below is the median of five runs of the mode phpbench reports; macOS has no variant of the row that makes TCP connections, and a macOS run in which the reported-only row that tries a second address could not fill its listener's queue, so that phpbench printed no report, was run again.
+
+The first candidate skips the look for plaintext that OpenSSL has decrypted and `Io\Poll` cannot see when the wait follows an empty read, which has proved there is none. It was kept: on Linux it took 376 μs off 1,000 echoes over TCP and 1,657 μs off 1,000 echoes over TLS, and no row rose by more than its spread on either system.
+
+| Operation | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
+|---|---|---|---|---|---|---|
+| 1,000 tasks sleeping 0 to 999 μs each | 6522 μs | 6565 μs | 239 μs | 4882 μs | 4851 μs | 259 μs |
+| Spawning and joining 1,000 tasks | 757 μs | 757 μs | 7 μs | 582 μs | 584 μs | 5 μs |
+| Passing 10,000 values back and forth between two tasks | 7791 μs | 7796 μs | 35 μs | 6346 μs | 6391 μs | 97 μs |
+| 1,000 one-byte round trips over a socket pair | 4550 μs | 4559 μs | 72 μs | 3912 μs | 3922 μs | 58 μs |
+| 1,000 round trips with a timeout on each wait | 5519 μs | 5568 μs | 57 μs | 5033 μs | 4991 μs | 147 μs |
+| 1,000 round trips while 500 idle sockets are watched | 15631 μs | 15800 μs | 262 μs | 13829 μs | 13886 μs | 203 μs |
+| 100 tasks yielding 1,000 times each | 26215 μs | 26316 μs | 221 μs | 24118 μs | 24206 μs | 470 μs |
+| 10,000 hand-offs on a condition with a timeout | 8141 μs | 8166 μs | 60 μs | 6591 μs | 6566 μs | 51 μs |
+| 1,000 echoes over TCP | 9249 μs | 8873 μs | 145 μs | 21599 μs | 21324 μs | 95 μs |
+| 64 MiB one way over TCP | 6719 μs | 6657 μs | 131 μs | 7974 μs | 7977 μs | 86 μs |
+| 1,000 TCP connections | 25254 μs | 25531 μs | 316 μs | not run | not run | not run |
+| 1,000 echoes over TLS | 15358 μs | 13701 μs | 1587 μs | 19301 μs | 19028 μs | 56 μs |
+| 1,000 echoes over UDP | 8351 μs | 8341 μs | 196 μs | 25886 μs | 25868 μs | 356 μs |
+
+The second candidate registered a socket whose waits all follow a would-block once, for reading and writing, edge-triggered, and left it registered until it closed. It was reverted: on Linux it took 350 μs off 1,000 echoes over TLS, against a spread of 321 μs, but on macOS 1,000 one-byte round trips over a socket pair rose 72 μs, against a spread of 37 μs. Its baseline is the first candidate.
+
+| Operation | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
+|---|---|---|---|---|---|---|
+| 1,000 tasks sleeping 0 to 999 μs each | 6661 μs | 6579 μs | 601 μs | 4915 μs | 4915 μs | 133 μs |
+| Spawning and joining 1,000 tasks | 759 μs | 758 μs | 18 μs | 587 μs | 584 μs | 11 μs |
+| Passing 10,000 values back and forth between two tasks | 7796 μs | 7807 μs | 416 μs | 6348 μs | 6379 μs | 108 μs |
+| 1,000 one-byte round trips over a socket pair | 4593 μs | 4585 μs | 131 μs | 3937 μs | 4009 μs | 37 μs |
+| 1,000 round trips with a timeout on each wait | 5542 μs | 5570 μs | 188 μs | 5025 μs | 5011 μs | 100 μs |
+| 1,000 round trips while 500 idle sockets are watched | 15630 μs | 15859 μs | 488 μs | 14022 μs | 13969 μs | 1641 μs |
+| 100 tasks yielding 1,000 times each | 26336 μs | 26344 μs | 1315 μs | 24154 μs | 24242 μs | 109 μs |
+| 10,000 hand-offs on a condition with a timeout | 8201 μs | 8190 μs | 70 μs | 6596 μs | 6599 μs | 49 μs |
+| 1,000 echoes over TCP | 8885 μs | 8689 μs | 267 μs | 21303 μs | 21348 μs | 73 μs |
+| 64 MiB one way over TCP | 6720 μs | 6770 μs | 188 μs | 8001 μs | 7959 μs | 70 μs |
+| 1,000 TCP connections | 25799 μs | 25643 μs | 560 μs | not run | not run | not run |
+| 1,000 echoes over TLS | 13836 μs | 13486 μs | 321 μs | 19140 μs | 18726 μs | 555 μs |
+| 1,000 echoes over UDP | 8346 μs | 8438 μs | 254 μs | 25898 μs | 25961 μs | 117 μs |
