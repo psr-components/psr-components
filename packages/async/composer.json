@@ -34,6 +34,9 @@
     "psr/clock": "^1.0",
     "psr/log": "^3.0"
   },
+  "suggest": {
+    "ext-openssl": "Secures connections with TLS: Connection::secure() and Tcp::connect() with a TlsClient"
+  },
   "autoload": {
     "psr-4": {
       "PsrComponents\\Async\\": "src/"

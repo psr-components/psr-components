@@ -12,11 +12,12 @@ use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Options;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
+use Throwable;
 
 final class Tcp
 {
     /** @param string|array<mixed> $address */
-    public static function connect(string|array $address, int $port, float|int|null $timeout = null): Connection
+    public static function connect(string|array $address, int $port, ?TlsClient $tls = null, float|int|null $timeout = null): Connection
     {
         if ($address === []) {
             throw new InvalidOption('address', 'takes an IP address or a list of at least one; resolve a host name to its addresses with psr-components/dns first');
@@ -24,7 +25,7 @@ final class Tcp
 
         return self::dial(array_map(static fn(mixed $each): Endpoint => is_string($each)
             ? Endpoint::tcp($each, $port, 'address')
-            : throw new InvalidOption('address', sprintf('takes IP addresses as strings, not %s; resolve a host name to its addresses with psr-components/dns first', get_debug_type($each))), is_string($address) ? [$address] : array_values($address)), $timeout);
+            : throw new InvalidOption('address', sprintf('takes IP addresses as strings, not %s; resolve a host name to its addresses with psr-components/dns first', get_debug_type($each))), is_string($address) ? [$address] : array_values($address)), $tls, $timeout);
     }
 
     public static function listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false): Listener
@@ -33,18 +34,34 @@ final class Tcp
     }
 
     /** @param non-empty-list<Endpoint> $to */
-    private static function dial(array $to, float|int|null $timeout): Connection
+    private static function dial(array $to, ?TlsClient $tls, float|int|null $timeout): Connection
     {
         $strand = Loop::strand();
 
         if (!$strand instanceof Strand) {
-            return Loop::outside(static fn(): Connection => self::dial($to, $timeout));
+            return Loop::outside(static fn(): Connection => self::dial($to, $tls, $timeout));
         }
 
         $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
         $socket = Attempts::race($strand->loop->operations(), $to, $until);
 
-        return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
+        if (!$socket instanceof Socket) {
+            throw new TimedOut((float) $timeout, 'connect');
+        }
+
+        $connection = new Connection($socket);
+
+        if ($tls instanceof TlsClient) {
+            try {
+                $connection->handshake($strand, $tls, $until, $timeout);
+            } catch (Throwable $failed) {
+                $connection->close();
+
+                throw $failed;
+            }
+        }
+
+        return $connection;
     }
 
     private static function open(Endpoint $at, int $backlog, bool $reusePort): Listener

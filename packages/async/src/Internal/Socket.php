@@ -6,6 +6,7 @@ namespace PsrComponents\Async\Internal;
 
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Net\TlsInfo;
 
 /** @internal */
 final class Socket
@@ -25,6 +26,8 @@ final class Socket
     public readonly Queue $readers;
 
     public readonly Queue $writers;
+
+    public ?TlsInfo $tls = null;
 
     public ?string $path = null;
 

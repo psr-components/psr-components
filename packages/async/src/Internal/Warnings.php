@@ -15,14 +15,6 @@ final class Warnings
     /** @var (Closure(int, string): bool)|null */
     private static ?Closure $handler = null;
 
-    public static function last(string $function): string
-    {
-        $message = error_get_last()['message'] ?? '';
-        error_clear_last();
-
-        return str_starts_with($message, $function . '():') ? $message : '';
-    }
-
     public static function exhausted(string $message): bool
     {
         return preg_match('/open files|file descriptors|buffer space|memory/', $message) === 1;

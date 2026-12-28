@@ -8,19 +8,20 @@ use Override;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\MissingExtension;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Exceptions\TlsFailed;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsInfo;
 
 /** @internal */
-final class StreamOperations implements Operations
+final readonly class StreamOperations implements Operations
 {
     private const int CHUNK = 262_144;
 
     private const string UNANSWERED = 'refused or unreachable';
 
-    /** @var resource|null */
-    private mixed $nodelay = null;
-
-    public function __construct(private readonly string $family = PHP_OS_FAMILY) {}
+    public function __construct(private string $family = PHP_OS_FAMILY) {}
 
     /** @param resource $stream */
     public function adopt(mixed $stream, ?string $path = null): Socket
@@ -41,7 +42,7 @@ final class StreamOperations implements Operations
     public function connect(Strand $strand, Endpoint $to, ?int $until): ?Socket
     {
         $uri = $to->uri();
-        $context = $to->kind === Kind::Tcp ? ($this->nodelay ??= stream_context_create(['socket' => ['tcp_nodelay' => true]])) : null;
+        $context = stream_context_create($to->kind === Kind::Tcp ? ['socket' => ['tcp_nodelay' => true]] : []);
         [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_client($uri, $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT, $context));
 
         if (!is_resource($stream)) {
@@ -131,13 +132,26 @@ final class StreamOperations implements Operations
         /** @var resource $stream */
         $stream = $socket->stream;
 
-        for (;;) {
-            $bytes = @fread($stream, $limit);
+        $secured = $socket->tls instanceof TlsInfo;
 
-            if ($bytes === false) {
+        for (;;) {
+            if ($secured) {
+                Warnings::start();
+
+                try {
+                    $bytes = fread($stream, $limit);
+                } finally {
+                    $caught = Warnings::stop();
+                }
+            } else {
+                $caught = [];
+                $bytes = @fread($stream, $limit);
+            }
+
+            if ($bytes === false || ($bytes === '' && $caught !== [])) {
                 $socket->lost = true;
 
-                throw new ConnectionLost((string) $socket->remote, detail: Warnings::last('fread'));
+                throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
             }
 
             if ($bytes !== '') {
@@ -172,7 +186,7 @@ final class StreamOperations implements Operations
                 $caught = Warnings::stop();
             }
 
-            if ($written === false) {
+            if ($written === false || ($written === 0 && $caught !== [])) {
                 $socket->lost = true;
 
                 throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
@@ -184,6 +198,63 @@ final class StreamOperations implements Operations
 
             if (!$this->wait($strand, $socket, true, $until)) {
                 return 0;
+            }
+        }
+    }
+
+    #[Override]
+    public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
+    {
+        if (Extensions::missing('openssl')) {
+            throw new MissingExtension('openssl');
+        }
+
+        $remote = (string) $socket->remote;
+        $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
+        $address = inet_pton($host) === false ? null : $host;
+        $options = TlsPolicy::client($tls, $address);
+        /** @var resource $stream */
+        $stream = $socket->stream;
+        Warnings::collect(static fn(): bool => stream_context_set_options($stream, ['ssl' => $options]));
+        $again = false;
+
+        for (;;) {
+            Warnings::start();
+
+            try {
+                $done = stream_socket_enable_crypto($stream, true, TlsPolicy::CLIENT);
+            } finally {
+                $warnings = Warnings::stop();
+            }
+
+            if ($done === true) {
+                $crypto = self::crypto($stream);
+                $alpn = $crypto['alpn_protocol'] ?? null;
+
+                return new TlsInfo((string) ($crypto['protocol'] ?? ''), (string) ($crypto['cipher_name'] ?? ''), $alpn === null ? null : (string) $alpn);
+            }
+
+            if ($done === false) {
+                throw new TlsFailed($remote, self::refusal($warnings, $tls, (string) ($tls->name ?? $address)));
+            }
+
+            if ($until === 0) {
+                return null;
+            }
+
+            $writable = $strand->loop->ready($stream, true, 0);
+            self::ensureOpen($socket);
+
+            if ($writable && !$again) {
+                $again = true;
+
+                continue;
+            }
+
+            $again = false;
+
+            if (!$this->wait($strand, $socket, !$writable, $until)) {
+                return null;
             }
         }
     }
@@ -227,6 +298,29 @@ final class StreamOperations implements Operations
         return null;
     }
 
+    /**
+     * @param resource $stream
+     * @return array<string, int|string>
+     */
+    private static function crypto(mixed $stream): array
+    {
+        return stream_get_meta_data($stream)['crypto'] ?? [];
+    }
+
+    /** @param list<string> $warnings */
+    private static function refusal(array $warnings, TlsClient $tls, string $peer): string
+    {
+        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], $warning), $warnings));
+
+        if (!$tls->verify) {
+            return $reason;
+        }
+
+        return $tls->name === null
+            ? sprintf('%s; with no name given, the certificate had to name the address connected to, %s: pass the host name to TlsClient if the certificate is for a name', $reason, $peer)
+            : sprintf('%s; the certificate had to be valid for %s', $reason, $peer);
+    }
+
     /** @param list<string> $warnings */
     private static function reason(array $warnings, string $otherwise): string
     {
@@ -258,10 +352,15 @@ final class StreamOperations implements Operations
             return false;
         }
 
+        self::ensureOpen($socket);
+
+        return true;
+    }
+
+    private static function ensureOpen(Socket $socket): void
+    {
         if ($socket->closed) {
             throw new SocketClosed();
         }
-
-        return true;
     }
 }

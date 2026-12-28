@@ -46,16 +46,3 @@ it('restores the handler that was there, and lets an exception through with it r
         }))->toThrow(RuntimeException::class, 'through')
         ->and($current())->toBe($before);
 });
-
-it('reads a function\'s warning once, so a later failure that raised none is not given it', function (): void {
-    @trigger_error('fread(): Connection reset by peer', E_USER_WARNING);
-
-    expect(Warnings::last('fread'))->toBe('fread(): Connection reset by peer')
-        ->and(Warnings::last('fread'))->toBe('');
-});
-
-it('reads no warning of another function', function (): void {
-    @trigger_error('fwrite(): Send of 1 bytes failed with errno=32 Broken pipe', E_USER_WARNING);
-
-    expect(Warnings::last('fread'))->toBe('');
-});
