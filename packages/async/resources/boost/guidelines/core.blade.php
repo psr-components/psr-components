@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/async
 
-A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`.
+A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`, and has its own TCP, Unix and UDP sockets, TLS as client and server, and signals.
 
 ### Quickstart
 
@@ -56,6 +56,42 @@ The first call needs no runtime: it runs both closures at once, overlapping thei
 - **With no runtime.** A call that can wait, made outside any task (in a script, a php-fpm request or another library's Fiber), runs on a default runtime with the system clock and no logger, and returns once it has finished; `Task::sleep()` there just sleeps. Create a `Runtime` to choose the clock and the logger. Inside a task, `run()` of the same runtime runs `$main` in place, and `run()` of another drives it to the end while the outer runtime waits. `Runtime::running()` says whether the caller is a task of any runtime, nested runs among them. A library uses it to run in place inside a task and to start a run of its own outside one. Code that suspends a task's Fiber itself, such as a Revolt or AMPHP library, fails the task with `ForeignSuspension`.
 - **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit, but under it a forked child must not close a stream its parent is watching, the listening socket of a server that forks for each connection included ([forking](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#forking)).
 - **Blocking calls.** One task runs at a time, and the runtime switches only where a task waits through this package. PDO, curl, `file_get_contents()`, `sleep()` and long computations block every task. Call `Task::pass()` in a long loop to let the others run; it is also where a cancellation reaches the loop.
+
+#### Sockets
+
+<code-snippet name="Sockets" lang="php">
+use PsrComponents\Async\Net\{Certificate, Tcp, TlsClient, TlsServer};
+use PsrComponents\Async\Scope;
+
+$tls = new TlsServer(new Certificate('/etc/tls/chain.pem', '/etc/tls/key.pem'));
+$listener = Tcp::listen('0.0.0.0', 7443);
+
+Scope::open(function (Scope $scope) use ($listener, $tls, $logger): void {
+    for (;;) {
+        $connection = $listener->accept();
+        $scope->spawn(static function () use ($connection, $tls, $logger): void {
+            try {
+                $connection->secure($tls, timeout: 10);
+
+                while (($bytes = $connection->read(timeout: 60)) !== null && $bytes !== '') {
+                    $connection->write($bytes);
+                }
+            } catch (Exception $exception) {
+                $logger->error('A connection failed.', ['exception' => $exception]);
+            } finally {
+                $connection->close();
+            }
+        });
+    }
+});
+
+$connection = Tcp::connect(['2001:db8::10', '192.0.2.10'], 7443, new TlsClient('echo.example.com'), timeout: 10);
+$connection->write("hello\n");
+$reply = $connection->read(timeout: 10);
+$connection->close();
+</code-snippet>
+
+The server is an echo over TLS: it secures each connection in that connection's own task, so a slow handshake never holds up `accept()`, and ends a connection that sends nothing for 60 seconds, since a read whose timeout passes returns `null`. A read returns `''` at the end of the stream and throws `ConnectionLost` when the peer resets the connection, and `close()` from any task ends every operation waiting on the connection with `SocketClosed`. The client tries both addresses as RFC 8305 says, verifies that the certificate is for `echo.example.com`, and bounds the connect and the handshake by one timeout. Addresses are IP addresses: resolve a host name with `psr-components/dns` first. One task may read while another writes, and a second read or write waits its turn, so whole writes never interleave. Over TLS an empty read is not proof that the peer finished, so a protocol carries its own length or terminator. `Unix::connect()` and `Unix::listen()` take a path, `Udp` sends and receives datagrams, and `Signals` waits for a signal such as `SIGTERM`. [Sockets](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md) covers timeouts, cancellation, several addresses, TLS as client and server, UDP, signals, and the limits.
 
 #### Logging
 
