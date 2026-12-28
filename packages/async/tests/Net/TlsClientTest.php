@@ -696,7 +696,7 @@ it('reads its own options at every step of its handshake, whatever a connection 
         [$insecure, $insecureServer] = Tls::behind($listener);
         $listener->close();
         $attempts = [
-            'verifying' => [$verifying, new TlsClient('other.test', caFile: $certificate->both), $verifyingServer],
+            'verifying' => [$verifying, new TlsClient('other.test'), $verifyingServer],
             'insecure' => [$insecure, TlsClient::insecure(), $insecureServer],
         ];
         [$first, $second] = $insecureFirst ? ['insecure', 'verifying'] : ['verifying', 'insecure'];
@@ -743,6 +743,79 @@ it('states every option it sets, so none is left from what the stream carried be
     }));
 
     expect($seen)->toBe(['127.0.0.1', false, false, false]);
+})->with(Backends::runners());
+
+it('refuses to secure an accepted connection that would inherit a setting a sibling made, and leaves it open', function (Closure $run, Closure $firstClient, Closure $secondClient, string $key, string $remedy): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($firstClient, $secondClient, $key, $remedy): array {
+        $certificate = Certificates::issue(['localhost']);
+        $listener = Tcp::listen('127.0.0.1', 0);
+        [$first, $firstServer] = Tls::behind($listener);
+        [$second, $secondServer] = Tls::behind($listener);
+        $listener->close();
+        $serving = $scope->spawn(static fn(): bool => Tls::serve($firstServer, ['local_cert' => $certificate->both]));
+        $first->secure($firstClient($certificate->both), timeout: 1);
+        $serving->await();
+        $seen = [$first->tls?->version];
+
+        try {
+            $second->secure($secondClient($certificate->both), timeout: 1);
+            $seen[] = 'secured';
+        } catch (InvalidOption $error) {
+            $message = $error->getMessage();
+            $seen[] = [$error->option, str_contains($message, $key), str_contains($message, $remedy), str_contains($message, 'listener of its own')];
+        }
+
+        $seen[] = Io::readable($secondServer, 0.05) ? (string) fread($secondServer, 65_536) : 'nothing sent';
+        $second->write('plain', timeout: 1);
+        $seen[] = Io::readable($secondServer, 1) ? fread($secondServer, 5) : 'nothing arrived';
+        fwrite($secondServer, 'back');
+        $seen[] = $second->read(timeout: 1);
+        $first->close();
+        $second->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['TLSv1.3', ['tls', true, true, true], 'nothing sent', 'plain', 'back']);
+})->with(Backends::runners())->with([
+    'a CA file' => [
+        static fn(string $ca): TlsClient => new TlsClient('localhost', caFile: $ca),
+        static fn(string $ca): TlsClient => new TlsClient('localhost'),
+        'cafile',
+        'caFile',
+    ],
+    'ALPN protocols' => [
+        static fn(string $ca): TlsClient => new TlsClient('localhost', ['h2'], caFile: $ca),
+        static fn(string $ca): TlsClient => new TlsClient('localhost', caFile: $ca),
+        'alpn_protocols',
+        'alpn',
+    ],
+]);
+
+it('gives each connection it connects TLS settings of its own', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        $ssl = ['local_cert' => $certificate->both];
+        [$first, $firstServing] = Tls::pair($scope, $ssl);
+        $first->secure(new TlsClient('localhost', ['h2'], caFile: $certificate->both), timeout: 1);
+        $firstServing->await();
+        $seen = [$first->tls?->version];
+        [$second, $secondServing] = Tls::pair($scope, $ssl);
+
+        try {
+            $second->secure(new TlsClient('localhost'), timeout: 1);
+            $seen[] = 'secured';
+        } catch (TlsFailed $failed) {
+            $seen[] = str_contains($failed->getMessage(), 'certificate verify failed');
+        }
+
+        $secondServing->await();
+        $first->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['TLSv1.3', true]);
 })->with(Backends::runners());
 
 it('verifies each connection accepted from one listener against its own name and CA file only', function (Closure $run): void {
