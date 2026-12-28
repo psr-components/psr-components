@@ -66,6 +66,33 @@ it('throws TimedOut naming the connect when the address never answers', function
     });
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
+it('throws TimedOut naming the connect from a timeout of 0 that would have to wait, without suspending', function (Closure $run): void {
+    $seen = $run(static fn(): mixed => Scope::open(static function (Scope $scope): array {
+        $runs = 0;
+        $done = false;
+        $scope->spawn(static function () use (&$runs, &$done): void {
+            while (!$done) {
+                ++$runs;
+                Task::pass();
+            }
+        });
+
+        try {
+            Tcp::connect('192.0.2.1', 80, timeout: 0);
+            $seen = ['connected'];
+        } catch (TimedOut $timedOut) {
+            $seen = [$timedOut->operation, $timedOut->seconds];
+        }
+
+        $seen[] = $runs;
+        $done = true;
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['connect', 0.0, 0]);
+})->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
+
 it('closes what it opened when a connect is cancelled in its first wait', function (Closure $run): void {
     $seen = $run(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);

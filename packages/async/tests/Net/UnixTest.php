@@ -67,17 +67,24 @@ it('refuses a path of 104 bytes', function (): void {
         });
 });
 
-it('throws TimedOut naming the connect with a timeout of 0, since a connect always waits', function (Closure $run): void {
+it('answers a connect with a timeout of 0 with its connection, since a Unix connect needs no wait, and the listener accepts it', function (Closure $run): void {
     $path = Carriers::path();
-    $run(static function () use ($path): void {
+    $seen = $run(static function () use ($path): array {
         $listener = Unix::listen($path);
-
-        expect(static fn() => Unix::connect($path, timeout: 0))->toThrow(static function (PsrComponents\Async\Exceptions\TimedOut $timedOut): void {
-            expect($timedOut->operation)->toBe('connect')->and($timedOut->seconds)->toBe(0.0);
-        });
-
+        $client = Unix::connect($path, timeout: 0);
+        $server = $listener->accept(timeout: 1);
+        $client->write('ping');
+        $heard = $server?->read(timeout: 1);
+        $server?->write('pong');
+        $seen = [$heard, $client->read(timeout: 1)];
+        $client->close();
+        $server?->close();
         $listener->close();
+
+        return $seen;
     });
+
+    expect($seen)->toBe(['ping', 'pong']);
 })->with(Backends::runners());
 
 it('refuses a backlog below 1', function (): void {
