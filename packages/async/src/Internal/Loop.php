@@ -315,6 +315,17 @@ final class Loop implements Scheduler
         }
     }
 
+    public function parkUntil(?Queue $queue, int $until): mixed
+    {
+        $strand = self::$current ?? throw new LogicException('Only a running task can park; call parkUntil() from inside Runtime::run().');
+
+        if (!$strand->cancelled) {
+            ($this->timers ??= new Timers())->set($strand, $until);
+        }
+
+        return $this->park($queue);
+    }
+
     public function join(Strand $strand): void
     {
         if ($strand->deadlines > 0) {

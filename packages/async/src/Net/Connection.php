@@ -38,7 +38,7 @@ final readonly class Connection
         }
 
         $socket = $this->socket;
-        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout), $socket->clocked ? $strand->loop : null);
 
         if (!$socket->begin($strand, false, $until)) {
             return null;
@@ -68,7 +68,7 @@ final readonly class Connection
         }
 
         $socket = $this->socket;
-        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout), $socket->clocked ? $strand->loop : null);
 
         if (!$socket->begin($strand, true, $until)) {
             throw new TimedOut((float) $timeout, 'write');
