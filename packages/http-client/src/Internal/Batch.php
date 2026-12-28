@@ -13,6 +13,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Responses;
 use Throwable;
@@ -22,6 +23,8 @@ use Throwable;
  */
 final class Batch
 {
+    private const int PRODUCER_BUDGET = 1_000_000;
+
     /** @var array<array-key, ResponseInterface> */
     private array $responses = [];
 
@@ -36,6 +39,8 @@ final class Batch
     private int $most = -1;
 
     private bool $broken = false;
+
+    private int $producing = 0;
 
     private readonly Condition $finished;
 
@@ -89,20 +94,34 @@ final class Batch
     /** @param iterable<mixed, mixed> $requests */
     private function pull(Scope $scope, iterable $requests): ?Throwable
     {
+        $timed = !is_array($requests);
         $source = (static fn(): Generator => yield from $requests)();
         $held = null;
 
         try {
+            $began = $timed ? hrtime(true) : 0;
+
             for ($source->current(); $source->valid(); $source->next()) {
+                if ($timed) {
+                    $this->producing += hrtime(true) - $began;
+                }
+
                 $key = self::key($source->key());
                 $request = $source->current();
                 $this->check($key, $request);
                 $this->start($scope, $key, $request);
                 $this->await($this->limit - 1);
 
+                if ($this->producing > self::PRODUCER_BUDGET && !$this->broken && $this->unfinished > 0) {
+                    $this->producing = 0;
+                    Task::pass();
+                }
+
                 if ($this->broken) {
                     break;
                 }
+
+                $began = $timed ? hrtime(true) : 0;
             }
         } catch (Cancelled $cancelled) {
             throw $cancelled;
@@ -120,6 +139,7 @@ final class Batch
         while ($this->unfinished > $most) {
             $this->most = $most;
             $this->finished->wait();
+            $this->producing = 0;
         }
     }
 
