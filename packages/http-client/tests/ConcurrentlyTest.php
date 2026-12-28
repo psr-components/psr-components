@@ -367,15 +367,15 @@ it('gives up its turn once the time its generator took adds up to more than a mi
     $log = new ArrayObject();
     $requests = [];
 
-    foreach (range(0, 11) as $i) {
+    foreach (range(0, 29) as $i) {
         $requests['r' . $i] = at('/' . $i);
     }
 
-    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently(waiting(0.05), slowly($log, $requests, 200), limit: 20), static fn(): int => count($log));
+    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently(waiting(0.05), slowly($log, $requests, 100), limit: 40), static fn(): int => count($log));
 
     expect($passes)->not->toBe([])
-        ->and($passes[0])->toBeGreaterThan(2)->toBeLessThanOrEqual(10)
-        ->and($responses->responses)->toHaveCount(12);
+        ->and($passes[0])->toBeGreaterThan(4)->toBeLessThanOrEqual(20)
+        ->and($responses->responses)->toHaveCount(30);
 });
 
 it('counts the time its generator takes from zero again after it waits at its limit', function (): void {
@@ -393,13 +393,13 @@ it('counts the time its generator takes from zero again after it waits at its li
     $log = new ArrayObject();
     $requests = [];
 
-    foreach (range(0, 9) as $i) {
+    foreach (range(0, 39) as $i) {
         $requests['r' . $i] = at('/' . $i);
     }
 
-    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently($fake, slowly($log, $requests, 300), limit: 2), static fn(): int => count($log));
+    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently($fake, slowly($log, $requests, 50), limit: 2), static fn(): int => count($log));
 
-    expect($passes)->toBe([])->and($responses->responses)->toHaveCount(10);
+    expect($passes)->toBe([])->and($responses->responses)->toHaveCount(40);
 });
 
 it('times an iterator object like a generator and an array not at all', function (Closure $wrap, array $passes): void {
@@ -457,7 +457,7 @@ it('stops pulling and closes the connections of the requests it started when it 
     });
     $accepted = $server->accepted();
 
-    foreach (range(0, max(0, $accepted - 1)) as $connection) {
+    for ($connection = 0; $connection < $accepted; ++$connection) {
         $server->awaitEnd($connection);
     }
 
