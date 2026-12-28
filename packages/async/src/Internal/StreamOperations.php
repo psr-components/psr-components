@@ -441,7 +441,7 @@ final readonly class StreamOperations implements Operations
     /** @param list<string> $warnings */
     private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer): string
     {
-        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], Quote::bytes($warning)), $warnings));
+        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], Quote::bytes((string) preg_replace('/\s*\n(?=error:)/', ' ', $warning))), $warnings));
 
         if ($tls instanceof TlsServer || !$tls->verify) {
             return $reason;
