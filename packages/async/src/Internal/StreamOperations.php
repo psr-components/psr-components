@@ -365,6 +365,10 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
 
         if (is_resource($stream)) {
+            if ($socket->tls instanceof TlsInfo) {
+                Unread::drain($stream);
+            }
+
             fclose($stream);
         }
 

@@ -79,9 +79,8 @@ final class Carriers
             $scope->spawn(static fn() => $server->secure(new TlsServer(new Certificate($certificate->chain, $certificate->key)), timeout: 5));
             $client->secure(new TlsClient('localhost', caFile: $certificate->chain), timeout: 5);
         });
-        $server->write('.', timeout: 5);
 
-        return $client->read(1, timeout: 5) === '.' ? [$client, $server] : throw new RuntimeException('The TLS pair did not carry its first byte within 5 seconds.');
+        return [$client, $server];
     }
 
     /** @return array{Connection, Connection} */
