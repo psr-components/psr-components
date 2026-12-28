@@ -9,6 +9,7 @@ COPY --from=composer/composer:2-bin@sha256:d3e0428ae2845c9a97ffc106720a3eacd8316
 WORKDIR /app
 
 COPY packages/clock/src packages/clock/src
+COPY packages/async/src packages/async/src
 COPY packages/http-message/src packages/http-message/src
 COPY packages/http-factory/src packages/http-factory/src
 COPY packages/http-client/src packages/http-client/src
