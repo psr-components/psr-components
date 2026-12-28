@@ -16,6 +16,7 @@
     },
     "autoload": {
         "psr-4": {
+            "PsrComponents\\Async\\": "../../packages/async/src/",
             "PsrComponents\\Clock\\": "../../packages/clock/src/",
             "PsrComponents\\Http\\Message\\": "../../packages/http-message/src/",
             "PsrComponents\\Http\\Factory\\": "../../packages/http-factory/src/",
