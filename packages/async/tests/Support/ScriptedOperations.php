@@ -8,6 +8,7 @@ use Closure;
 use Override;
 use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Operations;
+use PsrComponents\Async\Internal\Queue;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
 use PsrComponents\Async\Net\TlsClient;
@@ -47,6 +48,24 @@ final class ScriptedOperations implements Operations
     public function peek(Strand $strand, Socket $socket, int $length, ?int $until): ?string
     {
         return $this->inner->peek($strand, $socket, $length, $until);
+    }
+
+    #[Override]
+    public function bind(Endpoint $at, bool $reusePort): Socket
+    {
+        return $this->inner->bind($at, $reusePort);
+    }
+
+    #[Override]
+    public function send(Strand $strand, Socket $socket, string $datagram, ?Endpoint $to, ?int $until): bool
+    {
+        return $this->inner->send($strand, $socket, $datagram, $to, $until);
+    }
+
+    #[Override]
+    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    {
+        return $this->inner->receive($strand, $socket, $limit, $until, $or);
     }
 
     #[Override]

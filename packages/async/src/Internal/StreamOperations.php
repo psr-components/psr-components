@@ -32,9 +32,7 @@ final readonly class StreamOperations implements Operations
     /** @param resource $stream */
     public function adopt(mixed $stream, ?string $path = null): Socket
     {
-        stream_set_blocking($stream, false);
-        stream_set_read_buffer($stream, 0);
-        $socket = new Socket($this, $stream, (string) stream_socket_get_name($stream, false), (string) stream_socket_get_name($stream, true));
+        $socket = $this->own($stream, (string) stream_socket_get_name($stream, true));
 
         if ($path !== null) {
             $socket->path = $path;
@@ -110,6 +108,111 @@ final readonly class StreamOperations implements Operations
         }
 
         return $this->adopt($stream, $at->kind === Kind::Unix ? $at->address : null);
+    }
+
+    #[Override]
+    public function bind(Endpoint $at, bool $reusePort): Socket
+    {
+        $options = ['so_reuseaddr' => false];
+
+        if (str_contains($at->address, ':')) {
+            $options['ipv6_v6only'] = true;
+        }
+
+        if ($reusePort) {
+            $options['so_reuseport'] = true;
+        }
+
+        $uri = $at->uri();
+        $context = stream_context_create(['socket' => $options]);
+        [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_server($uri, $code, $message, STREAM_SERVER_BIND, $context));
+
+        if (!is_resource($stream)) {
+            throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
+        }
+
+        return $this->own($stream, null);
+    }
+
+    #[Override]
+    public function send(Strand $strand, Socket $socket, string $datagram, ?Endpoint $to, ?int $until): bool
+    {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+        $address = $to?->label() ?? '';
+        $pause = 0;
+
+        for (;;) {
+            Warnings::start();
+
+            try {
+                $sent = stream_socket_sendto($stream, $datagram, 0, $address);
+            } finally {
+                $caught = Warnings::stop();
+            }
+
+            if (is_int($sent) && $sent >= 0) {
+                return true;
+            }
+
+            $warning = trim((string) preg_replace('/\A\w+\(\): /', '', array_pop($caught) ?? ''));
+
+            if (Warnings::tooLong($warning)) {
+                throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
+            }
+
+            if (!Warnings::full($warning)) {
+                $peer = $to instanceof Endpoint ? $address : (string) $socket->remote;
+
+                throw new ConnectFailed($to->port ?? (int) substr((string) strrchr($peer, ':'), 1), [$peer => $warning]);
+            }
+
+            if ($pause > 0) {
+                $left = $until === null ? $pause : $until - hrtime(true);
+
+                if ($left <= 0) {
+                    return false;
+                }
+
+                $strand->loop->park(null, min($pause, $left));
+                self::ensureOpen($socket);
+            }
+
+            if (!$this->wait($strand, $socket, true, $until)) {
+                return false;
+            }
+
+            $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
+        }
+    }
+
+    #[Override]
+    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+
+        if ($until !== 0 && ($until === null || $until > hrtime(true)) && !$this->wait($strand, $socket, false, $until, $or)) {
+            return null;
+        }
+
+        for (;;) {
+            Warnings::start();
+
+            try {
+                $datagram = stream_socket_recvfrom($stream, $limit, 0, $from);
+            } finally {
+                Warnings::stop();
+            }
+
+            if ($datagram !== false) {
+                return [$datagram, self::address($from)];
+            }
+
+            if (!$this->wait($strand, $socket, false, $until, $or)) {
+                return null;
+            }
+        }
     }
 
     #[Override]
@@ -377,6 +480,20 @@ final readonly class StreamOperations implements Operations
         }
     }
 
+    private static function address(mixed $from): string
+    {
+        return is_string($from) ? $from : '';
+    }
+
+    /** @param resource $stream */
+    private function own(mixed $stream, ?string $remote): Socket
+    {
+        stream_set_blocking($stream, false);
+        stream_set_read_buffer($stream, 0);
+
+        return new Socket($this, $stream, (string) stream_socket_get_name($stream, false), $remote);
+    }
+
     private function take(Socket $listener): ?Socket
     {
         /** @var resource $stream */
@@ -476,16 +593,16 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
 
         if ($until === null) {
-            $strand->loop->ready($stream, $write, null, $or);
+            $ready = $strand->loop->ready($stream, $write, null, $or);
         } elseif ($until > hrtime(true)) {
-            $strand->loop->ready($stream, $write, $until - hrtime(true), $or);
+            $ready = $strand->loop->ready($stream, $write, $until - hrtime(true), $or);
         } else {
             return false;
         }
 
         self::ensureOpen($socket);
 
-        return true;
+        return $ready || !$or instanceof Queue;
     }
 
     private static function ensureOpen(Socket $socket): void

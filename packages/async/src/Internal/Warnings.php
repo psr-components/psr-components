@@ -20,6 +20,16 @@ final class Warnings
         return preg_match('/open files|file descriptors|buffer space|memory/', $message) === 1;
     }
 
+    public static function full(string $message): bool
+    {
+        return preg_match('/temporarily unavailable|buffer space/', $message) === 1;
+    }
+
+    public static function tooLong(string $message): bool
+    {
+        return str_contains($message, 'too long');
+    }
+
     /** @return array{mixed, list<string>} */
     public static function collect(Closure $call): array
     {

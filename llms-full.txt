@@ -711,6 +711,22 @@ final readonly class TlsServer
 ```php
 namespace PsrComponents\Async\Net;
 
+final class Udp
+{
+    public readonly string $local;
+    public readonly ?string $remote;
+    public static function bind(string $host, int $port, bool $reusePort = false): self;
+    public static function connect(string $address, int $port): self;
+    public function send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool;
+    public function receive(int $limit = 65535, float|int|null $timeout = null, ?\PsrComponents\Async\Condition $or = null): ?string;
+    public function receiveFrom(int $limit = 65535, float|int|null $timeout = null, ?\PsrComponents\Async\Condition $or = null): ?array;
+    public function close(): void;
+}
+```
+
+```php
+namespace PsrComponents\Async\Net;
+
 final class Unix
 {
     public static function connect(string $path, float|int|null $timeout = null): Connection;

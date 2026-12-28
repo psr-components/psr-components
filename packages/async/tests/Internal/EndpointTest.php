@@ -77,3 +77,53 @@ it('refuses an empty Unix path, one with a NUL byte and one of 104 bytes', funct
         expect($error->option)->toBe('path');
     });
 })->with(['empty' => '', 'a NUL byte' => "/tmp/a\0b", '104 bytes' => '/tmp/' . str_repeat('p', 99)]);
+
+it('takes a UDP address as it takes a TCP one, zone included', function (string $address, string $uri): void {
+    $endpoint = Endpoint::udp($address, 53, 'address');
+
+    expect($endpoint->kind)->toBe(Kind::Udp)
+        ->and($endpoint->address)->toBe($address)
+        ->and($endpoint->port)->toBe(53)
+        ->and($endpoint->uri())->toBe($uri)
+        ->and(Endpoint::udp($address, 0, 'host', any: true)->port)->toBe(0)
+        ->and(static fn() => Endpoint::udp($address, 0, 'address'))->toThrow(InvalidOption::class)
+        ->and(static fn() => Endpoint::udp('localhost', 53, 'host'))->toThrow(static function (InvalidOption $error): void {
+            expect($error->option)->toBe('host');
+        });
+})->with([
+    'IPv4' => ['127.0.0.1', 'udp://127.0.0.1:53'],
+    'IPv6' => ['::1', 'udp://[::1]:53'],
+    'a zone' => ['fe80::1%en0', 'udp://[fe80::1%en0]:53'],
+]);
+
+it('reads a peer as receiveFrom() reports it, with a zone where the caller adds one', function (string $to, string $address, int $port): void {
+    $endpoint = Endpoint::peer($to);
+
+    expect($endpoint->kind)->toBe(Kind::Udp)
+        ->and($endpoint->address)->toBe($address)
+        ->and($endpoint->port)->toBe($port)
+        ->and($endpoint->label())->toBe($to);
+})->with([
+    'IPv4' => ['127.0.0.1:53', '127.0.0.1', 53],
+    'IPv6' => ['[::1]:53', '::1', 53],
+    'a zone' => ['[fe80::1%en0]:5353', 'fe80::1%en0', 5_353],
+    'the highest port' => ['192.0.2.1:65535', '192.0.2.1', 65_535],
+]);
+
+it('refuses a peer that is not an IP address and a port as receiveFrom() reports them', function (string $to): void {
+    expect(static fn() => Endpoint::peer($to))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('to');
+    });
+})->with([
+    'nothing' => '',
+    'no port' => '127.0.0.1',
+    'IPv6 without brackets' => '::1:53',
+    'IPv4 in brackets' => '[127.0.0.1]:53',
+    'a host name' => 'localhost:53',
+    'port 0' => '127.0.0.1:0',
+    'a port over 65,535' => '127.0.0.1:65536',
+    'a port of six digits' => '127.0.0.1:100000',
+    'empty brackets' => '[]:53',
+    'a bad zone' => '[fe80::1%]:53',
+    'a trailing space' => '127.0.0.1:53 ',
+]);

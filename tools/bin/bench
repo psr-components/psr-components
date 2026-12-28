@@ -9,7 +9,6 @@ use PsrComponents\Benchmarks\Async\ColdStartBench;
 use PsrComponents\Benchmarks\Async\TcpBench;
 use PsrComponents\Benchmarks\Async\TimerBench;
 use PsrComponents\Benchmarks\Async\TlsBench;
-use PsrComponents\Benchmarks\Async\UdpBench;
 use PsrComponents\Benchmarks\Cache\ApcuBench;
 use PsrComponents\Benchmarks\Clock\ClockBench;
 use PsrComponents\Benchmarks\Container\ContainerBench;
@@ -37,7 +36,6 @@ const GATES = [
 
 const COMPILED_CONTAINERS = 'Symfony and PHP-DI compile one container class for the whole app, so';
 const TEST_DOUBLES = 'FakeClock and MockClock are test doubles, so their speed matters only in tests';
-const AWAITING_SOCKETS = 'its psr-components variant arrives with the socket kind it needs';
 
 const HTTP3_WITHOUT_EXTENSION = 'HTTP/3 is gated with the psr_http extension loaded; this run used the PHP transport';
 
@@ -59,7 +57,6 @@ const REPORTED_ONLY = [
     ClockBench::class . '::benchFakeSleep' => TEST_DOUBLES,
     ClockBench::class . '::benchFakeAdvance' => TEST_DOUBLES,
     ClockBench::class . '::benchSleepZero' => 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio',
-    UdpBench::class . '::benchEcho1000' => AWAITING_SOCKETS,
     TcpBench::class . '::benchSecondAddress' => 'AMPHP and ReactPHP wait different times before the second attempt by design',
 ];
 
