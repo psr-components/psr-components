@@ -15,14 +15,16 @@ use PsrComponents\Async\Internal\Strand;
 
 final class Tcp
 {
-    /** @param string|list<string> $address */
+    /** @param string|array<mixed> $address */
     public static function connect(string|array $address, int $port, float|int|null $timeout = null): Connection
     {
         if ($address === []) {
             throw new InvalidOption('address', 'takes an IP address or a list of at least one; resolve a host name to its addresses with psr-components/dns first');
         }
 
-        return self::dial(array_map(static fn(string $each): Endpoint => Endpoint::tcp($each, $port, 'address'), is_string($address) ? [$address] : $address), $timeout);
+        return self::dial(array_map(static fn(mixed $each): Endpoint => is_string($each)
+            ? Endpoint::tcp($each, $port, 'address')
+            : throw new InvalidOption('address', sprintf('takes IP addresses as strings, not %s; resolve a host name to its addresses with psr-components/dns first', get_debug_type($each))), is_string($address) ? [$address] : array_values($address)), $timeout);
     }
 
     public static function listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false): Listener
