@@ -231,14 +231,14 @@ final readonly class StreamOperations implements Operations
         $remote = (string) $socket->remote;
         $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
         $address = inet_pton($host) === false ? null : $host;
-        $options = TlsPolicy::client($tls, $address);
-        Warnings::collect(static fn(): bool => stream_context_set_options($stream, ['ssl' => $options]));
+        $options = ['ssl' => TlsPolicy::client($tls, $address)];
         $again = false;
 
         for (;;) {
             Warnings::start();
 
             try {
+                stream_context_set_options($stream, $options);
                 $done = stream_socket_enable_crypto($stream, true, TlsPolicy::CLIENT);
             } finally {
                 $warnings = Warnings::stop();

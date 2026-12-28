@@ -9,6 +9,7 @@ use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Warnings;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Listener;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Scope;
@@ -59,6 +60,17 @@ final class Tls
         }
     }
 
+    /** @return array{Connection, resource} */
+    public static function behind(Listener $listener): array
+    {
+        $raw = stream_socket_client("tcp://127.0.0.1:{$listener->port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
+
+        if ($raw === false) {
+            throw new RuntimeException("Cannot connect to the listener: {$message}");
+        }
+
+        return [$listener->accept(timeout: 1) ?? throw new RuntimeException('The listener accepted nothing.'), $raw];
+    }
 
     /**
      * @param array<string, mixed> $ssl

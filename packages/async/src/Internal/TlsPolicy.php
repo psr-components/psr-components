@@ -31,11 +31,8 @@ final class TlsPolicy
             'verify_peer_name' => $tls->verify,
             'allow_self_signed' => false,
             'SNI_enabled' => $name !== null,
+            'peer_name' => $peer ?? '',
         ];
-
-        if ($peer !== null) {
-            $options['peer_name'] = $peer;
-        }
 
         if ($tls->alpn !== []) {
             $options['alpn_protocols'] = implode(',', $tls->alpn);
