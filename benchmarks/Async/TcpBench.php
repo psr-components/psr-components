@@ -41,7 +41,6 @@ use function Amp\Socket\listen;
 
 #[BeforeMethods('setUp')]
 #[AfterMethods('tearDown')]
-#[ParamProviders('implementations')]
 final class TcpBench
 {
     private const int ROUND_TRIPS = 1_000;
@@ -56,7 +55,11 @@ final class TcpBench
 
     private const float ATTEMPT_TIMEOUT = 0.25;
 
-    private const string DEAD = '127.0.0.1';
+    private const string IPV4 = '127.0.0.1';
+
+    private const string IPV6 = '::1';
+
+    private const string SPARE_IPV4 = '127.0.0.2';
 
     private const string NAME = 'localhost';
 
@@ -98,6 +101,16 @@ final class TcpBench
         yield 'react' => ['name' => 'react'];
     }
 
+    /** @return Generator<string, array{name: string}> */
+    public function connectImplementations(): Generator
+    {
+        if (PHP_OS_FAMILY === 'Darwin') {
+            return;
+        }
+
+        yield from $this->implementations();
+    }
+
     /** @param array{name: string} $params */
     public function setUp(array $params): void
     {
@@ -124,11 +137,9 @@ final class TcpBench
 
     public function openDeadAndLive(): void
     {
-        $live = $this->deadAndLive();
-
         match ($this->name) {
-            'amphp' => $this->amphpConnector = new DnsSocketConnector(self::amphpResolver($live)),
-            'react' => $this->reactConnector = new Connector(['tcp' => ['tcp_nodelay' => true], 'dns' => self::reactResolver($live)]),
+            'amphp' => $this->amphpConnector = new DnsSocketConnector(self::amphpResolver($this->deadAndLive(self::IPV4, self::IPV6, self::SPARE_IPV4))),
+            'react' => $this->reactConnector = new Connector(['tcp' => ['tcp_nodelay' => true], 'dns' => self::reactResolver($this->deadAndLive(self::IPV6, self::IPV4))]),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
     }
@@ -143,6 +154,7 @@ final class TcpBench
     }
 
     #[BeforeMethods('openConnection')]
+    #[ParamProviders('implementations')]
     #[Revs(10)]
     #[Iterations(10)]
     public function benchEcho1000(): void
@@ -155,6 +167,7 @@ final class TcpBench
     }
 
     #[BeforeMethods('openConnection')]
+    #[ParamProviders('implementations')]
     #[Revs(1)]
     #[Iterations(10)]
     public function benchOneWay64M(): void
@@ -167,6 +180,7 @@ final class TcpBench
     }
 
     #[BeforeMethods('openListener')]
+    #[ParamProviders('connectImplementations')]
     #[Revs(1)]
     #[Iterations(10)]
     public function benchConnect1000(): void
@@ -179,6 +193,7 @@ final class TcpBench
     }
 
     #[BeforeMethods('openDeadAndLive')]
+    #[ParamProviders('implementations')]
     #[Revs(1)]
     #[Iterations(5)]
     public function benchSecondAddress(): void
@@ -231,22 +246,42 @@ final class TcpBench
         $this->closers[] = $server->close(...);
     }
 
-    private function deadAndLive(): string
+    private function deadAndLive(string $dead, string ...$lives): string
     {
-        $dead = self::listen(self::DEAD, 0, 1);
-        $this->closers[] = static function () use ($dead): void {
-            fclose($dead);
+        $listener = self::listen($dead, 0, 1);
+        $this->closers[] = static function () use ($listener): void {
+            fclose($listener);
         };
-        $address = stream_socket_get_name($dead, false);
+        $name = stream_socket_get_name($listener, false);
 
-        if ($address === false) {
-            throw new RuntimeException('The dead listener has no address.');
+        if ($name === false || preg_match('/:(\d+)$/', $name, $match) !== 1) {
+            throw new RuntimeException("The listener on {$dead} has no port.");
         }
 
-        $port = (int) substr($address, \strlen(self::DEAD) + 1);
-        $attempt = 0;
+        $port = (int) $match[1];
+        $this->fill($dead, $port);
 
-        while (++$attempt <= 64) {
+        foreach ($lives as $live) {
+            $listener = @stream_socket_server('tcp://' . self::host($live) . ":{$port}");
+
+            if ($listener !== false) {
+                $this->closers[] = static function () use ($listener): void {
+                    fclose($listener);
+                };
+                $this->address = 'tcp://' . self::NAME . ":{$port}";
+
+                return $live;
+            }
+        }
+
+        throw new RuntimeException(\sprintf('Cannot listen on %s at port %d, so %s has no live address after the dead %s.', implode(' or ', $lives), $port, $this->name, $dead));
+    }
+
+    private function fill(string $dead, int $port): void
+    {
+        $address = self::host($dead) . ":{$port}";
+
+        for ($attempt = 0; $attempt < 64; ++$attempt) {
             $probe = stream_socket_client("tcp://{$address}", $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
 
             if ($probe === false) {
@@ -256,30 +291,15 @@ final class TcpBench
             $read = $except = null;
             $write = [$probe];
 
-            if (stream_select($read, $write, $except, 0, 100_000) === 1 && stream_socket_get_name($probe, true) !== false) {
-                $this->closers[] = static function () use ($probe): void {
-                    fclose($probe);
-                };
+            if (stream_select($read, $write, $except, 0, 100_000) !== 1 || stream_socket_get_name($probe, true) === false) {
+                fclose($probe);
 
-                continue;
+                return;
             }
 
-            fclose($probe);
-
-            foreach (['::1', '127.0.0.2'] as $live) {
-                $listener = @stream_socket_server(str_contains($live, ':') ? "tcp://[{$live}]:{$port}" : "tcp://{$live}:{$port}");
-
-                if ($listener !== false) {
-                    $this->closers[] = static function () use ($listener): void {
-                        fclose($listener);
-                    };
-                    $this->address = 'tcp://' . self::NAME . ":{$port}";
-
-                    return $live;
-                }
-            }
-
-            throw new RuntimeException("Cannot listen on ::1 or 127.0.0.2 at port {$port}.");
+            $this->closers[] = static function () use ($probe): void {
+                fclose($probe);
+            };
         }
 
         throw new RuntimeException("{$address} took 64 connections without its queue filling.");
@@ -288,9 +308,14 @@ final class TcpBench
     /** @return resource */
     private static function listen(string $host, int $port, int $backlog): mixed
     {
-        $listener = stream_socket_server("tcp://{$host}:{$port}", $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['socket' => ['backlog' => $backlog]]));
+        $listener = @stream_socket_server('tcp://' . self::host($host) . ":{$port}", $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['socket' => ['backlog' => $backlog]]));
 
         return $listener === false ? throw new RuntimeException("Cannot listen on {$host}: {$message}") : $listener;
+    }
+
+    private static function host(string $address): string
+    {
+        return str_contains($address, ':') ? "[{$address}]" : $address;
     }
 
     private static function amphpEcho(Socket $client, Socket $server): int
@@ -481,7 +506,7 @@ final class TcpBench
 
     private static function amphpResolver(string $live): DnsResolver
     {
-        $records = [new DnsRecord(self::DEAD, DnsRecord::A), new DnsRecord($live, str_contains($live, ':') ? DnsRecord::AAAA : DnsRecord::A)];
+        $records = [new DnsRecord(self::IPV4, DnsRecord::A), new DnsRecord($live, str_contains($live, ':') ? DnsRecord::AAAA : DnsRecord::A)];
 
         return new class ($records) implements DnsResolver {
             /** @param non-empty-list<DnsRecord> $records */
@@ -505,9 +530,7 @@ final class TcpBench
 
     private static function reactResolver(string $live): ResolverInterface
     {
-        $answers = str_contains($live, ':')
-            ? [Message::TYPE_A => [self::DEAD], Message::TYPE_AAAA => [$live]]
-            : [Message::TYPE_A => [self::DEAD, $live], Message::TYPE_AAAA => []];
+        $answers = [Message::TYPE_A => [$live], Message::TYPE_AAAA => [self::IPV6]];
 
         return new class ($answers) implements ResolverInterface {
             /** @param array<int, list<string>> $answers */
