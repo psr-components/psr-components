@@ -20,7 +20,6 @@ use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
 use React\Async;
-use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use React\Socket\ConnectionInterface;
 use React\Socket\Connector;
@@ -37,10 +36,6 @@ use function Amp\Socket\listen;
 #[ParamProviders('implementations')]
 final class TlsBench
 {
-    private const int ROUND_TRIPS = 1_000;
-
-    private const int MESSAGE = 1_024;
-
     private const string NAME = 'localhost';
 
     private string $name = '';
@@ -98,8 +93,8 @@ final class TlsBench
     public function benchEcho1000(): void
     {
         $this->received = match ($this->name) {
-            'amphp' => self::amphpEcho($this->amphpClient, $this->amphpServer),
-            'react' => self::reactEcho($this->reactClient, $this->reactServer),
+            'amphp' => Echoes::amphp($this->amphpClient, $this->amphpServer),
+            'react' => Echoes::react($this->reactClient, $this->reactServer),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
     }
@@ -147,66 +142,6 @@ final class TlsBench
         $this->reactServer = $server = Async\await($accepted->promise());
         $this->closers[] = $server->close(...);
         $listener->close();
-    }
-
-    private static function amphpEcho(Socket $client, Socket $server): int
-    {
-        $echo = async(static function () use ($server): void {
-            $left = self::ROUND_TRIPS * self::MESSAGE;
-
-            while ($left > 0) {
-                $chunk = $server->read() ?? throw new RuntimeException('The client closed the connection.');
-                $server->write($chunk);
-                $left -= \strlen($chunk);
-            }
-        });
-        $message = str_repeat('x', self::MESSAGE);
-        $received = 0;
-
-        for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
-            $client->write($message);
-            $echoed = 0;
-
-            while ($echoed < self::MESSAGE) {
-                $echoed += \strlen($client->read() ?? throw new RuntimeException('The server closed the connection.'));
-            }
-
-            $received += $echoed;
-        }
-
-        $echo->await();
-
-        return $received;
-    }
-
-    private static function reactEcho(ConnectionInterface $client, ConnectionInterface $server): int
-    {
-        $message = str_repeat('x', self::MESSAGE);
-        $received = 0;
-        $echo = static function (string $data) use ($server): void {
-            $server->write($data);
-        };
-        $count = static function (string $data) use ($client, $message, &$received): void {
-            $received += \strlen($data);
-
-            if ($received % self::MESSAGE !== 0) {
-                return;
-            }
-
-            if ($received < self::ROUND_TRIPS * self::MESSAGE) {
-                $client->write($message);
-            } else {
-                Loop::stop();
-            }
-        };
-        $server->on('data', $echo);
-        $client->on('data', $count);
-        $client->write($message);
-        Loop::run();
-        $server->removeListener('data', $echo);
-        $client->removeListener('data', $count);
-
-        return $received;
     }
 
     /** @return array{string, string} */
