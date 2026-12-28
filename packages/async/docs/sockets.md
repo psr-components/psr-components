@@ -95,47 +95,7 @@ $connection = Tcp::connect($addresses, 443, new TlsClient('example.com', alpn: [
 
 `$host` is an IP address, `0.0.0.0` or `::` for every address of a family. Port 0 lets the system choose, and `$listener->port` says which it chose (`null` on a Unix listener); `$listener->local` names the address. An IPv6 listener accepts IPv6 only, on every system, so listen twice to serve both families. `$backlog` is at least 1. Without `$reusePort` a port another socket holds throws `ListenFailed` naming the address; with it, listeners share a port when every one of them asks to.
 
-`accept(float|int|null $timeout = null): ?Connection` returns the next connection, or `null` when the timeout passes, and the connection that arrives later goes to the next accept; with `timeout: 0` it takes one only if one is waiting. Accepts are served in the order they asked, and a canceled accept loses no connection. A connection the system told of and that is gone by the time it is taken, because its client left or another process took it, is skipped, and the accept waits again. `ListenFailed` from `accept()` means the process is out of file descriptors or memory: close connections that are no longer needed, or wait a moment, then accept again, since the listener still works. `close()` ends a waiting accept with `SocketClosed`, which is how another task stops an accept loop. This loop bounds the connections it serves at once and drops one it cannot start, as [a server's accept loop](scopes.md#a-servers-accept-loop) does, and waits a moment when the process is out of descriptors:
-
-```php
-use PsrComponents\Async\Exceptions\{FiberLimit, ListenFailed, SocketClosed};
-use PsrComponents\Async\Net\Tcp;
-use PsrComponents\Async\{Scope, Semaphore, Task};
-
-$listener = Tcp::listen('0.0.0.0', 8080);
-$slots = new Semaphore(1_000);
-
-Scope::open(function (Scope $scope) use ($listener, $slots, $logger): void {
-    try {
-        for (;;) {
-            $slots->hold(static fn(): null => null);
-
-            try {
-                $connection = $listener->accept();
-            } catch (ListenFailed) {
-                Task::sleep(0.1);
-
-                continue;
-            }
-
-            try {
-                $scope->spawn(static function () use ($connection, $slots, $logger): void {
-                    try {
-                        $slots->hold(static fn() => serve($connection));
-                    } catch (Exception $exception) {
-                        $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
-                    } finally {
-                        $connection->close();
-                    }
-                });
-            } catch (FiberLimit) {
-                $connection->close();
-            }
-        }
-    } catch (SocketClosed) {
-    }
-});
-```
+`accept(float|int|null $timeout = null): ?Connection` returns the next connection, or `null` when the timeout passes, and the connection that arrives later goes to the next accept; with `timeout: 0` it takes one only if one is waiting. Accepts are served in the order they asked, and a canceled accept loses no connection. A connection the system told of and that is gone by the time it is taken, because its client left or another process took it, is skipped, and the accept waits again. `ListenFailed` from `accept()` means the process is out of file descriptors or memory: close connections that are no longer needed, or wait a moment, then accept again, since the listener still works. `close()` ends a waiting accept with `SocketClosed`, which is how another task stops an accept loop. The full loop, which bounds the connections it serves with a `Semaphore`, drops one connection when `spawn()` throws `FiberLimit` and pauses on `ListenFailed`, is [a server's accept loop](scopes.md#a-servers-accept-loop).
 
 A server secures each connection it accepts in that connection's own task, with `secure()`, so that a slow handshake never holds up `accept()` ([TLS](#tls)).
 

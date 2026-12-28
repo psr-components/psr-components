@@ -85,41 +85,41 @@ Every URL gets an outcome under its key, and one that fails leaves the others ru
 
 ## A server's accept loop
 
-`Io` waits are level-triggered, so a listening socket reports readable for as long as a connection is waiting to be accepted, and a loop that waits and accepts one at a time misses none. Each connection runs in its own task and catches its own failures, so one bad client does not stop the server:
+`accept()` waits for the next connection and takes it, so the loop needs no readiness wait of its own. Each connection runs in its own task and catches its own failures, so one bad client does not stop the server:
 
 ```php
-use PsrComponents\Async\Exceptions\FiberLimit;
-use PsrComponents\Async\{Io, Runtime, Scope, Semaphore};
+use PsrComponents\Async\Exceptions\{FiberLimit, ListenFailed};
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\{Runtime, Scope, Semaphore, Task};
 
-$server = stream_socket_server('tcp://127.0.0.1:8080');
-stream_set_blocking($server, false);
+$listener = Tcp::listen('127.0.0.1', 8080);
 $slots = new Semaphore(1_000);
 
-new Runtime(logger: $logger)->run(function () use ($server, $slots, $logger): void {
-    Scope::open(function (Scope $scope) use ($server, $slots, $logger): void {
+new Runtime(logger: $logger)->run(function () use ($listener, $slots, $logger): void {
+    Scope::open(function (Scope $scope) use ($listener, $slots, $logger): void {
         for (;;) {
             $slots->hold(static fn(): null => null);
-            Io::readable($server);
-            $connection = @stream_socket_accept($server, 0);
 
-            if ($connection === false) {
+            try {
+                $connection = $listener->accept();
+            } catch (ListenFailed) {
+                Task::sleep(0.1);
+
                 continue;
             }
 
             try {
                 $scope->spawn(static function () use ($connection, $slots, $logger): void {
-                    stream_set_blocking($connection, false);
-
                     try {
                         $slots->hold(static fn() => serve($connection));
                     } catch (Exception $exception) {
                         $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
                     } finally {
-                        fclose($connection);
+                        $connection->close();
                     }
                 });
             } catch (FiberLimit) {
-                fclose($connection);
+                $connection->close();
             }
         }
     });
@@ -130,7 +130,9 @@ The `Semaphore` bounds the server. A connection is served while its task holds a
 
 Catching `FiberLimit` covers the case where the process reaches its Fiber limit anyway, because other parts of the program hold tasks too. `spawn()` then throws it to the loop and starts nothing, and no connection already being served is disturbed, so the loop closes that one connection and goes on. A loop that does not catch it fails the scope, and every connection is canceled with it.
 
-To stop the server, run the accept loop in a task of its own and cancel that task from another one: the accept loop and every connection get `Cancelled`, their `finally` blocks close their sockets, and the scope returns once they have all unwound.
+`ListenFailed` from `accept()` means the process is out of file descriptors or memory. The listener still works, so the loop pauses for a moment, in which connections that finish give their descriptors back, and then accepts again; without the pause it would fail again at once. A loop that does not catch it fails the scope too.
+
+To stop the server, run the accept loop in a task of its own and cancel that task from another one: the accept loop and every connection get `Cancelled`, their `finally` blocks close their connections, and the scope returns once they have all unwound. Closing the listener from another task stops it too: `accept()` then throws `SocketClosed`, so a loop that catches it around the `for` returns once the connections it started have finished ([signals](sockets.md#signals) shows a task that closes the listener).
 
 ## When a run is torn down
 
