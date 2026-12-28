@@ -673,3 +673,60 @@ it('throws Cancelled from a wait with a timeout and a condition, and stops watch
 
     expect($caught)->toBeInstanceOf(Cancelled::class)->and(Watched::count())->toBe(0);
 });
+
+dataset('held bytes', [
+    'in PHP\'s buffer' => [static function (): array {
+        [$a, $peer] = Pairs::sockets();
+        fwrite($peer, str_repeat('y', 1_000));
+
+        fread($a, 100);
+
+        return [$a, $peer, 900, 900];
+    }],
+    'inside OpenSSL, with PHP\'s buffer empty' => [static function (): array {
+        [$a, $peer] = Pairs::tls();
+        Pairs::send($peer, str_repeat('x', 16_384));
+
+        Pairs::receive($a, 8_192);
+
+        return [$a, $peer, 0, 8_192];
+    }],
+]);
+
+it('returns true at once from a wait with a timeout while bytes are held above an empty kernel', function (Closure $run, Closure $hold): void {
+    [$stream, $peer, $buffered, $held] = $hold();
+    $result = $run(static function () use ($stream): array {
+        $held = [stream_get_meta_data($stream)['unread_bytes'], Pairs::inKernel($stream)];
+        $started = hrtime(true);
+        $ready = Io::readable($stream, 5);
+        $waited = (hrtime(true) - $started) / 1e9;
+
+        return [...$held, $ready, $waited < 1];
+    });
+
+    expect($result)->toBe([$buffered, false, true, true])->and(strlen((string) fread($stream, 65_536)))->toBe($held);
+})->with(Backends::runners())->with('held bytes')->skip(!extension_loaded('openssl'), 'needs ext-openssl to make a TLS connection');
+
+it('resumes a task parked on held bytes in the loop\'s next poll, not at its timeout', function (Closure $run, Closure $hold): void {
+    [$stream, $peer, $buffered, $held] = $hold();
+    $result = $run(static function () use ($stream): array {
+        $turns = 0;
+        $done = false;
+        $held = [stream_get_meta_data($stream)['unread_bytes'], Pairs::inKernel($stream)];
+
+        return Scope::open(static function (Scope $scope) use ($stream, $held, &$turns, &$done): array {
+            $scope->spawn(static function () use (&$turns, &$done): void {
+                while (!$done) {
+                    ++$turns;
+                    Task::pass();
+                }
+            });
+            $ready = Io::readable($stream, 5);
+            $done = true;
+
+            return [...$held, $ready, $turns];
+        });
+    });
+
+    expect($result)->toBe([$buffered, false, true, 1])->and(strlen((string) fread($stream, 65_536)))->toBe($held);
+})->with(Backends::runners())->with('held bytes')->skip(!extension_loaded('openssl'), 'needs ext-openssl to make a TLS connection');

@@ -78,6 +78,12 @@ final class Pairs
     }
 
     /** @param resource $stream */
+    public static function inKernel(mixed $stream): bool
+    {
+        return @stream_socket_recvfrom($stream, stream_get_meta_data($stream)['unread_bytes'] + 1, STREAM_PEEK) !== false;
+    }
+
+    /** @param resource $stream */
     public static function drain(mixed $stream): void
     {
         while (!in_array(fread($stream, 65_536), ['', false], true));
