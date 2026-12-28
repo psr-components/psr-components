@@ -22,6 +22,10 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Listener;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Scope;
 use React\Async;
 use React\Dns\Model\Message;
 use React\Dns\Resolver\ResolverInterface;
@@ -66,6 +70,12 @@ final class TcpBench
 
     private string $address = '';
 
+    private Connection $psrClient;
+
+    private Connection $psrServer;
+
+    private Listener $psrListener;
+
     private Socket $amphpClient;
 
     private Socket $amphpServer;
@@ -92,6 +102,13 @@ final class TcpBench
 
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
+    {
+        yield 'psr-components' => ['name' => 'psr-components'];
+        yield from $this->competitors();
+    }
+
+    /** @return Generator<string, array{name: string}> */
+    public function competitors(): Generator
     {
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
@@ -120,6 +137,7 @@ final class TcpBench
     public function openConnection(): void
     {
         match ($this->name) {
+            'psr-components' => $this->psrConnection(),
             'amphp' => $this->amphpConnection(),
             'react' => $this->reactConnection(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -133,6 +151,7 @@ final class TcpBench
         }
 
         match ($this->name) {
+            'psr-components' => $this->psrListener(),
             'amphp' => $this->amphpListener(),
             'react' => $this->reactListener(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -164,6 +183,7 @@ final class TcpBench
     public function benchEcho1000(): void
     {
         $this->received = match ($this->name) {
+            'psr-components' => Echoes::psrComponents($this->psrClient, $this->psrServer),
             'amphp' => Echoes::amphp($this->amphpClient, $this->amphpServer),
             'react' => Echoes::react($this->reactClient, $this->reactServer),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -177,6 +197,7 @@ final class TcpBench
     public function benchOneWay64M(): void
     {
         $this->counted = match ($this->name) {
+            'psr-components' => self::psrOneWay($this->psrClient, $this->psrServer),
             'amphp' => self::amphpOneWay($this->amphpClient, $this->amphpServer),
             'react' => self::reactOneWay($this->reactClient, $this->reactServer),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -194,6 +215,7 @@ final class TcpBench
         }
 
         $this->accepted = match ($this->name) {
+            'psr-components' => self::psrConnects($this->psrListener),
             'amphp' => self::amphpConnects($this->amphpListener, $this->address),
             'react' => self::reactConnects($this->reactListener, $this->reactConnector, $this->address),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -201,7 +223,7 @@ final class TcpBench
     }
 
     #[BeforeMethods('openDeadAndLive')]
-    #[ParamProviders('implementations')]
+    #[ParamProviders('competitors')]
     #[Revs(1)]
     #[Iterations(5)]
     public function benchSecondAddress(): void
@@ -211,6 +233,21 @@ final class TcpBench
             'react' => self::reactSecondAddress($this->reactConnector, $this->address),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private function psrListener(): void
+    {
+        $this->psrListener = $listener = Tcp::listen(self::IPV4, 0);
+        $this->closers[] = $listener->close(...);
+    }
+
+    private function psrConnection(): void
+    {
+        $this->psrListener();
+        $this->psrClient = $client = Tcp::connect(self::IPV4, (int) $this->psrListener->port, timeout: 5);
+        $this->closers[] = $client->close(...);
+        $this->psrServer = $server = $this->psrListener->accept(timeout: 5) ?? throw new RuntimeException('The psr-components listener accepted nothing within 5 seconds.');
+        $this->closers[] = $server->close(...);
     }
 
     private function amphpListener(): void
@@ -326,6 +363,34 @@ final class TcpBench
         return str_contains($address, ':') ? "[{$address}]" : $address;
     }
 
+    private static function psrOneWay(Connection $client, Connection $server): int
+    {
+        return Scope::open(static function (Scope $scope) use ($client, $server): int {
+            $reader = $scope->spawn(static function () use ($server): int {
+                $counted = 0;
+
+                while ($counted < self::BYTES) {
+                    $chunk = (string) $server->read();
+
+                    if ($chunk === '') {
+                        throw new RuntimeException('The client closed the connection.');
+                    }
+
+                    $counted += \strlen($chunk);
+                }
+
+                return $counted;
+            });
+            $chunk = str_repeat('x', self::CHUNK);
+
+            for ($i = 0; $i < self::BYTES / self::CHUNK; ++$i) {
+                $client->write($chunk);
+            }
+
+            return $reader->await();
+        });
+    }
+
     private static function amphpOneWay(Socket $client, Socket $server): int
     {
         $counted = 0;
@@ -374,6 +439,24 @@ final class TcpBench
         $client->removeListener('drain', $write);
 
         return $counted;
+    }
+
+    private static function psrConnects(Listener $listener): int
+    {
+        return Scope::open(static function () use ($listener): int {
+            $port = (int) $listener->port;
+            $accepted = 0;
+
+            while ($accepted < self::CONNECTIONS) {
+                $client = Tcp::connect(self::IPV4, $port);
+                $server = $listener->accept() ?? throw new RuntimeException('The psr-components listener stopped accepting.');
+                $client->close();
+                $server->close();
+                ++$accepted;
+            }
+
+            return $accepted;
+        });
     }
 
     private static function amphpConnects(ResourceServerSocket $listener, string $address): int

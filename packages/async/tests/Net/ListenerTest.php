@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Backend;
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Watched;
+
+it('ends an accept that was waiting when another task closes the listener', function (Closure $run): void {
+    $seen = [];
+    $run(static function () use (&$seen): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        Scope::open(static function (Scope $scope) use ($listener, &$seen): void {
+            $scope->spawn(static function () use ($listener, &$seen): void {
+                try {
+                    $listener->accept();
+                } catch (SocketClosed) {
+                    $seen[] = 'accept';
+                }
+            });
+            Task::pass();
+            $listener->close();
+        });
+        $seen[] = Watched::count();
+        expect(static fn() => $listener->accept(timeout: 0))->toThrow(SocketClosed::class);
+    });
+
+    expect($seen)->toBe(['accept', 0]);
+})->with(Backends::runners());
+
+it('throws ListenFailed when the process is out of descriptors, and accepts again once some are free', function (Closure $run): void {
+    $limits = posix_getrlimit();
+    $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : POSIX_RLIMIT_INFINITY;
+    $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : POSIX_RLIMIT_INFINITY;
+    $files = [];
+    $seen = [];
+
+    try {
+        $run(static function () use (&$files, &$seen, $hard): void {
+            class_exists(ListenFailed::class);
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $first = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            posix_setrlimit(POSIX_RLIMIT_NOFILE, count((array) scandir('/dev/fd')) + 16, $hard);
+
+            while (($file = @fopen(__FILE__, 'r')) !== false) {
+                $files[] = $file;
+            }
+
+            try {
+                $listener->accept(timeout: 1);
+            } catch (ListenFailed $failed) {
+                $seen[] = [$failed->address === $listener->local, str_contains($failed->getMessage(), 'descriptors')];
+            }
+
+            array_map(fclose(...), $files);
+            $files = [];
+            $second = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $seen[] = $listener->accept(timeout: 1) instanceof Connection;
+            $first->close();
+            $second->close();
+            $listener->close();
+        });
+    } finally {
+        array_map(fclose(...), $files);
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
+    }
+
+    expect($seen)->toBe([[true, true], true]);
+})->with(Backends::runners())->skip(!function_exists('posix_setrlimit'), 'cannot lower the descriptor limit');
+
+it('throws DescriptorLimit from the first accept that has to wait on stream_select, and not from one that does not', function (): void {
+    $limits = posix_getrlimit();
+    $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : PHP_INT_MAX;
+    $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : PHP_INT_MAX;
+
+    if ($hard < 1_200 || !posix_setrlimit(POSIX_RLIMIT_NOFILE, 1_200, $hard)) {
+        $this->markTestSkipped('cannot raise the descriptor limit to 1,200');
+    }
+
+    $files = [];
+
+    try {
+        for ($i = 0; $i < 1_030; ++$i) {
+            $files[] = fopen(__FILE__, 'r');
+        }
+
+        new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static function (): void {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $client = stream_socket_client('tcp://' . $listener->local);
+
+            expect($client)->not->toBeFalse()
+                ->and($listener->accept(timeout: 0))->toBeInstanceOf(Connection::class)
+                ->and($listener->accept(timeout: 0))->toBeNull()
+                ->and(static fn() => $listener->accept(timeout: 0.01))->toThrow(static function (DescriptorLimit $error): void {
+                    expect($error->limit)->toBe(1_024);
+                });
+
+            $listener->close();
+        });
+    } finally {
+        array_map(fclose(...), array_filter($files, is_resource(...)));
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
+    }
+})->skip(!function_exists('posix_setrlimit'), 'cannot raise the descriptor limit to 1,200');
+
+it('serves accepts in the order they asked', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $remotes = [];
+        $locals = Scope::open(static function (Scope $scope) use ($listener, &$remotes): array {
+            for ($rank = 1; $rank <= 3; ++$rank) {
+                $scope->spawn(static function () use ($listener, $rank, &$remotes): void {
+                    $remotes[$rank] = $listener->accept(timeout: 1)?->remote;
+                });
+            }
+
+            Task::pass();
+            $clients = [];
+
+            for ($rank = 1; $rank <= 3; ++$rank) {
+                $clients[$rank] = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+                Task::pass();
+            }
+
+            return array_map(static fn(Connection $client): string => $client->local, $clients);
+        }, timeout: 2);
+        ksort($remotes);
+        $listener->close();
+
+        return [$remotes, $locals];
+    });
+
+    expect($seen[0])->toBe($seen[1]);
+})->with(Backends::runners());
+
+it('returns null when the timeout passes, and the connection that comes later to the next accept', function (Closure $run): void {
+    $run(static function (): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $began = hrtime(true);
+        $accepted = $listener->accept(timeout: 0.02);
+        $elapsed = hrtime(true) - $began;
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+
+        expect($accepted)->toBeNull()
+            ->and($elapsed)->toBeGreaterThanOrEqual(20_000_000)->toBeLessThan(1_000_000_000)
+            ->and($listener->accept(timeout: 1)?->remote)->toBe($client->local);
+
+        $listener->close();
+    });
+})->with(Backends::runners());
+
+it('answers null, without taking a connection, when its timeout passes while another accept holds the turn', function (Closure $run): void {
+    $seen = [];
+    $run(static function () use (&$seen): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        Scope::open(static function (Scope $scope) use ($listener, &$seen): void {
+            $first = $scope->spawn(static fn(): ?Connection => $listener->accept(timeout: 1));
+            Task::pass();
+            $seen[] = $listener->accept(timeout: 0);
+            $seen[] = $listener->accept(timeout: 0.02);
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $seen[] = $first->await()?->remote === $client->local;
+        });
+        $listener->close();
+    });
+
+    expect($seen)->toBe([null, null, true]);
+})->with(Backends::runners());
+
+it('loses no connection when an accept is cancelled', function (Closure $run): void {
+    $seen = [];
+    $run(static function () use (&$seen): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        Scope::open(static function (Scope $scope) use ($listener, &$seen): void {
+            $accept = $scope->spawn(static fn(): ?Connection => $listener->accept());
+            Task::pass();
+            $accept->cancel();
+
+            try {
+                $accept->await();
+            } catch (Cancelled) {
+                $seen[] = 'cancelled';
+            }
+
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $seen[] = $listener->accept(timeout: 1)?->remote === $client->local;
+        });
+        $listener->close();
+    });
+
+    expect($seen)->toBe(['cancelled', true]);
+})->with(Backends::runners());
+
+it('names the client in the connection it accepts, and the port the system chose', function (Closure $run): void {
+    $run(static function (): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        $server = $listener->accept(timeout: 1);
+
+        expect($listener->port)->toBeGreaterThan(0)
+            ->and($listener->local)->toBe('127.0.0.1:' . $listener->port)
+            ->and($server?->remote)->toBe($client->local)
+            ->and($server?->local)->toBe($client->remote)
+            ->and($client->remote)->toBe($listener->local);
+
+        $listener->close();
+    });
+})->with(Backends::runners());
+
+it('lets a second listener bind the same port with reusePort', function (Closure $run): void {
+    $run(static function (): void {
+        $first = Tcp::listen('127.0.0.1', 0, reusePort: true);
+        $second = Tcp::listen('127.0.0.1', (int) $first->port, reusePort: true);
+
+        expect($second->port)->toBe($first->port);
+
+        $first->close();
+        $second->close();
+    });
+})->with(Backends::runners());
+
+it('throws ListenFailed naming the address when a port is taken and reusePort is not asked for', function (Closure $run): void {
+    $run(static function (): void {
+        $first = Tcp::listen('127.0.0.1', 0);
+
+        expect(static fn() => Tcp::listen('127.0.0.1', (int) $first->port))->toThrow(static function (ListenFailed $failed) use ($first): void {
+            expect($failed->address)->toBe('127.0.0.1:' . $first->port);
+        });
+
+        $first->close();
+    });
+})->with(Backends::runners());
+
+it('accepts IPv6 only on an IPv6 listener', function (Closure $run): void {
+    $probe = @stream_socket_server('tcp://[::1]:0');
+
+    if ($probe === false) {
+        $this->markTestSkipped('cannot listen on ::1');
+    }
+
+    fclose($probe);
+    $run(static function (): void {
+        $listener = Tcp::listen('::1', 0);
+
+        expect(static fn() => Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1))->toThrow(PsrComponents\Async\Exceptions\ConnectFailed::class)
+            ->and($listener->local)->toBe('[::1]:' . $listener->port);
+
+        $listener->close();
+    });
+})->with(Backends::runners());
+
+it('refuses a backlog below 1', function (): void {
+    expect(static fn() => Tcp::listen('127.0.0.1', 0, backlog: 0))->toThrow(static function (PsrComponents\Async\Exceptions\InvalidOption $error): void {
+        expect($error->option)->toBe('backlog');
+    });
+});
+
+it('works outside a runtime', function (): void {
+    $listener = Tcp::listen('127.0.0.1', 0);
+    $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+    $server = $listener->accept(timeout: 1);
+    $client->write('outside');
+
+    expect($server?->read())->toBe('outside');
+
+    $listener->close();
+});

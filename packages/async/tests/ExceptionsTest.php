@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ChannelClosed;
+use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\ScopeClosed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
@@ -30,6 +32,10 @@ dataset('exceptions', [
     'ConnectionLost with detail' => [new ConnectionLost('127.0.0.1:8443', detail: 'fread(): Connection reset by peer'), RuntimeException::class, ['remote' => '127.0.0.1:8443', 'cut' => false], 'fread(): Connection reset by peer'],
     'ConnectionLost with no name' => [new ConnectionLost(''), RuntimeException::class, ['remote' => '', 'cut' => false], 'its peer'],
     'ConnectionLost cut' => [new ConnectionLost('[::1]:443', cut: true), RuntimeException::class, ['remote' => '[::1]:443', 'cut' => true], 'cut short'],
+    'ConnectFailed' => [new ConnectFailed(443, ['192.0.2.1' => 'Connection refused']), RuntimeException::class, ['port' => 443, 'answers' => ['192.0.2.1' => 'Connection refused']], '192.0.2.1: Connection refused'],
+    'ConnectFailed on a path' => [new ConnectFailed(null, ['/tmp/a.sock' => 'No such file or directory']), RuntimeException::class, ['port' => null, 'answers' => ['/tmp/a.sock' => 'No such file or directory']], 'a server listens on that path'],
+    'ListenFailed' => [new ListenFailed('127.0.0.1:80', 'Address already in use'), RuntimeException::class, ['address' => '127.0.0.1:80'], 'Address already in use'],
+    'ListenFailed accepting' => [new ListenFailed('127.0.0.1:80', 'stream_socket_accept(): Accept failed: Too many open files', true), RuntimeException::class, ['address' => '127.0.0.1:80'], 'wait a moment before accepting again'],
     'InvalidOption' => [new InvalidOption('limit', 'must be positive.'), InvalidArgumentException::class, ['option' => 'limit', 'reason' => 'must be positive.'], 'The limit option must be positive.'],
 ]);
 
@@ -47,6 +53,16 @@ it('names both settings for a Fiber limit, and for a descriptor limit only the P
     expect(new FiberLimit(1)->getMessage())->toContain('vm.max_map_count')->toContain('fiber.stack_size')
         ->and(new DescriptorLimit(1024)->getMessage())
         ->toBe('stream_select cannot watch a descriptor numbered 1024 or higher. Run PHP 8.6 or later, where Io\Poll has no such limit.');
+});
+
+it('names descriptors and memory when an accept fails for want of them', function (): void {
+    expect(new ListenFailed('127.0.0.1:80', 'Too many open files', true)->getMessage())->toContain('descriptors')->toContain('memory')
+        ->and(new ListenFailed('127.0.0.1:80', 'Address already in use')->getMessage())->not->toContain('descriptors');
+});
+
+it('names every address tried with its answer', function (): void {
+    expect(new ConnectFailed(443, ['192.0.2.1' => 'Connection refused', '2001:db8::1' => 'No route to host'])->getMessage())
+        ->toContain('port 443')->toContain('192.0.2.1: Connection refused; 2001:db8::1: No route to host');
 });
 
 it('says a write cut short must be followed by a close', function (): void {

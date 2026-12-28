@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Clock\Testing\FakeClock;
+
+it('connects, accepts and echoes', function (string $host, Closure $run): void {
+    $probe = @stream_socket_server('tcp://' . (str_contains($host, ':') ? "[{$host}]" : $host) . ':0');
+
+    if ($probe === false) {
+        $this->markTestSkipped("cannot listen on {$host}");
+    }
+
+    fclose($probe);
+    $seen = $run(static function () use ($host): array {
+        $listener = Tcp::listen($host, 0);
+        $client = Tcp::connect($host, (int) $listener->port, timeout: 1);
+        $server = $listener->accept(timeout: 1);
+        $client->write('ping');
+        $server?->write((string) $server->read());
+        $seen = [$client->read(), $client->remote === $listener->local, $server?->remote === $client->local, $client->local !== ''];
+        $client->close();
+        $listener->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['ping', true, true, true]);
+})->with(['127.0.0.1', '::1'])->with(Backends::runners());
+
+it('throws ConnectFailed with the system\'s answer when nothing listens on the port', function (Closure $run): void {
+    $run(static function (): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $port = (int) $listener->port;
+        $listener->close();
+
+        expect(static fn() => Tcp::connect('127.0.0.1', $port, timeout: 1))->toThrow(static function (ConnectFailed $failed) use ($port): void {
+            expect($failed->port)->toBe($port)
+                ->and(array_keys($failed->answers))->toBe(['127.0.0.1'])
+                ->and($failed->answers['127.0.0.1'])->not->toBe('');
+        });
+    });
+})->with(Backends::runners());
+
+it('throws TimedOut naming the connect when the address never answers', function (Closure $run): void {
+    $run(static function (): void {
+        $began = hrtime(true);
+
+        expect(static fn() => Tcp::connect('192.0.2.1', 80, timeout: 0.05))->toThrow(static function (TimedOut $timedOut): void {
+            expect($timedOut->operation)->toBe('connect')->and($timedOut->seconds)->toBe(0.05);
+        })
+            ->and(hrtime(true) - $began)->toBeGreaterThanOrEqual(50_000_000)->toBeLessThan(1_000_000_000);
+    });
+})->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
+
+it('closes what it opened when a connect is cancelled in its first wait', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $port = (int) $listener->port;
+        $open = count(get_resources('stream'));
+        $seen = Scope::open(static function (Scope $scope) use ($port): array {
+            $connect = $scope->spawn(static fn(): Connection => Tcp::connect('127.0.0.1', $port, timeout: 1));
+            Task::pass();
+            $connect->cancel();
+
+            try {
+                $connect->await();
+            } catch (Cancelled) {
+                return ['cancelled'];
+            }
+
+            return ['connected'];
+        });
+        $seen[] = count(get_resources('stream')) === $open;
+        $server = $listener->accept(timeout: 0.05);
+        $seen[] = $server === null ? '' : $server->read(timeout: 1);
+        $listener->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['cancelled', true, '']);
+})->with(Backends::runners());
+
+it('refuses anything but an IP address before any system call, and names psr-components/dns', function (string $address): void {
+    expect(static fn() => Tcp::connect($address, 80, timeout: 1))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('address')->and($error->getMessage())->toContain('psr-components/dns');
+    });
+})->with(['localhost', 'example.com', '', '127.0.0.1:80', '[::1]']);
+
+it('refuses to connect to a port outside 1 to 65,535', function (int $port): void {
+    expect(static fn() => Tcp::connect('127.0.0.1', $port, timeout: 1))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('port');
+    });
+})->with([0, -1, 65_536]);
+
+it('refuses a host that is not an IP address for a listener', function (): void {
+    expect(static fn() => Tcp::listen('localhost', 0))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('host');
+    });
+});
+
+it('waits real time on a socket under FakeClock, and the clock does not move', function (): void {
+    $clock = new FakeClock('2026-01-01 00:00:00');
+    $before = $clock->now();
+    [$read, $elapsed] = new Runtime($clock)->run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        $server = $listener->accept(timeout: 1);
+        $began = hrtime(true);
+        $read = $client->read(timeout: 0.03);
+        $elapsed = hrtime(true) - $began;
+        $server?->close();
+        $listener->close();
+
+        return [$read, $elapsed];
+    });
+
+    expect($read)->toBeNull()
+        ->and($elapsed)->toBeGreaterThanOrEqual(30_000_000)->toBeLessThan(1_000_000_000)
+        ->and($clock->now())->toEqual($before);
+});
+
+it('tells a reset from a clean end', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $seen = [];
+
+        foreach (['clean', 'reset'] as $ending) {
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $server = $listener->accept(timeout: 1);
+            $server?->write('last');
+
+            if ($ending === 'reset') {
+                $client->write('never read');
+                Task::sleep(0.02);
+            }
+
+            $server?->close();
+            Task::sleep(0.02);
+
+            try {
+                $seen[] = [$client->read(), $client->read(), $client->read()];
+            } catch (ConnectionLost $lost) {
+                $seen[] = [$lost->remote === $client->remote, $lost->cut];
+
+                try {
+                    $client->read();
+                } catch (ConnectionLost) {
+                    $seen[] = 'still lost';
+                }
+            }
+
+            $client->close();
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([['last', '', ''], [true, false], 'still lost']);
+})->with(Backends::runners());
+
+it('names the peer it lost', function (Closure $run): void {
+    $run(static function (): void {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        $listener->accept(timeout: 1)?->close();
+        $listener->close();
+
+        expect(static function () use ($client): void {
+            $client->write('x');
+            Task::sleep(0.02);
+            $client->write('x');
+        })->toThrow(static function (ConnectionLost $lost) use ($client): void {
+            expect($lost->remote)->toBe($client->remote)->and($lost->remote)->not->toBe('');
+        });
+    });
+})->with(Backends::runners());
+
+it('listens and connects on a link-local address with its zone, and reports names without the zone', function (Closure $run): void {
+    $probe = @stream_socket_server('tcp://[fe80::1%lo0]:0');
+
+    if ($probe === false) {
+        $this->markTestSkipped('no link-local address on lo0');
+    }
+
+    fclose($probe);
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('fe80::1%lo0', 0);
+        $client = Tcp::connect('fe80::1%lo0', (int) $listener->port, timeout: 1);
+        $server = $listener->accept(timeout: 1);
+        $client->write('zoned');
+        $seen = [$server?->read(), str_contains($listener->local, '%'), str_starts_with($listener->local, '[fe80::1]:')];
+        $client->close();
+        $listener->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['zoned', false, true]);
+})->with(Backends::runners());

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace PsrComponents\Async\Internal;
 
 use Override;
+use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 
 /** @internal */
@@ -13,13 +15,114 @@ final class StreamOperations implements Operations
 {
     private const int CHUNK = 262_144;
 
+    private const string UNANSWERED = 'refused or unreachable';
+
+    /** @var resource|null */
+    private mixed $nodelay = null;
+
+    public function __construct(private readonly string $family = PHP_OS_FAMILY) {}
+
     /** @param resource $stream */
-    public function adopt(mixed $stream): Socket
+    public function adopt(mixed $stream, ?string $path = null): Socket
     {
         stream_set_blocking($stream, false);
         stream_set_read_buffer($stream, 0);
+        $socket = new Socket($this, $stream, (string) stream_socket_get_name($stream, false), (string) stream_socket_get_name($stream, true));
 
-        return new Socket($this, $stream, (string) stream_socket_get_name($stream, false), (string) stream_socket_get_name($stream, true));
+        if ($path !== null) {
+            $socket->path = $path;
+            $socket->maker = (int) getmypid();
+        }
+
+        return $socket;
+    }
+
+    #[Override]
+    public function connect(Strand $strand, Endpoint $to, ?int $until): ?Socket
+    {
+        $uri = $to->uri();
+        $context = $to->kind === Kind::Tcp ? ($this->nodelay ??= stream_context_create(['socket' => ['tcp_nodelay' => true]])) : null;
+        [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_client($uri, $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT, $context));
+
+        if (!is_resource($stream)) {
+            throw new ConnectFailed($to->port, [$to->address => self::reason($warnings, self::UNANSWERED)]);
+        }
+
+        $dialing = new Socket($this, $stream, '', $to->label());
+
+        try {
+            for (;;) {
+                if (!$this->wait($strand, $dialing, true, $until)) {
+                    return null;
+                }
+
+                if (stream_socket_get_name($stream, true) !== false) {
+                    break;
+                }
+
+                if ($until === null || hrtime(true) < $until) {
+                    throw new ConnectFailed($to->port, [$to->address => $this->unanswered($stream)]);
+                }
+            }
+
+            $dialing->stream = null;
+
+            return $this->adopt($stream);
+        } finally {
+            $dialing->close();
+        }
+    }
+
+    #[Override]
+    public function listen(Endpoint $at, int $backlog, bool $reusePort): Socket
+    {
+        if ($at->kind === Kind::Unix && file_exists($at->address)) {
+            throw new ListenFailed($at->label(), 'a file is already there; remove it if no server uses it, or choose another path');
+        }
+
+        $options = ['backlog' => $backlog];
+
+        if ($at->kind === Kind::Tcp) {
+            $options['tcp_nodelay'] = true;
+
+            if (str_contains($at->address, ':')) {
+                $options['ipv6_v6only'] = true;
+            }
+        }
+
+        if ($reusePort) {
+            $options['so_reuseport'] = true;
+        }
+
+        $uri = $at->uri();
+        $context = stream_context_create(['socket' => $options]);
+        [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_server($uri, $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context));
+
+        if (!is_resource($stream)) {
+            throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
+        }
+
+        return $this->adopt($stream, $at->kind === Kind::Unix ? $at->address : null);
+    }
+
+    #[Override]
+    public function accept(Strand $strand, Socket $listener, ?int $until): ?Socket
+    {
+        if ($until === 0) {
+            return $this->take($listener);
+        }
+
+        for (;;) {
+            if (!$this->wait($strand, $listener, false, $until)) {
+                return null;
+            }
+
+            $accepted = $this->take($listener);
+
+            if ($accepted instanceof Socket) {
+                return $accepted;
+            }
+        }
     }
 
     #[Override]
@@ -87,6 +190,47 @@ final class StreamOperations implements Operations
         if (is_resource($stream)) {
             fclose($stream);
         }
+
+        if ($socket->path !== null && $socket->maker === getmypid()) {
+            @unlink($socket->path);
+        }
+    }
+
+    private function take(Socket $listener): ?Socket
+    {
+        /** @var resource $stream */
+        $stream = $listener->stream;
+        $accepted = @stream_socket_accept($stream, 0);
+
+        if ($accepted !== false) {
+            return $this->adopt($accepted);
+        }
+
+        $warning = Warnings::last('stream_socket_accept');
+
+        if (Warnings::exhausted($warning)) {
+            throw new ListenFailed($listener->local, $warning, accepting: true);
+        }
+
+        return null;
+    }
+
+    /** @param list<string> $warnings */
+    private static function reason(array $warnings, string $otherwise): string
+    {
+        return preg_match('/\(([^()]+)\)\z/', (string) array_pop($warnings), $match) === 1 ? $match[1] : $otherwise;
+    }
+
+    /** @param resource $stream */
+    private function unanswered(mixed $stream): string
+    {
+        if ($this->family !== 'Linux') {
+            return self::UNANSWERED;
+        }
+
+        @fwrite($stream, "\0");
+
+        return preg_match('/errno=\d+ (.+)\z/', Warnings::last('fwrite'), $match) === 1 ? $match[1] : self::UNANSWERED;
     }
 
     private function wait(Strand $strand, Socket $socket, bool $write, ?int $until, ?Queue $or = null): bool
