@@ -164,17 +164,35 @@ final class IoBench
      */
     private static function revolt(mixed $left, mixed $right, array $idle): int
     {
-        $never = static function (): void {};
-        $watchers = array_map(static fn(mixed $stream): string => EventLoop::onReadable($stream, $never), $idle);
+        $cancelled = new RuntimeException('The idle wait was cancelled.');
+        /** @var list<Suspension<mixed>> $parked */
+        $parked = [];
         $running = 2;
-        $finish = static function () use (&$running, $watchers): void {
+        $finish = static function () use (&$running, &$parked, $cancelled): void {
             if (--$running === 0) {
-                foreach ($watchers as $watcher) {
-                    EventLoop::cancel($watcher);
+                foreach ($parked as $suspension) {
+                    $suspension->throw($cancelled);
                 }
             }
         };
         $received = 0;
+
+        foreach ($idle as $stream) {
+            EventLoop::queue(static function () use ($stream, &$parked): void {
+                $suspension = EventLoop::getSuspension();
+                $watcher = EventLoop::onReadable($stream, static function () use ($suspension): void {
+                    $suspension->resume();
+                });
+                $parked[] = $suspension;
+
+                try {
+                    $suspension->suspend();
+                } catch (RuntimeException) {
+                } finally {
+                    EventLoop::cancel($watcher);
+                }
+            });
+        }
 
         EventLoop::queue(static function () use ($right, $finish): void {
             $suspension = EventLoop::getSuspension();
@@ -229,13 +247,26 @@ final class IoBench
      */
     private static function react(mixed $left, mixed $right, array $idle): int
     {
-        $never = static function (): void {};
+        $cancelled = new RuntimeException('The idle wait was cancelled.');
+        $parked = [];
+        $received = 0;
 
         foreach ($idle as $stream) {
-            Loop::addReadStream($stream, $never);
-        }
+            Async\async(static function () use ($stream, &$parked): void {
+                $deferred = new Deferred();
+                $parked[] = $deferred;
+                Loop::addReadStream($stream, static function () use ($deferred): void {
+                    $deferred->resolve(null);
+                });
 
-        $received = 0;
+                try {
+                    Async\await($deferred->promise());
+                } catch (RuntimeException) {
+                } finally {
+                    Loop::removeReadStream($stream);
+                }
+            })();
+        }
 
         $echo = Async\async(static function () use ($right): void {
             $waiting = null;
@@ -264,9 +295,9 @@ final class IoBench
             Loop::removeReadStream($left);
         })();
 
-        Promise\all([$echo, $ping])->then(static function () use ($idle): void {
-            foreach ($idle as $stream) {
-                Loop::removeReadStream($stream);
+        Promise\all([$echo, $ping])->then(static function () use (&$parked, $cancelled): void {
+            foreach ($parked as $deferred) {
+                $deferred->reject($cancelled);
             }
         });
         Loop::run();
