@@ -85,6 +85,8 @@ final class Loop implements Scheduler
 
     private ?Deadlock $deadlock = null;
 
+    public int $signals = 0;
+
     private bool $announced = false;
 
     private bool $measured = true;
@@ -536,6 +538,10 @@ final class Loop implements Scheduler
                 break;
             }
 
+            if (Signalbox::$open > 0) {
+                Signalbox::dispatch();
+            }
+
             $due = null;
             $now = 0;
             $late = [];
@@ -596,7 +602,7 @@ final class Loop implements Scheduler
             }
 
             if ($this->virtual instanceof VirtualClock) {
-                if (!$watching && $due !== null) {
+                if (!$watching && $this->signals === 0 && $due !== null) {
                     $microseconds = intdiv($due - $now + 999, 1_000);
                     $this->virtual->advance(intdiv($microseconds, 1_000_000));
                     $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
@@ -610,7 +616,7 @@ final class Loop implements Scheduler
 
             if ($due !== null) {
                 $this->poll(max(0, $due - $now));
-            } elseif ($watching) {
+            } elseif ($watching || $this->signals > 0) {
                 $this->poll(null);
             } elseif ($this->deadlock instanceof Deadlock) {
                 throw $this->deadlock;
@@ -1002,6 +1008,10 @@ final class Loop implements Scheduler
 
     private function poll(?int $timeout): void
     {
+        if (Signalbox::$open > 0 && ($timeout === null || $timeout > Signalbox::PATIENCE)) {
+            $timeout = Signalbox::PATIENCE;
+        }
+
         foreach ($this->driver()->wait($timeout) as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;

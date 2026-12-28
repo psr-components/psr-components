@@ -24,7 +24,7 @@ final class Scripted implements Driver
     private ?ScriptedOperations $operations = null;
 
     /** @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script */
-    public function __construct(private readonly Driver $inner, private readonly array $script) {}
+    public function __construct(private readonly Driver $inner, private readonly array $script = [], private readonly ?Closure $waiting = null) {}
 
     /**
      * @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script
@@ -132,6 +132,10 @@ final class Scripted implements Driver
     #[Override]
     public function wait(?int $nanoseconds): array
     {
+        if ($this->waiting instanceof Closure) {
+            ($this->waiting)($nanoseconds);
+        }
+
         return $this->inner->wait($nanoseconds);
     }
 
