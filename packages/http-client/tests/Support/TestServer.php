@@ -113,15 +113,26 @@ final class TestServer
         return array_merge(...$this->connections() ?: [[]]);
     }
 
-    public function awaitReceived(int $count): int
+    public function awaitReceived(int $count, float $seconds = 10): int
     {
-        $deadline = microtime(true) + 10;
+        $deadline = microtime(true) + $seconds;
 
         while (($received = $this->requestsLogged()) < $count && microtime(true) < $deadline) {
             usleep(1_000);
         }
 
         return $received;
+    }
+
+    public function awaitFrames(FrameType $type, int $count, float $seconds = 10): int
+    {
+        $deadline = microtime(true) + $seconds;
+
+        while (($logged = $this->framesLogged($type)) < $count && microtime(true) < $deadline) {
+            usleep(1_000);
+        }
+
+        return $logged;
     }
 
     /** @return list<list<string>> */
@@ -175,6 +186,22 @@ final class TestServer
             $entry = json_decode($line, true);
 
             if (is_array($entry) && isset($entry['request'])) {
+                ++$count;
+            }
+        }
+
+        return $count;
+    }
+
+    private function framesLogged(FrameType $type): int
+    {
+        $count = 0;
+
+        foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $entry = json_decode($line, true);
+            $frame = is_array($entry) && is_string($entry['frame'] ?? null) ? (string) base64_decode($entry['frame'], true) : '';
+
+            if (strlen($frame) >= 9 && ord($frame[3]) === $type->value) {
                 ++$count;
             }
         }

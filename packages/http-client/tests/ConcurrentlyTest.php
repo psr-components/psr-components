@@ -15,12 +15,16 @@ use PsrComponents\Http\Client\Exceptions\BatchFailed;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Internal\Batch;
+use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Testing\FakeClient;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
+use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 
@@ -43,6 +47,82 @@ function answering(): FakeClient
 function waitedOk(int $micros): Reply
 {
     return Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")->delayed($micros);
+}
+
+function spin(int $micros): void
+{
+    $until = hrtime(true) + $micros * 1_000;
+
+    while (hrtime(true) < $until) {
+    }
+}
+
+/**
+ * @param array<array-key, RequestInterface> $requests
+ * @param ArrayObject<int, array-key> $log
+ */
+function slowly(ArrayObject $log, array $requests, int $micros): Generator
+{
+    foreach ($requests as $key => $request) {
+        spin($micros);
+        $log[] = $key;
+
+        yield $key => $request;
+    }
+}
+
+function waiting(float $seconds): FakeClient
+{
+    $fake = new FakeClient();
+    $fake->respond('*', static function () use ($seconds): Response {
+        Task::sleep($seconds);
+
+        return new Response(200);
+    });
+
+    return $fake;
+}
+
+function batchPassing(Fiber $fiber): bool
+{
+    foreach (new ReflectionFiber($fiber)->getTrace() as $frame) {
+        if (($frame['class'] ?? null) === Task::class && $frame['function'] === 'pass' && str_ends_with($frame['file'] ?? '', 'Batch.php')) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @param Closure(): Responses $work
+ * @param Closure(): int $pulled
+ * @return array{Responses, list<int>}
+ */
+function passesOf(Closure $work, Closure $pulled): array
+{
+    return Tasks::run(static function () use ($work, $pulled): array {
+        $fiber = Fiber::getCurrent() ?? throw new LogicException('The batch must run on a Fiber.');
+        $passes = new ArrayObject();
+        $done = false;
+        Tasks::spawn(static function () use ($fiber, $pulled, $passes, &$done): void {
+            while (!$done) {
+                if (batchPassing($fiber)) {
+                    $passes[] = $pulled();
+                }
+
+                Task::pass();
+            }
+        });
+
+        try {
+            $responses = $work();
+        } finally {
+            $done = true;
+        }
+
+        return [$responses, $passes->getArrayCopy()];
+    });
 }
 
 it('returns every response keyed and ordered like the requests', function (): void {
@@ -200,6 +280,213 @@ it('pulls nothing more once a request throws an exception that is not a client e
     'in the first request' => ['a', ['a']],
     'in a later request' => ['c', ['a', 'b', 'c']],
 ]);
+
+it('writes a request on a new connection while a slow generator produces the next', function (): void {
+    $server = TestServer::start(array_fill(0, 5, [waitedOk(0)]));
+    $received = null;
+    $requests = (static function () use ($server, &$received): Generator {
+        foreach (range(0, 4) as $i) {
+            if ($i > 0) {
+                spin(5_000);
+            }
+
+            if ($i === 3) {
+                $received = $server->awaitReceived(1, 0.5);
+            }
+
+            yield $i => new Request('GET', $server->uri('/' . $i));
+        }
+    })();
+    $responses = Client::concurrently(new Client(timeout: 5), $requests, limit: 10);
+
+    expect($received)->toBeGreaterThanOrEqual(1)->and($responses->responses)->toHaveCount(5);
+});
+
+it('writes a second request on a shared HTTP/2 connection while a slow generator produces the next', function (): void {
+    $server = TestServer::start([[Reply::h2(H2::settings()), ...array_map(static fn(int $stream): Reply => Reply::h2(H2::response($stream, 200, [], 'ok')), range(1, 9, 2))]], tls: true, alpn: ['h2', 'http/1.1']);
+    $client = new Client(timeout: 5, tls: new Tls(caFile: Certificates::authority()['caFile']));
+    $client->sendRequest(new Request('GET', $server->uri('/warm')));
+    $headers = null;
+    $requests = (static function () use ($server, &$headers): Generator {
+        foreach (['a', 'b', 'c', 'd'] as $i => $name) {
+            if ($i > 0) {
+                spin(5_000);
+            }
+
+            if ($name === 'c') {
+                $headers = $server->awaitFrames(FrameType::Headers, 3, 0.5);
+            }
+
+            yield $name => new Request('GET', $server->uri('/' . $name));
+        }
+    })();
+    $responses = Client::concurrently($client, $requests, limit: 10);
+
+    expect($headers)->toBe(3)
+        ->and(array_keys($responses->responses))->toBe(['a', 'b', 'c', 'd'])
+        ->and($server->frames())->toHaveCount(1);
+});
+
+it('never gives up its turn between pulls for requests handed over at once, however long their starts take', function (Closure $requests, array $order): void {
+    $log = new ArrayObject();
+    $fake = new FakeClient();
+    $fake->respond('*', static function (RequestInterface $request) use ($log): Response {
+        $log[] = 'send ' . $request->getUri()->getPath();
+        spin(2_000);
+        Task::sleep(0.01);
+
+        return new Response(200);
+    });
+    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently($fake, $requests($log), limit: 10), static fn(): int => count($log));
+
+    expect($log->getArrayCopy())->toBe($order)
+        ->and($passes)->toBe([])
+        ->and(array_keys($responses->responses))->toBe(['a', 'b', 'c']);
+})->with([
+    'a generator' => [static fn(ArrayObject $log): Generator => (static function () use ($log): Generator {
+        foreach (['a', 'b', 'c'] as $name) {
+            $log[] = 'yield ' . $name;
+
+            yield $name => at('/' . $name);
+        }
+    })(), ['yield a', 'send /a', 'yield b', 'send /b', 'yield c', 'send /c']],
+    'an array' => [static fn(): array => ['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c')], ['send /a', 'send /b', 'send /c']],
+]);
+
+it('does not give up its turn between slow pulls when every request it started has finished', function (): void {
+    $log = new ArrayObject();
+    $requests = slowly($log, ['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c')], 5_000);
+    [$responses, $turns] = Tasks::counted(static fn(): Responses => Client::concurrently(answering(), $requests, limit: 10));
+
+    expect($turns)->toBe(0)
+        ->and($log->getArrayCopy())->toBe(['a', 'b', 'c'])
+        ->and(array_keys($responses->responses))->toBe(['a', 'b', 'c']);
+});
+
+it('gives up its turn once the time its generator took adds up to more than a millisecond', function (): void {
+    $log = new ArrayObject();
+    $requests = [];
+
+    foreach (range(0, 11) as $i) {
+        $requests['r' . $i] = at('/' . $i);
+    }
+
+    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently(waiting(0.05), slowly($log, $requests, 200), limit: 20), static fn(): int => count($log));
+
+    expect($passes)->not->toBe([])
+        ->and($passes[0])->toBeGreaterThan(2)->toBeLessThanOrEqual(10)
+        ->and($responses->responses)->toHaveCount(12);
+});
+
+it('counts the time its generator takes from zero again after it waits at its limit', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET https://api.example.com/0', static function (): Response {
+        Task::sleep(0.2);
+
+        return new Response(200);
+    });
+    $fake->respond('*', static function (): Response {
+        Task::pass();
+
+        return new Response(200);
+    });
+    $log = new ArrayObject();
+    $requests = [];
+
+    foreach (range(0, 9) as $i) {
+        $requests['r' . $i] = at('/' . $i);
+    }
+
+    [$responses, $passes] = passesOf(static fn(): Responses => Client::concurrently($fake, slowly($log, $requests, 300), limit: 2), static fn(): int => count($log));
+
+    expect($passes)->toBe([])->and($responses->responses)->toHaveCount(10);
+});
+
+it('times an iterator object like a generator and an array not at all', function (Closure $wrap, array $passes): void {
+    $fake = waiting(0.05);
+    [$responses, $seen] = passesOf(static fn(): Responses => Client::concurrently($fake, $wrap(['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c')]), limit: 10), static fn(): int => count($fake->sent()));
+
+    expect($seen)->toBe($passes)->and(array_keys($responses->responses))->toBe(['a', 'b', 'c']);
+})->with([
+    'a slow ArrayIterator' => [static fn(array $requests): Iterator => new class ($requests) extends ArrayIterator {
+        #[Override]
+        public function next(): void
+        {
+            spin(5_000);
+            parent::next();
+        }
+    }, [2, 3]],
+    'an IteratorAggregate over a slow iterator' => [static fn(array $requests): IteratorAggregate => new class ($requests) implements IteratorAggregate {
+        /** @param array<string, RequestInterface> $requests */
+        public function __construct(private readonly array $requests) {}
+
+        #[Override]
+        public function getIterator(): Iterator
+        {
+            return new class ($this->requests) extends ArrayIterator {
+                #[Override]
+                public function next(): void
+                {
+                    spin(5_000);
+                    parent::next();
+                }
+            };
+        }
+    }, [2, 3]],
+    'an array' => [static fn(array $requests): array => $requests, []],
+]);
+
+it('stops pulling and closes the connections of the requests it started when it is cancelled while it gives up its turn', function (): void {
+    $server = TestServer::start([[waitedOk(1_000_000)], [waitedOk(1_000_000)], [waitedOk(1_000_000)], [waitedOk(1_000_000)]]);
+    $client = new Client(timeout: 5);
+    $log = new ArrayObject();
+    $requests = slowly($log, ['a' => new Request('GET', $server->uri('/a')), 'b' => new Request('GET', $server->uri('/b')), 'c' => new Request('GET', $server->uri('/c')), 'd' => new Request('GET', $server->uri('/d'))], 5_000);
+    $thrown = Tasks::run(static function () use ($client, $requests): ?Throwable {
+        $batch = Tasks::spawn(static fn(): Responses => Batch::send($client, $requests, 10));
+        Task::pass();
+        Task::pass();
+        $batch->cancel();
+
+        try {
+            $batch->await();
+        } catch (Throwable $thrown) {
+            return $thrown;
+        }
+
+        return null;
+    });
+    $accepted = $server->accepted();
+
+    foreach (range(0, max(0, $accepted - 1)) as $connection) {
+        $server->awaitEnd($connection);
+    }
+
+    expect($thrown)->toBeInstanceOf(Cancelled::class)
+        ->and($log->getArrayCopy())->toBe(['a', 'b'])
+        ->and($accepted)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(2)
+        ->and($server->ended())->toHaveCount($accepted);
+});
+
+it('pulls nothing more once a request fails with an exception that is not a client exception while the batch gives up its turn', function (): void {
+    $fake = new FakeClient();
+    $fake->respond('GET https://api.example.com/b', static function (): never {
+        Task::pass();
+
+        throw new LogicException('a bug in a listener');
+    });
+    $fake->respond('*', static function (): Response {
+        Task::sleep(1);
+
+        return new Response(200);
+    });
+    $log = new ArrayObject();
+    $requests = slowly($log, ['a' => at('/a'), 'b' => at('/b'), 'c' => at('/c'), 'd' => at('/d')], 5_000);
+    $start = hrtime(true);
+
+    expect(fn() => Client::concurrently($fake, $requests, limit: 10))->toThrow(LogicException::class, 'a bug in a listener')
+        ->and($log->getArrayCopy())->toBe(['a', 'b'])
+        ->and((float) (hrtime(true) - $start) / 1e9)->toBeLessThan(0.5);
+});
 
 it('waits for a free slot before pulling the next request', function (): void {
     $server = TestServer::start([[waitedOk(150_000)], [waitedOk(150_000)], [waitedOk(150_000)]]);
