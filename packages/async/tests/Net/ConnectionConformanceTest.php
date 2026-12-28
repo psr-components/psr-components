@@ -283,6 +283,26 @@ it('reads what has arrived, at most the limit', function (Closure $run, Closure 
     });
 })->with(Carriers::all());
 
+it('takes what a short read left behind without waiting, after a read that had to wait', function (Closure $run, Closure $pair): void {
+    $seen = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b): array {
+            $first = $scope->spawn(static fn(): ?string => $a->read(4_096));
+            Task::pass();
+            $b->write(str_repeat('a', 100));
+            $seen = [$first->await()];
+            $b->write(str_repeat('b', 100));
+            $seen[] = $a->read(10);
+            $seen[] = $a->read(4_096, timeout: 1);
+
+            return $seen;
+        });
+    });
+
+    expect($seen)->toBe([str_repeat('a', 100), str_repeat('b', 10), str_repeat('b', 90)]);
+})->with(Carriers::all());
+
 it('returns null when the timeout passes, and the bytes that come later to the next read', function (Closure $run, Closure $pair): void {
     $run(static function () use ($pair): void {
         [$a, $b] = $pair();

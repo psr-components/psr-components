@@ -246,6 +246,11 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
 
         $secured = $socket->tls instanceof TlsInfo;
+        $waited = $socket->drained && $until !== 0 && ($until === null || $until > hrtime(true));
+
+        if ($waited && !$this->wait($strand, $socket, false, $until)) {
+            return null;
+        }
 
         for (;;) {
             if ($secured) {
@@ -268,6 +273,8 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($bytes !== '') {
+                $socket->drained = $waited && strlen($bytes) < $limit;
+
                 return $bytes;
             }
 
@@ -280,6 +287,8 @@ final readonly class StreamOperations implements Operations
             if (!$this->wait($strand, $socket, false, $until, blocked: true)) {
                 return null;
             }
+
+            $waited = true;
         }
     }
 

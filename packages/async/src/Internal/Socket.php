@@ -19,6 +19,8 @@ final class Socket
 
     public bool $cut = false;
 
+    public bool $drained = false;
+
     public ?Strand $reading = null;
 
     public ?Strand $writing = null;
