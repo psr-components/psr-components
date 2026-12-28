@@ -532,3 +532,20 @@ it('closes a connection whose hello it could not read when no protocol was agree
         'neither names one' => ['agreed NULL', false],
     ]);
 })->with(Backends::runners())->with('unreadable hellos');
+
+it('quotes the protocols a client offered with every byte outside printable ASCII escaped, at most eight, each cut at 32 bytes', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Certificates::issue(['a.test']);
+        $offered = ["a\nb", "\x1b[31m", str_repeat('z', 255), 'p4', 'p5', 'p6', 'p7', 'p8', 'p9'];
+        [, $failed] = Tls::against($scope, new TlsServer(new Certificate($a->chain, $a->key), alpn: ['h2']), ['peer_name' => 'a.test', 'cafile' => $a->chain, 'alpn_protocols' => implode(',', $offered)]);
+        $message = $failed instanceof TlsFailed ? $failed->getMessage() : '';
+
+        return [
+            str_contains($message, 'offered only a\\x0ab, \\x1b[31m, ' . str_repeat('z', 32) . '…, p4, p5, p6, p7, p8 and 1 more and this server'),
+            preg_match('/[^\x20-\x7e]/', str_replace('…', '', $message)),
+            str_contains($message, str_repeat('z', 33)),
+        ];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, 0, false]);
+})->with(Backends::runners());
