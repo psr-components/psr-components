@@ -637,7 +637,7 @@ namespace PsrComponents\Async\Net;
 
 final class Tcp
 {
-    public static function connect(string $address, int $port, float|int|null $timeout = null): Connection;
+    public static function connect(string|array $address, int $port, float|int|null $timeout = null): Connection;
     public static function listen(string $host, int $port, int $backlog = 4096, bool $reusePort = false): Listener;
 }
 ```

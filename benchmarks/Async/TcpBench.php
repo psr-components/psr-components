@@ -70,6 +70,11 @@ final class TcpBench
 
     private string $address = '';
 
+    private int $port = 0;
+
+    /** @var list<string> */
+    private array $psrAddresses = [];
+
     private Connection $psrClient;
 
     private Connection $psrServer;
@@ -161,6 +166,7 @@ final class TcpBench
     public function openDeadAndLive(): void
     {
         match ($this->name) {
+            'psr-components' => $this->psrAddresses = [self::IPV4, $this->deadAndLive(self::IPV4, self::IPV6, self::SPARE_IPV4)],
             'amphp' => $this->amphpConnector = new DnsSocketConnector(self::amphpResolver($this->deadAndLive(self::IPV4, self::IPV6, self::SPARE_IPV4))),
             'react' => $this->reactConnector = new Connector(['tcp' => ['tcp_nodelay' => true], 'dns' => self::reactResolver($this->deadAndLive(self::IPV6, self::IPV4))]),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -223,12 +229,13 @@ final class TcpBench
     }
 
     #[BeforeMethods('openDeadAndLive')]
-    #[ParamProviders('competitors')]
+    #[ParamProviders('implementations')]
     #[Revs(1)]
     #[Iterations(5)]
     public function benchSecondAddress(): void
     {
         $this->connected = match ($this->name) {
+            'psr-components' => self::psrSecondAddress($this->psrAddresses, $this->port),
             'amphp' => self::amphpSecondAddress($this->amphpConnector, $this->address),
             'react' => self::reactSecondAddress($this->reactConnector, $this->address),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -304,6 +311,7 @@ final class TcpBench
         }
 
         $port = (int) $match[1];
+        $this->port = $port;
         $this->fill($dead, $port);
 
         foreach ($lives as $live) {
@@ -519,6 +527,14 @@ final class TcpBench
         }
 
         return $accepted;
+    }
+
+    /** @param list<string> $addresses */
+    private static function psrSecondAddress(array $addresses, int $port): int
+    {
+        Tcp::connect($addresses, $port, timeout: 5)->close();
+
+        return 1;
     }
 
     private static function amphpSecondAddress(DnsSocketConnector $connector, string $address): int

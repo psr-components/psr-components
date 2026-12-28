@@ -6,6 +6,7 @@ namespace PsrComponents\Async\Net;
 
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Attempts;
 use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Options;
@@ -14,9 +15,14 @@ use PsrComponents\Async\Internal\Strand;
 
 final class Tcp
 {
-    public static function connect(string $address, int $port, float|int|null $timeout = null): Connection
+    /** @param string|list<string> $address */
+    public static function connect(string|array $address, int $port, float|int|null $timeout = null): Connection
     {
-        return self::dial(Endpoint::tcp($address, $port, 'address'), $timeout);
+        if ($address === []) {
+            throw new InvalidOption('address', 'takes an IP address or a list of at least one; resolve a host name to its addresses with psr-components/dns first');
+        }
+
+        return self::dial(array_map(static fn(string $each): Endpoint => Endpoint::tcp($each, $port, 'address'), is_string($address) ? [$address] : $address), $timeout);
     }
 
     public static function listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false): Listener
@@ -24,7 +30,8 @@ final class Tcp
         return self::open(Endpoint::tcp($host, $port, 'host', any: true), $backlog, $reusePort);
     }
 
-    private static function dial(Endpoint $to, float|int|null $timeout): Connection
+    /** @param non-empty-list<Endpoint> $to */
+    private static function dial(array $to, float|int|null $timeout): Connection
     {
         $strand = Loop::strand();
 
@@ -33,7 +40,7 @@ final class Tcp
         }
 
         $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
-        $socket = $strand->loop->operations()->connect($strand, $to, $until);
+        $socket = Attempts::race($strand->loop->operations(), $to, $until);
 
         return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
     }

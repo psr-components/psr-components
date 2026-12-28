@@ -13,12 +13,16 @@ use PsrComponents\Async\Internal\Strand;
 
 final class ScriptedOperations implements Operations
 {
+    /** @var list<string> */
+    public array $dialled = [];
+
     /** @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script */
     public function __construct(private readonly Operations $inner, private readonly array $script) {}
 
     #[Override]
     public function connect(Strand $strand, Endpoint $to, ?int $until): ?Socket
     {
+        $this->dialled[] = $to->address;
         $scripted = $this->script[$to->address] ?? null;
 
         return $scripted === null ? $this->inner->connect($strand, $to, $until) : $scripted($strand, $to, $until, $this->inner);
