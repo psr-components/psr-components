@@ -27,7 +27,7 @@ final readonly class StreamOperations implements Operations
 
     private const int LONGEST_PAUSE = 50_000_000;
 
-    public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE) {}
+    public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE, private bool $exclusive = PHP_VERSION_ID < 80_600) {}
 
     /** @param resource $stream */
     public function adopt(mixed $stream, ?string $path = null): Socket
@@ -113,6 +113,10 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function bind(Endpoint $at, bool $reusePort): Socket
     {
+        if (!$reusePort && $this->exclusive && !Extensions::missing('sockets')) {
+            return $this->own(self::alone($at), null);
+        }
+
         $options = ['so_reuseaddr' => false];
 
         if (str_contains($at->address, ':')) {
@@ -131,7 +135,7 @@ final readonly class StreamOperations implements Operations
             throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
         }
 
-        return $this->exclusive($this->own($stream, null), $at, $reusePort);
+        return $this->own($stream, null);
     }
 
     #[Override]
@@ -480,17 +484,43 @@ final readonly class StreamOperations implements Operations
         }
     }
 
-    private function exclusive(Socket $socket, Endpoint $at, bool $reusePort): Socket
+    /** @return resource */
+    private static function alone(Endpoint $at): mixed
     {
-        if ($reusePort || PHP_VERSION_ID >= 80_600 || Extensions::missing('sockets')) {
-            return $socket;
+        Warnings::start();
+
+        try {
+            $made = self::made($at);
+        } finally {
+            Warnings::stop();
         }
 
-        /** @var resource $stream */
-        $stream = $socket->stream;
-        $cleared = Warnings::collect(static fn(): bool => ($handle = socket_import_stream($stream)) instanceof \Socket && socket_set_option($handle, SOL_SOCKET, SO_REUSEADDR, 0))[0] === true;
+        return is_string($made) ? throw new ListenFailed($at->label(), $made) : $made;
+    }
 
-        return $cleared ? $socket : throw new ListenFailed($at->label(), 'the port could not be made exclusive to this socket, so another socket could bind it too; it was closed');
+    /** @return resource|string */
+    private static function made(Endpoint $at): mixed
+    {
+        $six = str_contains($at->address, ':');
+        $socket = socket_create($six ? AF_INET6 : AF_INET, SOCK_DGRAM, SOL_UDP);
+        $stream = $socket instanceof \Socket
+            && (!$six || socket_set_option($socket, IPPROTO_IPV6, IPV6_V6ONLY, 1))
+            && socket_bind($socket, $at->address, $at->port ?? 0)
+            && socket_set_nonblock($socket)
+                ? socket_export_stream($socket)
+                : false;
+
+        if (is_resource($stream)) {
+            return $stream;
+        }
+
+        $error = $socket instanceof \Socket ? socket_last_error($socket) : socket_last_error();
+
+        if ($socket instanceof \Socket) {
+            socket_close($socket);
+        }
+
+        return socket_strerror($error);
     }
 
     private static function address(mixed $from): string
