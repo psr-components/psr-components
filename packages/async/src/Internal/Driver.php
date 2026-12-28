@@ -7,7 +7,7 @@ namespace PsrComponents\Async\Internal;
 /** @internal */
 interface Driver
 {
-    public function watch(mixed $stream, bool $write, object $waiter): void;
+    public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void;
 
     /** @param resource|closed-resource $stream */
     public function unwatch(mixed $stream, bool $write, object $waiter): void;

@@ -441,11 +441,11 @@ final class Loop implements Scheduler
     }
 
     /** @param resource $stream */
-    public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null): bool
+    public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null, bool $blocked = false): bool
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
         $driver = $this->driver();
-        $driver->watch($stream, $write, $strand);
+        $driver->watch($stream, $write, $strand, $blocked);
 
         if ($strand->cancelled) {
             $driver->unwatch($stream, $write, $strand);

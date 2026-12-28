@@ -47,7 +47,7 @@ final class Writability implements Driver
     }
 
     #[Override]
-    public function watch(mixed $stream, bool $write, object $waiter): void
+    public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
     {
         if ($write) {
             ++self::$asked;
@@ -56,7 +56,7 @@ final class Writability implements Driver
             return;
         }
 
-        $this->inner->watch($stream, $write, $waiter);
+        $this->inner->watch($stream, $write, $waiter, $blocked);
     }
 
     #[Override]
