@@ -19,6 +19,36 @@ final readonly class Endpoint
 
     public static function tcp(string $address, int $port, string $option, bool $any = false): self
     {
+        return self::ip(Kind::Tcp, $address, $port, $option, $any);
+    }
+
+    public static function udp(string $address, int $port, string $option, bool $any = false): self
+    {
+        return self::ip(Kind::Udp, $address, $port, $option, $any);
+    }
+
+    public static function peer(string $to): self
+    {
+        $bracketed = str_starts_with($to, '[');
+
+        if (preg_match('/\A(?:\[([^\[\]]+)\]|([^\[\]:]+)):([0-9]{1,5})\z/', $to, $match) !== 1 || str_contains($match[1] . $match[2], ':') !== $bracketed || (int) $match[3] < 1 || (int) $match[3] > 65_535) {
+            throw new InvalidOption('to', sprintf('takes an address and a port as receiveFrom() reports them (127.0.0.1:53, [::1]:53 or [fe80::1%%en0]:53), not %s', var_export($to, true)));
+        }
+
+        return self::ip(Kind::Udp, $match[1] . $match[2], (int) $match[3], 'to', false);
+    }
+
+    public static function unix(string $path): self
+    {
+        if ($path === '' || str_contains($path, "\0") || strlen($path) >= self::PATH) {
+            throw new InvalidOption('path', sprintf('must be a path of 1 to %d bytes with no NUL byte, so that it means the same on every system, not %s', self::PATH - 1, var_export($path, true)));
+        }
+
+        return new self(Kind::Unix, $path, null);
+    }
+
+    private static function ip(Kind $kind, string $address, int $port, string $option, bool $any): self
+    {
         $cut = strpos($address, '%');
 
         if ($cut === false
@@ -33,16 +63,7 @@ final readonly class Endpoint
             throw new InvalidOption('port', sprintf('must be from %d to 65535, not %d', $lowest, $port));
         }
 
-        return new self(Kind::Tcp, $address, $port);
-    }
-
-    public static function unix(string $path): self
-    {
-        if ($path === '' || str_contains($path, "\0") || strlen($path) >= self::PATH) {
-            throw new InvalidOption('path', sprintf('must be a path of 1 to %d bytes with no NUL byte, so that it means the same on every system, not %s', self::PATH - 1, var_export($path, true)));
-        }
-
-        return new self(Kind::Unix, $path, null);
+        return new self($kind, $address, $port);
     }
 
     private static function ipv6(string $address): bool

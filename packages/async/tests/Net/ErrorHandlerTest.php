@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsServer;
+use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Tests\Support\Backends;
@@ -199,3 +202,88 @@ it('reads a ClientHello that arrives in pieces under an application handler that
 
     expect($alpn)->toBe('h2')->and($warnings)->toBe([]);
 })->with(Backends::runners())->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');
+
+it('answers false for a send to a full buffer under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        $udp = Sockets::datagram($near);
+        $datagram = str_repeat('d', 1_200);
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $seen = [$sent > 0, $udp->send($datagram, timeout: 0.01)];
+        $udp->close();
+        fclose($far);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([true, false])->and($warnings)->toBe([]);
+})->with(Backends::runners());
+
+it('refuses a datagram too long to send under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$refused, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?InvalidOption {
+        $udp = Udp::bind('127.0.0.1', 0);
+
+        try {
+            $udp->send(str_repeat('x', 70_000), $udp->local, timeout: 1);
+        } catch (InvalidOption $refused) {
+            return $refused;
+        } finally {
+            $udp->close();
+        }
+
+        return null;
+    }));
+
+    expect($refused?->option)->toBe('datagram')->and($warnings)->toBe([]);
+})->with(Backends::runners());
+
+it('throws ConnectFailed for a send the system refuses under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?ConnectFailed {
+        $udp = Udp::bind('127.0.0.1', 0);
+
+        try {
+            $udp->send('x', '[::1]:9', timeout: 1);
+        } catch (ConnectFailed $failed) {
+            return $failed;
+        } finally {
+            $udp->close();
+        }
+
+        return null;
+    }));
+
+    expect($failed)->toBeInstanceOf(ConnectFailed::class)->and($warnings)->toBe([]);
+})->with(Backends::runners());
+
+it('throws ConnectFailed for a UDP destination refused at once under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?ConnectFailed {
+        try {
+            Udp::connect('fe80::1%nozone9', 53);
+        } catch (ConnectFailed $failed) {
+            return $failed;
+        }
+
+        return null;
+    }));
+
+    expect($failed)->toBeInstanceOf(ConnectFailed::class)->and($warnings)->toBe([]);
+})->with(Backends::runners());
+
+it('throws ListenFailed for a UDP address it cannot bind under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?ListenFailed {
+        try {
+            Udp::bind('192.0.2.9', 0);
+        } catch (ListenFailed $failed) {
+            return $failed;
+        }
+
+        return null;
+    }));
+
+    expect($failed?->address)->toBe('192.0.2.9:0')->and($warnings)->toBe([]);
+})->with(Backends::runners());

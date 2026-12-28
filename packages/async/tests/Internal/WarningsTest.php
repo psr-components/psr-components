@@ -46,3 +46,16 @@ it('restores the handler that was there, and lets an exception through with it r
         }))->toThrow(RuntimeException::class, 'through')
         ->and($current())->toBe($before);
 });
+
+it('reads a datagram the system would not take for now as a full buffer', function (string $message): void {
+    expect(Warnings::full($message))->toBeTrue()->and(Warnings::tooLong($message))->toBeFalse();
+})->with(['stream_socket_sendto(): Resource temporarily unavailable', "stream_socket_sendto(): No buffer space available\n"]);
+
+it('reads a datagram longer than the system sends as too long', function (): void {
+    expect(Warnings::tooLong("stream_socket_sendto(): Message too long\n"))->toBeTrue()
+        ->and(Warnings::full('stream_socket_sendto(): Message too long'))->toBeFalse();
+});
+
+it('reads any other failed send as neither full nor too long', function (string $message): void {
+    expect(Warnings::full($message))->toBeFalse()->and(Warnings::tooLong($message))->toBeFalse();
+})->with(['stream_socket_sendto(): Connection refused', 'stream_socket_sendto(): No route to host', 'stream_socket_sendto(): Address family not supported by protocol', '']);

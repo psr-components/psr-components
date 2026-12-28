@@ -1,0 +1,456 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Net\Udp;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\AlwaysWritable;
+use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Async\Tests\Support\Sockets;
+
+afterEach(function (): void {
+    gc_collect_cycles();
+});
+
+it('throws ConnectFailed when the system refuses a destination at once', function (Closure $run): void {
+    $failed = $run(static function (): ?ConnectFailed {
+        try {
+            Udp::connect('192.0.2.9', 53);
+        } catch (ConnectFailed $failed) {
+            return $failed;
+        }
+
+        return null;
+    });
+
+    expect($failed?->port)->toBe(53)->and($failed?->answers)->toBe(['192.0.2.9' => 'No route to host']);
+})->with(Scripted::runners(['192.0.2.9' => Scripted::refuses('No route to host')]));
+
+it('answers false when the buffer stays full for the whole timeout, and sends once there is room', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        stream_set_blocking($far, false);
+        $udp = Sockets::datagram($near);
+        $datagram = str_repeat('d', 1_200);
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $began = hrtime(true);
+        $late = $udp->send($datagram, timeout: 0.05);
+        $waited = hrtime(true) - $began;
+        $scope->spawn(static function () use ($far): void {
+            $drained = 0;
+
+            while (stream_socket_recvfrom($far, 65_535) !== false) {
+                ++$drained;
+            }
+        });
+
+        return [$sent > 0, $late, $waited >= 50_000_000, $waited < 1_000_000_000, $udp->send($datagram, timeout: 1)];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, false, true, true, true]);
+})->with(Backends::runners());
+
+it('paces its tries at a full socket that is reported writable, as macOS reports it, until the timeout or until there is room', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        stream_set_blocking($far, false);
+        $udp = Sockets::datagram($near);
+        $datagram = str_repeat('d', 1_200);
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $began = hrtime(true);
+        $late = $udp->send($datagram, timeout: 0.05);
+        $waited = hrtime(true) - $began;
+        $asked = AlwaysWritable::$asked;
+        $scope->spawn(static function () use ($far): void {
+            $drained = 0;
+
+            while (stream_socket_recvfrom($far, 65_535) !== false) {
+                ++$drained;
+            }
+        });
+
+        return [$sent > 0, $late, $waited >= 50_000_000, $waited < 1_000_000_000, $asked > 1 && $asked < 16, $udp->send($datagram, timeout: 1)];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, false, true, true, true, true]);
+})->with(AlwaysWritable::runners());
+
+it('answers false from a send with a timeout of 0 while another send holds the turn', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        $udp = Sockets::datagram($near);
+        $datagram = str_repeat('d', 1_200);
+
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $waiting = $scope->spawn(static fn(): bool => $udp->send($datagram, timeout: 0.05));
+        Task::pass();
+        $seen = [$sent > 0, $udp->send($datagram, timeout: 0), $waiting->await()];
+        fclose($far);
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, false, false]);
+})->with(Backends::runners());
+
+it('sends a datagram and answers it', function (string $host, Closure $run): void {
+    $probe = @stream_socket_server('udp://' . (str_contains($host, ':') ? "[{$host}]" : $host) . ':0', $code, $message, STREAM_SERVER_BIND);
+
+    if ($probe === false) {
+        $this->markTestSkipped("cannot bind {$host}");
+    }
+
+    fclose($probe);
+    $seen = $run(static function () use ($host): array {
+        $a = Udp::bind($host, 0);
+        $b = Udp::bind($host, 0);
+        $sent = $a->send('ping', $b->local, timeout: 1);
+        [$datagram, $from] = $b->receiveFrom(timeout: 1) ?? ['', ''];
+        $seen = [$sent, $datagram, $from === $a->local, $b->send('pong', $from, timeout: 1), $a->receive(timeout: 1), $a->remote, $b->remote];
+        $a->close();
+        $b->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true, 'ping', true, true, 'pong', null, null]);
+})->with(['127.0.0.1', '::1'])->with(Backends::runners());
+
+it('talks to one peer when connected', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $server = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($server->local, ':'), 1));
+        $seen = [$client->remote === $server->local, $client->send('x', timeout: 1)];
+        [$datagram, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
+        array_push($seen, $datagram, $from === $client->local, $server->send('y', $from, timeout: 1), $client->receiveFrom(timeout: 1) === ['y', $server->local]);
+
+        foreach ([static fn(): bool => $client->send('x', $server->local), static fn(): bool => $server->send('x')] as $send) {
+            try {
+                $send();
+                $seen[] = 'sent';
+            } catch (InvalidOption $refused) {
+                $seen[] = $refused->option;
+            }
+        }
+
+        $client->close();
+        $server->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true, true, 'x', true, true, true, 'to', 'to']);
+})->with(Backends::runners());
+
+it('answers null at the timeout and keeps a later datagram for the next receive', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $began = hrtime(true);
+        $none = $b->receive(timeout: 0.02);
+        $waited = hrtime(true) - $began;
+        $a->send('later', $b->local, timeout: 1);
+
+        return [$none, $waited >= 20_000_000, $waited < 1_000_000_000, $b->receive(timeout: 1)];
+    });
+
+    expect($seen)->toBe([null, true, true, 'later']);
+})->with(Backends::runners());
+
+it('drains with a timeout of 0 and never suspends', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+
+        foreach (['1', '2', '3', '4'] as $datagram) {
+            $a->send($datagram, $b->local, timeout: 1);
+        }
+
+        $seen = [$b->receive(timeout: 1)];
+        $runs = 0;
+        $done = false;
+        $scope->spawn(static function () use (&$runs, &$done): void {
+            while (!$done) {
+                ++$runs;
+                Task::pass();
+            }
+        });
+
+        for ($i = 0; $i < 4; ++$i) {
+            $seen[] = $b->receive(timeout: 0);
+        }
+
+        $seen[] = $runs;
+        $done = true;
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe(['1', '2', '3', '4', null, 0]);
+})->with(Backends::runners());
+
+it('takes a zero-length datagram for what it is', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+
+        return [$a->send('', $b->local, timeout: 1), $b->receive(timeout: 1)];
+    });
+
+    expect($seen)->toBe([true, '']);
+})->with(Backends::runners());
+
+it('ends a receive when its condition is woken, also while it waits its turn', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $holding = new Condition();
+        $queued = new Condition();
+        $first = $scope->spawn(static fn(): ?string => $b->receive(timeout: 1, or: $holding));
+        $second = $scope->spawn(static fn(): ?string => $b->receive(timeout: 1, or: $queued));
+        Task::pass();
+        $began = hrtime(true);
+        $queued->wake();
+        $holding->wake();
+        $seen = [$first->await(), $second->await(), hrtime(true) - $began < 500_000_000];
+        $a->send('after', $b->local, timeout: 1);
+        $seen[] = $b->receive(timeout: 1);
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe([null, null, true, 'after']);
+})->with(Backends::runners());
+
+it('serves receivers in the order they asked, and loses nothing when one is cancelled', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $receivers = [];
+
+        for ($i = 0; $i < 4; ++$i) {
+            $receivers[] = $scope->spawn(static fn(): ?string => $b->receive(timeout: 1));
+        }
+
+        Task::pass();
+        $receivers[0]->cancel();
+        $receivers[2]->cancel();
+        $a->send('one', $b->local, timeout: 1);
+        $a->send('two', $b->local, timeout: 1);
+        $seen = [];
+
+        foreach ($receivers as $receiver) {
+            try {
+                $seen[] = $receiver->await();
+            } catch (Cancelled) {
+                $seen[] = 'cancelled';
+            }
+        }
+
+        $a->send('three', $b->local, timeout: 1);
+        $seen[] = $b->receive(timeout: 1);
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe(['cancelled', 'one', 'cancelled', 'two', 'three']);
+})->with(Backends::runners());
+
+it('ends a waiting receive with SocketClosed when another task closes the socket', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $udp = Udp::bind('127.0.0.1', 0);
+        $ended = static function (Closure $call): string {
+            try {
+                $call();
+
+                return 'answered';
+            } catch (SocketClosed $closed) {
+                return $closed::class;
+            }
+        };
+        $holding = $scope->spawn(static fn(): string => $ended(static fn(): ?string => $udp->receive()));
+        $queued = $scope->spawn(static fn(): string => $ended(static fn(): ?string => $udp->receive()));
+        Task::pass();
+        $udp->close();
+        $udp->close();
+
+        return [$holding->await(), $queued->await(), $ended(static fn(): ?string => $udp->receive(timeout: 0)), $ended(static fn(): bool => $udp->send('x', '127.0.0.1:9'))];
+    }, timeout: 2));
+
+    expect($seen)->toBe(array_fill(0, 4, SocketClosed::class));
+})->with(Backends::runners());
+
+it('refuses a datagram the system cannot send whole', function (Closure $run): void {
+    $run(static function (): void {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+
+        expect(static fn() => $a->send(str_repeat('x', 70_000), $b->local, timeout: 1))->toThrow(static function (InvalidOption $refused): void {
+            expect($refused->option)->toBe('datagram');
+        });
+    });
+})->with(Backends::runners());
+
+it('throws ConnectFailed when the system refuses a send', function (Closure $run): void {
+    $run(static function (): void {
+        $udp = Udp::bind('127.0.0.1', 0);
+
+        expect(static fn() => $udp->send('x', '[::1]:9', timeout: 1))->toThrow(static function (ConnectFailed $failed): void {
+            expect($failed->port)->toBe(9)
+                ->and(array_keys($failed->answers))->toBe(['[::1]:9'])
+                ->and($failed->answers['[::1]:9'])->not->toBe('')->not->toContain('stream_socket_sendto')->not->toEndWith("\n");
+        });
+    });
+})->with(Backends::runners());
+
+it('is told that a connected peer is not there', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = Udp::connect('127.0.0.1', $port);
+        $first = $client->send('x', timeout: 1);
+        $until = hrtime(true) + 1_000_000_000;
+        $failed = null;
+
+        while ($failed === null && hrtime(true) < $until) {
+            try {
+                $client->send('x', timeout: 1);
+                Task::sleep(0.001);
+            } catch (ConnectFailed $refused) {
+                $failed = $refused;
+            }
+        }
+
+        return [$first, $failed?->port === $port, $failed === null ? null : array_keys($failed->answers) === [$client->remote]];
+    });
+
+    expect($seen)->toBe([true, true, true]);
+})->with(Backends::runners());
+
+it('refuses a zone the machine does not have', function (Closure $run): void {
+    $run(static function (): void {
+        expect(static fn() => Udp::connect('fe80::1%nozone9', 53))->toThrow(static function (ConnectFailed $failed): void {
+            expect($failed->port)->toBe(53)->and(array_keys($failed->answers))->toBe(['fe80::1%nozone9']);
+        });
+    });
+})->with(Backends::runners());
+
+it('accepts an address with a zone', function (Closure $run): void {
+    $probe = @stream_socket_server('udp://[fe80::1%lo0]:0', $code, $message, STREAM_SERVER_BIND);
+
+    if ($probe === false) {
+        $this->markTestSkipped('no link-local address on lo0');
+    }
+
+    fclose($probe);
+    $seen = $run(static function (): array {
+        $server = Udp::bind('fe80::1%lo0', 0);
+        $port = (int) substr((string) strrchr($server->local, ':'), 1);
+        $client = Udp::connect('fe80::1%lo0', $port);
+        $client->send('zoned', timeout: 1);
+        [$datagram, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
+        $server->send('direct', '[fe80::1%lo0]:' . substr((string) strrchr($client->local, ':'), 1), timeout: 1);
+
+        return [$datagram, str_contains($from, '%'), str_starts_with($server->local, '[fe80::1]:'), $client->receive(timeout: 1)];
+    });
+
+    expect($seen)->toBe(['zoned', false, true, 'direct']);
+})->with(Backends::runners());
+
+it('refuses a host name, a port out of range and a limit out of range', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $udp = Udp::bind('127.0.0.1', 0);
+        $seen = [];
+
+        foreach ([
+            static fn(): Udp => Udp::connect('localhost', 53),
+            static fn(): Udp => Udp::bind('localhost', 0),
+            static fn(): Udp => Udp::connect('127.0.0.1', 0),
+            static fn(): Udp => Udp::bind('127.0.0.1', 65_536),
+            static fn(): bool => $udp->send('x', 'localhost:53'),
+            static fn(): bool => $udp->send('x', '127.0.0.1:0'),
+            static fn(): ?string => $udp->receive(0),
+            static fn(): ?array => $udp->receiveFrom(65_536),
+        ] as $call) {
+            try {
+                $call();
+                $seen[] = 'accepted';
+            } catch (InvalidOption $refused) {
+                $seen[] = $refused->option;
+            }
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['address', 'host', 'port', 'port', 'to', 'to', 'limit', 'limit']);
+})->with(Backends::runners());
+
+it('reports a port in use', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $first = Udp::bind('127.0.0.1', 0);
+
+        try {
+            Udp::bind('127.0.0.1', (int) substr((string) strrchr($first->local, ':'), 1));
+
+            return ['bound'];
+        } catch (ListenFailed $failed) {
+            return [$failed->address === $first->local];
+        } finally {
+            $first->close();
+        }
+    });
+
+    expect($seen)->toBe([true]);
+})->with(Backends::runners())->skip(PHP_OS_FAMILY === 'Linux' && PHP_VERSION_ID < 80_600, 'PHP 8.5 sets SO_REUSEADDR on every UDP socket it binds, whatever its context says, and Linux then lets a second socket bind the same port');
+
+it('shares a port when every socket bound to it asks to', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $first = Udp::bind('127.0.0.1', 0, reusePort: true);
+        $second = Udp::bind('127.0.0.1', (int) substr((string) strrchr($first->local, ':'), 1), reusePort: true);
+        $seen = [$second->local === $first->local];
+        $first->close();
+        $second->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true]);
+})->with(Backends::runners());
+
+it('works outside a runtime', function (): void {
+    $server = Udp::bind('127.0.0.1', 0);
+    $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($server->local, ':'), 1));
+
+    expect($client->send('outside', timeout: 1))->toBeTrue()
+        ->and($server->receiveFrom(timeout: 1))->toBe(['outside', $client->local])
+        ->and($server->send('back', $client->local, timeout: 1))->toBeTrue()
+        ->and($client->receive(timeout: 1))->toBe('back');
+
+    $client->close();
+    $server->close();
+});

@@ -213,3 +213,22 @@ it('throws ConnectionLost from a peek on a connection its peer reset', function 
 
     expect($lost)->toBeInstanceOf(ConnectionLost::class)->and($lost?->cut)->toBeFalse();
 })->with(Backends::runners());
+
+it('takes a datagram already waiting when a receive\'s deadline passed before it looked, and answers null after it', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $via = new StreamOperations();
+        $strand = Loop::strand() ?? throw new LogicException('no task');
+        $a = $via->bind(Endpoint::udp('127.0.0.1', 0, 'host', any: true), false);
+        $b = $via->bind(Endpoint::udp('127.0.0.1', 0, 'host', any: true), false);
+        $via->send($strand, $a, 'late', Endpoint::peer($b->local), null);
+        $arrived = Sockets::arrived($b->stream, 'late');
+        $past = hrtime(true) - 1;
+        $seen = [$arrived, $via->receive($strand, $b, 65_535, $past, null)[0] ?? null, $via->receive($strand, $b, 65_535, $past, null)];
+        $a->close();
+        $b->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true, 'late', null]);
+})->with(Backends::runners());

@@ -8,6 +8,7 @@ use Closure;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Task;
 
 final class Sockets
@@ -24,6 +25,14 @@ final class Sockets
     public static function adopt(mixed $stream, ?StreamOperations $via = null): Connection
     {
         return new Connection(($via ?? new StreamOperations())->adopt($stream));
+    }
+
+    /** @param resource $stream */
+    public static function datagram(mixed $stream): Udp
+    {
+        $via = new StreamOperations();
+
+        return new Udp($via->adopt($stream), $via);
     }
 
     /** @param resource $stream */
