@@ -66,6 +66,8 @@ final class PollDriver implements Driver
 
     private int $watching = 0;
 
+    private ?Operations $operations = null;
+
     public function __construct(string $family = PHP_OS_FAMILY)
     {
         $this->zero = Duration::fromNanoseconds(0);
@@ -125,6 +127,12 @@ final class PollDriver implements Driver
         }
 
         return $this->watching;
+    }
+
+    #[Override]
+    public function operations(): Operations
+    {
+        return $this->operations ??= new StreamOperations();
     }
 
     #[Override]

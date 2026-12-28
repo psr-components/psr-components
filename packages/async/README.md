@@ -103,7 +103,7 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | Exception | Thrown when |
 | --- | --- |
 | `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
-| `TimedOut` | a scope's `timeout` interrupted its work; carries `seconds` |
+| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write` ran past its own; carries `seconds` and `operation` |
 | `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
 | `ScopeClosed` | `spawn()` on a scope that has returned |
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
@@ -111,6 +111,8 @@ With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is 
 | `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
 | `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
+| `SocketClosed` | an operation meets a closed socket, or the socket is closed while the operation waits on it |
+| `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
