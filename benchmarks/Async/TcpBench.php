@@ -300,34 +300,36 @@ final class TcpBench
 
     private function deadAndLive(string $dead, string ...$lives): string
     {
-        $listener = self::listen($dead, 0, 1);
-        $this->closers[] = static function () use ($listener): void {
-            fclose($listener);
-        };
-        $name = stream_socket_get_name($listener, false);
+        for ($attempt = 0; $attempt < 16; ++$attempt) {
+            $listener = self::listen($dead, 0, 1);
+            $name = stream_socket_get_name($listener, false);
 
-        if ($name === false || preg_match('/:(\d+)$/', $name, $match) !== 1) {
-            throw new RuntimeException("The listener on {$dead} has no port.");
-        }
-
-        $port = (int) $match[1];
-        $this->port = $port;
-        $this->fill($dead, $port);
-
-        foreach ($lives as $live) {
-            $listener = @stream_socket_server('tcp://' . self::host($live) . ":{$port}");
-
-            if ($listener !== false) {
-                $this->closers[] = static function () use ($listener): void {
-                    fclose($listener);
-                };
-                $this->address = 'tcp://' . self::NAME . ":{$port}";
-
-                return $live;
+            if ($name === false || preg_match('/:(\d+)$/', $name, $match) !== 1) {
+                throw new RuntimeException("The listener on {$dead} has no port.");
             }
+
+            $port = (int) $match[1];
+
+            foreach ($lives as $live) {
+                $accepting = @stream_socket_server('tcp://' . self::host($live) . ":{$port}");
+
+                if ($accepting !== false) {
+                    $this->closers[] = static function () use ($listener, $accepting): void {
+                        fclose($accepting);
+                        fclose($listener);
+                    };
+                    $this->port = $port;
+                    $this->address = 'tcp://' . self::NAME . ":{$port}";
+                    $this->fill($dead, $port);
+
+                    return $live;
+                }
+            }
+
+            fclose($listener);
         }
 
-        throw new RuntimeException(\sprintf('Cannot listen on %s at port %d, so %s has no live address after the dead %s.', implode(' or ', $lives), $port, $this->name, $dead));
+        throw new RuntimeException(\sprintf('Cannot listen on %s at the port of a listener on %s in 16 tries, so %s has no live address after the dead one.', implode(' or ', $lives), $dead, $this->name));
     }
 
     private function fill(string $dead, int $port): void
