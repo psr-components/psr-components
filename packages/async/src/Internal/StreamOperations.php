@@ -177,28 +177,39 @@ final readonly class StreamOperations implements Operations
         /** @var resource $stream */
         $stream = $socket->stream;
         $chunk = $offset === 0 && strlen($bytes) <= self::CHUNK ? $bytes : substr($bytes, $offset, self::CHUNK);
+        $taken = false;
 
-        for (;;) {
-            Warnings::start();
+        try {
+            for (;;) {
+                Warnings::start();
 
-            try {
-                $written = fwrite($stream, $chunk);
-            } finally {
-                $caught = Warnings::stop();
+                try {
+                    $written = fwrite($stream, $chunk);
+                } finally {
+                    $caught = Warnings::stop();
+                }
+
+                if ($written === false || ($written === 0 && $caught !== [])) {
+                    $socket->lost = true;
+
+                    throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
+                }
+
+                if ($written > 0) {
+                    $taken = false;
+
+                    return $written;
+                }
+
+                $taken = $socket->tls instanceof TlsInfo;
+
+                if (!$this->wait($strand, $socket, true, $until)) {
+                    return 0;
+                }
             }
-
-            if ($written === false || ($written === 0 && $caught !== [])) {
-                $socket->lost = true;
-
-                throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
-            }
-
-            if ($written > 0) {
-                return $written;
-            }
-
-            if (!$this->wait($strand, $socket, true, $until)) {
-                return 0;
+        } finally {
+            if ($taken) {
+                $socket->cut = true;
             }
         }
     }
