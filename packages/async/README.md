@@ -128,7 +128,7 @@ new Runtime(new FakeClock())->run(function (): void {
 | `ConnectFailed` | no address given accepted a connection; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
 | `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory; carries `address` |
 | `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, or the peer's alert; carries `peer`, and the connection is closed |
-| `MissingExtension` | TLS is used without ext-openssl; carries `extension` |
+| `MissingExtension` | TLS is used without ext-openssl, or `Signals` without ext-pcntl; carries `extension` |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
