@@ -7,6 +7,7 @@ namespace PsrComponents\Async\Internal;
 use Override;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\MissingExtension;
 use PsrComponents\Async\Exceptions\SocketClosed;
@@ -205,6 +206,13 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
     {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+
+        if (!str_starts_with(stream_get_meta_data($stream)['stream_type'], 'tcp_socket')) {
+            throw new InvalidOption('tls', 'runs over TCP only, and this connection is not a TCP connection; PHP cannot run TLS over a Unix socket');
+        }
+
         if (Extensions::missing('openssl')) {
             throw new MissingExtension('openssl');
         }
@@ -213,8 +221,6 @@ final readonly class StreamOperations implements Operations
         $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
         $address = inet_pton($host) === false ? null : $host;
         $options = TlsPolicy::client($tls, $address);
-        /** @var resource $stream */
-        $stream = $socket->stream;
         Warnings::collect(static fn(): bool => stream_context_set_options($stream, ['ssl' => $options]));
         $again = false;
 

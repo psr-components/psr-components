@@ -15,12 +15,16 @@ use PsrComponents\Async\Io;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsInfo;
+use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Testing\Loopback;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Certificates;
+use PsrComponents\Async\Tests\Support\Handled;
+use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
@@ -489,7 +493,10 @@ it('handshakes on the winner only', function (Closure $run): void {
 it('says which extension is missing, and leaves the connection open', function (Closure $run): void {
     $seen = $run(static function (): array {
         Extensions::$hidden = ['openssl'];
-        [$a, $b] = Sockets::pair();
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $a = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        $b = $listener->accept(timeout: 1);
+        $listener->close();
 
         try {
             $a->secure(new TlsClient('localhost'), timeout: 1);
@@ -499,7 +506,7 @@ it('says which extension is missing, and leaves the connection open', function (
         }
 
         $a->write('open');
-        $seen[] = $b->read(timeout: 1);
+        $seen[] = $b?->read(timeout: 1);
 
         return $seen;
     });
@@ -538,28 +545,65 @@ it('refuses a Loopback end outside a runtime too', function (): void {
     });
 });
 
-it('refuses a verifying client with no name on a connection with no IP address', function (Closure $run): void {
-    $run(static function (): void {
-        [$a, $b] = Sockets::pair();
+it('refuses TLS on a connection that is not TCP before it touches the stream, and leaves it open', function (Closure $run): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): array {
+        $seen = [];
+        [$raw, $other] = Pairs::sockets();
+        $a = Sockets::adopt($raw);
+        $b = Sockets::adopt($other);
+        $path = Carriers::path();
+        $listener = Unix::listen($path);
+        $c = Unix::connect($path, timeout: 1);
+        $d = $listener->accept(timeout: 1);
+        $listener->close();
 
-        expect(static fn() => $a->secure(new TlsClient(), timeout: 1))->toThrow(static function (InvalidOption $error): void {
-            expect($error->option)->toBe('name');
-        });
+        foreach ([[$a, $b], [$c, $d], [$d, $c]] as [$near, $far]) {
+            try {
+                $near->secure(new TlsClient('localhost'), timeout: 1);
+                $seen[] = 'secured';
+            } catch (InvalidOption $error) {
+                $seen[] = [$error->option, str_contains($error->getMessage(), 'TCP')];
+            }
 
-        $a->write('open');
-        expect($b->read(timeout: 1))->toBe('open');
-    });
+            $near->write('open');
+            $seen[] = $far?->read(timeout: 1);
+        }
+
+        $seen[] = stream_context_get_options($raw);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([['tls', true], 'open', ['tls', true], 'open', ['tls', true], 'open', []])->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
-it('fails a handshake PHP cannot run over a Unix socket, and closes', function (Closure $run): void {
-    $run(static function (): void {
-        [$a] = Sockets::pair();
+it('refuses a verifying client with no name on a TCP connection whose peer has no address', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$listener, $port] = Tls::listen();
+        $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
+        $far = Tls::accept($listener);
+        expect($near)->not->toBeFalse()->and($far)->not->toBeFalse();
+        fwrite($near, 'never read');
+        expect(Sockets::arrived($far, 'never read'))->toBeTrue();
+        fclose($far);
+        $until = hrtime(true) + 1_000_000_000;
 
-        expect(static fn() => $a->secure(TlsClient::insecure(), timeout: 1))->toThrow(static function (TlsFailed $failed): void {
-            expect($failed->getMessage())->toContain('does not support SSL/crypto');
-        })
-            ->and(static fn() => $a->read(timeout: 0))->toThrow(SocketClosed::class);
+        while (stream_socket_get_name($near, true) !== false && hrtime(true) < $until) {
+            Task::sleep(0.001);
+        }
+
+        $client = Sockets::adopt($near);
+
+        try {
+            $client->secure(new TlsClient(), timeout: 1);
+        } catch (InvalidOption $error) {
+            return [$client->remote, $error->option];
+        }
+
+        return [$client->remote, 'secured'];
     });
+
+    expect($seen)->toBe(['', 'name']);
 })->with(Backends::runners());
 
 it('sends close_notify when it closes, and does not wait', function (Closure $run): void {
@@ -641,3 +685,20 @@ it('describes what a handshake agreed', function (): void {
 
     expect([$info->version, $info->cipher, $info->alpn])->toBe(['TLSv1.3', 'TLS_AES_256_GCM_SHA384', 'h2']);
 });
+
+it('fails an insecure handshake with what PHP said and no word about names', function (Closure $run): void {
+    $message = $run(static fn(): string => Scope::open(static function (Scope $scope): string {
+        $certificate = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both], STREAM_CRYPTO_METHOD_TLSv1_1_SERVER);
+
+        try {
+            $client->secure(TlsClient::insecure(), timeout: 1);
+        } catch (TlsFailed $failed) {
+            return $failed->getMessage();
+        }
+
+        return 'secured';
+    }));
+
+    expect($message)->toContain('TLS handshake')->not->toContain('had to');
+})->with(Backends::runners());
