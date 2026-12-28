@@ -31,6 +31,7 @@ use PsrComponents\Http\Client\Responses;
 use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
 use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
+use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
@@ -658,3 +659,226 @@ it('hands the frames behind it, whole, to the next reader when the reader is can
         ->and(is_array($parked) ? [$parked[0], strlen($parked[1]), md5($parked[1])] : $parked)->toBe([200, $stored, md5($body)])
         ->and(peerResets($peer))->toBe([[1, ErrorCode::Cancel]]);
 });
+
+/** @return array{resource, resource} */
+function tlsSocketPair(): array
+{
+    $authority = Certificates::authority();
+    $listener = stream_socket_server('tcp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => ['local_cert' => $authority['certFile'], 'local_pk' => $authority['keyFile']]]));
+    $address = $listener === false ? false : stream_socket_get_name($listener, false);
+
+    if ($listener === false || $address === false) {
+        throw new RuntimeException("cannot listen: {$message}");
+    }
+
+    $client = stream_socket_client("tcp://{$address}", $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => ['cafile' => $authority['caFile'], 'capath' => '', 'peer_name' => 'localhost']]));
+    $server = stream_socket_accept($listener, 5);
+    fclose($listener);
+
+    if ($client === false || $server === false) {
+        throw new RuntimeException("cannot connect: {$message}");
+    }
+
+    stream_set_blocking($client, false);
+    stream_set_blocking($server, false);
+    $done = [false, false];
+    $until = hrtime(true) + 5_000_000_000;
+
+    while (!$done[0] || !$done[1]) {
+        $done[0] = $done[0] || stream_socket_enable_crypto($client, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) === true;
+        $done[1] = $done[1] || stream_socket_enable_crypto($server, true, STREAM_CRYPTO_METHOD_TLS_SERVER) === true;
+
+        if (hrtime(true) > $until) {
+            throw new RuntimeException('the TLS handshake did not finish in 5 seconds');
+        }
+    }
+
+    return [$client, $server];
+}
+
+/**
+ * @param resource $socket
+ * @return array{int, bool}
+ */
+function heldBy(mixed $socket): array
+{
+    $buffered = stream_get_meta_data($socket)['unread_bytes'];
+
+    return [$buffered, @stream_socket_recvfrom($socket, $buffered + 1, STREAM_PEEK) !== false];
+}
+
+/** @param resource $socket */
+function readExactly(mixed $socket, int $length): string
+{
+    $bytes = '';
+    $until = hrtime(true) + 5_000_000_000;
+
+    while (strlen($bytes) < $length && hrtime(true) < $until) {
+        $bytes .= (string) fread($socket, $length - strlen($bytes));
+    }
+
+    return $bytes;
+}
+
+dataset('held frames', [
+    'in the kernel' => [static function (): array {
+        [$session, , $peer] = socketSession();
+
+        return [$session, $peer, static function (string $frames) use ($peer): array {
+            fwrite($peer, $frames);
+
+            return [null, null];
+        }];
+    }],
+    'in PHP\'s read buffer, above an empty kernel' => [static function (): array {
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('no socket pair');
+        stream_set_blocking($pair[0], false);
+
+        return [new Session(new Connection('http://example.test:80', $pair[0], '2')), $pair[1], static function (string $frames) use ($pair): array {
+            fwrite($pair[1], 'skip' . $frames);
+            fread($pair[0], 4);
+
+            return [heldBy($pair[0]), [strlen($frames), false]];
+        }];
+    }],
+    'inside OpenSSL, above an empty PHP buffer and kernel' => [static function (): array {
+        [$client, $server] = tlsSocketPair();
+
+        return [new Session(new Connection('https://localhost:443', $client, '2')), $server, static function (string $frames) use ($client, $server): array {
+            fwrite($server, str_repeat('s', 8_192) . $frames);
+            readExactly($client, 8_192);
+
+            return [heldBy($client), [0, false]];
+        }];
+    }],
+]);
+
+it('reads a response the connection already holds when its lone request is sent, without waiting for its timeout', function (Closure $make): void {
+    [$session, $peer, $hold] = $make();
+    fwrite($peer, H2::settings() . H2::response(1, 200, [], 'first'));
+    $sink = static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null);
+    $result = Tasks::run(static function () use ($session, $hold, $sink): array {
+        $first = sessionStore($session, $sink, 5);
+        $held = $hold(H2::response(3, 200, [], 'held'));
+        $started = hrtime(true);
+        $second = sessionStore($session, $sink, 5);
+
+        return [$first, $held, $second, (hrtime(true) - $started) / 1e9 < 1];
+    });
+
+    expect($result[0])->toBe([200, 'first'])
+        ->and($result[1][0])->toBe($result[1][1])
+        ->and(array_slice($result, 2))->toBe([[200, 'held'], true]);
+})->with('held frames')->skip(!extension_loaded('openssl'), 'needs ext-openssl to make a TLS connection');
+
+it('fails a lone request as Closed, as before and at once, when another task closes the connection while it waits for its response', function (): void {
+    [$session, $connection, $peer] = socketSession();
+    fwrite($peer, H2::settings());
+    [$result, $waited] = Tasks::run(static function () use ($session, $connection): array {
+        $session->alive();
+        Tasks::spawn(static function () use ($connection): void {
+            Task::sleep(0.05);
+            $connection->close();
+        });
+        $started = hrtime(true);
+        $result = sessionSend($session, 5);
+
+        return [$result, (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($result instanceof Failure ? [$result->failure, $result->getMessage(), $result->sent, $result->stale] : $result)
+        ->toBe([NetworkFailure::Closed, 'the connection was closed while the request waited on it', true, false])
+        ->and($waited)->toBeLessThan(1.0);
+});
+
+it('fails a lone request with the timeout\'s Failure when its deadline passes while it waits for its response', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings());
+    [$result, $waited] = Tasks::run(static function () use ($session): array {
+        $session->alive();
+        $started = hrtime(true);
+        $result = sessionSend($session, 0.05);
+
+        return [$result, (hrtime(true) - $started) / 1e9];
+    });
+
+    expect($result instanceof Failure ? [$result->failure, $result->getMessage(), $result->sent] : $result)
+        ->toBe([NetworkFailure::Timeout, 'the timeout passed', true])
+        ->and($waited)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(1.0)
+        ->and($session->closed())->toBeFalse();
+});
+
+dataset('left-over frames', [
+    'a PING' => [H2::ping('leftover'), FrameType::Ping],
+    'a SETTINGS' => [H2::settings([3 => 50]), FrameType::Settings],
+]);
+
+it('answers a frame left over from an earlier exchange before the response to the next request arrives', function (string $frame, FrameType $answer): void {
+    [$session, , $peer] = socketSession();
+    stream_set_blocking($peer, false);
+    fwrite($peer, H2::settings() . H2::response(1, 200));
+    $results = Tasks::run(static function () use ($session, $peer, $frame): array {
+        $first = sessionSend($session, 5);
+        while (!in_array(fread($peer, 65_536), ['', false], true));
+        fwrite($peer, $frame);
+        $results = ['first' => is_array($first) ? $first[0] : $first];
+        Tasks::spawn(static function () use ($session, &$results): void {
+            $results['second'] = sessionSend($session, 5);
+        });
+        $results['answered'] = array_map(static fn(Frame $frame): ?FrameType => $frame->type, readFramesFrom($peer, 0.2));
+        fwrite($peer, H2::response(3, 200));
+
+        while (!isset($results['second'])) {
+            Task::sleep(0.01);
+        }
+
+        return $results;
+    });
+
+    expect($results['first'])->toBe(200)
+        ->and($results['answered'])->toContain($answer, FrameType::Headers)
+        ->and(is_array($results['second']) ? $results['second'][0] : $results['second'])->toBe(200);
+})->with('left-over frames');
+
+it('refuses the next request at once, as unprocessed, on a GOAWAY left over from an earlier exchange', function (): void {
+    [$session, , $peer] = socketSession();
+    fwrite($peer, H2::settings() . H2::response(1, 200));
+    $result = Tasks::run(static function () use ($session, $peer): array {
+        $first = sessionSend($session, 5);
+        fwrite($peer, H2::goaway(1));
+        $started = hrtime(true);
+        $second = sessionSend($session, 5);
+
+        return [is_array($first) ? $first[0] : $first, $second, (hrtime(true) - $started) / 1e9 < 1];
+    });
+
+    expect($result[0])->toBe(200)
+        ->and($result[1])->toBeInstanceOf(Unprocessed::class)
+        ->and($result[1] instanceof Unprocessed ? $result[1]->getMessage() : null)->toBe('the server closed the HTTP/2 connection with NO_ERROR (GOAWAY) before processing the request')
+        ->and($result[2])->toBeTrue();
+});
+
+/**
+ * @param resource $peer
+ * @return list<Frame>
+ */
+function readFramesFrom(mixed $peer, float $seconds): array
+{
+    $codec = new Frames();
+    $buffer = '';
+    $offset = 0;
+    $frames = [];
+    $until = hrtime(true) + (int) ($seconds * 1e9);
+
+    while (hrtime(true) < $until) {
+        if (Io::readable($peer, max(0.0, ($until - hrtime(true)) / 1e9))) {
+            $buffer .= (string) fread($peer, 65_536);
+        }
+
+        while (($frame = $codec->decode($buffer, $offset, 16_384)) instanceof Frame) {
+            $frames[] = $frame;
+        }
+    }
+
+    return $frames;
+}
