@@ -686,6 +686,110 @@ it('describes what a handshake agreed', function (): void {
     expect([$info->version, $info->cipher, $info->alpn])->toBe(['TLSv1.3', 'TLS_AES_256_GCM_SHA384', 'h2']);
 });
 
+it('cuts a TLS write short when OpenSSL took a record and the write then timed out or was cancelled', function (Closure $run, string $ending): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ending): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $writes = 0;
+        $writing = $scope->spawn(static function () use ($client, $ending, &$writes): string {
+            try {
+                for (;;) {
+                    $client->write(str_repeat('y', 1_000), timeout: $ending === 'timed out' ? 0.15 : 5);
+                    ++$writes;
+                }
+            } catch (TimedOut $timedOut) {
+                return $timedOut->operation;
+            } catch (Cancelled) {
+                return 'cancelled';
+            }
+        });
+        $attempt = static function (string $bytes, float $timeout) use ($client): array|string {
+            try {
+                $client->write($bytes, timeout: $timeout);
+
+                return 'written';
+            } catch (ConnectionLost $lost) {
+                return [$lost->cut, str_contains($lost->getMessage(), 'bad length')];
+            }
+        };
+
+        for ($round = 0; $round < 20; ++$round) {
+            Tls::stuck($writes);
+            $queued = $scope->spawn(static fn(): array|string => $attempt('queued', 2));
+            Task::pass();
+
+            if ($ending === 'cancelled') {
+                $writing->cancel();
+            }
+
+            $behind = $queued->await();
+
+            if ($behind !== 'written') {
+                break;
+            }
+        }
+
+        $seen = ['first' => $writing->await(), 'queued' => $behind, 'later' => $attempt('later', 1)];
+        fwrite($far, 'after');
+        $seen['read'] = $client->read(timeout: 1);
+        $client->close();
+
+        return $seen;
+    })));
+
+    expect($seen)->toBe([
+        'first' => $ending === 'timed out' ? 'write' : 'cancelled',
+        'queued' => [true, false],
+        'later' => [true, false],
+        'read' => 'after',
+    ])->and($warnings)->toBe([]);
+})->with(Backends::runners())->with(['timed out', 'cancelled']);
+
+it('leaves a TLS connection as it was when a write with a timeout of 0 is refused its turn', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $writes = 0;
+        $stop = false;
+        $writing = $scope->spawn(static function () use ($client, &$writes, &$stop): void {
+            while (!$stop) {
+                $client->write(str_repeat('y', 1_000), timeout: 5);
+                ++$writes;
+            }
+        });
+        Tls::stuck($writes);
+        $stop = true;
+        $seen = [];
+
+        try {
+            $client->write('z', timeout: 0);
+            $seen[] = 'written';
+        } catch (TimedOut $timedOut) {
+            $seen[] = $timedOut->operation;
+        }
+
+        $draining = $scope->spawn(static function () use ($far): string {
+            $drained = '';
+            $until = hrtime(true) + 5_000_000_000;
+
+            while (!str_ends_with($drained, 'c') && hrtime(true) < $until && Io::readable($far, 1)) {
+                $drained .= (string) fread($far, 65_536);
+            }
+
+            return $drained;
+        });
+        $writing->await();
+        $client->write('c', timeout: 1);
+        $drained = (string) $draining->await();
+        $seen[] = [strlen($drained) === ($writes * 1_000) + 1, substr_count($drained, 'z'), str_ends_with($drained, 'c')];
+        $client->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['write', [true, 0, true]]);
+})->with(Backends::runners());
+
 it('fails an insecure handshake with what PHP said and no word about names', function (Closure $run): void {
     $message = $run(static fn(): string => Scope::open(static function (Scope $scope): string {
         $certificate = Certificates::issue(['localhost']);

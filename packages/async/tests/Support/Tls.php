@@ -59,6 +59,52 @@ final class Tls
         }
     }
 
+
+    /**
+     * @param array<string, mixed> $ssl
+     * @return array{Connection, resource, resource}
+     */
+    public static function adopted(Scope $scope, TlsClient $tls, array $ssl): array
+    {
+        [$listener, $port] = self::listen();
+        $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
+        $far = self::accept($listener);
+
+        if ($near === false || $far === false) {
+            throw new RuntimeException("Cannot connect to 127.0.0.1:{$port}: {$message}");
+        }
+
+        $client = Sockets::adopt($near);
+        $serving = $scope->spawn(static fn(): bool => self::serve($far, $ssl));
+        $client->secure($tls, timeout: 1);
+
+        if ($serving->await() !== true) {
+            throw new RuntimeException('The server did not finish its handshake.');
+        }
+
+        return [$client, $near, $far];
+    }
+
+    public static function stuck(int &$writes): void
+    {
+        $until = hrtime(true) + 5_000_000_000;
+        $seen = -1;
+        $since = hrtime(true);
+
+        while (hrtime(true) < $until) {
+            if (Watched::count() === 0 || $writes !== $seen) {
+                $seen = $writes;
+                $since = hrtime(true);
+            } elseif (hrtime(true) - $since >= 50_000_000) {
+                return;
+            }
+
+            Task::sleep(0.005);
+        }
+
+        throw new RuntimeException('No write stayed blocked.');
+    }
+
     /** @return array{resource, int} */
     public static function listen(): array
     {
