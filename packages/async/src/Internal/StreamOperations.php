@@ -248,8 +248,8 @@ final readonly class StreamOperations implements Operations
         $secured = $socket->tls instanceof TlsInfo;
         $waited = $socket->drained && $until !== 0 && ($until === null || $until > hrtime(true));
 
-        if ($waited && !$this->wait($strand, $socket, false, $until)) {
-            return null;
+        if ($waited) {
+            $this->wait($strand, $socket, false, $until);
         }
 
         for (;;) {
@@ -652,9 +652,7 @@ final readonly class StreamOperations implements Operations
             return false;
         }
 
-        if ($socket->closed) {
-            throw new SocketClosed();
-        }
+        self::ensureOpen($socket);
 
         return $ready || !$or instanceof Queue;
     }
