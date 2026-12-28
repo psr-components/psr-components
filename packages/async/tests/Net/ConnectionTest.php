@@ -51,7 +51,7 @@ it('throws ConnectionLost when the peer resets the connection, and from then on'
         expect($client)->not->toBeFalse()->and($server)->not->toBeFalse();
         $a = Sockets::adopt($client);
         $a->write('unread');
-        usleep(10_000);
+        expect(Sockets::arrived($server, 'unread'))->toBeTrue();
         fclose($server);
 
         expect(static fn() => $a->read())->toThrow(static function (ConnectionLost $lost) use ($a): void {
