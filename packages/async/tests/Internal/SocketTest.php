@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Socket;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Testing\Loopback;
+use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
 
 it('makes a deadline on the monotonic clock', function (): void {
@@ -25,4 +30,51 @@ it('makes a deadline on a loop\'s clock when it is given one', function (): void
     expect(Socket::deadline(5_000, $loop))->toBe(2_000_005_000)
         ->and(Socket::deadline(null, $loop))->toBeNull()
         ->and(Socket::deadline(0, $loop))->toBe(0);
+});
+
+it('throws SocketClosed from a wait for a turn whose timeout passes in the pass that closes the socket', function (): void {
+    [$seen] = Virtual::run(static function (): array {
+        [$a, $b] = Loopback::pair();
+        $seen = [];
+        Scope::open(static function (Scope $scope) use ($a, &$seen): void {
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $a->read();
+                } catch (SocketClosed) {
+                    $seen[] = 'holder';
+                }
+            });
+            $scope->spawn(static function () use ($a): void {
+                Task::sleep(5);
+                $a->close();
+            });
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $seen[] = $a->read(timeout: 5);
+                } catch (SocketClosed) {
+                    $seen[] = 'reader';
+                }
+            });
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $a->write(str_repeat('w', 65_537));
+                } catch (SocketClosed) {
+                    $seen[] = 'holding writer';
+                }
+            });
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $a->write('x', timeout: 5);
+                    $seen[] = 'written';
+                } catch (SocketClosed) {
+                    $seen[] = 'writer';
+                }
+            });
+        });
+
+        return $seen;
+    });
+    sort($seen);
+
+    expect($seen)->toBe(['holder', 'holding writer', 'reader', 'writer']);
 });

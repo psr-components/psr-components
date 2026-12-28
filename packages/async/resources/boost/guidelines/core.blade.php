@@ -91,7 +91,19 @@ expect($clock->now()->format('H:i:s'))->toBe('09:00:08');
 $clock->assertSlept(60, times: 1);
 </code-snippet>
 
-With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is virtual: when no task can run, the runtime moves the clock to the next timer instead of sleeping, so sleeps overlap as they would on a real clock and no real time passes. Every `Task::sleep()` is recorded for `assertSlept()`, including one a timeout cut short. Virtual time stands still while a task waits on a stream, so test timing against channels and other in-memory collaborators, not sockets. A `Condition::wait()` with a timeout does not hold virtual time still: while every task is blocked the clock jumps to the next sleep or scope deadline, and the wait's own timeout passes in real time once none is left.
+With a `FakeClock`, or any PSR-20 clock that implements `VirtualClock`, time is virtual: when no task can run, the runtime moves the clock to the next timer instead of sleeping, so sleeps overlap as they would on a real clock and no real time passes. Every `Task::sleep()` is recorded for `assertSlept()`, including one a timeout cut short. Virtual time stands still while a task waits on a stream, so test timing against channels, `Loopback` connections and other in-memory collaborators, not sockets. A `Condition::wait()` with a timeout does not hold virtual time still: while every task is blocked the clock jumps to the next sleep or scope deadline, and the wait's own timeout passes in real time once none is left.
+
+`Loopback::pair()` gives two `Connection`s joined in memory, with no descriptor, for testing a protocol end to end. Their timeouts run on the runtime's clock, so under a `FakeClock` they pass without real time. A write waits while the other end holds `$buffer` unread bytes (64 KiB by default), and closing an end with bytes still unread resets the other, as TCP does.
+
+<code-snippet name="Testing with FakeClock" lang="php">
+use PsrComponents\Async\Testing\Loopback;
+
+new Runtime(new FakeClock())->run(function (): void {
+    [$client, $server] = Loopback::pair();
+
+    expect($server->read(timeout: 30))->toBeNull();
+});
+</code-snippet>
 
 ### Best practices
 

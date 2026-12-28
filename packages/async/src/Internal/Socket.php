@@ -80,6 +80,8 @@ final class Socket
             if ($free) {
                 $this->hold($write, $strand);
             } elseif (!$this->await($strand, $queue, $until, $or)) {
+                $this->ensureOpen();
+
                 return false;
             }
 
@@ -139,7 +141,9 @@ final class Socket
 
     private function await(Strand $strand, Queue $queue, ?int $until, ?Queue $or): bool
     {
-        if ($until !== null && $until <= hrtime(true)) {
+        $loop = $strand->loop;
+
+        if ($until !== null && $until <= ($this->clocked ? $loop->now() : hrtime(true))) {
             return false;
         }
 
@@ -147,7 +151,11 @@ final class Socket
         $queue->push($turn);
 
         try {
-            return ($until === null ? $strand->loop->park($or) : $strand->loop->park($or, $until - hrtime(true))) === $this;
+            if ($until === null) {
+                return $loop->park($or) === $this;
+            }
+
+            return ($this->clocked ? $loop->parkUntil($or, $until) : $loop->park($or, $until - hrtime(true))) === $this;
         } finally {
             $queue->remove($turn);
         }
