@@ -333,6 +333,7 @@ final class TcpBench
     private function fill(string $dead, int $port): void
     {
         $address = self::host($dead) . ":{$port}";
+        $queued = [];
 
         for ($attempt = 0; $attempt < 64; ++$attempt) {
             $probe = stream_socket_client("tcp://{$address}", $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
@@ -353,6 +354,17 @@ final class TcpBench
             $this->closers[] = static function () use ($probe): void {
                 fclose($probe);
             };
+
+            if ($queued !== []) {
+                $read = $queued;
+                $write = $except = null;
+
+                if (stream_select($read, $write, $except, 0) > 0) {
+                    return;
+                }
+            }
+
+            $queued[] = $probe;
         }
 
         throw new RuntimeException("{$address} took 64 connections without its queue filling.");
