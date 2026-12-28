@@ -1008,17 +1008,31 @@ final class Loop implements Scheduler
 
     private function poll(?int $timeout): void
     {
-        if (Signalbox::$open > 0 && ($timeout === null || $timeout > Signalbox::PATIENCE)) {
-            $timeout = Signalbox::PATIENCE;
+        if (Signalbox::$open > 0) {
+            $waiters = $this->interruptible($timeout);
+        } else {
+            $waiters = $this->driver()->wait($timeout);
         }
 
-        foreach ($this->driver()->wait($timeout) as $waiter) {
+        foreach ($waiters as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;
                 $this->wake($waiter, true);
             } elseif ($waiter instanceof Closure) {
                 $waiter();
             }
+        }
+    }
+
+    /** @return list<object> */
+    private function interruptible(?int $timeout): array
+    {
+        Warnings::start();
+
+        try {
+            return $this->driver()->wait($timeout === null || $timeout > Signalbox::PATIENCE ? Signalbox::PATIENCE : $timeout);
+        } finally {
+            Warnings::stop();
         }
     }
 
