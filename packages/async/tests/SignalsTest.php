@@ -245,7 +245,8 @@ it('does not touch pcntl_async_signals()', function (bool $async): void {
     }
 })->with(['off' => [false], 'on' => [true]])->skip($unheld, $why);
 
-it('refuses no signals, a repeated signal, and a signal no process may catch, holding nothing', function (array $signals): void {
+it('refuses no signals, a repeated signal, and a signal no process may catch, holding nothing', function (array $named): void {
+    $signals = array_map(static fn(int|string $signal): int => is_int($signal) ? $signal : (int) constant($signal), $named);
     $open = Signalbox::$open;
     $handler = pcntl_signal_get_handler(SIGUSR1);
 
@@ -255,18 +256,18 @@ it('refuses no signals, a repeated signal, and a signal no process may catch, ho
     expect(Signalbox::$open)->toBe($open)->and(pcntl_signal_get_handler(SIGUSR1))->toBe($handler);
 })->with([
     'none' => [[]],
-    'repeated' => [[SIGUSR1, SIGUSR2, SIGUSR1]],
-    'SIGKILL' => [[SIGUSR1, SIGKILL]],
-    'SIGSTOP' => [[SIGUSR1, SIGSTOP]],
-    'zero' => [[SIGUSR1, 0]],
-    'out of range' => [[SIGUSR1, 999]],
-    'past the standard signals' => [[SIGUSR1, 32]],
+    'repeated' => [['SIGUSR1', 'SIGUSR2', 'SIGUSR1']],
+    'SIGKILL' => [['SIGUSR1', 'SIGKILL']],
+    'SIGSTOP' => [['SIGUSR1', 'SIGSTOP']],
+    'zero' => [['SIGUSR1', 0]],
+    'out of range' => [['SIGUSR1', 999]],
+    'past the standard signals' => [['SIGUSR1', 32]],
 ])->skip($unheld, $why);
 
 it('says which extension is missing', function (): void {
     Extensions::$hidden = ['pcntl'];
 
-    expect(static fn(): Signals => new Signals(SIGUSR1))->toThrow(static function (MissingExtension $error): void {
+    expect(static fn(): Signals => new Signals(10))->toThrow(static function (MissingExtension $error): void {
         expect($error->extension)->toBe('pcntl');
     });
 });
