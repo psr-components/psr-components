@@ -9,11 +9,13 @@ use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
 use PsrComponents\Async\Internal\Signalbox;
+use PsrComponents\Async\Io;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Signals;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Forks;
+use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\Virtual;
 use PsrComponents\Clock\Testing\FakeClock;
@@ -294,3 +296,74 @@ it('works outside a runtime', function (): void {
 
     expect($seen)->toBe(SIGUSR1);
 })->skip($unheld || !function_exists('pcntl_fork'), 'needs pcntl and posix to fork and send a signal');
+
+it('hands no warning to an application handler when a signal interrupts the wait of the driver', function (Closure $run, Closure $handler): void {
+    $signals = new Signals(SIGUSR1);
+    [$near, $far] = Pairs::sockets();
+    $seen = [];
+    $parent = getmypid();
+    $pid = -1;
+    set_error_handler($handler($seen));
+
+    try {
+        $pid = pcntl_fork();
+
+        if ($pid === 0) {
+            usleep(50_000);
+            posix_kill($parent, SIGUSR1);
+            posix_kill(posix_getpid(), SIGKILL);
+        }
+
+        $signal = $run(static fn(): ?int => Scope::open(static function (Scope $scope) use ($signals, $near): ?int {
+            $scope->spawn(static fn(): bool => Io::readable($near, 2));
+            $signal = $signals->wait(timeout: 2);
+            $scope->cancel();
+
+            return $signal;
+        }, timeout: 3));
+    } finally {
+        restore_error_handler();
+
+        if ($pid > 0) {
+            Forks::reap($pid);
+        }
+
+        $signals->close();
+    }
+
+    expect($signal)->toBe(SIGUSR1)->and($seen)->toBe([]);
+})->with(Backends::runners())->with([
+    'a handler that returns true' => [static fn(array &$seen): Closure => static function (int $level, string $message) use (&$seen): bool {
+        $seen[] = $message;
+
+        return true;
+    }],
+    'a handler that throws' => [static fn(array &$seen): Closure => static function (int $level, string $message) use (&$seen): never {
+        $seen[] = $message;
+
+        throw new ErrorException($message, 0, $level);
+    }],
+])->skip($unheld || !function_exists('pcntl_fork'), 'needs pcntl and posix to fork and send a signal');
+
+it('changes nothing in the wait of the driver while no Signals is open', function (Closure $driver): void {
+    $mine = static fn(): bool => false;
+    $timeouts = [];
+    $handlers = [];
+    $scripted = new Scripted($driver(), [], static function (?int $nanoseconds) use (&$timeouts, &$handlers): void {
+        $timeouts[] = $nanoseconds;
+        $handlers[] = set_error_handler(null);
+        restore_error_handler();
+    });
+    set_error_handler($mine);
+
+    try {
+        new Loop(null, null, 100_000_000, driver: $scripted)->run(static fn() => Task::sleep(0.15));
+    } finally {
+        restore_error_handler();
+    }
+
+    expect(Signalbox::$open)->toBe(0)
+        ->and($timeouts)->not->toBe([])->not->toContain(null)
+        ->and(max($timeouts))->toBeGreaterThan(Signalbox::PATIENCE)
+        ->and(array_unique(array_map(static fn(mixed $handler): bool => $handler === $mine, $handlers)))->toBe([true]);
+})->with($drivers)->skip($unheld, $why);
