@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Benchmarks\Async;
 
 use Amp\Socket\Socket;
+use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Scope;
 use React\EventLoop\Loop;
 use React\Socket\ConnectionInterface;
 use RuntimeException;
@@ -16,6 +18,47 @@ final class Echoes
     private const int ROUND_TRIPS = 1_000;
 
     private const int MESSAGE = 1_024;
+
+    public static function psrComponents(Connection $client, Connection $server): int
+    {
+        return Scope::open(static function (Scope $scope) use ($client, $server): int {
+            $scope->spawn(static function () use ($server): void {
+                $left = self::ROUND_TRIPS * self::MESSAGE;
+
+                while ($left > 0) {
+                    $chunk = (string) $server->read();
+
+                    if ($chunk === '') {
+                        throw new RuntimeException('The client closed the connection.');
+                    }
+
+                    $server->write($chunk);
+                    $left -= \strlen($chunk);
+                }
+            });
+            $message = str_repeat('x', self::MESSAGE);
+            $received = 0;
+
+            for ($i = 0; $i < self::ROUND_TRIPS; ++$i) {
+                $client->write($message);
+                $echoed = 0;
+
+                while ($echoed < self::MESSAGE) {
+                    $chunk = (string) $client->read();
+
+                    if ($chunk === '') {
+                        throw new RuntimeException('The server closed the connection.');
+                    }
+
+                    $echoed += \strlen($chunk);
+                }
+
+                $received += $echoed;
+            }
+
+            return $received;
+        });
+    }
 
     public static function amphp(Socket $client, Socket $server): int
     {

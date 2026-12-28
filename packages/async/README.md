@@ -125,6 +125,8 @@ new Runtime(new FakeClock())->run(function (): void {
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 | `SocketClosed` | an operation meets a closed socket, or the socket is closed while the operation waits on it |
 | `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
+| `ConnectFailed` | no address given accepted a connection; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
+| `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory; carries `address` |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 

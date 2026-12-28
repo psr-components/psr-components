@@ -13,6 +13,10 @@ use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Watched;
 
+afterEach(function (): void {
+    gc_collect_cycles();
+});
+
 it('ends a read that was waiting when another task closes the connection', function (Closure $run, Closure $pair): void {
     $seen = [];
     $run(static function () use ($pair, &$seen): void {
@@ -247,13 +251,13 @@ it('gives the turn past a reader that was cancelled while it waited for it', fun
         [$a, $b] = $pair();
         Scope::open(static function (Scope $scope) use ($a, $b, &$seen): void {
             $scope->spawn(static function () use ($a, &$seen): void {
-                $seen[] = $a->read(1);
+                $seen['first'] = $a->read(1);
             });
             $queued = $scope->spawn(static function () use ($a, &$seen): void {
                 try {
-                    $seen[] = $a->read(1);
+                    $seen['queued'] = $a->read(1);
                 } catch (Cancelled) {
-                    $seen[] = 'cancelled';
+                    $seen['queued'] = 'cancelled';
                 }
             });
             Task::pass();
@@ -262,10 +266,11 @@ it('gives the turn past a reader that was cancelled while it waited for it', fun
             });
             $b->write('xy');
         });
-        $seen[] = $a->read();
+        $seen['next'] = $a->read();
     });
+    ksort($seen);
 
-    expect($seen)->toBe(['x', 'cancelled', 'y']);
+    expect($seen)->toBe(['first' => 'x', 'next' => 'y', 'queued' => 'cancelled']);
 })->with(Carriers::all());
 
 it('reads what has arrived, at most the limit', function (Closure $run, Closure $pair): void {
@@ -332,8 +337,13 @@ it('never suspends with a timeout of 0', function (Closure $run, Closure $pair):
             }
 
             $seen[] = $runs;
-            $seen[] = $drained;
             $done = true;
+
+            while (strlen($drained) < 150) {
+                $drained .= $b->read();
+            }
+
+            $seen[] = $drained;
             $task = null;
             $task = $scope->spawn(static function () use ($a, &$task, &$seen): void {
                 $task?->cancel();
@@ -601,6 +611,7 @@ it('throws ConnectionLost when a write finds the peer gone', function (Closure $
 
         try {
             $a->write('x');
+            Task::sleep(0.02);
             $a->write('x');
         } catch (ConnectionLost $error) {
             $lost = $error;

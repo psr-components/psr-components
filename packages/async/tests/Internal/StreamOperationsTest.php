@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Backend;
+use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
@@ -44,4 +46,42 @@ it('hands out one operations object for each driver', function (): void {
 
     $loop = new Loop(null, null, 100_000_000, backend: Backend::Select);
     expect($loop->operations())->toBeInstanceOf(StreamOperations::class)->toBe($loop->operations());
+});
+
+it('words a failed connect by the system it runs on', function (string $family, ?string $answer): void {
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    expect($listener)->not->toBeFalse();
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
+    fclose($listener);
+
+    $answers = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static function () use ($family, $port): array {
+        try {
+            new StreamOperations($family)->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', $port, 'address'), null);
+        } catch (ConnectFailed $failed) {
+            return $failed->answers;
+        }
+
+        return [];
+    });
+
+    expect(array_keys($answers))->toBe(['127.0.0.1']);
+
+    if ($answer === null) {
+        expect($answers['127.0.0.1'])->not->toBe('')->not->toBe('refused or unreachable');
+    } else {
+        expect($answers['127.0.0.1'])->toBe($answer);
+    }
+})->with(['Linux' => ['Linux', null], 'Darwin' => ['Darwin', 'refused or unreachable']]);
+
+it('answers null from a connect with a timeout of 0, which never waits for the handshake, having closed what it opened', function (): void {
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    expect($listener)->not->toBeFalse();
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
+    $open = count(get_resources('stream'));
+
+    $socket = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): mixed => new StreamOperations()->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', $port, 'address'), 0));
+
+    expect($socket)->toBeNull()->and(count(get_resources('stream')))->toBe($open);
+
+    fclose($listener);
 });

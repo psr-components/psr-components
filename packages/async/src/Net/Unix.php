@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Async\Net;
+
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Endpoint;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Options;
+use PsrComponents\Async\Internal\Socket;
+use PsrComponents\Async\Internal\Strand;
+
+final class Unix
+{
+    public static function connect(string $path, float|int|null $timeout = null): Connection
+    {
+        return self::dial(Endpoint::unix($path), $timeout);
+    }
+
+    public static function listen(string $path, int $backlog = 4_096): Listener
+    {
+        return self::open(Endpoint::unix($path), $backlog);
+    }
+
+    private static function dial(Endpoint $to, float|int|null $timeout): Connection
+    {
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            return Loop::outside(static fn(): Connection => self::dial($to, $timeout));
+        }
+
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $socket = $strand->loop->operations()->connect($strand, $to, $until);
+
+        return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
+    }
+
+    private static function open(Endpoint $at, int $backlog): Listener
+    {
+        if ($backlog < 1) {
+            throw new InvalidOption('backlog', sprintf('must be at least 1, not %d', $backlog));
+        }
+
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            return Loop::outside(static fn(): Listener => self::open($at, $backlog));
+        }
+
+        $operations = $strand->loop->operations();
+
+        return new Listener($operations->listen($at, $backlog, false), $operations);
+    }
+}

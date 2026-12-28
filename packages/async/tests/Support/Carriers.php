@@ -6,7 +6,10 @@ namespace PsrComponents\Async\Tests\Support;
 
 use Closure;
 use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Testing\Loopback;
+use RuntimeException;
 
 final class Carriers
 {
@@ -31,12 +34,43 @@ final class Carriers
         return $cases;
     }
 
+    public static function path(): string
+    {
+        $path = sys_get_temp_dir() . '/a' . bin2hex(random_bytes(4));
+
+        return strlen($path) <= 60 ? $path : throw new RuntimeException("The temporary directory's path is too long for a Unix socket path of at most 60 bytes: {$path}");
+    }
+
     /** @return array<string, Closure(): array{Connection, Connection}> */
     private static function carriers(): array
     {
         return [
             'pair' => Sockets::pair(...),
             'loopback' => static fn(): array => Loopback::pair(),
+            'tcp' => self::tcp(...),
+            'unix' => self::unix(...),
         ];
+    }
+
+    /** @return array{Connection, Connection} */
+    private static function tcp(): array
+    {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 5);
+        $server = $listener->accept(timeout: 5) ?? throw new RuntimeException('The TCP listener accepted nothing within 5 seconds.');
+        $listener->close();
+
+        return [$client, $server];
+    }
+
+    /** @return array{Connection, Connection} */
+    private static function unix(): array
+    {
+        $listener = Unix::listen(self::path());
+        $client = Unix::connect($listener->local, timeout: 5);
+        $server = $listener->accept(timeout: 5) ?? throw new RuntimeException('The Unix listener accepted nothing within 5 seconds.');
+        $listener->close();
+
+        return [$client, $server];
     }
 }

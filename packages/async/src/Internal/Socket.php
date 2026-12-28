@@ -26,6 +26,10 @@ final class Socket
 
     public readonly Queue $writers;
 
+    public ?string $path = null;
+
+    public int $maker = 0;
+
     /** @param resource|null $stream */
     public function __construct(
         public readonly Duplex $via,
