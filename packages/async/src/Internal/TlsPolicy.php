@@ -14,6 +14,12 @@ final class TlsPolicy
 
     public const int CLIENT = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
 
+    public const array UNCLEARABLE = [
+        'cafile' => 'a CA file (caFile)',
+        'capath' => 'a CA path (caPath)',
+        'alpn_protocols' => 'the protocols (alpn)',
+    ];
+
     /** @return array<string, mixed> */
     public static function client(TlsClient $tls, ?string $address): array
     {
@@ -47,5 +53,21 @@ final class TlsPolicy
         }
 
         return $options;
+    }
+
+    /**
+     * @param array<string, mixed> $policy
+     * @param array<array-key, mixed> $context
+     * @param array<string, string> $unclearable
+     */
+    public static function refuseInherited(array $policy, array $context, array $unclearable = self::UNCLEARABLE): void
+    {
+        $current = is_array($context['ssl'] ?? null) ? $context['ssl'] : [];
+
+        foreach ($unclearable as $key => $remedy) {
+            if (array_key_exists($key, $current) && !array_key_exists($key, $policy)) {
+                throw new InvalidOption('tls', sprintf('cannot be used here: this stream already carries %1$s, which another connection set and which cannot be cleared, because connections accepted from one listener share their TLS settings; state %2$s on this TlsClient, or secure this connection on a listener of its own', $key, $remedy));
+            }
+        }
     }
 }

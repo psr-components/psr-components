@@ -231,7 +231,9 @@ final readonly class StreamOperations implements Operations
         $remote = (string) $socket->remote;
         $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
         $address = inet_pton($host) === false ? null : $host;
-        $options = ['ssl' => TlsPolicy::client($tls, $address)];
+        $policy = TlsPolicy::client($tls, $address);
+        TlsPolicy::refuseInherited($policy, stream_context_get_options($stream));
+        $options = ['ssl' => $policy];
         $again = false;
 
         for (;;) {
