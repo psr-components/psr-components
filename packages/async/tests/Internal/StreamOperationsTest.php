@@ -232,3 +232,29 @@ it('takes a datagram already waiting when a receive\'s deadline passed before it
 
     expect($seen)->toBe([true, 'late', null]);
 })->with(Backends::runners());
+
+
+it('takes bytes already waiting when a read\'s deadline passed before it looked, after a read that had to wait', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::sockets();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+
+        return Scope::open(static function (Scope $scope) use ($operations, $socket, $far): array {
+            $first = $scope->spawn(static fn(): ?string => $operations->read(Loop::strand() ?? throw new LogicException('no task'), $socket, 4_096, null));
+            Task::pass();
+            fwrite($far, 'first');
+            $seen = [$first->await()];
+            fwrite($far, 'late');
+            $seen[] = Sockets::arrived($socket->stream, 'late');
+            $strand = Loop::strand() ?? throw new LogicException('no task');
+            $past = hrtime(true) - 1;
+            $seen[] = $operations->read($strand, $socket, 4_096, $past);
+            $seen[] = $operations->read($strand, $socket, 4_096, $past);
+
+            return $seen;
+        });
+    });
+
+    expect($seen)->toBe(['first', true, 'late', null]);
+})->with(Backends::runners());
