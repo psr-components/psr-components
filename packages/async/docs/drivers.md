@@ -1,6 +1,6 @@
 # Backends and limits
 
-The runtime waits on streams and timers through one of two drivers, picked when a `Runtime` is created. This page covers how it picks, how readiness works on both, how many tasks a process can hold, forking, deadlock reports, and `Waiting::wait()` inside a task.
+The runtime waits on streams and timers through one of two drivers, picked when a `Runtime` is created. This page covers how it picks, how readiness works on both, how sockets wait, how many tasks a process can hold, forking, deadlock reports, and `Waiting::wait()` inside a task.
 
 ## Choosing a driver
 
@@ -13,7 +13,7 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 
 ## The 1,024-descriptor limit of `stream_select()`
 
-`stream_select()` is built on `select()`, whose descriptor sets hold descriptors 0 to 1,023. Waiting on a stream whose descriptor is 1,024 or higher throws `DescriptorLimit` from the `Io` call. A process that keeps more than about a thousand files and sockets open needs PHP 8.6, where `Io\Poll` has no such limit.
+`stream_select()` is built on `select()`, whose descriptor sets hold descriptors 0 to 1,023. Waiting on a stream whose descriptor is 1,024 or higher throws `DescriptorLimit` from the `Io` call. A socket of this package throws it from its first operation that has to wait, and an operation that does not wait, because its peer is ready or its timeout is 0, still works. A process that keeps more than about a thousand files and sockets open needs PHP 8.6, where `Io\Poll` has no such limit.
 
 ## Readiness
 
@@ -30,7 +30,15 @@ What `Io` accepts:
 
 On `Io\Poll`, the kernel can refuse to watch a socket or a pipe, as Linux does at its limit on epoll watches for one user (`fs.epoll.max_user_watches`). `Io::readable()` or `Io::writable()` then throws PHP's own `Io\Poll\FailedHandleAddException`, unchanged, in the calling task, and every other task goes on waiting. A wait that the kernel fails, other than one a signal interrupts, is a failure of the loop: the run is [torn down](scopes.md#when-a-run-is-torn-down), and `run()` throws PHP's `Io\Poll\FailedPollWaitException`.
 
-A stream that other code closes while a task waits on it does not wake the task, on either driver. Cancel the task, then close the stream. If nothing else can wake anything, the run ends with `Deadlock` naming that task: at once on `stream_select()`, and within about a second on `Io\Poll`, which looks for closed streams after a second of waiting with nothing ready. A run ends, by any path, with no stream watched.
+A stream that other code closes while a task waits on it does not wake the task, on either driver. Cancel the task, then close the stream. A socket of this package is the exception: its `close()` ends every operation waiting on it with `SocketClosed`, in whichever runtime the task parked ([closing](sockets.md#closing)). If nothing else can wake anything, the run ends with `Deadlock` naming that task: at once on `stream_select()`, and within about a second on `Io\Poll`, which looks for closed streams after a second of waiting with nothing ready. A run ends, by any path, with no stream watched.
+
+## Sockets and the operation seam
+
+The [sockets](sockets.md) do not wait through `Io`. Each driver hands out an implementation of socket operations beside its readiness calls, and that implementation does what a socket asks of the system: connect, listen, bind, accept, read, write, peek, send, receive, the TLS handshake, and close. Both PHP drivers share one, which makes the stream call and, when the system says it would block, waits through the loop of the task that asked and tries again. One that completes operations itself, as a C extension could, implements the same calls. The rules that do not depend on how an operation is done live in the socket instead: one operation in each direction, a close that wakes every waiter, a write cut short, and `timeout: 0`.
+
+A socket keeps the implementation that opened it for its whole life, and each operation waits on the runtime of the task that asks. A socket therefore belongs to no runtime: a connection opened in one run serves a task of the next, or of a nested run, and its state goes with it.
+
+On `Io\Poll` a socket's wait is registered level-triggered, as `Io::readable()`'s is. A wait that follows an empty read, or a write the system took nothing of, skips the look for bytes OpenSSL has already decrypted, since that read has just shown there are none. Registering each socket once, edge-triggered, was measured too and not kept: on macOS a gated benchmark rose by more than the spread between runs ([the measurements](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async)).
 
 ## How many tasks
 

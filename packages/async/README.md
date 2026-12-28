@@ -1,6 +1,6 @@
 # psr-components/async
 
-A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`. In [its benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async) it switches between tasks faster than Revolt, AMPHP and ReactPHP, spawns and joins them faster than AMPHP and ReactPHP, and passes values between them faster than AMPHP.
+A Fiber runtime for PHP 8.5 with structured concurrency, with no extension to install. Tasks live in scopes: a scope returns only once every task in it has finished, and a failure, a cancellation or a timeout unwinds all of them. It waits on streams with `stream_select()`, or with PHP 8.6's `Io\Poll`, and has its own TCP, Unix and UDP sockets, TLS as client and server, and signals. In [its benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#async) it switches between tasks faster than Revolt, AMPHP and ReactPHP, spawns and joins them faster than AMPHP and ReactPHP, and passes values between them faster than AMPHP.
 
 ## Installation
 
@@ -62,6 +62,42 @@ The first call needs no runtime: it runs both closures at once, overlapping thei
 - **Backends.** The runtime uses `Io\Poll` (`Backend::Poll`) on PHP 8.6 or later except on Windows, and `stream_select()` (`Backend::Select`) everywhere else, and `$runtime->backend` says which. `stream_select()` cannot watch a descriptor numbered 1,024 or higher; `Io\Poll` has no such limit, but under it a forked child must not close a stream its parent is watching, the listening socket of a server that forks for each connection included ([forking](docs/drivers.md#forking)).
 - **Blocking calls.** One task runs at a time, and the runtime switches only where a task waits through this package. PDO, curl, `file_get_contents()`, `sleep()` and long computations block every task. Call `Task::pass()` in a long loop to let the others run; it is also where a cancellation reaches the loop.
 
+### Sockets
+
+```php
+use PsrComponents\Async\Net\{Certificate, Tcp, TlsClient, TlsServer};
+use PsrComponents\Async\Scope;
+
+$tls = new TlsServer(new Certificate('/etc/tls/chain.pem', '/etc/tls/key.pem'));
+$listener = Tcp::listen('0.0.0.0', 7443);
+
+Scope::open(function (Scope $scope) use ($listener, $tls, $logger): void {
+    for (;;) {
+        $connection = $listener->accept();
+        $scope->spawn(static function () use ($connection, $tls, $logger): void {
+            try {
+                $connection->secure($tls, timeout: 10);
+
+                while (($bytes = $connection->read(timeout: 60)) !== null && $bytes !== '') {
+                    $connection->write($bytes);
+                }
+            } catch (Exception $exception) {
+                $logger->error('A connection failed.', ['exception' => $exception]);
+            } finally {
+                $connection->close();
+            }
+        });
+    }
+});
+
+$connection = Tcp::connect(['2001:db8::10', '192.0.2.10'], 7443, new TlsClient('echo.example.com'), timeout: 10);
+$connection->write("hello\n");
+$reply = $connection->read(timeout: 10);
+$connection->close();
+```
+
+The server is an echo over TLS: it secures each connection in that connection's own task, so a slow handshake never holds up `accept()`, and ends a connection that sends nothing for 60 seconds, since a read whose timeout passes returns `null`. A read returns `''` at the end of the stream and throws `ConnectionLost` when the peer resets the connection, and `close()` from any task ends every operation waiting on the connection with `SocketClosed`. The client tries both addresses as RFC 8305 says, verifies that the certificate is for `echo.example.com`, and bounds the connect and the handshake by one timeout. Addresses are IP addresses: resolve a host name with `psr-components/dns` first. One task may read while another writes, and a second read or write waits its turn, so whole writes never interleave. Over TLS an empty read is not proof that the peer finished, so a protocol carries its own length or terminator. `Unix::connect()` and `Unix::listen()` take a path, `Udp` sends and receives datagrams, and `Signals` waits for a signal such as `SIGTERM`. [Sockets](docs/sockets.md) covers timeouts, cancellation, several addresses, TLS as client and server, UDP, signals, and the limits.
+
 ### Logging
 
 Pass a PSR-3 logger to `Runtime`. The context keys are public API:
@@ -115,20 +151,20 @@ new Runtime(new FakeClock())->run(function (): void {
 | Exception | Thrown when |
 | --- | --- |
 | `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
-| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own; carries `seconds` and `operation` |
+| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
 | `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
 | `ScopeClosed` | `spawn()` on a scope that has returned |
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
 | `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
-| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher; `limit` holds that bound |
+| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound |
 | `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
 | `InvalidOption` | an argument is out of range or unusable; `option` names it |
 | `SocketClosed` | an operation meets a closed socket, or the socket is closed while the operation waits on it |
 | `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
-| `ConnectFailed` | no address given accepted a connection; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
-| `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory; carries `address` |
+| `ConnectFailed` | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
+| `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address` |
 | `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, or the peer's alert; carries `peer`, and the connection is closed |
-| `MissingExtension` | TLS is used without ext-openssl, or `Signals` without ext-pcntl; carries `extension` |
+| `MissingExtension` | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`) |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 

@@ -1,0 +1,270 @@
+# Sockets
+
+The runtime has its own TCP and Unix connections and listeners, TLS as a client and as a server, UDP sockets, and signals. A task connects, accepts, reads, writes and handshakes through them with no stream function and no readiness wait, and each wait suspends only that task. This page covers connections, connecting, listening, TLS, UDP, signals, and the limits that remain.
+
+## Connections
+
+`Net\Connection` is the one type for a stream of bytes over TCP, Unix or TLS, and for the in-memory `Loopback` pair of [the README's Testing section](../README.md#testing).
+
+- `read(int $limit = 65_536, float|int|null $timeout = null): ?string` returns the bytes that have arrived, at least one and at most `$limit`, waiting until there is one. Over TLS a read returns at most one TLS record, 16 KiB.
+- `write(string $bytes, float|int|null $timeout = null): void` returns once the system has taken every byte.
+- `close(): void` may be called from any task, any number of times.
+- `$local` and `$remote` name the two ends as the system reports them, and `$tls` is `null` until the connection is [secured](#tls).
+
+A read tells three endings apart. `''` is the end of the stream: the peer finished, and every later read returns `''` again. `ConnectionLost` is a peer that reset the connection or went away, and every later read throws it too. `SocketClosed` is this program closing the connection. Over TLS an empty read is weaker than it looks: see [reading over TLS](#reading-and-writing-over-tls).
+
+A timeout is in seconds and is real time while the operation waits on a descriptor, also under a virtual clock, which stands still meanwhile. A read whose timeout passes with nothing to read returns `null` and loses nothing: bytes that arrive later go to the next read. A write whose timeout passes throws `TimedOut`, whose `$operation` is `write`, because part of the bytes may have gone. A negative timeout is `InvalidOption`.
+
+`timeout: 0` means do not wait. The operation takes or sends what it can at once and never suspends, so it is not a point where `Cancelled` reaches the task. A read answers `null` when nothing has arrived, and a write throws `TimedOut` when the system takes nothing; a write it takes only part of is [cut short](#cancellation-and-a-write-cut-short). With any other timeout, an operation that finds its peer ready and does not have to wait still lets the other tasks run now and then, so a task whose peer is always ready does not starve them.
+
+### One operation in each direction
+
+One task may read while another writes; that is the way to use a connection from two tasks. A second read while one is in flight waits its turn, in the order of asking, and so does a second write. Whole writes from different tasks therefore never interleave, and several tasks may send messages on one connection without a lock of their own. A timeout counts while an operation waits for its turn: a read whose timeout passes there answers `null` and a write throws `TimedOut`, and the next in line is served. With `timeout: 0` an operation that would have to wait for its turn answers at once in the same way.
+
+### Cancellation and a write cut short
+
+Every operation that waits is a point where `Cancelled` reaches its task. A canceled read loses nothing: the bytes go to the next read.
+
+A write that is canceled, or whose timeout passes, after part of its bytes went out is cut short. The peer may hold half a message, so the connection can no longer write: every later write throws `ConnectionLost` with `$cut` set to `true`, and reads still work, so a program can read what is left before it closes. A write stopped before its first byte, while it waited for its turn included, leaves the connection as it was. A write over TLS is cut sooner, as [writing over TLS](#reading-and-writing-over-tls) says.
+
+### Closing
+
+`close()` ends every operation waiting on the connection, those waiting for their turn included, with `SocketClosed` in the task that was waiting, and every later operation throws it. Any task may close a connection, in any runtime: a socket belongs to no runtime, so a connection opened in one run can be used in the next or in a nested one, and a close from a nested runtime ends a read parked in the outer one. A connection that is garbage-collected closes.
+
+### A peer that vanishes
+
+A peer can vanish without a word. On macOS a peer that aborts while this end's receive window is closed leaves this end connected, with nothing to read and no reset; anywhere, a peer whose machine loses power or network does the same. Nothing local can tell such a connection from one whose peer is slow, so a read with no timeout waits for it until the connection is closed or the task is canceled. A read that must notice a vanished peer takes a timeout, or the protocol carries a heartbeat, as this reader does: it asks after 30 quiet seconds and gives up when three questions go unanswered.
+
+```php
+use PsrComponents\Async\Exceptions\ConnectionLost;
+
+$missed = 0;
+
+try {
+    while (($bytes = $connection->read(timeout: 30)) !== '') {
+        if ($bytes === null) {
+            if (++$missed === 3) {
+                break;
+            }
+
+            $connection->write("PING\n", timeout: 5);
+
+            continue;
+        }
+
+        $missed = 0;
+        $handle($bytes);
+    }
+} catch (ConnectionLost $lost) {
+    $logger->info('The peer went away.', ['remote' => $lost->remote]);
+} finally {
+    $connection->close();
+}
+```
+
+A failure of the system reaches the task that asked as one of the package's exceptions. No PHP warning escapes a socket call, and no error handler the program installs ever sees one. Every call also works outside a runtime and returns once it has finished, as the rest of the package does.
+
+## Connecting
+
+`Tcp::connect(string|array $address, int $port, ?TlsClient $tls = null, float|int|null $timeout = null)` and `Unix::connect(string $path, float|int|null $timeout = null)` return a `Connection`.
+
+An address is an IP address, and an IPv6 one may carry a zone, which a link-local address needs: `fe80::1%en0`. A host name is refused with `InvalidOption` before any system call, because no name ever reaches a stream call here: resolve it to its addresses with `psr-components/dns` first. A port is from 1 to 65,535. A Unix path is 1 to 103 bytes with no NUL byte, so that it means the same on every system.
+
+A connect that nothing answers throws `ConnectFailed`. Its `$port` is the port, or `null` for a Unix path, and `$answers` maps each address tried, as the caller gave it, to what the system answered; the message carries the system's wording where PHP reports it. Refused and unreachable are the same exception. A connect whose timeout passes throws `TimedOut` with `$operation` set to `connect`, and with `timeout: 0` a connect that needs no wait, as a Unix connect never does, returns its connection, and any other throws `TimedOut` at once. A canceled connect closes whatever it had opened.
+
+### Several addresses
+
+Given a list, `Tcp::connect()` makes the connection attempts of RFC 8305. It tries the addresses in the order given and starts each attempt 250 ms after the one before, or at once when the one before fails. The first to connect wins, and every other is closed, one that connects later included. Sorting the addresses and interleaving the two families is the caller's; `psr-components/dns` returns them in that order. The list may be keyed or have gaps, as `array_unique()` leaves it, and is read in order; an empty list, or a member that is not a string, is `InvalidOption`. When every address fails, `ConnectFailed::$answers` holds what each one answered. With `timeout: 0` each address is tried once, at once and in order, with no 250 ms between them.
+
+One timeout bounds every attempt and, with `$tls`, the handshake as well, which runs on the winning connection only:
+
+```php
+use PsrComponents\Async\Net\{Tcp, TlsClient};
+
+$addresses = ['2001:db8::10', '192.0.2.10'];
+$connection = Tcp::connect($addresses, 443, new TlsClient('example.com', alpn: ['h2', 'http/1.1']), timeout: 10);
+```
+
+### Names
+
+`$local` and `$remote` are what the system reports, `127.0.0.1:8443`, `[::1]:8443` or a path, without an IPv6 zone: a connection to `fe80::1%en0` reports `[fe80::1]:8443`, which cannot be dialled as it stands, so keep the zone that was connected to. The end of a Unix connection that has no name of its own reads `''`: a client's `$local` and an accepted connection's `$remote`.
+
+## Listening
+
+`Tcp::listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false)` and `Unix::listen(string $path, int $backlog = 4_096)` return a `Listener`.
+
+`$host` is an IP address, `0.0.0.0` or `::` for every address of a family. Port 0 lets the system choose, and `$listener->port` says which it chose (`null` on a Unix listener); `$listener->local` names the address. An IPv6 listener accepts IPv6 only, on every system, so listen twice to serve both families. `$backlog` is at least 1. Without `$reusePort` a port another socket holds throws `ListenFailed` naming the address; with it, listeners share a port when every one of them asks to.
+
+`accept(float|int|null $timeout = null): ?Connection` returns the next connection, or `null` when the timeout passes, and the connection that arrives later goes to the next accept; with `timeout: 0` it takes one only if one is waiting. Accepts are served in the order they asked, and a canceled accept loses no connection. A connection the system told of and that is gone by the time it is taken, because its client left or another process took it, is skipped, and the accept waits again. `ListenFailed` from `accept()` means the process is out of file descriptors or memory: close connections that are no longer needed, or wait a moment, then accept again, since the listener still works. `close()` ends a waiting accept with `SocketClosed`, which is how another task stops an accept loop. This loop bounds the connections it serves at once and drops one it cannot start, as [a server's accept loop](scopes.md#a-servers-accept-loop) does, and waits a moment when the process is out of descriptors:
+
+```php
+use PsrComponents\Async\Exceptions\{FiberLimit, ListenFailed, SocketClosed};
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\{Scope, Semaphore, Task};
+
+$listener = Tcp::listen('0.0.0.0', 8080);
+$slots = new Semaphore(1_000);
+
+Scope::open(function (Scope $scope) use ($listener, $slots, $logger): void {
+    try {
+        for (;;) {
+            $slots->hold(static fn(): null => null);
+
+            try {
+                $connection = $listener->accept();
+            } catch (ListenFailed) {
+                Task::sleep(0.1);
+
+                continue;
+            }
+
+            try {
+                $scope->spawn(static function () use ($connection, $slots, $logger): void {
+                    try {
+                        $slots->hold(static fn() => serve($connection));
+                    } catch (Exception $exception) {
+                        $logger->error('A connection failed: {message}', ['message' => $exception->getMessage(), 'exception' => $exception]);
+                    } finally {
+                        $connection->close();
+                    }
+                });
+            } catch (FiberLimit) {
+                $connection->close();
+            }
+        }
+    } catch (SocketClosed) {
+    }
+});
+```
+
+A server secures each connection it accepts in that connection's own task, with `secure()`, so that a slow handshake never holds up `accept()` ([TLS](#tls)).
+
+### Unix listeners
+
+A Unix listener makes the file at its path. A file already there, a socket of a server that did not clean up included, throws `ListenFailed` and is never replaced: remove it if no server uses it, or choose another path. Closing the listener removes the file it made, in the process that made it only, also after a fork.
+
+### Forking
+
+A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because PHP sends `close_notify` when it frees the stream: fork before opening connections. On `Io\Poll` the [forking rules](drivers.md#forking) apply as well.
+
+## TLS
+
+TLS runs over TCP only, through PHP's OpenSSL, and needs ext-openssl: without it `secure()`, and a `Certificate`, throw `MissingExtension`. It offers TLS 1.2 and 1.3, and on TLS 1.2 only ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's suites are all AEAD. Compression is off. There is no option to change the versions or the suites.
+
+### Clients
+
+`new TlsClient(?string $name = null, array $alpn = [], ?string $caFile = null, ?string $caPath = null)` verifies the certificate chain and the name:
+
+- With `$name`, the certificate must be valid for that host name, and the name is sent as SNI. An IP address is refused here with `InvalidOption`: leave the name out instead.
+- With no name, the certificate must name the IP address connected to, and no SNI is sent. A client that forgets the name therefore fails closed, and its `TlsFailed` says to pass the host name.
+- `TlsClient::insecure(?string $name = null, array $alpn = [])` verifies nothing, and is the only way to get that. It still sends `$name` as SNI.
+
+Trust comes from `$caFile` (PEM) or `$caPath` (a directory of hashed certificates), and otherwise from the store PHP's OpenSSL is configured with: `openssl.cafile` and `openssl.capath` in php.ini, or the defaults OpenSSL was built with. It is not the macOS keychain or the Windows certificate store. Pass `$caFile` for a private CA.
+
+### Servers
+
+`new Certificate(string $chainFile, string $keyFile, ?string $passphrase = null)` reads PEM files: the server's own certificate first in `$chainFile`, then its intermediates, and its private key, encrypted with `$passphrase` or not; one file may hold both. It checks when constructed that the files can be read, that the key opens and that it belongs to the certificate, and throws `InvalidOption` naming the argument otherwise.
+
+`new TlsServer(Certificate $certificate, array $names = [], array $alpn = [])` serves `$certificate` by default. `$names` maps a host name, or `*.` and a host name, to the `Certificate` for it, in any letter case. Before the handshake the runtime reads the server name from the client's hello, which stays in the socket for OpenSSL, and picks the exact name first, then the wildcard, then the default; a wildcard covers one label, so `*.example.com` serves `www.example.com` but neither `example.com` nor `a.b.example.com`.
+
+```php
+use PsrComponents\Async\Net\{Certificate, TlsServer};
+
+$tls = new TlsServer(new Certificate('/etc/tls/default.pem', '/etc/tls/default.key'), names: [
+    'api.example.com' => new Certificate('/etc/tls/api.pem', '/etc/tls/api.key'),
+    '*.example.com' => new Certificate('/etc/tls/wildcard.pem', '/etc/tls/wildcard.key'),
+], alpn: ['h2', 'http/1.1']);
+```
+
+### Securing a connection
+
+`$connection->secure(TlsClient|TlsServer $tls, float|int|null $timeout = null)` runs the handshake on a connection as a client or as a server. It is how a server secures each accepted connection, in that connection's own task, and how a client upgrades in the middle of a protocol. `Tcp::connect()` with a `TlsClient` is the same as connecting and then calling `secure()`, under one timeout. Afterward `$connection->tls` is a `TlsInfo`: `$version` (`TLSv1.3`), `$cipher` (`TLS_AES_256_GCM_SHA384`) and `$alpn`, the protocol agreed or `null`.
+
+`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so does a second `secure()`; without ext-openssl it throws `MissingExtension`. All three leave the connection open. Any other failure closes the connection: `TlsFailed`, which carries `$peer` and says what failed (the certificate, the name, no version or suite in common, the peer's alert); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
+
+A server passes a timeout to `secure()`. A client's hello gets one second from its first byte, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout; with no timeout that is forever.
+
+### Protocols
+
+A client offers `$alpn` in its order. A server picks the first of its own `$alpn` that the client offered. When the server could read the client's hello:
+
+- If both name protocols and share none, `secure()` throws `TlsFailed` and closes the connection before the handshake, where PHP alone would complete it. PHP cannot send the alert, so the client sees the connection end.
+- If the client offers none, the handshake completes with `$tls->alpn` set to `null`, and the server decides what that means.
+
+A hello the server could not read (split across records, malformed, or stalled past its one second) gets the default certificate, and OpenSSL judges the handshake. If the server names protocols and none was agreed, `secure()` then closes the connection and throws `TlsFailed`, because anyone on the path can split or stall a hello to slip past that check. A client whose server names no protocol sees `null` and decides.
+
+### Reading and writing over TLS
+
+**An empty read over TLS is not proof that the peer finished.** PHP reads a TLS stream cut short without `close_notify` as its end, the same `''` as a clean close, so anyone who can end the TCP connection can end the stream at a point of their choosing. A protocol over TLS carries its own length or terminator, as HTTP's `Content-Length` and chunked encoding do, and treats an end before it as a failure. A reset is still `ConnectionLost`.
+
+A write over TLS that times out or is canceled after OpenSSL took its record ends the connection's writing, even if none of it reached the network, because OpenSSL only ever retries that same record: later writes throw `ConnectionLost` with `$cut` set to `true`, and reads still work. A write still waiting for its turn leaves the connection as it was.
+
+### Closing a secured connection
+
+Closing a secured connection sends `close_notify` and does not wait for the peer's. It first reads off what has already arrived, up to 64 KiB and without waiting, so that what was written is delivered and the peer sees a clean end rather than a reset over data the program never read, such as a TLS 1.3 server's session tickets. On macOS about one such close in a hundred still aborts, so that its peer sees a reset, for a cause not found.
+
+### Connections accepted from one listener
+
+PHP keeps TLS settings in a context that the connections accepted from one listener share, and some settings cannot be cleared once set. Each handshake applies its own settings in full before each of its steps, so two connections from one listener never see each other's. A handshake that would inherit a setting it cannot clear, a CA file, a CA path, protocols or a server certificate that a sibling set, is refused with `InvalidOption` naming the setting, and the connection stays open. Its message says what to do: state the CA file, the CA path or the protocols on this `TlsClient`, secure the connection before a sibling is secured as a server, or accept on a listener of its own. This happens only when a connection accepted from a listener is secured as a client.
+
+### Messages
+
+A message that quotes what a peer sent, the protocols it offered or the names in its certificate, escapes every byte outside printable ASCII as `\xNN`, and shows at most eight protocol names of 32 bytes each.
+
+### Not offered
+
+Client certificates, session resumption, early data, half-close and TLS over a Unix socket are left out, and so are options for Nagle's algorithm, which is off on every TCP connection, and for IPv6-only sockets, which every IPv6 socket is.
+
+## UDP
+
+`Udp::bind(string $host, int $port, bool $reusePort = false)` makes a socket that sends to any peer and receives from any, and `Udp::connect(string $address, int $port)` one that talks to a single peer. Both take IP addresses as TCP does, and an IPv6 socket is IPv6 only. Connecting sends nothing and does not wait; it throws `ConnectFailed` when the system refuses at once, as it does for a destination it has no route to or a zone the machine does not have.
+
+`send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool` returns `true` once the system has taken the datagram, and `false` when its buffer stayed full for the whole timeout, or with `timeout: 0` when another send holds the turn; nothing was sent, and the call can simply be made again. `$to` is required on a bound socket and refused on a connected one, and is written as `receiveFrom()` reports a sender: `127.0.0.1:53`, `[::1]:53` or `[fe80::1%en0]:53`. A datagram too long to send is `InvalidOption`.
+
+`ConnectFailed` from a send is not about a listener: the system refused the datagram. On a bound socket that is a destination it cannot send to, such as one of the other family. On a connected socket, on Linux and macOS alike, it is also how the system reports that an earlier datagram found nothing bound to the peer's port; the send that reports it is a later one, its own datagram is not sent, and sends after it go out again. The message is worded for a connection; for a datagram it means that nothing at that address and port takes datagrams. A bound socket is never told, and a receive never reports it.
+
+`receive(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?string` returns one datagram, and `receiveFrom()` takes the same arguments and returns `[$datagram, $from]`. A datagram longer than `$limit` is cut to it with no sign, so the default of 65,535 takes any. A zero-length datagram is `''`, which on UDP is a datagram and not an end. Either returns `null` when the timeout passes, or when `$or` is woken first, also while it waits for its turn, which is how another task interrupts a receive.
+
+A receive with a timeout other than 0 waits for the socket to be readable before it reads, so a socket that is never empty still gives other tasks a turn for each datagram. `receive(timeout: 0)` reads at once, and the way to drain a burst is to call it until it answers `null`:
+
+```php
+$datagrams = [$udp->receive()];
+
+while (($datagram = $udp->receive(timeout: 0)) !== null) {
+    $datagrams[] = $datagram;
+}
+```
+
+Without `$reusePort` a bind is exclusive on PHP 8.6, and on PHP 8.5 when ext-sockets is loaded. **On PHP 8.5 without ext-sockets it is not**, because PHP sets `SO_REUSEADDR` on every UDP socket it binds: on Linux another local process can then bind the same address and port and take the datagrams, and on macOS a wildcard bind succeeds beside a socket that holds the specific address. Where a port must not be shared, load ext-sockets or run PHP 8.6. With `$reusePort`, sockets share a port when every one of them asks to.
+
+## Signals
+
+`new Signals(int ...$signals)` holds those signals for this process, and needs ext-pcntl: without it the constructor throws `MissingExtension`. `wait(float|int|null $timeout = null): ?int` returns the next signal that arrived, at once if one already has, and `null` when the timeout passes. `close()` puts back the handlers that were there before, once no other `Signals` holds the number, and so does collection.
+
+```php
+use PsrComponents\Async\{Scope, Signals};
+
+Scope::open(function (Scope $scope) use ($listener): void {
+    $scope->spawn(static function () use ($listener): void {
+        new Signals(SIGTERM, SIGINT)->wait();
+        $listener->close();
+    });
+
+    serve($listener);
+});
+```
+
+- The runtime's signal handler only records the number. A signal that arrives while no task is in `wait()` is kept for the next `wait()`, once per number, and two `Signals` holding one number both receive it.
+- A signal is normally seen at once, and otherwise within 100 ms: while any `Signals` is open, the runtime waits at most 100 ms at a time, so that a signal that lands just before a wait is not held until the wait ends.
+- A task in `wait()` can be woken, so a run whose only waiting task waits for a signal is not a `Deadlock`. Virtual time stands still meanwhile, and the timeout is real time.
+- `wait(timeout: 0)` answers at once and never yields, so a loop that polls it must wait some other way between polls.
+- `pcntl_async_signals()` is left as it is, and no code of the program runs inside a handler.
+- `wait()` returns `null` once the object is closed, and a task waiting when another task closes it is woken with `null`.
+- Naming no signal, a signal twice, `SIGKILL`, `SIGSTOP`, a number the C library reserves for itself, or one that is not a signal of the system is `InvalidOption`.
+
+## Limits
+
+- On the `stream_select()` driver a socket whose descriptor is numbered 1,024 or higher throws `DescriptorLimit` from its first operation that has to wait, and not from one that does not ([the descriptor limit](drivers.md#the-1024-descriptor-limit-of-stream_select)). A server that keeps more than about a thousand sockets open belongs on PHP 8.6.
+- On macOS a Unix connection whose peer closed with input still unread reads an ordinary end, `''`, where TCP reads `ConnectionLost`.
+- Virtual time stands still while a task waits on a real socket. A `Loopback` pair's timeouts run on the runtime's clock instead, so test timing against `Loopback`.
+- A peer that vanishes without a word is waited for until a timeout ends the wait ([a peer that vanishes](#a-peer-that-vanishes)).
