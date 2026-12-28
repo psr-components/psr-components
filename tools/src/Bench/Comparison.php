@@ -36,6 +36,12 @@ final readonly class Comparison
         foreach ($document->getElementsByTagName('variant') as $variant) {
             $subject = $variant->parentNode;
             $benchmark = $subject?->parentNode;
+            $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
+
+            if ($set === '') {
+                continue;
+            }
+
             $class = ltrim($benchmark instanceof DOMElement ? $benchmark->getAttribute('class') : '', '\\');
             $method = $subject instanceof DOMElement ? $subject->getAttribute('name') : '';
             $key = "{$class}::{$method}";
@@ -46,7 +52,6 @@ final readonly class Comparison
             $name = ($namespace === '' ? '' : $namespace . '\\') . "{$short}::{$method}";
             $names[$key] = $name;
             $namespaces[$key] = $namespace;
-            $set = $variant->getElementsByTagName('parameter-set')->item(0)?->getAttribute('name') ?? '';
             $times = [];
 
             foreach ($variant->getElementsByTagName('iteration') as $iteration) {

@@ -196,6 +196,43 @@ it('gates a nested benchmark namespace on its first segment', function (): void 
     expect($report->failures(['Cache' => ['symfony']], 'psr-components', 1.10))->toBe(["Cache\\Apcu\\DeepBench::benchB: psr-components takes 3.00x symfony's time (limit 1.10x)."]);
 });
 
+function unnamedVariant(): string
+{
+    return '<variant><parameter-set name=""/><iteration time-avg="1"/></variant>';
+}
+
+it('leaves out a subject that did not run here, whose only variant has an empty parameter set', function (): void {
+    $absent = '<benchmark class="\\PsrComponents\\Benchmarks\\Async\\TcpBench"><subject name="benchConnect1000">' . unnamedVariant() . '</subject></benchmark>';
+    $report = subjects($absent, namedSubject('\\PsrComponents\\Benchmarks\\Log\\LoggerBench', 'benchLine', ...['psr-components' => '1', 'monolog' => '1']));
+    $subject = 'PsrComponents\\Benchmarks\\Async\\TcpBench::benchConnect1000';
+
+    expect($report->name($subject))->toBeNull()
+        ->and($report->has($subject, ''))->toBeFalse()
+        ->and($report->covers(['Async']))->toBeFalse()
+        ->and($report->failures(['Async' => ['amphp', 'react'], 'Log' => ['monolog']], 'psr-components', 1.10))->toBe([])
+        ->and($report->table('monolog'))->toBe(implode(PHP_EOL, [
+            'Log\\LoggerBench::benchLine',
+            '  psr-components     1.000μs  1.00x',
+            '  monolog            1.000μs  1.00x',
+        ]) . PHP_EOL);
+});
+
+it('still judges a gated subject that has named variants beside an empty parameter set', function (): void {
+    $variants = unnamedVariant() . '<variant><parameter-set name="psr-components"/><iteration time-avg="3"/></variant><variant><parameter-set name="react"/><iteration time-avg="1"/></variant>';
+    $report = subjects('<benchmark class="\\PsrComponents\\Benchmarks\\Async\\TcpBench"><subject name="benchEcho1000">' . $variants . '</subject></benchmark>');
+    $subject = 'PsrComponents\\Benchmarks\\Async\\TcpBench::benchEcho1000';
+
+    expect($report->failures(['Async' => ['amphp', 'react']], 'psr-components', 1.10))->toBe(["Async\\TcpBench::benchEcho1000: psr-components takes 3.00x react's time (limit 1.10x)."])
+        ->and($report->covers(['Async']))->toBeTrue()
+        ->and($report->has($subject, 'react'))->toBeTrue()
+        ->and($report->has($subject, ''))->toBeFalse()
+        ->and($report->table('react'))->toBe(implode(PHP_EOL, [
+            'Async\\TcpBench::benchEcho1000',
+            '  psr-components     3.000μs  3.00x',
+            '  react              1.000μs  1.00x',
+        ]) . PHP_EOL);
+});
+
 it('refuses a report that is not XML or has no iterations', function (string $xml, string $message): void {
     expect(fn() => Comparison::fromXml($xml))->toThrow(RuntimeException::class, $message);
 })->with([

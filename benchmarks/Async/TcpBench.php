@@ -111,9 +111,13 @@ final class TcpBench
         yield from $this->implementations();
     }
 
-    /** @param array{name: string} $params */
+    /** @param array{name: string}|array{} $params */
     public function setUp(array $params): void
     {
+        if ($params === []) {
+            return;
+        }
+
         $this->name = $params['name'];
     }
 
@@ -128,6 +132,10 @@ final class TcpBench
 
     public function openListener(): void
     {
+        if ($this->name === '') {
+            return;
+        }
+
         match ($this->name) {
             'amphp' => $this->amphpListener(),
             'react' => $this->reactListener(),
@@ -185,6 +193,10 @@ final class TcpBench
     #[Iterations(10)]
     public function benchConnect1000(): void
     {
+        if ($this->name === '') {
+            return;
+        }
+
         $this->accepted = match ($this->name) {
             'amphp' => self::amphpConnects($this->amphpListener, $this->address),
             'react' => self::reactConnects($this->reactListener, $this->reactConnector, $this->address),
