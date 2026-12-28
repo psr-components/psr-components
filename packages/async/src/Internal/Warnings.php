@@ -9,6 +9,12 @@ use Closure;
 /** @internal */
 final class Warnings
 {
+    /** @var list<string> */
+    private static array $caught = [];
+
+    /** @var (Closure(int, string): bool)|null */
+    private static ?Closure $handler = null;
+
     public static function last(string $function): string
     {
         $message = error_get_last()['message'] ?? '';
@@ -25,17 +31,32 @@ final class Warnings
     /** @return array{mixed, list<string>} */
     public static function collect(Closure $call): array
     {
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            $warnings[] = $message;
+        self::start();
+
+        try {
+            return [$call(), self::$caught];
+        } finally {
+            self::stop();
+        }
+    }
+
+    public static function start(): void
+    {
+        self::$caught = [];
+        set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
+            self::$caught[] = $message;
 
             return true;
         });
+    }
 
-        try {
-            return [$call(), $warnings];
-        } finally {
-            restore_error_handler();
-        }
+    /** @return list<string> */
+    public static function stop(): array
+    {
+        restore_error_handler();
+        $caught = self::$caught;
+        self::$caught = [];
+
+        return $caught;
     }
 }

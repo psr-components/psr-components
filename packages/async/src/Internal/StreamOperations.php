@@ -164,12 +164,18 @@ final class StreamOperations implements Operations
         $chunk = $offset === 0 && strlen($bytes) <= self::CHUNK ? $bytes : substr($bytes, $offset, self::CHUNK);
 
         for (;;) {
-            $written = @fwrite($stream, $chunk);
+            Warnings::start();
+
+            try {
+                $written = fwrite($stream, $chunk);
+            } finally {
+                $caught = Warnings::stop();
+            }
 
             if ($written === false) {
                 $socket->lost = true;
 
-                throw new ConnectionLost((string) $socket->remote, detail: Warnings::last('fwrite'));
+                throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
             }
 
             if ($written > 0) {
@@ -192,7 +198,7 @@ final class StreamOperations implements Operations
         }
 
         if ($socket->path !== null && $socket->maker === getmypid()) {
-            @unlink($socket->path);
+            Warnings::collect(static fn(): bool => unlink((string) $socket->path));
         }
     }
 
@@ -200,13 +206,19 @@ final class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $listener->stream;
-        $accepted = @stream_socket_accept($stream, 0);
+        Warnings::start();
+
+        try {
+            $accepted = stream_socket_accept($stream, 0);
+        } finally {
+            $caught = Warnings::stop();
+        }
 
         if ($accepted !== false) {
             return $this->adopt($accepted);
         }
 
-        $warning = Warnings::last('stream_socket_accept');
+        $warning = array_pop($caught) ?? '';
 
         if (Warnings::exhausted($warning)) {
             throw new ListenFailed($listener->local, $warning, accepting: true);
@@ -228,9 +240,9 @@ final class StreamOperations implements Operations
             return self::UNANSWERED;
         }
 
-        @fwrite($stream, "\0");
+        [, $caught] = Warnings::collect(static fn(): int|false => fwrite($stream, "\0"));
 
-        return preg_match('/errno=\d+ (.+)\z/', Warnings::last('fwrite'), $match) === 1 ? $match[1] : self::UNANSWERED;
+        return preg_match('/errno=\d+ (.+)\z/', (string) array_pop($caught), $match) === 1 ? $match[1] : self::UNANSWERED;
     }
 
     private function wait(Strand $strand, Socket $socket, bool $write, ?int $until, ?Queue $or = null): bool

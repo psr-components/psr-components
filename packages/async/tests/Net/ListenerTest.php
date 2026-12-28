@@ -13,6 +13,7 @@ use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Watched;
 
 it('ends an accept that was waiting when another task closes the listener', function (Closure $run): void {
@@ -37,7 +38,7 @@ it('ends an accept that was waiting when another task closes the listener', func
     expect($seen)->toBe(['accept', 0]);
 })->with(Backends::runners());
 
-it('throws ListenFailed when the process is out of descriptors, and accepts again once some are free', function (Closure $run): void {
+it('throws ListenFailed when the process is out of descriptors, and accepts again once some are free', function (Closure $run, bool $handled): void {
     $limits = posix_getrlimit();
     $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : POSIX_RLIMIT_INFINITY;
     $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : POSIX_RLIMIT_INFINITY;
@@ -45,8 +46,9 @@ it('throws ListenFailed when the process is out of descriptors, and accepts agai
     $seen = [];
 
     try {
-        $run(static function () use (&$files, &$seen, $hard): void {
+        $run(static function () use (&$files, &$seen, $hard, $handled): void {
             class_exists(ListenFailed::class);
+            class_exists(Handled::class);
             $listener = Tcp::listen('127.0.0.1', 0);
             $first = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
             posix_setrlimit(POSIX_RLIMIT_NOFILE, count((array) scandir('/dev/fd')) + 16, $hard);
@@ -55,27 +57,30 @@ it('throws ListenFailed when the process is out of descriptors, and accepts agai
                 $files[] = $file;
             }
 
-            try {
-                $listener->accept(timeout: 1);
-            } catch (ListenFailed $failed) {
-                $seen[] = [$failed->address === $listener->local, str_contains($failed->getMessage(), 'descriptors')];
-            }
+            $attempt = static function () use (&$files, &$seen, $listener, $first): void {
+                try {
+                    $listener->accept(timeout: 1);
+                } catch (ListenFailed $failed) {
+                    $seen[] = [$failed->address === $listener->local, str_contains($failed->getMessage(), 'descriptors')];
+                }
 
-            array_map(fclose(...), $files);
-            $files = [];
-            $second = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
-            $seen[] = $listener->accept(timeout: 1) instanceof Connection;
-            $first->close();
-            $second->close();
-            $listener->close();
+                array_map(fclose(...), $files);
+                $files = [];
+                $second = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+                $seen[] = $listener->accept(timeout: 1) instanceof Connection;
+                $first->close();
+                $second->close();
+                $listener->close();
+            };
+            $seen[] = $handled ? Handled::warnings($attempt)[1] : $attempt() ?? [];
         });
     } finally {
         array_map(fclose(...), $files);
         posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
     }
 
-    expect($seen)->toBe([[true, true], true]);
-})->with(Backends::runners())->skip(!function_exists('posix_setrlimit'), 'cannot lower the descriptor limit');
+    expect($seen)->toBe([[true, true], true, []]);
+})->with(Backends::runners())->with(['without an application handler' => [false], 'under an application handler that returns true' => [true]])->skip(!function_exists('posix_setrlimit'), 'cannot lower the descriptor limit');
 
 it('throws DescriptorLimit from the first accept that has to wait on stream_select, and not from one that does not', function (): void {
     $limits = posix_getrlimit();
