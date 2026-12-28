@@ -195,7 +195,7 @@ The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and Rea
 | 100 tasks yielding 1,000 times each | 26232 μs | 107357 μs | 107268 μs | 245898 μs |
 | 10,000 hand-offs on a condition with a timeout | 8022 μs | 9980 μs | 26299 μs | none |
 
-On the row with 500 idle sockets, each library parks one Fiber on each idle socket and cancels it at the end: the runtime spawns a task per socket, Revolt's variant suspends a callback's Fiber on a watcher, and ReactPHP's variant awaits a promise in an `async()` function.
+On the row with 500 idle sockets, each library parks one Fiber on each idle socket and cancels it at the end: the runtime spawns a task per socket, Revolt's variant suspends a callback's Fiber on a watcher, and ReactPHP's variant awaits a promise in an `async()` function. The row that starts a loop is reported without gating, because the runtime runs its main task in a Fiber, so a start makes three Fibers where ReactPHP's variant makes two, and making Fibers is most of the row: the ratio follows what a Fiber costs on the machine.
 
 On the row that starts a loop and runs two tasks that each yield once, AMPHP's variant calls `EventLoop::run()` a second time after its futures have resolved: without that call, Revolt refuses the new driver the variant sets at the start of the next revolution, with the error `Can't swap the event loop driver while the driver is running`. That second call is about 9 μs of AMPHP's 42.6 μs. AMPHP is not the fastest on that row, so the call does not move the gate. The row with 100 tasks yielding 1,000 times each runs one warm-up revolution before it is measured, where every other row runs the 2 that `phpbench.json` sets as `runner.warmup`.
 
