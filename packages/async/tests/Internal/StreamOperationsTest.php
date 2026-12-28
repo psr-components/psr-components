@@ -234,7 +234,7 @@ it('takes a datagram already waiting when a receive\'s deadline passed before it
 })->with(Backends::runners());
 
 
-it('takes bytes already waiting when a read\'s deadline passed before it looked, after a read that had to wait', function (Closure $run): void {
+it('waits first after a read that had to wait, answering null at its deadline, and takes bytes already waiting when the deadline passed before it looked', function (Closure $run): void {
     $seen = $run(static function (): array {
         [$near, $far] = Pairs::sockets();
         $operations = new StreamOperations();
@@ -245,9 +245,12 @@ it('takes bytes already waiting when a read\'s deadline passed before it looked,
             Task::pass();
             fwrite($far, 'first');
             $seen = [$first->await()];
+            $strand = Loop::strand() ?? throw new LogicException('no task');
+            $began = hrtime(true);
+            $seen[] = $operations->read($strand, $socket, 4_096, hrtime(true) + 20_000_000);
+            $seen[] = hrtime(true) - $began >= 20_000_000;
             fwrite($far, 'late');
             $seen[] = Sockets::arrived($socket->stream, 'late');
-            $strand = Loop::strand() ?? throw new LogicException('no task');
             $past = hrtime(true) - 1;
             $seen[] = $operations->read($strand, $socket, 4_096, $past);
             $seen[] = $operations->read($strand, $socket, 4_096, $past);
@@ -256,5 +259,5 @@ it('takes bytes already waiting when a read\'s deadline passed before it looked,
         });
     });
 
-    expect($seen)->toBe(['first', true, 'late', null]);
+    expect($seen)->toBe(['first', null, true, true, 'late', null]);
 })->with(Backends::runners());
