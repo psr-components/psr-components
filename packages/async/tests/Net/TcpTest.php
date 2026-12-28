@@ -177,6 +177,35 @@ it('tells a reset from a clean end', function (Closure $run): void {
     expect($seen)->toBe([['last', '', ''], [true, true, false], 'still lost']);
 })->with(Backends::runners());
 
+it('reads every reset as a reset, however soon it lands after a read that found nothing', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $seen = [];
+
+        for ($i = 0; $i < 500; ++$i) {
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $server = $listener->accept(timeout: 1);
+            $client->write('never read');
+            $server?->read(1, timeout: 1);
+            $server?->close();
+
+            try {
+                $seen[] = var_export($client->read(timeout: 1), true);
+            } catch (ConnectionLost) {
+                $seen[] = 'lost';
+            }
+
+            $client->close();
+        }
+
+        $listener->close();
+
+        return array_count_values($seen);
+    });
+
+    expect($seen)->toBe(['lost' => 500]);
+})->with(Backends::runners());
+
 it('names the peer it lost', function (Closure $run): void {
     $run(static function (): void {
         $listener = Tcp::listen('127.0.0.1', 0);

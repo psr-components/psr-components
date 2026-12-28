@@ -144,7 +144,7 @@ final class StreamOperations implements Operations
                 return $bytes;
             }
 
-            if (feof($stream)) {
+            if ((stream_get_meta_data($stream) + ['eof' => true])['eof']) {
                 $socket->ended = true;
 
                 return '';
