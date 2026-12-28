@@ -35,7 +35,8 @@
     "psr/log": "^3.0"
   },
   "suggest": {
-    "ext-openssl": "Secures connections with TLS: Connection::secure() and Tcp::connect() with a TlsClient"
+    "ext-openssl": "Secures connections with TLS: Connection::secure() and Tcp::connect() with a TlsClient",
+    "ext-sockets": "Makes a UDP socket bound without reusePort exclusive to this process on PHP 8.5, where Linux otherwise lets another socket bind the same port"
   },
   "autoload": {
     "psr-4": {

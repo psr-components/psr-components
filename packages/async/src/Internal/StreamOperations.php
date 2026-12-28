@@ -131,7 +131,7 @@ final readonly class StreamOperations implements Operations
             throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
         }
 
-        return $this->own($stream, null);
+        return $this->exclusive($this->own($stream, null), $at, $reusePort);
     }
 
     #[Override]
@@ -478,6 +478,19 @@ final readonly class StreamOperations implements Operations
         if ($socket->path !== null && $socket->maker === getmypid()) {
             Warnings::collect(static fn(): bool => unlink((string) $socket->path));
         }
+    }
+
+    private function exclusive(Socket $socket, Endpoint $at, bool $reusePort): Socket
+    {
+        if ($reusePort || PHP_VERSION_ID >= 80_600 || Extensions::missing('sockets')) {
+            return $socket;
+        }
+
+        /** @var resource $stream */
+        $stream = $socket->stream;
+        $cleared = Warnings::collect(static fn(): bool => ($handle = socket_import_stream($stream)) instanceof \Socket && socket_set_option($handle, SOL_SOCKET, SO_REUSEADDR, 0))[0] === true;
+
+        return $cleared ? $socket : throw new ListenFailed($at->label(), 'the port could not be made exclusive to this socket, so another socket could bind it too; it was closed');
     }
 
     private static function address(mixed $from): string
