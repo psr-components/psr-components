@@ -972,3 +972,35 @@ it('fails an insecure handshake with what PHP said and no word about names', fun
 
     expect($message)->toContain('TLS handshake')->not->toContain('had to');
 })->with(Backends::runners());
+
+it('escapes what the peer sent when it quotes a refusal, such as a common name with control bytes', function (Closure $run): void {
+    $run(static fn() => Scope::open(static function (Scope $scope): void {
+        $config = (string) tempnam(sys_get_temp_dir(), 'cnf');
+        file_put_contents($config, "[req]\ndistinguished_name = names\n[names]\n");
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1', 'config' => $config]);
+        $request = openssl_csr_new(['commonName' => "evil\nname\x1b[31m"], $key, ['config' => $config, 'digest_alg' => 'sha384']);
+        $signed = $request === false || $key === false ? false : openssl_csr_sign($request, null, $key, 1, ['config' => $config, 'digest_alg' => 'sha384'], 7);
+        $both = (string) tempnam(sys_get_temp_dir(), 'pem');
+        $pem = '';
+        $private = '';
+
+        if ($signed !== false && $key !== false) {
+            openssl_x509_export($signed, $pem);
+            openssl_pkey_export($key, $private, null, ['config' => $config]);
+        }
+
+        file_put_contents($both, $pem . $private);
+        unlink($config);
+
+        try {
+            [$client] = Tls::pair($scope, ['local_cert' => $both]);
+
+            expect(static fn() => $client->secure(new TlsClient('a.test', caFile: $both), timeout: 1))->toThrow(static function (TlsFailed $failed): void {
+                expect($failed->getMessage())->toContain('CN=`evil\\x0aname\\x1b[31m\'')
+                    ->and(preg_match('/[^\x20-\x7e]/', $failed->getMessage()))->toBe(0);
+            });
+        } finally {
+            unlink($both);
+        }
+    }));
+})->with(Backends::runners());

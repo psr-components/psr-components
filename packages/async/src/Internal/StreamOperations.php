@@ -301,7 +301,7 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($hello instanceof ClientHello && $tls->alpn !== [] && $hello->protocols !== [] && array_intersect($tls->alpn, $hello->protocols) === []) {
-                throw new TlsFailed($remote, sprintf('the client offered only %s and this server speaks only %s, so it closed the connection before the handshake; add a protocol both sides speak', implode(', ', $hello->protocols), implode(', ', $tls->alpn)));
+                throw new TlsFailed($remote, sprintf('the client offered only %s and this server speaks only %s, so it closed the connection before the handshake; add a protocol both sides speak', Quote::names($hello->protocols), Quote::names($tls->alpn)));
             }
 
             $policy = TlsPolicy::server($tls, $tls->choose($hello?->name));
@@ -328,7 +328,7 @@ final readonly class StreamOperations implements Operations
                 $alpn = $crypto['alpn_protocol'] ?? null;
 
                 if ($unread && $alpn === null) {
-                    throw new TlsFailed($remote, sprintf("the client's hello could not be read and no protocol was agreed, so this server closed the connection rather than serve a client that may not speak %s; the client must offer one of them", implode(', ', $tls->alpn)));
+                    throw new TlsFailed($remote, sprintf("the client's hello could not be read and no protocol was agreed, so this server closed the connection rather than serve a client that may not speak %s; the client must offer one of them", Quote::names($tls->alpn)));
                 }
 
                 return new TlsInfo((string) ($crypto['protocol'] ?? ''), (string) ($crypto['cipher_name'] ?? ''), $alpn === null ? null : (string) $alpn);
@@ -437,7 +437,7 @@ final readonly class StreamOperations implements Operations
     /** @param list<string> $warnings */
     private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer): string
     {
-        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], $warning), $warnings));
+        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], Quote::bytes($warning)), $warnings));
 
         if ($tls instanceof TlsServer || !$tls->verify) {
             return $reason;
