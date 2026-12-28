@@ -15,7 +15,16 @@ final readonly class Endpoint
 
     private const string IPV4 = '(?:' . self::OCTET . '\.){3}' . self::OCTET;
 
-    private function __construct(public Kind $kind, public string $address, public ?int $port) {}
+    public string $label;
+
+    private function __construct(public Kind $kind, public string $address, public ?int $port)
+    {
+        if ($kind === Kind::Unix) {
+            $this->label = $address;
+        } else {
+            $this->label = str_contains($address, ':') ? "[{$address}]:{$port}" : "{$address}:{$port}";
+        }
+    }
 
     public static function tcp(string $address, int $port, string $option, bool $any = false): self
     {
@@ -73,15 +82,6 @@ final readonly class Endpoint
 
     public function uri(): string
     {
-        return $this->kind === Kind::Unix ? 'unix://' . $this->address : strtolower($this->kind->name) . '://' . $this->label();
-    }
-
-    public function label(): string
-    {
-        if ($this->kind === Kind::Unix) {
-            return $this->address;
-        }
-
-        return str_contains($this->address, ':') ? "[{$this->address}]:{$this->port}" : "{$this->address}:{$this->port}";
+        return $this->kind === Kind::Unix ? 'unix://' . $this->address : strtolower($this->kind->name) . '://' . $this->label;
     }
 }
