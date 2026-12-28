@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Http3/Frames.php) at `09add58`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Http3/Frames.php) at `1b0cf3b`
 
 ## Uncovered lines
 
@@ -56,31 +56,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33             /**
      34              * @return array<int, int>
      35              */
-+    36   267x      public static function parseSettings(string $payload): array
++    36   268x      public static function parseSettings(string $payload): array
      37             {
-+    38   267x          $settings = [];
-+    39   267x          $offset = 0;
++    38   268x          $settings = [];
++    39   268x          $offset = 0;
      40
-+    41   267x          while ($offset < strlen($payload)) {
-+    42   267x              $identifier = VarInt::read($payload, $offset);
-+    43   267x              $value = VarInt::read($payload, $offset);
++    41   268x          while ($offset < strlen($payload)) {
++    42   268x              $identifier = VarInt::read($payload, $offset);
++    43   268x              $value = VarInt::read($payload, $offset);
      44
-+    45   267x              if ($identifier === null || $value === null) {
++    45   268x              if ($identifier === null || $value === null) {
 +    46     2x                  throw new ProtocolError(ErrorCode::FrameError, 'The server sent a SETTINGS frame that ends in the middle of a setting; it must carry whole identifier and value pairs.');
      47                     }
      48
-+    49   265x              if (in_array($identifier, Setting::HTTP2_ONLY, true)) {
++    49   266x              if (in_array($identifier, Setting::HTTP2_ONLY, true)) {
 +    50     6x                  throw new ProtocolError(ErrorCode::SettingsError, sprintf('The server sent the HTTP/2 setting 0x%x in SETTINGS, which HTTP/3 forbids; a server must not send it.', $identifier));
      51                     }
      52
-+    53   259x              if (isset($settings[$identifier])) {
++    53   260x              if (isset($settings[$identifier])) {
 +    54     1x                  throw new ProtocolError(ErrorCode::SettingsError, sprintf('The server sent setting 0x%x twice in SETTINGS; each identifier may appear once.', $identifier));
      55                     }
      56
-+    57   259x              $settings[$identifier] = $value;
++    57   260x              $settings[$identifier] = $value;
      58                 }
      59
-+    60   258x          return $settings;
++    60   259x          return $settings;
      61             }
      62
 +    63    15x      public static function parseGoaway(string $payload): int

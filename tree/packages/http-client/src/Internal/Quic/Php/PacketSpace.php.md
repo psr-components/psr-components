@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 105 of 105.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `09add58`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Quic/Php/PacketSpace.php) at `1b0cf3b`
 
 ## Uncovered lines
 
@@ -259,9 +259,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   232   617x          return $this->elicited;
     233             }
     234
-+   235   443x      public function ackOnly(): int
++   235   444x      public function ackOnly(): int
     236             {
-+   237   443x          return $this->ackOnly;
++   237   444x          return $this->ackOnly;
     238             }
     239
 +   240   617x      public function sentAny(): bool

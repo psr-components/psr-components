@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `09add58`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `1b0cf3b`
 
 ## Uncovered lines
 
@@ -78,17 +78,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    51   437x          return $grown;
      52             }
      53
-+    54    80x      public function reset(ResetStream $frame): int
++    54    79x      public function reset(ResetStream $frame): int
      55             {
-+    56    80x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    57    80x          $grown = $this->account($frame->finalSize, true);
++    56    79x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    57    79x          $grown = $this->account($frame->finalSize, true);
      58
-+    59    76x          if (!$whole) {
-+    60    71x              $this->resetCode = $frame->errorCode;
-+    61    71x              $this->reassembly = null;
++    59    75x          if (!$whole) {
++    60    70x              $this->resetCode = $frame->errorCode;
++    61    70x              $this->reassembly = null;
      62                 }
      63
-+    64    76x          return $grown;
++    64    75x          return $grown;
      65             }
      66
 +    67   410x      public function read(): string
@@ -138,9 +138,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   111    16x          return $this->settled() ? null : $this->stop;
     112             }
     113
-+   114    37x      public function stopAcknowledged(): void
++   114    36x      public function stopAcknowledged(): void
     115             {
-+   116    37x          $this->stopAcknowledged = true;
++   116    36x          $this->stopAcknowledged = true;
     117             }
     118
 +   119   452x      public function update(): ?MaxStreamData
@@ -164,9 +164,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   137   460x          return $this->reassembly?->readOffset() ?? $this->highest;
     138             }
     139
-+   140   393x      public function done(): bool
++   140   394x      public function done(): bool
     141             {
-+   142   393x          return $this->finished() && (null === $this->resetCode ? !$this->stop instanceof StopSending || $this->settled() : $this->resetRead || $this->stop instanceof StopSending);
++   142   394x          return $this->finished() && (null === $this->resetCode ? !$this->stop instanceof StopSending || $this->settled() : $this->resetRead || $this->stop instanceof StopSending);
     143             }
     144
 +   145    20x      private function settled(): bool

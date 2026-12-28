@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-message/src/Internal/Headers.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-message/src/Internal/Headers.php) at `1b0cf3b`
 
 ## Uncovered lines
 
@@ -38,120 +38,121 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21              */
 +    22   422x      public static function parse(array $headers, string $host = ''): array
      23             {
-+    24   422x          $values = [];
-+    25   422x          $names = [];
-+    26   422x          $seeded = $host !== '';
-     27
-+    28   422x          if ($seeded) {
-+    29   346x              $values['Host'] = [self::value('Host', $host)];
-+    30   344x              $names['host'] = 'Host';
-     31                 }
-     32
-+    33   420x          foreach ($headers as $key => $value) {
-+    34   420x              $name = (string) $key;
-     35
-+    36   420x              if (is_string($value) && preg_match(self::TOKEN, $name) === 1) {
-+    37   413x                  $value = trim($value, " \t");
-     38
-+    39   413x                  if (preg_match(self::VALUE, $value) !== 1) {
-+    40     4x                      throw new InvalidHeader($name, $value);
-     41                         }
-     42
-+    43   409x                  $list = [$value];
-     44                     } else {
-+    45    12x                  $list = self::values($name, $value);
-     46                     }
-     47
-+    48   412x              $lower = strtolower($name);
-     49
-+    50   412x              if ($seeded && $lower === 'host') {
-+    51    11x                  $seeded = false;
-+    52    11x                  unset($values['Host'], $names['host']);
-     53                     }
-     54
-+    55   412x              if (isset($names[$lower])) {
-+    56     1x                  $original = $names[$lower];
-+    57     1x                  $values[$original] = [...$values[$original], ...$list];
-     58
-+    59     1x                  continue;
-     60                     }
-     61
-+    62   412x              $names[$lower] = $name;
-+    63   412x              $values[$name] = $list;
-     64                 }
-     65
-+    66   412x          return [$values, $names];
-     67             }
-     68
-     69             /**
-     70              * @param array<string, list<string>> $values
-     71              * @param array<string, string> $names
-     72              * @return array{array<string, list<string>>, array<string, string>}
-     73              */
-+    74    36x      public static function withHost(array $values, array $names, string $host): array
-     75             {
-+    76    36x          unset($values[$names['host'] ?? '']);
-     77
-+    78    36x          return [['Host' => [self::value('Host', $host)]] + $values, ['host' => 'Host'] + $names];
-     79             }
-     80
-+    81     2x      public static function host(string $host): string
-     82             {
-+    83     2x          return self::value('Host', $host);
-     84             }
-     85
-+    86    27x      public static function isToken(string $value): bool
-     87             {
-+    88    27x          return preg_match(self::TOKEN, $value) === 1;
-     89             }
-     90
-     91             /** @return non-empty-list<string> */
-+    92   544x      public static function values(string $name, mixed $value): array
-     93             {
-+    94   544x          if (preg_match(self::TOKEN, $name) !== 1) {
-+    95    23x              throw new InvalidHeader($name);
-     96                 }
-     97
-+    98   522x          if (is_string($value)) {
-+    99   487x              $value = trim($value, " \t");
-    100
-+   101   487x              if (preg_match(self::VALUE, $value) !== 1) {
-+   102    11x                  throw new InvalidHeader($name, $value);
-    103                     }
-    104
-+   105   477x              return [$value];
-    106                 }
-    107
-+   108    41x          if (!is_array($value)) {
-+   109    14x              return [self::value($name, $value)];
-    110                 }
-    111
-+   112    27x          if ($value === []) {
-+   113     7x              throw new InvalidHeader($name, type: 'an empty array');
-    114                 }
-    115
-+   116    20x          return array_map(static fn(mixed $item): string => self::value($name, $item), array_values($value));
-    117             }
-    118
-+   119   401x      private static function value(string $name, mixed $value): string
-    120             {
-+   121   401x          if (!is_string($value)) {
-+   122    14x              if (!is_int($value) && !is_float($value)) {
-+   123    13x                  throw new InvalidHeader($name, type: get_debug_type($value));
-    124                     }
-    125
-+   126     1x              $value = (string) $value;
-    127                 }
-    128
-+   129   388x          $value = trim($value, " \t");
-    130
-+   131   388x          if (preg_match(self::VALUE, $value) !== 1) {
-+   132     8x              throw new InvalidHeader($name, $value);
-    133                 }
-    134
-+   135   388x          return $value;
-    136             }
-    137         }
+     24                 /** @var array<string, list<string>> $values */
++    25   422x          $values = [];
++    26   422x          $names = [];
++    27   422x          $seeded = $host !== '';
+     28
++    29   422x          if ($seeded) {
++    30   346x              $values['Host'] = [self::value('Host', $host)];
++    31   344x              $names['host'] = 'Host';
+     32                 }
+     33
++    34   420x          foreach ($headers as $key => $value) {
++    35   420x              $name = (string) $key;
+     36
++    37   420x              if (is_string($value) && preg_match(self::TOKEN, $name) === 1) {
++    38   413x                  $value = trim($value, " \t");
+     39
++    40   413x                  if (preg_match(self::VALUE, $value) !== 1) {
++    41     4x                      throw new InvalidHeader($name, $value);
+     42                         }
+     43
++    44   409x                  $list = [$value];
+     45                     } else {
++    46    12x                  $list = self::values($name, $value);
+     47                     }
+     48
++    49   412x              $lower = strtolower($name);
+     50
++    51   412x              if ($seeded && $lower === 'host') {
++    52    11x                  $seeded = false;
++    53    11x                  unset($values['Host'], $names['host']);
+     54                     }
+     55
++    56   412x              if (isset($names[$lower])) {
++    57     1x                  $original = $names[$lower];
++    58     1x                  $values[$original] = [...$values[$original], ...$list];
+     59
++    60     1x                  continue;
+     61                     }
+     62
++    63   412x              $names[$lower] = $name;
++    64   412x              $values[$name] = $list;
+     65                 }
+     66
++    67   412x          return [$values, $names];
+     68             }
+     69
+     70             /**
+     71              * @param array<string, list<string>> $values
+     72              * @param array<string, string> $names
+     73              * @return array{array<string, list<string>>, array<string, string>}
+     74              */
++    75    36x      public static function withHost(array $values, array $names, string $host): array
+     76             {
++    77    36x          unset($values[$names['host'] ?? '']);
+     78
++    79    36x          return [['Host' => [self::value('Host', $host)]] + $values, ['host' => 'Host'] + $names];
+     80             }
+     81
++    82     2x      public static function host(string $host): string
+     83             {
++    84     2x          return self::value('Host', $host);
+     85             }
+     86
++    87    27x      public static function isToken(string $value): bool
+     88             {
++    89    27x          return preg_match(self::TOKEN, $value) === 1;
+     90             }
+     91
+     92             /** @return non-empty-list<string> */
++    93   544x      public static function values(string $name, mixed $value): array
+     94             {
++    95   544x          if (preg_match(self::TOKEN, $name) !== 1) {
++    96    23x              throw new InvalidHeader($name);
+     97                 }
+     98
++    99   522x          if (is_string($value)) {
++   100   487x              $value = trim($value, " \t");
+    101
++   102   487x              if (preg_match(self::VALUE, $value) !== 1) {
++   103    11x                  throw new InvalidHeader($name, $value);
+    104                     }
+    105
++   106   477x              return [$value];
+    107                 }
+    108
++   109    41x          if (!is_array($value)) {
++   110    14x              return [self::value($name, $value)];
+    111                 }
+    112
++   113    27x          if ($value === []) {
++   114     7x              throw new InvalidHeader($name, type: 'an empty array');
+    115                 }
+    116
++   117    20x          return array_map(static fn(mixed $item): string => self::value($name, $item), array_values($value));
+    118             }
+    119
++   120   401x      private static function value(string $name, mixed $value): string
+    121             {
++   122   401x          if (!is_string($value)) {
++   123    14x              if (!is_int($value) && !is_float($value)) {
++   124    13x                  throw new InvalidHeader($name, type: get_debug_type($value));
+    125                     }
+    126
++   127     1x              $value = (string) $value;
+    128                 }
+    129
++   130   388x          $value = trim($value, " \t");
+    131
++   132   388x          if (preg_match(self::VALUE, $value) !== 1) {
++   133     8x              throw new InvalidHeader($name, $value);
+    134                 }
+    135
++   136   388x          return $value;
+    137             }
+    138         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>
