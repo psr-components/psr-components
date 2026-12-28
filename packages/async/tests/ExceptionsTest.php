@@ -12,9 +12,11 @@ use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\MissingExtension;
 use PsrComponents\Async\Exceptions\ScopeClosed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Exceptions\TlsFailed;
 
 dataset('exceptions', [
     'Cancelled' => [new Cancelled(), Error::class, [], 'Scope::shield()'],
@@ -36,6 +38,10 @@ dataset('exceptions', [
     'ConnectFailed on a path' => [new ConnectFailed(null, ['/tmp/a.sock' => 'No such file or directory']), RuntimeException::class, ['port' => null, 'answers' => ['/tmp/a.sock' => 'No such file or directory']], 'a server listens on that path'],
     'ListenFailed' => [new ListenFailed('127.0.0.1:80', 'Address already in use'), RuntimeException::class, ['address' => '127.0.0.1:80'], 'Address already in use'],
     'ListenFailed accepting' => [new ListenFailed('127.0.0.1:80', 'stream_socket_accept(): Accept failed: Too many open files', true), RuntimeException::class, ['address' => '127.0.0.1:80'], 'wait a moment before accepting again'],
+    'TimedOut handshake' => [new TimedOut(0.05, 'handshake'), RuntimeException::class, ['seconds' => 0.05, 'operation' => 'handshake'], 'The handshake timed out after 0.05 seconds'],
+    'TlsFailed' => [new TlsFailed('127.0.0.1:443', 'certificate verify failed'), RuntimeException::class, ['peer' => '127.0.0.1:443'], '127.0.0.1:443 failed (certificate verify failed)'],
+    'TlsFailed with no name' => [new TlsFailed('', 'the peer ended the connection'), RuntimeException::class, ['peer' => ''], 'its peer'],
+    'MissingExtension' => [new MissingExtension('openssl'), RuntimeException::class, ['extension' => 'openssl'], 'Install ext-openssl'],
     'InvalidOption' => [new InvalidOption('limit', 'must be positive.'), InvalidArgumentException::class, ['option' => 'limit', 'reason' => 'must be positive.'], 'The limit option must be positive.'],
 ]);
 

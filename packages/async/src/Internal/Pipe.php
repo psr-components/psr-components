@@ -6,7 +6,10 @@ namespace PsrComponents\Async\Internal;
 
 use Override;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsInfo;
 
 /** @internal */
 final class Pipe implements Duplex
@@ -103,6 +106,12 @@ final class Pipe implements Duplex
                 return 0;
             }
         }
+    }
+
+    #[Override]
+    public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
+    {
+        throw new InvalidOption('tls', 'cannot secure a Loopback connection, which never leaves memory; test TLS over Tcp on 127.0.0.1 instead');
     }
 
     #[Override]

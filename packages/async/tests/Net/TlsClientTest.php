@@ -1,0 +1,643 @@
+<?php
+
+declare(strict_types=1);
+
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\MissingExtension;
+use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Exceptions\TlsFailed;
+use PsrComponents\Async\Internal\Extensions;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsInfo;
+use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Testing\Loopback;
+use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Certificates;
+use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Async\Tests\Support\ScriptedOperations;
+use PsrComponents\Async\Tests\Support\Sockets;
+use PsrComponents\Async\Tests\Support\Tls;
+use PsrComponents\Async\Tests\Support\Watched;
+
+beforeEach(function (): void {
+    if (!extension_loaded('openssl')) {
+        $this->markTestSkipped('ext-openssl is not loaded');
+    }
+});
+
+afterEach(function (): void {
+    Extensions::$hidden = [];
+});
+
+it('finishes a handshake that starts with a full send buffer', function (Closure $run): void {
+    $version = $run(static function (): ?string {
+        $certificate = Certificates::issue(['localhost']);
+        [$listener, $port] = Tls::listen();
+        $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
+        $far = Tls::accept($listener);
+        expect($near)->not->toBeFalse()->and($far)->not->toBeFalse();
+        stream_set_blocking($near, false);
+        stream_set_blocking($far, false);
+        $queued = 0;
+
+        while (($sent = (int) @fwrite($near, str_repeat('p', 8_192))) > 0) {
+            $queued += $sent;
+        }
+
+        $client = Sockets::adopt($near);
+
+        return Scope::open(static function (Scope $scope) use ($client, $far, $queued, $certificate): ?string {
+            $scope->spawn(static function () use ($far, $queued, $certificate): void {
+                Task::sleep(0.05);
+                Tls::drain($far, $queued);
+                Tls::serve($far, ['local_cert' => $certificate->both]);
+            });
+            $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 2);
+
+            return $client->tls?->version;
+        });
+    });
+
+    expect($version)->toBe('TLSv1.3');
+})->with(Backends::runners());
+
+it('tells a reset from a clean end from a stream cut short, and a lost peer from a full buffer', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        $seen = [];
+
+        foreach (['clean', 'cut short', 'reset', 'reset, then a write'] as $ending) {
+            [$client, $peer, $copying, $leg] = Tls::throughRelay($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+            fwrite($peer, 'last');
+            $seen[$ending] = [$client->read(timeout: 1)];
+
+            if ($ending === 'clean') {
+                fclose($peer);
+            } else {
+                $copying->cancel();
+
+                if ($ending !== 'cut short') {
+                    $client->write('never forwarded', timeout: 1);
+                    $leg->read(1, timeout: 1);
+                }
+
+                $leg->close();
+            }
+
+            try {
+                if ($ending === 'reset, then a write') {
+                    $client->write('x', timeout: 1);
+                }
+
+                $seen[$ending][] = $client->read(timeout: 1);
+                $seen[$ending][] = $client->read(timeout: 1);
+            } catch (ConnectionLost $lost) {
+                $seen[$ending][] = $lost->remote === $client->remote;
+            }
+
+            $client->close();
+        }
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([
+        'clean' => ['last', '', ''],
+        'cut short' => ['last', '', ''],
+        'reset' => ['last', true],
+        'reset, then a write' => ['last', true],
+    ]);
+})->with(Backends::runners());
+
+it('verifies the chain and the name, and reports what was negotiated', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, $serving] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+        $before = $client->tls;
+        $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 1);
+        $server = $serving->await();
+        expect($server)->toBeResource();
+        $client->write('ping');
+        $heard = '';
+
+        while (strlen($heard) < 4 && Io::readable($server, 1)) {
+            $heard .= (string) fread($server, 4);
+        }
+
+        fwrite($server, 'pong');
+        $seen = [$before, $client->tls?->version, $client->tls?->cipher !== '', $client->tls?->alpn, $heard, $client->read(timeout: 1)];
+        $client->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([null, 'TLSv1.3', true, null, 'ping', 'pong']);
+})->with(Backends::runners());
+
+it('refuses a certificate for another name, naming the name it expected, and closes', function (Closure $run): void {
+    $run(static fn() => Scope::open(static function (Scope $scope): void {
+        $certificate = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+
+        expect(static fn() => $client->secure(new TlsClient('other.test', caFile: $certificate->both), timeout: 1))->toThrow(static function (TlsFailed $failed) use ($client): void {
+            expect($failed->peer)->toBe($client->remote)
+                ->and($client->remote)->not->toBe('')
+                ->and($failed->getMessage())->toContain('other.test');
+        })
+            ->and(static fn() => $client->read(timeout: 1))->toThrow(SocketClosed::class);
+    }));
+})->with(Backends::runners());
+
+it('refuses a certificate no CA it was given signed', function (Closure $run): void {
+    $run(static fn() => Scope::open(static function (Scope $scope): void {
+        $certificate = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+
+        expect(static fn() => $client->secure(new TlsClient('localhost'), timeout: 1))->toThrow(TlsFailed::class);
+    }));
+})->with(Backends::runners());
+
+it('with no name, wants the certificate to name the address', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $forAddress = Certificates::issue([], ['127.0.0.1']);
+        [$client] = Tls::pair($scope, ['local_cert' => $forAddress->both]);
+        $client->secure(new TlsClient(caFile: $forAddress->both), timeout: 1);
+        $seen = [$client->tls?->version];
+        $client->close();
+
+        $forName = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $forName->both]);
+
+        try {
+            $client->secure(new TlsClient(caFile: $forName->both), timeout: 1);
+        } catch (TlsFailed $failed) {
+            $seen[] = $failed->getMessage();
+        }
+
+        return $seen;
+    }));
+
+    expect($seen[0])->toBe('TLSv1.3')
+        ->and($seen[1] ?? '')->toContain('127.0.0.1')->toContain('pass the host name to TlsClient');
+})->with(Backends::runners());
+
+it('verifies nothing when made with insecure()', function (Closure $run): void {
+    $version = $run(static fn(): ?string => Scope::open(static function (Scope $scope): ?string {
+        $certificate = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+        $client->secure(TlsClient::insecure('other.test'), timeout: 1);
+
+        return $client->tls?->version;
+    }));
+
+    expect($version)->toBe('TLSv1.3');
+})->with(Backends::runners());
+
+it('trusts the CAs in a directory given as caPath', function (Closure $run): void {
+    $version = $run(static fn(): ?string => Scope::open(static function (Scope $scope): ?string {
+        $certificate = Certificates::issue(['localhost']);
+        $directory = sys_get_temp_dir() . '/psr-async-ca-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        $hashed = $directory . '/' . openssl_x509_parse((string) file_get_contents($certificate->chain))['hash'] . '.0';
+        copy($certificate->chain, $hashed);
+
+        try {
+            [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+            $client->secure(new TlsClient('localhost', caPath: $directory), timeout: 1);
+
+            return $client->tls?->version;
+        } finally {
+            unlink($hashed);
+            rmdir($directory);
+        }
+    }));
+
+    expect($version)->toBe('TLSv1.3');
+})->with(Backends::runners());
+
+it('secures a connection outside a runtime', function (): void {
+    $certificate = Certificates::issue(['localhost']);
+    $script = sprintf(<<<'PHP'
+        $server = stream_socket_server('tls://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => ['local_cert' => %s]]));
+        fwrite(STDOUT, stream_socket_get_name($server, false) . "\n");
+        fflush(STDOUT);
+        $client = stream_socket_accept($server, 5);
+        fwrite($client, 'secured');
+        fread($client, 1);
+        PHP, var_export($certificate->both, true));
+    $process = proc_open([PHP_BINARY, '-r', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    expect($process)->toBeResource();
+    $address = trim((string) fgets($pipes[1]));
+
+    $client = Tcp::connect('127.0.0.1', (int) substr((string) strrchr($address, ':'), 1), timeout: 2);
+    $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 2);
+    $seen = [$client->tls?->version, $client->read(timeout: 2)];
+    $client->close();
+    proc_close($process);
+
+    expect($seen)->toBe(['TLSv1.3', 'secured']);
+});
+
+it('sends the name as SNI', function (Closure $run): void {
+    $version = $run(static fn(): ?string => Scope::open(static function (Scope $scope): ?string {
+        $a = Certificates::issue(['a.test']);
+        $b = Certificates::issue(['b.test']);
+        [$client] = Tls::pair($scope, ['local_cert' => $a->both, 'SNI_server_certs' => ['b.test' => $b->both]]);
+        $client->secure(new TlsClient('b.test', caFile: $b->both), timeout: 1);
+
+        return $client->tls?->version;
+    }));
+
+    expect($version)->toBe('TLSv1.3');
+})->with(Backends::runners());
+
+it('offers its protocols, and reports the one the server chose or none', function (Closure $run): void {
+    $chosen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        $chosen = [];
+
+        foreach ([['alpn_protocols' => 'h2,http/1.1'], []] as $server) {
+            [$client] = Tls::pair($scope, ['local_cert' => $certificate->both] + $server);
+            $client->secure(new TlsClient('localhost', ['http/1.1', 'h2'], $certificate->both), timeout: 1);
+            $chosen[] = $client->tls?->alpn;
+        }
+
+        return $chosen;
+    }));
+
+    expect($chosen)->toBe(['h2', null]);
+})->with(Backends::runners());
+
+it('uses TLS 1.2 only with an AEAD suite, and nothing older', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        $tls = new TlsClient('localhost', caFile: $certificate->both);
+        $seen = [];
+
+        foreach ([[[], STREAM_CRYPTO_METHOD_TLSv1_2_SERVER], [['ciphers' => 'ECDHE-ECDSA-AES128-SHA'], STREAM_CRYPTO_METHOD_TLSv1_2_SERVER], [[], STREAM_CRYPTO_METHOD_TLSv1_1_SERVER]] as [$server, $methods]) {
+            [$client] = Tls::pair($scope, ['local_cert' => $certificate->both] + $server, $methods);
+
+            try {
+                $client->secure($tls, timeout: 1);
+                $seen[] = [$client->tls?->version, preg_match('/GCM|CHACHA20/', (string) $client->tls?->cipher)];
+            } catch (TlsFailed) {
+                $seen[] = 'failed';
+            }
+        }
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([['TLSv1.2', 1], 'failed', 'failed']);
+})->with(Backends::runners());
+
+it('ends a handshake that was waiting when another task closes the connection', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$listener, $port] = Tls::listen();
+        $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+        $silent = Tls::accept($listener);
+        $seen = [];
+        $securing = $scope->spawn(static function () use ($client, &$seen): void {
+            try {
+                $client->secure(new TlsClient('localhost'), timeout: 2);
+            } catch (SocketClosed $closed) {
+                $seen[] = $closed::class;
+            }
+        });
+        Task::pass();
+        $client->close();
+        $securing->await();
+        $seen[] = Watched::count();
+        $seen[] = is_resource($silent);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([SocketClosed::class, 0, true]);
+})->with(Backends::runners());
+
+it('ends a handshake parked in an outer runtime when a nested runtime closes the connection', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$listener, $port] = Tls::listen();
+        $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+        $silent = Tls::accept($listener);
+        $seen = [];
+        $securing = $scope->spawn(static function () use ($client, &$seen): void {
+            try {
+                $client->secure(new TlsClient('localhost'), timeout: 2);
+            } catch (SocketClosed) {
+                $seen[] = 'handshake';
+            }
+        });
+        Task::pass();
+        new Runtime()->run(static function () use ($client, &$seen): void {
+            $client->close();
+            $seen[] = 'closed';
+        });
+        $securing->await();
+        $seen[] = Watched::count();
+        $seen[] = is_resource($silent);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['closed', 'handshake', 0, true]);
+})->with(Backends::runners());
+
+it('throws TimedOut naming the handshake, and closes', function (Closure $run): void {
+    $run(static function (): void {
+        [$listener, $port] = Tls::listen();
+        $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+        $silent = Tls::accept($listener);
+        $began = hrtime(true);
+
+        expect(static fn() => $client->secure(new TlsClient('localhost'), timeout: 0.05))->toThrow(static function (TimedOut $timedOut): void {
+            expect($timedOut->operation)->toBe('handshake')->and($timedOut->seconds)->toBe(0.05);
+        })
+            ->and(hrtime(true) - $began)->toBeGreaterThanOrEqual(50_000_000)->toBeLessThan(1_000_000_000)
+            ->and(static fn() => $client->read(timeout: 0))->toThrow(SocketClosed::class)
+            ->and($silent)->toBeResource();
+    });
+})->with(Backends::runners());
+
+it('throws TimedOut naming the handshake from a timeout of 0 without suspending, and closes', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$listener, $port] = Tls::listen();
+        $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+        $silent = Tls::accept($listener);
+        $runs = 0;
+        $done = false;
+        $scope->spawn(static function () use (&$runs, &$done): void {
+            while (!$done) {
+                ++$runs;
+                Task::pass();
+            }
+        });
+
+        try {
+            $client->secure(new TlsClient('localhost'), timeout: 0);
+            $seen = ['secured'];
+        } catch (TimedOut $timedOut) {
+            $seen = [$timedOut->operation, $timedOut->seconds];
+        }
+
+        $seen[] = $runs;
+        $done = true;
+
+        try {
+            $client->read(timeout: 0);
+        } catch (SocketClosed) {
+            $seen[] = 'closed';
+        }
+
+        $seen[] = is_resource($silent);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['handshake', 0.0, 0, 'closed', true]);
+})->with(Backends::runners());
+
+it('closes the connection when a handshake is cancelled', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$listener, $port] = Tls::listen();
+        $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+        $silent = Tls::accept($listener);
+        $securing = $scope->spawn(static fn() => $client->secure(new TlsClient('localhost'), timeout: 2));
+        Task::pass();
+        $securing->cancel();
+        $seen = [];
+
+        try {
+            $securing->await();
+        } catch (Cancelled) {
+            $seen[] = 'cancelled';
+        }
+
+        try {
+            $client->read(timeout: 0);
+        } catch (SocketClosed) {
+            $seen[] = 'closed';
+        }
+
+        $seen[] = is_resource($silent);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['cancelled', 'closed', true]);
+})->with(Backends::runners());
+
+it('bounds the connect and the handshake by one timeout', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$listener, $port] = Tls::listen();
+        $silent = $scope->spawn(static fn(): mixed => Tls::accept($listener));
+        $began = hrtime(true);
+
+        try {
+            Tcp::connect('127.0.0.1', $port, new TlsClient('localhost'), timeout: 0.05);
+            $seen = ['connected'];
+        } catch (TimedOut $timedOut) {
+            $seen = [$timedOut->operation, $timedOut->seconds];
+        }
+
+        $seen[] = hrtime(true) - $began < 500_000_000;
+        $server = $silent->await();
+        expect($server)->toBeResource();
+        $until = hrtime(true) + 1_000_000_000;
+
+        while (!feof($server) && hrtime(true) < $until && Io::readable($server, 1)) {
+            fread($server, 65_536);
+        }
+
+        $seen[] = feof($server);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['handshake', 0.05, true, true]);
+})->with(Backends::runners());
+
+it('handshakes on the winner only', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$listener, $port] = Tls::listen();
+        $serving = $scope->spawn(static function () use ($listener, $certificate): bool {
+            $stream = Tls::accept($listener);
+
+            return $stream !== false && Tls::serve($stream, ['local_cert' => $certificate->both]);
+        });
+        $client = Tcp::connect(['192.0.2.1', '127.0.0.1'], $port, new TlsClient('localhost', caFile: $certificate->both), timeout: 1);
+        $operations = Loop::strand()?->loop->operations();
+        $seen = [$client->tls?->version, $serving->await(), $operations instanceof ScriptedOperations ? $operations->dialled : null];
+        $client->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['TLSv1.3', true, ['192.0.2.1', '127.0.0.1']]);
+})->with(Scripted::runners(['192.0.2.1' => Scripted::refuses('Connection refused')]));
+
+it('says which extension is missing, and leaves the connection open', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        Extensions::$hidden = ['openssl'];
+        [$a, $b] = Sockets::pair();
+
+        try {
+            $a->secure(new TlsClient('localhost'), timeout: 1);
+            $seen = ['secured'];
+        } catch (MissingExtension $missing) {
+            $seen = [$missing->extension, str_contains($missing->getMessage(), 'ext-openssl')];
+        }
+
+        $a->write('open');
+        $seen[] = $b->read(timeout: 1);
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['openssl', true, 'open']);
+})->with(Backends::runners());
+
+it('refuses to secure twice, and to secure a Loopback end, and leaves both open', function (Closure $run): void {
+    $run(static fn() => Scope::open(static function (Scope $scope): void {
+        $certificate = Certificates::issue(['localhost']);
+        $tls = new TlsClient('localhost', caFile: $certificate->both);
+        [$client, $serving] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+        $client->secure($tls, timeout: 1);
+        $server = $serving->await();
+        [$a, $b] = Loopback::pair();
+
+        expect(static fn() => $client->secure($tls, timeout: 1))->toThrow(static function (InvalidOption $error): void {
+            expect($error->option)->toBe('tls');
+        })
+            ->and(static fn() => $a->secure($tls, timeout: 1))->toThrow(static function (InvalidOption $error): void {
+                expect($error->option)->toBe('tls');
+            });
+
+        $a->write('open');
+        $client->write('open');
+        expect($b->read())->toBe('open')->and($server)->toBeResource();
+        $client->close();
+    }));
+})->with(Backends::runners());
+
+it('refuses a Loopback end outside a runtime too', function (): void {
+    [$a] = Loopback::pair();
+
+    expect(static fn() => $a->secure(new TlsClient('localhost')))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('tls');
+    });
+});
+
+it('refuses a verifying client with no name on a connection with no IP address', function (Closure $run): void {
+    $run(static function (): void {
+        [$a, $b] = Sockets::pair();
+
+        expect(static fn() => $a->secure(new TlsClient(), timeout: 1))->toThrow(static function (InvalidOption $error): void {
+            expect($error->option)->toBe('name');
+        });
+
+        $a->write('open');
+        expect($b->read(timeout: 1))->toBe('open');
+    });
+})->with(Backends::runners());
+
+it('fails a handshake PHP cannot run over a Unix socket, and closes', function (Closure $run): void {
+    $run(static function (): void {
+        [$a] = Sockets::pair();
+
+        expect(static fn() => $a->secure(TlsClient::insecure(), timeout: 1))->toThrow(static function (TlsFailed $failed): void {
+            expect($failed->getMessage())->toContain('does not support SSL/crypto');
+        })
+            ->and(static fn() => $a->read(timeout: 0))->toThrow(SocketClosed::class);
+    });
+})->with(Backends::runners());
+
+it('sends close_notify when it closes, and does not wait', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, $serving] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+        $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 1);
+        $server = $serving->await();
+        expect($server)->toBeResource();
+        $client->write(str_repeat('x', 100_000));
+        $began = hrtime(true);
+        $client->close();
+        $elapsed = hrtime(true) - $began;
+        $received = 0;
+        $warnings = [];
+        $until = hrtime(true) + 2_000_000_000;
+
+        while (hrtime(true) < $until && Io::readable($server, 1)) {
+            set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+                $warnings[] = $message;
+
+                return true;
+            });
+
+            try {
+                $bytes = fread($server, 65_536);
+            } finally {
+                restore_error_handler();
+            }
+
+            $received += strlen((string) $bytes);
+
+            if ($bytes === '' && stream_get_meta_data($server)['eof']) {
+                break;
+            }
+        }
+
+        return [$elapsed < 50_000_000, $received, stream_get_meta_data($server)['eof'], $warnings];
+    }));
+
+    expect($seen)->toBe([true, 100_000, true, []]);
+})->with(Backends::runners());
+
+it('refuses a name that is an IP address or not a host name', function (string $name): void {
+    expect(static fn() => new TlsClient($name))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('name');
+    });
+})->with(['127.0.0.1', '::1', '', 'a b', 'host:443', 'a/b', str_repeat('a', 254)]);
+
+it('says to leave an IP address out of the name', function (): void {
+    expect(static fn() => TlsClient::insecure('127.0.0.1'))->toThrow(InvalidOption::class, 'leave it out');
+});
+
+it('takes a host name of up to 253 bytes', function (): void {
+    expect(new TlsClient(str_repeat('a', 253))->name)->toBe(str_repeat('a', 253))
+        ->and(new TlsClient('_srv.example-1.test')->verify)->toBeTrue()
+        ->and(TlsClient::insecure('example.test', ['h2'])->verify)->toBeFalse()
+        ->and(TlsClient::insecure()->alpn)->toBe([]);
+});
+
+it('refuses a protocol with a comma, an empty one, one over 255 bytes, or one that is not a string', function (mixed $protocol): void {
+    expect(static fn() => new TlsClient('localhost', [$protocol]))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('alpn');
+    });
+})->with(['h2,http/1.1', '', str_repeat('a', 256), 2]);
+
+it('refuses a CA file or a CA directory that does not exist', function (): void {
+    expect(static fn() => new TlsClient('localhost', caFile: '/nonexistent/ca.pem'))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('caFile');
+    })
+        ->and(static fn() => new TlsClient('localhost', caPath: '/nonexistent'))->toThrow(static function (InvalidOption $error): void {
+            expect($error->option)->toBe('caPath');
+        })
+        ->and(new TlsClient('localhost', caPath: sys_get_temp_dir())->caPath)->toBe(sys_get_temp_dir());
+});
+
+it('describes what a handshake agreed', function (): void {
+    $info = new TlsInfo('TLSv1.3', 'TLS_AES_256_GCM_SHA384', 'h2');
+
+    expect([$info->version, $info->cipher, $info->alpn])->toBe(['TLSv1.3', 'TLS_AES_256_GCM_SHA384', 'h2']);
+});

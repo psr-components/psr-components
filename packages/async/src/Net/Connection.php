@@ -6,20 +6,26 @@ namespace PsrComponents\Async\Net;
 
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\MissingExtension;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Options;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
+use Throwable;
 
-final readonly class Connection
+final class Connection
 {
-    public string $local;
+    public readonly string $local;
 
-    public string $remote;
+    public readonly string $remote;
+
+    public ?TlsInfo $tls {
+        get => $this->socket->tls;
+    }
 
     /** @internal */
-    public function __construct(private Socket $socket)
+    public function __construct(private readonly Socket $socket)
     {
         $this->local = $socket->local;
         $this->remote = (string) $socket->remote;
@@ -101,6 +107,67 @@ final readonly class Connection
             }
 
             $socket->end(true);
+        }
+    }
+
+    public function secure(TlsClient $tls, float|int|null $timeout = null): void
+    {
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            Loop::outside(function () use ($tls, $timeout): void {
+                $this->secure($tls, $timeout);
+            });
+
+            return;
+        }
+
+        $socket = $this->socket;
+        $this->handshake($strand, $tls, Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout), $socket->clocked ? $strand->loop : null), $timeout);
+    }
+
+    /** @internal */
+    public function handshake(Strand $strand, TlsClient $tls, ?int $until, float|int|null $timeout): void
+    {
+        $socket = $this->socket;
+        $held = 0;
+        $info = null;
+
+        try {
+            if ($socket->begin($strand, false, $until)) {
+                $held = 1;
+
+                if ($socket->begin($strand, true, $until)) {
+                    $held = 2;
+
+                    if ($socket->tls instanceof TlsInfo) {
+                        throw new InvalidOption('tls', 'is already in effect on this connection; secure a connection once, right after it opens or when its protocol upgrades');
+                    }
+
+                    $socket->tls = $socket->via->handshake($strand, $socket, $tls, $until);
+                    $info = $socket->tls;
+                }
+            }
+        } catch (InvalidOption|MissingExtension $refused) {
+            throw $refused;
+        } catch (Throwable $failed) {
+            $socket->close();
+
+            throw $failed;
+        } finally {
+            if ($held === 2) {
+                $socket->end(true);
+            }
+
+            if ($held > 0) {
+                $socket->end(false);
+            }
+        }
+
+        if (!$info instanceof TlsInfo) {
+            $socket->close();
+
+            throw new TimedOut((float) $timeout, 'handshake');
         }
     }
 

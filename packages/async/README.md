@@ -115,7 +115,7 @@ new Runtime(new FakeClock())->run(function (): void {
 | Exception | Thrown when |
 | --- | --- |
 | `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
-| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write` ran past its own; carries `seconds` and `operation` |
+| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own; carries `seconds` and `operation` |
 | `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
 | `ScopeClosed` | `spawn()` on a scope that has returned |
 | `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
@@ -127,6 +127,8 @@ new Runtime(new FakeClock())->run(function (): void {
 | `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
 | `ConnectFailed` | no address given accepted a connection; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
 | `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory; carries `address` |
+| `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, or the peer's alert; carries `peer`, and the connection is closed |
+| `MissingExtension` | TLS is used without ext-openssl; carries `extension` |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 

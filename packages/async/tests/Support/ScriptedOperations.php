@@ -10,6 +10,8 @@ use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Operations;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsInfo;
 
 final class ScriptedOperations implements Operations
 {
@@ -50,6 +52,12 @@ final class ScriptedOperations implements Operations
     public function write(Strand $strand, Socket $socket, string $bytes, int $offset, ?int $until): int
     {
         return $this->inner->write($strand, $socket, $bytes, $offset, $until);
+    }
+
+    #[Override]
+    public function handshake(Strand $strand, Socket $socket, TlsClient $tls, ?int $until): ?TlsInfo
+    {
+        return $this->inner->handshake($strand, $socket, $tls, $until);
     }
 
     #[Override]
