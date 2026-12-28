@@ -8,7 +8,9 @@ use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
+use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\StreamOperations;
+use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
 
@@ -73,7 +75,7 @@ it('words a failed connect by the system it runs on', function (string $family, 
     }
 })->with(['Linux' => ['Linux', null], 'Darwin' => ['Darwin', 'refused or unreachable']]);
 
-it('answers null from a connect with a timeout of 0, which never waits for the handshake, having closed what it opened', function (): void {
+it('answers null from a TCP connect with a timeout of 0 whose handshake has not finished when it returns, as on macOS loopback, having closed what it opened', function (): void {
     $listener = stream_socket_server('tcp://127.0.0.1:0');
     expect($listener)->not->toBeFalse();
     $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
@@ -84,4 +86,27 @@ it('answers null from a connect with a timeout of 0, which never waits for the h
     expect($socket)->toBeNull()->and(count(get_resources('stream')))->toBe($open);
 
     fclose($listener);
-});
+})->skip(PHP_OS_FAMILY !== 'Darwin', 'only macOS loopback leaves a connect unfinished when it returns');
+
+it('answers a connect with a timeout of 0 that finished when it returned with its socket', function (string $kind): void {
+    if ($kind === 'tcp' && PHP_OS_FAMILY !== 'Linux') {
+        $this->markTestSkipped('only Linux loopback finishes a TCP connect when it returns');
+    }
+
+    $path = Carriers::path();
+    $listener = stream_socket_server($kind === 'unix' ? "unix://{$path}" : 'tcp://127.0.0.1:0');
+    expect($listener)->not->toBeFalse();
+    $address = (string) stream_socket_get_name($listener, false);
+    $to = $kind === 'unix' ? Endpoint::unix($path) : Endpoint::tcp('127.0.0.1', (int) substr((string) strrchr($address, ':'), 1), 'address');
+
+    $socket = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): mixed => new StreamOperations()->connect(Loop::strand() ?? throw new LogicException('no task'), $to, 0));
+    $accepted = stream_socket_accept($listener, 1);
+
+    expect($socket)->toBeInstanceOf(Socket::class)
+        ->and($socket?->remote)->toBe($kind === 'unix' ? $path : $address)
+        ->and($accepted)->not->toBeFalse();
+
+    $socket?->close();
+    fclose($listener);
+    @unlink($path);
+})->with(['unix' => ['unix'], 'tcp on Linux loopback' => ['tcp']]);

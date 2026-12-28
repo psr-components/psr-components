@@ -51,16 +51,16 @@ final class StreamOperations implements Operations
         $dialing = new Socket($this, $stream, '', $to->label());
 
         try {
-            for (;;) {
+            $connected = $until === 0 && stream_socket_get_name($stream, true) !== false;
+
+            while (!$connected) {
                 if (!$this->wait($strand, $dialing, true, $until)) {
                     return null;
                 }
 
-                if (stream_socket_get_name($stream, true) !== false) {
-                    break;
-                }
+                $connected = stream_socket_get_name($stream, true) !== false;
 
-                if ($until === null || hrtime(true) < $until) {
+                if (!$connected && ($until === null || hrtime(true) < $until)) {
                     throw new ConnectFailed($to->port, [$to->address => $this->unanswered($stream)]);
                 }
             }
