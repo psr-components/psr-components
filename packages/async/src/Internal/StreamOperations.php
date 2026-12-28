@@ -182,7 +182,7 @@ final readonly class StreamOperations implements Operations
                 self::ensureOpen($socket);
             }
 
-            if (!$this->wait($strand, $socket, true, $until)) {
+            if (!$this->wait($strand, $socket, true, $until, blocked: $pause === 0)) {
                 return false;
             }
 
@@ -213,7 +213,7 @@ final readonly class StreamOperations implements Operations
                 return [$datagram, self::address($from)];
             }
 
-            if (!$this->wait($strand, $socket, false, $until, $or)) {
+            if (!$this->wait($strand, $socket, false, $until, $or, true)) {
                 return null;
             }
         }
@@ -277,7 +277,7 @@ final readonly class StreamOperations implements Operations
                 return '';
             }
 
-            if (!$this->wait($strand, $socket, false, $until)) {
+            if (!$this->wait($strand, $socket, false, $until, blocked: true)) {
                 return null;
             }
         }
@@ -315,7 +315,7 @@ final readonly class StreamOperations implements Operations
 
                 $taken = $socket->tls instanceof TlsInfo;
 
-                if (!$this->wait($strand, $socket, true, $until)) {
+                if (!$this->wait($strand, $socket, true, $until, blocked: true)) {
                     return 0;
                 }
             }
@@ -460,7 +460,7 @@ final readonly class StreamOperations implements Operations
 
             $again = false;
 
-            if (!$this->wait($strand, $socket, !$writable, $until)) {
+            if (!$this->wait($strand, $socket, !$writable, $until, blocked: true)) {
                 return null;
             }
         }
@@ -630,15 +630,15 @@ final readonly class StreamOperations implements Operations
         return preg_match('/errno=\d+ (.+)\z/', (string) array_pop($caught), $match) === 1 ? $match[1] : self::UNANSWERED;
     }
 
-    private function wait(Strand $strand, Socket $socket, bool $write, ?int $until, ?Queue $or = null): bool
+    private function wait(Strand $strand, Socket $socket, bool $write, ?int $until, ?Queue $or = null, bool $blocked = false): bool
     {
         /** @var resource $stream */
         $stream = $socket->stream;
 
         if ($until === null) {
-            $ready = $strand->loop->ready($stream, $write, null, $or);
+            $ready = $strand->loop->ready($stream, $write, null, $or, $blocked);
         } elseif ($until > hrtime(true)) {
-            $ready = $strand->loop->ready($stream, $write, $until - hrtime(true), $or);
+            $ready = $strand->loop->ready($stream, $write, $until - hrtime(true), $or, $blocked);
         } else {
             return false;
         }

@@ -50,9 +50,9 @@ final class Binds implements Driver
     }
 
     #[Override]
-    public function watch(mixed $stream, bool $write, object $waiter): void
+    public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
     {
-        $this->inner->watch($stream, $write, $waiter);
+        $this->inner->watch($stream, $write, $waiter, $blocked);
     }
 
     #[Override]

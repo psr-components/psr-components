@@ -7,6 +7,7 @@ use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
+use PsrComponents\Async\Tests\Support\Forks;
 use PsrComponents\Async\Tests\Support\Pairs;
 
 dataset('drivers', [
@@ -464,3 +465,105 @@ it('returns once a waiter that was unwatched and watched again on the same strea
 
     expect($driver->wait(0))->toBe([$waiter])->and($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
 })->with('drivers');
+
+it('answers a stream watched as blocked each time bytes arrive after it is drained', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+
+    for ($round = 1; $round <= 3; ++$round) {
+        $waiter = new stdClass();
+        Pairs::drain($a);
+        $driver->watch($a, false, $waiter, true);
+
+        expect($driver->wait(0))->toBe([]);
+
+        fwrite($peer, str_repeat('x', $round));
+
+        expect($driver->wait(1_000_000_000))->toBe([$waiter])->and($driver->watching())->toBe(0)->and(fread($a, 16))->toBe(str_repeat('x', $round));
+    }
+})->with('drivers');
+
+it('answers each direction of a stream watched as blocked by its own event', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$reader, $writer] = [new stdClass(), new stdClass()];
+    Pairs::fill($a);
+    Pairs::drain($a);
+    $driver->watch($a, false, $reader, true);
+    $driver->watch($a, true, $writer, true);
+
+    expect($driver->wait(0))->toBe([]);
+
+    fwrite($peer, 'x');
+
+    expect($driver->wait(1_000_000_000))->toBe([$reader])->and($driver->watching())->toBe(1);
+
+    Pairs::drain($peer);
+
+    expect($driver->wait(1_000_000_000))->toBe([$writer])->and($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('answers at once a waiter that is not blocked on a readable stream a blocked waiter registered', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$blocked, $looking] = [new stdClass(), new stdClass()];
+    Pairs::drain($a);
+    $driver->watch($a, false, $blocked, true);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(1_000_000_000))->toBe([$blocked]);
+
+    $driver->watch($a, false, $looking);
+
+    expect($driver->wait(0))->toBe([$looking])->and($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('watches nothing once a stream a blocked waiter registered is closed', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    [$c, $cPeer] = Pairs::sockets();
+    [$answered, $left, $other] = [new stdClass(), new stdClass(), new stdClass()];
+    Pairs::drain($a);
+    $driver->watch($a, false, $answered, true);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(1_000_000_000))->toBe([$answered]);
+
+    Pairs::drain($a);
+    $driver->watch($a, false, $left, true);
+    fclose($a);
+    $driver->unwatch($a, false, $left);
+
+    expect($driver->watching())->toBe(0);
+
+    $driver->watch($c, true, $other, true);
+
+    expect($driver->wait(0))->toBe([$other])->and($driver->watching())->toBe(0);
+})->with('drivers');
+
+it('answers in a forked child a stream it watches as blocked', function (Closure $make): void {
+    $driver = $make();
+    [$a, $b] = Pairs::sockets();
+    [$report, $reported] = Pairs::sockets();
+    $waiter = new stdClass();
+    Pairs::drain($a);
+    $driver->watch($a, false, $waiter, true);
+    $pid = pcntl_fork();
+
+    if ($pid === 0) {
+        try {
+            $driver->watch($a, false, new stdClass(), true);
+            fwrite($b, 'c');
+            fwrite($report, (string) count($driver->wait(5_000_000_000)));
+        } catch (Throwable $failure) {
+            Forks::tell($report, $failure);
+        } finally {
+            posix_kill(posix_getpid(), SIGKILL);
+        }
+    }
+
+    $child = Forks::hear($reported);
+    $status = Forks::reap($pid);
+
+    expect($child)->toBe('2')->and($driver->wait(1_000_000_000))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
+})->with('drivers')->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');

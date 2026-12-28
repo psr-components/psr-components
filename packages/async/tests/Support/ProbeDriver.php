@@ -34,7 +34,7 @@ final class ProbeDriver implements Driver
     }
 
     #[Override]
-    public function watch(mixed $stream, bool $write, object $waiter): void {}
+    public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void {}
 
     #[Override]
     public function unwatch(mixed $stream, bool $write, object $waiter): void
