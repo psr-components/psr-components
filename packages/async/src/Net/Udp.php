@@ -20,7 +20,7 @@ final class Udp
 
     public readonly ?string $remote;
 
-    private string $to = '';
+    private ?string $to = null;
 
     private ?Endpoint $peer = null;
 
