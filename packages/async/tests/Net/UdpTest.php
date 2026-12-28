@@ -415,6 +415,7 @@ it('refuses a host name, a port out of range and a limit out of range', function
             static fn(): Udp => Udp::bind('localhost', 0),
             static fn(): Udp => Udp::connect('127.0.0.1', 0),
             static fn(): Udp => Udp::bind('127.0.0.1', 65_536),
+            static fn(): bool => $udp->send('x', ''),
             static fn(): bool => $udp->send('x', 'localhost:53'),
             static fn(): bool => $udp->send('x', '127.0.0.1:0'),
             static fn(): ?string => $udp->receive(0),
@@ -431,7 +432,7 @@ it('refuses a host name, a port out of range and a limit out of range', function
         return $seen;
     });
 
-    expect($seen)->toBe(['address', 'host', 'port', 'port', 'to', 'to', 'limit', 'limit']);
+    expect($seen)->toBe(['address', 'host', 'port', 'port', 'to', 'to', 'to', 'limit', 'limit']);
 })->with(Binds::runners());
 
 it('refuses a port another socket holds, for its address and for the wildcard, and keeps its own port from another socket', function (string $host, string $wildcard, Closure $run, bool $alone): void {
