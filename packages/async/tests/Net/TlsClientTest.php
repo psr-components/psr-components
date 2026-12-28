@@ -166,7 +166,11 @@ it('refuses a certificate no CA it was given signed', function (Closure $run): v
         $certificate = Certificates::issue(['localhost']);
         [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
 
-        expect(static fn() => $client->secure(new TlsClient('localhost'), timeout: 1))->toThrow(TlsFailed::class);
+        expect(static fn() => $client->secure(new TlsClient('localhost'), timeout: 1))->toThrow(static function (TlsFailed $failed): void {
+            expect($failed->getMessage())->toContain('certificate verify failed')
+                ->and($failed->getMessage())->toContain('OpenSSL Error messages: error:')
+                ->and($failed->getMessage())->not->toContain('\x0a');
+        });
     }));
 })->with(Backends::runners());
 

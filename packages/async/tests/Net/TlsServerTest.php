@@ -549,3 +549,33 @@ it('quotes the protocols a client offered with every byte outside printable ASCI
 
     expect($seen)->toBe([true, 0, false]);
 })->with(Backends::runners());
+
+it('reads PHP\'s own line breaks in an OpenSSL failure as spaces', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Certificates::issue(['a.test']);
+        $tls = new TlsServer(new Certificate($a->chain, $a->key));
+        $seen = [];
+
+        foreach (['http request' => "GET / HTTP/1.1\r\nHost: a.test\r\n\r\n", 'unexpected message' => "\x17\x03\x03\x00\x05hello"] as $case => $bytes) {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $raw = Tls::dial((int) $listener->port);
+            fwrite($raw, $bytes);
+            $server = $listener->accept(timeout: 1);
+            $listener->close();
+
+            try {
+                $server?->secure($tls, timeout: 1);
+                $seen[$case] = 'secured';
+            } catch (TlsFailed $failed) {
+                $message = $failed->getMessage();
+                $seen[$case] = [str_contains($message, 'OpenSSL Error messages: error:'), str_contains($message, '\x0a'), str_contains($message, $case)];
+            }
+
+            fclose($raw);
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['http request' => [true, false, true], 'unexpected message' => [true, false, true]]);
+})->with(Backends::runners());
