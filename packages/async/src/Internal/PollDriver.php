@@ -89,7 +89,7 @@ final class PollDriver implements Driver
             $this->widen($stream, $id, $bit);
         }
 
-        if (!$write && !isset($this->unpolled[$id])) {
+        if (!$write && !$blocked && !isset($this->unpolled[$id])) {
             self::fill($stream);
         }
 
