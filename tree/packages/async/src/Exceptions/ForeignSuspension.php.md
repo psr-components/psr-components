@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Exceptions/ForeignSuspension.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Exceptions/ForeignSuspension.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,13 +32,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class ForeignSuspension extends LogicException
      10         {
      11             /** @internal */
-+    12    23x      public function __construct(public readonly string $taskFile, public readonly int $taskLine)
++    12    42x      public function __construct(public readonly string $taskFile, public readonly int $taskLine)
      13             {
-+    14    23x          parent::__construct(sprintf(
-+    15    23x              'Code in the task defined at %s:%d suspends Fibers itself, so the runtime cannot resume it. Wait through this package (Io, Task::sleep(), Channel) inside tasks instead.',
-+    16    23x              $taskFile,
-+    17    23x              $taskLine,
-+    18    23x          ));
++    14    42x          parent::__construct(sprintf(
++    15    42x              'Code in the task defined at %s:%d suspends Fibers itself, so the runtime cannot resume it. Wait through this package (Io, Task::sleep(), Channel) inside tasks instead.',
++    16    42x              $taskFile,
++    17    42x              $taskLine,
++    18    42x          ));
      19             }
      20         }
 ```

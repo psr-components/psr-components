@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Tls13/Hkdf.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Tls13/Hkdf.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -34,47 +34,47 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11          */
      12         final class Hkdf
      13         {
-+    14   685x      public static function extract(string $hash, string $salt, string $ikm): string
++    14   700x      public static function extract(string $hash, string $salt, string $ikm): string
      15             {
-+    16   685x          return hash_hmac($hash, $ikm, $salt, true);
++    16   700x          return hash_hmac($hash, $ikm, $salt, true);
      17             }
      18
-+    19   999x      public static function expand(string $hash, string $prk, string $info, int $length): string
++    19  1014x      public static function expand(string $hash, string $prk, string $info, int $length): string
      20             {
-+    21   999x          $hashLength = \strlen(hash($hash, '', true));
++    21  1014x          $hashLength = \strlen(hash($hash, '', true));
      22
-+    23   999x          if ($length > 255 * $hashLength) {
++    23  1014x          if ($length > 255 * $hashLength) {
 +    24     1x              throw new LogicException('HKDF output cannot exceed 255 hash blocks.');
      25                 }
      26
-+    27   998x          $output = '';
-+    28   998x          $block = '';
++    27  1013x          $output = '';
++    28  1013x          $block = '';
      29
-+    30   998x          for ($counter = 1; \strlen($output) < $length; ++$counter) {
-+    31   998x              $block = hash_hmac($hash, $block . $info . pack('C', $counter), $prk, true);
-+    32   998x              $output .= $block;
++    30  1013x          for ($counter = 1; \strlen($output) < $length; ++$counter) {
++    31  1013x              $block = hash_hmac($hash, $block . $info . pack('C', $counter), $prk, true);
++    32  1013x              $output .= $block;
      33                 }
      34
-+    35   998x          return substr($output, 0, $length);
++    35  1013x          return substr($output, 0, $length);
      36             }
      37
-+    38   998x      public static function expandLabel(string $hash, string $secret, string $label, string $context, int $length): string
++    38  1013x      public static function expandLabel(string $hash, string $secret, string $label, string $context, int $length): string
      39             {
-+    40   998x          $fullLabel = 'tls13 ' . $label;
++    40  1013x          $fullLabel = 'tls13 ' . $label;
      41
-+    42   998x          if (\strlen($fullLabel) > 255 || \strlen($context) > 255 || $length > 65_535) {
++    42  1013x          if (\strlen($fullLabel) > 255 || \strlen($context) > 255 || $length > 65_535) {
 +    43     3x              throw new LogicException(\sprintf('HKDF-Expand-Label takes a label of at most 255 bytes with its "tls13 " prefix (not %d), a context of at most 255 bytes (not %d) and a length of at most 65535 (not %d).', \strlen($fullLabel), \strlen($context), $length));
      44                 }
-+    45   995x          $info = pack('n', $length)
-+    46   995x              . pack('C', \strlen($fullLabel)) . $fullLabel
-+    47   995x              . pack('C', \strlen($context)) . $context;
++    45  1010x          $info = pack('n', $length)
++    46  1010x              . pack('C', \strlen($fullLabel)) . $fullLabel
++    47  1010x              . pack('C', \strlen($context)) . $context;
      48
-+    49   995x          return self::expand($hash, $secret, $info, $length);
++    49  1010x          return self::expand($hash, $secret, $info, $length);
      50             }
      51
-+    52   632x      public static function deriveSecret(string $hash, string $secret, string $label, string $transcriptHash): string
++    52   640x      public static function deriveSecret(string $hash, string $secret, string $label, string $transcriptHash): string
      53             {
-+    54   632x          return self::expandLabel($hash, $secret, $label, $transcriptHash, \strlen($transcriptHash));
++    54   640x          return self::expandLabel($hash, $secret, $label, $transcriptHash, \strlen($transcriptHash));
      55             }
      56         }
 ```

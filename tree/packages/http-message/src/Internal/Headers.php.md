@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-message/src/Internal/Headers.php) at `1b0cf3b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-message/src/Internal/Headers.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -89,11 +89,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      72              * @param array<string, string> $names
      73              * @return array{array<string, list<string>>, array<string, string>}
      74              */
-+    75    36x      public static function withHost(array $values, array $names, string $host): array
++    75    37x      public static function withHost(array $values, array $names, string $host): array
      76             {
-+    77    36x          unset($values[$names['host'] ?? '']);
++    77    37x          unset($values[$names['host'] ?? '']);
      78
-+    79    36x          return [['Host' => [self::value('Host', $host)]] + $values, ['host' => 'Host'] + $names];
++    79    37x          return [['Host' => [self::value('Host', $host)]] + $values, ['host' => 'Host'] + $names];
      80             }
      81
 +    82     2x      public static function host(string $host): string
@@ -107,20 +107,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      90             }
      91
      92             /** @return non-empty-list<string> */
-+    93   544x      public static function values(string $name, mixed $value): array
++    93   567x      public static function values(string $name, mixed $value): array
      94             {
-+    95   544x          if (preg_match(self::TOKEN, $name) !== 1) {
++    95   567x          if (preg_match(self::TOKEN, $name) !== 1) {
 +    96    23x              throw new InvalidHeader($name);
      97                 }
      98
-+    99   522x          if (is_string($value)) {
-+   100   487x              $value = trim($value, " \t");
++    99   545x          if (is_string($value)) {
++   100   510x              $value = trim($value, " \t");
     101
-+   102   487x              if (preg_match(self::VALUE, $value) !== 1) {
++   102   510x              if (preg_match(self::VALUE, $value) !== 1) {
 +   103    11x                  throw new InvalidHeader($name, $value);
     104                     }
     105
-+   106   477x              return [$value];
++   106   500x              return [$value];
     107                 }
     108
 +   109    41x          if (!is_array($value)) {
@@ -134,9 +134,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   117    20x          return array_map(static fn(mixed $item): string => self::value($name, $item), array_values($value));
     118             }
     119
-+   120   401x      private static function value(string $name, mixed $value): string
++   120   402x      private static function value(string $name, mixed $value): string
     121             {
-+   122   401x          if (!is_string($value)) {
++   122   402x          if (!is_string($value)) {
 +   123    14x              if (!is_int($value) && !is_float($value)) {
 +   124    13x                  throw new InvalidHeader($name, type: get_debug_type($value));
     125                     }
@@ -144,13 +144,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   127     1x              $value = (string) $value;
     128                 }
     129
-+   130   388x          $value = trim($value, " \t");
++   130   389x          $value = trim($value, " \t");
     131
-+   132   388x          if (preg_match(self::VALUE, $value) !== 1) {
++   132   389x          if (preg_match(self::VALUE, $value) !== 1) {
 +   133     8x              throw new InvalidHeader($name, $value);
     134                 }
     135
-+   136   388x          return $value;
++   136   389x          return $value;
     137             }
     138         }
 ```

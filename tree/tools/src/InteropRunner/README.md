@@ -2,13 +2,13 @@
 
 # `tools/src/InteropRunner/`
 
-**100.0%** covered: 186 of 186.
+**100.0%** covered: 179 of 179.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Client.php](Client.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
 | [DownloadFile.php](DownloadFile.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
-| [H3.php](H3.php.md) | 100.0% | ██████████ | 19 | 19 | 0 |
+| [H3.php](H3.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
 | [Hq.php](Hq.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
 | [Matrix.php](Matrix.php.md) | 100.0% | ██████████ | 29 | 29 | 0 |
 | [Plan.php](Plan.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |

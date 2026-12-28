@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 67 of 67.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/InteropRunner/Client.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/tools/src/InteropRunner/Client.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,10 +32,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       7         use Closure;
       8         use InvalidArgumentException;
       9         use LogicException;
-     10         use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
-     11         use PsrComponents\Http\Client\Internal\Io\Deadline;
-     12         use PsrComponents\Http\Client\Internal\Io\Failure;
-     13         use PsrComponents\Http\Client\Internal\Io\Loop;
+     10         use PsrComponents\Async\Runtime;
+     11         use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
+     12         use PsrComponents\Http\Client\Internal\Io\Deadline;
+     13         use PsrComponents\Http\Client\Internal\Io\Failure;
      14         use PsrComponents\Http\Client\Internal\Quic\Driver;
      15         use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
      16         use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
@@ -105,7 +105,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    80     1x              $keyLog->fflush();
 +    81    26x          } : null);
      82
-+    83    26x          $succeeded = new Loop()->run(function () use ($connections, $plan, $interop): bool {
++    83    26x          $succeeded = new Runtime()->run(function () use ($connections, $plan, $interop): bool {
 +    84    26x              $succeeded = true;
      85
 +    86    26x              foreach ($connections as $connection) {

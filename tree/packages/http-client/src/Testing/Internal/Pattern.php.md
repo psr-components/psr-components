@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Testing/Internal/Pattern.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Testing/Internal/Pattern.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -30,25 +30,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         final readonly class Pattern
      14         {
      15             /** @param non-empty-string $uri */
-+    16   221x      private function __construct(public string $text, private ?string $method, private string $uri) {}
++    16   237x      private function __construct(public string $text, private ?string $method, private string $uri) {}
      17
-+    18   224x      public static function parse(string $pattern): self
++    18   240x      public static function parse(string $pattern): self
      19             {
-+    20   224x          $text = trim($pattern);
++    20   240x          $text = trim($pattern);
      21
-+    22   224x          if ($text === '') {
++    22   240x          if ($text === '') {
 +    23     3x              throw new InvalidExpectation('pattern', 'The pattern is empty. Use a URI such as https://api.example.com/users/*, optionally after a method, or * for every request.');
      24                 }
      25
-+    26   221x          $method = null;
-+    27   221x          $uri = $text;
++    26   237x          $method = null;
++    27   237x          $uri = $text;
      28
-+    29   221x          if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+)\s+(\S.*)$/sD', $text, $parts) === 1) {
-+    30    48x              $method = $parts[1] === '*' ? null : strtoupper($parts[1]);
-+    31    48x              $uri = $parts[2];
++    29   237x          if (preg_match('/^([!#$%&\'*+\-.^_`|~0-9A-Za-z]+)\s+(\S.*)$/sD', $text, $parts) === 1) {
++    30    55x              $method = $parts[1] === '*' ? null : strtoupper($parts[1]);
++    31    55x              $uri = $parts[2];
      32                 }
      33
-+    34   221x          return new self($text, $method, '/^' . str_replace('\\*', '.*', preg_quote($uri, '/')) . '$/sD');
++    34   237x          return new self($text, $method, '/^' . str_replace('\\*', '.*', preg_quote($uri, '/')) . '$/sD');
      35             }
      36
 +    37     8x      public static function describe(RequestInterface $request): string
@@ -56,18 +56,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    39     8x          return addcslashes($request->getMethod() . ' ' . self::uri($request), "\0..\37\177");
      40             }
      41
-+    42   212x      public function matches(RequestInterface $request): bool
++    42   227x      public function matches(RequestInterface $request): bool
      43             {
-+    44   212x          if ($this->method !== null && $this->method !== strtoupper($request->getMethod())) {
++    44   227x          if ($this->method !== null && $this->method !== strtoupper($request->getMethod())) {
 +    45     6x              return false;
      46                 }
      47
-+    48   212x          return preg_match($this->uri, self::uri($request)) === 1;
++    48   227x          return preg_match($this->uri, self::uri($request)) === 1;
      49             }
      50
-+    51   213x      private static function uri(RequestInterface $request): string
++    51   228x      private static function uri(RequestInterface $request): string
      52             {
-+    53   213x          return (string) $request->getUri()->withUserInfo('');
++    53   228x          return (string) $request->getUri()->withUserInfo('');
      54             }
      55         }
 ```

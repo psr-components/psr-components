@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bffd0d35987cbdc057bfc1f38c8ffa148a41ad88/packages/http-client/src/Internal/Io/Deadline.php) at `bffd0d3`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Io/Deadline.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -26,26 +26,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Deadline
      11         {
-+    12   959x      private function __construct(private int $at) {}
++    12  1040x      private function __construct(private int $at) {}
      13
-+    14   959x      public static function in(float $seconds): self
++    14  1040x      public static function in(float $seconds): self
      15             {
-+    16   959x          return new self(hrtime(true) + (int) ($seconds * 1e9));
++    16  1040x          return new self(hrtime(true) + (int) ($seconds * 1e9));
      17             }
      18
-+    19   927x      public function remaining(): float
++    19   987x      public function remaining(): float
      20             {
-+    21   927x          return (float) max(0, $this->at - hrtime(true)) / 1e9;
++    21   987x          return (float) max(0, $this->at - hrtime(true)) / 1e9;
      22             }
      23
-+    24   895x      public function passed(): bool
++    24   952x      public function passed(): bool
      25             {
-+    26   895x          return hrtime(true) >= $this->at;
++    26   952x          return hrtime(true) >= $this->at;
      27             }
      28
-+    29   913x      public function earlier(self $other): self
++    29   685x      public function earlier(self $other): self
      30             {
-+    31   913x          return $other->at < $this->at ? $other : $this;
++    31   685x          return $other->at < $this->at ? $other : $this;
      32             }
      33         }
 ```

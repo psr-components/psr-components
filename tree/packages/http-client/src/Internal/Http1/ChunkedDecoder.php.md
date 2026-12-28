@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 61 of 61.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `1b0cf3b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http1/ChunkedDecoder.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -70,7 +70,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    53    55x                      $line = $this->line(self::MAX_SIZE_LINE, 'a chunk-size line is longer than 1024 bytes', 'a chunk-size line ends with a bare LF');
      54
 +    55    52x                      if ($line === null) {
-+    56     3x                          return $this->consumed($out);
++    56     4x                          return $this->consumed($out);
      57                             }
      58
 +    59    52x                      $digits = strspn($line, self::HEX);
@@ -168,11 +168,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   151    55x          $end = strpos($this->buffer, "\n", $this->at);
     152
 +   153    55x          if ($end === false) {
-+   154     5x              if (strlen($this->buffer) - $this->at > $limit) {
++   154     6x              if (strlen($this->buffer) - $this->at > $limit) {
 +   155     2x                  throw new Malformed($tooLong);
     156                     }
     157
-+   158     3x              return null;
++   158     4x              return null;
     159                 }
     160
 +   161    54x          if ($end - $this->at > $limit) {

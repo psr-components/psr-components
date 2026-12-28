@@ -2,17 +2,17 @@
 
 # `packages/async/src/`
 
-**100.0%** covered: 1,091 of 1,091.
+**100.0%** covered: 1,144 of 1,144.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 18 | 18 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 860 | 860 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 925 | 925 | 0 |
 | [Channel.php](Channel.php.md) | 100.0% | ██████████ | 93 | 93 | 0 |
 | [Condition.php](Condition.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
-| [Io.php](Io.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
-| [Runtime.php](Runtime.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
-| [Scope.php](Scope.php.md) | 100.0% | ██████████ | 41 | 41 | 0 |
+| [Io.php](Io.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [Runtime.php](Runtime.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
+| [Scope.php](Scope.php.md) | 100.0% | ██████████ | 36 | 36 | 0 |
 | [Semaphore.php](Semaphore.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
 | [Task.php](Task.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
 

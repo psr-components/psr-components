@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c7ba8172daf529ca251b13a078ff06439fe92171/packages/http-client/src/Internal/RetryAfter.php) at `c7ba817`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/RetryAfter.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -31,12 +31,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14          */
      15         final class RetryAfter
      16         {
-+    17    43x      public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float
++    17    44x      public static function seconds(ResponseInterface $response, ClockInterface $clock): ?float
      18             {
-+    19    43x          $value = trim($response->getHeaderLine('Retry-After'), " \t");
++    19    44x          $value = trim($response->getHeaderLine('Retry-After'), " \t");
      20
-+    21    43x          if ($value === '') {
-+    22    22x              return null;
++    21    44x          if ($value === '') {
++    22    23x              return null;
      23                 }
      24
 +    25    21x          if (preg_match('/^\d+(?:\.\d+)?$/D', $value) === 1) {

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 26 of 26.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/3256b075d94a8ae6dbde304cbec6d291be940827/packages/http-client/src/Internal/Tls13/EncryptedExtensions.php) at `3256b07`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Tls13/EncryptedExtensions.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -39,60 +39,60 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16                 ExtensionType::TRANSPORT_PARAMETERS,
      17             ];
      18
-+    19   584x      private function __construct(
++    19   592x      private function __construct(
      20                 public string $alpn,
      21                 public string $transportParameters,
-+    22   584x      ) {}
++    22   592x      ) {}
      23
      24             /** @param list<string> $offeredAlpn */
-+    25   601x      public static function parse(string $body, array $offeredAlpn, bool $sentServerName): self
++    25   609x      public static function parse(string $body, array $offeredAlpn, bool $sentServerName): self
      26             {
-+    27   601x          $reader = new Reader($body);
-+    28   601x          $extensions = $reader->extensions();
-+    29   601x          $reader->end();
++    27   609x          $reader = new Reader($body);
++    28   609x          $extensions = $reader->extensions();
++    29   609x          $reader->end();
      30
-+    31   600x          foreach ($extensions as $type => $data) {
-+    32   600x              if (!in_array($type, self::ALLOWED, true)) {
++    31   608x          foreach ($extensions as $type => $data) {
++    32   608x              if (!in_array($type, self::ALLOWED, true)) {
 +    33     3x                  throw ExtensionType::refuse($type, 'EncryptedExtensions');
      34                     }
      35
-+    36   599x              if ($type === ExtensionType::SERVER_NAME && !$sentServerName) {
++    36   607x              if ($type === ExtensionType::SERVER_NAME && !$sentServerName) {
 +    37     2x                  throw new HandshakeFailure(Alert::UnsupportedExtension, 'the server sent a server_name extension in EncryptedExtensions, but the client sent no server name because it connects to an IP address');
      38                     }
      39
-+    40   597x              if ($type === ExtensionType::SERVER_NAME && $data !== '') {
++    40   605x              if ($type === ExtensionType::SERVER_NAME && $data !== '') {
 +    41     1x                  throw new HandshakeFailure(Alert::DecodeError, 'the server sent a server_name extension with content, which must be empty in EncryptedExtensions');
      42                     }
      43                 }
      44
-+    45   595x          if (!array_key_exists(ExtensionType::ALPN, $extensions)) {
++    45   603x          if (!array_key_exists(ExtensionType::ALPN, $extensions)) {
 +    46     3x              throw new HandshakeFailure(Alert::NoApplicationProtocol, sprintf('the server selected no application protocol; the client offered %s', implode(', ', $offeredAlpn)));
      47                 }
      48
-+    49   592x          $alpn = self::alpn($extensions[ExtensionType::ALPN]);
++    49   600x          $alpn = self::alpn($extensions[ExtensionType::ALPN]);
      50
-+    51   590x          if (!in_array($alpn, $offeredAlpn, true)) {
++    51   598x          if (!in_array($alpn, $offeredAlpn, true)) {
 +    52     4x              throw new HandshakeFailure(Alert::NoApplicationProtocol, sprintf('the server selected an application protocol the client did not offer; the client offered %s', implode(', ', $offeredAlpn)));
      53                 }
      54
-+    55   586x          $parameters = $extensions[ExtensionType::TRANSPORT_PARAMETERS] ?? throw new HandshakeFailure(Alert::MissingExtension, 'the server sent no QUIC transport parameters, which RFC 9001 requires');
++    55   594x          $parameters = $extensions[ExtensionType::TRANSPORT_PARAMETERS] ?? throw new HandshakeFailure(Alert::MissingExtension, 'the server sent no QUIC transport parameters, which RFC 9001 requires');
      56
-+    57   584x          return new self($alpn, $parameters);
++    57   592x          return new self($alpn, $parameters);
      58             }
      59
-+    60   592x      private static function alpn(string $data): string
++    60   600x      private static function alpn(string $data): string
      61             {
-+    62   592x          $reader = new Reader($data);
-+    63   592x          $list = new Reader($reader->vector16());
-+    64   592x          $reader->end();
-+    65   592x          $protocol = $list->vector8();
-+    66   592x          $list->end();
++    62   600x          $reader = new Reader($data);
++    63   600x          $list = new Reader($reader->vector16());
++    64   600x          $reader->end();
++    65   600x          $protocol = $list->vector8();
++    66   600x          $list->end();
      67
-+    68   591x          if ($protocol === '') {
++    68   599x          if ($protocol === '') {
 +    69     1x              throw new HandshakeFailure(Alert::DecodeError, 'the server selected an empty application protocol name');
      70                 }
      71
-+    72   590x          return $protocol;
++    72   598x          return $protocol;
      73             }
      74         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Seconds.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Seconds.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -29,17 +29,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class Seconds
      14         {
-+    15   255x      public static function positive(string $option, float $value, string $example): float
++    15   256x      public static function positive(string $option, float $value, string $example): float
      16             {
-+    17   255x          if (!is_finite($value)) {
++    17   256x          if (!is_finite($value)) {
 +    18     4x              throw new InvalidOption($option, sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as %s', var_export($value, true), $example));
      19                 }
      20
-+    21   253x          if ($value <= 0) {
++    21   254x          if ($value <= 0) {
 +    22     3x              throw new InvalidOption($option, sprintf('must be greater than 0; got %s. Pass a number of seconds, such as %s', $value, $example));
      23                 }
      24
-+    25   251x          return $value;
++    25   252x          return $value;
      26             }
      27
 +    28    21x      public static function after(DateTimeImmutable $time, float $seconds): DateTimeImmutable

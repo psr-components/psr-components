@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 35 of 35.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Http3/Qpack/Decoder.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http3/Qpack/Decoder.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -42,64 +42,64 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18
      19             public const int MAX_LINES = 200;
      20
-+    21   471x      public function __construct(public int $maxSize = self::MAX_SIZE, public int $maxLines = self::MAX_LINES) {}
++    21   484x      public function __construct(public int $maxSize = self::MAX_SIZE, public int $maxLines = self::MAX_LINES) {}
      22
      23             /** @return list<array{string, string}>|null */
-+    24   425x      public function decode(string $section): ?array
++    24   435x      public function decode(string $section): ?array
      25             {
      26                 try {
-+    27   425x              return $this->fields($section);
++    27   435x              return $this->fields($section);
 +    28    19x          } catch (EncodingError $error) {
 +    29     9x              return $error->tooLong ? null : throw new ProtocolError(ErrorCode::QpackDecompressionFailed, $error->of('the QPACK field section'));
      30                 }
      31             }
      32
      33             /** @return list<array{string, string}>|null */
-+    34   425x      private function fields(string $section): ?array
++    34   435x      private function fields(string $section): ?array
      35             {
-+    36   425x          $offset = 0;
++    36   435x          $offset = 0;
      37
-+    38   425x          if (Primitives::readInteger($section, $offset, 8) !== 0) {
++    38   435x          if (Primitives::readInteger($section, $offset, 8) !== 0) {
 +    39     2x              throw self::failure('has a Required Insert Count above 0, but this client keeps no dynamic table');
      40                 }
      41
-+    42   423x          if (isset($section[$offset]) && $section[$offset] >= "\x80") {
++    42   433x          if (isset($section[$offset]) && $section[$offset] >= "\x80") {
 +    43     3x              throw self::failure('has a negative Base: its Sign bit is set with a Required Insert Count of 0');
      44                 }
      45
-+    46   421x          Primitives::readInteger($section, $offset, 7);
++    46   431x          Primitives::readInteger($section, $offset, 7);
      47
-+    48   421x          $fields = [];
-+    49   421x          $size = 0;
-+    50   421x          $length = strlen($section);
++    48   431x          $fields = [];
++    49   431x          $size = 0;
++    50   431x          $length = strlen($section);
      51
-+    52   421x          while ($offset < $length) {
-+    53   421x              $field = $this->line($section, $offset);
-+    54   407x              $size += strlen($field[0]) + strlen($field[1]) + 32;
++    52   431x          while ($offset < $length) {
++    53   431x              $field = $this->line($section, $offset);
++    54   417x              $size += strlen($field[0]) + strlen($field[1]) + 32;
      55
-+    56   407x              if ($size > $this->maxSize || count($fields) >= $this->maxLines) {
++    56   417x              if ($size > $this->maxSize || count($fields) >= $this->maxLines) {
 +    57     7x                  return null;
      58                     }
      59
-+    60   407x              $fields[] = $field;
++    60   417x              $fields[] = $field;
      61                 }
      62
-+    63   407x          return $fields;
++    63   417x          return $fields;
      64             }
      65
      66             /** @return array{string, string} */
-+    67   421x      private function line(string $section, int &$offset): array
++    67   431x      private function line(string $section, int &$offset): array
      68             {
-+    69   421x          $byte = ord($section[$offset]);
++    69   431x          $byte = ord($section[$offset]);
      70
-+    71   421x          if (($byte & 0x80) !== 0) {
-+    72   331x              return self::entry(self::staticIndex($byte & 0x40, Primitives::readInteger($section, $offset, 6)));
++    71   431x          if (($byte & 0x80) !== 0) {
++    72   341x              return self::entry(self::staticIndex($byte & 0x40, Primitives::readInteger($section, $offset, 6)));
      73                 }
      74
-+    75   196x          if (($byte & 0x40) !== 0) {
-+    76   140x              $name = self::entry(self::staticIndex($byte & 0x10, Primitives::readInteger($section, $offset, 4)))[0];
++    75   204x          if (($byte & 0x40) !== 0) {
++    76   148x              $name = self::entry(self::staticIndex($byte & 0x10, Primitives::readInteger($section, $offset, 4)))[0];
      77
-+    78   138x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
++    78   146x              return [$name, Primitives::readString($section, $offset, $this->maxSize)];
      79                 }
      80
 +    81    61x          if (($byte & 0x20) !== 0) {
@@ -111,19 +111,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    87     2x          throw self::failure('has a post-base reference, but this client keeps no dynamic table');
      88             }
      89
-+    90   409x      private static function staticIndex(int $static, int $index): int
++    90   419x      private static function staticIndex(int $static, int $index): int
      91             {
-+    92   409x          if ($static === 0) {
++    92   419x          if ($static === 0) {
 +    93     2x              throw self::failure('refers to the dynamic table, which this client keeps empty');
      94                 }
      95
-+    96   407x          return $index;
++    96   417x          return $index;
      97             }
      98
      99             /** @return array{string, string} */
-+   100   407x      private static function entry(int $index): array
++   100   417x      private static function entry(int $index): array
     101             {
-+   102   407x          return StaticTable::ENTRIES[$index] ?? throw self::failure(sprintf('refers to static table index %d, past its %d entries', $index, count(StaticTable::ENTRIES)));
++   102   417x          return StaticTable::ENTRIES[$index] ?? throw self::failure(sprintf('refers to static table index %d, past its %d entries', $index, count(StaticTable::ENTRIES)));
     103             }
     104
 +   105    11x      private static function failure(string $fragment): ProtocolError

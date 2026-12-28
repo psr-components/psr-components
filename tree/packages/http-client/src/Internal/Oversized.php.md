@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Oversized.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Oversized.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -35,11 +35,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class Oversized extends RuntimeException
      13         {
      14             /** @param list<array{string, string}> $fields */
-+    15   514x      public static function check(array $fields, ?int $limit, string $setting): void
++    15   548x      public static function check(array $fields, ?int $limit, string $setting): void
      16             {
-+    17   514x          $size = array_sum(array_map(static fn(array $field): int => \strlen($field[0]) + \strlen($field[1]) + 32, $fields));
++    17   548x          $size = array_sum(array_map(static fn(array $field): int => \strlen($field[0]) + \strlen($field[1]) + 32, $fields));
      18
-+    19   514x          if ($limit !== null && $size > $limit) {
++    19   548x          if ($limit !== null && $size > $limit) {
 +    20     2x              throw new self(sprintf('its header fields take %d bytes counted as the server counts them (each name and value plus 32), above the %d bytes the server accepts in %s. Send fewer or shorter headers', $size, $limit, $setting));
      21                 }
      22             }

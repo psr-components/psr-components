@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/clock/src/Internal/Duration.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/clock/src/Internal/Duration.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -29,15 +29,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12          */
      13         final class Duration
      14         {
-+    15    83x      public static function seconds(float|int $seconds, Operation $operation): float
++    15    82x      public static function seconds(float|int $seconds, Operation $operation): float
      16             {
-+    17    83x          $seconds = (float) $seconds;
++    17    82x          $seconds = (float) $seconds;
      18
-+    19    83x          if (!is_finite($seconds) || $seconds < 0.0 || $seconds > (float) InvalidDuration::MAXIMUM_SECONDS) {
++    19    82x          if (!is_finite($seconds) || $seconds < 0.0 || $seconds > (float) InvalidDuration::MAXIMUM_SECONDS) {
 +    20    27x              throw new InvalidDuration($seconds, $operation);
      21                 }
      22
-+    23    56x          return $seconds;
++    23    55x          return $seconds;
      24             }
      25         }
 ```

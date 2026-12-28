@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/f73f301c6a9165a9123556eea4ac1898936cfd70/packages/http-client/src/Internal/Http2/ErrorCode.php) at `f73f301`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http2/ErrorCode.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -41,9 +41,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24             case InadequateSecurity = 0xc;
      25             case Http11Required = 0xd;
      26
-+    27    12x      public function label(): string
++    27    14x      public function label(): string
      28             {
-+    29    12x          return $this === self::Http11Required ? 'HTTP_1_1_REQUIRED' : strtoupper((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->name));
++    29    14x          return $this === self::Http11Required ? 'HTTP_1_1_REQUIRED' : strtoupper((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->name));
      30             }
      31         }
 ```

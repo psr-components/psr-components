@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Exceptions/TimedOut.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Exceptions/TimedOut.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class TimedOut extends RuntimeException
      10         {
      11             /** @internal */
-+    12    19x      public function __construct(public readonly float $seconds)
++    12    24x      public function __construct(public readonly float $seconds)
      13             {
-+    14    19x          parent::__construct(sprintf('The scope timed out after %s seconds. Raise its timeout, or make the work inside it finish sooner.', $seconds));
++    14    24x          parent::__construct(sprintf('The scope timed out after %s seconds. Raise its timeout, or make the work inside it finish sooner.', $seconds));
      15             }
      16         }
 ```

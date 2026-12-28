@@ -6,6 +6,7 @@ One row per recorded push to `main`, newest first. Change is against the push be
 
 | Date (UTC) | Pull request | Coverage after | Change | Files moved |
 | :--- | :--- | ---: | ---: | :--- |
+| 2026-12-28 04:09 | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) | 100.0% | no change | 3 added, 4 removed: [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) no change, [packages/async/src/Internal/Timers.php](tree/packages/async/src/Internal/Timers.php.md) no change, [packages/async/src/Io.php](tree/packages/async/src/Io.php.md) no change and 27 more |
 | 2026-12-28 02:22 | [#105 fix\(http-message\): keep the return type of Headers::parse\(\) provable under Psalm 7.56](https://github.com/psr-components/psr-components/pull/105) | 100.0% | no change |  |
 | 2026-12-27 22:41 | [#103 ci: run the macOS extension jobs on pushes to main and on manual dispatch](https://github.com/psr-components/psr-components/pull/103) | 100.0% | no change |  |
 | 2026-12-26 20:36 | [#102 feat\(async\): add the core runtime](https://github.com/psr-components/psr-components/pull/102) | 100.0% | no change | 26 added: [packages/async/src/Channel.php](tree/packages/async/src/Channel.php.md) added, [packages/async/src/Condition.php](tree/packages/async/src/Condition.php.md) added, [packages/async/src/Exceptions/Cancelled.php](tree/packages/async/src/Exceptions/Cancelled.php.md) added and 24 more |

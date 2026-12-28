@@ -2,12 +2,12 @@
 
 # `tools/src/Docs/`
 
-**100.0%** covered: 378 of 378.
+**100.0%** covered: 387 of 387.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Anchors.php](Anchors.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
-| [ApiReference.php](ApiReference.php.md) | 100.0% | ██████████ | 60 | 60 | 0 |
+| [ApiReference.php](ApiReference.php.md) | 100.0% | ██████████ | 69 | 69 | 0 |
 | [BoostGuidelines.php](BoostGuidelines.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
 | [ExternalLinks.php](ExternalLinks.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
 | [Link.php](Link.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |

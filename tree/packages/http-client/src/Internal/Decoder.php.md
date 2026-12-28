@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 56 of 56.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Decoder.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Decoder.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -45,75 +45,75 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28
      29             private string $tail = '';
      30
-+    31    30x      private function __construct(private readonly bool $gzip) {}
++    31    38x      private function __construct(private readonly bool $gzip) {}
      32
-+    33   516x      public static function for(string $coding): ?self
++    33   546x      public static function for(string $coding): ?self
      34             {
-+    35   516x          return match (strtolower(trim($coding))) {
-+    36    23x              'gzip', 'x-gzip' => new self(true),
++    35   546x          return match (strtolower(trim($coding))) {
++    36    31x              'gzip', 'x-gzip' => new self(true),
 +    37     7x              'deflate' => new self(false),
-+    38   516x              default => null,
++    38   546x              default => null,
      39                 };
      40             }
      41
      42             /** @param Closure(string): void $sink */
-+    43    29x      public function push(string $bytes, Closure $sink): void
++    43    37x      public function push(string $bytes, Closure $sink): void
      44             {
-+    45    29x          $this->received = $this->received || $bytes !== '';
++    45    37x          $this->received = $this->received || $bytes !== '';
      46
-+    47    29x          if (!$this->context instanceof InflateContext) {
-+    48    29x              $this->pending .= $bytes;
++    47    37x          if (!$this->context instanceof InflateContext) {
++    48    37x              $this->pending .= $bytes;
      49
-+    50    29x              if (!$this->gzip && strlen($this->pending) < 2) {
++    50    37x              if (!$this->gzip && strlen($this->pending) < 2) {
 +    51     4x                  return;
      52                     }
      53
-+    54    28x              $bytes = $this->pending;
-+    55    28x              $this->pending = '';
-+    56    28x              $this->context = $this->start($bytes);
++    54    36x              $bytes = $this->pending;
++    55    36x              $this->pending = '';
++    56    36x              $this->context = $this->start($bytes);
      57                 }
      58
-+    59    28x          $this->inflate($this->context, $bytes, $sink);
++    59    36x          $this->inflate($this->context, $bytes, $sink);
      60             }
      61
      62             /** @param Closure(string): void $sink */
-+    63    19x      public function finish(Closure $sink): void
++    63    27x      public function finish(Closure $sink): void
      64             {
-+    65    19x          if (!$this->received) {
++    65    27x          if (!$this->received) {
 +    66     1x              return;
      67                 }
      68
-+    69    18x          if (!$this->context instanceof InflateContext) {
++    69    26x          if (!$this->context instanceof InflateContext) {
 +    70     1x              $this->context = $this->start($this->pending);
 +    71     1x              $this->inflate($this->context, $this->pending, $sink);
 +    72     1x              $this->pending = '';
      73                 }
      74
-+    75    18x          if ($this->tail !== '') {
++    75    26x          if ($this->tail !== '') {
 +    76     1x              throw self::trailing();
      77                 }
      78
-+    79    17x          if (!$this->ended) {
++    79    25x          if (!$this->ended) {
 +    80     3x              throw new Malformed('the response body could not be decompressed: it ended before the compressed stream did');
      81                 }
      82             }
      83
-+    84    29x      private function start(string $head): InflateContext
++    84    37x      private function start(string $head): InflateContext
      85             {
-+    86    29x          $wrapped = strlen($head) >= 2 && (ord($head[0]) & 0x0F) === 8 && ((ord($head[0]) << 8) | ord($head[1])) % 31 === 0;
-+    87    29x          $context = inflate_init($this->gzip ? ZLIB_ENCODING_GZIP : ($wrapped ? ZLIB_ENCODING_DEFLATE : ZLIB_ENCODING_RAW));
++    86    37x          $wrapped = strlen($head) >= 2 && (ord($head[0]) & 0x0F) === 8 && ((ord($head[0]) << 8) | ord($head[1])) % 31 === 0;
++    87    37x          $context = inflate_init($this->gzip ? ZLIB_ENCODING_GZIP : ($wrapped ? ZLIB_ENCODING_DEFLATE : ZLIB_ENCODING_RAW));
      88
-+    89    29x          return $context instanceof InflateContext ? $context : throw new Malformed('the response body could not be decompressed: zlib could not start');
++    89    37x          return $context instanceof InflateContext ? $context : throw new Malformed('the response body could not be decompressed: zlib could not start');
      90             }
      91
      92             /** @param Closure(string): void $sink */
-+    93    29x      private function inflate(InflateContext $context, string $bytes, Closure $sink): void
++    93    37x      private function inflate(InflateContext $context, string $bytes, Closure $sink): void
      94             {
-+    95    29x          $at = 0;
-+    96    29x          $length = strlen($bytes);
++    95    37x          $at = 0;
++    96    37x          $length = strlen($bytes);
      97
-+    98    29x          while ($at < $length) {
-+    99    29x              if ($this->ended) {
++    98    37x          while ($at < $length) {
++    99    37x              if ($this->ended) {
 +   100    10x                  $this->tail .= substr($bytes, $at);
     101
 +   102    10x                  if (!$this->gzip || (strlen($this->tail) >= 2 && !str_starts_with($this->tail, "\x1f\x8b"))) {
@@ -134,24 +134,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   117     4x                  $this->ended = false;
     118                     }
     119
-+   120    29x              $slice = substr($bytes, $at, self::SLICE);
-+   121    29x              [$out, $warning] = Quietly::run(static fn(): string|false => inflate_add($context, $slice, ZLIB_SYNC_FLUSH));
++   120    37x              $slice = substr($bytes, $at, self::SLICE);
++   121    37x              [$out, $warning] = Quietly::run(static fn(): string|false => inflate_add($context, $slice, ZLIB_SYNC_FLUSH));
     122
-+   123    29x              if ($out === false) {
++   123    37x              if ($out === false) {
 +   124     2x                  throw new Malformed('the response body could not be decompressed: ' . str_replace('inflate_add(): ', '', (string) $warning));
     125                     }
     126
-+   127    28x              $sink($out);
++   127    36x              $sink($out);
     128
-+   129    28x              if (inflate_get_status($context) === ZLIB_STREAM_END) {
-+   130    23x                  $at += inflate_get_read_len($context) - $this->fed;
-+   131    23x                  $this->ended = true;
++   129    36x              if (inflate_get_status($context) === ZLIB_STREAM_END) {
++   130    31x                  $at += inflate_get_read_len($context) - $this->fed;
++   131    31x                  $this->ended = true;
     132
-+   133    23x                  continue;
++   133    31x                  continue;
     134                     }
     135
-+   136    19x              $this->fed += strlen($slice);
-+   137    19x              $at += strlen($slice);
++   136    24x              $this->fed += strlen($slice);
++   137    24x              $at += strlen($slice);
     138                 }
     139             }
     140

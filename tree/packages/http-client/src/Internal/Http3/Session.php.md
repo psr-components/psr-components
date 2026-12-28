@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Http3/Session.php`
 
-**100.0%** of lines covered: 176 of 176.
+**100.0%** of lines covered: 178 of 178.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Http3/Session.php) at `1b0cf3b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http3/Session.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-28 | no change | 100.0% | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) |
 | 2026-12-25 | no change | 100.0% | [#92 fix\(http-client\): fair HTTP/3 uploads, resets that prove a response began, ASCII-only certificate names](https://github.com/psr-components/psr-components/pull/92) |
 | 2026-12-25 | no change | 100.0% | [#84 fix\(http-client\): do not resend a request over HTTP/3 once its response has begun](https://github.com/psr-components/psr-components/pull/84) |
 | 2026-12-23 | no change | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
@@ -31,15 +32,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       5         namespace PsrComponents\Http\Client\Internal\Http3;
       6
       7         use Closure;
-      8         use Fiber;
-      9         use LogicException;
-     10         use Override;
+      8         use LogicException;
+      9         use Override;
+     10         use PsrComponents\Async\Condition;
      11         use PsrComponents\Http\Client\Internal\BodySink;
      12         use PsrComponents\Http\Client\Internal\Http3\Qpack\Decoder;
      13         use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
-     14         use PsrComponents\Http\Client\Internal\Io\Deadline;
-     15         use PsrComponents\Http\Client\Internal\Io\Failure;
-     16         use PsrComponents\Http\Client\Internal\Io\Loop;
+     14         use PsrComponents\Http\Client\Internal\Io\Budget;
+     15         use PsrComponents\Http\Client\Internal\Io\Deadline;
+     16         use PsrComponents\Http\Client\Internal\Io\Failure;
      17         use PsrComponents\Http\Client\Internal\Io\Multiplexed;
      18         use PsrComponents\Http\Client\Internal\Oversized;
      19         use PsrComponents\Http\Client\Internal\Quic\Driver;
@@ -47,466 +48,458 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21         use PsrComponents\Http\Client\Internal\Quic\VarInt;
      22         use PsrComponents\Http\Client\Internal\Unprocessed;
      23         use PsrComponents\Http\Client\NetworkFailure;
-     24         use Throwable;
-     25
-     26         /**
-     27          * @internal
-     28          */
-     29         final class Session implements Multiplexed
-     30         {
-     31             private bool $open = true;
-     32
-     33             /** @var array<int, RequestStream> */
-     34             private array $requests = [];
-     35
-     36             /** @var array<int, RequestStream> */
-     37             private array $writers = [];
-     38
-     39             private readonly PeerStreams $peers;
-     40
-     41             private string $preface;
-     42
-     43             private ?int $control = null;
-     44
-     45             private int $credit;
-     46
-     47             /**
-     48              * @psalm-var Fiber|null
-     49              * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
-     50              */
-     51             private ?Fiber $pumping = null;
-     52
-     53             private int $passed = 0;
-     54
-     55             /**
-     56              * @psalm-var array<int, Fiber>
-     57              * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
-     58              */
-     59             private array $parked = [];
-     60
-+    61   280x      public function __construct(
-     62                 private readonly QuicConnection $quic,
-     63                 private readonly Encoder $encoder = new Encoder(),
-     64                 private readonly Decoder $decoder = new Decoder(),
-     65                 private readonly ?Closure $onLimit = null,
-     66             ) {
-+    67   280x          $this->peers = new PeerStreams($quic);
-+    68   280x          $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => $decoder->maxSize]);
-+    69   280x          $this->credit = $quic->availableBidirectional();
-+    70   280x          $this->settle();
-     71             }
-     72
-     73             /**
-     74              * @param list<array{string, string}> $fields
-     75              * @param Closure(): ?string $body
-     76              * @param Closure(int, list<array{string, string}>): BodySink $sinkFor
-     77              * @return array{int, list<array{string, string}>, BodySink}
-     78              */
-     79             #[Override]
-+    80   278x      public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
-     81             {
-+    82   278x          $stream = new RequestStream($head, $sinkFor, $this->decoder);
-     83
-     84                 try {
-+    85   278x              $this->open($stream, $fields, $deadline);
-+    86   278x              $this->upload($stream, $fields, $body, $deadline);
-+    87   278x              $this->await(static fn(): bool => !$stream->open(), $deadline);
-+    88   271x              $result = $stream->result();
-+    89   210x              $this->quietly(fn() => $this->conclude($stream, ErrorCode::NoError));
-     90
-+    91   210x              return $result;
-+    92   112x          } catch (Throwable $error) {
-+    93   112x              $this->quietly(function () use ($stream): void {
-+    94   112x                  if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
-+    95    14x                      $this->abandon($stream, ErrorCode::RequestCancelled);
-     96                         }
-     97
-+    98   111x                  $this->conclude($stream, ErrorCode::RequestCancelled);
-+    99   112x              });
-    100
-+   101   112x              if ($error instanceof Failure && $error->sent === null) {
-+   102    14x                  $error = new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error);
-    103                     }
-    104
-+   105   112x              throw $error;
-    106                 } finally {
-+   107   278x              unset($this->requests[$stream->id]);
-+   108   278x              $this->quic->keepAlive($this->requests !== []);
-+   109   278x              $this->drive();
+     24
+     25         /**
+     26          * @internal
+     27          */
+     28         final class Session implements Multiplexed
+     29         {
+     30             private bool $open = true;
+     31
+     32             /** @var array<int, RequestStream> */
+     33             private array $requests = [];
+     34
+     35             /** @var array<int, RequestStream> */
+     36             private array $writers = [];
+     37
+     38             private readonly PeerStreams $peers;
+     39
+     40             private string $preface;
+     41
+     42             private ?int $control = null;
+     43
+     44             private int $credit;
+     45
+     46             private bool $reading = false;
+     47
+     48             private bool $stale = false;
+     49
+     50             private readonly Condition $waiters;
+     51
+     52             private readonly Condition $kick;
+     53
++    54   293x      public function __construct(
+     55                 private readonly QuicConnection $quic,
+     56                 private readonly Encoder $encoder = new Encoder(),
+     57                 private readonly Decoder $decoder = new Decoder(),
+     58                 private readonly ?Closure $onLimit = null,
+     59                 ?Condition $kick = null,
+     60                 private readonly Budget $budget = new Budget(),
+     61             ) {
++    62   293x          $this->waiters = new Condition();
++    63   293x          $this->kick = $kick ?? new Condition();
++    64   293x          $this->peers = new PeerStreams($quic);
++    65   293x          $this->preface = VarInt::encode(PeerStreams::CONTROL) . Frames::settings([Setting::MAX_FIELD_SECTION_SIZE => $decoder->maxSize]);
++    66   293x          $this->credit = $quic->availableBidirectional();
++    67   293x          $this->settle();
+     68             }
+     69
+     70             /**
+     71              * @param list<array{string, string}> $fields
+     72              * @param Closure(): ?string $body
+     73              * @param Closure(int, list<array{string, string}>): BodySink $sinkFor
+     74              * @return array{int, list<array{string, string}>, BodySink}
+     75              */
+     76             #[Override]
++    77   290x      public function send(array $fields, Closure $body, bool $head, Deadline $deadline, Closure $sinkFor): array
+     78             {
++    79   290x          $stream = new RequestStream($head, $sinkFor, $this->decoder);
++    80   290x          $concluded = false;
+     81
+     82                 try {
++    83   290x              $this->open($stream, $fields, $deadline);
++    84   290x              $this->upload($stream, $fields, $body, $deadline);
++    85   290x              $this->await(static fn(): bool => !$stream->open(), $deadline);
++    86   281x              $result = $stream->result();
++    87   217x              $this->quietly(fn() => $this->conclude($stream, ErrorCode::NoError));
++    88   217x              $concluded = true;
+     89
++    90   217x              return $result;
++    91   120x          } catch (Failure $error) {
++    92    58x              throw $error->sent === null ? new Failure($error->failure, $error->failure === NetworkFailure::Timeout ? 'the timeout passed' : $error->getMessage(), $stream->written > 0, $error->stale, $error) : $error;
+     93                 } finally {
++    94   290x              if (!$concluded) {
++    95   120x                  $this->quietly(function () use ($stream): void {
++    96   120x                      if ($stream->id >= 0 && $stream->open() && !$this->closed()) {
++    97    19x                          $this->abandon($stream, ErrorCode::RequestCancelled);
+     98                             }
+     99
++   100   119x                      $this->conclude($stream, ErrorCode::RequestCancelled);
++   101   120x                  });
+    102                     }
+    103
++   104   290x              unset($this->requests[$stream->id]);
++   105   290x              $this->quic->keepAlive($this->requests !== []);
++   106   290x              $this->drive();
++   107   290x              $this->interrupt();
+    108                 }
+    109             }
     110
-+   111   278x              if ($this->pumping instanceof Fiber) {
-+   112     8x                  Loop::running()->interrupt($this->pumping);
-    113                     }
-    114                 }
+    111             #[Override]
++   112     3x      public function streams(): int
+    113             {
++   114     3x          return count($this->requests);
     115             }
     116
     117             #[Override]
-+   118     3x      public function streams(): int
++   118    28x      public function limit(): int
     119             {
-+   120     3x          return count($this->requests);
++   120    28x          return $this->closed() ? 0 : count($this->requests) + $this->quic->availableBidirectional();
     121             }
     122
     123             #[Override]
-+   124    27x      public function limit(): int
++   124   292x      public function draining(): bool
     125             {
-+   126    27x          return $this->closed() ? 0 : count($this->requests) + $this->quic->availableBidirectional();
++   126   292x          return $this->peers->goaway() !== null;
     127             }
     128
     129             #[Override]
-+   130   279x      public function draining(): bool
++   130   292x      public function closed(): bool
     131             {
-+   132   279x          return $this->peers->goaway() !== null;
++   132   292x          return !$this->open || $this->quic->closed();
     133             }
     134
     135             #[Override]
-+   136   279x      public function closed(): bool
++   136   168x      public function alive(): bool
     137             {
-+   138   279x          return !$this->open || $this->quic->closed();
-    139             }
-    140
-    141             #[Override]
-+   142   167x      public function alive(): bool
-    143             {
-+   144   167x          $this->drive();
-    145
-+   146   167x          return !$this->closed() && !$this->draining();
-    147             }
-    148
-+   149   279x      private function drive(): void
-    150             {
-    151                 try {
-+   152   279x              if (!$this->closed()) {
-+   153   279x                  $this->guarded(function (): void {
-+   154   234x                      $this->quic->process();
-+   155   234x                      $this->pass();
-+   156   279x                  });
-    157                     }
-+   158     1x          } catch (Failure $failure) {
-+   159     1x              $this->broken($failure);
-    160                 }
-    161             }
-    162
-    163             /** @param list<array{string, string}> $fields */
-+   164   278x      private function open(RequestStream $stream, array $fields, Deadline $deadline): void
-    165             {
-+   166   278x          $this->await(fn(): bool => $this->closed() || $this->draining() || $this->quic->availableBidirectional() > 0, $deadline);
-    167
-+   168   278x          if ($this->closed()) {
-+   169    11x              throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
-    170                 }
-    171
-+   172   278x          if ($this->draining()) {
-+   173     1x              throw self::goingAway();
-    174                 }
-    175
-+   176   278x          Oversized::check($fields, $this->peers->maxFieldSection, 'SETTINGS_MAX_FIELD_SECTION_SIZE');
-+   177   278x          $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
-+   178   278x          $this->requests[$stream->id] = $stream;
-+   179   278x          $this->quic->keepAlive(true);
-+   180   278x          --$this->credit;
-    181             }
-    182
-    183             /**
-    184              * @param list<array{string, string}> $fields
-    185              * @param Closure(): ?string $body
-    186              */
-+   187   278x      private function upload(RequestStream $stream, array $fields, Closure $body, Deadline $deadline): void
-    188             {
-+   189   278x          $pending = $body();
-+   190   278x          $this->write($stream, Frames::encode(FrameType::HEADERS, $this->encoder->encode($fields)), $pending === null, $deadline);
-    191
-+   192   278x          while ($pending !== null && $stream->uploading()) {
-+   193    65x              $next = $body();
-+   194    65x              $this->write($stream, Frames::encode(FrameType::DATA, $pending), $next === null, $deadline);
-+   195    65x              $pending = $next;
-    196                 }
-    197             }
-    198
-+   199   278x      private function write(RequestStream $stream, string $bytes, bool $fin, Deadline $deadline): void
-    200             {
-    201                 try {
-+   202   278x              while ($stream->uploading()) {
-+   203   278x                  if ($this->turn($stream)) {
-+   204   278x                      $written = $this->quic->write($stream->id, $bytes, $fin);
-+   205   278x                      $stream->wrote($written);
-+   206   278x                      $bytes = substr($bytes, $written);
-    207
-+   208   278x                      if ($bytes === '') {
-+   209   278x                          if ($fin) {
-+   210   276x                              $stream->closeSending();
-    211                                 }
-    212
-+   213   278x                          return;
-    214                             }
-    215
-+   216    17x                      $this->leave($stream);
-    217                         }
-    218
-+   219    17x                  $this->writers[$stream->id] ??= $stream;
-+   220    17x                  $this->await(fn(): bool => !$stream->uploading() || ($this->turn($stream) && $this->quic->writable($stream->id) > 0), $deadline);
-    221                     }
-    222                 } finally {
-+   223   278x              $this->leave($stream);
-    224                 }
-    225             }
-    226
-+   227   278x      private function turn(RequestStream $stream): bool
-    228             {
-+   229   278x          foreach ($this->writers as $id => $waiting) {
-+   230    17x              if ($id === $stream->id) {
-+   231    17x                  return true;
++   138   168x          $this->drive();
+    139
++   140   168x          return !$this->closed() && !$this->draining();
+    141             }
+    142
++   143   292x      private function drive(): void
+    144             {
+    145                 try {
++   146   292x              if (!$this->closed()) {
++   147   292x                  $this->guarded(function (): void {
++   148   246x                      $this->quic->process();
++   149   246x                      $this->pass();
++   150   292x                  });
+    151                     }
++   152     1x          } catch (Failure $failure) {
++   153     1x              $this->broken($failure);
+    154                 }
+    155             }
+    156
+    157             /** @param list<array{string, string}> $fields */
++   158   290x      private function open(RequestStream $stream, array $fields, Deadline $deadline): void
+    159             {
++   160   290x          $this->await(fn(): bool => $this->closed() || $this->draining() || $this->quic->availableBidirectional() > 0, $deadline);
+    161
++   162   290x          if ($this->closed()) {
++   163    11x              throw new Failure(NetworkFailure::Closed, 'the HTTP/3 connection closed before the request was sent', false, true);
+    164                 }
+    165
++   166   290x          if ($this->draining()) {
++   167     1x              throw self::goingAway();
+    168                 }
+    169
++   170   290x          Oversized::check($fields, $this->peers->maxFieldSection, 'SETTINGS_MAX_FIELD_SECTION_SIZE');
++   171   290x          $stream->opened($this->quic->openBidirectional() ?? throw new LogicException('QUIC granted no bidirectional stream despite reporting credit.'));
++   172   290x          $this->stale = true;
++   173   290x          $this->requests[$stream->id] = $stream;
++   174   290x          $this->quic->keepAlive(true);
++   175   290x          --$this->credit;
+    176             }
+    177
+    178             /**
+    179              * @param list<array{string, string}> $fields
+    180              * @param Closure(): ?string $body
+    181              */
++   182   290x      private function upload(RequestStream $stream, array $fields, Closure $body, Deadline $deadline): void
+    183             {
++   184   290x          $pending = $body();
++   185   290x          $this->write($stream, Frames::encode(FrameType::HEADERS, $this->encoder->encode($fields)), $pending === null, $deadline);
+    186
++   187   290x          while ($pending !== null && $stream->uploading()) {
++   188    65x              $next = $body();
++   189    65x              $this->write($stream, Frames::encode(FrameType::DATA, $pending), $next === null, $deadline);
++   190    65x              $pending = $next;
+    191                 }
+    192             }
+    193
++   194   290x      private function write(RequestStream $stream, string $bytes, bool $fin, Deadline $deadline): void
+    195             {
+    196                 try {
++   197   290x              while ($stream->uploading()) {
++   198   290x                  if ($this->turn($stream)) {
++   199   290x                      $written = $this->quic->write($stream->id, $bytes, $fin);
++   200   290x                      $this->stale = true;
++   201   290x                      $stream->wrote($written);
++   202   290x                      $bytes = substr($bytes, $written);
+    203
++   204   290x                      if ($bytes === '') {
++   205   290x                          if ($fin) {
++   206   288x                              $stream->closeSending();
+    207                                 }
+    208
++   209   290x                          return;
+    210                             }
+    211
++   212    17x                      $this->leave($stream);
+    213                         }
+    214
++   215    17x                  $this->writers[$stream->id] ??= $stream;
++   216    17x                  $this->await(fn(): bool => !$stream->uploading() || ($this->turn($stream) && $this->quic->writable($stream->id) > 0), $deadline);
+    217                     }
+    218                 } finally {
++   219   290x              $this->leave($stream);
+    220                 }
+    221             }
+    222
++   223   290x      private function turn(RequestStream $stream): bool
+    224             {
++   225   290x          foreach ($this->writers as $id => $waiting) {
++   226    17x              if ($id === $stream->id) {
++   227    17x                  return true;
+    228                     }
+    229
++   230     1x              if ($waiting->uploading() && $this->quic->writable($id) > 0) {
++   231     1x                  return false;
     232                     }
-    233
-+   234     1x              if ($waiting->uploading() && $this->quic->writable($id) > 0) {
-+   235     1x                  return false;
-    236                     }
-    237                 }
-    238
-+   239   278x          return true;
-    240             }
-    241
-+   242   278x      private function leave(RequestStream $stream): void
-    243             {
-+   244   278x          if (!isset($this->writers[$stream->id])) {
-+   245   278x              return;
-    246                 }
+    233                 }
+    234
++   235   290x          return true;
+    236             }
+    237
++   238   290x      private function leave(RequestStream $stream): void
+    239             {
++   240   290x          if (!isset($this->writers[$stream->id])) {
++   241   290x              return;
+    242                 }
+    243
++   244    17x          unset($this->writers[$stream->id]);
++   245    17x          $this->interrupt();
+    246             }
     247
-+   248    17x          unset($this->writers[$stream->id]);
-+   249    17x          $this->wake();
-    250
-+   251    17x          if ($this->pumping instanceof Fiber && $this->pumping !== Fiber::getCurrent()) {
-+   252     1x              Loop::running()->interrupt($this->pumping);
+    248             /** @param Closure(): bool $done */
++   249   290x      private function await(Closure $done, Deadline $deadline): void
+    250             {
++   251   290x          while (!$done()) {
++   252   290x              $this->take($done, $deadline);
     253                 }
     254             }
     255
     256             /** @param Closure(): bool $done */
-+   257   278x      private function await(Closure $done, Deadline $deadline): void
++   257   290x      private function take(Closure $done, Deadline $deadline): void
     258             {
-+   259   278x          while (!$done()) {
-+   260   278x              if ($this->pumping instanceof Fiber) {
-+   261    22x                  $this->park($deadline);
-    262
-+   263    22x                  continue;
-    264                     }
-    265
-+   266   278x              $this->pumping = Fiber::getCurrent();
-    267
-    268                     try {
-+   269   278x                  $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
-+   270   278x                      $this->pass();
++   259   290x          if ($this->reading) {
++   260    27x              if ($this->stale) {
++   261    26x                  $this->stale = false;
++   262    26x                  $this->kick->wake();
+    263                     }
+    264
++   265    27x              if (!$this->waiters->wait($deadline->remaining())) {
++   266     3x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+    267                     }
+    268
++   269    27x              return;
+    270                 }
     271
-+   272   278x                      return $done();
-+   273   278x                  }, $deadline));
-    274                     } finally {
-+   275   278x                  $this->pumping = null;
-+   276   278x                  $this->wake();
-    277                     }
-    278                 }
-    279             }
-    280
-    281             /** @param Closure(): void $cleanup */
-+   282   278x      private function quietly(Closure $cleanup): void
-    283             {
-    284                 try {
-+   285   278x              $cleanup();
-+   286     2x          } catch (Failure) {
-    287                 }
-    288             }
-    289
-    290             /** @param Closure(): void $run */
-+   291   279x      private function guarded(Closure $run): void
-    292             {
-    293                 try {
-+   294   279x              $run();
-+   295    82x          } catch (ProtocolError $error) {
-+   296    34x              $this->fail($error);
-+   297    48x          } catch (Failure $failure) {
-+   298    48x              if (!$this->quic->closed()) {
-+   299    14x                  throw $failure;
-    300                     }
-    301
-+   302    34x              $this->broken($failure);
-    303                 }
-    304             }
-    305
-+   306    22x      private function park(Deadline $deadline): void
-    307             {
-+   308    22x          $fiber = Fiber::getCurrent() ?? throw new LogicException('An HTTP/3 stream waits only inside Loop::run().');
-+   309    22x          $id = spl_object_id($fiber);
-+   310    22x          $this->parked[$id] = $fiber;
-    311
-+   312    22x          $timer = $this->closed() ? null : $this->quic->nextTimer();
-+   313    22x          $due = $timer === null ? null : hrtime(true) + (int) ($timer * 1e9);
-    314
-    315                 try {
-+   316    22x              $woken = Loop::running()->park($timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-    317                 } finally {
-+   318    22x              unset($this->parked[$id]);
-    319                 }
++   272   290x          $this->reading = true;
+    273
+    274                 try {
++   275   290x              $this->guarded(fn() => Driver::until($this->quic, function () use ($done): bool {
++   276   290x                  $this->pass($this->budget->pace(...));
++   277   290x                  $this->stale = false;
+    278
++   279   290x                  if ($done()) {
++   280   225x                      return true;
+    281                         }
+    282
++   283   285x                  $this->budget->rest();
+    284
++   285   285x                  return false;
++   286   290x              }, $deadline, $this->kick));
+    287                 } finally {
++   288   290x              $this->reading = false;
++   289   290x              $this->waiters->wakeAll();
+    290                 }
+    291             }
+    292
++   293   290x      private function interrupt(): void
+    294             {
++   295   290x          if ($this->reading) {
++   296     8x              $this->kick->wake();
+    297                 }
+    298             }
+    299
+    300             /** @param Closure(): void $cleanup */
++   301   290x      private function quietly(Closure $cleanup): void
+    302             {
+    303                 try {
++   304   290x              $cleanup();
++   305     2x          } catch (Failure) {
+    306                 }
+    307             }
+    308
+    309             /** @param Closure(): void $run */
++   310   292x      private function guarded(Closure $run): void
+    311             {
+    312                 try {
++   313   292x              $run();
++   314    89x          } catch (ProtocolError $error) {
++   315    34x              $this->fail($error);
++   316    55x          } catch (Failure $failure) {
++   317    49x              if (!$this->quic->closed()) {
++   318    14x                  throw $failure;
+    319                     }
     320
-+   321    22x          if ($woken) {
-+   322    22x              return;
-    323                 }
++   321    35x              $this->broken($failure);
+    322                 }
+    323             }
     324
-+   325     7x          if ($deadline->passed()) {
-+   326     4x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
-    327                 }
-    328
-+   329     4x          if ($due !== null && $this->passed >= $due) {
-+   330     2x              return;
-    331                 }
-    332
-+   333     2x          $this->drive();
-    334
-+   335     2x          if ($this->pumping instanceof Fiber) {
-+   336     2x              Loop::running()->interrupt($this->pumping);
-    337                 }
-    338             }
-    339
-+   340   279x      private function wake(): void
-    341             {
-+   342   279x          foreach ($this->parked as $fiber) {
-+   343    22x              Loop::running()->wake($fiber);
-    344                 }
-    345             }
-    346
-+   347   279x      private function pass(): void
-    348             {
-+   349   279x          $this->passed = hrtime(true);
-+   350   279x          $this->settle();
-    351
-+   352   279x          if ($this->control !== null && $this->quic->stopReceived($this->control) !== null) {
-+   353     1x              throw new ProtocolError(ErrorCode::ClosedCriticalStream, "the server sent STOP_SENDING on this client's control stream, which must stay open as long as the connection");
-    354                 }
-    355
-+   356   279x          $this->peers->read();
-+   357   279x          $goaway = $this->peers->goaway();
-    358
-+   359   279x          foreach ($this->requests as $stream) {
-+   360   278x              if ($stream->open()) {
-+   361   278x                  $this->receive($stream);
-    362                     }
+    325             /** @param ?Closure(): bool $pace */
++   326   292x      private function pass(?Closure $pace = null): void
+    327             {
++   328   292x          $this->settle();
+    329
++   330   292x          if ($this->control !== null && $this->quic->stopReceived($this->control) !== null) {
++   331     1x              throw new ProtocolError(ErrorCode::ClosedCriticalStream, "the server sent STOP_SENDING on this client's control stream, which must stay open as long as the connection");
+    332                 }
+    333
++   334   292x          $this->peers->read();
++   335   292x          $goaway = $this->peers->goaway();
+    336
++   337   292x          foreach ($this->requests as $stream) {
++   338   290x              if ($stream->open()) {
++   339   290x                  $this->receive($stream, $pace);
+    340                     }
+    341
++   342   290x              if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
++   343     3x                  $stream->fail(self::goingAway($stream->begun()));
++   344     3x                  $this->abandon($stream, ErrorCode::RequestCancelled);
+    345                     }
+    346                 }
+    347
++   348   292x          $this->waiters->wakeAll();
++   349   292x          $available = $this->quic->availableBidirectional();
+    350
++   351   292x          if ($available > $this->credit && $this->onLimit instanceof Closure) {
++   352     2x              ($this->onLimit)();
+    353                 }
+    354
++   355   292x          $this->credit = $available;
+    356             }
+    357
++   358   293x      private function settle(): void
+    359             {
++   360   293x          if ($this->preface === '') {
++   361   292x              return;
+    362                 }
     363
-+   364   278x              if ($stream->open() && $goaway !== null && $stream->id >= $goaway) {
-+   365     3x                  $stream->fail(self::goingAway($stream->begun()));
-+   366     3x                  $this->abandon($stream, ErrorCode::RequestCancelled);
-    367                     }
-    368                 }
-    369
-+   370   279x          $this->wake();
-+   371   279x          $available = $this->quic->availableBidirectional();
-    372
-+   373   279x          if ($available > $this->credit && $this->onLimit instanceof Closure) {
-+   374     2x              ($this->onLimit)();
-    375                 }
++   364   293x          $this->control ??= $this->quic->openUnidirectional();
++   365   292x          $this->stale = true;
+    366
++   367   292x          if ($this->control !== null) {
++   368   292x              $this->preface = substr($this->preface, $this->quic->write($this->control, $this->preface));
+    369                 }
+    370             }
+    371
+    372             /** @param ?Closure(): bool $pace */
++   373   290x      private function receive(RequestStream $stream, ?Closure $pace): void
+    374             {
++   375   290x          $reset = $this->quic->resetReceived($stream->id);
     376
-+   377   279x          $this->credit = $available;
-    378             }
++   377   290x          if ($reset !== null) {
++   378    18x              $stream->fail(self::refused($reset, $stream->begun() || ($this->quic->resetFinalSize($stream->id) ?? 0) > 0));
     379
-+   380   280x      private function settle(): void
-    381             {
-+   382   280x          if ($this->preface === '') {
-+   383   279x              return;
-    384                 }
-    385
-+   386   280x          $this->control ??= $this->quic->openUnidirectional();
-    387
-+   388   279x          if ($this->control !== null) {
-+   389   279x              $this->preface = substr($this->preface, $this->quic->write($this->control, $this->preface));
-    390                 }
-    391             }
-    392
-+   393   278x      private function receive(RequestStream $stream): void
-    394             {
-+   395   278x          $reset = $this->quic->resetReceived($stream->id);
-    396
-+   397   278x          if ($reset !== null) {
-+   398    18x              $stream->fail(self::refused($reset, $stream->begun() || ($this->quic->resetFinalSize($stream->id) ?? 0) > 0));
-    399
-+   400    18x              return;
-    401                 }
++   380    18x              return;
+    381                 }
+    382
++   383   290x          if ($this->quic->stopReceived($stream->id) !== null) {
++   384    11x              $stream->stoppedByServer();
+    385                 }
+    386
++   387   290x          $received = false;
+    388
+    389                 try {
++   390   290x              $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id), $pace);
++   391   290x              $received = true;
+    392                 } finally {
++   393   290x              if (!$received && !$stream->open() && isset($this->requests[$stream->id]) && !$this->closed()) {
++   394     3x                  $this->quietly(fn() => $this->abandon($stream, ErrorCode::RequestCancelled));
+    395                     }
+    396                 }
+    397
++   398   290x          if ($code instanceof ErrorCode) {
++   399    24x              $this->abandon($stream, $code);
+    400                 }
+    401             }
     402
-+   403   278x          if ($this->quic->stopReceived($stream->id) !== null) {
-+   404    11x              $stream->stoppedByServer();
-    405                 }
-    406
-+   407   278x          $code = $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
-    408
-+   409   278x          if ($code instanceof ErrorCode) {
-+   410    24x              $this->abandon($stream, $code);
-    411                 }
++   403    18x      private static function refused(int $code, bool $begun): Unprocessed|Failure
+    404             {
++   405    18x          if ($code === ErrorCode::RequestRejected->value) {
++   406    13x              return $begun
++   407     9x                  ? new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s after it had begun to answer, so sending the request again may repeat its effect', ErrorCode::describe($code)), true)
++   408    13x                  : new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe($code)));
+    409                 }
+    410
++   411     5x          return new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($code)), true);
     412             }
     413
-+   414    18x      private static function refused(int $code, bool $begun): Unprocessed|Failure
++   414     3x      private static function goingAway(bool $begun = false): Unprocessed|Failure
     415             {
-+   416    18x          if ($code === ErrorCode::RequestRejected->value) {
-+   417    13x              return $begun
-+   418     9x                  ? new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s after it had begun to answer, so sending the request again may repeat its effect', ErrorCode::describe($code)), true)
-+   419    13x                  : new Unprocessed(sprintf('the server refused the request with %s before processing it', ErrorCode::describe($code)));
-    420                 }
-    421
-+   422     5x          return new Failure(NetworkFailure::Closed, sprintf('the server reset the request stream with %s. Retry the request; if it keeps happening, report it to the server operator.', ErrorCode::describe($code)), true);
-    423             }
-    424
-+   425     3x      private static function goingAway(bool $begun = false): Unprocessed|Failure
-    426             {
-+   427     3x          return $begun
-+   428     1x              ? new Failure(NetworkFailure::Closed, 'the server is closing the HTTP/3 connection (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect', true)
-+   429     3x              : new Unprocessed('the server is closing the HTTP/3 connection (GOAWAY) before processing the request');
-    430             }
-    431
-+   432    41x      private function abandon(RequestStream $stream, ErrorCode $code): void
-    433             {
-+   434    41x          $this->quic->stop($stream->id, $code->value);
-+   435    41x          $this->quic->reset($stream->id, $code->value);
-+   436    40x          $stream->closeSending();
-    437             }
-    438
-+   439   277x      private function conclude(RequestStream $stream, ErrorCode $code): void
-    440             {
-+   441   277x          if ($stream->id >= 0 && !$stream->sendClosed && !$this->closed() && $this->quic->stopReceived($stream->id) === null) {
-+   442     7x              $this->quic->reset($stream->id, $code->value);
-+   443     6x              $stream->closeSending();
-    444                 }
-    445             }
-    446
-+   447    34x      private function fail(ProtocolError $error): void
-    448             {
-+   449    34x          $broke = new ProtocolError($error->error, sprintf('the server broke HTTP/3: %s, so this client closed the connection with %s', lcfirst(rtrim($error->getMessage(), '.')), ErrorCode::describe($error->error->value)));
-+   450    34x          $this->open = false;
-    451
-+   452    34x          foreach ($this->requests as $stream) {
-+   453    34x              if ($stream->open()) {
-+   454    34x                  $stream->fail($broke);
-    455                     }
-    456                 }
-    457
-+   458    34x          $this->quic->close($error->error->value, $error->getMessage());
-    459             }
-    460
-+   461    35x      private function broken(Failure $failure): void
-    462             {
-+   463    35x          $this->open = false;
-    464
-+   465    35x          foreach ($this->requests as $stream) {
-+   466    28x              $this->salvage($stream);
-    467
-+   468    28x              if ($stream->open()) {
-+   469    14x                  $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered(), $failure));
-    470                     }
-    471                 }
-    472             }
-    473
-+   474    28x      private function salvage(RequestStream $stream): void
-    475             {
-    476                 try {
-+   477    28x              if ($stream->open()) {
-+   478    28x                  $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
-    479                     }
-+   480    10x          } catch (Failure|ProtocolError) {
-    481                 }
-    482             }
-    483         }
++   416     3x          return $begun
++   417     1x              ? new Failure(NetworkFailure::Closed, 'the server is closing the HTTP/3 connection (GOAWAY) and abandoned this request after it had begun to answer, so sending the request again may repeat its effect', true)
++   418     3x              : new Unprocessed('the server is closing the HTTP/3 connection (GOAWAY) before processing the request');
+    419             }
+    420
++   421    47x      private function abandon(RequestStream $stream, ErrorCode $code): void
+    422             {
++   423    47x          $this->quic->stop($stream->id, $code->value);
++   424    47x          $this->quic->reset($stream->id, $code->value);
++   425    46x          $this->stale = true;
++   426    46x          $stream->closeSending();
+    427             }
+    428
++   429   289x      private function conclude(RequestStream $stream, ErrorCode $code): void
+    430             {
++   431   289x          if ($stream->id >= 0 && !$stream->sendClosed && !$this->closed() && $this->quic->stopReceived($stream->id) === null) {
++   432     7x              $this->quic->reset($stream->id, $code->value);
++   433     6x              $this->stale = true;
++   434     6x              $stream->closeSending();
+    435                 }
+    436             }
+    437
++   438    34x      private function fail(ProtocolError $error): void
+    439             {
++   440    34x          $broke = new ProtocolError($error->error, sprintf('the server broke HTTP/3: %s, so this client closed the connection with %s', lcfirst(rtrim($error->getMessage(), '.')), ErrorCode::describe($error->error->value)));
++   441    34x          $this->open = false;
+    442
++   443    34x          foreach ($this->requests as $stream) {
++   444    34x              if ($stream->open()) {
++   445    34x                  $stream->fail($broke);
+    446                     }
+    447                 }
+    448
++   449    34x          $this->kick->wake();
++   450    34x          $this->quic->close($error->error->value, $error->getMessage());
+    451             }
+    452
++   453    36x      private function broken(Failure $failure): void
+    454             {
++   455    36x          $this->open = false;
+    456
++   457    36x          foreach ($this->requests as $stream) {
++   458    30x              $this->salvage($stream);
+    459
++   460    30x              if ($stream->open()) {
++   461    16x                  $stream->fail(new Failure($failure->failure, $failure->getMessage(), $stream->written > 0, !$stream->answered(), $failure));
+    462                     }
+    463                 }
+    464             }
+    465
++   466    30x      private function salvage(RequestStream $stream): void
+    467             {
+    468                 try {
++   469    30x              if ($stream->open()) {
++   470    30x                  $stream->receive($this->quic->read($stream->id), $this->quic->finished($stream->id));
+    471                     }
++   472    12x          } catch (Failure|ProtocolError) {
+    473                 }
+    474             }
+    475         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Exceptions/ScopeClosed.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Exceptions/ScopeClosed.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class ScopeClosed extends LogicException
      10         {
      11             /** @internal */
-+    12     3x      public function __construct()
++    12     4x      public function __construct()
      13             {
-+    14     3x          parent::__construct('This scope has already returned. Spawn tasks before Scope::open() returns.');
++    14     4x          parent::__construct('This scope has already returned. Spawn tasks before Scope::open() returns.');
      15             }
      16         }
 ```

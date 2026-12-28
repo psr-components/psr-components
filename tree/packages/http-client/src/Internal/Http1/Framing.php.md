@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 25 of 25.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Http1/Framing.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http1/Framing.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -26,21 +26,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9          */
      10         final readonly class Framing
      11         {
-+    12   672x      private function __construct(public FramingKind $kind, public int $length = 0) {}
++    12   705x      private function __construct(public FramingKind $kind, public int $length = 0) {}
      13
-+    14   432x      public static function none(): self
++    14   461x      public static function none(): self
      15             {
-+    16   432x          return new self(FramingKind::None);
++    16   461x          return new self(FramingKind::None);
      17             }
      18
-+    19   363x      public static function length(int $length): self
++    19   381x      public static function length(int $length): self
      20             {
-+    21   363x          return new self(FramingKind::Length, $length);
++    21   381x          return new self(FramingKind::Length, $length);
      22             }
      23
-+    24    46x      public static function chunked(): self
++    24    47x      public static function chunked(): self
      25             {
-+    26    46x          return new self(FramingKind::Chunked);
++    26    47x          return new self(FramingKind::Chunked);
      27             }
      28
 +    29     8x      public static function untilClose(): self
@@ -48,16 +48,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    31     8x          return new self(FramingKind::UntilClose);
      32             }
      33
-+    34   258x      public static function forResponse(ResponseHead $head, string $method): self
++    34   274x      public static function forResponse(ResponseHead $head, string $method): self
      35             {
-+    36   258x          if (strtoupper($method) === 'HEAD' || $head->status < 200 || $head->status === 204 || $head->status === 304) {
++    36   274x          if (strtoupper($method) === 'HEAD' || $head->status < 200 || $head->status === 204 || $head->status === 304) {
 +    37    23x              return self::none();
      38                 }
      39
-+    40   238x          $codings = $head->header('Transfer-Encoding');
-+    41   238x          $lengths = $head->header('Content-Length');
++    40   254x          $codings = $head->header('Transfer-Encoding');
++    41   254x          $lengths = $head->header('Content-Length');
      42
-+    43   238x          if ($codings !== []) {
++    43   254x          if ($codings !== []) {
 +    44    22x              if ($lengths !== []) {
 +    45     2x                  throw new Malformed('the response sets both Transfer-Encoding and Content-Length');
      46                     }
@@ -71,23 +71,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    54    18x              return self::chunked();
      55                 }
      56
-+    57   218x          if ($lengths === []) {
++    57   234x          if ($lengths === []) {
 +    58     7x              return self::untilClose();
      59                 }
      60
-+    61   213x          $values = array_map(trim(...), explode(',', implode(',', $lengths)));
++    61   229x          $values = array_map(trim(...), explode(',', implode(',', $lengths)));
      62
-+    63   213x          foreach ($values as $value) {
-+    64   213x              if (preg_match('/^\d{1,18}$/D', $value) !== 1) {
++    63   229x          foreach ($values as $value) {
++    64   229x              if (preg_match('/^\d{1,18}$/D', $value) !== 1) {
 +    65     5x                  throw new Malformed(sprintf('the Content-Length "%s" is not a number of bytes', $value));
      66                     }
      67                 }
      68
-+    69   209x          if (count(array_unique($values)) > 1) {
++    69   225x          if (count(array_unique($values)) > 1) {
 +    70     2x              throw new Malformed('the response has conflicting Content-Length values');
      71                 }
      72
-+    73   207x          return self::length((int) $values[0]);
++    73   223x          return self::length((int) $values[0]);
      74             }
      75         }
 ```

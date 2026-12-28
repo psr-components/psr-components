@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Driver.php`
 
-**100.0%** of lines covered: 13 of 13.
+**100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Quic/Driver.php) at `1b0cf3b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Driver.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-28 | no change | 100.0% | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) |
 | 2026-12-21 | added | 100.0% | [#55 feat\(http-client\): QUIC v1 transport in PHP for HTTP/3](https://github.com/psr-components/psr-components/pull/55) |
 
 ## Source
@@ -28,52 +29,50 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       5         namespace PsrComponents\Http\Client\Internal\Quic;
       6
       7         use Closure;
-      8         use PsrComponents\Http\Client\Internal\Io\Deadline;
-      9         use PsrComponents\Http\Client\Internal\Io\Failure;
-     10         use PsrComponents\Http\Client\Internal\Io\Loop;
-     11         use PsrComponents\Http\Client\NetworkFailure;
-     12         use Throwable;
-     13
-     14         /**
-     15          * @internal
-     16          */
-     17         final class Driver
-     18         {
-     19             /** @param Closure(): bool $done */
-+    20   428x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline): void
-     21             {
-+    22   428x          while (self::processed($connection, $done) && !$done()) {
-+    23   416x              if ($deadline->passed()) {
-+    24    27x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
-     25                     }
-     26
-+    27   416x              $timer = $connection->nextTimer();
-     28
-     29                     try {
-+    30   416x                  Loop::running()->readable($connection->socket(), $timer === null ? $deadline : $deadline->earlier(Deadline::in($timer)));
-+    31    61x              } catch (Failure) {
-     32                     }
-     33                 }
-     34             }
-     35
-     36             /** @param Closure(): bool $done */
-+    37   428x      private static function processed(QuicConnection $connection, Closure $done): bool
-     38             {
-     39                 try {
-+    40   428x              $connection->process();
-+    41    81x          } catch (Failure $failure) {
-     42                     try {
-+    43    81x                  $satisfied = $done();
-+    44    65x              } catch (Throwable) {
-+    45    65x                  throw $failure;
-     46                     }
-     47
-+    48    17x              return $satisfied ? false : throw $failure;
-     49                 }
-     50
-+    51   416x          return true;
-     52             }
-     53         }
+      8         use PsrComponents\Async\Condition;
+      9         use PsrComponents\Http\Client\Internal\Io\Deadline;
+     10         use PsrComponents\Http\Client\Internal\Io\Failure;
+     11         use PsrComponents\Http\Client\Internal\Io\Ready;
+     12         use PsrComponents\Http\Client\NetworkFailure;
+     13         use Throwable;
+     14
+     15         /**
+     16          * @internal
+     17          */
+     18         final class Driver
+     19         {
+     20             /** @param Closure(): bool $done */
++    21   448x      public static function until(QuicConnection $connection, Closure $done, Deadline $deadline, ?Condition $kick = null): void
+     22             {
++    23   448x          while (self::processed($connection, $done) && !$done()) {
++    24   429x              if ($deadline->passed()) {
++    25    27x                  throw new Failure(NetworkFailure::Timeout, "the timeout passed while waiting for the server over QUIC. Raise the client's timeout if the server is slow to answer.");
+     26                     }
+     27
++    28   429x              $timer = $connection->nextTimer();
+     29
++    30   429x              Ready::readable($connection->socket(), $timer === null ? $deadline->remaining() : min($deadline->remaining(), $timer), $kick);
+     31                 }
+     32             }
+     33
+     34             /** @param Closure(): bool $done */
++    35   448x      private static function processed(QuicConnection $connection, Closure $done): bool
+     36             {
+     37                 try {
++    38   448x              $connection->process();
++    39    79x          } catch (Failure $failure) {
+     40                     try {
++    41    79x                  $satisfied = $done();
++    42    63x              } catch (Throwable) {
++    43    63x                  throw $failure;
+     44                     }
+     45
++    46    17x              return $satisfied ? false : throw $failure;
+     47                 }
+     48
++    49   434x          return true;
+     50             }
+     51         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

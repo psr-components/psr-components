@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 73 of 73.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/http-client/src/Testing/FakeClient.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Testing/FakeClient.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -46,15 +46,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29             /**
      30              * @param ResponseInterface|Closure(RequestInterface): ResponseInterface|list<ResponseInterface|NetworkFailure> $response
      31              */
-+    32   208x      public function respond(string $pattern, ResponseInterface|Closure|array $response): void
++    32   224x      public function respond(string $pattern, ResponseInterface|Closure|array $response): void
      33             {
-+    34   208x          $parsed = Pattern::parse($pattern);
++    34   224x          $parsed = Pattern::parse($pattern);
      35
-+    36   207x          if (is_array($response)) {
++    36   223x          if (is_array($response)) {
 +    37    45x              $response = self::responses($parsed, $response);
      38                 }
      39
-+    40   205x          $this->definitions[] = [$parsed, $response instanceof ResponseInterface ? [$response] : $response];
++    40   221x          $this->definitions[] = [$parsed, $response instanceof ResponseInterface ? [$response] : $response];
      41             }
      42
 +    43    17x      public function fail(string $pattern, NetworkFailure $failure = NetworkFailure::Connect): void
@@ -63,14 +63,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46             }
      47
      48             #[Override]
-+    49   220x      public function sendRequest(RequestInterface $request): ResponseInterface
++    49   235x      public function sendRequest(RequestInterface $request): ResponseInterface
      50             {
-+    51   220x          RequestValidator::check($request);
-+    52   213x          $this->sent[] = $request;
++    51   235x          RequestValidator::check($request);
++    52   228x          $this->sent[] = $request;
      53
-+    54   213x          foreach ($this->definitions as $index => [$pattern, $answer]) {
-+    55   212x              if ($pattern->matches($request)) {
-+    56   211x                  return $this->answer($index, $pattern, $answer, $request);
++    54   228x          foreach ($this->definitions as $index => [$pattern, $answer]) {
++    55   227x              if ($pattern->matches($request)) {
++    56   226x                  return $this->answer($index, $pattern, $answer, $request);
      57                     }
      58                 }
      59
@@ -78,9 +78,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      61             }
      62
      63             /** @return list<RequestInterface> */
-+    64    71x      public function sent(): array
++    64    76x      public function sent(): array
      65             {
-+    66    71x          return $this->sent;
++    66    76x          return $this->sent;
      67             }
      68
 +    69     1x      public function reset(): void
@@ -151,31 +151,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     134             }
     135
     136             /** @param Closure|list<ResponseInterface|NetworkFailure>|NetworkFailure $answer */
-+   137   211x      private function answer(int $index, Pattern $pattern, Closure|array|NetworkFailure $answer, RequestInterface $request): ResponseInterface
++   137   226x      private function answer(int $index, Pattern $pattern, Closure|array|NetworkFailure $answer, RequestInterface $request): ResponseInterface
     138             {
-+   139   211x          if ($answer instanceof NetworkFailure) {
++   139   226x          if ($answer instanceof NetworkFailure) {
 +   140    15x              self::simulate($answer, $request);
     141                 }
     142
-+   143   198x          if ($answer instanceof Closure) {
-+   144    31x              $response = $answer($request);
++   143   213x          if ($answer instanceof Closure) {
++   144    45x              $response = $answer($request);
     145
-+   146    20x              if (!$response instanceof ResponseInterface) {
++   146    32x              if (!$response instanceof ResponseInterface) {
 +   147     1x                  throw new InvalidExpectation('response', "The response callback for {$pattern->text} must return a ResponseInterface; it returned " . get_debug_type($response) . '.');
     148                     }
     149
-+   150    19x              return self::rewound($response);
++   150    31x              return self::rewound($response);
     151                 }
     152
-+   153   170x          $position = $this->positions[$index] ?? 0;
-+   154   170x          $this->positions[$index] = min($position + 1, count($answer) - 1);
-+   155   170x          $next = $answer[$position];
++   153   171x          $position = $this->positions[$index] ?? 0;
++   154   171x          $this->positions[$index] = min($position + 1, count($answer) - 1);
++   155   171x          $next = $answer[$position];
     156
-+   157   170x          if ($next instanceof NetworkFailure) {
++   157   171x          if ($next instanceof NetworkFailure) {
 +   158    10x              self::simulate($next, $request);
     159                 }
     160
-+   161   169x          return self::rewound($next);
++   161   170x          return self::rewound($next);
     162             }
     163
 +   164    25x      private static function simulate(NetworkFailure $failure, RequestInterface $request): never
@@ -191,15 +191,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     174                 };
     175             }
     176
-+   177   187x      private static function rewound(ResponseInterface $response): ResponseInterface
++   177   200x      private static function rewound(ResponseInterface $response): ResponseInterface
     178             {
-+   179   187x          $body = $response->getBody();
++   179   200x          $body = $response->getBody();
     180
-+   181   187x          if ($body->isSeekable()) {
-+   182   187x              $body->rewind();
++   181   200x          if ($body->isSeekable()) {
++   182   200x              $body->rewind();
     183                 }
     184
-+   185   187x          return $response;
++   185   200x          return $response;
     186             }
     187
     188             /** @return array{string, int} */

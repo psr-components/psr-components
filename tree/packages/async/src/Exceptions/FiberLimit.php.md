@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Exceptions/FiberLimit.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Exceptions/FiberLimit.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class FiberLimit extends RuntimeException
      10         {
      11             /** @internal */
-+    12    14x      public function __construct(public readonly int $fibers)
++    12    17x      public function __construct(public readonly int $fibers)
      13             {
-+    14    14x          parent::__construct(sprintf('The process cannot start another Fiber; %d are in use or promised to tasks that have not started. Run fewer tasks at once, raise vm.max_map_count, or lower fiber.stack_size.', $fibers));
++    14    17x          parent::__construct(sprintf('The process cannot start another Fiber; %d are in use or promised to tasks that have not started. Run fewer tasks at once, raise vm.max_map_count, or lower fiber.stack_size.', $fibers));
      15             }
      16         }
 ```

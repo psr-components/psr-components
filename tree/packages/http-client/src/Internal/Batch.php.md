@@ -2,13 +2,19 @@
 
 # `packages/http-client/src/Internal/Batch.php`
 
-**100.0%** of lines covered: 79 of 79.
+**100.0%** of lines covered: 65 of 65.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/09add58c2fe18b3178b4513644506a6315b955ae/packages/http-client/src/Internal/Batch.php) at `09add58`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Batch.php) at `4bbf6c8`
 
 ## Uncovered lines
 
 None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-28 | no change | 100.0% | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) |
 
 ## Source
 
@@ -21,233 +27,192 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       4
       5         namespace PsrComponents\Http\Client\Internal;
       6
-      7         use Fiber;
-      8         use Generator;
-      9         use LogicException;
-     10         use Psr\Http\Client\ClientExceptionInterface;
-     11         use Psr\Http\Client\ClientInterface;
-     12         use Psr\Http\Message\RequestInterface;
-     13         use Psr\Http\Message\ResponseInterface;
-     14         use PsrComponents\Http\Client\Exceptions\InvalidOption;
-     15         use PsrComponents\Http\Client\Internal\Io\ForeignSuspension;
-     16         use PsrComponents\Http\Client\Internal\Io\Loop;
-     17         use PsrComponents\Http\Client\Responses;
-     18         use Throwable;
-     19         use WeakMap;
+      7         use Generator;
+      8         use Psr\Http\Client\ClientExceptionInterface;
+      9         use Psr\Http\Client\ClientInterface;
+     10         use Psr\Http\Message\RequestInterface;
+     11         use Psr\Http\Message\ResponseInterface;
+     12         use PsrComponents\Async\Condition;
+     13         use PsrComponents\Async\Exceptions\Cancelled;
+     14         use PsrComponents\Async\Exceptions\ForeignSuspension;
+     15         use PsrComponents\Async\Scope;
+     16         use PsrComponents\Async\Task;
+     17         use PsrComponents\Http\Client\Exceptions\InvalidOption;
+     18         use PsrComponents\Http\Client\Responses;
+     19         use Throwable;
      20
      21         /**
      22          * @internal
      23          */
      24         final class Batch
      25         {
-     26             /** @var array<array-key, ResponseInterface> */
-     27             private array $responses = [];
-     28
-     29             /** @var array<array-key, ClientExceptionInterface> */
-     30             private array $failures = [];
-     31
-     32             /** @var array<array-key, true> */
-     33             private array $keys = [];
-     34
-     35             /**
-     36              * @var array<int, Fiber>
-     37              * @psalm-var array<int, Fiber>
-     38              * @phpstan-var array<int, Fiber<mixed, mixed, mixed, mixed>>
-     39              */
-     40             private array $inFlight = [];
-     41
-     42             private ?Throwable $stop = null;
-     43
-     44             /**
-     45              * @psalm-var WeakMap<Fiber, string>|null
-     46              * @phpstan-var WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>|null
-     47              */
-     48             private static ?WeakMap $clients = null;
-     49
-+    50    68x      private function __construct(private readonly ClientInterface $client, private readonly Loop $loop, private readonly int $limit) {}
+     26             private const int PRODUCER_BUDGET = 1_000_000;
+     27
+     28             /** @var array<array-key, ResponseInterface> */
+     29             private array $responses = [];
+     30
+     31             /** @var array<array-key, ClientExceptionInterface> */
+     32             private array $failures = [];
+     33
+     34             /** @var array<array-key, true> */
+     35             private array $keys = [];
+     36
+     37             private int $unfinished = 0;
+     38
+     39             private int $most = -1;
+     40
+     41             private bool $broken = false;
+     42
+     43             private int $producing = 0;
+     44
+     45             private readonly Condition $finished;
+     46
++    47    95x      private function __construct(private readonly ClientInterface $client, private readonly int $limit)
+     48             {
++    49    95x          $this->finished = new Condition();
+     50             }
      51
      52             /** @param iterable<mixed, mixed> $requests */
-+    53    70x      public static function send(ClientInterface $client, iterable $requests, int $limit): Responses
++    53    97x      public static function send(ClientInterface $client, iterable $requests, int $limit): Responses
      54             {
-+    55    70x          if ($limit < 1 || $limit > 512) {
++    55    97x          if ($limit < 1 || $limit > 512) {
 +    56     2x              throw new InvalidOption('limit', sprintf('must be from 1 to 512; got %d. Pass how many requests may be in flight at once, such as 10', $limit));
      57                 }
      58
-     59                 try {
-+    60    68x              $active = Loop::active();
++    59    95x          return Runner::run(static fn(): Responses => new self($client, $limit)->drive($requests), 'requests', "is an iterable whose code suspends its Fiber outside psr-components/async, such as a generator that calls Fiber::suspend(), so Client::concurrently() can't pull from it. Make that code wait through psr-components/async (Task::sleep(), Io or a Condition), or pass the requests as an array");
+     60             }
      61
-+    62    68x              if ($active instanceof Loop && Fiber::getCurrent() instanceof Fiber) {
-+    63     7x                  return new self($client, $active, $limit)->drive($requests);
-     64                     }
-     65
-+    66    67x              $loop = new Loop();
-     67
-+    68    67x              return $loop->run(static fn(): Responses => new self($client, $loop, $limit)->drive($requests));
-+    69    14x          } catch (ForeignSuspension $suspension) {
-+    70     2x              throw self::refusal($suspension);
-     71                 }
-     72             }
-     73
-+    74     4x      public static function refusal(ForeignSuspension $suspension): InvalidOption
-     75             {
-+    76     4x          $client = self::clients()[$suspension->fiber] ?? 'a client';
-     77
-+    78     4x          return new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", $client));
-     79             }
-     80
-     81             /**
-     82              * @psalm-return WeakMap<Fiber, string>
-     83              * @phpstan-return WeakMap<Fiber<mixed, mixed, mixed, mixed>, string>
-     84              */
-+    85    68x      private static function clients(): WeakMap
-     86             {
-+    87    68x          return self::$clients ??= new WeakMap();
-     88             }
-     89
-     90             /** @param iterable<mixed, mixed> $requests */
-+    91    68x      private function drive(iterable $requests): Responses
-     92             {
-+    93    68x          $controller = Fiber::getCurrent() ?? throw new LogicException('A batch runs only inside Loop::run().');
-+    94    68x          $pending = null;
-     95
-+    96    68x          $source = (static fn(): Generator => yield from $requests)();
-+    97    68x          $started = false;
-     98
-     99                 try {
-+   100    68x              while (true) {
-+   101    68x                  while (count($this->inFlight) >= $this->limit && !$this->stop instanceof Throwable) {
-+   102    10x                      $this->await();
-    103                         }
-    104
-+   105    68x                  if ($this->stop instanceof Throwable) {
-+   106     1x                      break;
++    62     3x      private static function refusal(string $client): InvalidOption
+     63             {
++    64     3x          return new InvalidOption('client', sprintf("is %s, which suspends Fibers itself, so Client::concurrently() can't drive it. Send its requests with sendRequest() one at a time, or use its own concurrency API", $client));
+     65             }
+     66
+     67             /** @param iterable<mixed, mixed> $requests */
++    68    95x      private function drive(iterable $requests): Responses
+     69             {
+     70                 try {
++    71    95x              $held = Scope::open(fn(Scope $scope): ?Throwable => $this->pull($scope, $requests));
++    72    19x          } catch (ForeignSuspension) {
++    73     3x              throw self::refusal(get_debug_type($this->client));
+     74                 }
+     75
++    76    77x          if ($held instanceof Throwable) {
++    77     5x              throw $held;
+     78                 }
+     79
++    80    72x          $responses = [];
++    81    72x          $failures = [];
+     82
++    83    72x          foreach (array_keys($this->keys) as $key) {
++    84    71x              if (isset($this->responses[$key])) {
++    85    60x                  $responses[$key] = $this->responses[$key];
+     86                     } else {
++    87    15x                  $failures[$key] = $this->failures[$key];
+     88                     }
+     89                 }
+     90
++    91    72x          return new Responses($responses, $failures);
+     92             }
+     93
+     94             /** @param iterable<mixed, mixed> $requests */
++    95    95x      private function pull(Scope $scope, iterable $requests): ?Throwable
+     96             {
++    97    95x          $timed = !is_array($requests);
++    98    95x          $source = (static fn(): Generator => yield from $requests)();
++    99    95x          $held = null;
+    100
+    101                 try {
++   102    95x              $began = $timed ? hrtime(true) : 0;
+    103
++   104    95x              for ($source->current(); $source->valid(); $source->next()) {
++   105    93x                  if ($timed) {
++   106    22x                      $this->producing += hrtime(true) - $began;
     107                         }
     108
-+   109    68x                  $started ? $source->next() : $started = true;
-    110
-+   111    68x                  if (!$source->valid()) {
-+   112    63x                      break;
-    113                         }
++   109    93x                  $key = self::key($source->key());
++   110    93x                  $request = $source->current();
++   111    93x                  $this->check($key, $request);
++   112    93x                  $this->start($scope, $key, $request);
++   113    93x                  $this->await($this->limit - 1);
     114
-+   115    67x                  $key = self::key($source->key());
-+   116    67x                  $request = $source->current();
-+   117    67x                  $this->check($key, $request);
-+   118    67x                  $this->start($controller, $key, $request);
-    119                     }
-+   120     5x          } catch (Abandoned $abandoned) {
-+   121     1x              $this->stop ??= $abandoned;
-+   122     4x          } catch (Throwable $error) {
-+   123     4x              $pending = $error;
-    124                 }
-    125
-+   126    68x          while ($this->inFlight !== [] && !$this->stop instanceof Throwable) {
-+   127    43x              $this->await();
-    128                 }
-    129
-+   130    68x          $stop = $this->stop;
++   115    93x                  if ($this->producing > self::PRODUCER_BUDGET && !$this->broken && $this->unfinished > 0) {
++   116     8x                      $this->producing = 0;
++   117     8x                      Task::pass();
+    118                         }
+    119
++   120    93x                  if ($this->broken) {
++   121     4x                      break;
+    122                         }
+    123
++   124    90x                  $began = $timed ? hrtime(true) : 0;
+    125                     }
++   126    11x          } catch (Cancelled $cancelled) {
++   127     5x              throw $cancelled;
++   128     6x          } catch (Throwable $error) {
++   129     5x              $held = $error;
+    130                 }
     131
-+   132    68x          if ($stop instanceof Throwable) {
-+   133    10x              $this->abandon();
-    134
-+   135    10x              throw $stop;
-    136                 }
-    137
-+   138    59x          if ($pending instanceof Throwable) {
-+   139     4x              throw $pending;
-    140                 }
-    141
-+   142    55x          $responses = [];
-+   143    55x          $failures = [];
-    144
-+   145    55x          foreach (array_keys($this->keys) as $key) {
-+   146    54x              if (isset($this->responses[$key])) {
-+   147    43x                  $responses[$key] = $this->responses[$key];
-    148                     } else {
-+   149    14x                  $failures[$key] = $this->failures[$key];
-    150                     }
-    151                 }
-    152
-+   153    55x          return new Responses($responses, $failures);
-    154             }
-    155
-+   156    67x      private static function key(mixed $key): int|string
-    157             {
-+   158    67x          return is_int($key) || is_string($key) ? $key : throw new InvalidOption('requests', sprintf('must use integer or string keys; got a %s key. Key each request by an integer or a string', get_debug_type($key)));
-    159             }
-    160
-    161             /** @phpstan-assert RequestInterface $request */
-+   162    67x      private function check(int|string $key, mixed $request): void
-    163             {
-+   164    67x          if (!$request instanceof RequestInterface) {
-+   165     1x              throw new InvalidOption('requests', sprintf('must hold only requests; item %s is %s. Pass an iterable of RequestInterface objects', $key, get_debug_type($request)));
-    166                 }
-    167
-+   168    67x          if (isset($this->keys[$key])) {
-+   169     1x              throw new InvalidOption('requests', sprintf('has the key %s twice. Give each request its own key', $key));
-    170                 }
-    171
-+   172    67x          $this->keys[$key] = true;
-    173             }
-    174
-    175             /**
-    176              * @psalm-param Fiber $controller
-    177              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $controller
-    178              */
-+   179    67x      private function start(Fiber $controller, int|string $key, RequestInterface $request): void
-    180             {
-+   181    67x          $spawned = $this->loop->spawn(function () use ($controller, $key, $request): void {
-+   182    67x              $self = Fiber::getCurrent();
-    183
-+   184    67x              if ($self instanceof Fiber) {
-+   185    67x                  self::clients()->offsetSet($self, get_debug_type($this->client));
-    186                     }
-    187
-    188                     try {
-+   189    67x                  $this->responses[$key] = $this->client->sendRequest($request);
-+   190    25x              } catch (ClientExceptionInterface $failure) {
-+   191    16x                  $this->failures[$key] = $failure;
-+   192    11x              } catch (Throwable $error) {
-+   193    10x                  $this->stop ??= $error;
-    194                     } finally {
-+   195    67x                  $self = Fiber::getCurrent();
-    196
-+   197    67x                  if ($self instanceof Fiber) {
-+   198    67x                      unset($this->inFlight[spl_object_id($self)], self::clients()[$self]);
-    199                         }
-    200
-+   201    67x                  $this->loop->wake($controller);
-    202                     }
-+   203    67x          });
-    204
-+   205    66x          if (!$spawned->done) {
-+   206    48x              $this->inFlight[spl_object_id($spawned->fiber)] = $spawned->fiber;
-    207                 }
-    208             }
-    209
-+   210    48x      private function await(): void
-    211             {
-    212                 try {
-+   213    48x              $this->loop->park();
-+   214     3x          } catch (Abandoned $abandoned) {
-+   215     3x              $this->stop ??= $abandoned;
-    216                 }
-    217             }
-    218
-+   219    10x      private function abandon(): void
-    220             {
-+   221    10x          foreach ($this->inFlight as $fiber) {
-+   222     7x              $this->loop->cancel($fiber);
-    223
-+   224     7x              $fiber->throw(new Abandoned('The batch stopped.'));
-    225
-+   226     7x              if (!$fiber->isTerminated()) {
-+   227     7x                  $this->loop->cancel($fiber);
-    228                     }
-    229                 }
-    230
-+   231    10x          $this->inFlight = [];
-    232             }
-    233         }
++   132    90x          $this->await(0);
+    133
++   134    85x          return $held;
+    135             }
+    136
++   137    94x      private function await(int $most): void
+    138             {
++   139    94x          while ($this->unfinished > $most) {
++   140    66x              $this->most = $most;
++   141    66x              $this->finished->wait();
++   142    59x              $this->producing = 0;
+    143                 }
+    144             }
+    145
++   146    93x      private static function key(mixed $key): int|string
+    147             {
++   148    93x          return is_int($key) || is_string($key) ? $key : throw new InvalidOption('requests', sprintf('must use integer or string keys; got a %s key. Key each request by an integer or a string', get_debug_type($key)));
+    149             }
+    150
+    151             /** @phpstan-assert RequestInterface $request */
++   152    93x      private function check(int|string $key, mixed $request): void
+    153             {
++   154    93x          if (!$request instanceof RequestInterface) {
++   155     1x              throw new InvalidOption('requests', sprintf('must hold only requests; item %s is %s. Pass an iterable of RequestInterface objects', $key, get_debug_type($request)));
+    156                 }
+    157
++   158    93x          if (isset($this->keys[$key])) {
++   159     1x              throw new InvalidOption('requests', sprintf('has the key %s twice. Give each request its own key', $key));
+    160                 }
+    161
++   162    93x          $this->keys[$key] = true;
+    163             }
+    164
++   165    93x      private function start(Scope $scope, int|string $key, RequestInterface $request): void
+    166             {
++   167    93x          ++$this->unfinished;
+    168
+    169                 try {
++   170    93x              $scope->spawn(function () use ($key, $request): void {
+    171                         try {
++   172    93x                      $this->responses[$key] = $this->client->sendRequest($request);
++   173    32x                  } catch (ClientExceptionInterface $failure) {
++   174    17x                      $this->failures[$key] = $failure;
+    175                         } finally {
++   176    93x                      if (!isset($this->responses[$key]) && !isset($this->failures[$key])) {
++   177    17x                          $this->broken = true;
+    178                             }
+    179
++   180    93x                      if (--$this->unfinished <= $this->most) {
++   181    65x                          $this->most = -1;
++   182    65x                          $this->finished->wake();
+    183                             }
+    184                         }
++   185    93x              }, eager: true);
++   186     2x          } catch (Throwable $refused) {
++   187     2x              --$this->unfinished;
+    188
++   189     2x              throw $refused;
+    190                 }
+    191             }
+    192         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

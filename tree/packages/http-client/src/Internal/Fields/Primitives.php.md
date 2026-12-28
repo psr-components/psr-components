@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/393411d837da80d38563b9da83da764e48798f13/packages/http-client/src/Internal/Fields/Primitives.php) at `393411d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Fields/Primitives.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -34,36 +34,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             private const int MAX_INTEGER = 0x7fffffff;
      13
-+    14   718x      public static function integer(int $value, int $prefixBits, int $flags): string
++    14   752x      public static function integer(int $value, int $prefixBits, int $flags): string
      15             {
-+    16   718x          $max = (1 << $prefixBits) - 1;
++    16   752x          $max = (1 << $prefixBits) - 1;
      17
-+    18   718x          if ($value < $max) {
-+    19   683x              return chr(($flags | $value) & 0xff);
++    18   752x          if ($value < $max) {
++    19   717x              return chr(($flags | $value) & 0xff);
      20                 }
      21
-+    22   244x          $out = chr(($flags | $max) & 0xff);
-+    23   244x          $value -= $max;
++    22   248x          $out = chr(($flags | $max) & 0xff);
++    23   248x          $value -= $max;
      24
-+    25   244x          while ($value >= 128) {
++    25   248x          while ($value >= 128) {
 +    26    15x              $out .= chr(($value & 0x7f) | 0x80);
 +    27    15x              $value >>= 7;
      28                 }
      29
-+    30   244x          return $out . chr($value & 0x7f);
++    30   248x          return $out . chr($value & 0x7f);
      31             }
      32
-+    33   678x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
++    33   704x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
      34             {
-+    35   678x          if ($offset >= strlen($block)) {
++    35   704x          if ($offset >= strlen($block)) {
 +    36     3x              throw self::cut('an integer');
      37                 }
      38
-+    39   677x          $max = (1 << $prefixBits) - 1;
-+    40   677x          $value = ord($block[$offset++]) & $max;
++    39   703x          $max = (1 << $prefixBits) - 1;
++    40   703x          $value = ord($block[$offset++]) & $max;
      41
-+    42   677x          if ($value < $max) {
-+    43   664x              return $value;
++    42   703x          if ($value < $max) {
++    43   690x              return $value;
      44                 }
      45
 +    46   190x          for ($shift = 0; ; $shift += 7) {
@@ -88,38 +88,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      65                 }
      66             }
      67
-+    68   615x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
++    68   649x      public static function string(string $value, int $prefixBits = 7, int $flags = 0): string
      69             {
-+    70   615x          $coded = Huffman::length($value);
++    70   649x          $coded = Huffman::length($value);
      71
-+    72   615x          if ($coded < strlen($value)) {
-+    73   602x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
++    72   649x          if ($coded < strlen($value)) {
++    73   636x              return self::integer($coded, $prefixBits, $flags | (1 << $prefixBits)) . Huffman::encode($value);
      74                 }
      75
-+    76   229x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
++    76   239x          return self::integer(strlen($value), $prefixBits, $flags) . $value;
      77             }
      78
-+    79   343x      public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
++    79   361x      public static function readString(string $block, int &$offset, int $maxLength, int $prefixBits = 7): string
      80             {
-+    81   343x          $huffman = $offset < strlen($block) && (ord($block[$offset]) & (1 << $prefixBits)) !== 0;
-+    82   343x          $length = self::readInteger($block, $offset, $prefixBits);
++    81   361x          $huffman = $offset < strlen($block) && (ord($block[$offset]) & (1 << $prefixBits)) !== 0;
++    82   361x          $length = self::readInteger($block, $offset, $prefixBits);
      83
-+    84   343x          if ($length > strlen($block) - $offset) {
++    84   361x          if ($length > strlen($block) - $offset) {
 +    85     7x              throw self::cut('a string');
      86                 }
      87
-+    88   336x          $raw = substr($block, $offset, $length);
-+    89   336x          $offset += $length;
++    88   354x          $raw = substr($block, $offset, $length);
++    89   354x          $offset += $length;
      90
-+    91   336x          if ($huffman) {
-+    92   287x              return Huffman::decode($raw, $maxLength);
++    91   354x          if ($huffman) {
++    92   297x              return Huffman::decode($raw, $maxLength);
      93                 }
      94
-+    95   192x          if ($length > $maxLength) {
++    95   200x          if ($length > $maxLength) {
 +    96     4x              throw new EncodingError(sprintf('a string is longer than %d bytes', $maxLength), true);
      97                 }
      98
-+    99   188x          return $raw;
++    99   196x          return $raw;
     100             }
     101
 +   102    11x      private static function cut(string $what): EncodingError

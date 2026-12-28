@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/1b0cf3b82a8365467faa31df6287cd71ec14c8ee/packages/http-client/src/Internal/Safety.php) at `1b0cf3b`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Safety.php) at `4bbf6c8`
 
 ## Uncovered lines
 
@@ -32,25 +32,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             private const array WITHOUT_BODY = ['GET', 'HEAD', 'OPTIONS', 'TRACE'];
      17
-+    18    28x      public static function repeatable(RequestInterface $request): bool
++    18    29x      public static function repeatable(RequestInterface $request): bool
      19             {
-+    20    28x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
++    20    29x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
      21             }
      22
-+    23   125x      public static function resendable(RequestInterface $request): bool
++    23   128x      public static function resendable(RequestInterface $request): bool
      24             {
-+    25   125x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
++    25   128x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
      26             }
      27
-+    28    62x      public static function presumedEmpty(RequestInterface $request): bool
++    28    63x      public static function presumedEmpty(RequestInterface $request): bool
      29             {
-+    30    62x          $body = $request->getBody();
++    30    63x          $body = $request->getBody();
      31
-+    32    62x          return !$body->isSeekable()
-+    33    62x              && $body->getSize() === 0
-+    34    62x              && !$request->hasHeader('Content-Length')
-+    35    62x              && !$request->hasHeader('Transfer-Encoding')
-+    36    62x              && in_array(strtoupper($request->getMethod()), self::WITHOUT_BODY, true);
++    32    63x          return !$body->isSeekable()
++    33    63x              && $body->getSize() === 0
++    34    63x              && !$request->hasHeader('Content-Length')
++    35    63x              && !$request->hasHeader('Transfer-Encoding')
++    36    63x              && in_array(strtoupper($request->getMethod()), self::WITHOUT_BODY, true);
      37             }
      38         }
 ```

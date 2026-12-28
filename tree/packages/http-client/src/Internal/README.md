@@ -2,22 +2,22 @@
 
 # `packages/http-client/src/Internal/`
 
-**100.0%** covered: 5,302 of 5,302.
+**100.0%** covered: 5,219 of 5,219.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [AltSvc/](AltSvc/README.md) | 100.0% | ██████████ | 169 | 169 | 0 |
 | [Fields/](Fields/README.md) | 100.0% | ██████████ | 161 | 161 | 0 |
 | [Http1/](Http1/README.md) | 100.0% | ██████████ | 186 | 186 | 0 |
-| [Http2/](Http2/README.md) | 100.0% | ██████████ | 533 | 533 | 0 |
-| [Http3/](Http3/README.md) | 100.0% | ██████████ | 472 | 472 | 0 |
-| [Io/](Io/README.md) | 100.0% | ██████████ | 523 | 523 | 0 |
-| [Quic/](Quic/README.md) | 100.0% | ██████████ | 2,017 | 2,017 | 0 |
+| [Http2/](Http2/README.md) | 100.0% | ██████████ | 544 | 544 | 0 |
+| [Http3/](Http3/README.md) | 100.0% | ██████████ | 491 | 491 | 0 |
+| [Io/](Io/README.md) | 100.0% | ██████████ | 404 | 404 | 0 |
+| [Quic/](Quic/README.md) | 100.0% | ██████████ | 2,020 | 2,020 | 0 |
 | [Tls13/](Tls13/README.md) | 100.0% | ██████████ | 715 | 715 | 0 |
-| [Batch.php](Batch.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
-| [BodySink.php](BodySink.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
+| [Batch.php](Batch.php.md) | 100.0% | ██████████ | 65 | 65 | 0 |
+| [BodySink.php](BodySink.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
 | [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
-| [Exchange.php](Exchange.php.md) | 100.0% | ██████████ | 177 | 177 | 0 |
+| [Exchange.php](Exchange.php.md) | 100.0% | ██████████ | 185 | 185 | 0 |
 | [Observer.php](Observer.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
 | [Options.php](Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [Oversized.php](Oversized.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
@@ -26,6 +26,7 @@
 | [RequestValidator.php](RequestValidator.php.md) | 100.0% | ██████████ | 40 | 40 | 0 |
 | [RetryAfter.php](RetryAfter.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
 | [Retryable.php](Retryable.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [Runner.php](Runner.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
 | [Safety.php](Safety.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
 | [Seconds.php](Seconds.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [TlsContext.php](TlsContext.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
