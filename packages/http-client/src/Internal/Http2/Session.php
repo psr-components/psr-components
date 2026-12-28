@@ -100,10 +100,6 @@ final class Session implements Multiplexed
 
     private bool $interrupted = false;
 
-    private bool $quiet = false;
-
-    private bool $prefaced = false;
-
     private readonly Condition $waiters;
 
     public function __construct(
@@ -243,7 +239,6 @@ final class Session implements Multiplexed
         $stream->startsAt = $this->queued;
         $this->nextId += 2;
         $this->streams[$stream->id] = $stream;
-        $this->quiet = $this->prefaced && count($this->streams) === 1;
         $out = '';
 
         foreach (Frames::headers($stream->id, $this->hpack->encode($fields), $end, $this->maxFrameSize) as $frame) {
@@ -373,7 +368,7 @@ final class Session implements Multiplexed
             return;
         }
 
-        $data = $this->connection->read($deadline, $this->quiet);
+        $data = $this->connection->read($deadline);
 
         if ($data === '') {
             $this->broken('the server closed the HTTP/2 connection before the response was complete', true);
@@ -386,7 +381,6 @@ final class Session implements Multiplexed
 
     private function feed(string $data, bool $paced = false): void
     {
-        $this->quiet = false;
         $this->buffer .= $data;
         $offset = 0;
         $this->interrupted = true;
@@ -653,8 +647,6 @@ final class Session implements Multiplexed
         if ($frame->has(Frame::ACK)) {
             return;
         }
-
-        $this->prefaced = true;
 
         foreach (Frames::parseSettings($frame) as $id => $value) {
             match (Setting::tryFrom($id)) {
