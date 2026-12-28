@@ -87,7 +87,7 @@ final class Connection
         $this->settled(Ready::writable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
     }
 
-    public function read(Deadline $deadline, bool $waitFirst = false): string
+    public function read(Deadline $deadline): string
     {
         $this->budget->pace();
 
@@ -97,10 +97,6 @@ final class Connection
 
         if ($deadline->passed()) {
             throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
-        }
-
-        if ($waitFirst) {
-            $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
         }
 
         while (true) {
