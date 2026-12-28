@@ -446,6 +446,11 @@ final class Loop implements Scheduler
         return $this->park($or, $nanoseconds) === true;
     }
 
+    public function operations(): Operations
+    {
+        return $this->driver()->operations();
+    }
+
     /** @param resource $stream */
     public function callback(mixed $stream, bool $write, Closure $callback): void
     {
@@ -604,7 +609,7 @@ final class Loop implements Scheduler
         }
     }
 
-    private static function after(int $now, int $nanoseconds): int
+    public static function after(int $now, int $nanoseconds): int
     {
         return $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
     }
@@ -1001,7 +1006,7 @@ final class Loop implements Scheduler
         return $this->driver ??= Drivers::make($this->backend);
     }
 
-    private function now(): int
+    public function now(): int
     {
         if (!$this->virtual instanceof VirtualClock) {
             return hrtime(true);

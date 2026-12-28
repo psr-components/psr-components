@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Async\Net;
+
+use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Options;
+use PsrComponents\Async\Internal\Socket;
+use PsrComponents\Async\Internal\Strand;
+
+final readonly class Connection
+{
+    public string $local;
+
+    public string $remote;
+
+    /** @internal */
+    public function __construct(private Socket $socket)
+    {
+        $this->local = $socket->local;
+        $this->remote = (string) $socket->remote;
+    }
+
+    public function read(int $limit = 65_536, float|int|null $timeout = null): ?string
+    {
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            return Loop::outside(fn(): ?string => $this->read($limit, $timeout));
+        }
+
+        if ($limit < 1) {
+            throw new InvalidOption('limit', sprintf('must be at least 1, not %d', $limit));
+        }
+
+        $socket = $this->socket;
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+
+        if (!$socket->begin($strand, false, $until)) {
+            return null;
+        }
+
+        try {
+            if ($socket->lost) {
+                throw new ConnectionLost($this->remote);
+            }
+
+            return $socket->ended ? '' : $socket->via->read($strand, $socket, $limit, $until);
+        } finally {
+            $socket->end(false);
+        }
+    }
+
+    public function write(string $bytes, float|int|null $timeout = null): void
+    {
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            Loop::outside(function () use ($bytes, $timeout): void {
+                $this->write($bytes, $timeout);
+            });
+
+            return;
+        }
+
+        $socket = $this->socket;
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+
+        if (!$socket->begin($strand, true, $until)) {
+            throw new TimedOut((float) $timeout, 'write');
+        }
+
+        $length = strlen($bytes);
+        $offset = 0;
+
+        try {
+            if ($socket->lost) {
+                throw new ConnectionLost($this->remote);
+            }
+
+            if ($socket->cut) {
+                throw new ConnectionLost($this->remote, cut: true);
+            }
+
+            while ($offset < $length) {
+                $written = $socket->via->write($strand, $socket, $bytes, $offset, $until);
+
+                if ($written === 0) {
+                    throw new TimedOut((float) $timeout, 'write');
+                }
+
+                $offset += $written;
+            }
+        } finally {
+            if ($offset > 0 && $offset < $length) {
+                $socket->cut = true;
+            }
+
+            $socket->end(true);
+        }
+    }
+
+    public function close(): void
+    {
+        $this->socket->close();
+    }
+}

@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ChannelClosed;
+use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\FiberLimit;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ScopeClosed;
+use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
 
 dataset('exceptions', [
     'Cancelled' => [new Cancelled(), Error::class, [], 'Scope::shield()'],
-    'TimedOut' => [new TimedOut(2.5), RuntimeException::class, ['seconds' => 2.5], '2.5'],
+    'TimedOut' => [new TimedOut(2.5), RuntimeException::class, ['seconds' => 2.5, 'operation' => 'scope'], '2.5'],
+    'TimedOut write' => [new TimedOut(0.5, 'write'), RuntimeException::class, ['seconds' => 0.5, 'operation' => 'write'], 'The write timed out after 0.5 seconds'],
     'ChannelClosed sending' => [new ChannelClosed(true), RuntimeException::class, ['sending' => true], 'send'],
     'ChannelClosed receiving' => [new ChannelClosed(false), RuntimeException::class, ['sending' => false], 'receive'],
     'ScopeClosed' => [new ScopeClosed(), LogicException::class, [], 'before Scope::open() returns'],
@@ -22,6 +25,11 @@ dataset('exceptions', [
     'ForeignSuspension' => [new ForeignSuspension('task.php', 12), LogicException::class, ['taskFile' => 'task.php', 'taskLine' => 12], 'task.php:12'],
     'DescriptorLimit' => [new DescriptorLimit(1024), RuntimeException::class, ['limit' => 1024], 'PHP 8.6'],
     'FiberLimit' => [new FiberLimit(30000), RuntimeException::class, ['fibers' => 30000], 'vm.max_map_count'],
+    'SocketClosed' => [new SocketClosed(), RuntimeException::class, [], 'closed'],
+    'ConnectionLost' => [new ConnectionLost('127.0.0.1:8443'), RuntimeException::class, ['remote' => '127.0.0.1:8443', 'cut' => false], '127.0.0.1:8443'],
+    'ConnectionLost with detail' => [new ConnectionLost('127.0.0.1:8443', detail: 'fread(): Connection reset by peer'), RuntimeException::class, ['remote' => '127.0.0.1:8443', 'cut' => false], 'fread(): Connection reset by peer'],
+    'ConnectionLost with no name' => [new ConnectionLost(''), RuntimeException::class, ['remote' => '', 'cut' => false], 'its peer'],
+    'ConnectionLost cut' => [new ConnectionLost('[::1]:443', cut: true), RuntimeException::class, ['remote' => '[::1]:443', 'cut' => true], 'cut short'],
     'InvalidOption' => [new InvalidOption('limit', 'must be positive.'), InvalidArgumentException::class, ['option' => 'limit', 'reason' => 'must be positive.'], 'The limit option must be positive.'],
 ]);
 
@@ -39,6 +47,14 @@ it('names both settings for a Fiber limit, and for a descriptor limit only the P
     expect(new FiberLimit(1)->getMessage())->toContain('vm.max_map_count')->toContain('fiber.stack_size')
         ->and(new DescriptorLimit(1024)->getMessage())
         ->toBe('stream_select cannot watch a descriptor numbered 1024 or higher. Run PHP 8.6 or later, where Io\Poll has no such limit.');
+});
+
+it('says a write cut short must be followed by a close', function (): void {
+    expect(new ConnectionLost('[::1]:443', cut: true)->getMessage())->toContain('cut short')->toContain('close');
+});
+
+it('keeps the scope\'s timeout message word for word', function (): void {
+    expect(new TimedOut(2.5)->getMessage())->toBe('The scope timed out after 2.5 seconds. Raise its timeout, or make the work inside it finish sooner.');
 });
 
 it('lets catch (Exception) pass Cancelled', function (): void {

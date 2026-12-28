@@ -35,6 +35,8 @@ final class SelectDriver implements Driver
 
     private int $watching = 0;
 
+    private ?Operations $operations = null;
+
     #[Override]
     public function watch(mixed $stream, bool $write, object $waiter): void
     {
@@ -89,6 +91,12 @@ final class SelectDriver implements Driver
     public function watching(): int
     {
         return $this->watching;
+    }
+
+    #[Override]
+    public function operations(): Operations
+    {
+        return $this->operations ??= new StreamOperations();
     }
 
     #[Override]

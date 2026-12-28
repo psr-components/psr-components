@@ -16,4 +16,6 @@ interface Driver
 
     /** @return list<object> */
     public function wait(?int $nanoseconds): array;
+
+    public function operations(): Operations;
 }

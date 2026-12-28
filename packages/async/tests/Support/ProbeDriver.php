@@ -8,6 +8,8 @@ use Closure;
 use Override;
 use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Operations;
+use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Clock\Testing\FakeClock;
 
 final class ProbeDriver implements Driver
@@ -23,6 +25,8 @@ final class ProbeDriver implements Driver
 
     /** @var list<?int> */
     public array $timeouts = [];
+
+    private ?Operations $operations = null;
 
     public function loop(?FakeClock $clock = null): Loop
     {
@@ -46,6 +50,12 @@ final class ProbeDriver implements Driver
     public function watching(): int
     {
         return $this->watching;
+    }
+
+    #[Override]
+    public function operations(): Operations
+    {
+        return $this->operations ??= new StreamOperations();
     }
 
     #[Override]

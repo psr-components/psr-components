@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Async\Internal;
+
+use PsrComponents\Async\Exceptions\Cancelled;
+use PsrComponents\Async\Exceptions\SocketClosed;
+
+/** @internal */
+final class Socket
+{
+    public bool $closed = false;
+
+    public bool $ended = false;
+
+    public bool $lost = false;
+
+    public bool $cut = false;
+
+    public ?Strand $reading = null;
+
+    public ?Strand $writing = null;
+
+    public readonly Queue $readers;
+
+    public readonly Queue $writers;
+
+    /** @param resource|null $stream */
+    public function __construct(
+        public readonly Duplex $via,
+        public mixed $stream,
+        public readonly string $local,
+        public readonly ?string $remote,
+        public readonly bool $clocked = false,
+    ) {
+        $this->readers = new Queue();
+        $this->writers = new Queue();
+    }
+
+    public function __destruct()
+    {
+        $this->close();
+    }
+
+    public static function deadline(?int $nanoseconds, ?Loop $clock = null): ?int
+    {
+        if ($nanoseconds === null || $nanoseconds === 0) {
+            return $nanoseconds;
+        }
+
+        return Loop::after($clock instanceof Loop ? $clock->now() : hrtime(true), $nanoseconds);
+    }
+
+    public function begin(Strand $strand, bool $write, ?int $until, ?Queue $or = null): bool
+    {
+        $this->ensureOpen();
+
+        $queue = $write ? $this->writers : $this->readers;
+        $holder = $write ? $this->writing : $this->reading;
+        $free = !$holder instanceof Strand && $queue->isEmpty();
+
+        if ($until === 0) {
+            if (!$free) {
+                return false;
+            }
+
+            $this->hold($write, $strand);
+
+            return true;
+        }
+
+        if ($strand->cancelled) {
+            throw new Cancelled();
+        }
+
+        $held = false;
+
+        try {
+            if ($free) {
+                $this->hold($write, $strand);
+            } elseif (!$this->await($strand, $queue, $until, $or)) {
+                return false;
+            }
+
+            $strand->loop->tick();
+            $this->ensureOpen();
+
+            $held = true;
+
+            return true;
+        } finally {
+            if (!$held && ($write ? $this->writing : $this->reading) === $strand) {
+                $this->end($write);
+            }
+        }
+    }
+
+    public function end(bool $write): void
+    {
+        $queue = $write ? $this->writers : $this->readers;
+
+        while (($turn = $queue->shift()) instanceof Turn) {
+            $next = $turn->strand;
+
+            if ($next->state === Strand::WAITING) {
+                $this->hold($write, $next);
+                $next->loop->wake($next, $this);
+
+                return;
+            }
+        }
+
+        $this->hold($write, null);
+    }
+
+    public function close(): void
+    {
+        if ($this->closed) {
+            return;
+        }
+
+        $this->closed = true;
+
+        foreach ([$this->reading, $this->writing] as $strand) {
+            if ($strand instanceof Strand) {
+                $strand->loop->fail($strand, new SocketClosed());
+            }
+        }
+
+        foreach ([$this->readers, $this->writers] as $queue) {
+            while (($turn = $queue->shift()) instanceof Turn) {
+                $turn->strand->loop->fail($turn->strand, new SocketClosed());
+            }
+        }
+
+        $this->via->close($this);
+    }
+
+    private function await(Strand $strand, Queue $queue, ?int $until, ?Queue $or): bool
+    {
+        if ($until !== null && $until <= hrtime(true)) {
+            return false;
+        }
+
+        $turn = new Turn($strand);
+        $queue->push($turn);
+
+        try {
+            return ($until === null ? $strand->loop->park($or) : $strand->loop->park($or, $until - hrtime(true))) === $this;
+        } finally {
+            $queue->remove($turn);
+        }
+    }
+
+    private function ensureOpen(): void
+    {
+        if ($this->closed) {
+            throw new SocketClosed();
+        }
+    }
+
+    private function hold(bool $write, ?Strand $strand): void
+    {
+        if ($write) {
+            $this->writing = $strand;
+        } else {
+            $this->reading = $strand;
+        }
+    }
+}
