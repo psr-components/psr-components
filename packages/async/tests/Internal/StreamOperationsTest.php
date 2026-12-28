@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\StreamOperations;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\ProbeDriver;
+use PsrComponents\Async\Tests\Support\Sockets;
 
 it('leaves an adopted stream non-blocking and reports both names', function (): void {
     $listener = stream_socket_server('tcp://127.0.0.1:0');
@@ -110,3 +115,101 @@ it('answers a connect with a timeout of 0 that finished when it returned with it
     fclose($listener);
     @unlink($path);
 })->with(['unix' => ['unix'], 'tcp on Linux loopback' => ['tcp']]);
+
+it('peeks once the length it wants has arrived, in three writes 5 ms apart, and leaves every byte for the next read', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = Pairs::tcp();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+        $scope->spawn(static function () use ($far): void {
+            foreach (['abc', 'def', 'ghi'] as $part) {
+                Task::sleep(0.005);
+                fwrite($far, $part);
+            }
+        });
+        $peeked = $operations->peek(Loop::strand() ?? throw new LogicException('no task'), $socket, 9, hrtime(true) + 1_000_000_000);
+
+        return [$peeked, $operations->read(Loop::strand() ?? throw new LogicException('no task'), $socket, 100, null)];
+    }, timeout: 2));
+
+    expect($seen)->toBe(['abcdefghi', 'abcdefghi']);
+})->with(Backends::runners());
+
+it('answers a peek with null at its deadline, and keeps what had arrived', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::tcp();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+        $strand = Loop::strand() ?? throw new LogicException('no task');
+        $began = hrtime(true);
+        $empty = $operations->peek($strand, $socket, 5, hrtime(true) + 30_000_000);
+        $emptyElapsed = hrtime(true) - $began;
+        fwrite($far, 'abc');
+        $began = hrtime(true);
+        $partial = $operations->peek($strand, $socket, 5, hrtime(true) + 30_000_000);
+        $partialElapsed = hrtime(true) - $began;
+
+        return [$empty, $emptyElapsed >= 30_000_000, $partial, $partialElapsed >= 30_000_000, $partialElapsed < 1_000_000_000, $operations->read($strand, $socket, 100, null)];
+    });
+
+    expect($seen)->toBe([null, true, null, true, true, 'abc']);
+})->with(Backends::runners());
+
+it('peeks what is there or nothing with a deadline of 0', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::tcp();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+        $strand = Loop::strand() ?? throw new LogicException('no task');
+        $seen = [$operations->peek($strand, $socket, 3, 0)];
+        fwrite($far, 'ab');
+        expect(Sockets::arrived($near, 'ab'))->toBeTrue();
+        $seen[] = $operations->peek($strand, $socket, 3, 0);
+        fwrite($far, 'c');
+        expect(Sockets::arrived($near, 'abc'))->toBeTrue();
+        $seen[] = $operations->peek($strand, $socket, 3, 0);
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([null, null, 'abc']);
+})->with(Backends::runners());
+
+it('peeks \'\' from a stream that ended with nothing waiting', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::tcp();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+        fclose($far);
+
+        return [$operations->peek(Loop::strand() ?? throw new LogicException('no task'), $socket, 5, null)];
+    });
+
+    expect($seen)->toBe(['']);
+})->with(Backends::runners());
+
+it('throws ConnectionLost from a peek on a connection its peer reset', function (Closure $run): void {
+    $lost = $run(static function (): ?ConnectionLost {
+        $listener = stream_socket_server('tcp://127.0.0.1:0');
+        expect($listener)->not->toBeFalse();
+        $client = stream_socket_client('tcp://' . stream_socket_get_name($listener, false));
+        $server = stream_socket_accept($listener, 1);
+        expect($client)->not->toBeFalse()->and($server)->not->toBeFalse();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($server);
+        fwrite($server, 'never read');
+        expect(Sockets::arrived($client, 'never read'))->toBeTrue();
+        fclose($client);
+        fclose($listener);
+
+        try {
+            $operations->peek(Loop::strand() ?? throw new LogicException('no task'), $socket, 5, hrtime(true) + 1_000_000_000);
+        } catch (ConnectionLost $lost) {
+            return $lost;
+        }
+
+        return null;
+    });
+
+    expect($lost)->toBeInstanceOf(ConnectionLost::class)->and($lost?->cut)->toBeFalse();
+})->with(Backends::runners());

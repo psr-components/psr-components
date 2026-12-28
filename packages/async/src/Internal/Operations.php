@@ -12,4 +12,6 @@ interface Operations extends Duplex
     public function listen(Endpoint $at, int $backlog, bool $reusePort): Socket;
 
     public function accept(Strand $strand, Socket $listener, ?int $until): ?Socket;
+
+    public function peek(Strand $strand, Socket $socket, int $length, ?int $until): ?string;
 }

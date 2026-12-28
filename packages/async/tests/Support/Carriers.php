@@ -5,14 +5,20 @@ declare(strict_types=1);
 namespace PsrComponents\Async\Tests\Support;
 
 use Closure;
+use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Net\Unix;
+use PsrComponents\Async\Scope;
 use PsrComponents\Async\Testing\Loopback;
 use RuntimeException;
 
 final class Carriers
 {
+    private static ?Certificates $certificate = null;
+
     /** @return array<string, array{Closure(Closure): mixed, Closure(): array{Connection, Connection}}> */
     public static function all(): array
     {
@@ -49,6 +55,7 @@ final class Carriers
             'loopback' => static fn(): array => Loopback::pair(),
             'tcp' => self::tcp(...),
             'unix' => self::unix(...),
+            ...extension_loaded('openssl') ? ['tls' => self::tls(...)] : [],
         ];
     }
 
@@ -61,6 +68,20 @@ final class Carriers
         $listener->close();
 
         return [$client, $server];
+    }
+
+    /** @return array{Connection, Connection} */
+    private static function tls(): array
+    {
+        [$client, $server] = self::tcp();
+        $certificate = self::$certificate ??= Certificates::issue(['localhost']);
+        Scope::open(static function (Scope $scope) use ($client, $server, $certificate): void {
+            $scope->spawn(static fn() => $server->secure(new TlsServer(new Certificate($certificate->chain, $certificate->key)), timeout: 5));
+            $client->secure(new TlsClient('localhost', caFile: $certificate->chain), timeout: 5);
+        });
+        $server->write('.', timeout: 5);
+
+        return $client->read(1, timeout: 5) === '.' ? [$client, $server] : throw new RuntimeException('The TLS pair did not carry its first byte within 5 seconds.');
     }
 
     /** @return array{Connection, Connection} */

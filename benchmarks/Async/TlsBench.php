@@ -19,6 +19,12 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Net\Certificate as PsrCertificate;
+use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsServer;
+use PsrComponents\Async\Scope;
 use React\Async;
 use React\Promise\Deferred;
 use React\Socket\ConnectionInterface;
@@ -47,6 +53,10 @@ final class TlsBench
     /** @var list<Closure(): void> */
     private array $closers = [];
 
+    private Connection $psrClient;
+
+    private Connection $psrServer;
+
     private Socket $amphpClient;
 
     private Socket $amphpServer;
@@ -60,6 +70,7 @@ final class TlsBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
     }
@@ -71,6 +82,7 @@ final class TlsBench
         [$this->certificate, $this->key] = self::certificate();
 
         match ($this->name) {
+            'psr-components' => $this->psrConnection(),
             'amphp' => $this->amphpConnection(),
             'react' => $this->reactConnection(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -93,10 +105,27 @@ final class TlsBench
     public function benchEcho1000(): void
     {
         $this->received = match ($this->name) {
+            'psr-components' => Echoes::psrComponents($this->psrClient, $this->psrServer),
             'amphp' => Echoes::amphp($this->amphpClient, $this->amphpServer),
             'react' => Echoes::react($this->reactClient, $this->reactServer),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    private function psrConnection(): void
+    {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $this->psrClient = $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 5);
+        $this->closers[] = $client->close(...);
+        $this->psrServer = $server = $listener->accept(timeout: 5) ?? throw new RuntimeException('The psr-components listener accepted nothing within 5 seconds.');
+        $this->closers[] = $server->close(...);
+        $listener->close();
+        $tls = new TlsServer(new PsrCertificate($this->certificate, $this->key));
+        $trusted = new TlsClient(self::NAME, caFile: $this->certificate);
+        Scope::open(static function (Scope $scope) use ($client, $server, $tls, $trusted): void {
+            $scope->spawn(static fn() => $server->secure($tls, timeout: 5));
+            $client->secure($trusted, timeout: 5);
+        });
     }
 
     private function amphpConnection(): void

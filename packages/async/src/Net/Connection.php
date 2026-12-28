@@ -110,7 +110,7 @@ final class Connection
         }
     }
 
-    public function secure(TlsClient $tls, float|int|null $timeout = null): void
+    public function secure(TlsClient|TlsServer $tls, float|int|null $timeout = null): void
     {
         $strand = Loop::strand();
 
@@ -127,7 +127,7 @@ final class Connection
     }
 
     /** @internal */
-    public function handshake(Strand $strand, TlsClient $tls, ?int $until, float|int|null $timeout): void
+    public function handshake(Strand $strand, TlsClient|TlsServer $tls, ?int $until, float|int|null $timeout): void
     {
         $socket = $this->socket;
         $held = 0;

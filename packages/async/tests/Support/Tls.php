@@ -6,12 +6,15 @@ namespace PsrComponents\Async\Tests\Support;
 
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Internal\Warnings;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Listener;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsInfo;
+use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use RuntimeException;
@@ -42,6 +45,90 @@ final class Tls
                 return false;
             }
         }
+    }
+
+    /**
+     * @param resource $stream
+     * @param array<string, mixed> $ssl
+     */
+    public static function connect(mixed $stream, array $ssl, ?int $methods = null): bool
+    {
+        stream_set_blocking($stream, false);
+        Warnings::collect(static fn(): bool => stream_context_set_options($stream, ['ssl' => $ssl]));
+        $until = hrtime(true) + 2_000_000_000;
+
+        for (;;) {
+            [$done] = Warnings::collect(static fn(): int|bool => stream_socket_enable_crypto($stream, true, $methods ?? STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT));
+
+            if ($done !== 0) {
+                return $done;
+            }
+
+            $left = $until - hrtime(true);
+
+            if ($left <= 0 || !Io::readable($stream, $left / 1_000_000_000)) {
+                return false;
+            }
+        }
+    }
+
+    /** @return resource */
+    public static function dial(int $port): mixed
+    {
+        $raw = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
+
+        if ($raw === false) {
+            throw new RuntimeException("Cannot connect to 127.0.0.1:{$port}: {$message}");
+        }
+
+        stream_set_blocking($raw, false);
+
+        return $raw;
+    }
+
+    public static function relay(Scope $scope, int $to, int $hold = 0, float $pause = 0.0): Listener
+    {
+        $relay = Tcp::listen('127.0.0.1', 0);
+        $scope->spawn(static function () use ($relay, $to, $hold, $pause): void {
+            $leg = $relay->accept(timeout: 2);
+            $relay->close();
+
+            if (!$leg instanceof Connection) {
+                return;
+            }
+
+            $up = Tcp::connect('127.0.0.1', $to, timeout: 2);
+            Scope::open(static function (Scope $both) use ($leg, $up, $hold, $pause): void {
+                $both->spawn(static fn() => self::copy($leg, $up, $hold, $pause));
+                $both->spawn(static fn() => self::copy($up, $leg));
+            });
+        });
+
+        return $relay;
+    }
+
+    /**
+     * @param array<string, mixed> $ssl
+     * @return array{bool, TlsInfo|TlsFailed|null, resource, Connection}
+     */
+    public static function against(Scope $scope, TlsServer $tls, array $ssl, ?int $methods = null): array
+    {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $raw = self::dial((int) $listener->port);
+        $server = $listener->accept(timeout: 1) ?? throw new RuntimeException('The listener accepted nothing.');
+        $listener->close();
+        $serving = $scope->spawn(static function () use ($server, $tls): TlsInfo|TlsFailed|null {
+            try {
+                $server->secure($tls, timeout: 2);
+
+                return $server->tls;
+            } catch (TlsFailed $failed) {
+                return $failed;
+            }
+        });
+        $client = self::connect($raw, $ssl, $methods);
+
+        return [$client, $serving->await(), $raw, $server];
     }
 
     /** @param resource $stream */
@@ -194,9 +281,21 @@ final class Tls
         return [$client, $server, $copying, $leg];
     }
 
-    private static function copy(Connection $from, Connection $to): void
+    private static function copy(Connection $from, Connection $to, int $hold = 0, float $pause = 0.0): void
     {
         try {
+            $held = '';
+
+            while (strlen($held) < $hold && ($bytes = $from->read()) !== '') {
+                $held .= $bytes;
+            }
+
+            if ($held !== '') {
+                $to->write(substr($held, 0, $hold));
+                Task::sleep($pause);
+                $to->write(substr($held, $hold));
+            }
+
             while (($bytes = $from->read()) !== '') {
                 $to->write((string) $bytes);
             }
