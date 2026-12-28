@@ -287,3 +287,27 @@ it('throws ListenFailed for a UDP address it cannot bind under an application ha
 
     expect($failed?->address)->toBe('192.0.2.9:0')->and($warnings)->toBe([]);
 })->with(Backends::runners());
+
+it('receives a datagram, finds an empty socket and reads past a refused peer\'s error under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $a->send('x', $b->local);
+        $seen = [$b->receiveFrom(timeout: 1)[0] ?? null, $b->receive(timeout: 0)];
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr($closed->local, (int) strrpos($closed->local, ':') + 1);
+        $closed->close();
+        $c = Udp::connect('127.0.0.1', $port);
+
+        $c->send('y');
+        $seen[] = $c->receive(timeout: 0.05);
+
+        $a->close();
+        $b->close();
+        $c->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['x', null, null])->and($warnings)->toBe([]);
+})->with(Backends::runners());

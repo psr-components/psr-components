@@ -201,13 +201,7 @@ final readonly class StreamOperations implements Operations
         }
 
         for (;;) {
-            Warnings::start();
-
-            try {
-                $datagram = stream_socket_recvfrom($stream, $limit, 0, $from);
-            } finally {
-                Warnings::stop();
-            }
+            $datagram = @stream_socket_recvfrom($stream, $limit, 0, $from);
 
             if ($datagram !== false) {
                 return [$datagram, self::address($from)];
