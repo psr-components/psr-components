@@ -21,6 +21,7 @@ final class Headers
      */
     public static function parse(array $headers, string $host = ''): array
     {
+        /** @var array<string, list<string>> $values */
         $values = [];
         $names = [];
         $seeded = $host !== '';
