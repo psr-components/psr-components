@@ -8,13 +8,14 @@ use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
-use PsrComponents\Async\Tests\Support\AlwaysWritable;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\Sockets;
+use PsrComponents\Async\Tests\Support\Writability;
 
 afterEach(function (): void {
     gc_collect_cycles();
@@ -78,7 +79,7 @@ it('paces its tries at a full socket that is reported writable, as macOS reports
         $began = hrtime(true);
         $late = $udp->send($datagram, timeout: 0.05);
         $waited = hrtime(true) - $began;
-        $asked = AlwaysWritable::$asked;
+        $asked = Writability::$asked;
         $scope->spawn(static function () use ($far): void {
             $drained = 0;
 
@@ -91,7 +92,30 @@ it('paces its tries at a full socket that is reported writable, as macOS reports
     }, timeout: 2));
 
     expect($seen)->toBe([true, false, true, true, true, true]);
-})->with(AlwaysWritable::runners());
+})->with(Writability::always());
+
+it('answers false at the timeout when a full socket is never reported writable, as Linux reports it', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        $udp = Sockets::datagram($near);
+        $datagram = str_repeat('d', 1_200);
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $began = hrtime(true);
+        $late = $udp->send($datagram, timeout: 0.05);
+        $waited = hrtime(true) - $began;
+        $udp->close();
+        fclose($far);
+
+        return [$sent > 0, $late, $waited >= 50_000_000, $waited < 1_000_000_000];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, false, true, true]);
+})->with(Writability::never());
 
 it('answers false from a send with a timeout of 0 while another send holds the turn', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
@@ -180,12 +204,12 @@ it('answers null at the timeout and keeps a later datagram for the next receive'
     expect($seen)->toBe([null, true, true, 'later']);
 })->with(Backends::runners());
 
-it('drains with a timeout of 0 and never suspends', function (Closure $run): void {
+it('drains five datagrams already queued with a timeout of 0, then answers null, and never suspends', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $a = Udp::bind('127.0.0.1', 0);
         $b = Udp::bind('127.0.0.1', 0);
 
-        foreach (['1', '2', '3', '4'] as $datagram) {
+        foreach (['0', '1', '2', '3', '4', '5'] as $datagram) {
             $a->send($datagram, $b->local, timeout: 1);
         }
 
@@ -199,7 +223,7 @@ it('drains with a timeout of 0 and never suspends', function (Closure $run): voi
             }
         });
 
-        for ($i = 0; $i < 4; ++$i) {
+        for ($i = 0; $i < 6; ++$i) {
             $seen[] = $b->receive(timeout: 0);
         }
 
@@ -209,7 +233,7 @@ it('drains with a timeout of 0 and never suspends', function (Closure $run): voi
         return $seen;
     }, timeout: 2));
 
-    expect($seen)->toBe(['1', '2', '3', '4', null, 0]);
+    expect($seen)->toBe(['0', '1', '2', '3', '4', '5', null, 0]);
 })->with(Backends::runners());
 
 it('takes a zero-length datagram for what it is', function (Closure $run): void {
@@ -410,23 +434,46 @@ it('refuses a host name, a port out of range and a limit out of range', function
     expect($seen)->toBe(['address', 'host', 'port', 'port', 'to', 'to', 'limit', 'limit']);
 })->with(Backends::runners());
 
-it('reports a port in use', function (Closure $run): void {
+it('reports a port in use, refuses it to another socket of this process, and still sends and receives', function (Closure $run): void {
     $seen = $run(static function (): array {
         $first = Udp::bind('127.0.0.1', 0);
 
         try {
             Udp::bind('127.0.0.1', (int) substr((string) strrchr($first->local, ':'), 1));
-
-            return ['bound'];
+            $seen = ['bound'];
         } catch (ListenFailed $failed) {
-            return [$failed->address === $first->local];
-        } finally {
-            $first->close();
+            $seen = [$failed->address === $first->local];
         }
+
+        $raw = @stream_socket_server('udp://' . $first->local, $code, $message, STREAM_SERVER_BIND);
+        $seen[] = $raw === false;
+        $seen[] = $first->send('self', $first->local, timeout: 1);
+        $seen[] = $first->receive(timeout: 1);
+        $first->close();
+
+        return $seen;
     });
 
+    expect($seen)->toBe([true, true, true, 'self']);
+})->with(Backends::runners())->skip(PHP_OS_FAMILY === 'Linux' && PHP_VERSION_ID < 80_600 && !extension_loaded('sockets'), 'PHP 8.5 sets SO_REUSEADDR on every UDP socket it binds, and only ext-sockets can clear it, so Linux lets a second socket bind the same port');
+
+it('lets another socket bind the port on Linux with PHP 8.5 when ext-sockets is not there', function (Closure $run): void {
+    Extensions::$hidden = ['sockets'];
+
+    try {
+        $seen = $run(static function (): array {
+            $first = Udp::bind('127.0.0.1', 0);
+            $raw = @stream_socket_server('udp://' . $first->local, $code, $message, STREAM_SERVER_BIND);
+            $first->close();
+
+            return [$raw !== false];
+        });
+    } finally {
+        Extensions::$hidden = [];
+    }
+
     expect($seen)->toBe([true]);
-})->with(Backends::runners())->skip(PHP_OS_FAMILY === 'Linux' && PHP_VERSION_ID < 80_600, 'PHP 8.5 sets SO_REUSEADDR on every UDP socket it binds, whatever its context says, and Linux then lets a second socket bind the same port');
+})->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux' || PHP_VERSION_ID >= 80_600, 'only Linux with PHP 8.5 lets a second socket bind a UDP port this way');
 
 it('shares a port when every socket bound to it asks to', function (Closure $run): void {
     $seen = $run(static function (): array {
