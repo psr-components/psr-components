@@ -288,6 +288,7 @@ final readonly class StreamOperations implements Operations
             TlsPolicy::refuseInherited($policy, stream_context_get_options($stream));
             $methods = TlsPolicy::CLIENT;
             $peer = (string) ($tls->name ?? $address);
+            $unread = false;
         } else {
             $hello = $this->hello($strand, $socket, $until);
 
@@ -306,6 +307,7 @@ final readonly class StreamOperations implements Operations
             $policy = TlsPolicy::server($tls, $tls->choose($hello?->name));
             $methods = TlsPolicy::SERVER;
             $peer = '';
+            $unread = !$hello instanceof ClientHello && $tls->alpn !== [];
         }
 
         $options = ['ssl' => $policy];
@@ -324,6 +326,10 @@ final readonly class StreamOperations implements Operations
             if ($done === true) {
                 $crypto = self::crypto($stream);
                 $alpn = $crypto['alpn_protocol'] ?? null;
+
+                if ($unread && $alpn === null) {
+                    throw new TlsFailed($remote, sprintf("the client's hello could not be read and no protocol was agreed, so this server closed the connection rather than serve a client that may not speak %s; the client must offer one of them", implode(', ', $tls->alpn)));
+                }
 
                 return new TlsInfo((string) ($crypto['protocol'] ?? ''), (string) ($crypto['cipher_name'] ?? ''), $alpn === null ? null : (string) $alpn);
             }
