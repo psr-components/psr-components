@@ -86,10 +86,10 @@ final class Tls
         return $raw;
     }
 
-    public static function relay(Scope $scope, int $to, int $hold = 0, float $pause = 0.0): Listener
+    public static function relay(Scope $scope, int $to, int $hold = 0, float $pause = 0.0, bool $split = false): Listener
     {
         $relay = Tcp::listen('127.0.0.1', 0);
-        $scope->spawn(static function () use ($relay, $to, $hold, $pause): void {
+        $scope->spawn(static function () use ($relay, $to, $hold, $pause, $split): void {
             $leg = $relay->accept(timeout: 2);
             $relay->close();
 
@@ -98,8 +98,8 @@ final class Tls
             }
 
             $up = Tcp::connect('127.0.0.1', $to, timeout: 2);
-            Scope::open(static function (Scope $both) use ($leg, $up, $hold, $pause): void {
-                $both->spawn(static fn() => self::copy($leg, $up, $hold, $pause));
+            Scope::open(static function (Scope $both) use ($leg, $up, $hold, $pause, $split): void {
+                $both->spawn(static fn() => self::copy($leg, $up, $hold, $pause, $split));
                 $both->spawn(static fn() => self::copy($up, $leg));
             });
         });
@@ -281,9 +281,13 @@ final class Tls
         return [$client, $server, $copying, $leg];
     }
 
-    private static function copy(Connection $from, Connection $to, int $hold = 0, float $pause = 0.0): void
+    private static function copy(Connection $from, Connection $to, int $hold = 0, float $pause = 0.0, bool $split = false): void
     {
         try {
+            if ($split) {
+                $to->write(self::split($from));
+            }
+
             $held = '';
 
             while (strlen($held) < $hold && ($bytes = $from->read()) !== '') {
@@ -303,5 +307,26 @@ final class Tls
         }
 
         $to->close();
+    }
+
+    private static function split(Connection $from): string
+    {
+        $record = '';
+
+        while (strlen($record) < 5 || strlen($record) < 5 + (int) unpack('n', $record, 3)[1]) {
+            $bytes = (string) $from->read();
+
+            if ($bytes === '') {
+                return $record;
+            }
+
+            $record .= $bytes;
+        }
+
+        $length = (int) unpack('n', $record, 3)[1];
+        $half = intdiv($length, 2);
+        $header = substr($record, 0, 3);
+
+        return $header . pack('n', $half) . substr($record, 5, $half) . $header . pack('n', $length - $half) . substr($record, 5 + $half);
     }
 }

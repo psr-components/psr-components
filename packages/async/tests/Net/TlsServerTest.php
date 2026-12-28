@@ -475,3 +475,60 @@ it('throws TimedOut naming the handshake from a timeout of 0 without suspending,
 
     expect($seen)->toBe(['handshake', 0.0, 0, 'closed']);
 })->with(Backends::runners())->with(['with nothing sent' => [false], 'with a whole ClientHello waiting' => [true]]);
+
+dataset('unreadable hellos', ['split across two records' => ['split'], 'held past its patience' => ['held']]);
+
+it('closes a connection whose hello it could not read when no protocol was agreed, and keeps one that agreed', function (Closure $run, string $delivery): void {
+    $seen = $run(static function () use ($delivery): array {
+        $a = Certificates::issue(['a.test']);
+        $certificate = new Certificate($a->chain, $a->key);
+        $seen = [];
+
+        foreach ([
+            'none in common' => [['h2'], 'spdy/3'],
+            'one in common' => [['h2'], 'spdy/3,h2'],
+            'client offers none' => [['h2'], null],
+            'server names none, client offers one' => [[], 'spdy/3'],
+            'neither names one' => [[], null],
+        ] as $case => [$alpn, $offered]) {
+            $seen[$case] = Scope::open(static function (Scope $scope) use ($delivery, $certificate, $a, $alpn, $offered): array {
+                [$listener, $port] = Tls::listen();
+                $relay = $delivery === 'split' ? Tls::relay($scope, $port, split: true) : Tls::relay($scope, $port, hold: 100, pause: 0.15);
+                $raw = Tls::dial((int) $relay->port);
+                $accepted = Tls::accept($listener);
+                expect($accepted)->not->toBeFalse();
+                $server = Sockets::adopt($accepted, new StreamOperations(patience: $delivery === 'split' ? ClientHello::PATIENCE : 50_000_000));
+                $serving = $scope->spawn(static function () use ($server, $alpn, $certificate): string {
+                    try {
+                        $server->secure(new TlsServer($certificate, alpn: $alpn), timeout: 2);
+
+                        return 'agreed ' . var_export($server->tls?->alpn, true);
+                    } catch (TlsFailed $failed) {
+                        return $failed->getMessage();
+                    }
+                });
+                Tls::connect($raw, ['peer_name' => 'a.test', 'cafile' => $a->chain] + ($offered === null ? [] : ['alpn_protocols' => $offered]));
+                $outcome = $serving->await();
+
+                try {
+                    $server->read(timeout: 0);
+                    $closed = false;
+                } catch (SocketClosed) {
+                    $closed = true;
+                }
+
+                return [str_contains($outcome, "the client's hello could not be read and no protocol was agreed") ? 'refused' : $outcome, $closed];
+            }, timeout: 2);
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([
+        'none in common' => ['refused', true],
+        'one in common' => ["agreed 'h2'", false],
+        'client offers none' => ['refused', true],
+        'server names none, client offers one' => ['agreed NULL', false],
+        'neither names one' => ['agreed NULL', false],
+    ]);
+})->with(Backends::runners())->with('unreadable hellos');
