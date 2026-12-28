@@ -12,6 +12,7 @@ use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Io;
+use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsInfo;
@@ -685,6 +686,98 @@ it('describes what a handshake agreed', function (): void {
 
     expect([$info->version, $info->cipher, $info->alpn])->toBe(['TLSv1.3', 'TLS_AES_256_GCM_SHA384', 'h2']);
 });
+
+it('reads its own options at every step of its handshake, whatever a connection accepted beside it set', function (Closure $run, bool $insecureFirst): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($insecureFirst): array {
+        $certificate = Certificates::issue(['localhost']);
+        $ssl = ['local_cert' => $certificate->both];
+        $listener = Tcp::listen('127.0.0.1', 0);
+        [$verifying, $verifyingServer] = Tls::behind($listener);
+        [$insecure, $insecureServer] = Tls::behind($listener);
+        $listener->close();
+        $attempts = [
+            'verifying' => [$verifying, new TlsClient('other.test', caFile: $certificate->both), $verifyingServer],
+            'insecure' => [$insecure, TlsClient::insecure(), $insecureServer],
+        ];
+        [$first, $second] = $insecureFirst ? ['insecure', 'verifying'] : ['verifying', 'insecure'];
+        $seen = [];
+        $secure = static function (string $which) use ($attempts, &$seen): void {
+            [$connection, $tls] = $attempts[$which];
+
+            try {
+                $connection->secure($tls, timeout: 2);
+                $seen[$which] = $connection->tls?->version;
+            } catch (TlsFailed) {
+                $seen[$which] = 'failed';
+            }
+        };
+        $waiting = $scope->spawn(static fn() => $secure($first));
+        Task::pass();
+        $scope->spawn(static fn(): bool => Tls::serve($attempts[$second][2], $ssl));
+        $secure($second);
+        $scope->spawn(static fn(): bool => Tls::serve($attempts[$first][2], $ssl));
+        $waiting->await();
+        ksort($seen);
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['insecure' => 'TLSv1.3', 'verifying' => 'failed']);
+})->with(Backends::runners())->with(['the verifying one waits' => [false], 'the insecure one waits' => [true]]);
+
+it('states every option it sets, so none is left from what the stream carried before', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$listener, $port] = Tls::listen();
+        $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => ['peer_name' => 'stale.test', 'SNI_enabled' => true, 'verify_peer' => true]]));
+        $far = Tls::accept($listener);
+        expect($near)->not->toBeFalse()->and($far)->not->toBeFalse();
+        $client = Sockets::adopt($near);
+        $serving = $scope->spawn(static fn(): bool => Tls::serve($far, ['local_cert' => $certificate->both]));
+        $client->secure(TlsClient::insecure(), timeout: 1);
+        $serving->await();
+        $ssl = stream_context_get_options($near)['ssl'];
+        $client->close();
+
+        return [$ssl['peer_name'], $ssl['SNI_enabled'], $ssl['verify_peer'], $ssl['verify_peer_name']];
+    }));
+
+    expect($seen)->toBe(['127.0.0.1', false, false, false]);
+})->with(Backends::runners());
+
+it('verifies each connection accepted from one listener against its own name and CA file only', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Certificates::issue(['a.test']);
+        $b = Certificates::issue(['b.test']);
+        $seen = [];
+
+        foreach (['own' => [$a, $b], 'swapped' => [$b, $a]] as $round => [$forA, $forB]) {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            [$first, $firstServer] = Tls::behind($listener);
+            [$second, $secondServer] = Tls::behind($listener);
+            $listener->close();
+            $outcome = static function (Connection $connection, TlsClient $tls): string {
+                try {
+                    $connection->secure($tls, timeout: 2);
+
+                    return (string) $connection->tls?->version;
+                } catch (TlsFailed) {
+                    return 'failed';
+                }
+            };
+            $waiting = $scope->spawn(static fn(): string => $outcome($first, new TlsClient('a.test', caFile: $a->both)));
+            Task::pass();
+            $scope->spawn(static fn(): bool => Tls::serve($secondServer, ['local_cert' => $forB->both]));
+            $later = $outcome($second, new TlsClient('b.test', caFile: $b->both));
+            $scope->spawn(static fn(): bool => Tls::serve($firstServer, ['local_cert' => $forA->both]));
+            $seen[$round] = [$waiting->await(), $later];
+        }
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['own' => ['TLSv1.3', 'TLSv1.3'], 'swapped' => ['failed', 'failed']]);
+})->with(Backends::runners());
 
 it('cuts a TLS write short when OpenSSL took a record and the write then timed out or was cancelled', function (Closure $run, string $ending): void {
     [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ending): array {
