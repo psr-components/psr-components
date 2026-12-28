@@ -282,4 +282,40 @@ it('refuses an empty list and a list with a host name in it, before any attempt'
     });
 
     expect($seen)->toBe(['address', []]);
-})->with(['an empty list' => [[]], 'a host name' => [['127.0.0.1', 'localhost']]])->with(Scripted::runners());
+})->with([
+    'an empty list' => [[]],
+    'a host name' => [['127.0.0.1', 'localhost']],
+    'a member that is an int' => [['127.0.0.1', 1]],
+    'a member that is null' => [['127.0.0.1', null]],
+    'a member that is a list' => [['127.0.0.1', ['::1']]],
+])->with(Scripted::runners());
+
+it('connects through a keyed or gapped list as through the same addresses in order, with no warning', function (array $addresses, Closure $run): void {
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    try {
+        $seen = $run(static fn(): array => Scope::open(static function () use ($addresses): array {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $client = Tcp::connect($addresses, (int) $listener->port, timeout: 1);
+            $operations = Loop::strand()?->loop->operations();
+            $seen = [$client->remote === $listener->local, $operations instanceof ScriptedOperations ? $operations->dialled : null];
+            $client->close();
+            $listener->close();
+
+            return $seen;
+        }, timeout: 2));
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($seen)->toBe([true, array_values($addresses)])->and($warnings)->toBe([]);
+})->with([
+    'string keys' => [['first' => '192.0.2.2', 'second' => '127.0.0.1']],
+    'a gap left by array_unique' => [array_unique(['192.0.2.2', '192.0.2.2', '127.0.0.1'])],
+    'one address under key 1' => [[1 => '127.0.0.1']],
+])->with(Scripted::runners(['192.0.2.2' => Scripted::refuses('refused')]));
