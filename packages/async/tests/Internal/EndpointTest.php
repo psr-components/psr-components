@@ -13,7 +13,7 @@ it('takes an IP address, with a zone on IPv6, and builds its URI and label', fun
         ->and($endpoint->address)->toBe($address)
         ->and($endpoint->port)->toBe(80)
         ->and($endpoint->uri())->toBe($uri)
-        ->and($endpoint->label())->toBe(substr($uri, 6));
+        ->and($endpoint->label)->toBe(substr($uri, 6));
 })->with([
     'IPv4' => ['127.0.0.1', 'tcp://127.0.0.1:80'],
     'IPv6' => ['::1', 'tcp://[::1]:80'],
@@ -68,7 +68,7 @@ it('takes a Unix path shorter than 104 bytes and uses it as its label', function
         ->and($endpoint->address)->toBe($path)
         ->and($endpoint->port)->toBeNull()
         ->and($endpoint->uri())->toBe('unix://' . $path)
-        ->and($endpoint->label())->toBe($path)
+        ->and($endpoint->label)->toBe($path)
         ->and(Endpoint::unix('relative.sock')->uri())->toBe('unix://relative.sock');
 });
 
@@ -102,7 +102,7 @@ it('reads a peer as receiveFrom() reports it, with a zone where the caller adds 
     expect($endpoint->kind)->toBe(Kind::Udp)
         ->and($endpoint->address)->toBe($address)
         ->and($endpoint->port)->toBe($port)
-        ->and($endpoint->label())->toBe($to);
+        ->and($endpoint->label)->toBe($to);
 })->with([
     'IPv4' => ['127.0.0.1:53', '127.0.0.1', 53],
     'IPv6' => ['[::1]:53', '::1', 53],

@@ -53,7 +53,7 @@ final readonly class StreamOperations implements Operations
             throw new ConnectFailed($to->port, [$to->address => self::reason($warnings, self::UNANSWERED)]);
         }
 
-        $dialing = new Socket($this, $stream, '', $to->label());
+        $dialing = new Socket($this, $stream, '', $to->label);
 
         try {
             $connected = $until === 0 && stream_socket_get_name($stream, true) !== false;
@@ -82,7 +82,7 @@ final readonly class StreamOperations implements Operations
     public function listen(Endpoint $at, int $backlog, bool $reusePort): Socket
     {
         if ($at->kind === Kind::Unix && file_exists($at->address)) {
-            throw new ListenFailed($at->label(), 'a file is already there; remove it if no server uses it, or choose another path');
+            throw new ListenFailed($at->label, 'a file is already there; remove it if no server uses it, or choose another path');
         }
 
         $options = ['backlog' => $backlog];
@@ -104,7 +104,7 @@ final readonly class StreamOperations implements Operations
         [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_server($uri, $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context));
 
         if (!is_resource($stream)) {
-            throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
+            throw new ListenFailed($at->label, self::reason($warnings, 'the address is in use or cannot be bound'));
         }
 
         return $this->adopt($stream, $at->kind === Kind::Unix ? $at->address : null);
@@ -132,7 +132,7 @@ final readonly class StreamOperations implements Operations
         [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_server($uri, $code, $message, STREAM_SERVER_BIND, $context));
 
         if (!is_resource($stream)) {
-            throw new ListenFailed($at->label(), self::reason($warnings, 'the address is in use or cannot be bound'));
+            throw new ListenFailed($at->label, self::reason($warnings, 'the address is in use or cannot be bound'));
         }
 
         return $this->own($stream, null);
@@ -143,7 +143,7 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
-        $address = $to?->label() ?? '';
+        $address = $to->label ?? '';
         $pause = 0;
 
         for (;;) {
@@ -504,7 +504,7 @@ final readonly class StreamOperations implements Operations
             Warnings::stop();
         }
 
-        return is_string($made) ? throw new ListenFailed($at->label(), $made) : $made;
+        return is_string($made) ? throw new ListenFailed($at->label, $made) : $made;
     }
 
     /** @return resource|string */
