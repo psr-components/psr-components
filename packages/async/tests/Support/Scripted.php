@@ -7,6 +7,7 @@ namespace PsrComponents\Async\Tests\Support;
 use Closure;
 use Override;
 use PsrComponents\Async\Backend;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\Endpoint;
@@ -16,6 +17,7 @@ use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\Strand;
+use PsrComponents\Async\Internal\StreamOperations;
 
 final class Scripted implements Driver
 {
@@ -74,6 +76,39 @@ final class Scripted implements Driver
 
             return $inner->connect($strand, Endpoint::tcp($address, (int) $to->port, 'address'), $until);
         };
+    }
+
+    /** @return Closure(Strand, Endpoint, ?int, Operations): ?Socket */
+    public static function instant(): Closure
+    {
+        return static function (): Socket {
+            [$near] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+
+            return new StreamOperations()->adopt($near);
+        };
+    }
+
+    /**
+     * @param Closure(Strand, Endpoint, ?int, Operations): ?Socket $script
+     * @return Closure(Strand, Endpoint, ?int, Operations): ?Socket
+     */
+    public static function noting(Closure $script, int &$cancelled): Closure
+    {
+        return static function (Strand $strand, Endpoint $to, ?int $until, Operations $inner) use ($script, &$cancelled): ?Socket {
+            try {
+                return $script($strand, $to, $until, $inner);
+            } catch (Cancelled $error) {
+                ++$cancelled;
+
+                throw $error;
+            }
+        };
+    }
+
+    /** @return non-empty-list<Endpoint> */
+    public static function endpoints(int $port, string $address, string ...$more): array
+    {
+        return array_map(static fn(string $each): Endpoint => Endpoint::tcp($each, $port, 'address'), [$address, ...array_values($more)]);
     }
 
     #[Override]

@@ -7,6 +7,7 @@ use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Runtime;
@@ -14,6 +15,7 @@ use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Clock\Testing\FakeClock;
 
@@ -40,6 +42,22 @@ it('connects, accepts and echoes', function (string $host, Closure $run): void {
 
     expect($seen)->toBe(['ping', true, true, true]);
 })->with(['127.0.0.1', '::1'])->with(Backends::runners());
+
+it('connects through a list of one address with one attempt, as through the address alone', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect(['127.0.0.1'], (int) $listener->port, timeout: 1);
+        $server = $listener->accept(timeout: 1);
+        $operations = Loop::strand()?->loop->operations();
+        $seen = [$client->remote === $listener->local, $server?->remote === $client->local, $operations instanceof ScriptedOperations ? $operations->dialled : null];
+        $client->close();
+        $listener->close();
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true, true, ['127.0.0.1']]);
+})->with(Scripted::runners());
 
 it('throws ConnectFailed with the system\'s answer when nothing listens on the port', function (Closure $run): void {
     $run(static function (): void {
