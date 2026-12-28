@@ -216,6 +216,7 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
         );
 })->with([
     'a timeout set and cleared' => ['Async\\TimerBench', 'benchTimeouts10000', 'revolt', 'ReactPHP\'s and Revolt\'s variants set and cancel a bare timer, where a scope with a timeout also builds the Scope its body receives, calls the body and tracks cancellation'],
+    'a cold start' => ['Async\\ColdStartBench', 'benchColdStart', 'revolt', 'the runtime runs its main task in a Fiber, so a cold start makes three Fibers where ReactPHP\'s variant makes two, and making Fibers is most of the subject: the ratio follows what a Fiber costs on the machine'],
     'APCu hit with an expiry' => ['Cache\\ApcuBench', 'benchApcuHitTtl', 'symfony', 'ApcuPool keeps the exact expiry in each APCu record and checks it on the pool\'s clock, where symfony/cache stores the bare value and leaves expiry to APCu'],
     'stream from a file' => ['HttpFactory\\FactoryBench', 'benchCreateStreamFromFile', 'nyholm', 'HttpFactory rejects a directory with one stat() before fopen(), where nyholm/psr7 opens it and fails on the first read'],
     'building links' => ['Link\\BuildBench', 'benchBuild', 'symfony', 'symfony/web-link and fig/link-util validate nothing, so building a link here includes the cost of validating it'],
