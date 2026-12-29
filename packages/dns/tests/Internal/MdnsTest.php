@@ -11,6 +11,7 @@ use PsrComponents\Dns\Events\QuestionAnswered;
 use PsrComponents\Dns\Events\QuestionFailed;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
+use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Mdns;
 use PsrComponents\Dns\Internal\Outcome;
@@ -439,6 +440,50 @@ it('marks the try cut off and lets the cancellation through when the caller\'s s
     ));
 
     expect($seen)->toBe([0.05, [['server' => Machine::path('mdns.sock'), 'outcome' => 'cut off']]]);
+})->with(Backends::runners());
+
+it('ends a request in flight with ResolverClosed once another task closes, without waiting for its serverTimeout of 60 s, and refuses every request after, however often close() is called', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $arrived = new Condition();
+
+        return MdnsPeer::serve(
+            static function (array $request) use ($arrived): ?array {
+                $arrived->wake();
+
+                return null;
+            },
+            static fn(MdnsPeer $peer): array => Scope::open(static function (Scope $scope) use ($peer, $arrived): array {
+                $mdns = mdnsTo($peer, 60.0);
+                $lookup = static function (Closure $call): string {
+                    try {
+                        $call();
+
+                        return 'answered';
+                    } catch (ResolverClosed) {
+                        return 'closed';
+                    }
+                };
+                $task = $scope->spawn(static fn(): string => $lookup(static fn(): array => $mdns->addresses('example.com', new Trace())));
+
+                if ($peer->requests === []) {
+                    $arrived->wait();
+                }
+
+                $mdns->close();
+                $mdns->close();
+
+                return [
+                    $task->await(),
+                    $lookup(static fn(): array => $mdns->addresses('example.com', new Trace())),
+                    $lookup(static fn(): Outcome => $mdns->records('example.com', 15, new Trace())),
+                    $lookup(static fn(): Outcome => $mdns->names('192.0.2.1', new Trace())),
+                    count($peer->requests),
+                ];
+            }),
+        );
+    });
+
+    expect($seen)->toBe(['closed', 'closed', 'closed', 'closed', 1]);
 })->with(Backends::runners());
 
 it('finds the service unusable when nothing listens on its path, or the path is one the sockets refuse', function (Closure $run, string $file): void {

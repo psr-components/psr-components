@@ -17,12 +17,13 @@ use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
+use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
 
 /** @internal */
-final readonly class Mdns implements Backend
+final class Mdns implements Backend
 {
     private const string SERVICE = 'mDNSResponder';
 
@@ -40,8 +41,13 @@ final readonly class Mdns implements Backend
 
     private const int ANY = 255;
 
+    private bool $closed = false;
+
+    /** @var array<int, Connection> */
+    private array $open = [];
+
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private string $path, private Closure $serverTimeout, private Reports $reports) {}
+    public function __construct(private readonly string $path, private readonly Closure $serverTimeout, private readonly Reports $reports) {}
 
     #[Override]
     public function addresses(string $name, Trace $trace): array
@@ -64,7 +70,16 @@ final readonly class Mdns implements Backend
     }
 
     #[Override]
-    public function close(): void {}
+    public function close(): void
+    {
+        $this->closed = true;
+
+        foreach ($this->open as $connection) {
+            $connection->close();
+        }
+
+        $this->open = [];
+    }
 
     /**
      * @param non-empty-list<int> $types
@@ -73,20 +88,31 @@ final readonly class Mdns implements Backend
      */
     private function request(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
     {
+        if ($this->closed) {
+            throw new ResolverClosed();
+        }
+
         $began = hrtime(true);
         $seconds = ($this->serverTimeout)();
         $until = $began + (int) ($seconds * 1_000_000_000.0);
 
         try {
             $connection = Unix::connect($this->path, 0);
+            $line = spl_object_id($connection);
+            $this->open[$line] = $connection;
 
             try {
                 $connection->write(pack('NNNN', 1, \strlen($body), 0, $operation) . str_repeat("\0", 8) . pack('N', 0) . $body, 0);
                 $replies = $this->read($connection, $answer, $types, $until, $trace);
             } finally {
+                unset($this->open[$line]);
                 $connection->close();
             }
         } catch (ConnectFailed|ConnectionLost|SocketClosed|DescriptorLimit|InvalidOption|TimedOut $failed) {
+            if ($this->closed) {
+                throw new ResolverClosed();
+            }
+
             throw new Unusable(self::SERVICE, \sprintf('its socket at %s failed: %s', $this->path, $failed->getMessage()));
         } catch (Cancelled $cancelled) {
             $trace->add($this->path, Trace::CUT);
