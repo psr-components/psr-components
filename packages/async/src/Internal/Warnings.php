@@ -12,6 +12,11 @@ final class Warnings
     /** @var list<string> */
     private static array $caught = [];
 
+    /** @var list<list<string>> */
+    private static array $outer = [];
+
+    private static int $depth = 0;
+
     /** @var (Closure(int, string): bool)|null */
     private static ?Closure $handler = null;
 
@@ -44,7 +49,11 @@ final class Warnings
 
     public static function start(): void
     {
-        self::$caught = [];
+        if (self::$depth++ > 0) {
+            self::$outer[] = self::$caught;
+            self::$caught = [];
+        }
+
         set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
             self::$caught[] = $message;
 
@@ -57,7 +66,7 @@ final class Warnings
     {
         restore_error_handler();
         $caught = self::$caught;
-        self::$caught = [];
+        self::$caught = --self::$depth > 0 ? array_pop(self::$outer) ?? [] : [];
 
         return $caught;
     }

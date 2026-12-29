@@ -47,6 +47,95 @@ it('restores the handler that was there, and lets an exception through with it r
         ->and($current())->toBe($before);
 });
 
+it('keeps what a window had caught when another window opens and closes inside it', function (bool $warns): void {
+    Warnings::start();
+
+    try {
+        trigger_error('outer', E_USER_WARNING);
+        [, $inner] = Warnings::collect(static fn(): bool => $warns && trigger_error('inner', E_USER_WARNING));
+    } finally {
+        $outer = Warnings::stop();
+    }
+
+    expect($outer)->toBe(['outer'])->and($inner)->toBe($warns ? ['inner'] : []);
+})->with(['when the inner window catches nothing' => [false], 'when the inner window catches a warning' => [true]]);
+
+it('gives a window opened inside another its own warnings only, and goes on catching for the outer one with the same handler', function (): void {
+    $current = static function (): mixed {
+        $handler = set_error_handler(static fn(): bool => false);
+        restore_error_handler();
+
+        return $handler;
+    };
+    $before = $current();
+    Warnings::start();
+
+    try {
+        $during = $current();
+        [, $inner] = Warnings::collect(static fn(): bool => trigger_error('inner', E_USER_WARNING));
+        $after = $current();
+        trigger_error('outer', E_USER_WARNING);
+    } finally {
+        $outer = Warnings::stop();
+    }
+
+    expect($inner)->toBe(['inner'])
+        ->and($outer)->toBe(['outer'])
+        ->and($during)->not->toBe($before)
+        ->and($after)->toBe($during)
+        ->and($current())->toBe($before);
+});
+
+it('nests windows three deep, each with its own warnings in the order they were raised', function (): void {
+    Warnings::start();
+
+    try {
+        trigger_error('a', E_USER_WARNING);
+        Warnings::start();
+
+        try {
+            trigger_error('b', E_USER_WARNING);
+            [, $inner] = Warnings::collect(static fn(): bool => trigger_error('c', E_USER_WARNING));
+            trigger_error('b again', E_USER_WARNING);
+        } finally {
+            $middle = Warnings::stop();
+        }
+
+        trigger_error('a again', E_USER_WARNING);
+    } finally {
+        $outer = Warnings::stop();
+    }
+
+    expect([$outer, $middle, $inner])->toBe([['a', 'a again'], ['b', 'b again'], ['c']])
+        ->and(Warnings::collect(static fn(): int => 7))->toBe([7, []]);
+});
+
+it('keeps a deciding warning when a signal handler that runs before the window closes opens a window of its own', function (): void {
+    $ran = false;
+    $async = pcntl_async_signals(true);
+    $previous = pcntl_signal_get_handler(SIGUSR1);
+    pcntl_signal(SIGUSR1, static function () use (&$ran): void {
+        $ran = true;
+        Warnings::collect(static fn(): bool => true);
+    });
+
+    try {
+        Warnings::start();
+
+        try {
+            trigger_error('deciding', E_USER_WARNING);
+            posix_kill((int) getmypid(), SIGUSR1);
+        } finally {
+            $caught = Warnings::stop();
+        }
+    } finally {
+        pcntl_signal(SIGUSR1, $previous);
+        pcntl_async_signals($async);
+    }
+
+    expect($ran)->toBeTrue()->and($caught)->toBe(['deciding']);
+})->skip(!extension_loaded('pcntl') || !extension_loaded('posix'), 'needs pcntl and posix to send a signal');
+
 it('reads a datagram the system would not take for now as a full buffer', function (string $message): void {
     expect(Warnings::full($message))->toBeTrue()->and(Warnings::tooLong($message))->toBeFalse();
 })->with(['stream_socket_sendto(): Resource temporarily unavailable', "stream_socket_sendto(): No buffer space available\n"]);
