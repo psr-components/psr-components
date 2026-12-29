@@ -239,7 +239,7 @@ final readonly class StreamOperations implements Operations
 
             $run = $readable ? $run + 1 : 0;
 
-            if (!self::pause($strand, $listener, $run - self::UNPACED_TRIES, $until)) {
+            if ($run > 0 && !self::pause($strand, $listener, $run - self::UNPACED_TRIES, $until)) {
                 return null;
             }
         }
@@ -722,18 +722,18 @@ final readonly class StreamOperations implements Operations
 
     private static function pause(Strand $strand, Socket $socket, int $step, ?int $until): bool
     {
+        $left = $until === null ? null : $until - hrtime(true);
+
+        if ($left !== null && $left <= 0) {
+            return false;
+        }
+
         if ($step < 1) {
             return true;
         }
 
         $pause = min(self::FIRST_PAUSE << min($step - 1, 16), self::LONGEST_PAUSE);
-        $left = $until === null ? $pause : $until - hrtime(true);
-
-        if ($left <= 0) {
-            return false;
-        }
-
-        $strand->loop->park(null, min($pause, $left));
+        $strand->loop->park(null, min($pause, $left ?? $pause));
         self::ensureOpen($socket);
 
         return true;

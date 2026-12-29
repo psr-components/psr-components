@@ -23,6 +23,7 @@ use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Testing\Loopback;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Busy;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Certificates;
 use PsrComponents\Async\Tests\Support\Handled;
@@ -1022,6 +1023,86 @@ it('writes again at once while fewer than 129 writes in a row move nothing on a 
     '128 writes in a row' => [array_fill(0, 129, true), []],
     '130 writes in a row' => [array_fill(0, 131, true), [1, 2]],
     '130 writes in a row, a look that finds it not writable, and 130 more' => [[...array_fill(0, 131, true), false, ...array_fill(0, 131, true)], [1, 2, 1, 2]],
+]);
+
+it('ends a secured write in TimedOut when its timeout passes, without writing 128 times first, on a socket that is reported writable each time while another task keeps every turn of the loop busy, and is cut', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $busy = new Busy($scope, 2_000_000);
+        $asked = Writability::$asked;
+        $began = hrtime(true);
+
+        try {
+            $client->write(str_repeat('y', 33_554_432), timeout: 0.05);
+            $ended = 'written';
+        } catch (TimedOut $timedOut) {
+            $ended = $timedOut->operation;
+        }
+
+        $waited = hrtime(true) - $began;
+        $asked = Writability::$asked - $asked;
+        $busy->stop();
+
+        try {
+            $client->write('z', timeout: 0.05);
+            $later = 'written';
+        } catch (ConnectionLost $lost) {
+            $later = $lost->cut;
+        }
+
+        $client->close();
+        fclose($far);
+
+        return [$ended, $waited >= 50_000_000, $waited < 150_000_000, $asked < 100, $later];
+    }, timeout: 5));
+
+    expect($seen)->toBe(['write', true, true, true, true]);
+})->with(Writability::always());
+
+it('stops within a turn of the loop a secured write that is writing again without a pause: with Cancelled when its task is cancelled, with SocketClosed when another task closes the connection', function (Closure $run, bool $close, string $expected): void {
+    $seen = [];
+
+    foreach ([3, 4, 5, 6, 7] as $turns) {
+        $seen[] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($turns, $close): array {
+            $certificate = Certificates::issue(['localhost']);
+            [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+            $asked = Writability::$asked;
+            $writing = $scope->spawn(static function () use ($client): string {
+                try {
+                    $client->write(str_repeat('y', 33_554_432), timeout: 1);
+
+                    return 'written';
+                } catch (Throwable $thrown) {
+                    return $thrown::class;
+                }
+            });
+
+            for ($turn = 0; $turn < $turns; ++$turn) {
+                Task::sleep(0);
+            }
+
+            $tried = Writability::$asked - $asked;
+
+            if ($close) {
+                $client->close();
+            } else {
+                $writing->cancel();
+            }
+
+            $ended = $writing->await();
+            $asked = Writability::$asked - $asked;
+            $client->close();
+            fclose($far);
+
+            return [$ended, $tried >= 2, $tried < 128, $asked - $tried <= 1];
+        }, timeout: 5));
+    }
+
+    expect($seen)->toBe(array_fill(0, 5, [$expected, true, true, true]));
+})->with(Writability::always())->with([
+    'cancelled' => [false, Cancelled::class],
+    'closed by another task' => [true, SocketClosed::class],
 ]);
 
 it('ends with SocketClosed, however many turns pass before another task closes the connection, a secured write that moved nothing and looked again', function (Closure $run): void {
