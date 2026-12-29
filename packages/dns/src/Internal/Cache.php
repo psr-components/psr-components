@@ -67,6 +67,8 @@ final class Cache
         try {
             $this->shared->set(self::shared($key), [
                 'v' => self::VERSION,
+                'name' => strtolower($outcome->name),
+                'type' => $outcome->type,
                 'expires' => $now + $outcome->ttl,
                 'exists' => $outcome->exists,
                 'records' => array_map(static fn(RecordInterface $record): array => [$record->name, $record->type, $record->ttl, base64_encode($record->data)], $outcome->records),
@@ -99,7 +101,7 @@ final class Cache
             return null;
         }
 
-        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || !\array_key_exists('exists', $value) || !\is_int($expires = $value['expires'] ?? null)) {
+        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($expires = $value['expires'] ?? null)) {
             return null;
         }
 
@@ -167,6 +169,6 @@ final class Cache
 
     private static function shared(string $key): string
     {
-        return 'dns.' . hash('xxh128', $key);
+        return 'dns.' . substr(hash('sha256', $key), 0, 40);
     }
 }

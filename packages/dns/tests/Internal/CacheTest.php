@@ -28,13 +28,13 @@ function cacheTtls(Outcome $outcome): array
 
 function cacheKey(string $name = 'example.com', int $type = 1): string
 {
-    return 'dns.' . hash('xxh128', $name . "\0" . $type);
+    return 'dns.' . substr(hash('sha256', $name . "\0" . $type), 0, 40);
 }
 
-/** @return array{v: int, expires: int, exists: bool, records: list<array{string, int, int, string}>} */
-function cacheValue(int $expires): array
+/** @return array{v: int, name: string, type: int, expires: int, exists: bool, records: list<array{string, int, int, string}>} */
+function cacheValue(int $expires, string $name = 'example.com', int $type = 1): array
 {
-    return ['v' => 1, 'expires' => $expires, 'exists' => true, 'records' => [['example.com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]];
+    return ['v' => 1, 'name' => $name, 'type' => $type, 'expires' => $expires, 'exists' => true, 'records' => [['example.com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]];
 }
 
 it('keeps an answer for its smallest TTL and returns the time that remains', function (): void {
@@ -114,16 +114,16 @@ it('keeps 4,096 answers by default and drops the first on the 4,097th write', fu
     expect([$cache->get('n1.example', 1), $cache->get('n2.example', 1)?->source, $cache->get('n4097.example', 1)?->source])->toBe([null, Source::Cache, Source::Cache]);
 });
 
-it('writes an answer to the shared cache under dns. and 32 hex characters with its lifetime as the TTL and an absolute expiry', function (): void {
+it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 with its question, its lifetime as the TTL and an absolute expiry', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
     new Cache($clock, $store)->put(cacheAnswer('Example.COM'));
 
     expect($store->writes)->toHaveCount(1)
-        ->and($store->writes[0][0])->toMatch('/^dns\.[0-9a-f]{32}$/')
+        ->and($store->writes[0][0])->toMatch('/^dns\.[0-9a-f]{40}$/')
         ->and($store->writes[0][0])->toBe(cacheKey())
         ->and($store->writes[0][2])->toBe(60)
-        ->and($store->writes[0][1])->toBe(['v' => 1, 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
+        ->and($store->writes[0][1])->toBe(['v' => 1, 'name' => 'example.com', 'type' => 1, 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
             ['Example.COM', 1, 300, base64_encode("\xc0\x00\x02\x01")],
             ['Example.COM', 1, 60, base64_encode("\xc0\x00\x02\x02")],
         ]]);
@@ -175,6 +175,8 @@ it('takes a shared value only of its own shape and version, within a day of its 
     'not an array' => [static fn(int $now): string => 'example.com', false],
     'version 2' => [static fn(int $now): array => ['v' => 2] + cacheValue($now + 60), false],
     'no version' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['v' => true]), false],
+    'no name' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['name' => true]), false],
+    'no type' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['type' => true]), false],
     'no exists' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['exists' => true]), false],
     'an exists that is no boolean' => [static fn(int $now): array => ['exists' => 'yes'] + cacheValue($now + 60), false],
     'an expiry that is no integer' => [static fn(int $now): array => ['expires' => (string) ($now + 60)] + cacheValue($now + 60), false],
@@ -210,3 +212,17 @@ it('keeps an answer in memory when the shared cache throws on writing', function
     expect($cache->get('example.com', 1)?->source)->toBe(Source::Cache)
         ->and($store->writes)->toBe([]);
 });
+
+it('takes a shared value that names another question as a miss and copies nothing into memory', function (string $name, int $type): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $store = new Store();
+    $store->values[cacheKey()] = cacheValue($clock->now()->getTimestamp() + 60, $name, $type);
+    $cache = new Cache($clock, $store);
+
+    expect([$cache->get('example.com', 1), $cache->get('example.com', 1)])->toBe([null, null])
+        ->and($store->reads)->toBe([cacheKey(), cacheKey()]);
+})->with([
+    'another name' => ['other.example', 1],
+    'the name in other letters' => ['Example.com', 1],
+    'another type' => ['example.com', 28],
+]);
