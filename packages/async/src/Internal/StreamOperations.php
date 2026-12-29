@@ -367,7 +367,7 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
-        $pause = self::FIRST_PAUSE;
+        $step = 0;
 
         for (;;) {
             Warnings::start();
@@ -396,15 +396,9 @@ final readonly class StreamOperations implements Operations
                 return $bytes;
             }
 
-            $left = $until === null ? $pause : $until - hrtime(true);
-
-            if ($until === 0 || $left <= 0) {
+            if (!self::pause($strand, $socket, ++$step, $until)) {
                 return null;
             }
-
-            $strand->loop->park(null, min($pause, $left));
-            self::ensureOpen($socket);
-            $pause = min($pause * 2, self::LONGEST_PAUSE);
         }
     }
 
