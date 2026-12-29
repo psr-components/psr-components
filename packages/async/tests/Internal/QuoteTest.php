@@ -15,6 +15,12 @@ it('shows at most eight names, each cut at 32 bytes with a mark', function (): v
         ->and(Quote::names(['h2', 'http/1.1']))->toBe('h2, http/1.1');
 });
 
+it('shows at most 512 bytes of a text, cut before it is escaped and marked where it was cut', function (): void {
+    expect(Quote::text(str_repeat('a', 512)))->toBe(str_repeat('a', 512))
+        ->and(Quote::text(str_repeat("\n", 513)))->toBe(str_repeat('\\x0a', 512) . '…')
+        ->and(Quote::text(''))->toBe('');
+});
+
 it('cuts a name before it escapes it, so that a cut never splits an escape', function (): void {
     expect(Quote::names([str_repeat("\n", 40)]))->toBe(str_repeat('\\x0a', 32) . '…');
 });

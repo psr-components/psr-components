@@ -607,7 +607,7 @@ PHP keeps TLS settings in a context that the connections accepted from one liste
 
 ##### Messages
 
-A message that quotes what a peer sent, the protocols it offered or the names in its certificate, escapes every byte outside printable ASCII as `\xNN`, and shows at most eight protocol names of 32 bytes each.
+A message that quotes what a peer sent, the protocols it offered or the names in its certificate, escapes every byte outside printable ASCII as `\xNN`, shows at most eight protocol names of 32 bytes each, and cuts what OpenSSL or PHP said about a failure at 512 bytes, with `…` where it was cut.
 
 ##### Not offered
 
