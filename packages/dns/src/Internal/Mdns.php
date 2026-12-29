@@ -34,6 +34,10 @@ final readonly class Mdns implements Backend
 
     private const int LONGEST = 66_000;
 
+    private const int REPLIES = 4_096;
+
+    private const int ADD = 0x2;
+
     /** @param Closure(): float $serverTimeout */
     public function __construct(private string $path, private Closure $serverTimeout, private Reports $reports) {}
 
@@ -97,11 +101,11 @@ final readonly class Mdns implements Backend
         $outcomes = [];
 
         foreach ($types as $type) {
-            $records = \is_array($replies[$type] ?? null) ? $replies[$type] : [];
+            $reply = $replies[$type] ?? null;
+            $records = $reply['records'] ?? [];
             $failure = match (true) {
-                $records !== [] => null,
-                !isset($replies[$type]) => new LookupTimedOut($name, $type, $seconds, $trace->tries()),
-                \is_string($replies[$type]) => new LookupFailed($name, $type, $trace->tries()),
+                $reply === null => new LookupTimedOut($name, $type, $seconds, $trace->tries()),
+                $records === [] && $reply['error'] !== null => new LookupFailed($name, $type, $trace->tries()),
                 default => null,
             };
             $outcome = new Outcome($name, $type, Source::System, $this->path, $elapsed, $records, $records === [] ? null : true, $failure);
@@ -115,11 +119,12 @@ final readonly class Mdns implements Backend
     /**
      * @param non-empty-list<int> $types
      *
-     * @return array<int, list<RecordInterface>|string>
+     * @return array<int, array{records: list<RecordInterface>, error: ?string}>
      */
     private function read(Connection $connection, int $answer, array $types, int $until, Trace $trace): array
     {
         $replies = [];
+        $kept = 0;
         $buffer = '';
         $taken = false;
 
@@ -165,14 +170,18 @@ final readonly class Mdns implements Backend
                 $at += self::HEADER + $size;
 
                 if ($class === 1 && \in_array($type, $types, true)) {
-                    $kept = $replies[$type] ?? [];
+                    if (++$kept > self::REPLIES) {
+                        throw new Unusable(self::SERVICE, 'more replies than any answer holds');
+                    }
 
-                    if ($error === 0) {
-                        $replies[$type] = [...\is_array($kept) ? $kept : [], self::record($owner, $type, $ttl, $rdata, $index)];
-                    } elseif ($error === -65554 || $error === -65538) {
-                        $replies[$type] = $kept;
-                    } else {
-                        $replies[$type] = $kept === [] ? \sprintf('error %d', $error) : $kept;
+                    $replies[$type] ??= ['records' => [], 'error' => null];
+
+                    if ($error === 0 && ($flags & self::ADD) === 0) {
+                        $replies[$type]['records'] = self::withdraw($replies[$type]['records'], $owner, $type, $rdata);
+                    } elseif ($error === 0) {
+                        $replies[$type]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
+                    } elseif ($error !== -65554 && $error !== -65538) {
+                        $replies[$type]['error'] ??= \sprintf('error %d', $error);
                         $trace->add($this->path, \sprintf('error %d', $error));
                     }
                 }
@@ -244,6 +253,16 @@ final readonly class Mdns implements Backend
         }
 
         return $record;
+    }
+
+    /**
+     * @param list<RecordInterface> $records
+     *
+     * @return list<RecordInterface>
+     */
+    private static function withdraw(array $records, string $owner, int $type, string $rdata): array
+    {
+        return array_values(array_filter($records, static fn(RecordInterface $record): bool => $record->name !== $owner || $record->type !== $type || $record->data !== $rdata));
     }
 
     private static function bare(string $name): string

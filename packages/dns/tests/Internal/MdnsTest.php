@@ -330,6 +330,57 @@ it('stops reading at the serverTimeout while replies keep coming without a pause
     expect($seen)->toBe([[['192.0.2.1'], []], [null, LookupTimedOut::class], true]);
 })->with(Backends::runners());
 
+it('keeps at most 4,096 replies a request and finds the service unusable at one more', function (Closure $run, int $count, ?array $expected): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static function (array $request) use ($count): array {
+            $replies = [MdnsPeer::code(0)];
+
+            for ($at = 1; $at <= $count; ++$at) {
+                $replies[] = MdnsPeer::reply(68, $at === $count ? 0x2 : 0x3, 0, 0, 'example.com.', 1, pack('N', 0xC000_0200 + $at), 60);
+            }
+
+            return [implode('', $replies)];
+        },
+        static function (MdnsPeer $peer): array {
+            $unusable = null;
+            $outcome = null;
+
+            try {
+                $outcome = mdnsTo($peer)->records('example.com', 1, new Trace());
+            } catch (Unusable $failed) {
+                $unusable = [$failed->service, $failed->reason];
+            }
+
+            return [$outcome === null ? null : count($outcome->records), $unusable];
+        },
+    ));
+
+    expect($seen)->toBe($expected);
+})->with(Backends::runners())->with([
+    '4,096' => [4_096, [4_096, null]],
+    '4,097' => [4_097, [null, ['mDNSResponder', 'more replies than any answer holds']]],
+]);
+
+it('drops a record a data reply without the add flag withdraws, and keeps the others', function (Closure $run): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => [
+            MdnsPeer::code(0),
+            MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.1'), 60),
+            MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.2'), 60),
+            MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.3'), 60),
+            MdnsPeer::reply(72, 0x1, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.2'), 60),
+            MdnsPeer::reply(72, 0x1, 0, 0, 'example.com.', 28, (string) inet_pton('2001:db8::1'), 60),
+            MdnsPeer::reply(72, 0x2, 0, 0, 'example.com.', 28, (string) inet_pton('2001:db8::2'), 60),
+        ],
+        static fn(MdnsPeer $peer): array => array_map(mdnsSeen(...), mdnsTo($peer)->addresses('example.com', new Trace())),
+    ));
+
+    expect($seen)->toBe([
+        ['example.com', 1, Source::System, Machine::path('mdns.sock'), true, ['192.0.2.1', '192.0.2.3'], null],
+        ['example.com', 28, Source::System, Machine::path('mdns.sock'), true, ['2001:db8::2'], null],
+    ]);
+})->with(Backends::runners());
+
 it('reports each outcome with the system as its source and the socket as its server', function (Closure $run): void {
     $events = new FakeEventDispatcher();
     $run(static fn(): array => MdnsPeer::serve(
