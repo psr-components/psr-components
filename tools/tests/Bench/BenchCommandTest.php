@@ -131,6 +131,47 @@ it('fails a gated benchmark that has no psr-components result', function (): voi
         ->and($stdout)->toEndWith('Log\\LoggerBench::benchLine has no "psr-components" results; a gated subject needs "psr-components" and "monolog" results.' . PHP_EOL);
 });
 
+function benchUnnamed(string $class, string $name): string
+{
+    return "<benchmark class=\"{$class}\"><subject name=\"{$name}\"><variant><parameter-set name=\"\"/><iteration time-avg=\"1\"/></variant></subject></benchmark>";
+}
+
+it('fails when TcpBench ran without its subject of 1,000 connections, except on macOS, where that subject does not run', function (): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchEcho1000', ...['psr-components' => '1', 'amphp' => '1', 'react' => '1']),
+        benchUnnamed('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchConnect1000'),
+    ));
+    $lost = 'Async\\TcpBench::benchConnect1000 is not in the report although other TcpBench subjects are, so the gate has nothing to check for it; only macOS may leave it out: check connectImplementations() in benchmarks/Async/TcpBench.php.' . PHP_EOL;
+    $within = 'psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL;
+
+    expect($stderr)->toBe('')
+        ->and([$status, str_ends_with($stdout, $lost), str_ends_with($stdout, $within)])->toBe(PHP_OS_FAMILY === 'Darwin' ? [0, false, true] : [1, true, false]);
+});
+
+it('asks for the subject of 1,000 connections only of a report that has TcpBench, and passes one that has it', function (string ...$subjects): void {
+    [$status, $stdout, $stderr] = runBench(benchXml(...$subjects));
+
+    expect($status)->toBe(0)
+        ->and($stderr)->toBe('')
+        ->and($stdout)->toEndWith('psr-components is within 1.10x of its fastest competitor on every gated benchmark.' . PHP_EOL);
+})->with([
+    'a report without TcpBench' => [benchSubject('\\PsrComponents\\Benchmarks\\Async\\UdpBench', 'benchEcho', ...['psr-components' => '1', 'amphp' => '1', 'react' => '1'])],
+    'a report with both subjects' => [
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchEcho1000', ...['psr-components' => '1', 'amphp' => '1', 'react' => '1']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchConnect1000', ...['psr-components' => '1', 'amphp' => '1', 'react' => '1']),
+    ],
+]);
+
+it('fails a subject of 1,000 connections that has no psr-components result as any gated subject', function (): void {
+    [$status, $stdout] = runBench(benchXml(
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchEcho1000', ...['psr-components' => '1', 'amphp' => '1', 'react' => '1']),
+        benchSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchConnect1000', ...['amphp' => '1', 'react' => '1']),
+    ));
+
+    expect($status)->toBe(1)
+        ->and($stdout)->toEndWith('Async\\TcpBench::benchConnect1000 has no "psr-components" results; a gated subject needs "psr-components" and "revolt", "amphp", or "react" results.' . PHP_EOL);
+});
+
 it('gates nothing and says so when the report has no benchmarks in a gated namespace', function (): void {
     [$status, $stdout, $stderr] = runBench(benchXml(
         benchSubject('\\X\\MessageBench', 'benchA', ...['psr-components' => '3', 'nyholm' => '1']),

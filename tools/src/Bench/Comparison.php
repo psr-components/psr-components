@@ -126,6 +126,11 @@ final readonly class Comparison
         return array_any(array_keys($this->fastest), fn(string $subject): bool => in_array($this->segment($subject), $namespaces, true));
     }
 
+    public function ran(string $class): bool
+    {
+        return array_any(array_keys($this->fastest), static fn(string $subject): bool => str_starts_with($subject, $class . '::'));
+    }
+
     public function table(string ...$baselines): string
     {
         $table = '';

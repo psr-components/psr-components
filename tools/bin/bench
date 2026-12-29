@@ -45,6 +45,8 @@ const HTTP3_SUBJECTS = [
     Http3Bench::class . '::benchConcurrent20H3',
 ];
 
+const CONNECT_SUBJECT = TcpBench::class . '::benchConnect1000';
+
 const REPORTED_ONLY = [
     TimerBench::class . '::benchTimeouts10000' => 'ReactPHP\'s and Revolt\'s variants set and cancel a bare timer, where a scope with a timeout also builds the Scope its body receives, calls the body and tracks cancellation',
     ColdStartBench::class . '::benchColdStart' => 'the runtime runs its main task in a Fiber, so a cold start makes three Fibers where ReactPHP\'s variant makes two, and making Fibers is most of the subject: the ratio follows what a Fiber costs on the machine',
@@ -109,6 +111,10 @@ try {
         } elseif (!$comparison->has($subject, 'psr-components')) {
             $absent[$subject] = sprintf('%s has no "psr-components" results, so the psr_http extension was not loaded where phpbench ran; check that the benchmark image enables it (php --ri psr_http).', $name);
         }
+    }
+
+    if (PHP_OS_FAMILY !== 'Darwin' && $comparison->ran(TcpBench::class) && $comparison->name(CONNECT_SUBJECT) === null) {
+        $absent[CONNECT_SUBJECT] = sprintf('%s is not in the report although other TcpBench subjects are, so the gate has nothing to check for it; only macOS may leave it out: check connectImplementations() in benchmarks/Async/TcpBench.php.', str_replace('PsrComponents\\Benchmarks\\', '', CONNECT_SUBJECT));
     }
 
     $failures = [...array_values($absent), ...$comparison->failures(GATES, 'psr-components', $limit, [...array_keys($reportedOnly), ...array_keys($absent)])];
