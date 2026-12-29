@@ -163,7 +163,7 @@ new Runtime(new FakeClock())->run(function (): void {
 | `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
 | `ConnectFailed` | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
 | `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address` |
-| `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, or the peer's alert; carries `peer`, and the connection is closed |
+| `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed |
 | `MissingExtension` | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`) |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
