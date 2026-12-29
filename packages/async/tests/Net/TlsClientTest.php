@@ -981,6 +981,37 @@ it('paces a secured write that moves nothing although its socket is reported wri
     expect($seen)->toBe(['write', true, true, true]);
 })->with(Writability::always());
 
+it('ends with SocketClosed, however many turns pass before another task closes the connection, a secured write that moved nothing and looked again', function (Closure $run): void {
+    $seen = [];
+
+    foreach ([0, 1, 2, 3, 4] as $turns) {
+        $seen[] = $run(static fn(): string => Scope::open(static function (Scope $scope) use ($turns): string {
+            $certificate = Certificates::issue(['localhost']);
+            [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+            $scope->spawn(static function () use ($client, $turns): void {
+                for ($turn = 0; $turn < $turns; ++$turn) {
+                    Task::sleep(0);
+                }
+
+                $client->close();
+            });
+            Writability::$armed = true;
+
+            try {
+                $client->write(str_repeat('y', 33_554_432), timeout: 1);
+
+                return 'written';
+            } catch (Throwable $thrown) {
+                return $thrown::class;
+            } finally {
+                fclose($far);
+            }
+        }, timeout: 5));
+    }
+
+    expect($seen)->toBe(array_fill(0, 5, SocketClosed::class));
+})->with(Writability::onceWhenArmed());
+
 it('goes on with a paced secured write once it can move', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $certificate = Certificates::issue(['localhost']);

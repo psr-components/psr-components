@@ -17,12 +17,15 @@ final class Writability implements Driver
 {
     public static int $asked = 0;
 
+    public static bool $armed = false;
+
     /** @var list<object> */
     private array $writers = [];
 
-    public function __construct(private readonly Driver $inner, private readonly bool $writable)
+    public function __construct(private readonly Driver $inner, private readonly bool $writable, private readonly bool $once = false)
     {
         self::$asked = 0;
+        self::$armed = false;
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
@@ -38,11 +41,17 @@ final class Writability implements Driver
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
-    private static function runners(bool $writable, string $name): array
+    public static function onceWhenArmed(): array
+    {
+        return self::runners(true, 'writable once when armed, before it is', true);
+    }
+
+    /** @return array<string, array{Closure(Closure): mixed}> */
+    private static function runners(bool $writable, string $name, bool $once = false): array
     {
         return [
-            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $writable), Backend::Select)->run($main)],
-            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $writable), Backend::Poll)->run($main)],
+            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $writable, $once), Backend::Select)->run($main)],
+            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $writable, $once), Backend::Poll)->run($main)],
         ];
     }
 
@@ -51,9 +60,13 @@ final class Writability implements Driver
     {
         if ($write) {
             ++self::$asked;
-            $this->writers[] = $waiter;
 
-            return;
+            if (!$this->once || self::$armed) {
+                self::$armed = false;
+                $this->writers[] = $waiter;
+
+                return;
+            }
         }
 
         $this->inner->watch($stream, $write, $waiter, $blocked);
@@ -62,7 +75,7 @@ final class Writability implements Driver
     #[Override]
     public function unwatch(mixed $stream, bool $write, object $waiter): void
     {
-        if ($write) {
+        if ($write && (!$this->once || in_array($waiter, $this->writers, true))) {
             $this->writers = array_values(array_filter($this->writers, static fn(object $writer): bool => $writer !== $waiter));
 
             return;

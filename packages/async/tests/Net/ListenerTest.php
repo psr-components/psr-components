@@ -106,6 +106,33 @@ it('paces its tries when an accept fails with an answer it does not know and the
     expect($seen)->toBe([null, true, true, true]);
 })->with(Readability::asTheSystemSays());
 
+it('ends with SocketClosed, however many turns pass before another task closes the listener, an accept that took nothing and looked again', function (Closure $run): void {
+    $seen = [];
+
+    foreach ([0, 1, 2, 3, 4] as $turns) {
+        $seen[] = $run(static fn(): string => Scope::open(static function (Scope $scope) use ($turns): string {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $scope->spawn(static function () use ($listener, $turns): void {
+                for ($turn = 0; $turn < $turns; ++$turn) {
+                    Task::sleep(0);
+                }
+
+                $listener->close();
+            });
+
+            try {
+                $listener->accept(timeout: 1);
+
+                return 'accepted or timed out';
+            } catch (Throwable $thrown) {
+                return $thrown::class;
+            }
+        }, timeout: 3));
+    }
+
+    expect($seen)->toBe(array_fill(0, 5, SocketClosed::class));
+})->with(Readability::onceBeforeAnythingIsThere());
+
 it('skips a connection that is gone when it is taken, and waits for the next without a pause', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $listener = Tcp::listen('127.0.0.1', 0);
