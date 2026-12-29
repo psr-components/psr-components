@@ -9,6 +9,7 @@ use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Tests\Support\Certificates;
 use PsrComponents\Async\Tests\Support\Handled;
+use PsrComponents\Async\Tests\Support\Traces;
 
 beforeEach(function (): void {
     if (!extension_loaded('openssl')) {
@@ -57,26 +58,19 @@ it('shows its passphrase in no dump, alone or in a TlsServer, and cannot be seri
 it('keeps a passphrase out of the arguments in the trace of the exception that refuses it', function (): void {
     $issued = Certificates::issue(['a.test']);
     $key = $issued->encrypted('open-sesame-7f3a');
-    $ignored = (string) ini_get('zend.exception_ignore_args');
-    ini_set('zend.exception_ignore_args', '0');
+    $refused = Traces::kept(static function () use ($issued, $key): ?InvalidOption {
+        try {
+            new Certificate($issued->chain, $key, 'wrong-sesame-91c2');
+        } catch (InvalidOption $refused) {
+            return $refused;
+        }
 
-    try {
-        new Certificate($issued->chain, $key, 'wrong-sesame-91c2');
-        $trace = [];
-    } catch (InvalidOption $refused) {
-        $trace = $refused->getTrace();
-    } finally {
-        ini_set('zend.exception_ignore_args', $ignored);
-    }
+        return null;
+    });
 
-    $made = $trace[0] ?? [];
-    ob_start();
-    var_dump($made);
-    $shown = ob_get_clean() . print_r($made, true);
-
-    expect($made['class'] ?? null)->toBe(Certificate::class)
-        ->and($made['args'] ?? [])->toHaveCount(3)
-        ->and($shown)->toContain($key)->not->toContain('wrong-sesame-91c2');
+    expect($refused?->option)->toBe('passphrase')
+        ->and(Traces::showing($refused, $key))->not->toBe([])
+        ->and(Traces::showing($refused, 'wrong-sesame-91c2'))->toBe([]);
 });
 
 it('refuses what it cannot use, naming the argument, and raises no warning', function (Closure $make, string $option): void {

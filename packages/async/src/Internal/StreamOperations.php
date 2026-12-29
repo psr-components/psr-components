@@ -15,6 +15,7 @@ use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Net\TlsInfo;
 use PsrComponents\Async\Net\TlsServer;
+use SensitiveParameterValue;
 
 /** @internal */
 final readonly class StreamOperations implements Operations
@@ -426,8 +427,10 @@ final readonly class StreamOperations implements Operations
             $host = trim(substr($remote, 0, (int) strrpos($remote, ':')), '[]');
             $address = inet_pton($host) === false ? null : $host;
             $policy = TlsPolicy::client($tls, $address);
-            TlsPolicy::refuseInherited($policy, stream_context_get_options($stream));
+            $shared = stream_context_get_options($stream);
+            TlsPolicy::refuseInherited($policy, is_array($shared['ssl'] ?? null) ? array_keys($shared['ssl']) : []);
             $methods = TlsPolicy::CLIENT;
+            $sealed = null;
             $peer = (string) ($tls->name ?? $address);
             $unread = false;
         } else {
@@ -445,20 +448,21 @@ final readonly class StreamOperations implements Operations
                 throw new TlsFailed($remote, sprintf('the client offered only %s and this server speaks only %s, so it closed the connection before the handshake; add a protocol both sides speak', Quote::names($hello->protocols), Quote::names($tls->alpn)));
             }
 
-            $policy = TlsPolicy::server($tls, $tls->choose($hello?->name));
+            $certificate = $tls->choose($hello?->name);
+            $policy = TlsPolicy::server($tls, $certificate);
             $methods = TlsPolicy::SERVER;
+            $sealed = $certificate->passphrase;
             $peer = '';
             $unread = !$hello instanceof ClientHello && $tls->alpn !== [];
         }
 
-        $options = ['ssl' => $policy];
         $again = false;
 
         for (;;) {
             Warnings::start();
 
             try {
-                stream_context_set_options($stream, $options);
+                stream_context_set_options($stream, ['ssl' => $sealed instanceof SensitiveParameterValue ? $policy + ['passphrase' => $sealed->getValue() ?? ''] : $policy]);
                 $done = stream_socket_enable_crypto($stream, true, $methods);
             } finally {
                 $warnings = Warnings::stop();

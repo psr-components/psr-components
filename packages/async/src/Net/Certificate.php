@@ -36,7 +36,13 @@ final readonly class Certificate
             throw new InvalidOption('chainFile', sprintf("must hold PEM certificates, the server's own first, and %s holds none", $chainFile));
         }
 
-        [$private] = Warnings::collect(static fn(): OpenSSLAsymmetricKey|false => openssl_pkey_get_private($key, $passphrase));
+        Warnings::start();
+
+        try {
+            $private = openssl_pkey_get_private($key, $passphrase);
+        } finally {
+            Warnings::stop();
+        }
 
         if (!$private instanceof OpenSSLAsymmetricKey) {
             throw preg_match('/ENCRYPTED/', $key) === 1
