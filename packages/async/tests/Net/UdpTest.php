@@ -206,7 +206,7 @@ it('answers null at the timeout and keeps a later datagram for the next receive'
     expect($seen)->toBe([null, true, true, 'later']);
 })->with(Binds::runners());
 
-it('drains five datagrams already queued with a timeout of 0, then answers null, and never suspends', function (Closure $run): void {
+it('drains five datagrams already queued with a timeout of 0, then answers null, and never suspends, once a datagram sent after them has arrived', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $a = Udp::bind('127.0.0.1', 0);
         $b = Udp::bind('127.0.0.1', 0);
@@ -215,7 +215,8 @@ it('drains five datagrams already queued with a timeout of 0, then answers null,
             $a->send($datagram, $b->local, timeout: 1);
         }
 
-        $seen = [$b->receive(timeout: 1)];
+        $a->send('sent last', $a->local, timeout: 1);
+        $seen = [$a->receive(timeout: 1), $b->receive(timeout: 1)];
         $runs = 0;
         $done = false;
         $scope->spawn(static function () use (&$runs, &$done): void {
@@ -235,7 +236,7 @@ it('drains five datagrams already queued with a timeout of 0, then answers null,
         return $seen;
     }, timeout: 2));
 
-    expect($seen)->toBe(['0', '1', '2', '3', '4', '5', null, 0]);
+    expect($seen)->toBe(['sent last', '0', '1', '2', '3', '4', '5', null, 0]);
 })->with(Binds::runners());
 
 it('takes a zero-length datagram for what it is', function (Closure $run): void {
