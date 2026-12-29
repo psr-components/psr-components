@@ -16,6 +16,11 @@ it('accepts each form of a server', function (string $server, array $expected): 
     'v6 with a zone' => ['fe80::1%eth0', ['fe80::1%eth0', 53]],
     'v6 with a zone in brackets and a port' => ['[fe80::1%eth0]:54', ['fe80::1%eth0', 54]],
     'the highest port' => ['192.0.2.53:65535', ['192.0.2.53', 65535]],
+    'v4 with octets of 0' => ['10.0.0.1', ['10.0.0.1', 53]],
+    'v6 with leading zeros in its groups' => ['2001:0db8::0053', ['2001:0db8::0053', 53]],
+    'v6 that ends in a v4 address' => ['::ffff:192.0.2.53', ['::ffff:192.0.2.53', 53]],
+    'v6 with a zone of the 32 bytes async takes at most' => ['fe80::1%' . str_repeat('z', 32), ['fe80::1%' . str_repeat('z', 32), 53]],
+    'v6 with a zone of every kind of character async takes' => ['fe80::1%Eth0._-9', ['fe80::1%Eth0._-9', 53]],
 ]);
 
 it('refuses a server it cannot use', function (string $server, string $reason): void {
@@ -38,6 +43,19 @@ it('refuses a server it cannot use', function (string $server, string $reason): 
     'a zone on v4' => ['192.0.2.53%eth0', 'not an IP address'],
     'an empty zone' => ['fe80::1%', 'not an IP address'],
     'a scheme' => ['udp://192.0.2.53', 'later release'],
+    'a zone of 33 bytes' => ['fe80::1%' . str_repeat('z', 33), 'zone'],
+    'a zone with a space' => ['fe80::1%eth 0', 'zone'],
+    'a zone with a colon' => ['fe80::1%eth0:1', 'zone'],
+    'a zone with a second percent sign' => ['fe80::1%eth0%1', 'zone'],
+    'a zone that ends in a line feed' => ["fe80::1%eth0\n", 'zone'],
+    'a zone async refuses, in brackets with a port' => ['[fe80::1%eth0/1]:53', 'zone'],
+    'a leading zero in the first octet' => ['01.2.3.4', 'leading zero'],
+    'a leading zero in the last octet' => ['192.0.2.053', 'leading zero'],
+    'an octet of two zeros' => ['192.00.2.53', 'leading zero'],
+    'a leading zero and a port' => ['192.0.02.53:5353', 'leading zero'],
+    'a leading zero in the v4 end of a v6 address' => ['::ffff:192.0.2.053', 'leading zero'],
+    'a leading zero in the v4 end of a v6 address in brackets' => ['[::ffff:192.0.02.53]:53', 'leading zero'],
+    'a leading zero in the v4 end of a v6 address with a zone' => ['::ffff:192.0.2.053%eth0', 'leading zero'],
 ]);
 
 it('refuses what Config does not hold', function (array $arguments, string $option): void {

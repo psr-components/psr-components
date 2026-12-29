@@ -119,8 +119,18 @@ final readonly class Config
             $address = $text;
         }
 
+        $cut = \strpos($address, '%');
+
+        if (\preg_match('/(?:\A|:)((?:[0-9]+\.){3}[0-9]+)\z/', $cut === false ? $address : \substr($address, 0, $cut), $dotted) === 1 && \preg_match('/(?:\A|\.)0[0-9]/', $dotted[1]) === 1) {
+            throw new InvalidOption('servers', \sprintf('has "%s", which has a leading zero in an IPv4 octet; write each octet without one, as in 192.0.2.1', $text));
+        }
+
         if (! self::ip($address)) {
             throw new InvalidOption('servers', \sprintf('has "%s", which is not an IP address with an optional port', $text));
+        }
+
+        if ($cut !== false && \preg_match('/\A[A-Za-z0-9._-]{1,32}\z/', \substr($address, $cut + 1)) !== 1) {
+            throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', $text));
         }
 
         if (\preg_match('/^\d+$/', $port) !== 1 || (int) $port < 1 || (int) $port > 65_535) {
