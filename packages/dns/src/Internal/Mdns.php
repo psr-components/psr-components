@@ -15,6 +15,7 @@ use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Unix;
+use PsrComponents\Async\Semaphore;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
@@ -46,8 +47,13 @@ final class Mdns implements Backend
     /** @var array<int, Connection> */
     private array $open = [];
 
+    private readonly Semaphore $permits;
+
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private readonly string $path, private readonly Closure $serverTimeout, private readonly Reports $reports) {}
+    public function __construct(private readonly string $path, private readonly Closure $serverTimeout, private readonly Reports $reports, int $limit = 32)
+    {
+        $this->permits = new Semaphore($limit);
+    }
 
     #[Override]
     public function addresses(string $name, Trace $trace): array
@@ -87,6 +93,16 @@ final class Mdns implements Backend
      * @return non-empty-list<Outcome>
      */
     private function request(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
+    {
+        return $this->permits->hold(fn(): array => $this->ask($operation, $body, $answer, $name, $types, $trace));
+    }
+
+    /**
+     * @param non-empty-list<int> $types
+     *
+     * @return non-empty-list<Outcome>
+     */
+    private function ask(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
     {
         if ($this->closed) {
             throw new ResolverClosed();

@@ -6,6 +6,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Dns\Events\QuestionAnswered;
 use PsrComponents\Dns\Events\QuestionFailed;
@@ -32,6 +33,37 @@ use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 function mdnsTo(MdnsPeer|string $peer, float $serverTimeout = 5.0, ?Reports $reports = null): Mdns
 {
     return new Mdns($peer instanceof MdnsPeer ? $peer->path : $peer, static fn(): float => $serverTimeout, $reports ?? new Reports());
+}
+
+function mdnsGate(): object
+{
+    return new class {
+        public bool $released = false;
+
+        public readonly Condition $opened;
+
+        public function __construct()
+        {
+            $this->opened = new Condition();
+        }
+
+        public function script(): Closure
+        {
+            return fn(array $request): Closure => function (Connection $connection) use ($request): void {
+                if (!$this->released) {
+                    $this->opened->wait();
+                }
+
+                $connection->write(MdnsPeer::code(0) . MdnsPeer::reply(68, 0x2, 0, 0, $request['name'] . '.', 1, (string) inet_pton('192.0.2.1'), 60));
+            };
+        }
+
+        public function release(): void
+        {
+            $this->released = true;
+            $this->opened->wakeAll();
+        }
+    };
 }
 
 function mdnsWrap(int $operation, string $body): string
@@ -484,6 +516,59 @@ it('ends a request in flight with ResolverClosed once another task closes, witho
     });
 
     expect($seen)->toBe(['closed', 'closed', 'closed', 'closed', 1]);
+})->with(Backends::runners());
+
+it('holds no more requests to the service at once than its limit through a 50 ms window, twice the 25 ms a macOS runner wakes late, and answers every one once released', function (Closure $run, ?int $limit, int $asking): void {
+    $gate = mdnsGate();
+    $held = $limit ?? 32;
+    $seen = $run(static fn(): array => MdnsPeer::serve($gate->script(), static function (MdnsPeer $peer) use ($gate, $limit, $held, $asking): array {
+        $mdns = $limit === null ? mdnsTo($peer) : new Mdns($peer->path, static fn(): float => 5.0, new Reports(), $limit);
+
+        return Scope::open(static function (Scope $scope) use ($mdns, $peer, $gate, $held, $asking): array {
+            $tasks = array_map(static fn(int $number): Task => $scope->spawn(static fn(): int => count($mdns->records("q{$number}.example", 1, new Trace())->records)), range(1, $asking));
+
+            while (count($peer->requests) < $held) {
+                Task::sleep(0.001);
+            }
+
+            Task::sleep(0.05);
+            $during = count($peer->requests);
+            $gate->release();
+
+            return [$during, array_sum(array_map(static fn(Task $task): mixed => $task->await(), $tasks)), count($peer->requests)];
+        });
+    }));
+
+    expect($seen)->toBe([$held, $asking, $asking]);
+})->with(Backends::runners())->with([
+    'a limit of 2 handed in, five requests' => [2, 5],
+    'the default of 32, thirty-three requests' => [null, 33],
+]);
+
+it('ends with ResolverClosed every request that waits its turn when close() arrives, and sends none of them', function (Closure $run): void {
+    $gate = mdnsGate();
+    $seen = $run(static fn(): array => MdnsPeer::serve($gate->script(), static fn(MdnsPeer $peer): array => Scope::open(static function (Scope $scope) use ($peer): array {
+        $mdns = new Mdns($peer->path, static fn(): float => 60.0, new Reports(), 1);
+        $tasks = array_map(static fn(int $number): Task => $scope->spawn(static function () use ($mdns, $number): string {
+            try {
+                $mdns->records("q{$number}.example", 1, new Trace());
+
+                return 'answered';
+            } catch (ResolverClosed) {
+                return 'closed';
+            }
+        }), range(1, 3));
+
+        while ($peer->requests === []) {
+            Task::sleep(0.001);
+        }
+
+        $mdns->close();
+
+        return [array_map(static fn(Task $task): mixed => $task->await(), $tasks), count($peer->requests)];
+    })));
+
+    expect($seen)->toBe([['closed', 'closed', 'closed'], 1]);
 })->with(Backends::runners());
 
 it('finds the service unusable when nothing listens on its path, or the path is one the sockets refuse', function (Closure $run, string $file): void {
