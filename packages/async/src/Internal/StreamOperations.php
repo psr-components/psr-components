@@ -567,6 +567,10 @@ final readonly class StreamOperations implements Operations
 
     private function hello(Strand $strand, Socket $socket, ?int $until): ClientHello|false|null
     {
+        if ($this->peek($strand, $socket, 1, $until) === null) {
+            return false;
+        }
+
         $patience = Loop::after(hrtime(true), $this->patience);
         $looking = $until === null ? $patience : min($until, $patience);
         $length = 5;

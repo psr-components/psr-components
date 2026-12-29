@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Channel;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
@@ -110,6 +111,75 @@ it('hands a ClientHello that stalls past its patience to OpenSSL with the defaul
     }, timeout: 2));
 
     expect($seen)->toBe([true, true, 1]);
+})->with(Backends::runners());
+
+it('times the patience of a ClientHello from its first byte, so a client that starts late still gets the certificate for its name and the readable-hello check', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Certificates::issue(['a.test']);
+        $b = Certificates::issue(['b.test']);
+        $names = ['b.test' => new Certificate($b->chain, $b->key)];
+        $seen = [];
+
+        foreach (['shares h2' => 'h2', 'shares none' => 'spdy/3'] as $case => $offered) {
+            [$listener, $port] = Tls::listen();
+            $raw = Tls::dial($port);
+            $accepted = Tls::accept($listener);
+            expect($accepted)->not->toBeFalse();
+            $server = Sockets::adopt($accepted, new StreamOperations(patience: 50_000_000));
+            $started = new Channel(1);
+            $serving = $scope->spawn(static function () use ($server, $a, $names, $started): string {
+                $started->send(hrtime(true));
+
+                try {
+                    $server->secure(new TlsServer(new Certificate($a->chain, $a->key), $names, ['h2']), timeout: 2);
+
+                    return 'agreed ' . var_export($server->tls?->alpn, true);
+                } catch (TlsFailed $failed) {
+                    return $failed->getMessage();
+                }
+            });
+            $began = $started->receive();
+            Task::sleep(max(0, 150_000_000 - (hrtime(true) - $began)) / 1_000_000_000);
+            $verified = Tls::connect($raw, ['peer_name' => 'b.test', 'cafile' => $b->both, 'alpn_protocols' => $offered]);
+            $outcome = $serving->await();
+            fclose($raw);
+            $seen[$case] = [$verified, str_contains($outcome, 'the client offered only spdy/3') ? 'refused before the handshake' : $outcome];
+        }
+
+        return $seen;
+    }, timeout: 3));
+
+    expect($seen)->toBe([
+        'shares h2' => [true, "agreed 'h2'"],
+        'shares none' => [false, 'refused before the handshake'],
+    ]);
+})->with(Backends::runners());
+
+it('waits for the first byte of a ClientHello until the timeout of the handshake alone, without spinning', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Certificates::issue(['a.test']);
+        [$listener, $port] = Tls::listen();
+        $raw = Tls::dial($port);
+        $accepted = Tls::accept($listener);
+        expect($accepted)->not->toBeFalse();
+        $server = Sockets::adopt($accepted, new StreamOperations(patience: 50_000_000));
+        $before = getrusage();
+        $began = hrtime(true);
+
+        try {
+            $server->secure(new TlsServer(new Certificate($a->chain, $a->key)), timeout: 0.2);
+        } catch (TimedOut $timedOut) {
+            $after = getrusage();
+            $cpu = ($after['ru_utime.tv_sec'] - $before['ru_utime.tv_sec']) * 1_000_000 + $after['ru_utime.tv_usec'] - $before['ru_utime.tv_usec'];
+            fclose($raw);
+
+            return [$timedOut->operation, (hrtime(true) - $began) >= 200_000_000, (hrtime(true) - $began) < 600_000_000, $cpu < 50_000];
+        }
+
+        return [];
+    });
+
+    expect($seen)->toBe(['handshake', true, true, true]);
 })->with(Backends::runners());
 
 it('serves the certificate for an exact name, for a wildcard, and the default otherwise', function (Closure $run): void {
