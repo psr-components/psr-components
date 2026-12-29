@@ -403,3 +403,25 @@ it('throws ResolverClosed from a lookup waiting on a silent server when another 
 
     expect($seen)->toBe([ResolverClosed::class, ResolverClosed::class]);
 })->with(Backends::runners());
+
+it('returns the canonical text of an address and takes what a strict reader refuses as a name', function (Closure $run, string $name, mixed $result, array $asked): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->rcode(3)->bytes(),
+        static function (NameServer $server) use ($name): array {
+            $dns = new Resolver(servers: [$server->server], hosts: false);
+
+            return [resolverSeen(resolverAttempt(static fn(): array => $dns->resolve($name))), resolverNames($server)];
+        },
+    ));
+
+    expect($seen)->toBe([$result, $asked]);
+})->with(Backends::runners())->with([
+    'a NUL byte and a name after an address: InvalidName' => ["127.0.0.1\0.evil.example", InvalidName::class, []],
+    'v6 in capitals' => ['2001:DB8::7', ['2001:db8::7'], []],
+    'v4 inside v6 in capitals' => ['::FFFF:192.0.2.1', ['::ffff:192.0.2.1'], []],
+    'v6 with leading zeros in its groups' => ['2001:0db8::0007', ['2001:db8::7'], []],
+    'v6 with a zone' => ['fe80::1%en0', ['fe80::1%en0'], []],
+    'a zone with a slash: InvalidName' => ['fe80::1%en0/1', InvalidName::class, []],
+    'a zone of 33 characters: InvalidName' => ['fe80::1%' . str_repeat('z', 33), InvalidName::class, []],
+    'a leading zero: asked as a name' => ['01.2.3.4', [NameNotFound::class, '01.2.3.4'], ['01.2.3.4']],
+]);

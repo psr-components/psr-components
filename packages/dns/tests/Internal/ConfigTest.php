@@ -34,6 +34,7 @@ it('refuses a server it cannot use', function (string $server, string $reason): 
     'a name' => ['dns.example', 'not an IP address'],
     'a name with a port' => ['dns.example:53', 'not an IP address'],
     'an empty string' => ['', 'not an IP address'],
+    'a NUL byte and a name after an address' => ["192.0.2.53\0.evil.example", 'not an IP address'],
     'port 0' => ['192.0.2.53:0', 'port'],
     'a port too high' => ['192.0.2.53:65536', 'port'],
     'a port that is not a number' => ['192.0.2.53:http', 'port'],
@@ -105,3 +106,32 @@ it('holds what it is given', function (): void {
     expect(Config::of(['192.0.2.1', '[2001:db8::1]:54'], ['corp.example.', 'Example.NET'], 15, 3, 4, true))
         ->toEqual(new Config([['192.0.2.1', 53], ['2001:db8::1', 54]], ['corp.example', 'Example.NET'], 15, 3.0, 4, true));
 });
+
+it('reads an address strictly and gives its canonical text', function (string $address, ?string $canonical): void {
+    expect([Config::ip($address), Config::packed($address) !== null, Config::canonical($address)])->toBe([$canonical !== null, $canonical !== null, $canonical]);
+})->with([
+    'v4' => ['192.0.2.1', '192.0.2.1'],
+    'v4 with octets of 0' => ['10.0.0.1', '10.0.0.1'],
+    'v6 in capitals' => ['2001:DB8::7', '2001:db8::7'],
+    'v6 with leading zeros in its groups' => ['2001:0db8::0007', '2001:db8::7'],
+    'v4 inside v6 in capitals' => ['::FFFF:192.0.2.1', '::ffff:192.0.2.1'],
+    'v6 with a zone' => ['fe80::1%en0', 'fe80::1%en0'],
+    'v6 in capitals with a zone' => ['FE80::1%En0', 'fe80::1%En0'],
+    'v6 with a zone of 32 characters of every kind' => ['fe80::1%' . str_repeat('Az09._-', 4) . 'Zz9.', 'fe80::1%' . str_repeat('Az09._-', 4) . 'Zz9.'],
+    'a NUL byte and a name after a v4 address' => ["127.0.0.1\0.evil.example", null],
+    'a NUL byte after a v6 address' => ["2001:db8::7\0", null],
+    'a line feed after an address' => ["192.0.2.1\n", null],
+    'a space before an address' => [' 192.0.2.1', null],
+    'a leading zero in the first octet' => ['01.2.3.4', null],
+    'an octet of two zeros' => ['192.00.2.1', null],
+    'a leading zero in the v4 end of a v6 address' => ['::ffff:192.0.2.01', null],
+    'a leading zero in the v4 end of a v6 address with a zone' => ['::ffff:192.0.02.1%en0', null],
+    'a zone with a slash' => ['fe80::1%en0/1', null],
+    'a zone of 33 characters' => ['fe80::1%' . str_repeat('z', 33), null],
+    'a zone with a NUL byte' => ["fe80::1%en0\0", null],
+    'a zone with a second percent sign' => ['fe80::1%en0%1', null],
+    'an empty zone' => ['fe80::1%', null],
+    'a zone on v4' => ['192.0.2.1%en0', null],
+    'a name' => ['example.com', null],
+    'an empty string' => ['', null],
+]);

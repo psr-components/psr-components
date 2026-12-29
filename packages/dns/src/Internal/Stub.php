@@ -118,13 +118,12 @@ final readonly class Stub implements Backend
 
         foreach ($addresses as $address) {
             $packed = (string) Config::packed($address);
-            $bytes = substr($packed, 0, 16);
-            $text = (string) inet_ntop($bytes);
+            $text = (string) Config::canonical($address);
 
-            if (\strlen($bytes) === 4) {
-                $four[] = new A($name, 1, 0, $bytes, $text);
+            if (\strlen($packed) === 4) {
+                $four[] = new A($name, 1, 0, $packed, $text);
             } else {
-                $six[] = new Aaaa($name, 28, 0, $bytes, $text . substr($packed, 16));
+                $six[] = new Aaaa($name, 28, 0, substr($packed, 0, 16), $text);
             }
         }
 

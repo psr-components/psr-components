@@ -74,8 +74,10 @@ final class Resolver implements ResolverInterface
     {
         $this->check($timeout);
 
-        if (Config::ip($name)) {
-            return [$name];
+        $address = Config::canonical($name);
+
+        if ($address !== null) {
+            return [$address];
         }
 
         $checked = Names::ascii($name);

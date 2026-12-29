@@ -79,18 +79,40 @@ final readonly class Config
 
     public static function packed(string $address): ?string
     {
-        $zone = \strpos($address, '%');
-        $binary = @\inet_pton($zone === false ? $address : \substr($address, 0, $zone));
+        $cut = \strpos($address, '%');
+        $text = $cut === false ? $address : \substr($address, 0, $cut);
+
+        if (\preg_match('/\A[0-9A-Fa-f:.]+\z/', $text) !== 1 || self::leadingZero($text)) {
+            return null;
+        }
+
+        $binary = @\inet_pton($text);
 
         if ($binary === false) {
             return null;
         }
 
-        if ($zone === false) {
+        if ($cut === false) {
             return $binary;
         }
 
-        return \strlen($binary) === 16 && $zone < \strlen($address) - 1 ? $binary . \substr($address, $zone) : null;
+        $zone = \substr($address, $cut + 1);
+
+        return \strlen($binary) === 16 && self::zone($zone) ? $binary . '%' . $zone : null;
+    }
+
+    public static function canonical(string $address): ?string
+    {
+        $packed = self::packed($address);
+
+        if ($packed === null) {
+            return null;
+        }
+
+        $length = \strlen($packed) === 4 ? 4 : 16;
+        $text = (string) \inet_ntop(\substr($packed, 0, $length));
+
+        return $text . \substr($packed, $length);
     }
 
     /** @return array{string, int} */
@@ -121,16 +143,16 @@ final readonly class Config
 
         $cut = \strpos($address, '%');
 
-        if (\preg_match('/(?:\A|:)((?:[0-9]+\.){3}[0-9]+)\z/', $cut === false ? $address : \substr($address, 0, $cut), $dotted) === 1 && \preg_match('/(?:\A|\.)0[0-9]/', $dotted[1]) === 1) {
+        if (self::leadingZero($cut === false ? $address : \substr($address, 0, $cut))) {
             throw new InvalidOption('servers', \sprintf('has "%s", which has a leading zero in an IPv4 octet; write each octet without one, as in 192.0.2.1', $text));
+        }
+
+        if ($cut !== false && $cut < \strlen($address) - 1 && ! self::zone(\substr($address, $cut + 1))) {
+            throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', $text));
         }
 
         if (! self::ip($address)) {
             throw new InvalidOption('servers', \sprintf('has "%s", which is not an IP address with an optional port', $text));
-        }
-
-        if ($cut !== false && \preg_match('/\A[A-Za-z0-9._-]{1,32}\z/', \substr($address, $cut + 1)) !== 1) {
-            throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', $text));
         }
 
         if (\preg_match('/^\d+$/', $port) !== 1 || (int) $port < 1 || (int) $port > 65_535) {
@@ -138,5 +160,15 @@ final readonly class Config
         }
 
         return [$address, (int) $port];
+    }
+
+    private static function leadingZero(string $text): bool
+    {
+        return \preg_match('/(?:\A|:)((?:[0-9]+\.){3}[0-9]+)\z/', $text, $dotted) === 1 && \preg_match('/(?:\A|\.)0[0-9]/', $dotted[1]) === 1;
+    }
+
+    private static function zone(string $zone): bool
+    {
+        return \preg_match('/\A[A-Za-z0-9._-]{1,32}\z/', $zone) === 1;
     }
 }
