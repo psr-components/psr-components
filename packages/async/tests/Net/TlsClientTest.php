@@ -123,6 +123,30 @@ it('tells a reset from a clean end from a stream cut short, and a lost peer from
     ]);
 })->with(Backends::runners());
 
+it('says on one line why a secured connection was lost, with the lines of OpenSSL\'s errors joined', function (Closure $run): void {
+    $message = $run(static fn(): string => Scope::open(static function (Scope $scope): string {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, $peer, $copying, $leg] = Tls::throughRelay($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $leg->write("\x17\x03\x03\x00\x20" . str_repeat('A', 32));
+
+        try {
+            $client->read(timeout: 1);
+            $message = 'read';
+        } catch (ConnectionLost $lost) {
+            $message = $lost->getMessage();
+        }
+
+        $copying->cancel();
+        $client->close();
+        fclose($peer);
+
+        return $message;
+    }));
+
+    expect($message)->toContain('was lost')->toContain('OpenSSL Error messages: error:')
+        ->and(preg_match('/[^\x20-\x7e]/', $message))->toBe(0);
+})->with(Backends::runners());
+
 it('verifies the chain and the name, and reports what was negotiated', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $certificate = Certificates::issue(['localhost']);

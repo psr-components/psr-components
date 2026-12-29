@@ -277,7 +277,7 @@ final readonly class StreamOperations implements Operations
             if ($bytes === false || ($bytes === '' && $caught !== [])) {
                 $socket->lost = true;
 
-                throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
+                throw new ConnectionLost((string) $socket->remote, detail: self::line(array_pop($caught) ?? ''));
             }
 
             if ($bytes !== '') {
@@ -322,7 +322,7 @@ final readonly class StreamOperations implements Operations
                 if ($written === false || ($written === 0 && $caught !== [])) {
                     $socket->lost = true;
 
-                    throw new ConnectionLost((string) $socket->remote, detail: array_pop($caught) ?? '');
+                    throw new ConnectionLost((string) $socket->remote, detail: self::line(array_pop($caught) ?? ''));
                 }
 
                 if ($written > 0) {
@@ -664,7 +664,7 @@ final readonly class StreamOperations implements Operations
     /** @param list<string> $warnings */
     private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer): string
     {
-        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], Quote::text((string) preg_replace('/\s*\n(?=error:)/', ' ', $warning))), $warnings));
+        $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], self::line($warning)), $warnings));
 
         if ($tls instanceof TlsServer || !$tls->verify) {
             return $reason;
@@ -673,6 +673,11 @@ final readonly class StreamOperations implements Operations
         return $tls->name === null
             ? sprintf('%s; with no name given, the certificate had to name the address connected to, %s: pass the host name to TlsClient if the certificate is for a name', $reason, $peer)
             : sprintf('%s; the certificate had to be valid for %s', $reason, $peer);
+    }
+
+    private static function line(string $warning): string
+    {
+        return Quote::text((string) preg_replace('/\s*\n(?=error:)/', ' ', $warning));
     }
 
     /** @param list<string> $warnings */
