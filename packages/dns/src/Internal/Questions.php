@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Dns\Internal;
+
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Semaphore;
+use PsrComponents\Dns\Exceptions\LookupFailed;
+use PsrComponents\Dns\Exceptions\ResolverClosed;
+use PsrComponents\Dns\Record\Cname;
+use PsrComponents\Dns\RecordInterface;
+use PsrComponents\Dns\Source;
+
+/** @internal */
+final class Questions
+{
+    private const int STEPS = 8;
+
+    private bool $closed = false;
+
+    private readonly Semaphore $permits;
+
+    /** @var array<string, Condition> */
+    private array $flights = [];
+
+    /** @var array<int, Trace> */
+    private array $traces = [];
+
+    /** @var array<int, int> */
+    private array $tasks = [];
+
+    /** @var array<int, bool> */
+    private array $led = [];
+
+    /** @var array<int, Outcome> */
+    private array $outcomes = [];
+
+    public function __construct(private readonly Client $client, private readonly Reports $reports, int $limit = 32)
+    {
+        $this->permits = new Semaphore($limit);
+    }
+
+    public function ask(string $name, int $type, Trace $trace): Outcome
+    {
+        $key = $type . ' ' . strtolower($name);
+        $flight = $this->flights[$key] ??= $this->start();
+        $line = spl_object_id($flight);
+        ++$this->tasks[$line];
+        $trace->link($this->traces[$line]);
+
+        try {
+            while (true) {
+                $outcome = $this->outcomes[$line] ?? null;
+
+                if ($outcome instanceof Outcome) {
+                    return $outcome;
+                }
+
+                if ($this->closed) {
+                    throw new ResolverClosed();
+                }
+
+                if (!$this->led[$line]) {
+                    return $this->lead($key, $flight, $name, $type);
+                }
+
+                $flight->wait();
+            }
+        } finally {
+            $this->leave($key, $flight);
+        }
+    }
+
+    public function close(): void
+    {
+        $this->closed = true;
+        $this->client->close();
+
+        foreach ($this->flights as $flight) {
+            $flight->wakeAll();
+        }
+    }
+
+    private function start(): Condition
+    {
+        $flight = new Condition();
+        $line = spl_object_id($flight);
+        $this->traces[$line] = new Trace();
+        $this->tasks[$line] = 0;
+        $this->led[$line] = false;
+
+        return $flight;
+    }
+
+    private function lead(string $key, Condition $flight, string $name, int $type): Outcome
+    {
+        $line = spl_object_id($flight);
+        $this->led[$line] = true;
+        $outcome = null;
+
+        try {
+            $outcome = $this->follow($name, $type, $this->traces[$line]);
+        } finally {
+            if (!$outcome instanceof Outcome) {
+                $this->led[$line] = false;
+            }
+        }
+
+        $this->outcomes[$line] = $outcome;
+        unset($this->flights[$key]);
+        $flight->wakeAll();
+        $this->reports->question($outcome);
+
+        return $outcome;
+    }
+
+    private function leave(string $key, Condition $flight): void
+    {
+        $line = spl_object_id($flight);
+
+        if (--$this->tasks[$line] > 0) {
+            if (!$this->led[$line] && !isset($this->outcomes[$line])) {
+                $flight->wake();
+            }
+
+            return;
+        }
+
+        if (($this->flights[$key] ?? null) === $flight) {
+            unset($this->flights[$key]);
+        }
+
+        unset($this->traces[$line], $this->tasks[$line], $this->led[$line], $this->outcomes[$line]);
+    }
+
+    private function follow(string $name, int $type, Trace $trace): Outcome
+    {
+        $asked = $name;
+        $seen = [strtolower($name) => true];
+        $steps = 0;
+
+        while (true) {
+            $reply = $this->permits->hold(fn(): Reply => $this->client->ask($asked, $type, $trace));
+            $message = $reply->message;
+
+            if (!$message instanceof Message) {
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $reply->failure);
+            }
+
+            if ($type === 5 || $type === 255) {
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $type === 5 ? self::owned($message->answers, $asked, 5) : $message->answers, $message->rcode !== 3);
+            }
+
+            $at = $asked;
+            $records = self::owned($message->answers, $at, $type);
+
+            while ($records === [] && ($alias = self::alias($message->answers, $at)) instanceof Cname) {
+                if (++$steps > self::STEPS) {
+                    return self::failed($name, $type, $reply, $trace, Trace::CHAIN);
+                }
+
+                $at = $alias->target;
+
+                if (isset($seen[strtolower($at)])) {
+                    return self::failed($name, $type, $reply, $trace, Trace::LOOP);
+                }
+
+                $seen[strtolower($at)] = true;
+                $records = self::owned($message->answers, $at, $type);
+            }
+
+            if ($records !== [] || $at === $asked || $message->rcode !== 0 || self::zone($message->authority, $at)) {
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3);
+            }
+
+            $asked = $at;
+        }
+    }
+
+    /**
+     * @param list<RecordInterface> $answers
+     * @return list<RecordInterface>
+     */
+    private static function owned(array $answers, string $name, int $type): array
+    {
+        return array_values(array_filter($answers, static fn(RecordInterface $record): bool => $record->type === $type && Names::same($record->name, $name)));
+    }
+
+    /** @param list<RecordInterface> $answers */
+    private static function alias(array $answers, string $name): ?Cname
+    {
+        foreach ($answers as $record) {
+            if ($record instanceof Cname && Names::same($record->name, $name)) {
+                return $record;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param list<RecordInterface> $authority */
+    private static function zone(array $authority, string $name): bool
+    {
+        return array_any($authority, static fn(RecordInterface $record): bool => $record->type === 6 && ($record->name === '.' || Names::same($record->name, $name) || str_ends_with(strtolower($name), '.' . strtolower($record->name))));
+    }
+
+    private static function failed(string $name, int $type, Reply $reply, Trace $trace, string $outcome): Outcome
+    {
+        $trace->add($reply->server, $outcome);
+
+        return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: new LookupFailed($name, $type, $trace->tries()));
+    }
+}

@@ -25,6 +25,10 @@ final class Trace
 
     public const string DESCRIPTORS = 'descriptor limit';
 
+    public const string CHAIN = 'alias chain longer than 8';
+
+    public const string LOOP = 'alias loop';
+
     /** @var list<array{server: string, outcome: string}> */
     private array $tries = [];
 

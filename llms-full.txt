@@ -2206,6 +2206,24 @@ enum Type : int
 ```
 
 ```php
+namespace PsrComponents\Dns\Events;
+
+final readonly class QuestionAnswered
+{
+    public function __construct(public string $name, public int $type, public \PsrComponents\Dns\Source $source, public ?string $server, public float $seconds, public array $records, public ?bool $exists);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Events;
+
+final readonly class QuestionFailed
+{
+    public function __construct(public string $name, public int $type, public \PsrComponents\Dns\Source $source, public ?string $server, public float $seconds, public \Throwable $exception);
+}
+```
+
+```php
 namespace PsrComponents\Dns\Exceptions;
 
 final class InvalidName extends \InvalidArgumentException implements \PsrComponents\Dns\ResolverExceptionInterface
