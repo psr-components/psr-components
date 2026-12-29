@@ -245,7 +245,7 @@ it('throws ListenFailed naming the address when a port is taken and reusePort is
     });
 })->with(Backends::runners());
 
-it('accepts IPv6 only on an IPv6 listener', function (Closure $run): void {
+it('accepts IPv6 only on an IPv6 listener', function (bool $stranger, Closure $run): void {
     $probe = @stream_socket_server('tcp://[::1]:0');
 
     if ($probe === false) {
@@ -253,15 +253,25 @@ it('accepts IPv6 only on an IPv6 listener', function (Closure $run): void {
     }
 
     fclose($probe);
-    $run(static function (): void {
+    $run(static function () use ($stranger): void {
         $listener = Tcp::listen('::1', 0);
+        $holder = $stranger ? @stream_socket_server('tcp://127.0.0.1:' . $listener->port) : false;
 
-        expect(static fn() => Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1))->toThrow(PsrComponents\Async\Exceptions\ConnectFailed::class)
+        try {
+            Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1)->close();
+        } catch (PsrComponents\Async\Exceptions\ConnectFailed) {
+        }
+
+        expect($listener->accept(timeout: 0.05))->toBeNull()
             ->and($listener->local)->toBe('[::1]:' . $listener->port);
 
         $listener->close();
+
+        if (is_resource($holder)) {
+            fclose($holder);
+        }
     });
-})->with(Backends::runners());
+})->with(['with nothing else on its port' => [false], 'with another socket on 127.0.0.1 at its port' => [true]])->with(Backends::runners());
 
 it('refuses a backlog below 1', function (): void {
     expect(static fn() => Tcp::listen('127.0.0.1', 0, backlog: 0))->toThrow(static function (PsrComponents\Async\Exceptions\InvalidOption $error): void {
