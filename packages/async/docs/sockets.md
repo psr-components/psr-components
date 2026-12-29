@@ -111,7 +111,7 @@ A forked child inherits its parent's sockets. Both processes may accept on one l
 
 ## TLS
 
-TLS runs over TCP only, through PHP's OpenSSL, and needs ext-openssl: without it `secure()`, and a `Certificate`, throw `MissingExtension`. It offers TLS 1.2 and 1.3, and on TLS 1.2 only ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's suites are all AEAD. Compression is off. There is no option to change the versions or the suites.
+TLS runs over TCP only, through PHP's OpenSSL, and needs ext-openssl: without it `secure()`, and a `Certificate`, throw `MissingExtension`. It offers TLS 1.2 and 1.3, and on TLS 1.2 only ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's suites are all AEAD. Compression is off. There is no option to change the versions or the suites. The smallest key a handshake accepts is whatever OpenSSL's security level on that system allows: the runtime sets none, because it cannot read the system's level and a fixed one could lower it.
 
 ### Clients
 
@@ -230,3 +230,4 @@ Scope::open(function (Scope $scope) use ($listener): void {
 - On macOS a Unix connection whose peer closed with input still unread reads an ordinary end, `''`, where TCP reads `ConnectionLost`.
 - Virtual time stands still while a task waits on a real socket. A `Loopback` pair's timeouts run on the runtime's clock instead, so test timing against `Loopback`.
 - A peer that vanishes without a word is waited for until a timeout ends the wait ([a peer that vanishes](#a-peer-that-vanishes)).
+- Three outcomes are recognized by the English text of the system's message: `ListenFailed` from `accept()` when the process is out of file descriptors or memory, the wait of a `send()` while a UDP socket's buffer is full, and `InvalidOption` for a datagram too long to send. A process on glibc that sets a translated `LC_MESSAGES` gets in their place an `accept()` that tries again after a pause until its timeout, and `ConnectFailed` from both sends.
