@@ -6,21 +6,11 @@ namespace PsrComponents\Dns\Internal;
 
 use Closure;
 use Override;
-use PsrComponents\Async\Exceptions\Cancelled;
-use PsrComponents\Async\Exceptions\ConnectFailed;
-use PsrComponents\Async\Exceptions\ConnectionLost;
-use PsrComponents\Async\Exceptions\DescriptorLimit;
-use PsrComponents\Async\Exceptions\InvalidOption;
-use PsrComponents\Async\Exceptions\SocketClosed;
-use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Net\Connection;
-use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Scope;
-use PsrComponents\Async\Semaphore;
 use PsrComponents\Dns\Exceptions\InvalidName;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
-use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\Record\Ptr;
@@ -44,17 +34,12 @@ final class Resolved implements Backend
 
     public bool $records = true;
 
-    private bool $closed = false;
-
-    /** @var array<int, Connection> */
-    private array $open = [];
-
-    private readonly Semaphore $permits;
+    private readonly ServiceSocket $socket;
 
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private readonly string $path, private readonly Closure $serverTimeout, private readonly Reports $reports, int $limit = 32)
+    public function __construct(private readonly string $path, Closure $serverTimeout, private readonly Reports $reports, int $limit = 32)
     {
-        $this->permits = new Semaphore($limit);
+        $this->socket = new ServiceSocket(self::SERVICE, $path, $serverTimeout, $limit);
     }
 
     #[Override]
@@ -96,13 +81,7 @@ final class Resolved implements Backend
     #[Override]
     public function close(): void
     {
-        $this->closed = true;
-
-        foreach ($this->open as $connection) {
-            $connection->close();
-        }
-
-        $this->open = [];
+        $this->socket->close();
     }
 
     /** @param array<string, string|int|list<int>> $parameters */
@@ -110,46 +89,11 @@ final class Resolved implements Backend
     {
         $trace = new Trace();
         $caller->link($trace);
-
-        return $this->permits->hold(fn(): Outcome => $this->ask($method, $parameters, $name, $type, $trace));
-    }
-
-    /** @param array<string, string|int|list<int>> $parameters */
-    private function ask(string $method, array $parameters, string $name, int $type, Trace $trace): Outcome
-    {
-        if ($this->closed) {
-            throw new ResolverClosed();
-        }
-
-        $began = hrtime(true);
-        $seconds = ($this->serverTimeout)();
-        $until = $began + (int) ($seconds * 1_000_000_000.0);
-
-        try {
-            $connection = Unix::connect($this->path, 0);
-            $line = spl_object_id($connection);
-            $this->open[$line] = $connection;
-
-            try {
-                $connection->write(json_encode(['method' => self::INTERFACE . $method, 'parameters' => $parameters], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\0", 0);
-                $reply = $this->read($connection, $until);
-            } finally {
-                unset($this->open[$line]);
-                $connection->close();
-            }
-        } catch (ConnectFailed|ConnectionLost|SocketClosed|DescriptorLimit|InvalidOption|TimedOut $failed) {
-            if ($this->closed) {
-                throw new ResolverClosed();
-            }
-
-            throw new Unusable(self::SERVICE, \sprintf('its socket at %s failed: %s', $this->path, $failed->getMessage()));
-        } catch (Cancelled $cancelled) {
-            $trace->add($this->path, Trace::CUT);
-
-            throw $cancelled;
-        }
-
-        $elapsed = (hrtime(true) - $began) / 1_000_000_000;
+        [$reply, $seconds, $elapsed] = $this->socket->exchange(
+            json_encode(['method' => self::INTERFACE . $method, 'parameters' => $parameters], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\0",
+            $this->read(...),
+            $trace,
+        );
 
         if ($reply === null) {
             $trace->add($this->path, Trace::SILENT);
@@ -279,7 +223,7 @@ final class Resolved implements Backend
 
         return array_map(static fn(array $address): RecordInterface => $type === 1
             ? new A($owner, 1, 0, $address[0], (string) inet_ntop($address[0]))
-            : new Aaaa($owner, 28, 0, $address[0], self::zoned($address[0], $address[1])), $found);
+            : new Aaaa($owner, 28, 0, $address[0], Config::zoned($address[0], $address[1])), $found);
     }
 
     /**
@@ -400,13 +344,6 @@ final class Resolved implements Backend
         } catch (InvalidName) {
             return null;
         }
-    }
-
-    private static function zoned(string $packed, int $index): string
-    {
-        $text = (string) inet_ntop($packed);
-
-        return $index > 0 && \ord($packed[0]) === 0xFE && (\ord($packed[1]) & 0xC0) === 0x80 ? $text . '%' . $index : $text;
     }
 
     private static function shown(string $reply): string

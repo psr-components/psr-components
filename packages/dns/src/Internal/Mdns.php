@@ -6,25 +6,14 @@ namespace PsrComponents\Dns\Internal;
 
 use Closure;
 use Override;
-use PsrComponents\Async\Exceptions\Cancelled;
-use PsrComponents\Async\Exceptions\ConnectFailed;
-use PsrComponents\Async\Exceptions\ConnectionLost;
-use PsrComponents\Async\Exceptions\DescriptorLimit;
-use PsrComponents\Async\Exceptions\InvalidOption;
-use PsrComponents\Async\Exceptions\SocketClosed;
-use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Net\Connection;
-use PsrComponents\Async\Net\Unix;
-use PsrComponents\Async\Semaphore;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
-use PsrComponents\Dns\Exceptions\ResolverClosed;
-use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
 
 /** @internal */
-final class Mdns implements Backend
+final readonly class Mdns implements Backend
 {
     private const string SERVICE = 'mDNSResponder';
 
@@ -42,17 +31,12 @@ final class Mdns implements Backend
 
     private const int ANY = 255;
 
-    private bool $closed = false;
-
-    /** @var array<int, Connection> */
-    private array $open = [];
-
-    private readonly Semaphore $permits;
+    private ServiceSocket $socket;
 
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private readonly string $path, private readonly Closure $serverTimeout, private readonly Reports $reports, int $limit = 32)
+    public function __construct(private string $path, Closure $serverTimeout, private Reports $reports, int $limit = 32)
     {
-        $this->permits = new Semaphore($limit);
+        $this->socket = new ServiceSocket(self::SERVICE, $path, $serverTimeout, $limit);
     }
 
     #[Override]
@@ -78,13 +62,7 @@ final class Mdns implements Backend
     #[Override]
     public function close(): void
     {
-        $this->closed = true;
-
-        foreach ($this->open as $connection) {
-            $connection->close();
-        }
-
-        $this->open = [];
+        $this->socket->close();
     }
 
     /**
@@ -94,49 +72,11 @@ final class Mdns implements Backend
      */
     private function request(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
     {
-        return $this->permits->hold(fn(): array => $this->ask($operation, $body, $answer, $name, $types, $trace));
-    }
-
-    /**
-     * @param non-empty-list<int> $types
-     *
-     * @return non-empty-list<Outcome>
-     */
-    private function ask(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
-    {
-        if ($this->closed) {
-            throw new ResolverClosed();
-        }
-
-        $began = hrtime(true);
-        $seconds = ($this->serverTimeout)();
-        $until = $began + (int) ($seconds * 1_000_000_000.0);
-
-        try {
-            $connection = Unix::connect($this->path, 0);
-            $line = spl_object_id($connection);
-            $this->open[$line] = $connection;
-
-            try {
-                $connection->write(pack('NNNN', 1, \strlen($body), 0, $operation) . str_repeat("\0", 8) . pack('N', 0) . $body, 0);
-                $replies = $this->read($connection, $answer, $types, $until, $trace);
-            } finally {
-                unset($this->open[$line]);
-                $connection->close();
-            }
-        } catch (ConnectFailed|ConnectionLost|SocketClosed|DescriptorLimit|InvalidOption|TimedOut $failed) {
-            if ($this->closed) {
-                throw new ResolverClosed();
-            }
-
-            throw new Unusable(self::SERVICE, \sprintf('its socket at %s failed: %s', $this->path, $failed->getMessage()));
-        } catch (Cancelled $cancelled) {
-            $trace->add($this->path, Trace::CUT);
-
-            throw $cancelled;
-        }
-
-        $elapsed = (hrtime(true) - $began) / 1_000_000_000;
+        [$replies, $seconds, $elapsed] = $this->socket->exchange(
+            pack('NNNN', 1, \strlen($body), 0, $operation) . str_repeat("\0", 8) . pack('N', 0) . $body,
+            fn(Connection $connection, int $until): array => $this->read($connection, $answer, $types, $until, $trace),
+            $trace,
+        );
 
         if (\count($replies) < \count($types)) {
             $trace->add($this->path, Trace::SILENT);
@@ -296,13 +236,7 @@ final class Mdns implements Backend
 
     private static function record(string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
     {
-        $record = Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata);
-
-        if ($record instanceof Aaaa && $index > 0 && \ord($rdata[0]) === 0xFE && (\ord($rdata[1]) & 0xC0) === 0x80) {
-            return new Aaaa($record->name, 28, $record->ttl, $record->data, $record->address . '%' . $index);
-        }
-
-        return $record;
+        return ServiceSocket::zone(Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata), $index);
     }
 
     /**

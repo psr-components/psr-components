@@ -115,6 +115,13 @@ final readonly class Config
         return $text . \substr($packed, $length);
     }
 
+    public static function zoned(string $packed, int $index): string
+    {
+        $text = (string) \inet_ntop($packed);
+
+        return $index > 0 && \ord($packed[0]) === 0xFE && (\ord($packed[1]) & 0xC0) === 0x80 ? $text . '%' . $index : $text;
+    }
+
     /** @return array{string, int} */
     private static function server(string $text): array
     {
