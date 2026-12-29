@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Dns\Tests\Support;
 
+use PsrComponents\Dns\Internal\Idn;
+
 final class Seams
 {
     public static int $fixed = 0;
@@ -18,5 +20,6 @@ final class Seams
     public static function reset(): void
     {
         ++self::$reset;
+        Idn::$converter = null;
     }
 }

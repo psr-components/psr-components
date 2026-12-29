@@ -34,7 +34,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
-          extensions: apcu, sockets
+          extensions: apcu, intl, sockets
           ini-values: apc.enable_cli=1
       - name: Install dependencies
         uses: ./.github/actions/composer-update
@@ -54,7 +54,7 @@ jobs:
           php-version: '8.5'
           coverage: pcov
           tools: composer:v2
-          extensions: apcu, sockets
+          extensions: apcu, intl, sockets
           ini-values: apc.enable_cli=1
       - uses: ./.github/actions/composer-update
       - run: composer test:coverage
