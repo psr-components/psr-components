@@ -79,7 +79,7 @@ it('paces its tries at a full socket that is reported writable, as macOS reports
         }
 
         $began = hrtime(true);
-        $late = $udp->send($datagram, timeout: 0.05);
+        $late = $udp->send($datagram, timeout: 0.25);
         $waited = hrtime(true) - $began;
         $asked = Writability::$asked;
         $scope->spawn(static function () use ($far): void {
@@ -90,7 +90,7 @@ it('paces its tries at a full socket that is reported writable, as macOS reports
             }
         });
 
-        return [$sent > 0, $late, $waited >= 50_000_000, $waited < 1_000_000_000, $asked > 1 && $asked < 16, $udp->send($datagram, timeout: 1)];
+        return [$sent > 0, $late, $waited >= 250_000_000, $waited < 1_000_000_000, $asked > 1 && $asked < 16, $udp->send($datagram, timeout: 1)];
     }, timeout: 2));
 
     expect($seen)->toBe([true, false, true, true, true, true]);

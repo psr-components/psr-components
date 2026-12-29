@@ -21,10 +21,16 @@ use PsrComponents\Async\Internal\StreamOperations;
 
 final class Scripted implements Driver
 {
+    /** @var list<?int> */
+    public static array $waits = [];
+
     private ?ScriptedOperations $operations = null;
 
     /** @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script */
-    public function __construct(private readonly Driver $inner, private readonly array $script = [], private readonly ?Closure $waiting = null) {}
+    public function __construct(private readonly Driver $inner, private readonly array $script = [], private readonly ?Closure $waiting = null)
+    {
+        self::$waits = [];
+    }
 
     /**
      * @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script
@@ -132,6 +138,8 @@ final class Scripted implements Driver
     #[Override]
     public function wait(?int $nanoseconds): array
     {
+        self::$waits[] = $nanoseconds;
+
         if ($this->waiting instanceof Closure) {
             ($this->waiting)($nanoseconds);
         }
