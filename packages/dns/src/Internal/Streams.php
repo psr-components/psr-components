@@ -222,7 +222,7 @@ final class Streams
                 return false;
             }
 
-            throw new ConnectionLost($connection->remote);
+            throw new Lost();
         } finally {
             $this->leave($line, $wire);
         }

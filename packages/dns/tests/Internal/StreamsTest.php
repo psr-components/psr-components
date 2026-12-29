@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\ConnectFailed;
-use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Scope;
@@ -16,6 +15,7 @@ use PsrComponents\Clock\SystemClock;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Internal\Decoder;
 use PsrComponents\Dns\Internal\Encoder;
+use PsrComponents\Dns\Internal\Lost;
 use PsrComponents\Dns\Internal\Streams;
 use PsrComponents\Dns\Tests\Support\NameServer;
 use PsrComponents\Dns\Tests\Support\Query;
@@ -42,7 +42,7 @@ function streamsCaught(Closure $ask): Closure
     return static function () use ($ask): mixed {
         try {
             return $ask();
-        } catch (ResolverClosed|ConnectionLost|ConnectFailed $thrown) {
+        } catch (ResolverClosed|Lost|ConnectFailed $thrown) {
             return $thrown::class;
         }
     };
@@ -250,7 +250,7 @@ it('hands a reply to its waiter though the connection ended right behind it, and
     expect($seen)->toBe([[2, 'b.example', '192.0.2.2'], [1, 'a.example', '192.0.2.1'], 2, ['1 a.example', '1 b.example', '2 a.example']]);
 })->with(Backends::runners());
 
-it('fails with ConnectionLost when a connection that has answered nothing ends, and opens no other', function (Closure $run): void {
+it('fails with Lost when a connection that has answered nothing ends, and opens no other', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(): Closure => static function (Connection $connection): void {
             $connection->close();
@@ -262,7 +262,37 @@ it('fails with ConnectionLost when a connection that has answered nothing ends, 
         },
     ));
 
-    expect($seen)->toBe([ConnectionLost::class, 1, 0]);
+    expect($seen)->toBe([Lost::class, 1, 0]);
+})->with(Backends::runners());
+
+it('fails with Lost when the server resets the connection, which async reports as ConnectionLost', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $listener = stream_socket_server('tcp://127.0.0.1:0');
+        $name = (string) stream_socket_get_name($listener, false);
+        $streams = new Streams(new SystemClock());
+        $query = Encoder::query(1, 'a.example', 1);
+        $frame = pack('n', strlen($query)) . $query;
+        $asking = $scope->spawn(streamsCaught(streamsAsk($streams, (int) substr($name, (int) strrpos($name, ':') + 1), 1, 'a.example')));
+        $server = false;
+
+        while ($server === false) {
+            Task::sleep(0.001);
+            $server = @stream_socket_accept($listener, 0);
+        }
+
+        stream_set_blocking($server, false);
+
+        while (stream_socket_recvfrom($server, strlen($frame), STREAM_PEEK) !== $frame) {
+            Task::sleep(0.001);
+        }
+
+        fclose($server);
+        fclose($listener);
+
+        return [$asking->await(), $streams->partial()];
+    }, timeout: 10));
+
+    expect($seen)->toBe([Lost::class, 0]);
 })->with(Backends::runners());
 
 it('replaces a kept connection that ended only once inside one exchange', function (Closure $run): void {
@@ -281,7 +311,7 @@ it('replaces a kept connection that ended only once inside one exchange', functi
         },
     ));
 
-    expect($seen)->toBe([[1, 'a.example', '192.0.2.1'], ConnectionLost::class, 2]);
+    expect($seen)->toBe([[1, 'a.example', '192.0.2.1'], Lost::class, 2]);
 })->with(Backends::runners());
 
 it('lets ConnectFailed through when the server cannot be connected to', function (Closure $run): void {
