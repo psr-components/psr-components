@@ -700,7 +700,7 @@ it('sends close_notify when it closes, and does not wait', function (Closure $ru
             }
         }
 
-        return [$elapsed < 1_000_000_000, $received, stream_get_meta_data($server)['eof'], $warnings];
+        return [$elapsed < 200_000_000, $received, stream_get_meta_data($server)['eof'], $warnings];
     }));
 
     expect($seen)->toBe([true, 100_000, true, []]);

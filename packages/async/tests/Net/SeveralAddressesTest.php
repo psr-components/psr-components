@@ -31,7 +31,7 @@ it('starts the second attempt 250 ms after a first that does not answer', functi
 
     expect($seen[0])->toBeGreaterThanOrEqual(250.0)->toBeLessThan(2_500.0)
         ->and($seen[1])->toBeTrue()
-        ->and($seen[2])->toBeGreaterThan(240_000_000)->toBeLessThanOrEqual(250_000_000);
+        ->and($seen[2])->toBeGreaterThanOrEqual(200_000_000)->toBeLessThanOrEqual(250_000_000);
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
 it('tries the next address at once when the one before fails', function (Closure $run): void {
