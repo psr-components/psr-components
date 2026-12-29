@@ -233,12 +233,23 @@ it('still judges a gated subject that has named variants beside an empty paramet
         ]) . PHP_EOL);
 });
 
+it('says whether any subject of a benchmark class is in the report, not counting one that did not run here', function (): void {
+    $absent = '<benchmark class="\\PsrComponents\\Benchmarks\\Async\\UdpBench"><subject name="benchEcho"> ' . unnamedVariant() . '</subject></benchmark>';
+    $report = subjects($absent, namedSubject('\\PsrComponents\\Benchmarks\\Async\\TcpBench', 'benchEcho1000', ...['psr-components' => '1', 'react' => '1']));
+
+    expect($report->ran('PsrComponents\\Benchmarks\\Async\\TcpBench'))->toBeTrue()
+        ->and($report->ran('PsrComponents\\Benchmarks\\Async\\Tcp'))->toBeFalse()
+        ->and($report->ran('PsrComponents\\Benchmarks\\Async\\UdpBench'))->toBeFalse()
+        ->and($report->ran('PsrComponents\\Benchmarks\\Async\\TlsBench'))->toBeFalse();
+});
+
 it('refuses a report that is not XML or has no iterations', function (string $xml, string $message): void {
     expect(fn() => Comparison::fromXml($xml))->toThrow(RuntimeException::class, $message);
 })->with([
     'not xml' => ['not xml', 'The benchmark report is not valid XML.'],
     'empty' => ['', 'The benchmark report is not valid XML.'],
     'no results' => ['<phpbench/>', 'The benchmark report has no results; check that phpbench found the benchmarks.'],
+    'only variants with an empty parameter set' => ['<phpbench><suite><benchmark class="X"><subject name="s">' . unnamedVariant() . '</subject><subject name="t">' . unnamedVariant() . '</subject></benchmark></suite></phpbench>', 'The benchmark report has no results; check that phpbench found the benchmarks.'],
     'missing time' => ['<phpbench><suite><benchmark class="X"><subject name="s"><variant><parameter-set name="a"/><iteration time-net="1"/></variant></subject></benchmark></suite></phpbench>', 'X::s (a) has a time that is not positive.'],
     'no iterations' => ['<phpbench><suite><benchmark class="X"><subject name="s"><variant><parameter-set name="a"/></variant></subject></benchmark></suite></phpbench>', 'X::s (a) has no iterations.'],
 ]);
