@@ -101,7 +101,7 @@ A server secures each connection it accepts in that connection's own task, with 
 
 ### Unix listeners
 
-A Unix listener makes the file at its path. A file already there, a socket of a server that did not clean up included, throws `ListenFailed` and is never replaced: remove it if no server uses it, or choose another path. Closing the listener removes the file it made, in the process that made it only, also after a fork.
+A Unix listener makes the file at its path. A file already there, a socket of a server that did not clean up included, throws `ListenFailed` and is never replaced: remove it if no server uses it, or choose another path. Closing the listener removes the file it made, in the process that made it only, also after a fork, and only while the file at the path is still that socket: a file put there since is left. A relative path means the working directory the listener was made in, also when the directory has changed by the time it closes, and a path is always a path, whatever it looks like.
 
 ### Forking
 

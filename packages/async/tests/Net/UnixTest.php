@@ -8,6 +8,7 @@ use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Carriers;
+use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Script;
 
 it('connects, accepts and echoes, and names each end as the system does', function (Closure $run): void {
@@ -117,6 +118,86 @@ it('removes the file it made when the listener closes', function (Closure $run):
     });
 
     expect($seen)->toBe([true, false]);
+})->with(Backends::runners());
+
+it('removes the socket it made, and no file of that name elsewhere, when the working directory changed after it listened on a relative path', function (Closure $run): void {
+    $base = Carriers::path();
+    $before = (string) getcwd();
+    mkdir("{$base}/a", recursive: true);
+    mkdir("{$base}/b");
+
+    try {
+        $seen = $run(static function () use ($base): array {
+            chdir("{$base}/a");
+            $listener = Unix::listen('s');
+            touch("{$base}/b/s");
+            chdir("{$base}/b");
+            $seen = [$listener->local, file_exists("{$base}/a/s")];
+            $listener->close();
+
+            return [...$seen, file_exists("{$base}/a/s"), file_exists("{$base}/b/s")];
+        });
+    } finally {
+        chdir($before);
+        @unlink("{$base}/a/s");
+        @unlink("{$base}/b/s");
+        rmdir("{$base}/a");
+        rmdir("{$base}/b");
+        rmdir($base);
+    }
+
+    expect($seen)->toBe(['s', true, false, true]);
+})->with(Backends::runners());
+
+it('leaves the file at its path when that is no longer the socket it made', function (Closure $run): void {
+    $path = Carriers::path();
+    $seen = $run(static function () use ($path): array {
+        $first = Unix::listen($path);
+        unlink($path);
+        $second = Unix::listen($path);
+        $first->close();
+        $seen = [file_exists($path)];
+        $client = Unix::connect($path, timeout: 1);
+        $seen[] = $second->accept(timeout: 1)?->remote;
+        $client->close();
+        $second->close();
+        $seen[] = file_exists($path);
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([true, '', false]);
+})->with(Backends::runners());
+
+it('takes a path PHP would read as a URL for the path the system binds, and reaches no stream wrapper with it', function (Closure $run): void {
+    $base = Carriers::path();
+    $before = (string) getcwd();
+    mkdir($base);
+    chdir($base);
+
+    try {
+        [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function () use ($base): array {
+            $listener = Unix::listen('data:x');
+            $seen = [$listener->local, file_exists("{$base}/data:x")];
+            $listener->close();
+            $seen[] = file_exists("{$base}/data:x");
+
+            try {
+                Unix::listen('ftp://127.0.0.1:1/x');
+                $seen[] = 'listening';
+            } catch (ListenFailed $failed) {
+                $seen[] = $failed->address;
+            }
+
+            return $seen;
+        }));
+    } finally {
+        chdir($before);
+        @unlink("{$base}/data:x");
+        rmdir($base);
+    }
+
+    expect($seen)->toBe(['data:x', true, false, 'ftp://127.0.0.1:1/x'])->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
 it('lets a forked child accept on the listener it inherited, and removes the file only when the parent closes it', function (): void {

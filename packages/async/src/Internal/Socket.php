@@ -35,6 +35,8 @@ final class Socket
 
     public int $maker = 0;
 
+    public ?string $made = null;
+
     /** @param resource|null $stream */
     public function __construct(
         public readonly Duplex $via,
