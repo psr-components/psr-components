@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
@@ -537,6 +538,19 @@ it('counts a send the system refuses as a server that cannot be reached', functi
 
     expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [true], 1]);
 })->with(Scripted::runners());
+
+it('counts a server whose address async will not take as one that cannot be reached, and uses the answer of the next server', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+        static function (NameServer $server): array {
+            $reply = Clients::to(['192.0.2.9', $server->server])->ask('example.com', 1, $trace = new Trace());
+
+            return [clientAnswers($reply), $reply->server === $server->server, $trace->tries(), count($server->asked)];
+        },
+    ));
+
+    expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [['server' => '192.0.2.9:53', 'outcome' => 'cannot be reached']], 1]);
+})->with(Scripted::runners(['192.0.2.9' => static fn(): never => throw new InvalidOption('address', 'takes an IP address, optionally with a zone on IPv6 (fe80::1%en0), not this one')]));
 
 it('counts a send that met the descriptor limit as a try with that outcome, and uses the answer of the next server', function (Closure $run): void {
     $seen = $run(static function (): array {

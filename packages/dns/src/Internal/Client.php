@@ -10,6 +10,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
@@ -56,7 +57,7 @@ final class Client
 
                 try {
                     $outcome = $this->attempt($address, $port, $name, $type, hrtime(true) + (int) ($config->timeout * 1_000_000_000.0));
-                } catch (ConnectFailed) {
+                } catch (ConnectFailed|InvalidOption) {
                     $outcome = Trace::UNREACHABLE;
                 } catch (Lost) {
                     $outcome = Trace::LOST;

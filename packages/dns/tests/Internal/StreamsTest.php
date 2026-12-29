@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Scope;
@@ -43,7 +44,7 @@ function streamsCaught(Closure $ask): Closure
     return static function () use ($ask): mixed {
         try {
             return $ask();
-        } catch (ResolverClosed|Lost|ConnectFailed|DescriptorLimit $thrown) {
+        } catch (ResolverClosed|Lost|ConnectFailed|DescriptorLimit|InvalidOption $thrown) {
             return $thrown::class;
         }
     };
@@ -339,6 +340,21 @@ it('lets DescriptorLimit through when the connect meets it, and connects anew fo
 
     expect($seen)->toBe([DescriptorLimit::class, DescriptorLimit::class, 2]);
 })->with(Scripted::runners(['192.0.2.9' => static fn(): never => throw new DescriptorLimit(1_024)]));
+
+it('lets the InvalidOption of async through when the connect will not take the address, and connects anew for the next question', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $streams = new Streams(new SystemClock());
+        $operations = Loop::strand()?->loop->operations();
+
+        return [
+            streamsCaught(streamsAsk($streams, 53, 1, 'a.example', address: '192.0.2.9'))(),
+            streamsCaught(streamsAsk($streams, 53, 2, 'b.example', address: '192.0.2.9'))(),
+            $operations instanceof ScriptedOperations ? count($operations->dialled) : null,
+        ];
+    });
+
+    expect($seen)->toBe([InvalidOption::class, InvalidOption::class, 2]);
+})->with(Scripted::runners(['192.0.2.9' => static fn(): never => throw new InvalidOption('address', 'takes an IP address, optionally with a zone on IPv6 (fe80::1%en0), not this one')]));
 
 it('answers null when the server has not accepted the connection after 50 ms, and when the time is up before it connects', function (Closure $run): void {
     $seen = $run(static function (): array {
