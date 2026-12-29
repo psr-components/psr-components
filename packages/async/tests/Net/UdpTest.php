@@ -578,6 +578,30 @@ it('shares a port when every socket bound to it asks to', function (Closure $run
     expect($seen)->toBe([true]);
 })->with(Binds::runners());
 
+it('throws ListenFailed with the system\'s reason for an address the machine does not have, and leaves no descriptor open after the one macOS opens at a process\'s first refused bind', function (bool $reusePort, Closure $run): void {
+    [$first, $second, $left] = $run(static function () use ($reusePort): array {
+        $bind = static function () use ($reusePort): array {
+            try {
+                Udp::bind('192.0.2.1', 0, reusePort: $reusePort)->close();
+
+                return ['bound', ''];
+            } catch (ListenFailed $failed) {
+                return [$failed->address, $failed->getMessage()];
+            }
+        };
+        $first = $bind();
+        $open = count((array) scandir('/dev/fd'));
+
+        return [$first, $bind(), count((array) scandir('/dev/fd')) - $open];
+    });
+    $reason = extension_loaded('sockets') ? socket_strerror(SOCKET_EADDRNOTAVAIL) : '';
+
+    expect($first[0])->toBe('192.0.2.1:0')
+        ->and($first[1])->toMatch('/\(\w[^()]*\)/')->toContain("({$reason}")->not->toContain('the address is in use or cannot be bound')
+        ->and($second)->toBe($first)
+        ->and($left)->toBe(0);
+})->with(['keeping its port to itself' => [false], 'sharing its port' => [true]])->with(Binds::runners());
+
 it('works outside a runtime', function (): void {
     $server = Udp::bind('127.0.0.1', 0);
     $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($server->local, ':'), 1));
