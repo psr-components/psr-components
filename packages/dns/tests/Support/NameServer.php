@@ -28,9 +28,9 @@ final class NameServer
     public int $ended = 0;
 
     /** @param Closure(Query): (string|list<string>|Closure|null) $script */
-    private function __construct(public readonly int $port, private readonly Closure $script)
+    private function __construct(string $address, public readonly int $port, private readonly Closure $script)
     {
-        $this->server = '127.0.0.1:' . $port;
+        $this->server = (str_contains($address, ':') ? '[' . $address . ']' : $address) . ':' . $port;
     }
 
     /**
@@ -39,11 +39,11 @@ final class NameServer
      * @param Closure(self): T $body
      * @return T
      */
-    public static function serve(Closure $script, Closure $body): mixed
+    public static function serve(Closure $script, Closure $body, string $address = '127.0.0.1', int $port = 0): mixed
     {
-        return Scope::open(static function (Scope $scope) use ($script, $body): mixed {
-            [$listener, $udp] = self::bind();
-            $server = new self((int) $listener->port, $script);
+        return Scope::open(static function (Scope $scope) use ($script, $body, $address, $port): mixed {
+            [$listener, $udp] = self::bind($address, $port);
+            $server = new self($address, (int) $listener->port, $script);
             $scope->spawn(static function () use ($server, $udp): void {
                 $server->datagrams($udp);
             });
@@ -62,17 +62,17 @@ final class NameServer
     }
 
     /** @return array{Listener, Udp} */
-    private static function bind(): array
+    private static function bind(string $address, int $port): array
     {
         for ($tries = 1; ; ++$tries) {
-            $listener = Tcp::listen('127.0.0.1', 0);
+            $listener = Tcp::listen($address, $port);
 
             try {
-                return [$listener, Udp::bind('127.0.0.1', (int) $listener->port)];
+                return [$listener, Udp::bind($address, (int) $listener->port)];
             } catch (ListenFailed $failed) {
                 $listener->close();
 
-                if ($tries === 10) {
+                if ($tries === 10 || $port !== 0) {
                     throw $failed;
                 }
             }

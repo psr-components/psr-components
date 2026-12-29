@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Dns\Internal;
 
+use Psr\Clock\ClockInterface;
 use PsrComponents\Dns\Exceptions\InvalidName;
 
 /** @internal */
@@ -73,6 +74,15 @@ final class ResolvConf
             $attempts ?? $tries,
             $rotate,
         );
+    }
+
+    /** @return Watched<Config> */
+    public static function watched(Platform $platform, float|int|null $serverTimeout, ?int $attempts, ClockInterface $clock): Watched
+    {
+        $environment = $platform->environment;
+        $port = $platform->port;
+
+        return new Watched($platform->resolvConf, $clock, static fn(string $text): Config => self::parse($text, $environment, $port, $serverTimeout, $attempts));
     }
 
     /** @return list<string> */

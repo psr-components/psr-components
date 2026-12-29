@@ -53,6 +53,20 @@ it('falls back to the loopback servers and the defaults', function (): void {
         ->and(ResolvConf::parse("nameserver nope\n", [], 53, null, null)->servers)->toBe([['127.0.0.1', 53], ['::1', 53]]);
 });
 
+it('skips a nameserver line whose address the strict reading of a server refuses, as glibc skips a line it cannot read', function (string $address): void {
+    expect(ResolvConf::parse("nameserver {$address}\nnameserver 192.0.2.1\n", [], 53, null, null)->servers)->toBe([['192.0.2.1', 53]]);
+})->with([
+    'a leading zero in an IPv4 octet' => '192.0.2.053',
+    'a leading zero in the IPv4 part of an IPv6 address' => '::ffff:192.0.02.1',
+    'a zone on an IPv4 address' => '192.0.2.1%eth0',
+    'an empty zone' => 'fe80::1%',
+    'a zone with a character outside the rule' => 'fe80::1%eth/0',
+    'a zone over 32 characters' => 'fe80::1%' . str_repeat('a', 33),
+    'too few IPv4 octets' => '192.0.2',
+    'a port' => '192.0.2.1:53',
+    'brackets' => '[2001:db8::1]',
+]);
+
 it('carries a port to every server', function (): void {
     expect(ResolvConf::parse("nameserver 192.0.2.1\nnameserver 2001:db8::1\n", [], 5353, null, null)->servers)->toBe([['192.0.2.1', 5353], ['2001:db8::1', 5353]]);
 });

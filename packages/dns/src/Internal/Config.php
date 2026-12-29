@@ -61,15 +61,20 @@ final readonly class Config
             throw new InvalidOption('ndots', 'is not between 0 and 15');
         }
 
-        if (! \is_finite($serverTimeout) || $serverTimeout <= 0 || $serverTimeout > 86_400) {
+        self::bounded($serverTimeout, $attempts);
+
+        return new self($parsed, $names, $ndots, (float) $serverTimeout, $attempts, $rotate);
+    }
+
+    public static function bounded(float|int|null $serverTimeout, ?int $attempts): void
+    {
+        if ($serverTimeout !== null && (! \is_finite($serverTimeout) || $serverTimeout <= 0 || $serverTimeout > 86_400)) {
             throw new InvalidOption('serverTimeout', 'is not a finite number of seconds above 0 and at most 86400');
         }
 
-        if ($attempts < 1) {
+        if ($attempts !== null && $attempts < 1) {
             throw new InvalidOption('attempts', 'is below 1');
         }
-
-        return new self($parsed, $names, $ndots, (float) $serverTimeout, $attempts, $rotate);
     }
 
     public static function ip(string $address): bool

@@ -2152,6 +2152,7 @@ namespace PsrComponents\Dns;
 final class Resolver implements ResolverInterface
 {
     public function __construct(array $servers, array $search = [], int $ndots = 1, bool $hosts = true, float|int $serverTimeout = 5, int $attempts = 2, bool $rotate = false, ?\Psr\SimpleCache\CacheInterface $cache = null, ?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, ?\Psr\EventDispatcher\EventDispatcherInterface $events = null);
+    public static function system(float|int|null $serverTimeout = null, ?int $attempts = null, ?\Psr\SimpleCache\CacheInterface $cache = null, ?\Psr\Clock\ClockInterface $clock = null, ?\Psr\Log\LoggerInterface $logger = null, ?\Psr\EventDispatcher\EventDispatcherInterface $events = null): self;
     public function resolve(string $name, float|int|null $timeout = null): array;
     public function query(string $name, Type|int $type, float|int|null $timeout = null): array;
     public function reverse(string $address, float|int|null $timeout = null): array;

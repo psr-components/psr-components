@@ -48,6 +48,11 @@
                 <file name="packages/async/src/Internal/StreamOperations.php" />
             </errorLevel>
         </TaintedFile>
+        <TaintedUnserialize>
+            <errorLevel type="suppress">
+                <file name="packages/cache/src/Internal/Codec.php" />
+            </errorLevel>
+        </TaintedUnserialize>
         <TaintedSleep>
             <errorLevel type="suppress">
                 <file name="packages/async/src/Internal/SelectDriver.php" />

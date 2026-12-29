@@ -17,23 +17,29 @@ use PsrComponents\Dns\Exceptions\InvalidOption;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
+use PsrComponents\Dns\Exceptions\SystemUnsupported;
 use PsrComponents\Dns\Internal\Arpa;
 use PsrComponents\Dns\Internal\Backend;
 use PsrComponents\Dns\Internal\Cache;
 use PsrComponents\Dns\Internal\Client;
 use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Hosts;
+use PsrComponents\Dns\Internal\Mdns;
 use PsrComponents\Dns\Internal\Names;
 use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
 use PsrComponents\Dns\Internal\Questions;
 use PsrComponents\Dns\Internal\Reports;
+use PsrComponents\Dns\Internal\ResolvConf;
+use PsrComponents\Dns\Internal\Resolved;
 use PsrComponents\Dns\Internal\Stub;
+use PsrComponents\Dns\Internal\System;
 use PsrComponents\Dns\Internal\Trace;
 use PsrComponents\Dns\Internal\Watched;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\Record\Ptr;
+use ReflectionClass;
 use Throwable;
 
 final class Resolver implements ResolverInterface
@@ -62,13 +68,42 @@ final class Resolver implements ResolverInterface
         ?EventDispatcherInterface $events = null,
     ) {
         $config = Config::of($servers, $search, $ndots, $serverTimeout, $attempts, $rotate);
-        $settings = static fn(): Config => $config;
+        $clock ??= new SystemClock();
+        $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
+
+        $this->initialise(self::stub(static fn(): Config => $config, $listed, $cache, $clock, new Reports($logger, $events)), $clock);
+    }
+
+    public static function system(
+        float|int|null $serverTimeout = null,
+        ?int $attempts = null,
+        ?CacheInterface $cache = null,
+        ?ClockInterface $clock = null,
+        ?LoggerInterface $logger = null,
+        ?EventDispatcherInterface $events = null,
+    ): self {
+        Config::bounded($serverTimeout, $attempts);
+        $platform = Platform::current();
+
+        if ($platform->family === 'Windows') {
+            throw new SystemUnsupported($platform->family);
+        }
+
         $clock ??= new SystemClock();
         $reports = new Reports($logger, $events);
-        $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
-        $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
+        $settings = ResolvConf::watched($platform, $serverTimeout, $attempts, $clock)->get(...);
+        $listed = new Watched($platform->hosts, $clock, Hosts::parse(...));
+        $own = static fn(): Stub => self::stub($settings, $listed, $cache, $clock, $reports);
+        $timeout = static fn(): float => $settings()->timeout;
+        $backend = match (true) {
+            $platform->family === 'Darwin' && file_exists($platform->mdns) => new System(new Mdns($platform->mdns, $timeout, $reports), $own, $clock, $reports),
+            $platform->family === 'Linux' && file_exists($platform->resolved) => new System(new Resolved($platform->resolved, $timeout, $reports), $own, $clock, $reports),
+            default => $own(),
+        };
+        $resolver = new ReflectionClass(self::class)->newInstanceWithoutConstructor();
+        $resolver->initialise($backend, $clock);
 
-        $this->initialise(new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports), $clock);
+        return $resolver;
     }
 
     /** @return non-empty-list<string> */
@@ -172,6 +207,17 @@ final class Resolver implements ResolverInterface
     {
         $this->closed = true;
         $this->backend->close();
+    }
+
+    /**
+     * @param Closure(): Config $settings
+     * @param Watched<Hosts>|null $listed
+     */
+    private static function stub(Closure $settings, ?Watched $listed, ?CacheInterface $cache, ClockInterface $clock, Reports $reports): Stub
+    {
+        $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
+
+        return new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports);
     }
 
     private function initialise(Backend $backend, ClockInterface $clock): void
