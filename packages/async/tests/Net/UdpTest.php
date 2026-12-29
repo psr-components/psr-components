@@ -9,11 +9,13 @@ use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
+use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Binds;
 use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Writability;
 
@@ -327,6 +329,41 @@ it('ends a waiting receive with SocketClosed when another task closes the socket
     expect($seen)->toBe(array_fill(0, 4, SocketClosed::class));
 })->with(Binds::runners());
 
+it('sends each datagram to the peer its own call named when sends to different peers wait behind one that holds the turn', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $via = Loop::strand()?->loop->operations();
+
+        if (!$via instanceof ScriptedOperations) {
+            return [];
+        }
+
+        $released = new Condition();
+        $holding = false;
+        $via->sending = static function (string $datagram) use ($released, &$holding): void {
+            if ($datagram === 'holds the turn') {
+                $holding = true;
+                $released->wait(1);
+            }
+        };
+        $udp = Udp::bind('127.0.0.1', 0);
+        $other = Udp::bind('127.0.0.1', 0);
+        $first = Udp::bind('127.0.0.1', 0);
+        $second = Udp::bind('127.0.0.1', 0);
+        $sends = [
+            $scope->spawn(static fn(): bool => $udp->send('holds the turn', $other->local, timeout: 1)),
+            $scope->spawn(static fn(): bool => $udp->send('for the first', $first->local, timeout: 1)),
+            $scope->spawn(static fn(): bool => $udp->send('for the second', $second->local, timeout: 1)),
+        ];
+        Task::pass();
+        $held = $holding;
+        $released->wake();
+
+        return [$held, array_map(static fn(Task $send): mixed => $send->await(), $sends), $other->receive(timeout: 1), $first->receive(timeout: 1), $first->receive(timeout: 0), $second->receive(timeout: 1), $second->receive(timeout: 0)];
+    }, timeout: 4));
+
+    expect($seen)->toBe([true, [true, true, true], 'holds the turn', 'for the first', null, 'for the second', null]);
+})->with(Scripted::runners());
+
 it('refuses a datagram the system cannot send whole', function (Closure $run): void {
     $run(static function (): void {
         $a = Udp::bind('127.0.0.1', 0);
@@ -344,8 +381,8 @@ it('throws ConnectFailed when the system refuses a send', function (Closure $run
 
         expect(static fn() => $udp->send('x', '[::1]:9', timeout: 1))->toThrow(static function (ConnectFailed $failed): void {
             expect($failed->port)->toBe(9)
-                ->and(array_keys($failed->answers))->toBe(['[::1]:9'])
-                ->and($failed->answers['[::1]:9'])->not->toBe('')->not->toContain('stream_socket_sendto')->not->toEndWith("\n");
+                ->and(array_keys($failed->answers))->toBe(['::1'])
+                ->and($failed->answers['::1'])->not->toBe('')->not->toContain('stream_socket_sendto')->not->toEndWith("\n");
         });
     });
 })->with(Binds::runners());
@@ -369,10 +406,36 @@ it('is told that a connected peer is not there', function (Closure $run): void {
             }
         }
 
-        return [$first, $failed?->port === $port, $failed === null ? null : array_keys($failed->answers) === [$client->remote]];
+        return [$first, $failed?->port === $port, $failed === null ? null : array_keys($failed->answers)];
     });
 
-    expect($seen)->toBe([true, true, true]);
+    expect($seen)->toBe([true, true, ['127.0.0.1']]);
+})->with(Binds::runners());
+
+it('keys a refused send on a connected socket it did not connect itself by the address the system reports for the peer, without the port', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $stream = stream_socket_client("udp://127.0.0.1:{$port}");
+        expect($stream)->not->toBeFalse();
+        $client = Sockets::datagram($stream);
+        $until = hrtime(true) + 1_000_000_000;
+        $failed = null;
+
+        while ($failed === null && hrtime(true) < $until) {
+            try {
+                $client->send('x', timeout: 1);
+                Task::sleep(0.001);
+            } catch (ConnectFailed $refused) {
+                $failed = $refused;
+            }
+        }
+
+        return [$client->remote === "127.0.0.1:{$port}", $failed?->port === $port, $failed === null ? null : array_keys($failed->answers)];
+    });
+
+    expect($seen)->toBe([true, true, ['127.0.0.1']]);
 })->with(Binds::runners());
 
 it('refuses a zone the machine does not have', function (Closure $run): void {
