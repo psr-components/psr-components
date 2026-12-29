@@ -72,12 +72,12 @@ final class Signals
             return Loop::outside(fn(): ?int => $this->wait($timeout));
         }
 
-        if ($this->closed) {
-            return null;
+        if (!$this->closed && $this->kept === []) {
+            Signalbox::dispatch();
         }
 
-        if ($this->kept === []) {
-            Signalbox::dispatch();
+        if ($this->closed) {
+            return null;
         }
 
         $signal = array_key_first($this->kept);

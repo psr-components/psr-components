@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\MissingExtension;
+use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\PollDriver;
@@ -224,6 +225,35 @@ it('wakes a waiter with null when it is closed, and answers null afterwards', fu
     });
 
     expect($seen)->toBe([null, null, null, true]);
+})->with(Backends::runners())->skip($unheld, $why);
+
+it('answers null at once when a handler of the program\'s own, run while it looks for signals, closes it', function (Closure $run): void {
+    $signals = new Signals(SIGUSR1);
+    $previous = pcntl_signal_get_handler(SIGUSR2);
+    $async = pcntl_async_signals(false);
+    pcntl_signal(SIGUSR2, static function () use ($signals): void {
+        $signals->close();
+    });
+
+    try {
+        $seen = $run(static function () use ($signals): array {
+            try {
+                return Scope::open(static function () use ($signals): array {
+                    posix_kill(getmypid(), SIGUSR2);
+
+                    return [$signals->wait(), 'answered'];
+                }, timeout: 0.5);
+            } catch (TimedOut) {
+                return [null, 'still waiting when the scope around it timed out'];
+            }
+        });
+    } finally {
+        pcntl_signal(SIGUSR2, $previous);
+        pcntl_async_signals($async);
+        $signals->close();
+    }
+
+    expect($seen)->toBe([null, 'answered'])->and(Signalbox::$open)->toBe(0);
 })->with(Backends::runners())->skip($unheld, $why);
 
 it('does not touch pcntl_async_signals()', function (bool $async): void {
