@@ -243,7 +243,7 @@ A stream that other code closes while a task waits on it does not wake the task,
 
 #### Sockets and the operation seam
 
-The [sockets](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md) do not wait through `Io`. Each driver hands out an implementation of socket operations beside its readiness calls, and that implementation does what a socket asks of the system: connect, listen, bind, accept, read, write, peek, send, receive, the TLS handshake, and close. Both PHP drivers share one, which makes the stream call and, when the system says it would block, waits through the loop of the task that asked and tries again. One that completes operations itself, as a C extension could, implements the same calls. The rules that do not depend on how an operation is done live in the socket instead: one operation in each direction, a close that wakes every waiter, a write cut short, and `timeout: 0`.
+The [sockets](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md) do not wait through `Io`. Each driver hands out an implementation of socket operations beside its readiness calls, and that implementation does what a socket asks of the system: connect, listen, bind, accept, read, write, peek, send, receive, the TLS handshake, and close. Both PHP drivers share one, which makes the stream call and, when the system says it would block, waits through the loop of the task that asked and tries again. One that completes operations itself, as a C extension could, implements the same calls. The rules that do not depend on how an operation is done live in the socket instead: one operation in each direction, a close that wakes every waiter, a write cut short, and `timeout: 0`. A wait may carry a promise that the system has just said it would block and nothing is buffered. That promise is about reading: a write wait carries it too, also while OpenSSL holds a record it has taken, so an implementation must not read it on a write wait.
 
 A socket keeps the implementation that opened it for its whole life, and each operation waits on the runtime of the task that asks. A socket therefore belongs to no runtime: a connection opened in one run serves a task of the next, or of a nested run, and its state goes with it.
 
@@ -508,7 +508,7 @@ A failure of the system reaches the task that asked as one of the package's exce
 
 An address is an IP address, and an IPv6 one may carry a zone, which a link-local address needs: `fe80::1%en0`. A host name is refused with `InvalidOption` before any system call, because no name ever reaches a stream call here: resolve it to its addresses with `psr-components/dns` first. A port is from 1 to 65,535. A Unix path is 1 to 103 bytes with no NUL byte, so that it means the same on every system.
 
-A connect that nothing answers throws `ConnectFailed`. Its `$port` is the port, or `null` for a Unix path, and `$answers` maps each address tried, as the caller gave it, to what the system answered; the message carries the system's wording where PHP reports it. Refused and unreachable are the same exception. A connect whose timeout passes throws `TimedOut` with `$operation` set to `connect`, and with `timeout: 0` a connect that needs no wait, as a Unix connect never does, returns its connection, and any other throws `TimedOut` at once. A canceled connect closes whatever it had opened.
+A connect that nothing answers throws `ConnectFailed`. Its `$port` is the port, or `null` for a Unix path, and `$answers` maps each address tried, as the caller gave it, to what the system answered; the message carries the system's wording where PHP reports it. Refused and unreachable are the same exception. A connect whose timeout passes throws `TimedOut` with `$operation` set to `connect`, and with `timeout: 0` a connect that needs no wait returns its connection, as a Unix connect always does, and any other throws `TimedOut` at once. A canceled connect closes whatever it had opened.
 
 ##### Several addresses
 
@@ -545,7 +545,7 @@ An accepted connection's `$remote` is the path its client bound, or `''` when it
 
 ##### Forking
 
-A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because the connection closes as the child exits and closing a TLS stream sends `close_notify`: the peer reads `''` at once, while the parent's writes still return. Fork before opening connections. On `Io\Poll` the [forking rules](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#forking) apply as well.
+A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because the connection closes as the child exits and closing a TLS stream sends `close_notify`: the peer reads `''` at once, while the parent's writes still return and never reach the peer. Fork before opening connections. On `Io\Poll` the [forking rules](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/drivers.md#forking) apply as well.
 
 #### TLS
 
@@ -621,7 +621,7 @@ Client certificates, session resumption, early data, half-close and TLS over a U
 
 `Udp::bind(string $host, int $port, bool $reusePort = false)` makes a socket that sends to any peer and receives from any, and `Udp::connect(string $address, int $port)` one that talks to a single peer. Both take IP addresses as TCP does, and an IPv6 socket is IPv6 only. Connecting sends nothing and does not wait; it throws `ConnectFailed` when the system refuses at once, as it does for a destination it has no route to or a zone the machine does not have.
 
-`send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool` returns `true` once the system has taken the datagram, and `false` when its buffer stayed full for the whole timeout, or with `timeout: 0` when another send holds the turn; nothing was sent, and the call can simply be made again. `$to` is required on a bound socket and refused on a connected one, and is written as `receiveFrom()` reports a sender: `127.0.0.1:53`, `[::1]:53` or `[fe80::1%en0]:53`. A datagram too long to send is `InvalidOption`.
+`send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool` returns `true` once the system has taken the datagram, and `false` when its buffer stayed full for the whole timeout, or with `timeout: 0` when another send holds the turn; nothing was sent, and the call can simply be made again. `$to` is required on a bound socket and refused on a connected one, and is written as `receiveFrom()` reports a sender: `127.0.0.1:53` or `[::1]:53`. `receiveFrom()` never reports a zone, so an answer to a link-local sender needs the zone added back: `[fe80::1%en0]:53`. A datagram too long to send is `InvalidOption`.
 
 `ConnectFailed` from a send is not about a listener: the system refused the datagram. On a bound socket that is a destination it cannot send to, such as one of the other family. On a connected socket, on Linux and macOS alike, it is also how the system reports that an earlier datagram found nothing bound to the peer's port; the send that reports it is a later one, its own datagram is not sent, and sends after it go out again. The message is worded for a connection; for a datagram it means that nothing at that address and port takes datagrams. A bound socket is never told, and a receive never reports it. The `$answers` of a `ConnectFailed` from `connect()` or from a send has one entry, keyed by the address as the caller gave it, `::1` for a datagram sent to `[::1]:53`, and `$port` is the port.
 
@@ -647,14 +647,17 @@ Without `$reusePort` a bind is exclusive on PHP 8.6, and on PHP 8.5 when ext-soc
 use PsrComponents\Async\{Scope, Signals};
 
 Scope::open(function (Scope $scope) use ($listener): void {
-    $scope->spawn(static function () use ($listener): void {
-        new Signals(SIGTERM, SIGINT)->wait();
+    $signals = new Signals(SIGTERM, SIGINT);
+    $scope->spawn(static function () use ($signals, $listener): void {
+        $signals->wait();
         $listener->close();
     });
 
     serve($listener);
 });
 ```
+
+The scope's body makes the `Signals` before it serves, because a spawned task first runs when the body first waits: a `Signals` made inside the task would not yet hold a signal that arrives before then, and the signal would end the process.
 
 - The runtime's signal handler only records the number. A signal that arrives while no task is in `wait()` is kept for the next `wait()`, once per number, and two `Signals` holding one number both receive it.
 - A signal is normally seen at once, and otherwise within 100 ms: while any `Signals` is open, the runtime waits at most 100 ms at a time, so that a signal that lands just before a wait is not held until the wait ends.

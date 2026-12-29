@@ -233,7 +233,7 @@ The first candidate skips the look for plaintext that OpenSSL has decrypted and 
 | 1,000 echoes over TLS | 15358 μs | 13701 μs | 1587 μs | 19301 μs | 19028 μs | 56 μs |
 | 1,000 echoes over UDP | 8351 μs | 8341 μs | 196 μs | 25886 μs | 25868 μs | 356 μs |
 
-The second candidate registered a socket whose waits all follow a would-block once, for reading and writing, edge-triggered, and left it registered until it closed. It was reverted: on Linux it took 350 μs off 1,000 echoes over TLS, against a spread of 321 μs, but on macOS 1,000 one-byte round trips over a socket pair rose 72 μs, against a spread of 37 μs. Its baseline is the first candidate.
+The second candidate registered a socket whose waits all follow a would-block once, for reading and writing, edge-triggered, and left it registered until it closed. It was not kept: on Linux it took 350 μs off 1,000 echoes over TLS, against a spread of 321 μs, but on macOS 1,000 one-byte round trips over a socket pair rose 72 μs, against a spread of 37 μs. Its baseline is the first candidate.
 
 | Operation | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
 |---|---|---|---|---|---|---|
