@@ -700,6 +700,22 @@ it('refuses a protocol with a comma, an empty one, one over 255 bytes, or one th
     });
 })->with(['h2,http/1.1', '', str_repeat('a', 256), 2]);
 
+it('refuses a protocol with a NUL byte, where PHP would end the list it offers, and shows the name escaped', function (): void {
+    expect(static fn() => new TlsClient('localhost', ["zz\0junk", 'http/1.1']))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('alpn')
+            ->and($error->reason)->toContain('with no comma or NUL byte')->toContain("not 'zz\\x00junk'")
+            ->and($error->getMessage())->not->toContain("\0");
+    });
+});
+
+it('takes every other byte in a protocol name, and shows a name it refuses for another reason escaped too', function (): void {
+    expect(new TlsClient('localhost', ["\x0a\x0a", "\xff\x01 h2"])->alpn)->toBe(["\x0a\x0a", "\xff\x01 h2"])
+        ->and(static fn() => new TlsClient('localhost', ["h2,\x1b[31m"]))->toThrow(static function (InvalidOption $error): void {
+            expect($error->reason)->toContain("not 'h2,\\x1b[31m'");
+        })
+        ->and(static fn() => new TlsClient('localhost', [2]))->toThrow(InvalidOption::class, 'not 2.');
+});
+
 it('refuses a CA file or a CA directory that does not exist', function (): void {
     expect(static fn() => new TlsClient('localhost', caFile: '/nonexistent/ca.pem'))->toThrow(static function (InvalidOption $error): void {
         expect($error->option)->toBe('caFile');
