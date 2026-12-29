@@ -18,6 +18,7 @@ use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Readability;
+use PsrComponents\Async\Tests\Support\Tls;
 use PsrComponents\Async\Tests\Support\Watched;
 
 it('ends an accept that was waiting when another task closes the listener', function (Closure $run): void {
@@ -86,7 +87,7 @@ it('throws ListenFailed when the process is out of descriptors, and accepts agai
     expect($seen)->toBe([[true, true], true, []]);
 })->with(Backends::runners())->with(['without an application handler' => [false], 'under an application handler that returns true' => [true]])->skip(!function_exists('posix_setrlimit'), 'cannot lower the descriptor limit');
 
-it('paces its tries when an accept fails with an answer it does not know and the listener stays readable, as when the system keeps a connection it will not hand over', function (Closure $run): void {
+it('paces its tries when an accept fails with an answer it does not know and the listener stays readable, as when the system keeps a connection it will not hand over: 128 tries in a row, then a pause of 1 ms that doubles before each try after, up to 50 ms', function (Closure $run): void {
     $seen = $run(static function (): array {
         [$near, $far] = Pairs::sockets();
         fwrite($far, 'x');
@@ -94,17 +95,40 @@ it('paces its tries when an accept fails with an answer it does not know and the
         $listener = new Listener($via->adopt($near), $via);
         $asked = Readability::$asked;
         $began = hrtime(true);
-        $accepted = $listener->accept(timeout: 0.1);
+        $accepted = $listener->accept(timeout: 0.3);
         $waited = hrtime(true) - $began;
         $asked = Readability::$asked - $asked;
+        $pauses = Readability::$pauses;
         $listener->close();
         fclose($far);
 
-        return [$accepted, $waited >= 100_000_000, $waited < 1_000_000_000, $asked > 2 && $asked < 32];
+        return [$accepted, $waited >= 300_000_000, $waited < 1_000_000_000, array_slice($pauses, 0, 8), \count($pauses) < 16, $asked >= 138 && $asked - \count($pauses) <= 131];
     });
 
-    expect($seen)->toBe([null, true, true, true]);
+    expect($seen)->toBe([null, true, true, [1, 2, 4, 8, 16, 32, 50, 50], true, true]);
 })->with(Readability::asTheSystemSays());
+
+it('tries again at once while fewer than 129 tries in a row take nothing from a listener that is readable each time, pauses from the 129th, and starts over after one look that finds it not readable', function (Closure $run, array $script, array $pauses): void {
+    $seen = $run(static fn(): array => Scope::open(static function () use ($script): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $asked = Readability::$asked;
+        Readability::$script = $script;
+        $nothing = $listener->accept(timeout: 0.1);
+        $seen = [$nothing, \count(Readability::$script), Readability::$asked - $asked, Readability::$pauses];
+        $raw = Tls::dial((int) $listener->port);
+        $seen[] = $listener->accept(timeout: 1) instanceof Connection;
+        $listener->close();
+        fclose($raw);
+
+        return $seen;
+    }, timeout: 3));
+
+    expect($seen)->toBe([null, 0, \count($script) + 3, $pauses, true]);
+})->with(Readability::asTheSystemSays())->with([
+    '128 tries in a row' => [array_fill(0, 129, true), []],
+    '130 tries in a row' => [array_fill(0, 131, true), [1, 2]],
+    '130 tries in a row, a look that finds nothing, and 130 more' => [[...array_fill(0, 131, true), false, ...array_fill(0, 131, true)], [1, 2, 1, 2]],
+]);
 
 it('ends with SocketClosed, however many turns pass before another task closes the listener, an accept that took nothing and looked again', function (Closure $run): void {
     $seen = [];

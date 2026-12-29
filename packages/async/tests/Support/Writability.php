@@ -17,15 +17,20 @@ final class Writability implements Driver
 {
     public static int $asked = 0;
 
-    public static bool $armed = false;
+    /** @var list<bool> */
+    public static array $script = [];
+
+    /** @var list<int> */
+    public static array $pauses = [];
 
     /** @var list<object> */
     private array $writers = [];
 
-    public function __construct(private readonly Driver $inner, private readonly bool $writable, private readonly bool $once = false)
+    public function __construct(private readonly Driver $inner, private readonly bool $writable, private readonly bool $scripted = false)
     {
         self::$asked = 0;
-        self::$armed = false;
+        self::$script = [];
+        self::$pauses = [];
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
@@ -41,17 +46,17 @@ final class Writability implements Driver
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
-    public static function onceWhenArmed(): array
+    public static function asItsScriptSays(): array
     {
-        return self::runners(true, 'writable once when armed, before it is', true);
+        return self::runners(true, 'writable when its script says so, before it is', true);
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
-    private static function runners(bool $writable, string $name, bool $once = false): array
+    private static function runners(bool $writable, string $name, bool $scripted = false): array
     {
         return [
-            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $writable, $once), Backend::Select)->run($main)],
-            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $writable, $once), Backend::Poll)->run($main)],
+            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $writable, $scripted), Backend::Select)->run($main)],
+            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $writable, $scripted), Backend::Poll)->run($main)],
         ];
     }
 
@@ -61,8 +66,7 @@ final class Writability implements Driver
         if ($write) {
             ++self::$asked;
 
-            if (!$this->once || self::$armed) {
-                self::$armed = false;
+            if (!$this->scripted || array_shift(self::$script) === true) {
                 $this->writers[] = $waiter;
 
                 return;
@@ -75,7 +79,7 @@ final class Writability implements Driver
     #[Override]
     public function unwatch(mixed $stream, bool $write, object $waiter): void
     {
-        if ($write && (!$this->once || in_array($waiter, $this->writers, true))) {
+        if ($write && (!$this->scripted || in_array($waiter, $this->writers, true))) {
             $this->writers = array_values(array_filter($this->writers, static fn(object $writer): bool => $writer !== $waiter));
 
             return;
@@ -94,6 +98,10 @@ final class Writability implements Driver
     public function wait(?int $nanoseconds): array
     {
         if ($this->writers === [] || !$this->writable) {
+            if ($nanoseconds >= 500_000 && $nanoseconds <= 50_000_000 && $this->watching() === 0) {
+                self::$pauses[] = intdiv($nanoseconds + 500_000, 1_000_000);
+            }
+
             return $this->inner->wait($nanoseconds);
         }
 

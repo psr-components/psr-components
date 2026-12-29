@@ -17,31 +17,44 @@ final class Readability implements Driver
 {
     public static int $asked = 0;
 
+    /** @var list<bool> */
+    public static array $script = [];
+
+    /** @var list<int> */
+    public static array $pauses = [];
+
     private ?object $early = null;
 
-    public function __construct(private readonly Driver $inner, private bool $once)
+    /** @param list<bool> $script */
+    public function __construct(private readonly Driver $inner, array $script)
     {
         self::$asked = 0;
+        self::$script = $script;
+        self::$pauses = [];
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
     public static function asTheSystemSays(): array
     {
-        return self::runners(false, 'as the system says');
+        return self::runners([], 'as the system says');
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
     public static function onceBeforeAnythingIsThere(): array
     {
-        return self::runners(true, 'readable once before anything is there');
+        return self::runners([true], 'readable once before anything is there');
     }
 
-    /** @return array<string, array{Closure(Closure): mixed}> */
-    private static function runners(bool $once, string $name): array
+    /**
+     * @param list<bool> $script
+     *
+     * @return array<string, array{Closure(Closure): mixed}>
+     */
+    private static function runners(array $script, string $name): array
     {
         return [
-            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $once), Backend::Select)->run($main)],
-            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $once), Backend::Poll)->run($main)],
+            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $script), Backend::Select)->run($main)],
+            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $script), Backend::Poll)->run($main)],
         ];
     }
 
@@ -51,8 +64,7 @@ final class Readability implements Driver
         if (!$write) {
             ++self::$asked;
 
-            if ($this->once) {
-                $this->once = false;
+            if (array_shift(self::$script) === true) {
                 $this->early = $waiter;
 
                 return;
@@ -86,6 +98,10 @@ final class Readability implements Driver
         $early = $this->early;
 
         if ($early === null) {
+            if ($nanoseconds >= 500_000 && $nanoseconds <= 50_000_000 && $this->inner->watching() === 0) {
+                self::$pauses[] = intdiv($nanoseconds + 500_000, 1_000_000);
+            }
+
             return $this->inner->wait($nanoseconds);
         }
 
