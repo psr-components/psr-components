@@ -72,9 +72,33 @@ it('refuses what Config does not hold', function (array $arguments, string $opti
     'a search entry that is not a string' => [[['192.0.2.1'], [1], 1, 5, 2, false], 'search'],
     'ndots below 0' => [[['192.0.2.1'], [], -1, 5, 2, false], 'ndots'],
     'ndots above 15' => [[['192.0.2.1'], [], 16, 5, 2, false], 'ndots'],
-    'a serverTimeout of 0' => [[['192.0.2.1'], [], 1, 0, 2, false], 'serverTimeout'],
-    'a negative serverTimeout' => [[['192.0.2.1'], [], 1, -1.5, 2, false], 'serverTimeout'],
     'attempts of 0' => [[['192.0.2.1'], [], 1, 5, 0, false], 'attempts'],
+]);
+
+it('refuses a serverTimeout that is not a finite number of seconds above 0 and at most 86,400, and says so', function (float|int $serverTimeout): void {
+    try {
+        Config::of(['192.0.2.1'], [], 1, $serverTimeout, 2, false);
+        $this->fail('no exception');
+    } catch (InvalidOption $e) {
+        expect($e->option)->toBe('serverTimeout')->and($e->reason)->toContain('finite')->toContain('above 0')->toContain('at most 86400');
+    }
+})->with([
+    'not a number' => [NAN],
+    'without end' => [INF],
+    'without end, below 0' => [-INF],
+    'exactly 0' => [0],
+    '0 as a float' => [0.0],
+    'a negative' => [-1.5],
+    '86,401' => [86_401],
+    'just over a day' => [86_400.001],
+]);
+
+it('takes a serverTimeout from just above 0 to a day of 86,400 seconds', function (float|int $serverTimeout): void {
+    expect(Config::of(['192.0.2.1'], [], 1, $serverTimeout, 2, false)->timeout)->toBe((float) $serverTimeout);
+})->with([
+    'a millisecond' => [0.001],
+    'a day' => [86_400],
+    'a day as a float' => [86_400.0],
 ]);
 
 it('holds what it is given', function (): void {

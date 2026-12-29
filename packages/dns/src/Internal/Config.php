@@ -61,8 +61,8 @@ final readonly class Config
             throw new InvalidOption('ndots', 'is not between 0 and 15');
         }
 
-        if ($serverTimeout <= 0) {
-            throw new InvalidOption('serverTimeout', 'is not above 0 seconds');
+        if (! \is_finite($serverTimeout) || $serverTimeout <= 0 || $serverTimeout > 86_400) {
+            throw new InvalidOption('serverTimeout', 'is not a finite number of seconds above 0 and at most 86400');
         }
 
         if ($attempts < 1) {
