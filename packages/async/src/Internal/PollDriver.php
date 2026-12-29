@@ -219,6 +219,16 @@ final class PollDriver implements Driver
         return array_values($waiters);
     }
 
+    public static function shed(): void
+    {
+        foreach (self::$live ?? [] as $driver => $_) {
+            if ($driver->context instanceof Context && $driver->process !== getmypid()) {
+                $driver->context = null;
+                $driver->watchers = [];
+            }
+        }
+    }
+
     private function context(): Context
     {
         $process = (int) getmypid();
@@ -226,6 +236,8 @@ final class PollDriver implements Driver
         if ($this->context instanceof Context && $this->process === $process) {
             return $this->context;
         }
+
+        self::shed();
 
         if (!$this->context instanceof Context) {
             if (!self::$live instanceof WeakMap) {
@@ -236,7 +248,7 @@ final class PollDriver implements Driver
             self::$live[$this] = true;
         }
 
-        $inherited = array_keys($this->watchers);
+        $inherited = array_keys($this->masks);
         $this->context = null;
         $this->watchers = [];
         $context = new Context();

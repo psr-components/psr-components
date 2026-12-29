@@ -98,6 +98,68 @@ it('lets go of the context it inherited before it makes its own, so a kqueue mad
     }
 })->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can stand for a kqueue a fork does not inherit');
 
+it('sheds the context and watchers of a driver of another process, keeping its masks, and leaves a driver of this process alone', function (): void {
+    [$a, $aPeer] = Pairs::sockets();
+    [$b] = Pairs::sockets();
+    [$inherited, $own] = [new PollDriver(), new PollDriver()];
+    $waiter = new stdClass();
+    $inherited->watch($a, false, $waiter);
+    $own->watch($b, false, new stdClass());
+    $state = fn(): array => [$this->context, $this->watchers, $this->masks];
+    $kept = $state->call($own);
+    (function (): void {
+        $this->process = -1;
+    })->call($inherited);
+
+    PollDriver::shed();
+
+    expect($state->call($inherited))->toBe([null, [], [(int) $a => 1]])
+        ->and($state->call($own))->toBe($kept)
+        ->and($kept[0])->toBeInstanceOf(Context::class);
+
+    fwrite($aPeer, 'x');
+
+    expect($inherited->wait(0))->toBe([$waiter]);
+});
+
+it('sheds every inherited context before it makes its own, so a kqueue it makes is not closed when another driver lets go of its own', function (): void {
+    $table = new ReflectionProperty(Context::class, 'descriptors');
+    $saved = $table->getValue();
+    Context::$kqueue = true;
+
+    try {
+        [$first, $second] = [new PollDriver(), new PollDriver()];
+        [$a, $aPeer] = Pairs::sockets();
+        [$b, $bPeer] = Pairs::sockets();
+        [$c, $cPeer] = Pairs::sockets();
+        [$onA, $onB, $onC] = [new stdClass(), new stdClass(), new stdClass()];
+        $first->watch($a, false, $onA);
+        $second->watch($b, false, $onB);
+        Context::fork();
+
+        foreach ([$first, $second] as $driver) {
+            (function (): void {
+                $this->process = -1;
+            })->call($driver);
+        }
+
+        fwrite($aPeer, 'a');
+        fwrite($bPeer, 'b');
+        fwrite($cPeer, 'c');
+
+        expect($second->wait(0))->toBe([$onB])->and($first->wait(0))->toBe([$onA]);
+
+        $second->watch($c, false, $onC);
+
+        expect($second->wait(0))->toBe([$onC]);
+    } finally {
+        unset($first, $second, $driver);
+        gc_collect_cycles();
+        Context::$kqueue = false;
+        $table->setValue(null, $saved);
+    }
+})->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can stand for a kqueue a fork does not inherit');
+
 it('forgets the waiters of closed streams once a wait with no limit passes its bound with nothing ready', function (): void {
     $driver = new PollDriver();
     [$a, $aPeer] = Pairs::sockets();

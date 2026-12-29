@@ -49,6 +49,7 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function connect(Strand $strand, Endpoint $to, ?int $until): ?Socket
     {
+        PollDriver::shed();
         $uri = $to->uri();
         $context = stream_context_create($to->kind === Kind::Tcp ? ['socket' => ['tcp_nodelay' => true]] : []);
         [$stream, $warnings] = Warnings::collect(static fn(): mixed => stream_socket_client($uri, $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT, $context));
@@ -85,6 +86,7 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function listen(Endpoint $at, int $backlog, bool $reusePort): Socket
     {
+        PollDriver::shed();
         $file = $at->kind === Kind::Unix ? self::file($at->address) : null;
 
         if ($file !== null && self::entry($file) !== null) {
@@ -119,6 +121,8 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function bind(Endpoint $at, bool $reusePort): Socket
     {
+        PollDriver::shed();
+
         if (!$reusePort && $this->exclusive && !Extensions::missing('sockets')) {
             return $this->own(self::alone($at), null);
         }
@@ -605,6 +609,7 @@ final readonly class StreamOperations implements Operations
 
     private function take(Socket $listener): ?Socket
     {
+        PollDriver::shed();
         /** @var resource $stream */
         $stream = $listener->stream;
         Warnings::start();

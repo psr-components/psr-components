@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Io\Poll\Context;
 use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
@@ -275,3 +276,30 @@ it('waits first after a read that had to wait, answering null at its deadline, a
 
     expect($seen)->toBe(['first', null, true, true, 'late', null]);
 })->with(Backends::runners());
+
+it('lets go of the poll context a driver of another process holds before it opens a socket', function (string $method): void {
+    $operations = new StreamOperations();
+    $listener = $operations->listen(Endpoint::tcp('127.0.0.1', 0, 'host', any: true), 16, false);
+    $client = stream_socket_client('tcp://' . $listener->local);
+    $driver = new PollDriver();
+    [$a] = Pairs::sockets();
+    $driver->watch($a, false, new stdClass());
+    $context = fn(): ?Context => $this->context;
+    $held = $context->call($driver) instanceof Context;
+    (function (): void {
+        $this->process = -1;
+    })->call($driver);
+
+    $opened = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): ?Socket => match ($method) {
+        'connect' => $operations->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', (int) substr((string) strrchr($listener->local, ':'), 1), 'address'), null),
+        'listen' => $operations->listen(Endpoint::tcp('127.0.0.1', 0, 'host', any: true), 16, false),
+        'bind' => $operations->bind(Endpoint::udp('127.0.0.1', 0, 'host', any: true), false),
+        'accept' => $operations->accept(Loop::strand() ?? throw new LogicException('no task'), $listener, 0),
+    });
+
+    expect($held)->toBeTrue()->and($context->call($driver))->toBeNull();
+
+    $opened?->close();
+    $listener->close();
+    fclose($client);
+})->with(['connect', 'listen', 'bind', 'accept']);
