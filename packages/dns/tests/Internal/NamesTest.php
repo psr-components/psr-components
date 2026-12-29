@@ -36,6 +36,28 @@ it('refuses a name it cannot read safely', function (string $message, int $offse
     '257 bytes reached through a pointer' => [str_repeat("\x3f" . str_repeat('a', 63), 3) . "\x00" . "\x3f" . str_repeat('b', 63) . "\xc0\x00", 193, '255'],
 ]);
 
+$chain = static function (int $pointers): array {
+    $message = "\x01a\x00";
+
+    for ($hop = 0; $hop < $pointers; ++$hop) {
+        $message .= pack('n', 0xc000 | ($hop === 0 ? 0 : 1 + 2 * $hop));
+    }
+
+    return [$message, \strlen($message) - 2];
+};
+
+it('reads a name reached through 127 pointers, as many as a name of 255 bytes can need', function () use ($chain): void {
+    [$message, $offset] = $chain(127);
+
+    expect(Names::read($message, $offset))->toBe(['a', $offset + 2]);
+});
+
+it('refuses a name that follows more pointers than a name of 255 bytes can need', function (int $pointers) use ($chain): void {
+    [$message, $offset] = $chain($pointers);
+
+    expect(static fn(): array => Names::read($message, $offset))->toThrow(Malformed::class, 'follows too many compression pointers');
+})->with(['128 pointers' => 128, '8,000 pointers' => 8_000]);
+
 it('says in the message what was wrong', function (): void {
     expect(new Malformed('a label runs past the end of the message'))
         ->getMessage()->toContain('a label runs past the end of the message')

@@ -83,6 +83,7 @@ final class Names
         $floor = $offset;
         $at = $offset;
         $after = null;
+        $pointers = 0;
         $wire = 1;
         $labels = [];
 
@@ -106,6 +107,10 @@ final class Names
 
                 if ($target >= $floor) {
                     throw new Malformed('a compression pointer does not point back to an earlier name');
+                }
+
+                if (++$pointers > 127) {
+                    throw new Malformed('a name follows too many compression pointers');
                 }
 
                 $after ??= $at + 2;
