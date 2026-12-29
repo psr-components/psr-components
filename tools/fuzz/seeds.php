@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Internal\ClientHello;
 use PsrComponents\Async\Tests\Support\Hellos;
+use PsrComponents\Dns\Internal\Encoder as DnsEncoder;
 use PsrComponents\Http\Client\Internal\Http3\Frames;
 use PsrComponents\Http\Client\Internal\Http3\FrameType;
 use PsrComponents\Http\Client\Internal\Http3\Qpack\Encoder;
@@ -290,7 +291,41 @@ function clientHelloSeeds(): array
     ];
 }
 
-$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection', 'qpack', 'h3-frames', 'alt-svc', 'client-hello'];
+/** @return array<string, string> */
+function dnsMessageSeeds(): array
+{
+    $record = static fn(int $type, string $data, string $name = "\xc0\x0c", int $ttl = 300, int $class = 1): string => $name . pack('nnNn', $type, $class, $ttl, \strlen($data)) . $data;
+    $reply = static fn(int $type, array $answers = [], array $authority = [], array $additional = [], int $flags = 0x8180): string => "\x12\x34" . pack('n5', $flags, 1, \count($answers), \count($authority), \count($additional)) . "\x07example\x03com\x00" . pack('n2', $type, 1) . implode('', [...$answers, ...$authority, ...$additional]);
+    $soa = $record(6, "\x03ns1\xc0\x0c\x0ahostmaster\xc0\x0c" . pack('N5', 2026122901, 7200, 3600, 1209600, 300));
+
+    return [
+        'addresses-61-bytes' => $reply(1, [$record(1, "\xc0\x00\x02\x01"), $record(1, "\xc0\x00\x02\x02")]),
+        'txt-1089-bytes' => $reply(16, array_fill(0, 20, $record(16, "\x28" . str_repeat('abcdefghij', 4)))),
+        'aaaa' => $reply(28, [$record(28, "\x20\x01\x0d\xb8" . str_repeat("\x00", 11) . "\x01")]),
+        'ns' => $reply(2, [$record(2, "\x03ns1\xc0\x0c"), $record(2, "\x03ns2\xc0\x0c")]),
+        'cname' => $reply(5, [$record(5, "\x03www\xc0\x0c")]),
+        'dname' => $reply(39, [$record(39, "\x07example\x03net\x00")]),
+        'ptr' => $reply(12, [$record(12, "\x04host\xc0\x0c")]),
+        'mx' => $reply(15, [$record(15, "\x00\x0a\x04mail\xc0\x0c"), $record(15, "\x00\x14\x00")]),
+        'soa' => $reply(6, [$soa]),
+        'srv' => $reply(33, [$record(33, pack('n3', 10, 60, 5060) . "\x03sip\xc0\x0c")]),
+        'naptr' => $reply(35, [$record(35, pack('n2', 100, 10) . "\x01S\x07SIP+D2U\x00\x04_sip\x04_udp\xc0\x0c")]),
+        'caa' => $reply(257, [$record(257, "\x80\x05issueca1.example.net"), $record(257, "\x00\x09issuewild;")]),
+        'svcb' => $reply(64, [$record(64, "\x00\x10\x03foo\x07example\x03org\x00\x00\x00\x00\x04\x00\x01\x00\x04\x00\x01\x00\x09\x02h2\x05h3-19\x00\x04\x00\x04\xc0\x00\x02\x01")]),
+        'https' => $reply(65, [$record(65, "\x00\x00\x03foo\xc0\x0c"), $record(65, "\x00\x01\x00\x00\x01\x00\x06\x02h3\x02h2\x00\x02\x00\x00\x00\x03\x00\x02\x01\xbb\x00\x05\x00\x04\xfe\x0d\x00\x00\x00\x06\x00\x10\x20\x01\x0d\xb8" . str_repeat("\x00", 11) . "\x01")]),
+        'tlsa' => $reply(52, [$record(52, "\x00\x00\x01" . hash('sha256', 'example.com', true))]),
+        'sshfp' => $reply(44, [$record(44, "\x02\x01" . hash('sha1', 'example.com', true))]),
+        'raw' => $reply(99, [$record(99, "\x0bv=spf1 -all"), $record(1, "\x07", "\xc0\x0c", 300, 3)]),
+        'opt' => $reply(1, [$record(1, "\xc0\x00\x02\x01")], [], [$record(41, "\x00\x0a\x00\x08" . str_repeat("\xab", 8), "\x00", 0x01008000, 1_232)], 0x8180),
+        'truncated' => $reply(16, [$record(16, "\x28" . str_repeat('abcdefghij', 4))], [], [$record(41, '', "\x00", 0, 1_232)], 0x8380),
+        'no-such-name' => $reply(1, [], [$soa], [], 0x8183),
+        'three-pointers-deep' => $reply(5, [$record(5, "\x01a\xc0\x0c"), $record(5, "\x01b\xc0\x29", "\xc0\x29"), $record(1, "\xc0\x00\x02\x01", "\x01c\xc0\x39")]),
+        'query' => DnsEncoder::query(0x1234, 'example.com', 1),
+        'query-without-edns' => DnsEncoder::query(0x1234, 'example.com', 28, false),
+    ];
+}
+
+$targets = ['tls13', 'x509', 'quic-packets', 'quic-frames', 'quic-parameters', 'quic-connection', 'qpack', 'h3-frames', 'alt-svc', 'client-hello', 'dns-message'];
 $target = $argv[1] ?? '';
 $directory = $argv[2] ?? __DIR__ . '/corpus/' . $target;
 
@@ -318,6 +353,7 @@ $seeds = match ($target) {
     'h3-frames' => h3FrameSeeds(),
     'alt-svc' => altSvcSeeds(),
     'client-hello' => clientHelloSeeds(),
+    'dns-message' => dnsMessageSeeds(),
 };
 
 foreach ($seeds as $name => $bytes) {
