@@ -169,6 +169,17 @@ final class Tls
         Warnings::collect(static fn(): int|bool => stream_socket_enable_crypto($stream, true, STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT));
     }
 
+    public static function closed(Connection $connection): bool
+    {
+        try {
+            $connection->read(timeout: 0);
+        } catch (SocketClosed) {
+            return true;
+        }
+
+        return false;
+    }
+
     public static function parked(): void
     {
         $until = hrtime(true) + 1_000_000_000;

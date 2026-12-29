@@ -297,6 +297,54 @@ it('falls back to the default certificate for a ClientHello it cannot use', func
     ]);
 })->with(Backends::runners());
 
+it('throws TlsFailed, never ConnectionLost, when a client resets the connection before it sends its hello, and closes', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Certificates::issue(['a.test']);
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $raw = Tls::dial((int) $listener->port);
+        $server = $listener->accept(timeout: 1) ?? throw new RuntimeException('The listener accepted nothing.');
+        $listener->close();
+        $server->write('never read');
+        expect(Sockets::arrived($raw, 'never read'))->toBeTrue();
+        fclose($raw);
+        $failed = null;
+
+        try {
+            $server->secure(new TlsServer(new Certificate($a->chain, $a->key)), timeout: 1);
+        } catch (TlsFailed $failed) {
+        }
+
+        return [$failed?->peer === $server->remote, str_contains((string) $failed?->getMessage(), 'the client reset the connection before it sent its hello'), Tls::closed($server)];
+    });
+
+    expect($seen)->toBe([true, true, true]);
+})->with(Backends::runners());
+
+it('throws TlsFailed, never ConnectionLost, when a client resets the connection part-way through its hello, and closes', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $a = Certificates::issue(['a.test']);
+        [$listener, $port] = Tls::listen();
+        $raw = Tls::dial($port);
+        $accepted = Tls::accept($listener);
+        expect($accepted)->not->toBeFalse();
+        $server = Sockets::adopt($accepted, new StreamOperations(patience: 50_000_000));
+        $server->write('never read');
+        expect(Sockets::arrived($raw, 'never read'))->toBeTrue();
+        fwrite($raw, substr(Hellos::record('a.test', ['h2'], padding: 600), 0, 100));
+        fclose($raw);
+        $failed = null;
+
+        try {
+            $server->secure(new TlsServer(new Certificate($a->chain, $a->key)), timeout: 2);
+        } catch (TlsFailed $failed) {
+        }
+
+        return [$failed?->peer === $server->remote, Tls::closed($server)];
+    });
+
+    expect($seen)->toBe([true, true]);
+})->with(Backends::runners());
+
 it('ends a handshake that was waiting when another task closes the connection', function (Closure $run, bool $hello): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($hello): array {
         $a = Certificates::issue(['a.test']);
