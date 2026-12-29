@@ -16,6 +16,7 @@ use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Internal\Names;
+use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\Record\Ptr;
@@ -109,14 +110,27 @@ it('ends the search list at a candidate that fails, and returns the addresses of
     'A answered and AAAA code 3' => [static fn(Query $query): string => $query->type === 1 ? $query->reply()->a('192.0.2.8')->bytes() : $query->reply()->rcode(3)->bytes(), ['192.0.2.8'], ['db.corp.example']],
 ]);
 
-it('returns the addresses of both families, A first, each once', function (Closure $run): void {
+it('returns the addresses of both families each once, in the order RFC 6724 gives them, the families interleaved', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->a('192.0.2.2')->a('192.0.2.1')->bytes() : $query->reply()->aaaa('2001:db8::1')->aaaa('2001:DB8::1')->bytes(),
         static fn(NameServer $server): array => new Resolver(servers: [$server->server], hosts: false)->resolve('example.com'),
     ));
 
-    expect($seen)->toBe(['192.0.2.1', '192.0.2.2', '2001:db8::1']);
+    expect($seen)->toBe(['2001:db8::1', '192.0.2.1', '192.0.2.2']);
 })->with(Backends::runners());
+
+it('orders the addresses resolve() returns by their sources, an address with no source last', function (Closure $run, ?string $source, array $result): void {
+    Order::$source = static fn(string $destination): ?string => $destination === '2001:db8::1' ? $source : $destination;
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : $query->reply()->aaaa('2001:db8::1')->bytes(),
+        static fn(NameServer $server): array => new Resolver(servers: [$server->server], hosts: false)->resolve('example.com'),
+    ));
+
+    expect($seen)->toBe($result);
+})->with(Backends::runners())->with([
+    'each address its own source' => ['2001:db8::1', ['2001:db8::1', '192.0.2.1']],
+    'no source for the IPv6 address' => [null, ['192.0.2.1', '2001:db8::1']],
+]);
 
 it('asks one question for a name written with and without its trailing dot', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
@@ -128,7 +142,7 @@ it('asks one question for a name written with and without its trailing dot', fun
         },
     ));
 
-    expect($seen)->toBe([['192.0.2.1', '2001:db8::1'], ['192.0.2.1', '2001:db8::1'], 1, [['example.com', 1], ['example.com', 28]]]);
+    expect($seen)->toBe([['2001:db8::1', '192.0.2.1'], ['2001:db8::1', '192.0.2.1'], 1, [['example.com', 1], ['example.com', 28]]]);
 })->with(Backends::runners());
 
 it('answers the special names and IP addresses without asking a server or dispatching an event', function (Closure $run, Closure $call, mixed $result): void {
@@ -172,7 +186,7 @@ it('answers from the hosts file of the machine before asking a server, and asks 
         },
     ));
 
-    expect($seen)->toBe([['192.0.2.10', '2001:db8::10'], ['db'], 0, ['192.0.2.99'], ['db']])
+    expect($seen)->toBe([['2001:db8::10', '192.0.2.10'], ['db'], 0, ['192.0.2.99'], ['db']])
         ->and(array_map(static fn(object $event): ?Source => $event instanceof QuestionAnswered ? $event->source : null, $events->dispatched()))->toBe([Source::Hosts, Source::Hosts]);
 })->with(Backends::runners());
 

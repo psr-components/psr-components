@@ -67,6 +67,7 @@ final class LookupBench
     /** @return Generator<string, array{name: string}> */
     public function resolveImplementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
     }
 
@@ -141,6 +142,7 @@ final class LookupBench
     public function benchUncachedResolve(): void
     {
         $this->records = match ($this->name) {
+            'psr-components' => \count($this->psr()->resolve($this->newName('r'))),
             'amphp' => \count($this->amphp->resolve($this->newName('r'))),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Dns\Tests\Support;
 
 use PsrComponents\Dns\Internal\Idn;
+use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
 
 final class Seams
@@ -16,12 +17,14 @@ final class Seams
     public static function fix(): void
     {
         ++self::$fixed;
+        Order::$source = static fn(string $destination): string => $destination;
     }
 
     public static function reset(): void
     {
         ++self::$reset;
         Idn::$converter = null;
+        Order::$source = null;
         Platform::$override = null;
         Machine::clean();
     }

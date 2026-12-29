@@ -24,6 +24,7 @@ use PsrComponents\Dns\Internal\Client;
 use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Hosts;
 use PsrComponents\Dns\Internal\Names;
+use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
 use PsrComponents\Dns\Internal\Questions;
 use PsrComponents\Dns\Internal\Reports;
@@ -40,6 +41,8 @@ final class Resolver implements ResolverInterface
     private bool $closed = false;
 
     private Backend $backend;
+
+    private Order $order;
 
     /**
      * @param array<mixed> $servers
@@ -65,7 +68,7 @@ final class Resolver implements ResolverInterface
         $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
         $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
 
-        $this->initialise(new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports));
+        $this->initialise(new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports), $clock);
     }
 
     /** @return non-empty-list<string> */
@@ -98,11 +101,13 @@ final class Resolver implements ResolverInterface
                 }
             }
 
-            if ($addresses === []) {
+            $ordered = $this->order->sort(array_map(strval(...), array_keys($addresses)));
+
+            if ($ordered === []) {
                 throw $four->failure ?? $six->failure ?? new NameNotFound($checked);
             }
 
-            return array_map(strval(...), array_keys($addresses));
+            return $ordered;
         });
     }
 
@@ -169,9 +174,10 @@ final class Resolver implements ResolverInterface
         $this->backend->close();
     }
 
-    private function initialise(Backend $backend): void
+    private function initialise(Backend $backend, ClockInterface $clock): void
     {
         $this->backend = $backend;
+        $this->order = new Order($clock);
     }
 
     private function check(float|int|null $timeout): void
