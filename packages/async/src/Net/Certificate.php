@@ -11,10 +11,18 @@ use PsrComponents\Async\Exceptions\MissingExtension;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Internal\Warnings;
 use SensitiveParameter;
+use SensitiveParameterValue;
 
 final readonly class Certificate
 {
-    public function __construct(public string $chainFile, public string $keyFile, #[SensitiveParameter] public ?string $passphrase = null)
+    /**
+     * @internal
+     *
+     * @var SensitiveParameterValue<?string>
+     */
+    public SensitiveParameterValue $passphrase;
+
+    public function __construct(public string $chainFile, public string $keyFile, #[SensitiveParameter] ?string $passphrase = null)
     {
         if (Extensions::missing('openssl')) {
             throw new MissingExtension('openssl');
@@ -39,6 +47,8 @@ final readonly class Certificate
         if (!openssl_x509_check_private_key($certificate, $private)) {
             throw new InvalidOption('keyFile', sprintf('must hold the key of the first certificate in %s, and %s holds another', $chainFile, $keyFile));
         }
+
+        $this->passphrase = new SensitiveParameterValue($passphrase);
     }
 
     private static function contents(string $option, string $path): string

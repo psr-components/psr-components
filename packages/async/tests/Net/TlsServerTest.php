@@ -649,3 +649,59 @@ it('reads PHP\'s own line breaks in an OpenSSL failure as spaces', function (Clo
 
     expect($seen)->toBe(['http request' => [true, false, true], 'unexpected message' => [true, false, true]]);
 })->with(Backends::runners());
+
+it('serves certificates whose keys are encrypted, by default and by name', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Certificates::issue(['a.test']);
+        $b = Certificates::issue(['b.test']);
+        $tls = new TlsServer(new Certificate($a->chain, $a->encrypted('open-sesame-7f3a'), 'open-sesame-7f3a'), ['b.test' => new Certificate($b->chain, $b->encrypted('another-door-22c4'), 'another-door-22c4')]);
+        $seen = [];
+
+        foreach (['a.test' => $a, 'b.test' => $b] as $name => $expected) {
+            [$verified, $info] = Tls::against($scope, $tls, ['peer_name' => $name, 'cafile' => $expected->chain]);
+            $seen[$name] = [$verified, $info instanceof TlsInfo ? $info->version : $info];
+        }
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe(['a.test' => [true, 'TLSv1.3'], 'b.test' => [true, 'TLSv1.3']]);
+})->with(Backends::runners());
+
+it('keeps the passphrases of its certificates out of the arguments in the trace of a handshake that fails', function (Closure $run, array $client): void {
+    $ignored = (string) ini_get('zend.exception_ignore_args');
+    ini_set('zend.exception_ignore_args', '0');
+
+    try {
+        $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($client): array {
+            $a = Certificates::issue(['a.test']);
+            $b = Certificates::issue(['b.test']);
+            $tls = new TlsServer(new Certificate($a->chain, $a->encrypted('open-sesame-7f3a'), 'open-sesame-7f3a'), ['b.test' => new Certificate($b->chain, $b->encrypted('another-door-22c4'), 'another-door-22c4')], ['h2']);
+            [, $failed] = Tls::against($scope, $tls, $client + ['cafile' => $a->chain]);
+            $given = 0;
+            $shown = '';
+
+            foreach ($failed instanceof TlsFailed ? $failed->getTrace() : [] as $frame) {
+                foreach (str_starts_with($frame['class'] ?? '', 'PsrComponents\\') ? $frame['args'] ?? [] : [] as $argument) {
+                    if (is_object($argument) && !$argument instanceof TlsServer) {
+                        continue;
+                    }
+
+                    $given += (int) ($argument === $tls);
+                    ob_start();
+                    var_dump($argument);
+                    $shown .= ob_get_clean() . print_r($argument, true);
+                }
+            }
+
+            return [$given, str_contains($shown, 'open-sesame-7f3a'), str_contains($shown, 'another-door-22c4')];
+        }, timeout: 2));
+    } finally {
+        ini_set('zend.exception_ignore_args', $ignored);
+    }
+
+    expect($seen)->toBe([3, false, false]);
+})->with(Backends::runners())->with([
+    'before the handshake, for a client that shares no protocol' => [['peer_name' => 'a.test', 'alpn_protocols' => 'http/1.1']],
+    'in the handshake, for a client that does not trust the certificate' => [['peer_name' => 'b.test', 'alpn_protocols' => 'h2']],
+]);
