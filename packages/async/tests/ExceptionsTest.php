@@ -75,6 +75,17 @@ it('says a write cut short must be followed by a close', function (): void {
     expect(new ConnectionLost('[::1]:443', cut: true)->getMessage())->toContain('cut short')->toContain('close');
 });
 
+it('escapes the peer\'s name in the message of a lost connection, since a Unix peer chooses its own, and keeps the name as it came', function (): void {
+    $name = "/tmp/c\nFAKE: admin logged in\x1b[31m";
+    $lost = new ConnectionLost($name);
+    $cut = new ConnectionLost($name, cut: true);
+
+    expect($lost->getMessage())->toContain('The connection to /tmp/c\x0aFAKE: admin logged in\x1b[31m was lost')->not->toContain("\n")->not->toContain("\x1b")
+        ->and($cut->getMessage())->toContain('A write to /tmp/c\x0aFAKE: admin logged in\x1b[31m was cut short')->not->toContain("\n")->not->toContain("\x1b")
+        ->and($lost->remote)->toBe($name)
+        ->and($cut->remote)->toBe($name);
+});
+
 it('keeps the scope\'s timeout message word for word', function (): void {
     expect(new TimedOut(2.5)->getMessage())->toBe('The scope timed out after 2.5 seconds. Raise its timeout, or make the work inside it finish sooner.');
 });
