@@ -48,16 +48,18 @@ it('orders destinations by the precedence and scope of the default policy table'
     'a multicast address by its own scope' => [['ff0e::1' => 'ff0e::1', 'ff05::1' => 'ff05::1', 'ff02::1' => 'ff02::1'], ['ff02::1', 'ff05::1', 'ff0e::1']],
 ]);
 
-it('leaves destinations the rules cannot tell apart in the order given', function (array $addresses): void {
-    Order::$source = static fn(string $destination): string => $destination;
+it('leaves destinations the rules cannot tell apart in the order given', function (array $sources): void {
+    orderFrom($sources);
+    $addresses = array_keys($sources);
 
     expect(new Order(new FakeClock())->sort($addresses))->toBe($addresses)
         ->and(new Order(new FakeClock())->sort(array_reverse($addresses)))->toBe(array_reverse($addresses));
 })->with([
-    'two IPv4 addresses, one private' => [['10.0.0.1', '192.0.2.1']],
-    'IPv4 loopback and link-local' => [['127.0.0.1', '169.254.1.1']],
-    'two mapped IPv4 addresses' => [['::ffff:192.0.2.1', '::ffff:198.51.100.1']],
-    'IPv6 addresses that differ only past the first 64 bits' => [['2001:db8:1:1::1', '2001:db8:1:1:ffff::1']],
+    'two IPv4 addresses, one private' => [['10.0.0.1' => '10.0.0.1', '192.0.2.1' => '192.0.2.1']],
+    'IPv4 loopback and link-local' => [['127.0.0.1' => '127.0.0.1', '169.254.1.1' => '169.254.1.1']],
+    'two mapped IPv4 addresses' => [['::ffff:192.0.2.1' => '::ffff:192.0.2.1', '::ffff:198.51.100.1' => '::ffff:198.51.100.1']],
+    'two IPv4 addresses, one sharing a longer prefix with its source' => [['192.0.2.1' => '192.0.2.2', '198.51.100.1' => '192.0.2.2']],
+    'two IPv6 addresses whose prefixes with their source differ only past the first 64 bits' => [['2001:db8:1:1::1' => '2001:db8:1:1::2', '2001:db8:1:1:8000::1' => '2001:db8:1:1::2']],
 ]);
 
 it('interleaves the families after the sort, each in its sorted order', function (): void {
