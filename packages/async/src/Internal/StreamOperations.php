@@ -149,7 +149,7 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
-        $address = $to->label ?? '';
+        $address = $to instanceof Endpoint && $socket->remote === null ? $to->label : '';
         $fulls = 0;
 
         for (;;) {
@@ -172,9 +172,14 @@ final readonly class StreamOperations implements Operations
             }
 
             if (!Warnings::full($warning)) {
-                $peer = $to instanceof Endpoint ? $address : (string) $socket->remote;
+                if ($to instanceof Endpoint) {
+                    throw new ConnectFailed($to->port, [$to->address => $warning]);
+                }
 
-                throw new ConnectFailed($to->port ?? (int) substr((string) strrchr($peer, ':'), 1), [$peer => $warning]);
+                $peer = (string) $socket->remote;
+                $cut = (int) strrpos($peer, ':');
+
+                throw new ConnectFailed((int) substr($peer, $cut + 1), [trim(substr($peer, 0, $cut), '[]') => $warning]);
             }
 
             if (!self::pause($strand, $socket, $fulls, $until)) {

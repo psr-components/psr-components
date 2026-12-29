@@ -22,10 +22,8 @@ final class Udp
 
     private ?string $to = null;
 
-    private ?Endpoint $peer = null;
-
     /** @internal */
-    public function __construct(private readonly Socket $socket, private readonly Operations $via)
+    public function __construct(private readonly Socket $socket, private readonly Operations $via, private ?Endpoint $peer = null)
     {
         $this->local = $socket->local;
         $this->remote = $socket->remote;
@@ -55,17 +53,12 @@ final class Udp
                 : 'is refused on a connected socket, which sends only to its peer; leave it out, or bind a socket to send to many peers');
         }
 
-        $peer = null;
-
-        if ($to !== null) {
-            if ($to !== $this->to) {
-                $this->peer = Endpoint::peer($to);
-                $this->to = $to;
-            }
-
-            $peer = $this->peer;
+        if ($to !== null && $to !== $this->to) {
+            $this->peer = Endpoint::peer($to);
+            $this->to = $to;
         }
 
+        $peer = $this->peer;
         $socket = $this->socket;
         $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
 
@@ -142,6 +135,6 @@ final class Udp
         $operations = $strand->loop->operations();
         $socket = $operations->connect($strand, $to, 0);
 
-        return $socket instanceof Socket ? new self($socket, $operations) : throw new ConnectFailed($to->port, [$to->address => 'the system did not connect the socket at once']);
+        return $socket instanceof Socket ? new self($socket, $operations, $to) : throw new ConnectFailed($to->port, [$to->address => 'the system did not connect the socket at once']);
     }
 }

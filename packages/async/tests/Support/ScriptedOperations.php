@@ -20,6 +20,9 @@ final class ScriptedOperations implements Operations
     /** @var list<string> */
     public array $dialled = [];
 
+    /** @var (Closure(string): void)|null */
+    public ?Closure $sending = null;
+
     /** @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script */
     public function __construct(private readonly Operations $inner, private readonly array $script) {}
 
@@ -59,6 +62,10 @@ final class ScriptedOperations implements Operations
     #[Override]
     public function send(Strand $strand, Socket $socket, string $datagram, ?Endpoint $to, ?int $until): bool
     {
+        if ($this->sending instanceof Closure) {
+            ($this->sending)($datagram);
+        }
+
         return $this->inner->send($strand, $socket, $datagram, $to, $until);
     }
 
