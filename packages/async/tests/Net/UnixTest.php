@@ -5,12 +5,15 @@ declare(strict_types=1);
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Handled;
+use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Script;
 use PsrComponents\Async\Tests\Support\Sockets;
+use PsrComponents\Async\Tests\Support\Unseen;
 
 it('connects, accepts and echoes, and names each end as the system does', function (Closure $run): void {
     $path = Carriers::path();
@@ -169,6 +172,22 @@ it('leaves the file at its path when that is no longer the socket it made', func
 
     expect($seen)->toBe([true, '', false]);
 })->with(Backends::runners());
+
+it('removes nothing when a listener that never identified its file closes, although nothing is at its path', function (): void {
+    Unseen::$unlinked = [];
+    stream_wrapper_register('unseen', Unseen::class);
+
+    try {
+        [$near] = Pairs::sockets();
+        $socket = new StreamOperations()->adopt($near, 'unseen://listener');
+        $made = $socket->made;
+        $socket->close();
+    } finally {
+        stream_wrapper_unregister('unseen');
+    }
+
+    expect($made)->toBeNull()->and(Unseen::$unlinked)->toBe([]);
+});
 
 it('takes a path PHP would read as a URL for the path the system binds, and reaches no stream wrapper with it', function (Closure $run): void {
     $base = Carriers::path();
