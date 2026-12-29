@@ -93,6 +93,20 @@ it('answers null from a TCP connect with a timeout of 0 whose handshake has not 
     fclose($listener);
 })->skip(PHP_OS_FAMILY !== 'Darwin', 'only macOS loopback leaves a connect unfinished when it returns');
 
+it('answers null from a TCP connect whose deadline had passed when it first looked, whatever the system had made of it by then, having closed what it opened', function (Closure $run): void {
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    expect($listener)->not->toBeFalse();
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
+    gc_collect_cycles();
+    $open = count(get_resources('stream'));
+
+    $socket = $run(static fn(): mixed => new StreamOperations()->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', $port, 'address'), hrtime(true)));
+
+    expect($socket)->toBeNull()->and(count(get_resources('stream')))->toBe($open);
+
+    fclose($listener);
+})->with(Backends::runners());
+
 it('answers a connect with a timeout of 0 that finished when it returned with its socket', function (string $kind): void {
     if ($kind === 'tcp' && PHP_OS_FAMILY !== 'Linux') {
         $this->markTestSkipped('only Linux loopback finishes a TCP connect when it returns');

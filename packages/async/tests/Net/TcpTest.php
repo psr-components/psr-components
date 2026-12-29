@@ -111,6 +111,28 @@ it('throws TimedOut naming the connect from a timeout of 0 that would have to wa
     expect($seen)->toBe(['connect', 0.0, 0]);
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
+it('throws TimedOut naming the connect when its timeout ran out before it first looked, though a listener is there, and leaves nothing open', function (Closure $run): void {
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    expect($listener)->not->toBeFalse();
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
+    gc_collect_cycles();
+    $open = count(get_resources('stream'));
+
+    $seen = $run(static function () use ($port): array {
+        try {
+            Tcp::connect('127.0.0.1', $port, timeout: 0.000000001)->close();
+
+            return ['connected'];
+        } catch (TimedOut $timedOut) {
+            return [$timedOut->operation, $timedOut->seconds];
+        }
+    });
+
+    expect($seen)->toBe(['connect', 0.000000001])->and(count(get_resources('stream')))->toBe($open);
+
+    fclose($listener);
+})->with(Backends::runners());
+
 it('closes what it opened when a connect is cancelled in its first wait', function (Closure $run): void {
     $seen = $run(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
