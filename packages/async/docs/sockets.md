@@ -105,7 +105,7 @@ A Unix listener makes the file at its path. A file already there, a socket of a 
 
 ### Forking
 
-A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because PHP sends `close_notify` when it frees the stream: fork before opening connections. On `Io\Poll` the [forking rules](drivers.md#forking) apply as well.
+A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because the connection closes as the child exits and closing a TLS stream sends `close_notify`: the peer reads `''` at once, while the parent's writes still return. Fork before opening connections. On `Io\Poll` the [forking rules](drivers.md#forking) apply as well.
 
 ## TLS
 
@@ -142,7 +142,7 @@ $tls = new TlsServer(new Certificate('/etc/tls/default.pem', '/etc/tls/default.k
 
 `secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so does a second `secure()`; without ext-openssl it throws `MissingExtension`. All three leave the connection open. Any other failure closes the connection: `TlsFailed`, which carries `$peer` and says what failed (the certificate, the name, no version or suite in common, the peer's alert); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
 
-A server passes a timeout to `secure()`. A client's hello gets one second from its first byte, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout; with no timeout that is forever.
+A server passes a timeout to `secure()`. Until the first byte of the client's hello arrives, the handshake's timeout is the only bound on the wait; with no timeout a client that sends nothing is waited for forever. From that first byte the hello gets one second, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout.
 
 ### Protocols
 
@@ -151,7 +151,7 @@ A client offers `$alpn` in its order. A server picks the first of its own `$alpn
 - If both name protocols and share none, `secure()` throws `TlsFailed` and closes the connection before the handshake, where PHP alone would complete it. PHP cannot send the alert, so the client sees the connection end.
 - If the client offers none, the handshake completes with `$tls->alpn` set to `null`, and the server decides what that means.
 
-A hello the server could not read (split across records, malformed, or stalled past its one second) gets the default certificate, and OpenSSL judges the handshake. If the server names protocols and none was agreed, `secure()` then closes the connection and throws `TlsFailed`, because anyone on the path can split or stall a hello to slip past that check. A client whose server names no protocol sees `null` and decides.
+A hello the server could not read (split across records, malformed, or stalled for more than a second after its first byte) gets the default certificate, and OpenSSL judges the handshake. If the server names protocols and none was agreed, `secure()` then closes the connection and throws `TlsFailed`, because anyone on the path can split or stall a hello to slip past that check. A client whose server names no protocol sees `null` and decides.
 
 ### Reading and writing over TLS
 
