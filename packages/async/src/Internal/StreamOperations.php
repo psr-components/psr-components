@@ -37,6 +37,7 @@ final readonly class StreamOperations implements Operations
         if ($path !== null) {
             $socket->path = $path;
             $socket->maker = (int) getmypid();
+            $socket->made = self::entry($path);
         }
 
         return $socket;
@@ -81,7 +82,9 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function listen(Endpoint $at, int $backlog, bool $reusePort): Socket
     {
-        if ($at->kind === Kind::Unix && file_exists($at->address)) {
+        $file = $at->kind === Kind::Unix ? self::file($at->address) : null;
+
+        if ($file !== null && self::entry($file) !== null) {
             throw new ListenFailed($at->label, 'a file is already there; remove it if no server uses it, or choose another path');
         }
 
@@ -107,7 +110,7 @@ final readonly class StreamOperations implements Operations
             throw new ListenFailed($at->label, self::reason($warnings, 'the address is in use or cannot be bound'));
         }
 
-        return $this->adopt($stream, $at->kind === Kind::Unix ? $at->address : null);
+        return $this->adopt($stream, $file);
     }
 
     #[Override]
@@ -497,6 +500,7 @@ final readonly class StreamOperations implements Operations
     public function close(Socket $socket): void
     {
         $stream = $socket->stream;
+        $file = self::mine($socket);
 
         if (is_resource($stream)) {
             if ($socket->tls instanceof TlsInfo) {
@@ -506,9 +510,37 @@ final readonly class StreamOperations implements Operations
             fclose($stream);
         }
 
-        if ($socket->path !== null && $socket->maker === getmypid()) {
-            Warnings::collect(static fn(): bool => unlink((string) $socket->path));
+        if ($file !== null) {
+            Warnings::collect(static fn(): bool => unlink($file));
         }
+    }
+
+    private static function mine(Socket $socket): ?string
+    {
+        $path = $socket->path;
+
+        return $path !== null && $socket->maker === getmypid() && self::entry($path) === $socket->made ? $path : null;
+    }
+
+    private static function file(string $path): string
+    {
+        $here = getcwd();
+
+        return str_starts_with($path, '/') ? $path : ($here === false ? '.' : $here) . '/' . $path;
+    }
+
+    private static function entry(string $file): ?string
+    {
+        clearstatcache(true, $file);
+        Warnings::start();
+
+        try {
+            $entry = lstat($file);
+        } finally {
+            Warnings::stop();
+        }
+
+        return $entry === false ? null : sprintf('%d:%d', $entry['dev'], $entry['ino']);
     }
 
     /** @return resource */
