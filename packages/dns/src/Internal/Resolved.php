@@ -261,20 +261,21 @@ final class Resolved implements Backend
      */
     private static function decoded(array $parameters, int $type, Closure $shape): ?array
     {
-        $raws = array_map(static function (mixed $entry) use ($shape): string {
+        $raws = array_map(static function (mixed $entry) use ($shape): array {
             $object = self::object($entry) ?? throw $shape();
+            $index = self::index($object['ifindex'] ?? null, $shape);
             $raw = base64_decode(self::text($object['raw'] ?? null, $shape), true);
 
-            return $raw === false ? throw $shape() : $raw;
+            return $raw === false ? throw $shape() : [$raw, $index];
         }, self::entries($parameters['rrs'] ?? null, $shape));
         $records = [];
 
         try {
-            foreach ($raws as $raw) {
+            foreach ($raws as [$raw, $index]) {
                 $record = Decoder::record($raw);
 
                 if ($type === 255 || $record->type === $type) {
-                    $records[] = $record;
+                    $records[] = ServiceSocket::zone($record, $index);
                 }
             }
         } catch (Malformed) {

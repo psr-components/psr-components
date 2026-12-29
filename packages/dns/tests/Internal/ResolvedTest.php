@@ -378,6 +378,40 @@ it('keeps every record of the reply, each of its own type, for a question of typ
     ]);
 })->with(Backends::runners());
 
+it('gives a link-local AAAA record of a query the interface index of its entry as its zone, one Config accepts, as addresses() does, and no other record one', function (Closure $run): void {
+    $entry = static fn(string $address, array $index): array => [...$index, 'raw' => resolvedRaw('printer.example', str_contains($address, ':') ? 28 : 1, 60, (string) inet_pton($address))];
+    $seen = $run(static fn(): array => ResolvedPeer::serve(
+        static fn(string $method, array $parameters): array => ['parameters' => ['rrs' => $parameters['type'] === 255
+            ? [$entry('169.254.1.9', ['ifindex' => 3]), $entry('fe80::1', ['ifindex' => 3])]
+            : [
+                $entry('fe80::1', ['ifindex' => 3]),
+                $entry('febf::2', ['ifindex' => 3]),
+                $entry('fe80::3', ['ifindex' => 0]),
+                $entry('fe80::4', ['ifindex' => null]),
+                $entry('fe80::5', []),
+                $entry('fe80::6', ['ifindex' => -1]),
+                $entry('fec0::7', ['ifindex' => 3]),
+                $entry('2001:db8::8', ['ifindex' => 3]),
+            ]]],
+        static function (ResolvedPeer $peer): array {
+            $resolved = resolvedTo($peer);
+            $aaaa = $resolved->records('printer.example', 28, new Trace());
+            $any = $resolved->records('printer.example', 255, new Trace());
+            $first = $aaaa->records[0];
+
+            return [resolvedSeen($aaaa)[5], resolvedSeen($any)[5], [$first->name, $first->type, $first->ttl, $first->data === inet_pton('fe80::1')], Config::ip('fe80::1%3'), Config::canonical('fe80::1%3')];
+        },
+    ));
+
+    expect($seen)->toBe([
+        ['fe80::1%3', 'febf::2%3', 'fe80::3', 'fe80::4', 'fe80::5', 'fe80::6', 'fec0::7', '2001:db8::8'],
+        ['169.254.1.9', 'fe80::1%3'],
+        ['printer.example', 28, 60, true],
+        true,
+        'fe80::1%3',
+    ]);
+})->with(Backends::runners());
+
 it('fails as an answer the zone gave, with a malformed reply as its try, a record the decoder refuses or a reply name that is no name, while the other family still answers', function (Closure $run): void {
     $events = new FakeEventDispatcher();
     $seen = $run(static fn(): array => ResolvedPeer::serve(
@@ -549,6 +583,7 @@ it('finds the service unusable on a reply that is not of the shape its method re
         'no rrs' => ['ResolveRecord', ['parameters' => ['flags' => 1]]],
         'an rrs entry that is a string' => ['ResolveRecord', ['parameters' => ['rrs' => ['AAAA']]]],
         'an rrs entry with no raw' => ['ResolveRecord', ['parameters' => ['rrs' => [['ifindex' => 2]]]]],
+        'an rrs entry whose ifindex is a string' => ['ResolveRecord', ['parameters' => ['rrs' => [['ifindex' => 'eth0', 'raw' => resolvedRaw('example.com', 1, 60, "\x7f\0\0\1")]]]]],
         'a raw that is a number' => ['ResolveRecord', ['parameters' => ['rrs' => [['raw' => 1]]]]],
         'a raw that is not base64' => ['ResolveRecord', ['parameters' => ['rrs' => [['raw' => 'not base64!']]]]],
         '4,097 records' => ['ResolveRecord', ['parameters' => ['rrs' => array_fill(0, 4_097, ['raw' => resolvedRaw('example.com', 1, 60, "\x7f\0\0\1")])]]],
