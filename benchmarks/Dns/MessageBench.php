@@ -10,6 +10,7 @@ use LibDNS\Decoder\Decoder;
 use LibDNS\Decoder\DecoderFactory;
 use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\ParamProviders;
+use PsrComponents\Dns\Internal\Decoder as PsrDecoder;
 use React\Dns\Protocol\Parser;
 use RuntimeException;
 
@@ -34,6 +35,7 @@ final class MessageBench
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
     }
@@ -64,6 +66,7 @@ final class MessageBench
     private function decode(string $bytes): int
     {
         return match ($this->name) {
+            'psr-components' => \count(PsrDecoder::message($bytes)->answers),
             'amphp' => \count($this->amphp->decode($bytes)->getAnswerRecords()),
             'react' => \count(new Parser()->parseMessage($bytes)->answers),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),

@@ -2268,6 +2268,244 @@ final class SystemUnsupported extends \RuntimeException implements \PsrComponent
 }
 ```
 
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class A implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $address;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Aaaa implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $address;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Caa implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public bool $critical;
+    public string $tag;
+    public string $value;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Cname implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $target;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Dname implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $target;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Mx implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $preference;
+    public string $exchange;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Naptr implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $order;
+    public int $preference;
+    public string $flags;
+    public string $services;
+    public string $regexp;
+    public string $replacement;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Ns implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $host;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Ptr implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $host;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Raw implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Soa implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public string $primary;
+    public string $mailbox;
+    public int $serial;
+    public int $refresh;
+    public int $retry;
+    public int $expire;
+    public int $minimum;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Srv implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $priority;
+    public int $weight;
+    public int $port;
+    public string $target;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Sshfp implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $algorithm;
+    public int $fingerprintType;
+    public string $fingerprint;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Svcb implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $priority;
+    public string $target;
+    public array $alpn;
+    public bool $defaultAlpn;
+    public ?int $port;
+    public array $ipv4Hints;
+    public array $ipv6Hints;
+    public ?string $ech;
+    public array $params;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Tlsa implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public int $usage;
+    public int $selector;
+    public int $matching;
+    public string $certificate;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Record;
+
+final readonly class Txt implements \PsrComponents\Dns\RecordInterface
+{
+    public string $name;
+    public int $type;
+    public int $ttl;
+    public string $data;
+    public array $strings;
+    public string $text;
+}
+```
+
 ## psr-components/event-dispatcher
 
 PSR-14 event dispatching for PHP 8.5. Listeners are matched by their parameter type, so a listener for an interface hears every event that implements it, and a listener that can't receive its event is rejected when you register it, not when the event fires. `NullEventDispatcher` is a do-nothing default for libraries, and `FakeEventDispatcher` asserts on dispatched events. `EventDispatcher` is slightly faster than symfony/event-dispatcher on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#event-dispatcher)).
