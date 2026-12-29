@@ -63,7 +63,7 @@ final class Resolver implements ResolverInterface
         $clock ??= new SystemClock();
         $reports = new Reports($logger, $events);
         $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
-        $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($clock, $cache));
+        $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
 
         $this->initialise(new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports));
     }

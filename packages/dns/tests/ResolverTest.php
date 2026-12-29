@@ -26,6 +26,7 @@ use PsrComponents\Dns\Source;
 use PsrComponents\Dns\Tests\Support\Machine;
 use PsrComponents\Dns\Tests\Support\NameServer;
 use PsrComponents\Dns\Tests\Support\Query;
+use PsrComponents\Dns\Tests\Support\Store;
 use PsrComponents\Dns\Type;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 
@@ -448,4 +449,27 @@ it('returns from reverse() only the hosts that are host names, in the order rece
         [NameNotFound::class, '192.0.2.2'],
         ['bad\\032host.example', 'host.example.com', 'a\\.b.example', 'Other.example', 'host.example.com'],
     ]);
+})->with(Backends::runners());
+
+it('reads no answer from a shared cache that a resolver with other servers wrote', function (Closure $run): void {
+    $store = new Store();
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+        static fn(NameServer $first): array => NameServer::serve(
+            static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
+            static function (NameServer $second) use ($first, $store): array {
+                $records = static fn(Resolver $dns): array => array_map(static fn(RecordInterface $record): string => $record instanceof A ? $record->address : '', $dns->query('example.com', Type::A));
+
+                return [
+                    $records(new Resolver(servers: [$first->server], hosts: false, cache: $store)),
+                    $records(new Resolver(servers: [$second->server], hosts: false, cache: $store)),
+                    $records(new Resolver(servers: [$first->server], hosts: false, cache: $store)),
+                    count($first->asked),
+                    count($second->asked),
+                ];
+            },
+        ),
+    ));
+
+    expect($seen)->toBe([['192.0.2.1'], ['192.0.2.2'], ['192.0.2.1'], 1, 1]);
 })->with(Backends::runners());

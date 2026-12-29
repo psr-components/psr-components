@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Dns\Internal;
 
+use Closure;
 use Psr\Clock\ClockInterface;
 use Psr\SimpleCache\CacheException;
 use Psr\SimpleCache\CacheInterface;
@@ -21,10 +22,16 @@ final class Cache
     /** @var array<string, array{int, int, Outcome}> */
     private array $entries = [];
 
-    public function __construct(private readonly ClockInterface $clock, private readonly ?CacheInterface $shared = null, private readonly int $size = 4_096) {}
+    private ?Config $seen = null;
+
+    private string $scope = '';
+
+    /** @param Closure(): Config $config */
+    public function __construct(private readonly Closure $config, private readonly ClockInterface $clock, private readonly ?CacheInterface $shared = null, private readonly int $size = 4_096) {}
 
     public function get(string $name, int $type): ?Outcome
     {
+        $scope = $this->scope();
         $key = self::key($name, $type);
         $now = $this->clock->now()->getTimestamp();
         $entry = $this->entries[$key] ?? null;
@@ -39,7 +46,7 @@ final class Cache
             }
         }
 
-        $entry = $this->remembered($key, $name, $type, $now);
+        $entry = $this->remembered($scope, $key, $name, $type, $now);
 
         if ($entry === null) {
             return null;
@@ -56,6 +63,7 @@ final class Cache
             return;
         }
 
+        $scope = $this->scope();
         $key = self::key($outcome->name, $outcome->type);
         $now = $this->clock->now()->getTimestamp();
         $this->keep($key, [$now + $outcome->ttl, $now, $outcome]);
@@ -65,8 +73,9 @@ final class Cache
         }
 
         try {
-            $this->shared->set(self::shared($key), [
+            $this->shared->set(self::shared($scope, $key), [
                 'v' => self::VERSION,
+                'servers' => $scope,
                 'name' => strtolower($outcome->name),
                 'type' => $outcome->type,
                 'at' => $now,
@@ -76,6 +85,28 @@ final class Cache
             ], $outcome->ttl);
         } catch (CacheException) {
         }
+    }
+
+    private function scope(): string
+    {
+        $config = ($this->config)();
+
+        if ($config === $this->seen) {
+            return $this->scope;
+        }
+
+        $servers = array_map(static fn(array $server): string => $server[0] . ' ' . $server[1], $config->servers);
+        sort($servers);
+        $scope = hash('sha256', implode("\n", $servers));
+
+        if ($scope !== $this->scope) {
+            $this->entries = [];
+        }
+
+        $this->seen = $config;
+        $this->scope = $scope;
+
+        return $scope;
     }
 
     /** @param array{int, int, Outcome} $entry */
@@ -90,19 +121,19 @@ final class Cache
     }
 
     /** @return array{int, int, Outcome}|null */
-    private function remembered(string $key, string $name, int $type, int $now): ?array
+    private function remembered(string $scope, string $key, string $name, int $type, int $now): ?array
     {
         if (!$this->shared instanceof CacheInterface) {
             return null;
         }
 
         try {
-            $value = $this->shared->get(self::shared($key));
+            $value = $this->shared->get(self::shared($scope, $key));
         } catch (CacheException) {
             return null;
         }
 
-        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($at = $value['at'] ?? null) || !\is_int($expires = $value['expires'] ?? null)) {
+        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['servers'] ?? null) !== $scope || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($at = $value['at'] ?? null) || !\is_int($expires = $value['expires'] ?? null)) {
             return null;
         }
 
@@ -169,8 +200,8 @@ final class Cache
         return strtolower($name) . "\0" . $type;
     }
 
-    private static function shared(string $key): string
+    private static function shared(string $scope, string $key): string
     {
-        return 'dns.' . substr(hash('sha256', $key), 0, 40);
+        return 'dns.' . substr(hash('sha256', $scope . "\0" . $key), 0, 40);
     }
 }

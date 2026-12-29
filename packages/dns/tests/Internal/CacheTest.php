@@ -6,10 +6,12 @@ use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Internal\Cache;
+use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Outcome;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
+use PsrComponents\Dns\Tests\Support\Clients;
 use PsrComponents\Dns\Tests\Support\Store;
 
 /** @param list<int> $ttls */
@@ -26,23 +28,31 @@ function cacheTtls(Outcome $outcome): array
     return array_map(static fn(RecordInterface $record): int => $record->ttl, $outcome->records);
 }
 
+function cacheScope(string ...$labels): string
+{
+    $labels = $labels === [] ? ['192.0.2.53 53'] : $labels;
+    sort($labels);
+
+    return hash('sha256', implode("\n", $labels));
+}
+
 function cacheKey(string $name = 'example.com', int $type = 1): string
 {
-    return 'dns.' . substr(hash('sha256', $name . "\0" . $type), 0, 40);
+    return 'dns.' . substr(hash('sha256', cacheScope() . "\0" . $name . "\0" . $type), 0, 40);
 }
 
 /**
  * @param list<int> $ttls
- * @return array{v: int, name: string, type: int, at: int, expires: int, exists: bool, records: list<array{string, int, int, string}>}
+ * @return array{v: int, servers: string, name: string, type: int, at: int, expires: int, exists: bool, records: list<array{string, int, int, string}>}
  */
 function cacheValue(int $expires, string $name = 'example.com', int $type = 1, ?int $at = null, array $ttls = [300]): array
 {
-    return ['v' => 1, 'name' => $name, 'type' => $type, 'at' => $at ?? $expires - 60, 'expires' => $expires, 'exists' => true, 'records' => array_map(static fn(int $ttl): array => ['example.com', 1, $ttl, base64_encode("\xc0\x00\x02\x01")], $ttls)];
+    return ['v' => 1, 'servers' => cacheScope(), 'name' => $name, 'type' => $type, 'at' => $at ?? $expires - 60, 'expires' => $expires, 'exists' => true, 'records' => array_map(static fn(int $ttl): array => ['example.com', 1, $ttl, base64_encode("\xc0\x00\x02\x01")], $ttls)];
 }
 
 it('keeps an answer for its smallest TTL and returns the time that remains', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00.700');
-    $cache = new Cache($clock);
+    $cache = new Cache(Clients::config(), $clock);
     $cache->put(cacheAnswer());
     $clock->advance(59);
     $hit = $cache->get('EXAMPLE.com', 1);
@@ -55,7 +65,7 @@ it('keeps an answer for its smallest TTL and returns the time that remains', fun
 
 it('keeps a negative answer with no records and its exists for the 300 s it was given', function (bool $exists): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
-    $cache = new Cache($clock);
+    $cache = new Cache(Clients::config(), $clock);
     $cache->put(new Outcome('missing.example', 28, Source::Server, '192.0.2.53:53', 0.001, [], $exists, ttl: 300));
     $clock->advance(299);
     $hit = $cache->get('missing.example', 28);
@@ -67,7 +77,7 @@ it('keeps a negative answer with no records and its exists for the 300 s it was 
 
 it('serves a remembered failure, the same exception, until its seconds have passed', function (Throwable $failure, int $ttl): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
-    $cache = new Cache($clock);
+    $cache = new Cache(Clients::config(), $clock);
     $cache->put(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 5.0, failure: $failure, ttl: $ttl));
     $clock->advance($ttl - 1);
     $hit = $cache->get('example.com', 1);
@@ -81,21 +91,21 @@ it('serves a remembered failure, the same exception, until its seconds have pass
 ]);
 
 it('never serves an outcome with a TTL of 0', function (): void {
-    $cache = new Cache(new FakeClock('2027-01-01 00:00:00'));
+    $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'));
     $cache->put(cacheAnswer(ttl: 0));
 
     expect($cache->get('example.com', 1))->toBeNull();
 });
 
 it('keeps a question of another type apart', function (): void {
-    $cache = new Cache(new FakeClock('2027-01-01 00:00:00'));
+    $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'));
     $cache->put(cacheAnswer());
 
     expect($cache->get('example.com', 28))->toBeNull();
 });
 
 it('drops the least recently used answer first', function (): void {
-    $cache = new Cache(new FakeClock('2027-01-01 00:00:00'), size: 3);
+    $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'), size: 3);
 
     foreach (['a', 'b', 'c'] as $name) {
         $cache->put(cacheAnswer("{$name}.example"));
@@ -108,7 +118,7 @@ it('drops the least recently used answer first', function (): void {
 });
 
 it('keeps 4,096 answers by default and drops the first on the 4,097th write', function (): void {
-    $cache = new Cache(new FakeClock('2027-01-01 00:00:00'));
+    $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'));
 
     foreach (range(1, 4_097) as $number) {
         $cache->put(cacheAnswer("n{$number}.example"));
@@ -117,16 +127,16 @@ it('keeps 4,096 answers by default and drops the first on the 4,097th write', fu
     expect([$cache->get('n1.example', 1), $cache->get('n2.example', 1)?->source, $cache->get('n4097.example', 1)?->source])->toBe([null, Source::Cache, Source::Cache]);
 });
 
-it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 with its question, its lifetime as the TTL, the second it was written and an absolute expiry', function (): void {
+it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 over the servers in force and its question, with the digest of those servers, its question, its lifetime as the TTL, the second it was written and an absolute expiry', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
-    new Cache($clock, $store)->put(cacheAnswer('Example.COM'));
+    new Cache(Clients::config(), $clock, $store)->put(cacheAnswer('Example.COM'));
 
     expect($store->writes)->toHaveCount(1)
         ->and($store->writes[0][0])->toMatch('/^dns\.[0-9a-f]{40}$/')
         ->and($store->writes[0][0])->toBe(cacheKey())
         ->and($store->writes[0][2])->toBe(60)
-        ->and($store->writes[0][1])->toBe(['v' => 1, 'name' => 'example.com', 'type' => 1, 'at' => $clock->now()->getTimestamp(), 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
+        ->and($store->writes[0][1])->toBe(['v' => 1, 'servers' => cacheScope(), 'name' => 'example.com', 'type' => 1, 'at' => $clock->now()->getTimestamp(), 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
             ['Example.COM', 1, 300, base64_encode("\xc0\x00\x02\x01")],
             ['Example.COM', 1, 60, base64_encode("\xc0\x00\x02\x02")],
         ]]);
@@ -135,9 +145,9 @@ it('writes an answer to the shared cache under dns. and 40 hex characters of SHA
 it('reads an answer another cache shared when memory has nothing, each record less the seconds since it was written, and copies it into memory', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
-    new Cache($clock, $store)->put(cacheAnswer());
+    new Cache(Clients::config(), $clock, $store)->put(cacheAnswer());
     $clock->advance(10);
-    $other = new Cache($clock, $store);
+    $other = new Cache(Clients::config(), $clock, $store);
     $hit = $other->get('example.com', 1);
     $again = $other->get('EXAMPLE.com', 1);
 
@@ -149,15 +159,15 @@ it('reads an answer another cache shared when memory has nothing, each record le
 it('shares a negative answer with its exists', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
-    new Cache($clock, $store)->put(new Outcome('missing.example', 1, Source::Server, '192.0.2.53:53', 0.001, [], false, ttl: 300));
-    $hit = new Cache($clock, $store)->get('missing.example', 1);
+    new Cache(Clients::config(), $clock, $store)->put(new Outcome('missing.example', 1, Source::Server, '192.0.2.53:53', 0.001, [], false, ttl: 300));
+    $hit = new Cache(Clients::config(), $clock, $store)->get('missing.example', 1);
 
     expect([$hit?->source, $hit?->records, $hit?->exists, $hit?->ttl])->toBe([Source::Cache, [], false, 300]);
 });
 
 it('shares no failure', function (Throwable $failure): void {
     $store = new Store();
-    new Cache(new FakeClock('2027-01-01 00:00:00'), $store)->put(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 5.0, failure: $failure, ttl: 5));
+    new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'), $store)->put(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 5.0, failure: $failure, ttl: 5));
 
     expect($store->writes)->toBe([]);
 })->with([
@@ -171,12 +181,14 @@ it('takes a shared value only of its own shape and version, within a day of its 
     $store = new Store();
     $store->values[cacheKey()] = $value($now);
 
-    expect(new Cache($clock, $store)->get('example.com', 1) instanceof Outcome)->toBe($hit);
+    expect(new Cache(Clients::config(), $clock, $store)->get('example.com', 1) instanceof Outcome)->toBe($hit);
 })->with([
     'a well-formed value' => [static fn(int $now): array => cacheValue($now + 60), true],
     'a value 86,400 s from its expiry' => [static fn(int $now): array => cacheValue($now + 86_400), true],
     'not an array' => [static fn(int $now): string => 'example.com', false],
     'version 2' => [static fn(int $now): array => ['v' => 2] + cacheValue($now + 60), false],
+    'another set of servers' => [static fn(int $now): array => ['servers' => cacheScope('192.0.2.99 53')] + cacheValue($now + 60), false],
+    'no servers' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['servers' => true]), false],
     'no version' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['v' => true]), false],
     'no name' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['name' => true]), false],
     'no type' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['type' => true]), false],
@@ -205,14 +217,14 @@ it('takes a shared cache that throws on reading as a miss', function (): void {
     $store->values[cacheKey()] = cacheValue($clock->now()->getTimestamp() + 60);
     $store->down = 'get';
 
-    expect(new Cache($clock, $store)->get('example.com', 1))->toBeNull()
+    expect(new Cache(Clients::config(), $clock, $store)->get('example.com', 1))->toBeNull()
         ->and($store->reads)->toBe([cacheKey()]);
 });
 
 it('keeps an answer in memory when the shared cache throws on writing', function (): void {
     $store = new Store();
     $store->down = 'set';
-    $cache = new Cache(new FakeClock('2027-01-01 00:00:00'), $store);
+    $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'), $store);
     $cache->put(cacheAnswer());
 
     expect($cache->get('example.com', 1)?->source)->toBe(Source::Cache)
@@ -223,7 +235,7 @@ it('takes a shared value that names another question as a miss and copies nothin
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
     $store->values[cacheKey()] = cacheValue($clock->now()->getTimestamp() + 60, $name, $type);
-    $cache = new Cache($clock, $store);
+    $cache = new Cache(Clients::config(), $clock, $store);
 
     expect([$cache->get('example.com', 1), $cache->get('example.com', 1)])->toBe([null, null])
         ->and($store->reads)->toBe([cacheKey(), cacheKey()]);
@@ -238,7 +250,46 @@ it('counts no seconds gone for a value written by a clock ahead of its own, and 
     $now = $clock->now()->getTimestamp();
     $store = new Store();
     $store->values[cacheKey()] = cacheValue($now + 60, at: $now + 100, ttls: [300, 30]);
-    $hit = new Cache($clock, $store)->get('example.com', 1);
+    $hit = new Cache(Clients::config(), $clock, $store)->get('example.com', 1);
 
     expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([60, [60, 30]]);
+});
+
+it('keeps the shared answers of other servers apart and shares those of the same servers in another order', function (array $servers, bool $hit): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $store = new Store();
+    new Cache(Clients::config(['192.0.2.53', '[2001:db8::53]:5353']), $clock, $store)->put(cacheAnswer());
+    $seen = new Cache(Clients::config($servers), $clock, $store)->get('example.com', 1);
+
+    expect($seen instanceof Outcome)->toBe($hit)
+        ->and($store->writes[0][1]['servers'] ?? null)->toBe(cacheScope('192.0.2.53 53', '2001:db8::53 5353'));
+})->with([
+    'the same servers in another order' => [['[2001:db8::53]:5353', '192.0.2.53'], true],
+    'another server' => [['192.0.2.99'], false],
+    'one of the two' => [['192.0.2.53'], false],
+    'the same address on another port' => [['192.0.2.53', '[2001:db8::53]:53'], false],
+]);
+
+it('empties memory and misses the shared answer made under the old servers when the servers in force change, and keeps memory when only another setting does', function (): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $store = new Store();
+    $machine = new class {
+        public Config $config;
+    };
+    $machine->config = Config::of(['192.0.2.53'], [], 1, 5, 1, false);
+    $cache = new Cache(static fn(): Config => $machine->config, $clock, $store);
+    $alone = new Cache(static fn(): Config => $machine->config, $clock);
+    $cache->put(cacheAnswer());
+    $alone->put(cacheAnswer());
+    $machine->config = Config::of(['192.0.2.53'], ['corp.example'], 2, 3, 2, true);
+    $kept = [$cache->get('example.com', 1)?->source, $alone->get('example.com', 1)?->source, $store->reads];
+    $machine->config = Config::of(['192.0.2.99'], [], 1, 5, 1, false);
+    $moved = [$cache->get('example.com', 1), $alone->get('example.com', 1)];
+    $machine->config = Config::of(['192.0.2.53'], [], 1, 5, 1, false);
+    $back = [$cache->get('example.com', 1)?->source, $alone->get('example.com', 1)];
+
+    expect($kept)->toBe([Source::Cache, Source::Cache, []])
+        ->and($moved)->toBe([null, null])
+        ->and($back)->toBe([Source::Cache, null])
+        ->and($store->reads)->toHaveCount(2);
 });

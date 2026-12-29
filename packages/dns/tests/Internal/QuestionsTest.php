@@ -420,7 +420,7 @@ it('answers the second identical question from the cache, asking no server, and 
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->a('192.0.2.1', 120)->bytes(),
         static function (NameServer $server) use ($events): array {
-            $questions = new Questions(Clients::to([$server->server]), new Reports(events: $events), 32, new Cache(new FakeClock('2027-01-01 00:00:00')));
+            $questions = new Questions(Clients::to([$server->server]), new Reports(events: $events), 32, new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00')));
             $first = $questions->ask('example.com', 1, new Trace());
             $second = $questions->ask('EXAMPLE.com', 1, new Trace());
 
@@ -437,7 +437,7 @@ it('asks the server again once the 60 s TTL has passed on the resolver clock, an
         static fn(Query $query): string => $query->reply()->a('192.0.2.1', 60)->bytes(),
         static function (NameServer $server): array {
             $clock = new FakeClock('2027-01-01 00:00:00');
-            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache($clock));
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), $clock));
             $asked = [];
 
             foreach ([0, 59, 1] as $seconds) {
@@ -457,7 +457,7 @@ it('asks the server for every question when the TTL is 0 or has its top bit set'
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->record(1, "\xc0\x00\x02\x01", $ttl)->bytes(),
         static function (NameServer $server): array {
-            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(new FakeClock('2027-01-01 00:00:00')));
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00')));
             $outcomes = array_map(static fn(): Outcome => $questions->ask('example.com', 1, new Trace()), range(1, 3));
 
             return [array_map(static fn(Outcome $outcome): array => [$outcome->source, count($outcome->records), $outcome->ttl], $outcomes), count($server->asked)];
@@ -470,7 +470,7 @@ it('asks the server for every question when the TTL is 0 or has its top bit set'
 it('remembers that every server was silent for 1 s and that every server failed for 5 s on the resolver clock, with the 50 ms server timeout real and far below either', function (Closure $run, Closure $script, string $failure, int $held): void {
     $seen = $run(static fn(): array => NameServer::serve($script, static function (NameServer $server) use ($held): array {
         $clock = new FakeClock('2027-01-01 00:00:00');
-        $questions = new Questions(Clients::to([$server->server], 0.05), new Reports(), 32, new Cache($clock));
+        $questions = new Questions(Clients::to([$server->server], 0.05), new Reports(), 32, new Cache(Clients::config(), $clock));
         $first = $questions->ask('example.com', 1, new Trace());
         $clock->advance($held - 1);
         $kept = $questions->ask('example.com', 1, new Trace());
@@ -497,7 +497,7 @@ it('caches the real answer alone when forged replies come before it, and a timeo
             ...($real ? [$query->reply()->a('192.0.2.1')->bytes()] : []),
         ],
         static function (NameServer $server): array {
-            $cache = new Cache(new FakeClock('2027-01-01 00:00:00'));
+            $cache = new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'));
             $questions = new Questions(Clients::to([$server->server], 0.05), new Reports(), 32, $cache);
             $questions->ask('example.com', 1, new Trace());
             $kept = $cache->get('example.com', 1);
@@ -518,7 +518,7 @@ it('keeps an answer reached through an alias for the alias TTL of 30 s, not the 
         static fn(Query $query): string => $query->reply()->record(5, Names::wire('web.example.com'), 30)->record(1, "\xc0\x00\x02\x01", 300, 'web.example.com')->bytes(),
         static function (NameServer $server): array {
             $clock = new FakeClock('2027-01-01 00:00:00');
-            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache($clock));
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), $clock));
             $first = $questions->ask('www.example.com', 1, new Trace());
             $clock->advance(29);
             $kept = $questions->ask('www.example.com', 1, new Trace());
@@ -541,7 +541,7 @@ it('answers the task that waits before the task that led writes the shared cache
             $entered = true;
             Task::sleep(10);
         };
-        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(new FakeClock('2027-01-01 00:00:00'), $store));
+        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'), $store));
 
         return Scope::open(static function (Scope $scope) use ($questions, $server, $gate, &$entered): array {
             $leader = $scope->spawn(static fn(): Outcome => $questions->ask('example.com', 1, new Trace()));
@@ -573,7 +573,7 @@ it('answers the task that waits and throws to the task that led what a shared ca
         $store->setting = static function (): void {
             throw new RuntimeException('The store is broken.');
         };
-        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(new FakeClock('2027-01-01 00:00:00'), $store));
+        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00'), $store));
 
         return Scope::open(static function (Scope $scope) use ($questions, $server, $gate): array {
             $leader = $scope->spawn(static function () use ($questions): string {
