@@ -189,3 +189,25 @@ it('refuses a TlsServer protocol with a comma, an empty one, and one that is not
         expect($error->option)->toBe('alpn');
     });
 })->with(['a comma' => ['h2,http/1.1'], 'empty' => [''], 'not a string' => [2]]);
+
+it('refuses a TlsServer protocol with a NUL byte, where PHP would end the list it offers, and shows the name escaped', function (): void {
+    $issued = Certificates::issue(['a.test']);
+    $certificate = new Certificate($issued->chain, $issued->key);
+
+    expect(static fn() => new TlsServer($certificate, alpn: ['h2', "zz\0junk"]))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('alpn')
+            ->and($error->reason)->toContain('with no comma or NUL byte')->toContain("not 'zz\\x00junk'")
+            ->and($error->getMessage())->not->toContain("\0");
+    });
+});
+
+it('takes every other byte in a TlsServer protocol name, and shows a name it refuses for another reason escaped too', function (): void {
+    $issued = Certificates::issue(['a.test']);
+    $certificate = new Certificate($issued->chain, $issued->key);
+
+    expect(new TlsServer($certificate, alpn: ["\x0a\x0a", "\xff\x01 h2"])->alpn)->toBe(["\x0a\x0a", "\xff\x01 h2"])
+        ->and(static fn() => new TlsServer($certificate, alpn: ["h2,\x1b[31m"]))->toThrow(static function (InvalidOption $error): void {
+            expect($error->reason)->toContain("not 'h2,\\x1b[31m'");
+        })
+        ->and(static fn() => new TlsServer($certificate, alpn: [2]))->toThrow(InvalidOption::class, 'not 2.');
+});

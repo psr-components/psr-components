@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Async\Net;
 
 use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Internal\Quote;
 
 final readonly class TlsServer
 {
@@ -39,8 +40,8 @@ final readonly class TlsServer
         $protocols = [];
 
         foreach ($alpn as $protocol) {
-            if (!is_string($protocol) || preg_match('/\A[^,]{1,255}\z/', $protocol) !== 1) {
-                throw new InvalidOption('alpn', sprintf('takes protocol names of 1 to 255 bytes with no comma, such as h2 or http/1.1, not %s', var_export($protocol, true)));
+            if (!is_string($protocol) || preg_match('/\A[^,\x00]{1,255}\z/', $protocol) !== 1) {
+                throw new InvalidOption('alpn', sprintf('takes protocol names of 1 to 255 bytes with no comma or NUL byte, such as h2 or http/1.1, not %s', is_string($protocol) ? sprintf("'%s'", Quote::bytes($protocol)) : var_export($protocol, true)));
             }
 
             $protocols[] = $protocol;
