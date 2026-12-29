@@ -102,10 +102,10 @@ final readonly class Mdns implements Backend
 
         foreach ($types as $type) {
             $reply = $replies[$type] ?? null;
-            $records = $reply['records'] ?? [];
+            $records = $reply === null || $reply['broken'] ? [] : $reply['records'];
             $failure = match (true) {
                 $reply === null => new LookupTimedOut($name, $type, $seconds, $trace->tries()),
-                $records === [] && $reply['error'] !== null => new LookupFailed($name, $type, $trace->tries()),
+                $reply['broken'] || ($records === [] && $reply['error'] !== null) => new LookupFailed($name, $type, $trace->tries()),
                 default => null,
             };
             $outcome = new Outcome($name, $type, Source::System, $this->path, $elapsed, $records, $records === [] ? null : true, $failure);
@@ -119,7 +119,7 @@ final readonly class Mdns implements Backend
     /**
      * @param non-empty-list<int> $types
      *
-     * @return array<int, array{records: list<RecordInterface>, error: ?string}>
+     * @return array<int, array{records: list<RecordInterface>, error: ?string, broken: bool}>
      */
     private function read(Connection $connection, int $answer, array $types, int $until, Trace $trace): array
     {
@@ -174,12 +174,20 @@ final readonly class Mdns implements Backend
                         throw new Unusable(self::SERVICE, 'more replies than any answer holds');
                     }
 
-                    $replies[$type] ??= ['records' => [], 'error' => null];
+                    $replies[$type] ??= ['records' => [], 'error' => null, 'broken' => false];
 
                     if ($error === 0 && ($flags & self::ADD) === 0) {
                         $replies[$type]['records'] = self::withdraw($replies[$type]['records'], $owner, $type, $rdata);
                     } elseif ($error === 0) {
-                        $replies[$type]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
+                        try {
+                            $replies[$type]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
+                        } catch (Malformed) {
+                            if (!$replies[$type]['broken']) {
+                                $trace->add($this->path, Trace::MALFORMED);
+                            }
+
+                            $replies[$type]['broken'] = true;
+                        }
                     } elseif ($error !== -65554 && $error !== -65538) {
                         $replies[$type]['error'] ??= \sprintf('error %d', $error);
                         $trace->add($this->path, \sprintf('error %d', $error));
@@ -242,11 +250,7 @@ final readonly class Mdns implements Backend
 
     private static function record(string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
     {
-        try {
-            $record = Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata);
-        } catch (Malformed $malformed) {
-            throw new Unusable(self::SERVICE, 'a record in a reply is malformed: ' . $malformed->what);
-        }
+        $record = Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata);
 
         if ($record instanceof Aaaa && $index > 0 && \ord($rdata[0]) === 0xFE && (\ord($rdata[1]) & 0xC0) === 0x80) {
             return new Aaaa($record->name, 28, $record->ttl, $record->data, $record->address . '%' . $index);

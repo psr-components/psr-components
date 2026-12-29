@@ -448,8 +448,44 @@ it('finds the service unusable when it answers outside its protocol, and reports
     'another operation than the reply expected' => [static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply($request['op'] === 15 ? 68 : 72, 0x2, 0, 0, 'example.com.', 1, "\x7f\0\0\1", 60)], 'a reply has another operation than the request it answers'],
     'a length of 66,001' => [static fn(array $request): array => [MdnsPeer::code(0), pack('NNNN', 1, 66_001, 0, $request['op'] === 15 ? 72 : 68) . str_repeat("\0", 12)], 'a reply is 66001 bytes long, over 66000'],
     'a data length past the body' => [static fn(array $request): array => [MdnsPeer::code(0), mdnsWrap($request['op'] === 15 ? 72 : 68, pack('NNN', 2, 0, 0) . "example.com.\0" . pack('nnn', 1, 1, 9) . "\x7f\0\0\1" . pack('N', 60))], 'a reply does not hold what its lengths say'],
-    'an A record of five bytes' => [static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply($request['op'] === 15 ? 72 : 68, 0x2, 0, 0, 'example.com.', 1, "\x7f\0\0\1\0", 60)], 'a record in a reply is malformed: an A record is not 4 bytes long'],
 ]);
+
+it('fails the family of a record its data does not hold, as an answer the zone gave, while the other family still answers', function (Closure $run): void {
+    $events = new FakeEventDispatcher();
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => $request['op'] === 15
+            ? [
+                MdnsPeer::code(0),
+                MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, "\x7f\0\0\1\0", 60),
+                MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.1'), 60),
+                MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, "\x7f\0", 60),
+                MdnsPeer::reply(72, 0x2, 0, 0, 'example.com.', 28, (string) inet_pton('2001:db8::1'), 60),
+            ]
+            : [MdnsPeer::code(0), MdnsPeer::reply(68, 0x2, 0, 0, 'example.com.', 1, "\x7f\0\0\1\0", 60)],
+        static function (MdnsPeer $peer) use ($events): array {
+            $mdns = mdnsTo($peer, reports: new Reports(events: $events));
+            [$a, $aaaa] = $mdns->addresses('example.com', new Trace());
+            $record = $mdns->records('example.com', 1, new Trace());
+
+            return [
+                mdnsSeen($a),
+                mdnsSeen($aaaa),
+                mdnsSeen($record),
+                array_map(static fn(Outcome $outcome): ?array => $outcome->failure instanceof LookupFailed ? $outcome->failure->tries : null, [$a, $aaaa, $record]),
+                array_map(static fn(object $event): string => $event::class, $events->dispatched()),
+            ];
+        },
+    ));
+    $tries = [['server' => Machine::path('mdns.sock'), 'outcome' => 'malformed reply']];
+
+    expect($seen)->toBe([
+        ['example.com', 1, Source::System, Machine::path('mdns.sock'), null, [], LookupFailed::class],
+        ['example.com', 28, Source::System, Machine::path('mdns.sock'), true, ['2001:db8::1'], null],
+        ['example.com', 1, Source::System, Machine::path('mdns.sock'), null, [], LookupFailed::class],
+        [$tries, null, $tries],
+        [QuestionFailed::class, QuestionAnswered::class, QuestionFailed::class],
+    ]);
+})->with(Backends::runners());
 
 it('finds a reply unusable whatever length of its body falls short', function (Closure $run, string $body): void {
     $seen = $run(static fn(): ?array => MdnsPeer::serve(
