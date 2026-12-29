@@ -69,6 +69,7 @@ final class Cache
                 'v' => self::VERSION,
                 'name' => strtolower($outcome->name),
                 'type' => $outcome->type,
+                'at' => $now,
                 'expires' => $now + $outcome->ttl,
                 'exists' => $outcome->exists,
                 'records' => array_map(static fn(RecordInterface $record): array => [$record->name, $record->type, $record->ttl, base64_encode($record->data)], $outcome->records),
@@ -101,12 +102,12 @@ final class Cache
             return null;
         }
 
-        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($expires = $value['expires'] ?? null)) {
+        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($at = $value['at'] ?? null) || !\is_int($expires = $value['expires'] ?? null)) {
             return null;
         }
 
         $exists = $value['exists'];
-        $records = self::records($value['records'] ?? null, $expires - $now);
+        $records = self::records($value['records'] ?? null, max(0, $now - $at), $at > $now ? $expires - $now : PHP_INT_MAX);
 
         if (($exists !== null && !\is_bool($exists)) || $expires <= $now || $expires - $now > self::DAY || $records === null) {
             return null;
@@ -116,7 +117,7 @@ final class Cache
     }
 
     /** @return list<RecordInterface>|null */
-    private static function records(mixed $values, int $left): ?array
+    private static function records(mixed $values, int $gone, int $most): ?array
     {
         if (!\is_array($values) || !array_is_list($values)) {
             return null;
@@ -130,13 +131,14 @@ final class Cache
             }
 
             $bytes = base64_decode($value[3], true);
+            $ttl = \is_int($value[2]) ? min($value[2] - $gone, $most) : 0;
 
-            if (!\is_int($value[1]) || $value[1] < 0 || $value[1] > 0xffff || !\is_int($value[2]) || $value[2] < 0 || $bytes === false) {
+            if (!\is_int($value[1]) || $value[1] < 0 || $value[1] > 0xffff || $ttl < 1 || $bytes === false) {
                 return null;
             }
 
             try {
-                $records[] = Records::from($value[0], $value[1], min($value[2], $left), $bytes);
+                $records[] = Records::from($value[0], $value[1], $ttl, $bytes);
             } catch (Malformed) {
                 return null;
             }

@@ -31,10 +31,13 @@ function cacheKey(string $name = 'example.com', int $type = 1): string
     return 'dns.' . substr(hash('sha256', $name . "\0" . $type), 0, 40);
 }
 
-/** @return array{v: int, name: string, type: int, expires: int, exists: bool, records: list<array{string, int, int, string}>} */
-function cacheValue(int $expires, string $name = 'example.com', int $type = 1): array
+/**
+ * @param list<int> $ttls
+ * @return array{v: int, name: string, type: int, at: int, expires: int, exists: bool, records: list<array{string, int, int, string}>}
+ */
+function cacheValue(int $expires, string $name = 'example.com', int $type = 1, ?int $at = null, array $ttls = [300]): array
 {
-    return ['v' => 1, 'name' => $name, 'type' => $type, 'expires' => $expires, 'exists' => true, 'records' => [['example.com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]];
+    return ['v' => 1, 'name' => $name, 'type' => $type, 'at' => $at ?? $expires - 60, 'expires' => $expires, 'exists' => true, 'records' => array_map(static fn(int $ttl): array => ['example.com', 1, $ttl, base64_encode("\xc0\x00\x02\x01")], $ttls)];
 }
 
 it('keeps an answer for its smallest TTL and returns the time that remains', function (): void {
@@ -114,7 +117,7 @@ it('keeps 4,096 answers by default and drops the first on the 4,097th write', fu
     expect([$cache->get('n1.example', 1), $cache->get('n2.example', 1)?->source, $cache->get('n4097.example', 1)?->source])->toBe([null, Source::Cache, Source::Cache]);
 });
 
-it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 with its question, its lifetime as the TTL and an absolute expiry', function (): void {
+it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 with its question, its lifetime as the TTL, the second it was written and an absolute expiry', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
     new Cache($clock, $store)->put(cacheAnswer('Example.COM'));
@@ -123,13 +126,13 @@ it('writes an answer to the shared cache under dns. and 40 hex characters of SHA
         ->and($store->writes[0][0])->toMatch('/^dns\.[0-9a-f]{40}$/')
         ->and($store->writes[0][0])->toBe(cacheKey())
         ->and($store->writes[0][2])->toBe(60)
-        ->and($store->writes[0][1])->toBe(['v' => 1, 'name' => 'example.com', 'type' => 1, 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
+        ->and($store->writes[0][1])->toBe(['v' => 1, 'name' => 'example.com', 'type' => 1, 'at' => $clock->now()->getTimestamp(), 'expires' => $clock->now()->getTimestamp() + 60, 'exists' => true, 'records' => [
             ['Example.COM', 1, 300, base64_encode("\xc0\x00\x02\x01")],
             ['Example.COM', 1, 60, base64_encode("\xc0\x00\x02\x02")],
         ]]);
 });
 
-it('reads an answer another cache shared when memory has nothing, no record outliving the expiry, and copies it into memory', function (): void {
+it('reads an answer another cache shared when memory has nothing, each record less the seconds since it was written, and copies it into memory', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
     new Cache($clock, $store)->put(cacheAnswer());
@@ -138,8 +141,8 @@ it('reads an answer another cache shared when memory has nothing, no record outl
     $hit = $other->get('example.com', 1);
     $again = $other->get('EXAMPLE.com', 1);
 
-    expect([$hit?->name, $hit?->source, $hit?->server, $hit?->exists, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe(['example.com', Source::Cache, null, true, 50, [50, 50]])
-        ->and([$again?->source, $again === null ? null : cacheTtls($again)])->toBe([Source::Cache, [50, 50]])
+    expect([$hit?->name, $hit?->source, $hit?->server, $hit?->exists, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe(['example.com', Source::Cache, null, true, 50, [290, 50]])
+        ->and([$again?->source, $again === null ? null : cacheTtls($again)])->toBe([Source::Cache, [290, 50]])
         ->and($store->reads)->toBe([cacheKey()]);
 });
 
@@ -177,6 +180,9 @@ it('takes a shared value only of its own shape and version, within a day of its 
     'no version' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['v' => true]), false],
     'no name' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['name' => true]), false],
     'no type' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['type' => true]), false],
+    'no second it was written' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['at' => true]), false],
+    'a second it was written that is no integer' => [static fn(int $now): array => ['at' => (string) $now] + cacheValue($now + 60), false],
+    'a record whose TTL ran out before the expiry' => [static fn(int $now): array => cacheValue($now + 60, at: $now - 300), false],
     'no exists' => [static fn(int $now): array => array_diff_key(cacheValue($now + 60), ['exists' => true]), false],
     'an exists that is no boolean' => [static fn(int $now): array => ['exists' => 'yes'] + cacheValue($now + 60), false],
     'an expiry that is no integer' => [static fn(int $now): array => ['expires' => (string) ($now + 60)] + cacheValue($now + 60), false],
@@ -226,3 +232,13 @@ it('takes a shared value that names another question as a miss and copies nothin
     'the name in other letters' => ['Example.com', 1],
     'another type' => ['example.com', 28],
 ]);
+
+it('counts no seconds gone for a value written by a clock ahead of its own, and gives no record more than the expiry leaves', function (): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $now = $clock->now()->getTimestamp();
+    $store = new Store();
+    $store->values[cacheKey()] = cacheValue($now + 60, at: $now + 100, ttls: [300, 30]);
+    $hit = new Cache($clock, $store)->get('example.com', 1);
+
+    expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([60, [60, 30]]);
+});
