@@ -24,7 +24,7 @@ final class Container implements ContainerInterface
 
     private ?Instances $instances = null;
 
-    private ?Container $root = null;
+    private ?self $root = null;
 
     /**
      * @param array<array-key, mixed> $definitions
