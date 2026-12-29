@@ -15,6 +15,7 @@ use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Busy;
 use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Readability;
@@ -128,6 +129,75 @@ it('tries again at once while fewer than 129 tries in a row take nothing from a 
     '128 tries in a row' => [array_fill(0, 129, true), []],
     '130 tries in a row' => [array_fill(0, 131, true), [1, 2]],
     '130 tries in a row, a look that finds nothing, and 130 more' => [[...array_fill(0, 131, true), false, ...array_fill(0, 131, true)], [1, 2, 1, 2]],
+]);
+
+it('answers null when its timeout passes, without trying 128 times first, an accept that takes nothing from a listener that stays readable while another task keeps every turn of the loop busy', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = Pairs::sockets();
+        fwrite($far, 'x');
+        $via = new StreamOperations();
+        $listener = new Listener($via->adopt($near), $via);
+        $busy = new Busy($scope, 2_000_000);
+        $asked = Readability::$asked;
+        $began = hrtime(true);
+        $accepted = $listener->accept(timeout: 0.01);
+        $waited = hrtime(true) - $began;
+        $asked = Readability::$asked - $asked;
+        $busy->stop();
+        $listener->close();
+        fclose($far);
+
+        return [$accepted, $waited >= 10_000_000, $waited < 110_000_000, $asked < 64];
+    }, timeout: 5));
+
+    expect($seen)->toBe([null, true, true, true]);
+})->with(Readability::asTheSystemSays());
+
+it('stops within a turn of the loop an accept that is trying again without a pause: with Cancelled when its task is cancelled, with SocketClosed when another task closes the listener', function (Closure $run, bool $close, string $expected): void {
+    $seen = [];
+
+    foreach ([3, 4, 5, 6, 7] as $turns) {
+        $seen[] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($turns, $close): array {
+            [$near, $far] = Pairs::sockets();
+            fwrite($far, 'x');
+            $via = new StreamOperations();
+            $listener = new Listener($via->adopt($near), $via);
+            $asked = Readability::$asked;
+            $accepting = $scope->spawn(static function () use ($listener): string {
+                try {
+                    $listener->accept(timeout: 1);
+
+                    return 'accepted or timed out';
+                } catch (Throwable $thrown) {
+                    return $thrown::class;
+                }
+            });
+
+            for ($turn = 0; $turn < $turns; ++$turn) {
+                Task::sleep(0);
+            }
+
+            $tried = Readability::$asked - $asked;
+
+            if ($close) {
+                $listener->close();
+            } else {
+                $accepting->cancel();
+            }
+
+            $ended = $accepting->await();
+            $asked = Readability::$asked - $asked;
+            $listener->close();
+            fclose($far);
+
+            return [$ended, $tried >= 2, $tried < 128, $asked - $tried <= 1];
+        }, timeout: 3));
+    }
+
+    expect($seen)->toBe(array_fill(0, 5, [$expected, true, true, true]));
+})->with(Readability::asTheSystemSays())->with([
+    'cancelled' => [false, Cancelled::class],
+    'closed by another task' => [true, SocketClosed::class],
 ]);
 
 it('ends with SocketClosed, however many turns pass before another task closes the listener, an accept that took nothing and looked again', function (Closure $run): void {
