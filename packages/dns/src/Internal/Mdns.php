@@ -38,6 +38,8 @@ final readonly class Mdns implements Backend
 
     private const int ADD = 0x2;
 
+    private const int ANY = 255;
+
     /** @param Closure(): float $serverTimeout */
     public function __construct(private string $path, private Closure $serverTimeout, private Reports $reports) {}
 
@@ -169,27 +171,29 @@ final readonly class Mdns implements Backend
                 [$flags, $index, $error, $owner, $type, $class, $rdata, $ttl] = self::reply(substr($buffer, $at + self::HEADER, $size));
                 $at += self::HEADER + $size;
 
-                if ($class === 1 && \in_array($type, $types, true)) {
+                $family = $types === [self::ANY] ? self::ANY : $type;
+
+                if ($class === 1 && \in_array($family, $types, true)) {
                     if (++$kept > self::REPLIES) {
                         throw new Unusable(self::SERVICE, 'more replies than any answer holds');
                     }
 
-                    $replies[$type] ??= ['records' => [], 'error' => null, 'broken' => false];
+                    $replies[$family] ??= ['records' => [], 'error' => null, 'broken' => false];
 
                     if ($error === 0 && ($flags & self::ADD) === 0) {
-                        $replies[$type]['records'] = self::withdraw($replies[$type]['records'], $owner, $type, $rdata);
+                        $replies[$family]['records'] = self::withdraw($replies[$family]['records'], $owner, $type, $rdata);
                     } elseif ($error === 0) {
                         try {
-                            $replies[$type]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
+                            $replies[$family]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
                         } catch (Malformed) {
-                            if (!$replies[$type]['broken']) {
+                            if (!$replies[$family]['broken']) {
                                 $trace->add($this->path, Trace::MALFORMED);
                             }
 
-                            $replies[$type]['broken'] = true;
+                            $replies[$family]['broken'] = true;
                         }
                     } elseif ($error !== -65554 && $error !== -65538) {
-                        $replies[$type]['error'] ??= \sprintf('error %d', $error);
+                        $replies[$family]['error'] ??= \sprintf('error %d', $error);
                         $trace->add($this->path, \sprintf('error %d', $error));
                     }
                 }

@@ -217,6 +217,34 @@ it('asks a record request for exactly the type and skips the aliases on the way 
     ]);
 })->with(Backends::runners());
 
+it('takes every reply of the batch as the answer to a record request for type ANY, each record of its own type', function (Closure $run, array $answer, array $expected): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => [MdnsPeer::code(0), ...$answer],
+        static function (MdnsPeer $peer): array {
+            $outcome = mdnsTo($peer)->records('example.com', 255, new Trace());
+
+            $seen = mdnsSeen($outcome);
+            unset($seen[3]);
+
+            return [[$outcome->server === $peer->path, ...array_values($seen)], array_map(static fn(RecordInterface $record): int => $record->type, $outcome->records), $peer->requests[0]['type'] ?? null];
+        },
+    ));
+
+    expect($seen)->toBe($expected);
+})->with(Backends::runners())->with([
+    'records of three types' => [[
+        MdnsPeer::reply(68, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.1'), 60),
+        MdnsPeer::reply(68, 0x3, 0, 0, 'example.com.', 28, (string) inet_pton('2001:db8::1'), 60),
+        MdnsPeer::reply(68, 0x2, 0, 0, 'example.com.', 15, "\0\x0a\2mx\7example\3com\0", 60),
+    ], [[true, 'example.com', 255, Source::System, true, ['192.0.2.1', '2001:db8::1', '10 mx.example.com'], null], [1, 28, 15], 255]],
+    'nothing of type ANY' => [[MdnsPeer::reply(68, 0x2, 0, -65554, 'example.com.', 255, '', 60)], [[true, 'example.com', 255, Source::System, null, [], null], [], 255]],
+    'nothing of three types' => [[
+        MdnsPeer::reply(68, 0x3, 0, -65554, 'example.com.', 28, '', 60),
+        MdnsPeer::reply(68, 0x3, 0, -65554, 'example.com.', 1, '', 60),
+        MdnsPeer::reply(68, 0x2, 0, -65554, 'example.com.', 15, '', 60),
+    ], [[true, 'example.com', 255, Source::System, null, [], null], [], 255]],
+]);
+
 it('answers a record request with no records, no failure and exists null on a reply that says there is nothing of that type', function (Closure $run, int $error): void {
     $seen = $run(static fn(): array => MdnsPeer::serve(
         static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply(68, 0x2, 0, $error, 'example.com.', 16, '', 60)],
@@ -512,4 +540,22 @@ it('asks this Mac\'s own mDNSResponder for localhost and for a name under invali
         [['localhost', 1, Source::System, $path, true, ['127.0.0.1'], null], ['localhost', 28, Source::System, $path, true, ['::1'], null]],
         [['nothing.invalid', 1, Source::System, $path, null, [], null], ['nothing.invalid', 28, Source::System, $path, null, [], null]],
     ]);
+})->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Darwin' || !file_exists(Platform::current()->mdns), 'needs macOS and its mDNSResponder socket');
+
+it('asks this Mac\'s own mDNSResponder for every record of localhost and of a name under invalid, with type ANY', function (Closure $run): void {
+    $path = Platform::current()->mdns;
+    $seen = $run(static function () use ($path): array {
+        $seen = [];
+
+        foreach (['localhost', 'nothing.invalid'] as $name) {
+            $outcome = mdnsTo($path)->records($name, 255, new Trace());
+            $records = array_map(static fn(RecordInterface $record): string => $record->type . ' ' . ($record instanceof A || $record instanceof Aaaa ? $record->address : bin2hex($record->data)), $outcome->records);
+            sort($records);
+            $seen[] = [$outcome->exists, $outcome->failure, $records];
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([[true, null, ['1 127.0.0.1', '28 ::1']], [null, null, []]]);
 })->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Darwin' || !file_exists(Platform::current()->mdns), 'needs macOS and its mDNSResponder socket');
