@@ -8,7 +8,6 @@ namespace PsrComponents\Tools\Bench;
 use PsrComponents\Benchmarks\Async\ColdStartBench;
 use PsrComponents\Benchmarks\Async\TcpBench;
 use PsrComponents\Benchmarks\Async\TimerBench;
-use PsrComponents\Benchmarks\Async\TlsBench;
 use PsrComponents\Benchmarks\Cache\ApcuBench;
 use PsrComponents\Benchmarks\Clock\ClockBench;
 use PsrComponents\Benchmarks\Container\ContainerBench;
