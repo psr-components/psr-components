@@ -435,7 +435,13 @@ it('fails its reader and a parked request as Closed when the connection is close
             Task::sleep(0.02);
             $results['parked'] = sessionSend($session, 5);
         });
-        Task::sleep(0.05);
+        $until = hrtime(true) + 5_000_000_000;
+
+        while ($session->streams() < 2 && hrtime(true) < $until) {
+            Task::sleep(0.001);
+        }
+
+        Task::pass();
         $connection->close();
 
         while (count($results) < 2) {
@@ -444,9 +450,15 @@ it('fails its reader and a parked request as Closed when the connection is close
 
         return $results;
     });
+    $seen = [];
 
-    expect(array_map(static fn(mixed $result): array => $result instanceof Failure ? [$result::class, $result->failure] : [get_debug_type($result), null], $results))
-        ->toBe(['reader' => [Failure::class, NetworkFailure::Closed], 'parked' => [Failure::class, NetworkFailure::Closed]])
+    foreach (['reader', 'parked'] as $task) {
+        $result = $results[$task] ?? null;
+        $seen[$task] = $result instanceof Failure ? [$result::class, $result->failure, $result->sent] : [get_debug_type($result), null, null];
+    }
+
+    expect($seen)
+        ->toBe(['reader' => [Failure::class, NetworkFailure::Closed, true], 'parked' => [Failure::class, NetworkFailure::Closed, true]])
         ->and($session->closed())->toBeTrue();
 });
 
