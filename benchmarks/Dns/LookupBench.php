@@ -10,6 +10,7 @@ use Amp\Dns\DnsRecord;
 use Amp\Dns\Rfc1035StubDnsResolver;
 use Amp\Dns\StaticDnsConfigLoader;
 use Amp\Future;
+use Closure;
 use Generator;
 use InvalidArgumentException;
 use PhpBench\Attributes\AfterMethods;
@@ -17,6 +18,9 @@ use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
+use PsrComponents\Async\Scope;
+use PsrComponents\Dns\Resolver;
+use PsrComponents\Dns\Type;
 use React\Async;
 use React\Dns\Model\Message;
 use React\Dns\Resolver\Factory;
@@ -48,11 +52,14 @@ final class LookupBench
 
     private ResolverInterface $react;
 
+    private ?Resolver $psr = null;
+
     public int $records = 0;
 
     /** @return Generator<string, array{name: string}> */
     public function implementations(): Generator
     {
+        yield 'psr-components' => ['name' => 'psr-components'];
         yield 'amphp' => ['name' => 'amphp'];
         yield 'react' => ['name' => 'react'];
     }
@@ -87,6 +94,7 @@ final class LookupBench
     public function openUncached(): void
     {
         match ($this->name) {
+            'psr-components' => $this->psr = $this->psrResolver(),
             'amphp' => $this->amphp = new Rfc1035StubDnsResolver(new NullCache(), $this->amphpConfig()),
             'react' => $this->react = new Factory()->create($this->server),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -96,6 +104,7 @@ final class LookupBench
     public function openCached(): void
     {
         match ($this->name) {
+            'psr-components' => $this->psr = $this->psrResolver(),
             'amphp' => $this->amphp = new Rfc1035StubDnsResolver(null, $this->amphpConfig()),
             'react' => $this->react = new Factory()->createCached($this->server),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -105,6 +114,9 @@ final class LookupBench
 
     public function tearDown(): void
     {
+        $this->psr?->close();
+        $this->psr = null;
+
         if (\is_resource($this->process)) {
             proc_terminate($this->process);
             proc_close($this->process);
@@ -156,6 +168,7 @@ final class LookupBench
         }
 
         $this->records = match ($this->name) {
+            'psr-components' => $this->psrConcurrent($names),
             'amphp' => $this->amphpConcurrent($names),
             'react' => $this->reactConcurrent($names),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
@@ -165,10 +178,19 @@ final class LookupBench
     private function lookUp(string $name): int
     {
         return match ($this->name) {
+            'psr-components' => \count($this->psr()->query($name, Type::A)),
             'amphp' => \count($this->amphp->query($name, DnsRecord::A)),
             'react' => self::reactCount($this->react->resolveAll($name, Message::TYPE_A)),
             default => throw new InvalidArgumentException("Unknown implementation \"{$this->name}\"."),
         };
+    }
+
+    /** @param list<string> $names */
+    private function psrConcurrent(array $names): int
+    {
+        $resolver = $this->psr();
+
+        return array_sum(Scope::all(array_map(static fn(string $name): Closure => static fn(): int => \count($resolver->query($name, Type::A)), $names)));
     }
 
     /** @param list<string> $names */
@@ -212,6 +234,16 @@ final class LookupBench
     private static function reactCount(PromiseInterface $promise): int
     {
         return \count(Async\await($promise));
+    }
+
+    private function psrResolver(): Resolver
+    {
+        return new Resolver(servers: [$this->server], hosts: false);
+    }
+
+    private function psr(): Resolver
+    {
+        return $this->psr ?? throw new RuntimeException('The psr-components resolver was not opened.');
     }
 
     private function amphpConfig(): StaticDnsConfigLoader
