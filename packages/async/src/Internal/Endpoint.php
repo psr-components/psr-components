@@ -41,7 +41,7 @@ final readonly class Endpoint
         $bracketed = str_starts_with($to, '[');
 
         if (preg_match('/\A(?:\[([^\[\]]+)\]|([^\[\]:]+)):([0-9]{1,5})\z/', $to, $match) !== 1 || str_contains($match[1] . $match[2], ':') !== $bracketed || (int) $match[3] < 1 || (int) $match[3] > 65_535) {
-            throw new InvalidOption('to', sprintf('takes an address and a port as receiveFrom() reports them (127.0.0.1:53, [::1]:53 or [fe80::1%%en0]:53), not %s', var_export($to, true)));
+            throw new InvalidOption('to', sprintf('takes an address and a port as receiveFrom() reports them (127.0.0.1:53 or [::1]:53), and for a link-local address with the zone added, which receiveFrom() never reports ([fe80::1%%en0]:53), not %s', var_export($to, true)));
         }
 
         return self::ip(Kind::Udp, $match[1] . $match[2], (int) $match[3], 'to', false);

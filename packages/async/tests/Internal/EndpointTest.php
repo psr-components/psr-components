@@ -110,6 +110,10 @@ it('reads a peer as receiveFrom() reports it, with a zone where the caller adds 
     'the highest port' => ['192.0.2.1:65535', '192.0.2.1', 65_535],
 ]);
 
+it('says in its refusal that receiveFrom() reports no zone, so that the caller adds the one a link-local peer needs', function (): void {
+    expect(static fn() => Endpoint::peer('127.0.0.1'))->toThrow(InvalidOption::class, "The to option takes an address and a port as receiveFrom() reports them (127.0.0.1:53 or [::1]:53), and for a link-local address with the zone added, which receiveFrom() never reports ([fe80::1%en0]:53), not '127.0.0.1'.");
+});
+
 it('refuses a peer that is not an IP address and a port as receiveFrom() reports them', function (string $to): void {
     expect(static fn() => Endpoint::peer($to))->toThrow(static function (InvalidOption $error): void {
         expect($error->option)->toBe('to');
