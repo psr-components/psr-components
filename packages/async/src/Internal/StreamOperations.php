@@ -318,7 +318,7 @@ final readonly class StreamOperations implements Operations
                 }
 
                 if ($written === false || ($written === 0 && $caught !== [])) {
-                    $socket->lost = true;
+                    $socket->gone = true;
 
                     throw new ConnectionLost((string) $socket->remote, detail: self::line(array_pop($caught) ?? ''));
                 }

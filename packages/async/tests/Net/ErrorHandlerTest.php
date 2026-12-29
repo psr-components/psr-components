@@ -143,6 +143,27 @@ it('throws ConnectionLost for a TLS write to a peer that is gone under an applic
     expect($lost)->toBeInstanceOf(ConnectionLost::class)->and($warnings)->toBe([]);
 })->with(Backends::runners())->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');
 
+it('reads and closes after a TLS write found the peer gone under an application handler that returns true, and calls it for nothing', function (Closure $run, Closure $pair): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        $b->write('last');
+        $b->close();
+        $seen = [Sockets::lose(static fn() => $a->write('x')) instanceof ConnectionLost];
+
+        try {
+            $seen[] = $a->read(timeout: 1);
+        } catch (ConnectionLost $lost) {
+            $seen[] = $lost::class;
+        }
+
+        $a->close();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([true, OPENSSL_VERSION_NUMBER >= 0x40000000 ? ConnectionLost::class : 'last'])->and($warnings)->toBe([]);
+})->with(Carriers::only('tls'))->skip(!extension_loaded('openssl'), 'ext-openssl is not loaded');
+
 it('throws TlsFailed carrying the handshake\'s warnings under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
     [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static fn(): ?TlsFailed => Scope::open(static function (Scope $scope): ?TlsFailed {
         $certificate = Certificates::issue(['localhost']);

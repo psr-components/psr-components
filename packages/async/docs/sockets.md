@@ -13,6 +13,8 @@ The runtime has its own TCP and Unix connections and listeners, TLS as a client 
 
 A read tells three endings apart. `''` is the end of the stream: the peer finished, and every later read returns `''` again. `ConnectionLost` is a peer that reset the connection or went away, and every later read throws it too. `SocketClosed` is this program closing the connection. Over TLS an empty read is weaker than it looks: see [reading over TLS](#reading-and-writing-over-tls).
 
+A write that finds the peer gone throws `ConnectionLost`, and so does every later write. It does not end reading: a read still returns what the peer had sent before it left, and after that the end or the loss, as the system reports it. A server that answers and closes while its client is still sending is the usual case, and the client reads that answer after its write has failed. Over TLS that depends on OpenSSL, as [writing over TLS](#reading-and-writing-over-tls) says.
+
 A timeout is in seconds and is real time while the operation waits on a descriptor, also under a virtual clock, which stands still meanwhile. A read whose timeout passes with nothing to read returns `null` and loses nothing: bytes that arrive later go to the next read. A write whose timeout passes throws `TimedOut`, whose `$operation` is `write`, because part of the bytes may have gone. A negative timeout is `InvalidOption`.
 
 `timeout: 0` means do not wait. The operation takes or sends what it can at once and never suspends, so it is not a point where `Cancelled` reaches the task. A read answers `null` when nothing has arrived, and a write throws `TimedOut` when the system takes nothing; a write it takes only part of is [cut short](#cancellation-and-a-write-cut-short). With any other timeout, an operation that finds its peer ready and does not have to wait still lets the other tasks run now and then, so a task whose peer is always ready does not starve them.
@@ -160,6 +162,8 @@ A hello the server could not read (split across records, malformed, or stalled f
 **An empty read over TLS is not proof that the peer finished.** PHP reads a TLS stream cut short without `close_notify` as its end, the same `''` as a clean close, so anyone who can end the TCP connection can end the stream at a point of their choosing. A protocol over TLS carries its own length or terminator, as HTTP's `Content-Length` and chunked encoding do, and treats an end before it as a failure. A reset is still `ConnectionLost`.
 
 A write over TLS that times out or is canceled after OpenSSL took its record ends the connection's writing, even if none of it reached the network, because OpenSSL only ever retries that same record: later writes throw `ConnectionLost` with `$cut` set to `true`, and reads still work. A write still waiting for its turn leaves the connection as it was.
+
+After a write over TLS found the peer gone, OpenSSL 3 still reads what the peer had sent, as a plain connection does. OpenSSL 4 reads nothing more from a connection whose write failed: every read then throws `ConnectionLost`, and what had arrived is not delivered. A protocol that must have a peer's last words on OpenSSL 4 reads them before it writes again.
 
 ### Closing a secured connection
 
