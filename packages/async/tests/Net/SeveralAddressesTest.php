@@ -15,6 +15,7 @@ use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
 
@@ -190,6 +191,44 @@ it('ends every attempt when it is cancelled', function (Closure $run): void {
     });
 
     expect($seen)->toBe(['cancelled', 2, ['192.0.2.1', '192.0.2.5'], true]);
+})->with(Backends::runners());
+
+it('closes the winner at once, not when it is collected, when the race is cancelled after an attempt has won', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::sockets();
+        $race = null;
+        $via = new ScriptedOperations(new StreamOperations(), [
+            '192.0.2.6' => static function () use ($near, &$race): Socket {
+                $race?->cancel();
+
+                return new StreamOperations()->adopt($near);
+            },
+            '192.0.2.1' => Scripted::dead(),
+        ]);
+        unset($near);
+        gc_disable();
+
+        try {
+            $outcome = Scope::open(static function (Scope $scope) use ($via, &$race): string {
+                $race = $scope->spawn(static fn(): ?Socket => Attempts::race($via, Scripted::endpoints(80, '192.0.2.6', '192.0.2.1'), null, 20_000_000));
+
+                try {
+                    $race->await();
+                } catch (Cancelled) {
+                    return 'cancelled';
+                }
+
+                return 'finished';
+            }, timeout: 2);
+            stream_set_blocking($far, false);
+
+            return [$outcome, $via->dialled, fread($far, 1), feof($far)];
+        } finally {
+            gc_enable();
+        }
+    });
+
+    expect($seen)->toBe(['cancelled', ['192.0.2.6'], '', true]);
 })->with(Backends::runners());
 
 it('does not wait for the stagger with a timeout of 0', function (Closure $run): void {
