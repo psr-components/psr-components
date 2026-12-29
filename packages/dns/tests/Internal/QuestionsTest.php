@@ -22,6 +22,7 @@ use PsrComponents\Dns\Source;
 use PsrComponents\Dns\Tests\Support\Clients;
 use PsrComponents\Dns\Tests\Support\NameServer;
 use PsrComponents\Dns\Tests\Support\Query;
+use PsrComponents\Dns\Tests\Support\Store;
 use PsrComponents\EventDispatcher\Testing\FakeEventDispatcher;
 
 /** @return list<array{string, int, string}> */
@@ -529,4 +530,72 @@ it('keeps an answer reached through an alias for the alias TTL of 30 s, not the 
     ));
 
     expect($seen)->toBe([30, Source::Cache, 1, 2]);
+})->with(Backends::runners());
+
+it('answers the task that waits before the task that led writes the shared cache, and asks once, when the leader is cancelled inside a write that suspends', function (Closure $run): void {
+    $gate = questionsGate(static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes());
+    $seen = $run(static fn(): array => NameServer::serve($gate->script(), static function (NameServer $server) use ($gate): array {
+        $store = new Store();
+        $entered = false;
+        $store->setting = static function () use (&$entered): void {
+            $entered = true;
+            Task::sleep(10);
+        };
+        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(new FakeClock('2027-01-01 00:00:00'), $store));
+
+        return Scope::open(static function (Scope $scope) use ($questions, $server, $gate, &$entered): array {
+            $leader = $scope->spawn(static fn(): Outcome => $questions->ask('example.com', 1, new Trace()));
+            $waiter = $scope->spawn(static fn(): array => questionsRecords($questions->ask('example.com', 1, new Trace())));
+
+            while ($server->asked === []) {
+                Task::sleep(0.001);
+            }
+
+            $gate->release();
+
+            while (!$entered) {
+                Task::sleep(0.001);
+            }
+
+            $leader->cancel();
+
+            return [$waiter->await(), count($server->asked)];
+        });
+    }));
+
+    expect($seen)->toBe([[['example.com', 1, "\xc0\x00\x02\x01"]], 1]);
+})->with(Backends::runners());
+
+it('answers the task that waits and throws to the task that led what a shared cache throws that is not a CacheException', function (Closure $run): void {
+    $gate = questionsGate(static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes());
+    $seen = $run(static fn(): array => NameServer::serve($gate->script(), static function (NameServer $server) use ($gate): array {
+        $store = new Store();
+        $store->setting = static function (): void {
+            throw new RuntimeException('The store is broken.');
+        };
+        $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(new FakeClock('2027-01-01 00:00:00'), $store));
+
+        return Scope::open(static function (Scope $scope) use ($questions, $server, $gate): array {
+            $leader = $scope->spawn(static function () use ($questions): string {
+                try {
+                    $questions->ask('example.com', 1, new Trace());
+                } catch (RuntimeException $broken) {
+                    return $broken->getMessage();
+                }
+
+                return 'answered';
+            });
+            $waiter = $scope->spawn(static fn(): array => questionsRecords($questions->ask('example.com', 1, new Trace())));
+
+            while ($server->asked === []) {
+                Task::sleep(0.001);
+            }
+
+            $gate->release();
+
+            return [$waiter->await(), $leader->await(), count($server->asked)];
+        });
+    }));
+
+    expect($seen)->toBe([[['example.com', 1, "\xc0\x00\x02\x01"]], 'The store is broken.', 1]);
 })->with(Backends::runners());

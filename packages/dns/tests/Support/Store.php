@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Dns\Tests\Support;
 
+use Closure;
 use DateInterval;
 use Override;
 use Psr\SimpleCache\CacheException;
@@ -23,6 +24,9 @@ final class Store implements CacheInterface
 
     public ?string $down = null;
 
+    /** @var (Closure(): void)|null */
+    public ?Closure $setting = null;
+
     #[Override]
     public function get(string $key, mixed $default = null): mixed
     {
@@ -36,6 +40,11 @@ final class Store implements CacheInterface
     public function set(string $key, mixed $value, DateInterval|int|null $ttl = null): bool
     {
         $this->fail('set');
+
+        if ($this->setting instanceof Closure) {
+            ($this->setting)();
+        }
+
         $this->writes[] = [$key, $value, $ttl];
         $this->values[$key] = $value;
 

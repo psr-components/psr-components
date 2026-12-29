@@ -115,10 +115,10 @@ final class Questions
             }
         }
 
-        $this->cache?->put($outcome);
         $this->outcomes[$line] = $outcome;
         unset($this->flights[$key]);
         $flight->wakeAll();
+        $this->cache?->put($outcome);
         $this->reports->question($outcome);
 
         return $outcome;
