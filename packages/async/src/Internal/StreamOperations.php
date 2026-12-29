@@ -213,6 +213,10 @@ final readonly class StreamOperations implements Operations
             return $this->take($listener);
         }
 
+        /** @var resource $stream */
+        $stream = $listener->stream;
+        $pause = 0;
+
         for (;;) {
             if (!$this->wait($strand, $listener, false, $until)) {
                 return null;
@@ -223,6 +227,20 @@ final readonly class StreamOperations implements Operations
             if ($accepted instanceof Socket) {
                 return $accepted;
             }
+
+            if (!$strand->loop->ready($stream, false, 0)) {
+                $pause = 0;
+
+                continue;
+            }
+
+            self::ensureOpen($listener);
+
+            if ($pause > 0) {
+                self::pause($strand, $listener, $pause, $until);
+            }
+
+            $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
         }
     }
 
