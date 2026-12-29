@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Dns\Record;
 
 use Override;
+use PsrComponents\Dns\Internal\Fields;
 use PsrComponents\Dns\RecordInterface;
 
 final readonly class A implements RecordInterface
@@ -21,4 +22,11 @@ final readonly class A implements RecordInterface
         public string $data,
         public string $address,
     ) {}
+
+    public static function of(string $name, string $address, int $ttl = 300): self
+    {
+        $data = Fields::address('address', $address, false);
+
+        return new self(Fields::name('name', $name), 1, Fields::ttl($ttl), $data, (string) inet_ntop($data));
+    }
 }

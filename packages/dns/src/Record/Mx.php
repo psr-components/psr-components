@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Dns\Record;
 
 use Override;
+use PsrComponents\Dns\Internal\Fields;
+use PsrComponents\Dns\Internal\Names;
 use PsrComponents\Dns\RecordInterface;
 
 final readonly class Mx implements RecordInterface
@@ -22,4 +24,12 @@ final readonly class Mx implements RecordInterface
         public int $preference,
         public string $exchange,
     ) {}
+
+    public static function of(string $name, int $preference, string $exchange, int $ttl = 300): self
+    {
+        $exchange = Fields::name('exchange', $exchange);
+        $data = pack('n', Fields::number('preference', $preference, 16)) . Names::wire($exchange);
+
+        return new self(Fields::name('name', $name), 15, Fields::ttl($ttl), $data, $preference, $exchange);
+    }
 }

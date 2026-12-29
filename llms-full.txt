@@ -2278,6 +2278,7 @@ final readonly class A implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $address;
+    public static function of(string $name, string $address, int $ttl = 300): self;
 }
 ```
 
@@ -2291,6 +2292,7 @@ final readonly class Aaaa implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $address;
+    public static function of(string $name, string $address, int $ttl = 300): self;
 }
 ```
 
@@ -2306,6 +2308,7 @@ final readonly class Caa implements \PsrComponents\Dns\RecordInterface
     public bool $critical;
     public string $tag;
     public string $value;
+    public static function of(string $name, string $tag, string $value, bool $critical = false, int $ttl = 300): self;
 }
 ```
 
@@ -2319,6 +2322,7 @@ final readonly class Cname implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $target;
+    public static function of(string $name, string $target, int $ttl = 300): self;
 }
 ```
 
@@ -2332,6 +2336,7 @@ final readonly class Dname implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $target;
+    public static function of(string $name, string $target, int $ttl = 300): self;
 }
 ```
 
@@ -2346,6 +2351,7 @@ final readonly class Mx implements \PsrComponents\Dns\RecordInterface
     public string $data;
     public int $preference;
     public string $exchange;
+    public static function of(string $name, int $preference, string $exchange, int $ttl = 300): self;
 }
 ```
 
@@ -2364,6 +2370,7 @@ final readonly class Naptr implements \PsrComponents\Dns\RecordInterface
     public string $services;
     public string $regexp;
     public string $replacement;
+    public static function of(string $name, int $order, int $preference, string $flags, string $services, string $regexp = '', string $replacement = '.', int $ttl = 300): self;
 }
 ```
 
@@ -2377,6 +2384,7 @@ final readonly class Ns implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $host;
+    public static function of(string $name, string $host, int $ttl = 300): self;
 }
 ```
 
@@ -2390,6 +2398,7 @@ final readonly class Ptr implements \PsrComponents\Dns\RecordInterface
     public int $ttl;
     public string $data;
     public string $host;
+    public static function of(string $name, string $host, int $ttl = 300): self;
 }
 ```
 
@@ -2402,6 +2411,7 @@ final readonly class Raw implements \PsrComponents\Dns\RecordInterface
     public int $type;
     public int $ttl;
     public string $data;
+    public static function of(string $name, \PsrComponents\Dns\Type|int $type, string $data, int $ttl = 300): self;
 }
 ```
 
@@ -2421,6 +2431,7 @@ final readonly class Soa implements \PsrComponents\Dns\RecordInterface
     public int $retry;
     public int $expire;
     public int $minimum;
+    public static function of(string $name, string $primary, string $mailbox, int $serial = 1, int $refresh = 7200, int $retry = 3600, int $expire = 1209600, int $minimum = 3600, int $ttl = 300): self;
 }
 ```
 
@@ -2437,6 +2448,7 @@ final readonly class Srv implements \PsrComponents\Dns\RecordInterface
     public int $weight;
     public int $port;
     public string $target;
+    public static function of(string $name, int $priority, int $weight, int $port, string $target, int $ttl = 300): self;
 }
 ```
 
@@ -2452,6 +2464,7 @@ final readonly class Sshfp implements \PsrComponents\Dns\RecordInterface
     public int $algorithm;
     public int $fingerprintType;
     public string $fingerprint;
+    public static function of(string $name, int $algorithm, int $fingerprintType, string $fingerprint, int $ttl = 300): self;
 }
 ```
 
@@ -2473,6 +2486,8 @@ final readonly class Svcb implements \PsrComponents\Dns\RecordInterface
     public array $ipv6Hints;
     public ?string $ech;
     public array $params;
+    public static function of(string $name, int $priority, string $target = '.', array $alpn = [], bool $defaultAlpn = true, ?int $port = null, array $ipv4Hints = [], array $ipv6Hints = [], ?string $ech = null, array $params = [], int $ttl = 300): self;
+    public static function https(string $name, int $priority, string $target = '.', array $alpn = [], bool $defaultAlpn = true, ?int $port = null, array $ipv4Hints = [], array $ipv6Hints = [], ?string $ech = null, array $params = [], int $ttl = 300): self;
 }
 ```
 
@@ -2489,6 +2504,7 @@ final readonly class Tlsa implements \PsrComponents\Dns\RecordInterface
     public int $selector;
     public int $matching;
     public string $certificate;
+    public static function of(string $name, int $usage, int $selector, int $matching, string $certificate, int $ttl = 300): self;
 }
 ```
 
@@ -2503,6 +2519,7 @@ final readonly class Txt implements \PsrComponents\Dns\RecordInterface
     public string $data;
     public array $strings;
     public string $text;
+    public static function of(string $name, string|array $strings, int $ttl = 300): self;
 }
 ```
 

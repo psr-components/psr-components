@@ -268,7 +268,7 @@ final class Records
     }
 
     /** @param array<int, string> $params */
-    private static function listed(string $mandatory, array $params): bool
+    public static function listed(string $mandatory, array $params): bool
     {
         $listed = true;
         $last = 0;
