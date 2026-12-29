@@ -8,6 +8,7 @@ use LogicException;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Scope;
+use Throwable;
 
 /** @internal */
 final class Attempts
@@ -43,9 +44,15 @@ final class Attempts
                 }
             }
         } else {
-            Scope::open(static function (Scope $scope) use ($attempts, $until, $stagger): void {
-                $attempts->stagger($scope, $until, $stagger);
-            });
+            try {
+                Scope::open(static function (Scope $scope) use ($attempts, $until, $stagger): void {
+                    $attempts->stagger($scope, $until, $stagger);
+                });
+            } catch (Throwable $thrown) {
+                $attempts->winner?->close();
+
+                throw $thrown;
+            }
         }
 
         return $attempts->outcome();
