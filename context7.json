@@ -11,6 +11,7 @@
     "packages/cache/tests",
     "packages/clock/tests",
     "packages/container/tests",
+    "packages/dns/tests",
     "packages/event-dispatcher/tests",
     "packages/http-client/tests",
     "packages/http-factory/tests",

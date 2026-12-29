@@ -2073,6 +2073,201 @@ final class InvalidExpectation extends \InvalidArgumentException
 }
 ```
 
+## psr-components/dns
+
+A non-blocking DNS resolver for PHP 8.5. It turns a host name into the addresses to try, answers a query for any record type and names an address, and it suspends only the task that asks, never the process.
+
+### Installation
+
+```bash
+composer require psr-components/dns
+```
+
+### Quickstart
+
+```php
+use PsrComponents\Dns\ResolverInterface;
+
+function connectTo(ResolverInterface $resolver, string $host, int $port)
+{
+    $address = $resolver->resolve($host)[0];
+
+    return stream_socket_client(str_contains($address, ':') ? "tcp://[$address]:$port" : "tcp://$address:$port");
+}
+```
+
+### Errors
+
+| Exception | Thrown when |
+| --- | --- |
+| `NameNotFound` | `resolve()` found no address for the name, or `reverse()` no name for the address; carries `name` |
+| `LookupFailed` | at least one server answered and none usefully (failure, refusal, nonsense); carries `name`, `type` and `tries`, what each server did |
+| `LookupTimedOut` | no answer arrived: every try stayed silent, or the call's `timeout` passed; carries `name`, `type`, `seconds` and `tries` |
+| `InvalidName` | the name cannot be a DNS name, or is outside ASCII and ext-intl is not loaded; `reason` says which |
+| `InvalidOption` | a constructor or call argument is wrong (a server that is not an address, a type out of range, an address `reverse()` cannot read); `option` names it |
+| `SystemUnsupported` | `Resolver::system()` on a system whose configuration the package cannot read (Windows); says to pass `servers` |
+| `ResolverClosed` | a lookup on, or cut off by, a closed resolver |
+
+`NameNotFound` implements `NameNotFoundExceptionInterface`, and all seven implement `ResolverExceptionInterface`.
+
+---
+
+Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/dns/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/dns/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/dns/LICENSE-APACHE).
+
+### API reference
+
+Generated from `src/`: every public type outside `Internal` namespaces, with its public constants, enum cases, properties and method signatures.
+
+```php
+namespace PsrComponents\Dns;
+
+interface NameNotFoundExceptionInterface extends ResolverExceptionInterface
+{
+}
+```
+
+```php
+namespace PsrComponents\Dns;
+
+interface RecordInterface
+{
+    public string $name {
+        get;
+    }
+    public int $type {
+        get;
+    }
+    public int $ttl {
+        get;
+    }
+    public string $data {
+        get;
+    }
+}
+```
+
+```php
+namespace PsrComponents\Dns;
+
+interface ResolverExceptionInterface extends \Throwable
+{
+}
+```
+
+```php
+namespace PsrComponents\Dns;
+
+interface ResolverInterface
+{
+    public function resolve(string $name): array;
+    public function query(string $name, int $type): array;
+}
+```
+
+```php
+namespace PsrComponents\Dns;
+
+enum Source : string
+{
+    case Cache = 'cache';
+    case Hosts = 'hosts';
+    case System = 'system';
+    case Server = 'server';
+}
+```
+
+```php
+namespace PsrComponents\Dns;
+
+enum Type : int
+{
+    case A = 1;
+    case Ns = 2;
+    case Cname = 5;
+    case Soa = 6;
+    case Ptr = 12;
+    case Mx = 15;
+    case Txt = 16;
+    case Aaaa = 28;
+    case Srv = 33;
+    case Naptr = 35;
+    case Dname = 39;
+    case Ds = 43;
+    case Sshfp = 44;
+    case Rrsig = 46;
+    case Nsec = 47;
+    case Dnskey = 48;
+    case Tlsa = 52;
+    case Svcb = 64;
+    case Https = 65;
+    case Any = 255;
+    case Caa = 257;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class InvalidName extends \InvalidArgumentException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct(public readonly string $name, public readonly string $reason);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class InvalidOption extends \InvalidArgumentException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct(public readonly string $option, public readonly string $reason);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class LookupFailed extends \RuntimeException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct(public readonly string $name, public readonly int $type, public readonly array $tries);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class LookupTimedOut extends \RuntimeException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct(public readonly string $name, public readonly int $type, public readonly float $seconds, public readonly array $tries);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class NameNotFound extends \RuntimeException implements \PsrComponents\Dns\NameNotFoundExceptionInterface
+{
+    public function __construct(public readonly string $name);
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class ResolverClosed extends \RuntimeException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct();
+}
+```
+
+```php
+namespace PsrComponents\Dns\Exceptions;
+
+final class SystemUnsupported extends \RuntimeException implements \PsrComponents\Dns\ResolverExceptionInterface
+{
+    public function __construct(public readonly string $system);
+}
+```
+
 ## psr-components/event-dispatcher
 
 PSR-14 event dispatching for PHP 8.5. Listeners are matched by their parameter type, so a listener for an interface hears every event that implements it, and a listener that can't receive its event is rejected when you register it, not when the event fires. `NullEventDispatcher` is a do-nothing default for libraries, and `FakeEventDispatcher` asserts on dispatched events. `EventDispatcher` is slightly faster than symfony/event-dispatcher on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#event-dispatcher)).

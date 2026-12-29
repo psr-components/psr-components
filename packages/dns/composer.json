@@ -1,0 +1,51 @@
+{
+  "name": "psr-components/dns",
+  "description": "A non-blocking DNS resolver for PHP 8.5: host names to addresses and any record type, with the system's own answer where it can be had without blocking.",
+  "license": [
+    "MIT",
+    "Apache-2.0"
+  ],
+  "type": "library",
+  "keywords": [
+    "dns",
+    "resolver",
+    "async",
+    "non-blocking"
+  ],
+  "authors": [
+    {
+      "name": "Evan Sims",
+      "email": "hello@evansims.com",
+      "role": "Maintainer"
+    }
+  ],
+  "homepage": "https://github.com/psr-components/dns",
+  "support": {
+    "issues": "https://github.com/psr-components/psr-components/issues",
+    "source": "https://github.com/psr-components/psr-components",
+    "docs": "https://github.com/psr-components/psr-components/blob/main/packages/dns/README.md",
+    "security": "https://github.com/psr-components/psr-components/security/policy"
+  },
+  "require": {
+    "php": "^8.5",
+    "psr-components/async": "^0.11",
+    "psr-components/clock": "^0.11",
+    "psr/clock": "^1.0",
+    "psr/event-dispatcher": "^1.0",
+    "psr/log": "^3.0",
+    "psr/simple-cache": "^3.0"
+  },
+  "suggest": {
+    "ext-intl": "To resolve names outside ASCII"
+  },
+  "autoload": {
+    "psr-4": {
+      "PsrComponents\\Dns\\": "src/"
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.11.x-dev"
+    }
+  }
+}
