@@ -437,6 +437,48 @@ it('accepts IPv6 only on an IPv6 listener', function (bool $stranger, Closure $r
     });
 })->with(['with nothing else on its port' => [false], 'with another socket on 127.0.0.1 at its port' => [true]])->with(Backends::runners());
 
+it('never gives a listener on :: a connection made to 127.0.0.1 at its port', function (bool $held, array $expected, Closure $run): void {
+    $probe = @stream_socket_server('tcp://[::]:0');
+
+    if ($probe === false) {
+        $this->markTestSkipped('cannot listen on ::');
+    }
+
+    fclose($probe);
+    $seen = $run(static function () use ($held): array {
+        $listener = Tcp::listen('::', 0);
+        $holder = $held ? @stream_socket_server('tcp://127.0.0.1:' . $listener->port) : false;
+        $taken = false;
+
+        try {
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $outcome = 'connected';
+            $taken = is_resource($holder) ? @stream_socket_accept($holder, 1.0) : false;
+            $client->close();
+        } catch (PsrComponents\Async\Exceptions\ConnectFailed) {
+            $outcome = 'refused';
+        }
+
+        $reached = $listener->accept(timeout: 0.05);
+        $reached?->close();
+        $seen = [is_resource($holder), $outcome, is_resource($taken), $reached === null, $listener->local === '[::]:' . $listener->port];
+        $listener->close();
+
+        foreach ([$taken, $holder] as $stream) {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        return $seen;
+    });
+
+    expect($seen)->toBe([...$expected, true, true]);
+})->with([
+    'with nothing else on its port, where the connect is refused' => [false, [false, 'refused', false]],
+    'with the test holding 127.0.0.1 at its port, which takes the connection' => [true, [true, 'connected', true]],
+])->with(Backends::runners());
+
 it('refuses a backlog below 1', function (): void {
     expect(static fn() => Tcp::listen('127.0.0.1', 0, backlog: 0))->toThrow(static function (PsrComponents\Async\Exceptions\InvalidOption $error): void {
         expect($error->option)->toBe('backlog');
