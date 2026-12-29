@@ -159,7 +159,7 @@ final class Channel implements IteratorAggregate
      * @param Channel<mixed> ...$from
      * @return array{int|string, mixed}
      */
-    public static function select(Channel ...$from): array
+    public static function select(self ...$from): array
     {
         if ($from === []) {
             throw new InvalidOption('from', 'must hold at least one channel, since a select on none could never receive a value');
