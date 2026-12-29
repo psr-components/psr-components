@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Dns\Tests\Support;
 
 use PsrComponents\Dns\Internal\Idn;
+use PsrComponents\Dns\Internal\Platform;
 
 final class Seams
 {
@@ -21,5 +22,7 @@ final class Seams
     {
         ++self::$reset;
         Idn::$converter = null;
+        Platform::$override = null;
+        Machine::clean();
     }
 }
