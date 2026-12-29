@@ -84,7 +84,7 @@ final class Connection
         $offset = 0;
 
         try {
-            if ($socket->lost) {
+            if ($socket->lost || $socket->gone) {
                 throw new ConnectionLost($this->remote);
             }
 

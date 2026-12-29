@@ -17,6 +17,8 @@ final class Socket
 
     public bool $lost = false;
 
+    public bool $gone = false;
+
     public bool $cut = false;
 
     public bool $drained = false;

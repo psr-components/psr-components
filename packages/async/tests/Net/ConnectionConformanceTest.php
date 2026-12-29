@@ -624,20 +624,44 @@ it('writes every byte before it returns', function (Closure $run, Closure $pair)
     expect($count)->toBe(4_194_304);
 })->with(Carriers::all());
 
-it('throws ConnectionLost when a write finds the peer gone', function (Closure $run, Closure $pair): void {
-    $run(static function () use ($pair): void {
+it('throws ConnectionLost when a write finds the peer gone, and still reads what the peer had sent', function (Closure $run, Closure $pair, array $reads): void {
+    $seen = $run(static function () use ($pair): array {
         [$a, $b] = $pair();
+        $b->write('last');
         $b->close();
         $lost = Sockets::lose(static fn() => $a->write('x'));
 
         expect($lost)->toBeInstanceOf(ConnectionLost::class)
             ->and($lost?->remote)->toBe($a->remote)
             ->and($lost?->cut)->toBeFalse()
-            ->and(static fn() => $a->read())->toThrow(ConnectionLost::class)
             ->and(static fn() => $a->write('y'))->toThrow(ConnectionLost::class)
             ->and(static fn() => $a->write(''))->toThrow(ConnectionLost::class);
+
+        $seen = [];
+
+        for ($i = 0; $i < 3; ++$i) {
+            try {
+                $seen[] = $a->read(timeout: 1);
+            } catch (ConnectionLost $reset) {
+                $seen[] = $reset::class;
+            }
+        }
+
+        $a->close();
+
+        return $seen;
     });
-})->with(Carriers::all());
+
+    expect($seen)->toBe($reads);
+})->with(static function (): Generator {
+    foreach (Carriers::all() as $name => [$run, $pair]) {
+        yield $name => [$run, $pair, match (true) {
+            str_starts_with($name, 'tls ') && OPENSSL_VERSION_NUMBER >= 0x40000000 => [ConnectionLost::class, ConnectionLost::class, ConnectionLost::class],
+            str_starts_with($name, 'tcp ') && PHP_OS_FAMILY === 'Darwin' => ['last', ConnectionLost::class, ConnectionLost::class],
+            default => ['last', '', ''],
+        }];
+    }
+});
 
 it('lets other tasks run when its peer is always ready', function (Closure $run, Closure $pair): void {
     $runs = 0;

@@ -87,7 +87,7 @@ final class Pipe implements Duplex
 
         for (;;) {
             if ($this->finished || $this->reset) {
-                $socket->lost = true;
+                $socket->gone = true;
 
                 throw new ConnectionLost((string) $socket->remote);
             }
