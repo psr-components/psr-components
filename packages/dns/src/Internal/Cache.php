@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PsrComponents\Dns\Internal;
+
+use Psr\Clock\ClockInterface;
+use Psr\SimpleCache\CacheException;
+use Psr\SimpleCache\CacheInterface;
+use PsrComponents\Dns\RecordInterface;
+use PsrComponents\Dns\Source;
+use Throwable;
+
+/** @internal */
+final class Cache
+{
+    private const int VERSION = 1;
+
+    private const int DAY = 86_400;
+
+    /** @var array<string, array{int, int, Outcome}> */
+    private array $entries = [];
+
+    public function __construct(private readonly ClockInterface $clock, private readonly ?CacheInterface $shared = null, private readonly int $size = 4_096) {}
+
+    public function get(string $name, int $type): ?Outcome
+    {
+        $key = self::key($name, $type);
+        $now = $this->clock->now()->getTimestamp();
+        $entry = $this->entries[$key] ?? null;
+
+        if ($entry !== null) {
+            unset($this->entries[$key]);
+
+            if ($now < $entry[0]) {
+                $this->entries[$key] = $entry;
+
+                return self::served($name, $type, $entry, $now);
+            }
+        }
+
+        $entry = $this->remembered($key, $name, $type, $now);
+
+        if ($entry === null) {
+            return null;
+        }
+
+        $this->keep($key, $entry);
+
+        return self::served($name, $type, $entry, $now);
+    }
+
+    public function put(Outcome $outcome): void
+    {
+        if ($outcome->ttl <= 0) {
+            return;
+        }
+
+        $key = self::key($outcome->name, $outcome->type);
+        $now = $this->clock->now()->getTimestamp();
+        $this->keep($key, [$now + $outcome->ttl, $now, $outcome]);
+
+        if (!$this->shared instanceof CacheInterface || $outcome->failure instanceof Throwable) {
+            return;
+        }
+
+        try {
+            $this->shared->set(self::shared($key), [
+                'v' => self::VERSION,
+                'expires' => $now + $outcome->ttl,
+                'exists' => $outcome->exists,
+                'records' => array_map(static fn(RecordInterface $record): array => [$record->name, $record->type, $record->ttl, base64_encode($record->data)], $outcome->records),
+            ], $outcome->ttl);
+        } catch (CacheException) {
+        }
+    }
+
+    /** @param array{int, int, Outcome} $entry */
+    private function keep(string $key, array $entry): void
+    {
+        unset($this->entries[$key]);
+        $this->entries[$key] = $entry;
+
+        if (\count($this->entries) > $this->size) {
+            unset($this->entries[array_key_first($this->entries)]);
+        }
+    }
+
+    /** @return array{int, int, Outcome}|null */
+    private function remembered(string $key, string $name, int $type, int $now): ?array
+    {
+        if (!$this->shared instanceof CacheInterface) {
+            return null;
+        }
+
+        try {
+            $value = $this->shared->get(self::shared($key));
+        } catch (CacheException) {
+            return null;
+        }
+
+        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || !\array_key_exists('exists', $value) || !\is_int($expires = $value['expires'] ?? null)) {
+            return null;
+        }
+
+        $exists = $value['exists'];
+        $records = self::records($value['records'] ?? null, $expires - $now);
+
+        if (($exists !== null && !\is_bool($exists)) || $expires <= $now || $expires - $now > self::DAY || $records === null) {
+            return null;
+        }
+
+        return [$expires, $now, new Outcome($name, $type, Source::Cache, records: $records, exists: $exists)];
+    }
+
+    /** @return list<RecordInterface>|null */
+    private static function records(mixed $values, int $left): ?array
+    {
+        if (!\is_array($values) || !array_is_list($values)) {
+            return null;
+        }
+
+        $records = [];
+
+        foreach ($values as $value) {
+            if (!\is_array($value) || !array_is_list($value) || \count($value) !== 4 || !\is_string($value[0]) || !\is_string($value[3])) {
+                return null;
+            }
+
+            $bytes = base64_decode($value[3], true);
+
+            if (!\is_int($value[1]) || $value[1] < 0 || $value[1] > 0xffff || !\is_int($value[2]) || $value[2] < 0 || $bytes === false) {
+                return null;
+            }
+
+            try {
+                $records[] = Records::from($value[0], $value[1], min($value[2], $left), $bytes);
+            } catch (Malformed) {
+                return null;
+            }
+        }
+
+        return $records;
+    }
+
+    /** @param array{int, int, Outcome} $entry */
+    private static function served(string $name, int $type, array $entry, int $now): Outcome
+    {
+        [$expires, $made, $outcome] = $entry;
+        $gone = max(0, $now - $made);
+
+        return new Outcome(
+            $name,
+            $type,
+            Source::Cache,
+            records: array_map(static fn(RecordInterface $record): RecordInterface => Records::from($record->name, $record->type, $record->ttl - $gone, $record->data), $outcome->records),
+            exists: $outcome->exists,
+            failure: $outcome->failure,
+            ttl: $expires - $now,
+        );
+    }
+
+    private static function key(string $name, int $type): string
+    {
+        return strtolower($name) . "\0" . $type;
+    }
+
+    private static function shared(string $key): string
+    {
+        return 'dns.' . hash('xxh128', $key);
+    }
+}

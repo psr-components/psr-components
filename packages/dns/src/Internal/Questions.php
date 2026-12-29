@@ -36,13 +36,21 @@ final class Questions
     /** @var array<int, Outcome> */
     private array $outcomes = [];
 
-    public function __construct(private readonly Client $client, private readonly Reports $reports, int $limit = 32)
+    public function __construct(private readonly Client $client, private readonly Reports $reports, int $limit = 32, private readonly ?Cache $cache = null)
     {
         $this->permits = new Semaphore($limit);
     }
 
     public function ask(string $name, int $type, Trace $trace): Outcome
     {
+        $cached = $this->closed ? null : $this->cache?->get($name, $type);
+
+        if ($cached instanceof Outcome) {
+            $this->reports->question($cached);
+
+            return $cached;
+        }
+
         $key = $type . ' ' . strtolower($name);
         $flight = $this->flights[$key] ??= $this->start();
         $line = spl_object_id($flight);
@@ -107,6 +115,7 @@ final class Questions
             }
         }
 
+        $this->cache?->put($outcome);
         $this->outcomes[$line] = $outcome;
         unset($this->flights[$key]);
         $flight->wakeAll();
@@ -139,17 +148,20 @@ final class Questions
         $asked = $name;
         $seen = [strtolower($name) => true];
         $steps = 0;
+        $chain = [];
 
         while (true) {
             $reply = $this->permits->hold(fn(): Reply => $this->client->ask($asked, $type, $trace));
             $message = $reply->message;
 
             if (!$message instanceof Message) {
-                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $reply->failure);
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $reply->failure, ttl: Lifetime::of(null, $reply->failure, []));
             }
 
             if ($type === 5 || $type === 255) {
-                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $type === 5 ? self::owned($message->answers, $asked, 5) : $message->answers, $message->rcode !== 3);
+                $records = $type === 5 ? self::owned($message->answers, $asked, 5) : $message->answers;
+
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3, ttl: Lifetime::of($message, null, $records));
             }
 
             $at = $asked;
@@ -167,11 +179,12 @@ final class Questions
                 }
 
                 $seen[strtolower($at)] = true;
+                $chain[] = $alias;
                 $records = self::owned($message->answers, $at, $type);
             }
 
             if ($records !== [] || $at === $asked || $message->rcode !== 0 || self::zone($message->authority, $at)) {
-                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3);
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3, ttl: Lifetime::of($message, null, [...$chain, ...$records]));
             }
 
             $asked = $at;
@@ -208,7 +221,8 @@ final class Questions
     private static function failed(string $name, int $type, Reply $reply, Trace $trace, string $outcome): Outcome
     {
         $trace->add($reply->server, $outcome);
+        $failure = new LookupFailed($name, $type, $trace->tries());
 
-        return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: new LookupFailed($name, $type, $trace->tries()));
+        return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $failure, ttl: Lifetime::of($reply->message, $failure, []));
     }
 }
