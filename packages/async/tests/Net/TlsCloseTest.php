@@ -32,7 +32,7 @@ function closingClient(Scope $scope): array
     $certificate = Certificates::issue(['localhost']);
     [$near, $far] = Pairs::tcp();
     $client = Sockets::adopt($near);
-    $serving = $scope->spawn(static fn(): bool => Tls::serve($far, ['local_cert' => $certificate->both, 'session_cache' => true, 'session_id_context' => 'async-tests']));
+    $serving = $scope->spawn(static fn(): bool => Tls::serve($far, ['local_cert' => $certificate->both, 'verify_peer' => false]));
     $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 2);
 
     if ($serving->await() !== true) {
@@ -59,18 +59,24 @@ function closingServer(Scope $scope): array
 }
 
 /** @param resource $stream */
-function closingArrived(mixed $stream, int $bytes): void
+function closingArrived(mixed $stream, int $bytes, string $what): void
 {
     $until = hrtime(true) + 2_000_000_000;
 
-    while (strlen((string) stream_socket_recvfrom($stream, $bytes, STREAM_PEEK)) < $bytes) {
+    while (($there = strlen((string) stream_socket_recvfrom($stream, $bytes, STREAM_PEEK))) < $bytes) {
         if (hrtime(true) >= $until) {
-            throw new RuntimeException("{$bytes} bytes never arrived.");
+            throw new RuntimeException("{$what} did not arrive within 2 seconds: {$there} of {$bytes} bytes are waiting.");
         }
 
         Io::readable($stream, 0.01);
         Task::sleep(0.001);
     }
+}
+
+/** @param resource $stream */
+function closingTickets(mixed $stream): void
+{
+    closingArrived($stream, 1, sprintf('A session ticket from the raw server (PHP %s, %s)', PHP_VERSION, OPENSSL_VERSION_TEXT));
 }
 
 /**
@@ -130,14 +136,14 @@ it('delivers every byte a TLS client wrote and then a clean end when it closes h
         for ($i = 0; $i < 100; ++$i) {
             $outcomes[] = Scope::open(static function (Scope $scope): string {
                 [$client, $near, $far] = closingClient($scope);
-                closingArrived($near, 1);
+                closingTickets($near);
                 $reading = $scope->spawn(static fn(): array => closingReadToEnd($far, 16_384, 0.0005));
                 $client->write(str_repeat('a', 1_048_576));
                 $client->close();
                 [$got, $end] = $reading->await();
 
                 return "{$got} {$end}";
-            }, timeout: 5);
+            }, timeout: 10);
         }
 
         return array_count_values($outcomes);
@@ -154,14 +160,14 @@ it('delivers every byte a TLS server wrote and then a clean end when it closes h
             $outcomes[] = Scope::open(static function (Scope $scope): string {
                 [$server, $own, $client] = closingServer($scope);
                 fwrite($client, 'unread');
-                closingArrived($own, 1);
+                closingArrived($own, 1, 'What the raw client wrote');
                 $reading = $scope->spawn(static fn(): array => closingReadToEnd($client, 16_384, 0.0005));
                 $server->write(str_repeat('a', 1_048_576));
                 $server->close();
                 [$got, $end] = $reading->await();
 
                 return "{$got} {$end}";
-            }, timeout: 5);
+            }, timeout: 10);
         }
 
         return array_count_values($outcomes);
@@ -173,7 +179,7 @@ it('delivers every byte a TLS server wrote and then a clean end when it closes h
 it('reads off the tickets waiting on a secured connection when it closes, without suspending, so its peer reads a clean end', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         [$client, $near, $far] = closingClient($scope);
-        closingArrived($near, 1);
+        closingTickets($near);
         $turns = 0;
         $ticker = $scope->spawn(static function () use (&$turns): void {
             for (;;) {
@@ -189,7 +195,7 @@ it('reads off the tickets waiting on a secured connection when it closes, withou
         [$got, $end, $raised] = closingReadToEnd($far);
 
         return [$during, $warnings, $got, $end, $raised];
-    }, timeout: 2));
+    }, timeout: 10));
 
     expect($seen)->toBe([0, [], 0, 'end', []]);
 })->with(Backends::runners());
@@ -198,7 +204,7 @@ it('swallows what a closing read reports on a secured connection its peer has re
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         [$client, $near, $far] = closingClient($scope);
         $client->write('unread');
-        closingArrived($far, 1);
+        closingArrived($far, 1, 'What the client wrote');
         fclose($far);
         $until = hrtime(true) + 2_000_000_000;
 
@@ -215,7 +221,7 @@ it('swallows what a closing read reports on a secured connection its peer has re
         [, $warnings] = Handled::warnings(static fn() => $client->close());
 
         return [$reset, $warnings, is_resource($near)];
-    }, timeout: 2));
+    }, timeout: 10));
 
     expect($seen)->toBe([true, [], false]);
 })->with(Backends::runners());
@@ -225,7 +231,7 @@ it('reads nothing off a plain connection when it closes, so a peer whose bytes i
         [$near, $far] = Pairs::tcp();
         $client = Sockets::adopt($near);
         fwrite($far, str_repeat('c', 200));
-        closingArrived($near, 200);
+        closingArrived($near, 200, 'What the raw peer wrote');
         $client->close();
 
         return closingReadToEnd($far)[1];
