@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Scope;
@@ -42,7 +43,7 @@ function streamsCaught(Closure $ask): Closure
     return static function () use ($ask): mixed {
         try {
             return $ask();
-        } catch (ResolverClosed|Lost|ConnectFailed $thrown) {
+        } catch (ResolverClosed|Lost|ConnectFailed|DescriptorLimit $thrown) {
             return $thrown::class;
         }
     };
@@ -323,6 +324,21 @@ it('lets ConnectFailed through when the server cannot be connected to', function
 
     expect($seen)->toBe([ConnectFailed::class, ConnectFailed::class]);
 })->with(Scripted::runners(['192.0.2.9' => Scripted::refuses('Connection refused')]));
+
+it('lets DescriptorLimit through when the connect meets it, and connects anew for the next question', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $streams = new Streams(new SystemClock());
+        $operations = Loop::strand()?->loop->operations();
+
+        return [
+            streamsCaught(streamsAsk($streams, 53, 1, 'a.example', address: '192.0.2.9'))(),
+            streamsCaught(streamsAsk($streams, 53, 2, 'b.example', address: '192.0.2.9'))(),
+            $operations instanceof ScriptedOperations ? count($operations->dialled) : null,
+        ];
+    });
+
+    expect($seen)->toBe([DescriptorLimit::class, DescriptorLimit::class, 2]);
+})->with(Scripted::runners(['192.0.2.9' => static fn(): never => throw new DescriptorLimit(1_024)]));
 
 it('answers null when the server has not accepted the connection after 50 ms, and when the time is up before it connects', function (Closure $run): void {
     $seen = $run(static function (): array {
