@@ -16,9 +16,7 @@ final class Machine
     /** @param array<string, string> $environment */
     public static function make(string $family = 'Linux', ?string $resolvConf = null, ?string $hosts = null, int $port = 53, array $environment = [], ?string $mdns = null, ?string $resolved = null): Platform
     {
-        self::$current = sys_get_temp_dir() . '/dns-machine-' . bin2hex(random_bytes(6));
-        mkdir(self::$current, 0o700);
-        self::$directories[] = self::$current;
+        self::fresh();
 
         if ($resolvConf !== null) {
             file_put_contents(self::path('resolv.conf'), $resolvConf);
@@ -33,7 +31,18 @@ final class Machine
 
     public static function path(string $file): string
     {
+        if (self::$current === '') {
+            self::fresh();
+        }
+
         return self::$current . '/' . $file;
+    }
+
+    private static function fresh(): void
+    {
+        self::$current = sys_get_temp_dir() . '/dns-machine-' . bin2hex(random_bytes(6));
+        mkdir(self::$current, 0o700);
+        self::$directories[] = self::$current;
     }
 
     public static function clean(): void
