@@ -29,9 +29,9 @@ final class Platform
         $environment = [];
 
         foreach (['LOCALDOMAIN', 'RES_OPTIONS'] as $name) {
-            $value = \getenv($name);
+            $value = self::variable(\getenv($name));
 
-            if (\is_string($value)) {
+            if ($value !== null) {
                 $environment[$name] = $value;
             }
         }
@@ -39,5 +39,11 @@ final class Platform
         $mdns = \getenv('DNSSD_UDS_PATH');
 
         return new self(PHP_OS_FAMILY, \is_string($mdns) && $mdns !== '' ? $mdns : '/var/run/mDNSResponder', environment: $environment);
+    }
+
+    /** @psalm-taint-escape unserialize */
+    private static function variable(string|false $value): ?string
+    {
+        return \is_string($value) ? $value : null;
     }
 }

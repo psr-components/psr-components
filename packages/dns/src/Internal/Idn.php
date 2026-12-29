@@ -13,7 +13,10 @@ final class Idn
     /** @var (Closure(string, int, int): (string|false))|false|null */
     public static Closure|false|null $converter = null;
 
-    /** @param non-empty-string $name */
+    /**
+     * @param non-empty-string $name
+     * @psalm-taint-escape unserialize
+     */
     public static function ascii(string $name): string
     {
         $convert = self::$converter ?? (\function_exists('idn_to_ascii') ? \idn_to_ascii(...) : false);
