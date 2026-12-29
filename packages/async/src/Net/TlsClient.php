@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Async\Net;
 
 use PsrComponents\Async\Exceptions\InvalidOption;
-use PsrComponents\Async\Internal\Quote;
+use PsrComponents\Async\Internal\Options;
 
 final readonly class TlsClient
 {
@@ -28,15 +28,7 @@ final readonly class TlsClient
             }
         }
 
-        $protocols = [];
-
-        foreach ($alpn as $protocol) {
-            if (!is_string($protocol) || preg_match('/\A[^,\x00]{1,255}\z/', $protocol) !== 1) {
-                throw new InvalidOption('alpn', sprintf('takes protocol names of 1 to 255 bytes with no comma or NUL byte, such as h2 or http/1.1, not %s', is_string($protocol) ? sprintf("'%s'", Quote::bytes($protocol)) : var_export($protocol, true)));
-            }
-
-            $protocols[] = $protocol;
-        }
+        $this->alpn = Options::protocols($alpn);
 
         if ($caFile !== null && !is_file($caFile)) {
             throw new InvalidOption('caFile', sprintf('must name a PEM file that exists, not %s', var_export($caFile, true)));
@@ -46,7 +38,6 @@ final readonly class TlsClient
             throw new InvalidOption('caPath', sprintf('must name a directory that exists, not %s', var_export($caPath, true)));
         }
 
-        $this->alpn = $protocols;
         $this->verify = true;
     }
 
