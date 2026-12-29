@@ -67,6 +67,17 @@ final class Certificates
         return new self(self::file($pem), self::file($private), self::file($pem . $private));
     }
 
+    public function encrypted(string $passphrase): string
+    {
+        $key = openssl_pkey_get_private((string) file_get_contents($this->key));
+
+        if ($key === false || !openssl_pkey_export($key, $pem, $passphrase) || !is_string($pem)) {
+            throw new RuntimeException('Cannot encrypt a key: ' . openssl_error_string());
+        }
+
+        return self::file($pem);
+    }
+
     private static function der(int $tag, string $body): string
     {
         $length = strlen($body);

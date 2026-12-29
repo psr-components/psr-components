@@ -20,36 +20,63 @@ afterEach(function (): void {
     Extensions::$hidden = [];
 });
 
-$encrypted = static function (Certificates $issued, string $passphrase): string {
-    $key = openssl_pkey_get_private((string) file_get_contents($issued->key));
-    $path = tempnam(sys_get_temp_dir(), 'psr-async-key-');
-
-    if ($key === false || $path === false || !openssl_pkey_export($key, $pem, $passphrase) || file_put_contents($path, $pem) === false) {
-        throw new RuntimeException('Cannot write an encrypted key.');
-    }
-
-    return $path;
-};
-
 it('constructs from a certificate and its key, and from a file holding both', function (): void {
     $issued = Certificates::issue(['a.test']);
     $certificate = new Certificate($issued->chain, $issued->key);
 
     expect($certificate->chainFile)->toBe($issued->chain)
         ->and($certificate->keyFile)->toBe($issued->key)
-        ->and($certificate->passphrase)->toBeNull()
+        ->and($certificate->passphrase->getValue())->toBeNull()
         ->and(new Certificate($issued->both, $issued->both)->chainFile)->toBe($issued->both);
 });
 
-it('constructs from an encrypted key with the right passphrase', function () use ($encrypted): void {
+it('constructs from an encrypted key with the right passphrase', function (): void {
     $issued = Certificates::issue(['a.test']);
-    $path = $encrypted($issued, 'right');
+
+    expect(new Certificate($issued->chain, $issued->encrypted('right'), 'right')->passphrase->getValue())->toBe('right');
+});
+
+it('shows its passphrase in no dump, alone or in a TlsServer, and cannot be serialised, with a passphrase or without', function (Closure $holder): void {
+    $issued = Certificates::issue(['a.test']);
+    $held = $holder(new Certificate($issued->chain, $issued->encrypted('open-sesame-7f3a'), 'open-sesame-7f3a'), new Certificate($issued->chain, $issued->key));
+    ob_start();
+    var_dump($held);
+    debug_zval_dump($held);
+    $shown = implode("\n", [(string) ob_get_clean(), print_r($held, true), var_export($held, true), (string) json_encode($held, JSON_UNESCAPED_SLASHES), print_r((array) $held, true)]);
+
+    expect($shown)->toContain($issued->chain)->not->toContain('open-sesame-7f3a')
+        ->and(substr_count($shown, $issued->chain))->toBeGreaterThanOrEqual(6)
+        ->and(static fn() => serialize($held))->toThrow(Exception::class, "Serialization of 'SensitiveParameterValue' is not allowed");
+})->with([
+    'a Certificate' => [static fn(Certificate $locked, Certificate $plain): Certificate => $locked],
+    'a Certificate that has none' => [static fn(Certificate $locked, Certificate $plain): Certificate => $plain],
+    'a TlsServer that serves it by default' => [static fn(Certificate $locked, Certificate $plain): TlsServer => new TlsServer($locked)],
+    'a TlsServer that serves it for a name' => [static fn(Certificate $locked, Certificate $plain): TlsServer => new TlsServer($plain, ['a.test' => $locked])],
+]);
+
+it('keeps a passphrase out of the arguments in the trace of the exception that refuses it', function (): void {
+    $issued = Certificates::issue(['a.test']);
+    $key = $issued->encrypted('open-sesame-7f3a');
+    $ignored = (string) ini_get('zend.exception_ignore_args');
+    ini_set('zend.exception_ignore_args', '0');
 
     try {
-        expect(new Certificate($issued->chain, $path, 'right')->passphrase)->toBe('right');
+        new Certificate($issued->chain, $key, 'wrong-sesame-91c2');
+        $trace = [];
+    } catch (InvalidOption $refused) {
+        $trace = $refused->getTrace();
     } finally {
-        unlink($path);
+        ini_set('zend.exception_ignore_args', $ignored);
     }
+
+    $made = $trace[0] ?? [];
+    ob_start();
+    var_dump($made);
+    $shown = ob_get_clean() . print_r($made, true);
+
+    expect($made['class'] ?? null)->toBe(Certificate::class)
+        ->and($made['args'] ?? [])->toHaveCount(3)
+        ->and($shown)->toContain($key)->not->toContain('wrong-sesame-91c2');
 });
 
 it('refuses what it cannot use, naming the argument, and raises no warning', function (Closure $make, string $option): void {
@@ -93,17 +120,13 @@ it('refuses what it cannot use, naming the argument, and raises no warning', fun
     }, 'chainFile'],
 ]);
 
-it('refuses a wrong passphrase, and a missing one, for an encrypted key', function (?string $passphrase) use ($encrypted): void {
+it('refuses a wrong passphrase, and a missing one, for an encrypted key', function (?string $passphrase): void {
     $issued = Certificates::issue(['a.test']);
-    $path = $encrypted($issued, 'right');
+    $path = $issued->encrypted('right');
 
-    try {
-        expect(static fn() => new Certificate($issued->chain, $path, $passphrase))->toThrow(static function (InvalidOption $error): void {
-            expect($error->option)->toBe('passphrase');
-        });
-    } finally {
-        unlink($path);
-    }
+    expect(static fn() => new Certificate($issued->chain, $path, $passphrase))->toThrow(static function (InvalidOption $error): void {
+        expect($error->option)->toBe('passphrase');
+    });
 })->with(['wrong' => ['wrong'], 'missing' => [null]]);
 
 it('needs ext-openssl', function (): void {

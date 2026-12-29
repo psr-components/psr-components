@@ -75,7 +75,7 @@ final class TlsPolicy
             'peer_name' => '',
             'local_cert' => $certificate->chainFile,
             'local_pk' => $certificate->keyFile,
-            'passphrase' => $certificate->passphrase ?? '',
+            'passphrase' => $certificate->passphrase->getValue() ?? '',
             'alpn_protocols' => implode(',', $tls->alpn),
         ];
     }

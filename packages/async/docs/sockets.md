@@ -125,7 +125,7 @@ Trust comes from `$caFile` (PEM) or `$caPath` (a directory of hashed certificate
 
 ### Servers
 
-`new Certificate(string $chainFile, string $keyFile, ?string $passphrase = null)` reads PEM files: the server's own certificate first in `$chainFile`, then its intermediates, and its private key, encrypted with `$passphrase` or not; one file may hold both. It checks when constructed that the files can be read, that the key opens and that it belongs to the certificate, and throws `InvalidOption` naming the argument otherwise.
+`new Certificate(string $chainFile, string $keyFile, ?string $passphrase = null)` reads PEM files: the server's own certificate first in `$chainFile`, then its intermediates, and its private key, encrypted with `$passphrase` or not; one file may hold both. It checks when constructed that the files can be read, that the key opens and that it belongs to the certificate, and throws `InvalidOption` naming the argument otherwise. A `Certificate` does not show its passphrase in a dump or in the arguments of a trace, and cannot be serialized.
 
 `new TlsServer(Certificate $certificate, array $names = [], array $alpn = [])` serves `$certificate` by default. `$names` maps a host name, or `*.` and a host name, to the `Certificate` for it, in any letter case. Before the handshake the runtime reads the server name from the client's hello, which stays in the socket for OpenSSL, and picks the exact name first, then the wildcard, then the default; a wildcard covers one label, so `*.example.com` serves `www.example.com` but neither `example.com` nor `a.b.example.com`.
 
