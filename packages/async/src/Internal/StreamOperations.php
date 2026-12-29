@@ -171,15 +171,8 @@ final readonly class StreamOperations implements Operations
                 throw new ConnectFailed($to->port ?? (int) substr((string) strrchr($peer, ':'), 1), [$peer => $warning]);
             }
 
-            if ($pause > 0) {
-                $left = $until === null ? $pause : $until - hrtime(true);
-
-                if ($left <= 0) {
-                    return false;
-                }
-
-                $strand->loop->park(null, min($pause, $left));
-                self::ensureOpen($socket);
+            if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
+                return false;
             }
 
             if (!$this->wait($strand, $socket, true, $until, blocked: $pause === 0)) {
@@ -293,6 +286,7 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
         $chunk = $offset === 0 && strlen($bytes) <= self::CHUNK ? $bytes : substr($bytes, $offset, self::CHUNK);
         $taken = false;
+        $pause = 0;
 
         try {
             for (;;) {
@@ -314,6 +308,18 @@ final readonly class StreamOperations implements Operations
                     $taken = false;
 
                     return $written;
+                }
+
+                if ($taken && $strand->loop->ready($stream, true, 0)) {
+                    self::ensureOpen($socket);
+
+                    if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
+                        return 0;
+                    }
+
+                    $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
+
+                    continue;
                 }
 
                 $taken = $socket->tls instanceof TlsInfo;
@@ -653,6 +659,20 @@ final readonly class StreamOperations implements Operations
         self::ensureOpen($socket);
 
         return $ready || !$or instanceof Queue;
+    }
+
+    private static function pause(Strand $strand, Socket $socket, int $pause, ?int $until): bool
+    {
+        $left = $until === null ? $pause : $until - hrtime(true);
+
+        if ($left <= 0) {
+            return false;
+        }
+
+        $strand->loop->park(null, min($pause, $left));
+        self::ensureOpen($socket);
+
+        return true;
     }
 
     private static function ensureOpen(Socket $socket): void
