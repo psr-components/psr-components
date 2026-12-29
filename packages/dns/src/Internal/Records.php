@@ -205,12 +205,22 @@ final class Records
             $last = $key;
         }
 
-        if (isset($params[0]) && !self::listed($params[0], $params)) {
+        $priority = self::short($message, $offset);
+
+        if (isset($params[0]) && ($params[0] === '' || \strlen($params[0]) % 2 !== 0)) {
+            throw new Malformed(\sprintf('the mandatory keys of %s are not whole keys', $record));
+        }
+
+        if ($priority !== 0 && isset($params[0]) && !self::listed($params[0], $params)) {
             throw new Malformed(\sprintf('the mandatory keys of %s are not keys it has, each once and in increasing order', $record));
         }
 
-        if (isset($params[2]) && ($params[2] !== '' || !isset($params[1]))) {
-            throw new Malformed(\sprintf('the no-default-alpn of %s has a value, or no alpn beside it', $record));
+        if (isset($params[2]) && $params[2] !== '') {
+            throw new Malformed(\sprintf('the no-default-alpn of %s has a value', $record));
+        }
+
+        if ($priority !== 0 && isset($params[2]) && !isset($params[1])) {
+            throw new Malformed(\sprintf('the no-default-alpn of %s has no alpn beside it', $record));
         }
 
         if (isset($params[3]) && \strlen($params[3]) !== 2) {
@@ -222,7 +232,7 @@ final class Records
             $type,
             $ttl,
             substr($message, $offset, 2) . Names::wire($target) . substr($message, $from, $end - $from),
-            self::short($message, $offset),
+            $priority,
             $target,
             isset($params[1]) ? self::alpn($params[1], $record) : [],
             !isset($params[2]),
@@ -260,7 +270,7 @@ final class Records
     /** @param array<int, string> $params */
     private static function listed(string $mandatory, array $params): bool
     {
-        $listed = $mandatory !== '' && \strlen($mandatory) % 2 === 0;
+        $listed = true;
         $last = 0;
 
         for ($at = 0; $listed && $at < \strlen($mandatory); $at += 2) {

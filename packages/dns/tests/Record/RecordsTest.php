@@ -194,6 +194,32 @@ it('refuses a name inside a message that runs past the record', function (int $t
     'NS whose name ends in the next record' => [2, "\x03ns1\x00", 4, 'the data of an NS record is not one name'],
 ]);
 
+it('reads in alias form the parameters whose meaning it checks in service form (RFC 9460, 2.4.2)', function (int $type, string $params, string $what, array $own) use ($svcb, $foo): void {
+    expect(static fn(): RecordInterface => Records::from('example.com', $type, 300, "\x00\x01" . $foo . $params))->toThrow(Malformed::class, $what)
+        ->and(get_object_vars(Records::from('example.com', $type, 300, "\x00\x00" . $foo . $params)))->toBe(['name' => 'example.com', 'type' => $type, 'ttl' => 300, 'data' => "\x00\x00" . $foo . $params, 'priority' => 0, 'target' => 'foo.example.com', ...$svcb, ...$own]);
+})->with([
+    'a mandatory key it does not have' => [64, "\x00\x00\x00\x02\x00\x7b", 'the mandatory keys of an SVCB record', ['params' => [0 => "\x00\x7b"]]],
+    'mandatory in its own list' => [64, "\x00\x00\x00\x02\x00\x00", 'the mandatory keys of an SVCB record', ['params' => [0 => "\x00\x00"]]],
+    'a mandatory key twice' => [64, "\x00\x00\x00\x04\x00\x7b\x00\x7b\x00\x7b\x00\x03abc", 'the mandatory keys of an SVCB record', ['params' => [0 => "\x00\x7b\x00\x7b", 123 => 'abc']]],
+    'mandatory keys out of order' => [65, "\x00\x00\x00\x04\x00\x04\x00\x03\x00\x03\x00\x02\x00\x35\x00\x04\x00\x04\xc0\x00\x02\x01", 'the mandatory keys of an HTTPS record', ['port' => 53, 'ipv4Hints' => ['192.0.2.1'], 'params' => [0 => "\x00\x04\x00\x03", 3 => "\x00\x35", 4 => "\xc0\x00\x02\x01"]]],
+    'no-default-alpn and no alpn' => [64, "\x00\x02\x00\x00", 'no-default-alpn of an SVCB record has no alpn', ['defaultAlpn' => false, 'params' => [2 => '']]],
+]);
+
+it('keeps the checks of the wire format in alias form', function (int $type, string $params, string $what) use ($foo): void {
+    expect(static fn(): RecordInterface => Records::from('example.com', $type, 300, "\x00\x00" . $foo . $params))->toThrow(Malformed::class, $what);
+})->with([
+    'keys out of order' => [64, "\x00\x03\x00\x02\x00\x35\x00\x01\x00\x03\x02h2", 'the keys of an SVCB record do not strictly increase'],
+    'a key twice' => [65, "\x00\x7b\x00\x03abc\x00\x7b\x00\x03def", 'the keys of an HTTPS record do not strictly increase'],
+    'a parameter that runs past its data' => [64, "\x00\x03\x00\x02\x00", 'a parameter of an SVCB record runs past its data'],
+    'an empty mandatory list' => [64, "\x00\x00\x00\x00", 'the mandatory keys of an SVCB record are not whole keys'],
+    'half a mandatory key' => [64, "\x00\x00\x00\x03\x00\x03\x00\x00\x03\x00\x02\x00\x35", 'the mandatory keys of an SVCB record are not whole keys'],
+    'a value for no-default-alpn' => [64, "\x00\x01\x00\x03\x02h2\x00\x02\x00\x03abc", 'the no-default-alpn of an SVCB record has a value'],
+    'an empty alpn' => [64, "\x00\x01\x00\x00", 'the alpn of an SVCB record names no protocol'],
+    'a port of one byte' => [64, "\x00\x03\x00\x01\x35", 'the port of an SVCB record is not 2 bytes long'],
+    'an IPv4 hint of five bytes' => [64, "\x00\x04\x00\x05\xc0\x00\x02\x01\x00", 'the IPv4 hints of an SVCB record'],
+    'an IPv6 hint of seventeen bytes' => [65, "\x00\x06\x00\x11" . str_repeat("\x00", 17), 'the IPv6 hints of an HTTPS record'],
+]);
+
 it('reads the remaining seconds into a record of the same data, as the cache does', function (): void {
     $record = Records::from('example.com', 15, 300, "\x00\x0a\x04mail\x07example\x03com\x00");
     $later = Records::from($record->name, $record->type, 120, $record->data);
