@@ -10,6 +10,7 @@ use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Script;
+use PsrComponents\Async\Tests\Support\Sockets;
 
 it('connects, accepts and echoes, and names each end as the system does', function (Closure $run): void {
     $path = Carriers::path();
@@ -199,6 +200,32 @@ it('takes a path PHP would read as a URL for the path the system binds, and reac
 
     expect($seen)->toBe(['data:x', true, false, 'ftp://127.0.0.1:1/x'])->and($warnings)->toBe([]);
 })->with(Backends::runners());
+
+it('reports the name a client bound as its remote name, and shows it escaped when it says the connection was lost', function (Closure $run): void {
+    $path = Carriers::path();
+    $name = "{$path}c\nFAKE: admin logged in\x1b[31m";
+
+    try {
+        $seen = $run(static function () use ($path, $name): array {
+            $listener = Unix::listen($path);
+            $client = socket_create(AF_UNIX, SOCK_STREAM, 0);
+            expect($client)->not->toBeFalse()->and(socket_bind($client, $name))->toBeTrue()->and(socket_connect($client, $path))->toBeTrue();
+            $server = $listener->accept(timeout: 1);
+            socket_close($client);
+            $lost = Sockets::lose(static fn() => $server?->write('x'));
+            $server?->close();
+            $listener->close();
+
+            return [$server?->remote, $lost?->remote, $lost?->getMessage()];
+        });
+    } finally {
+        @unlink($name);
+    }
+
+    expect($seen[0])->toBe($name)
+        ->and($seen[1])->toBe($name)
+        ->and($seen[2])->toContain("The connection to {$path}c\\x0aFAKE: admin logged in\\x1b[31m was lost")->not->toContain("\n")->not->toContain("\x1b");
+})->with(Backends::runners())->skip(!function_exists('socket_create'), 'needs ext-sockets to bind a client\'s name');
 
 it('lets a forked child accept on the listener it inherited, and removes the file only when the parent closes it', function (): void {
     $script = <<<'PHP'

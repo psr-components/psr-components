@@ -103,6 +103,8 @@ A server secures each connection it accepts in that connection's own task, with 
 
 A Unix listener makes the file at its path. A file already there, a socket of a server that did not clean up included, throws `ListenFailed` and is never replaced: remove it if no server uses it, or choose another path. Closing the listener removes the file it made, in the process that made it only, also after a fork, and only while the file at the path is still that socket: a file put there since is left. A relative path means the working directory the listener was made in, also when the directory has changed by the time it closes, and a path is always a path, whatever it looks like.
 
+An accepted connection's `$remote` is the path its client bound, or `''` when it bound none, as most clients do. The client chose that name, so it identifies nobody and may hold any byte but NUL: the message of a `ConnectionLost` shows it with every byte outside printable ASCII escaped as `\xNN`, and a program that logs `$remote` itself must escape it too.
+
 ### Forking
 
 A forked child inherits its parent's sockets. Both processes may accept on one listener, and a child that closes or exits leaves a Unix listener's file for the parent. Using one connection from both processes is undefined, and a child that exits holding an inherited TLS connection ends it for the peer, because the connection closes as the child exits and closing a TLS stream sends `close_notify`: the peer reads `''` at once, while the parent's writes still return. Fork before opening connections. On `Io\Poll` the [forking rules](drivers.md#forking) apply as well.
