@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Channel;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
@@ -24,6 +25,7 @@ use PsrComponents\Async\Tests\Support\Certificates;
 use PsrComponents\Async\Tests\Support\Hellos;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Tls;
+use PsrComponents\Async\Tests\Support\Traces;
 use PsrComponents\Async\Tests\Support\Watched;
 
 beforeEach(function (): void {
@@ -668,40 +670,96 @@ it('serves certificates whose keys are encrypted, by default and by name', funct
     expect($seen)->toBe(['a.test' => [true, 'TLSv1.3'], 'b.test' => [true, 'TLSv1.3']]);
 })->with(Backends::runners());
 
-it('keeps the passphrases of its certificates out of the arguments in the trace of a handshake that fails', function (Closure $run, array $client): void {
-    $ignored = (string) ini_get('zend.exception_ignore_args');
-    ini_set('zend.exception_ignore_args', '0');
+it('finds a string in the arguments of a trace: alone, in an array, in the dump of a TLS value object and in a previous exception, and not in a Certificate', function (): void {
+    $issued = Certificates::issue(['a.test']);
+    $throw = static function (mixed $argument, ?Throwable $previous = null): ?RuntimeException {
+        try {
+            (static function (mixed $argument) use ($previous): never {
+                throw new RuntimeException('thrown', 0, $previous);
+            })($argument);
+        } catch (RuntimeException $thrown) {
+            return $thrown;
+        }
+    };
+    [$alone, $nested, $dumped, $chained, $wrapped] = Traces::kept(static fn(): array => [
+        $throw('a needle here'),
+        $throw(['a' => ['b' => ['a needle here']]]),
+        $throw(new TlsClient('a.test', caFile: $issued->chain)),
+        $throw(1, $throw('a needle here')),
+        $throw(new TlsServer(new Certificate($issued->chain, $issued->encrypted('a needle here'), 'a needle here'))),
+    ]);
 
-    try {
-        $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($client): array {
-            $a = Certificates::issue(['a.test']);
-            $b = Certificates::issue(['b.test']);
-            $tls = new TlsServer(new Certificate($a->chain, $a->encrypted('open-sesame-7f3a'), 'open-sesame-7f3a'), ['b.test' => new Certificate($b->chain, $b->encrypted('another-door-22c4'), 'another-door-22c4')], ['h2']);
-            [, $failed] = Tls::against($scope, $tls, $client + ['cafile' => $a->chain]);
-            $given = 0;
-            $shown = '';
+    expect(Traces::showing($alone, 'needle'))->not->toBe([])
+        ->and(Traces::showing($nested, 'needle'))->not->toBe([])
+        ->and(Traces::showing($dumped, $issued->chain))->not->toBe([])
+        ->and(Traces::showing($chained, 'needle'))->not->toBe([])
+        ->and(Traces::showing($wrapped, $issued->chain))->not->toBe([])
+        ->and(Traces::showing($wrapped, 'needle'))->toBe([])
+        ->and(Traces::arguments($alone))->toBeGreaterThan(0);
+});
 
-            foreach ($failed instanceof TlsFailed ? $failed->getTrace() : [] as $frame) {
-                foreach (str_starts_with($frame['class'] ?? '', 'PsrComponents\\') ? $frame['args'] ?? [] : [] as $argument) {
-                    if (is_object($argument) && !$argument instanceof TlsServer) {
-                        continue;
-                    }
+it('keeps the passphrases of its certificates out of the arguments in the trace of every exception a handshake can end in', function (Closure $run, Closure $way, string $expected): void {
+    $seen = Traces::kept(static fn(): mixed => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($way): array {
+        $a = Certificates::issue(['a.test']);
+        $b = Certificates::issue(['b.test']);
+        $tls = new TlsServer(new Certificate($a->chain, $a->encrypted('open-sesame-7f3a'), 'open-sesame-7f3a'), ['b.test' => new Certificate($b->chain, $b->encrypted('another-door-22c4'), 'another-door-22c4')], ['h2']);
+        $thrown = $way($scope, $tls, $a);
 
-                    $given += (int) ($argument === $tls);
-                    ob_start();
-                    var_dump($argument);
-                    $shown .= ob_get_clean() . print_r($argument, true);
-                }
-            }
+        return [$thrown instanceof Throwable ? $thrown::class : null, Traces::arguments($thrown) > 0, Traces::showing($thrown, 'open-sesame-7f3a'), Traces::showing($thrown, 'another-door-22c4')];
+    }, timeout: 5)));
 
-            return [$given, str_contains($shown, 'open-sesame-7f3a'), str_contains($shown, 'another-door-22c4')];
-        }, timeout: 2));
-    } finally {
-        ini_set('zend.exception_ignore_args', $ignored);
-    }
-
-    expect($seen)->toBe([3, false, false]);
+    expect($seen)->toBe([$expected, true, [], []]);
 })->with(Backends::runners())->with([
-    'before the handshake, for a client that shares no protocol' => [['peer_name' => 'a.test', 'alpn_protocols' => 'http/1.1']],
-    'in the handshake, for a client that does not trust the certificate' => [['peer_name' => 'b.test', 'alpn_protocols' => 'h2']],
+    'refused before the handshake, for a client that shares no protocol' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static fn(mixed $raw): bool => Tls::connect($raw, ['peer_name' => 'a.test', 'cafile' => $a->chain, 'alpn_protocols' => 'http/1.1'])), TlsFailed::class],
+    'failed in the handshake, by a client that does not trust the certificate' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static fn(mixed $raw): bool => Tls::connect($raw, ['peer_name' => 'b.test', 'cafile' => $a->chain, 'alpn_protocols' => 'h2'])), TlsFailed::class],
+    'timed out while it waited for the ClientHello' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 0.05, static fn(): null => null), TimedOut::class],
+    'timed out in the handshake proper' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 0.1, static function (mixed $raw) use ($a): void {
+        Tls::hello($raw, 'a.test', $a->chain);
+    }), TimedOut::class],
+    'cancelled while it waited for the ClientHello' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static function (mixed $raw, Connection $server, Task $securing): void {
+        Tls::parked();
+        $securing->cancel();
+    }), Cancelled::class],
+    'cancelled in the handshake proper' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static function (mixed $raw, Connection $server, Task $securing) use ($a): void {
+        Tls::hello($raw, 'a.test', $a->chain);
+        Io::readable($raw, 1);
+        Tls::parked();
+        $securing->cancel();
+    }), Cancelled::class],
+    'closed by another task while it waited for the ClientHello' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static function (mixed $raw, Connection $server): void {
+        Tls::parked();
+        $server->close();
+    }), SocketClosed::class],
+    'closed by another task in the handshake proper' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static function (mixed $raw, Connection $server) use ($a): void {
+        Tls::hello($raw, 'a.test', $a->chain);
+        Io::readable($raw, 1);
+        Tls::parked();
+        $server->close();
+    }), SocketClosed::class],
+    'reset by its peer in the handshake proper' => [static fn(Scope $scope, TlsServer $tls, Certificates $a): ?Throwable => Tls::failing($scope, $tls, 2, static function (mixed $raw) use ($a): void {
+        Tls::hello($raw, 'a.test', $a->chain);
+        Io::readable($raw, 1);
+        fclose($raw);
+    }), TlsFailed::class],
+    'refused as a client for a setting it inherits from a sibling that was secured as a server' => [static function (Scope $scope, TlsServer $tls, Certificates $a): ?Throwable {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $dialing = $scope->spawn(static function () use ($listener, $a): void {
+            Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1)->secure(new TlsClient('a.test', ['h2'], $a->chain), timeout: 2);
+        });
+        $listener->accept(timeout: 1)?->secure($tls, timeout: 2);
+        $dialing->await();
+        $raw = Tls::dial((int) $listener->port);
+        $second = $listener->accept(timeout: 1);
+        $listener->close();
+
+        try {
+            $second?->secure(new TlsClient('a.test', caFile: $a->chain), timeout: 1);
+        } catch (Throwable $thrown) {
+            return $thrown;
+        } finally {
+            fclose($raw);
+        }
+
+        return null;
+    }, InvalidOption::class],
 ]);

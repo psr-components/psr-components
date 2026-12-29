@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PsrComponents\Async\Tests\Support;
 
+use Closure;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TlsFailed;
@@ -18,6 +20,7 @@ use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use RuntimeException;
+use Throwable;
 
 final class Tls
 {
@@ -129,6 +132,50 @@ final class Tls
         $client = self::connect($raw, $ssl, $methods);
 
         return [$client, $serving->await(), $raw, $server];
+    }
+
+    /**
+     * @param Closure(resource, Connection, Task): mixed $meanwhile
+     */
+    public static function failing(Scope $scope, TlsServer $tls, float $timeout, Closure $meanwhile): ?Throwable
+    {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $raw = self::dial((int) $listener->port);
+        $server = $listener->accept(timeout: 1) ?? throw new RuntimeException('The listener accepted nothing.');
+        $listener->close();
+        $thrown = null;
+        $securing = $scope->spawn(static function () use ($server, $tls, $timeout, &$thrown): void {
+            try {
+                $server->secure($tls, timeout: $timeout);
+            } catch (Throwable $thrown) {
+            }
+        });
+        $meanwhile($raw, $server, $securing);
+
+        try {
+            $securing->await();
+        } catch (Cancelled) {
+        }
+
+        $server->close();
+
+        return $thrown;
+    }
+
+    /** @param resource $stream */
+    public static function hello(mixed $stream, string $name, string $caFile): void
+    {
+        stream_context_set_options($stream, ['ssl' => ['peer_name' => $name, 'cafile' => $caFile]]);
+        Warnings::collect(static fn(): int|bool => stream_socket_enable_crypto($stream, true, STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT));
+    }
+
+    public static function parked(): void
+    {
+        $until = hrtime(true) + 1_000_000_000;
+
+        while (Watched::count() === 0 && hrtime(true) < $until) {
+            Task::sleep(0.001);
+        }
     }
 
     /** @param resource $stream */

@@ -75,22 +75,19 @@ final class TlsPolicy
             'peer_name' => '',
             'local_cert' => $certificate->chainFile,
             'local_pk' => $certificate->keyFile,
-            'passphrase' => $certificate->passphrase->getValue() ?? '',
             'alpn_protocols' => implode(',', $tls->alpn),
         ];
     }
 
     /**
      * @param array<string, mixed> $policy
-     * @param array<array-key, mixed> $context
+     * @param list<array-key> $inherited
      * @param array<string, string> $unclearable
      */
-    public static function refuseInherited(array $policy, array $context, array $unclearable = self::UNCLEARABLE): void
+    public static function refuseInherited(array $policy, array $inherited, array $unclearable = self::UNCLEARABLE): void
     {
-        $current = is_array($context['ssl'] ?? null) ? $context['ssl'] : [];
-
         foreach ($unclearable as $key => $remedy) {
-            if (array_key_exists($key, $current) && !array_key_exists($key, $policy)) {
+            if (in_array($key, $inherited, true) && !array_key_exists($key, $policy)) {
                 throw new InvalidOption('tls', sprintf('cannot be used here: this stream already carries %1$s, which another connection set and which cannot be cleared, because connections accepted from one listener share their TLS settings; %2$s, or secure this connection on a listener of its own', $key, $remedy));
             }
         }
