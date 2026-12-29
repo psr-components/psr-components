@@ -148,7 +148,7 @@ it('removes the socket it made, and no file of that name elsewhere, when the wor
     }
 
     expect($seen)->toBe(['s', true, false, true]);
-})->with(Backends::runners());
+})->with(Backends::runners())->skip(ZEND_THREAD_SAFE, 'on a thread-safe build chdir() does not move the process, so a relative path cannot be aimed at a temporary directory');
 
 it('leaves the file at its path when that is no longer the socket it made', function (Closure $run): void {
     $path = Carriers::path();
@@ -199,7 +199,7 @@ it('takes a path PHP would read as a URL for the path the system binds, and reac
     }
 
     expect($seen)->toBe(['data:x', true, false, 'ftp://127.0.0.1:1/x'])->and($warnings)->toBe([]);
-})->with(Backends::runners());
+})->with(Backends::runners())->skip(ZEND_THREAD_SAFE, 'on a thread-safe build chdir() does not move the process, so a relative path cannot be aimed at a temporary directory');
 
 it('reports the name a client bound as its remote name, and shows it escaped when it says the connection was lost', function (Closure $run): void {
     $path = Carriers::path();
