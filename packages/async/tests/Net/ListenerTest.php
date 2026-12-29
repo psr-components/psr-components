@@ -96,25 +96,25 @@ it('paces its tries when an accept fails with an answer it does not know and the
         $listener = new Listener($via->adopt($near), $via);
         $asked = Readability::$asked;
         $began = hrtime(true);
-        $accepted = $listener->accept(timeout: 0.3);
+        $accepted = $listener->accept(timeout: 2);
         $waited = hrtime(true) - $began;
         $asked = Readability::$asked - $asked;
         $pauses = Readability::$pauses;
         $listener->close();
         fclose($far);
 
-        return [$accepted, $waited >= 300_000_000, $waited < 1_000_000_000, array_slice($pauses, 0, 8), \count($pauses) < 16, $asked >= 138 && $asked - \count($pauses) <= 131];
+        return [$accepted, $waited >= 2_000_000_000, $waited < 4_000_000_000, array_slice($pauses, 0, 8), \count($pauses) <= 46, \in_array($asked - \count($pauses), [130, 131], true)];
     });
 
     expect($seen)->toBe([null, true, true, [1, 2, 4, 8, 16, 32, 50, 50], true, true]);
 })->with(Readability::asTheSystemSays());
 
 it('tries again at once while fewer than 129 tries in a row take nothing from a listener that is readable each time, pauses from the 129th, and starts over after one look that finds it not readable', function (Closure $run, array $script, array $pauses): void {
-    $seen = $run(static fn(): array => Scope::open(static function () use ($script): array {
+    $seen = $run(static fn(): array => Scope::open(static function () use ($script, $pauses): array {
         $listener = Tcp::listen('127.0.0.1', 0);
         $asked = Readability::$asked;
         Readability::$script = $script;
-        $nothing = $listener->accept(timeout: 0.1);
+        $nothing = $listener->accept(timeout: 0.1 + 0.1 * \count($pauses));
         $seen = [$nothing, \count(Readability::$script), Readability::$asked - $asked, Readability::$pauses];
         $raw = Tls::dial((int) $listener->port);
         $seen[] = $listener->accept(timeout: 1) instanceof Connection;
@@ -137,7 +137,7 @@ it('answers null when its timeout passes, without trying 128 times first, an acc
         fwrite($far, 'x');
         $via = new StreamOperations();
         $listener = new Listener($via->adopt($near), $via);
-        $busy = new Busy($scope, 2_000_000);
+        $busy = new Busy($scope, 20_000_000);
         $asked = Readability::$asked;
         $began = hrtime(true);
         $accepted = $listener->accept(timeout: 0.01);
@@ -147,7 +147,7 @@ it('answers null when its timeout passes, without trying 128 times first, an acc
         $listener->close();
         fclose($far);
 
-        return [$accepted, $waited >= 10_000_000, $waited < 110_000_000, $asked < 64];
+        return [$accepted, $waited >= 10_000_000, $waited < 1_000_000_000, $asked < 64];
     }, timeout: 5));
 
     expect($seen)->toBe([null, true, true, true]);

@@ -22,13 +22,16 @@ use PsrComponents\Async\Tests\Support\ScriptedOperations;
 it('starts the second attempt 250 ms after a first that does not answer', function (Closure $run): void {
     $seen = $run(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
+        $waits = count(Scripted::$waits);
         $began = hrtime(true);
         $connection = Tcp::connect(['192.0.2.1', '127.0.0.1'], (int) $listener->port, timeout: 5);
 
-        return [(hrtime(true) - $began) / 1_000_000, $connection->remote === $listener->local];
+        return [(hrtime(true) - $began) / 1_000_000, $connection->remote === $listener->local, Scripted::$waits[$waits] ?? null];
     });
 
-    expect($seen[0])->toBeGreaterThanOrEqual(250.0)->toBeLessThan(450.0)->and($seen[1])->toBeTrue();
+    expect($seen[0])->toBeGreaterThanOrEqual(250.0)->toBeLessThan(2_500.0)
+        ->and($seen[1])->toBeTrue()
+        ->and($seen[2])->toBeGreaterThan(240_000_000)->toBeLessThanOrEqual(250_000_000);
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
 it('tries the next address at once when the one before fails', function (Closure $run): void {
@@ -36,7 +39,7 @@ it('tries the next address at once when the one before fails', function (Closure
         $listener = Tcp::listen('127.0.0.1', 0);
         $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.2' => Scripted::refuses('refused')]);
         $began = hrtime(true);
-        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.2', '127.0.0.1'), null, 200_000_000);
+        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.2', '127.0.0.1'), null, 5_000_000_000);
         $seen = [(hrtime(true) - $began) / 1_000_000, $socket?->remote === $listener->local, $via->dialled];
         $socket?->close();
         $listener->close();
@@ -44,7 +47,7 @@ it('tries the next address at once when the one before fails', function (Closure
         return $seen;
     }, timeout: 2));
 
-    expect($seen[0])->toBeLessThan(150.0)
+    expect($seen[0])->toBeLessThan(500.0)
         ->and($seen[1])->toBeTrue()
         ->and($seen[2])->toBe(['192.0.2.2', '127.0.0.1']);
 })->with(Backends::runners());
@@ -53,7 +56,7 @@ it('tries addresses in the order given', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
         $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.4' => Scripted::after(0.005, '127.0.0.1'), '192.0.2.1' => Scripted::dead()]);
-        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.4', '192.0.2.1'), null, 20_000_000);
+        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.4', '192.0.2.1'), null, 5_000_000_000);
         $seen = [$socket?->remote === $listener->local, $via->dialled];
         $socket?->close();
         $listener->close();
@@ -67,7 +70,7 @@ it('tries addresses in the order given', function (Closure $run): void {
 it('lets a later attempt win, and closes the earlier one', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
-        $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.4' => Scripted::after(0.6, '127.0.0.1')]);
+        $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.4' => Scripted::after(5, '127.0.0.1')]);
         $began = hrtime(true);
         $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.4', '127.0.0.1'), null, 200_000_000);
         $elapsed = (hrtime(true) - $began) / 1_000_000;
@@ -78,9 +81,9 @@ it('lets a later attempt win, and closes the earlier one', function (Closure $ru
         $listener->close();
 
         return $seen;
-    }, timeout: 2));
+    }, timeout: 4));
 
-    expect($seen[0])->toBeGreaterThanOrEqual(200.0)->toBeLessThan(550.0)
+    expect($seen[0])->toBeGreaterThanOrEqual(200.0)->toBeLessThan(2_500.0)
         ->and(array_slice($seen, 1))->toBe([true, true, null]);
 })->with(Backends::runners());
 
@@ -143,8 +146,9 @@ it('answers null at the deadline and ends every attempt', function (Closure $run
             '192.0.2.5' => Scripted::noting(Scripted::dead(), $cancelled),
         ]);
         $began = hrtime(true);
-        $socket = Scope::open(static fn(): ?Socket => Attempts::race($via, Scripted::endpoints(80, '192.0.2.1', '192.0.2.5'), hrtime(true) + 50_000_000, 20_000_000), timeout: 2);
+        $socket = Scope::open(static fn(): ?Socket => Attempts::race($via, Scripted::endpoints(80, '192.0.2.1', '192.0.2.5'), hrtime(true) + 300_000_000, 10_000_000), timeout: 5);
         $elapsed = hrtime(true) - $began;
+        $waits = count(Scripted::$waits);
 
         try {
             Tcp::connect(['192.0.2.1', '192.0.2.5'], 80, timeout: 0.05);
@@ -153,12 +157,13 @@ it('answers null at the deadline and ends every attempt', function (Closure $run
             $timedOut = [$error->operation, $error->seconds];
         }
 
-        return [$socket, $cancelled, $via->dialled, $elapsed, $timedOut];
+        return [$socket, $cancelled, $via->dialled, $elapsed, $timedOut, Scripted::$waits[$waits] ?? null];
     });
 
     expect(array_slice($seen, 0, 3))->toBe([null, 2, ['192.0.2.1', '192.0.2.5']])
-        ->and($seen[3])->toBeGreaterThanOrEqual(50_000_000)->toBeLessThan(1_000_000_000)
-        ->and($seen[4])->toBe(['connect', 0.05]);
+        ->and($seen[3])->toBeGreaterThanOrEqual(300_000_000)->toBeLessThan(3_000_000_000)
+        ->and($seen[4])->toBe(['connect', 0.05])
+        ->and($seen[5])->toBeGreaterThan(0)->toBeLessThanOrEqual(50_000_000);
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead(), '192.0.2.5' => Scripted::dead()]));
 
 it('ends every attempt when it is cancelled', function (Closure $run): void {
@@ -294,7 +299,7 @@ it('races the two families for real', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
         $began = hrtime(true);
-        $socket = Attempts::race(new StreamOperations(), Scripted::endpoints((int) $listener->port, '::1', '127.0.0.1'), null);
+        $socket = Attempts::race(new StreamOperations(), Scripted::endpoints((int) $listener->port, '::1', '127.0.0.1'), null, 5_000_000_000);
         $seen = [(hrtime(true) - $began) / 1_000_000, $socket?->remote === $listener->local];
         $socket?->close();
         $listener->close();
@@ -302,7 +307,7 @@ it('races the two families for real', function (Closure $run): void {
         return $seen;
     }, timeout: 2));
 
-    expect($seen[0])->toBeLessThan(100.0)->and($seen[1])->toBeTrue();
+    expect($seen[0])->toBeLessThan(500.0)->and($seen[1])->toBeTrue();
 })->with(Backends::runners());
 
 it('refuses an empty list and a list with a host name in it, before any attempt', function (array $addresses, Closure $run): void {

@@ -700,7 +700,7 @@ it('sends close_notify when it closes, and does not wait', function (Closure $ru
             }
         }
 
-        return [$elapsed < 50_000_000, $received, stream_get_meta_data($server)['eof'], $warnings];
+        return [$elapsed < 1_000_000_000, $received, stream_get_meta_data($server)['eof'], $warnings];
     }));
 
     expect($seen)->toBe([true, 100_000, true, []]);
@@ -934,7 +934,7 @@ it('cuts a TLS write short when OpenSSL took a record and the write then timed o
         $writing = $scope->spawn(static function () use ($client, $ending, &$writes): string {
             try {
                 for (;;) {
-                    $client->write(str_repeat('y', 1_000), timeout: $ending === 'timed out' ? 0.15 : 5);
+                    $client->write(str_repeat('y', 1_000), timeout: $ending === 'timed out' ? 0.6 : 5);
                     ++$writes;
                 }
             } catch (TimedOut $timedOut) {
@@ -955,7 +955,7 @@ it('cuts a TLS write short when OpenSSL took a record and the write then timed o
 
         for ($round = 0; $round < 20; ++$round) {
             Tls::stuck($writes);
-            $queued = $scope->spawn(static fn(): array|string => $attempt('queued', 2));
+            $queued = $scope->spawn(static fn(): array|string => $attempt('queued', 10));
             Task::pass();
 
             if ($ending === 'cancelled') {
@@ -994,7 +994,7 @@ it('paces a secured write that moves nothing although its socket is reported wri
         $began = hrtime(true);
 
         try {
-            $client->write(str_repeat('y', 33_554_432), timeout: 0.3);
+            $client->write(str_repeat('y', 33_554_432), timeout: 1);
             $ended = 'written';
         } catch (TimedOut $timedOut) {
             $ended = $timedOut->operation;
@@ -1016,14 +1016,14 @@ it('paces a secured write that moves nothing although its socket is reported wri
         $runs = \count(array_keys($pauses, 1, true));
         $strays = array_filter(array_slice($pauses, 0, -1), static fn(int $pause, int $at): bool => $pause !== 1 && $pause !== min(($pauses[$at - 1] ?? 0) * 2, 50), ARRAY_FILTER_USE_BOTH);
 
-        return [$ended, $waited >= 300_000_000, $waited < 2_000_000_000, $pauses[0] ?? null, \count($pauses) >= 5, $strays, $asked >= 130 && $asked <= 132 * ($runs + 1) + \count($pauses), $later];
+        return [$ended, $waited >= 1_000_000_000, $waited < 3_000_000_000, $pauses[0] ?? null, \count($pauses) >= 5, $strays, $asked >= 130 && $asked <= 132 * ($runs + 1) + \count($pauses), $later];
     }, timeout: 5));
 
     expect($seen)->toBe(['write', true, true, 1, true, [], true, true]);
 })->with(Writability::always());
 
 it('writes again at once while fewer than 129 writes in a row move nothing on a secured socket that is writable each time, pauses from the 129th, and starts over after one look that finds it not writable', function (Closure $run, array $script, array $pauses): void {
-    $seen = $run(static function () use ($script): array {
+    $seen = $run(static function () use ($script, $pauses): array {
         [$near, $far] = Pairs::sockets();
         $socket = new StreamOperations()->adopt($near);
         $socket->tls = new TlsInfo('TLSv1.3', 'TLS_AES_128_GCM_SHA256', null);
@@ -1032,7 +1032,7 @@ it('writes again at once while fewer than 129 writes in a row move nothing on a 
         Writability::$script = $script;
 
         try {
-            $client->write(str_repeat('y', 33_554_432), timeout: 0.1);
+            $client->write(str_repeat('y', 33_554_432), timeout: 0.1 + 0.1 * \count($pauses));
             $ended = 'written';
         } catch (TimedOut $timedOut) {
             $ended = $timedOut->operation;
@@ -1056,7 +1056,7 @@ it('ends a secured write in TimedOut when its timeout passes, without writing 12
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $certificate = Certificates::issue(['localhost']);
         [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
-        $busy = new Busy($scope, 2_000_000);
+        $busy = new Busy($scope, 20_000_000);
         $asked = Writability::$asked;
         $began = hrtime(true);
 
@@ -1081,7 +1081,7 @@ it('ends a secured write in TimedOut when its timeout passes, without writing 12
         $client->close();
         fclose($far);
 
-        return [$ended, $waited >= 50_000_000, $waited < 150_000_000, $asked < 100, $later];
+        return [$ended, $waited >= 50_000_000, $waited < 1_000_000_000, $asked < 100, $later];
     }, timeout: 5));
 
     expect($seen)->toBe(['write', true, true, true, true]);

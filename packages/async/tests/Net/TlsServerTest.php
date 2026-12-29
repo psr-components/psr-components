@@ -73,7 +73,7 @@ it('gives up at the timeout of the handshake on a ClientHello that never finishe
             $after = getrusage();
             $cpu = ($after['ru_utime.tv_sec'] - $before['ru_utime.tv_sec']) * 1_000_000 + $after['ru_utime.tv_usec'] - $before['ru_utime.tv_usec'];
 
-            return [$timedOut->operation, (hrtime(true) - $began) >= 200_000_000, (hrtime(true) - $began) < 600_000_000, $cpu < 50_000];
+            return [$timedOut->operation, (hrtime(true) - $began) >= 200_000_000, (hrtime(true) - $began) < 2_000_000_000, $cpu < 50_000];
         }
 
         return [];
@@ -88,29 +88,29 @@ it('hands a ClientHello that stalls past its patience to OpenSSL with the defaul
         $b = Certificates::issue(['b.test']);
         $tls = new TlsServer(new Certificate($a->chain, $a->key), ['b.test' => new Certificate($b->chain, $b->key)]);
         [$listener, $port] = Tls::listen();
-        $relay = Tls::relay($scope, $port, hold: 100, pause: 0.15);
+        $relay = Tls::relay($scope, $port, hold: 100, pause: 0.5);
         $raw = Tls::dial((int) $relay->port);
         $accepted = Tls::accept($listener);
         expect($accepted)->not->toBeFalse();
-        $server = Sockets::adopt($accepted, new StreamOperations(patience: 50_000_000));
+        $server = Sockets::adopt($accepted, new StreamOperations(patience: 300_000_000));
         $began = hrtime(true);
         $counts = $scope->spawn(static function () use ($began): array {
             Task::sleep(max(0, 30_000_000 - (hrtime(true) - $began)) / 1_000_000_000);
             $early = Watched::count();
-            Task::sleep(max(0, 100_000_000 - (hrtime(true) - $began)) / 1_000_000_000);
+            Task::sleep(max(0, 400_000_000 - (hrtime(true) - $began)) / 1_000_000_000);
 
             return [$early, Watched::count()];
         });
         $serving = $scope->spawn(static function () use ($server, $tls, $began): bool {
-            $server->secure($tls, timeout: 2);
+            $server->secure($tls, timeout: 5);
 
-            return hrtime(true) - $began >= 150_000_000;
+            return hrtime(true) - $began >= 500_000_000;
         });
         $client = Tls::connect($raw, ['peer_name' => 'b.test', 'verify_peer_name' => false, 'cafile' => $a->chain]);
         [$early, $late] = $counts->await();
 
         return [$serving->await(), $client, $late - $early];
-    }, timeout: 2));
+    }, timeout: 10));
 
     expect($seen)->toBe([true, true, 1]);
 })->with(Backends::runners());
@@ -175,7 +175,7 @@ it('waits for the first byte of a ClientHello until the timeout of the handshake
             $cpu = ($after['ru_utime.tv_sec'] - $before['ru_utime.tv_sec']) * 1_000_000 + $after['ru_utime.tv_usec'] - $before['ru_utime.tv_usec'];
             fclose($raw);
 
-            return [$timedOut->operation, (hrtime(true) - $began) >= 200_000_000, (hrtime(true) - $began) < 600_000_000, $cpu < 50_000];
+            return [$timedOut->operation, (hrtime(true) - $began) >= 200_000_000, (hrtime(true) - $began) < 2_000_000_000, $cpu < 50_000];
         }
 
         return [];

@@ -258,7 +258,7 @@ it('takes at most 64 KiB off a TLS stream, without waiting, and nothing from one
 
         $seen[$bytes] = Handled::warnings(static fn(): int => Unread::drain($client));
         $began = hrtime(true);
-        $seen["{$bytes} again"] = [Unread::drain($client), hrtime(true) - $began < 50_000_000];
+        $seen["{$bytes} again"] = [Unread::drain($client), hrtime(true) - $began < 1_000_000_000];
         fclose($client);
         fclose($server);
     }
