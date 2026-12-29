@@ -527,7 +527,7 @@ final readonly class StreamOperations implements Operations
     {
         $path = $socket->path;
 
-        return $path !== null && $socket->maker === getmypid() && self::entry($path) === $socket->made ? $path : null;
+        return $path !== null && $socket->made !== null && $socket->maker === getmypid() && self::entry($path) === $socket->made ? $path : null;
     }
 
     private static function file(string $path): string
