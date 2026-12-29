@@ -82,11 +82,10 @@ final class TlsPolicy
     /**
      * @param array<string, mixed> $policy
      * @param list<array-key> $inherited
-     * @param array<string, string> $unclearable
      */
-    public static function refuseInherited(array $policy, array $inherited, array $unclearable = self::UNCLEARABLE): void
+    public static function refuseInherited(array $policy, array $inherited): void
     {
-        foreach ($unclearable as $key => $remedy) {
+        foreach (self::UNCLEARABLE as $key => $remedy) {
             if (in_array($key, $inherited, true) && !array_key_exists($key, $policy)) {
                 throw new InvalidOption('tls', sprintf('cannot be used here: this stream already carries %1$s, which another connection set and which cannot be cleared, because connections accepted from one listener share their TLS settings; %2$s, or secure this connection on a listener of its own', $key, $remedy));
             }
