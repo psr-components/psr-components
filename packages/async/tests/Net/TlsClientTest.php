@@ -1024,6 +1024,25 @@ it('fails an insecure handshake with what PHP said and no word about names', fun
     expect($message)->toContain('TLS handshake')->not->toContain('had to');
 })->with(Backends::runners());
 
+it('cuts what it quotes of a refusal, however long a peer\'s certificate makes it', function (Closure $run): void {
+    $message = $run(static fn(): string => Scope::open(static function (Scope $scope): string {
+        $certificate = Certificates::named(str_repeat("a\n", 5_000));
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+
+        try {
+            $client->secure(new TlsClient('a.test', caFile: $certificate->chain), timeout: 1);
+        } catch (TlsFailed $failed) {
+            return $failed->getMessage();
+        }
+
+        return 'secured';
+    }));
+
+    expect($message)->toContain('Peer certificate CN=`a\x0aa\x0a')->toContain('…; the certificate had to be valid for a.test')
+        ->and(strlen($message))->toBeLessThan(3_000)
+        ->and(preg_match('/[^\x20-\x7e]/', str_replace('…', '', $message)))->toBe(0);
+})->with(Backends::runners());
+
 it('escapes what the peer sent when it quotes a refusal, such as a common name with control bytes', function (Closure $run): void {
     $run(static fn() => Scope::open(static function (Scope $scope): void {
         $config = (string) tempnam(sys_get_temp_dir(), 'cnf');

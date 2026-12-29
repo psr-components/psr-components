@@ -44,6 +44,36 @@ final class Certificates
         return new self(self::file($pem), self::file($private), self::file($pem . $private));
     }
 
+    public static function named(string $commonName): self
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']);
+        $public = $key === false ? false : openssl_pkey_get_details($key);
+
+        if ($key === false || $public === false || !is_string($public['key'] ?? null)) {
+            throw new RuntimeException('Cannot make a key: ' . openssl_error_string());
+        }
+
+        $algorithm = self::der(0x30, "\x06\x08\x2a\x86\x48\xce\x3d\x04\x03\x03");
+        $name = self::der(0x30, self::der(0x31, self::der(0x30, "\x06\x03\x55\x04\x03" . self::der(0x0c, $commonName))));
+        $validity = self::der(0x30, self::der(0x17, gmdate('ymdHis', time() - 3_600) . 'Z') . self::der(0x17, gmdate('ymdHis', time() + 86_400) . 'Z'));
+        $body = self::der(0x30, "\xa0\x03\x02\x01\x02\x02\x01\x01" . $algorithm . $name . $validity . $name . (string) base64_decode((string) preg_replace('/-----[^-]+-----|\s+/', '', $public['key']), true));
+
+        if (!openssl_sign($body, $signature, $key, OPENSSL_ALGO_SHA384) || !is_string($signature) || !openssl_pkey_export($key, $private) || !is_string($private)) {
+            throw new RuntimeException('Cannot make a certificate: ' . openssl_error_string());
+        }
+
+        $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode(self::der(0x30, $body . $algorithm . self::der(0x03, "\0" . $signature))), 64) . "-----END CERTIFICATE-----\n";
+
+        return new self(self::file($pem), self::file($private), self::file($pem . $private));
+    }
+
+    private static function der(int $tag, string $body): string
+    {
+        $length = strlen($body);
+
+        return chr($tag) . ($length < 128 ? chr($length) : chr(0x80 | strlen(ltrim(pack('N', $length), "\0"))) . ltrim(pack('N', $length), "\0")) . $body;
+    }
+
     private static function file(string $contents): string
     {
         $path = tempnam(sys_get_temp_dir(), 'psr-async-certificate-');
