@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 77 of 77.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/PhpQuicConnection.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -205,9 +205,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     177             }
     178
     179             #[Override]
-+   180    28x      public function resetFinalSize(int $stream): ?int
++   180    27x      public function resetFinalSize(int $stream): ?int
     181             {
-+   182    28x          return $this->receiving()->resetFinalSize($stream);
++   182    27x          return $this->receiving()->resetFinalSize($stream);
     183             }
     184
     185             #[Override]

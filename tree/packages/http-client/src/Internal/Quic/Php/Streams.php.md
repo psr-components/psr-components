@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 97 of 97.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/Streams.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Streams.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -164,7 +164,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   139   622x          foreach ($this->receives as $stream) {
 +   140   457x              $frame = $stream->update();
 +   141   457x              if (null !== $frame) {
-+   142    38x                  $frames[] = $frame;
++   142    37x                  $frames[] = $frame;
     143                     }
 +   144   457x              $consumed += $stream->consumed();
     145                 }
@@ -296,10 +296,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   271   458x                  continue;
     272                     }
     273
-+   274   319x              $this->retired += $receive?->consumed() ?? 0;
-+   275   319x              unset($this->sends[$id], $this->receives[$id]);
++   274   318x              $this->retired += $receive?->consumed() ?? 0;
++   275   318x              unset($this->sends[$id], $this->receives[$id]);
     276
-+   277   319x              if (!$this->role->initiated($id)) {
++   277   318x              if (!$this->role->initiated($id)) {
 +   278    43x                  ++$this->closed[self::type($id)];
     279                     }
     280                 }

@@ -1,6 +1,6 @@
 [psr-components/psr-components](README.md) / All files
 
-# All 378 files
+# All 408 files
 
 Most uncovered first.
 
@@ -10,28 +10,58 @@ Most uncovered first.
 | [packages/async/src/Condition.php](tree/packages/async/src/Condition.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
 | [packages/async/src/Exceptions/Cancelled.php](tree/packages/async/src/Exceptions/Cancelled.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Exceptions/ChannelClosed.php](tree/packages/async/src/Exceptions/ChannelClosed.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/async/src/Exceptions/ConnectFailed.php](tree/packages/async/src/Exceptions/ConnectFailed.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/async/src/Exceptions/ConnectionLost.php](tree/packages/async/src/Exceptions/ConnectionLost.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/async/src/Exceptions/Deadlock.php](tree/packages/async/src/Exceptions/Deadlock.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/async/src/Exceptions/DescriptorLimit.php](tree/packages/async/src/Exceptions/DescriptorLimit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Exceptions/FiberLimit.php](tree/packages/async/src/Exceptions/FiberLimit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Exceptions/ForeignSuspension.php](tree/packages/async/src/Exceptions/ForeignSuspension.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
 | [packages/async/src/Exceptions/InvalidOption.php](tree/packages/async/src/Exceptions/InvalidOption.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/ListenFailed.php](tree/packages/async/src/Exceptions/ListenFailed.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/async/src/Exceptions/MissingExtension.php](tree/packages/async/src/Exceptions/MissingExtension.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Exceptions/ScopeClosed.php](tree/packages/async/src/Exceptions/ScopeClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [packages/async/src/Exceptions/TimedOut.php](tree/packages/async/src/Exceptions/TimedOut.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/SocketClosed.php](tree/packages/async/src/Exceptions/SocketClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Exceptions/TimedOut.php](tree/packages/async/src/Exceptions/TimedOut.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/async/src/Exceptions/TlsFailed.php](tree/packages/async/src/Exceptions/TlsFailed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Internal/Attempts.php](tree/packages/async/src/Internal/Attempts.php.md) | 100.0% | ██████████ | 45 | 45 | 0 |
+| [packages/async/src/Internal/ClientHello.php](tree/packages/async/src/Internal/ClientHello.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
 | [packages/async/src/Internal/Drivers.php](tree/packages/async/src/Internal/Drivers.php.md) | 100.0% | ██████████ | 2 | 2 | 0 |
+| [packages/async/src/Internal/Endpoint.php](tree/packages/async/src/Internal/Endpoint.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
+| [packages/async/src/Internal/Extensions.php](tree/packages/async/src/Internal/Extensions.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Internal/Frame.php](tree/packages/async/src/Internal/Frame.php.md) | 100.0% | ██████████ | 108 | 108 | 0 |
-| [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) | 100.0% | ██████████ | 432 | 432 | 0 |
-| [packages/async/src/Internal/Options.php](tree/packages/async/src/Internal/Options.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
-| [packages/async/src/Internal/PollDriver.php](tree/packages/async/src/Internal/PollDriver.php.md) | 100.0% | ██████████ | 157 | 157 | 0 |
+| [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) | 100.0% | ██████████ | 445 | 445 | 0 |
+| [packages/async/src/Internal/Options.php](tree/packages/async/src/Internal/Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [packages/async/src/Internal/Pipe.php](tree/packages/async/src/Internal/Pipe.php.md) | 100.0% | ██████████ | 60 | 60 | 0 |
+| [packages/async/src/Internal/PollDriver.php](tree/packages/async/src/Internal/PollDriver.php.md) | 100.0% | ██████████ | 158 | 158 | 0 |
 | [packages/async/src/Internal/Queue.php](tree/packages/async/src/Internal/Queue.php.md) | 100.0% | ██████████ | 34 | 34 | 0 |
-| [packages/async/src/Internal/SelectDriver.php](tree/packages/async/src/Internal/SelectDriver.php.md) | 100.0% | ██████████ | 81 | 81 | 0 |
+| [packages/async/src/Internal/Quote.php](tree/packages/async/src/Internal/Quote.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/async/src/Internal/SelectDriver.php](tree/packages/async/src/Internal/SelectDriver.php.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [packages/async/src/Internal/Selection.php](tree/packages/async/src/Internal/Selection.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Internal/Signalbox.php](tree/packages/async/src/Internal/Signalbox.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
+| [packages/async/src/Internal/Socket.php](tree/packages/async/src/Internal/Socket.php.md) | 100.0% | ██████████ | 66 | 66 | 0 |
 | [packages/async/src/Internal/Strand.php](tree/packages/async/src/Internal/Strand.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
+| [packages/async/src/Internal/StreamOperations.php](tree/packages/async/src/Internal/StreamOperations.php.md) | 100.0% | ██████████ | 310 | 310 | 0 |
 | [packages/async/src/Internal/Timers.php](tree/packages/async/src/Internal/Timers.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
+| [packages/async/src/Internal/TlsPolicy.php](tree/packages/async/src/Internal/TlsPolicy.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |
+| [packages/async/src/Internal/Turn.php](tree/packages/async/src/Internal/Turn.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Internal/Unread.php](tree/packages/async/src/Internal/Unread.php.md) | 100.0% | ██████████ | 9 | 9 | 0 |
+| [packages/async/src/Internal/Warnings.php](tree/packages/async/src/Internal/Warnings.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [packages/async/src/Io.php](tree/packages/async/src/Io.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/async/src/Net/Certificate.php](tree/packages/async/src/Net/Certificate.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
+| [packages/async/src/Net/Connection.php](tree/packages/async/src/Net/Connection.php.md) | 100.0% | ██████████ | 71 | 71 | 0 |
+| [packages/async/src/Net/Listener.php](tree/packages/async/src/Net/Listener.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
+| [packages/async/src/Net/Tcp.php](tree/packages/async/src/Net/Tcp.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
+| [packages/async/src/Net/TlsClient.php](tree/packages/async/src/Net/TlsClient.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
+| [packages/async/src/Net/TlsInfo.php](tree/packages/async/src/Net/TlsInfo.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/async/src/Net/TlsServer.php](tree/packages/async/src/Net/TlsServer.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
+| [packages/async/src/Net/Udp.php](tree/packages/async/src/Net/Udp.php.md) | 100.0% | ██████████ | 46 | 46 | 0 |
+| [packages/async/src/Net/Unix.php](tree/packages/async/src/Net/Unix.php.md) | 100.0% | ██████████ | 15 | 15 | 0 |
 | [packages/async/src/Runtime.php](tree/packages/async/src/Runtime.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
 | [packages/async/src/Scope.php](tree/packages/async/src/Scope.php.md) | 100.0% | ██████████ | 36 | 36 | 0 |
 | [packages/async/src/Semaphore.php](tree/packages/async/src/Semaphore.php.md) | 100.0% | ██████████ | 21 | 21 | 0 |
+| [packages/async/src/Signals.php](tree/packages/async/src/Signals.php.md) | 100.0% | ██████████ | 48 | 48 | 0 |
 | [packages/async/src/Task.php](tree/packages/async/src/Task.php.md) | 100.0% | ██████████ | 26 | 26 | 0 |
+| [packages/async/src/Testing/Loopback.php](tree/packages/async/src/Testing/Loopback.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [packages/cache/src/ApcuPool.php](tree/packages/cache/src/ApcuPool.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/cache/src/CacheItem.php](tree/packages/cache/src/CacheItem.php.md) | 100.0% | ██████████ | 28 | 28 | 0 |
 | [packages/cache/src/Events/CacheHit.php](tree/packages/cache/src/Events/CacheHit.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -361,7 +391,7 @@ Most uncovered first.
 | [packages/simple-cache/src/Testing/Internal/Assertions.php](tree/packages/simple-cache/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/simple-cache/src/Testing/InvalidExpectation.php](tree/packages/simple-cache/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/simple-cache/src/Testing/Written.php](tree/packages/simple-cache/src/Testing/Written.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [tools/src/Bench/Comparison.php](tree/tools/src/Bench/Comparison.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |
+| [tools/src/Bench/Comparison.php](tree/tools/src/Bench/Comparison.php.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [tools/src/Docs/Anchors.php](tree/tools/src/Docs/Anchors.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [tools/src/Docs/ApiReference.php](tree/tools/src/Docs/ApiReference.php.md) | 100.0% | ██████████ | 69 | 69 | 0 |
 | [tools/src/Docs/BoostGuidelines.php](tree/tools/src/Docs/BoostGuidelines.php.md) | 100.0% | ██████████ | 79 | 79 | 0 |

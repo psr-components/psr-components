@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 54 of 54.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Reassembly.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -57,12 +57,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32                 }
      33
 +    34   666x          if ($offset < $this->readOffset) {
-+    35    64x              $data = substr($data, $this->readOffset - $offset);
-+    36    64x              $offset = $this->readOffset;
++    35    62x              $data = substr($data, $this->readOffset - $offset);
++    36    62x              $offset = $this->readOffset;
      37                 }
      38
 +    39   666x          if ('' === $data) {
-+    40    65x              return;
++    40    63x              return;
      41                 }
      42
 +    43   666x          $cursor = $offset;
@@ -120,7 +120,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    95   666x          $previous = $index - 1;
      96
 +    97   666x          if ($previous >= 0 && $this->starts[$previous] + \strlen($this->segments[$this->starts[$previous]]) === $start) {
-+    98   126x              $this->segments[$this->starts[$previous]] .= $piece;
++    98   125x              $this->segments[$this->starts[$previous]] .= $piece;
      99                 } else {
 +   100   666x              if (\count($this->starts) >= self::MAX_SEGMENTS) {
 +   101     5x                  throw new ProtocolError($this->code, \sprintf('The peer sent more than %d separate out-of-order fragments. Send data in order or fill gaps before sending further ahead.', self::MAX_SEGMENTS));
@@ -137,12 +137,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   112   666x          $low = 0;
 +   113   666x          $high = \count($this->starts);
 +   114   666x          while ($low < $high) {
-+   115   140x              $mid = ($low + $high) >> 1;
-+   116   140x              $start = $this->starts[$mid];
-+   117   140x              if ($start + \strlen($this->segments[$start]) > $offset) {
++   115   139x              $mid = ($low + $high) >> 1;
++   116   139x              $start = $this->starts[$mid];
++   117   139x              if ($start + \strlen($this->segments[$start]) > $offset) {
 +   118    58x                  $high = $mid;
     119                     } else {
-+   120   131x                  $low = $mid + 1;
++   120   130x                  $low = $mid + 1;
     121                     }
     122                 }
     123

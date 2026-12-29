@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 36 of 36.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Scope.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Scope.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -38,16 +38,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         final readonly class Scope
      15         {
      16             /** @internal */
-+    17   786x      public function __construct(private Frame $frame) {}
++    17  1292x      public function __construct(private Frame $frame) {}
      18
      19             /**
      20              * @template T
      21              * @param Closure(Scope): T $body
      22              * @return T
      23              */
-+    24   733x      public static function open(Closure $body, float|int|null $timeout = null): mixed
++    24  1239x      public static function open(Closure $body, float|int|null $timeout = null): mixed
      25             {
-+    26   733x          return self::enter($body, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), false);
++    26  1239x          return self::enter($body, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), false);
      27             }
      28
      29             /**
@@ -65,18 +65,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      41              * @param Closure(Scope): T $body
      42              * @return T
      43              */
-+    44   732x      private static function enter(Closure $body, ?int $nanoseconds, bool $shielded): mixed
++    44  1238x      private static function enter(Closure $body, ?int $nanoseconds, bool $shielded): mixed
      45             {
-+    46   732x          $strand = Loop::strand();
++    46  1238x          $strand = Loop::strand();
      47
-+    48   732x          if (!$strand instanceof Strand) {
-+    49   488x              return Loop::outside(static fn(): mixed => self::enter($body, $nanoseconds, $shielded));
++    48  1238x          if (!$strand instanceof Strand) {
++    49   492x              return Loop::outside(static fn(): mixed => self::enter($body, $nanoseconds, $shielded));
      50                 }
      51
-+    52   732x          $frame = new Frame($strand->loop, $strand, $nanoseconds, $shielded);
++    52  1238x          $frame = new Frame($strand->loop, $strand, $nanoseconds, $shielded);
      53
      54                 /** @var T */
-+    55   732x          return $frame->run($body, new self($frame));
++    55  1238x          return $frame->run($body, new self($frame));
      56             }
      57
      58             /**
@@ -149,14 +149,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     125              * @param Closure(): T $work
     126              * @return Task<T>
     127              */
-+   128   504x      public function spawn(Closure $work, bool $eager = false): Task
++   128   996x      public function spawn(Closure $work, bool $eager = false): Task
     129             {
-+   130   504x          return new Task($this->frame->spawn($work, $eager));
++   130   996x          return new Task($this->frame->spawn($work, $eager));
     131             }
     132
-+   133   412x      public function cancel(): void
++   133   440x      public function cancel(): void
     134             {
-+   135   412x          $this->frame->cancelChildren();
++   135   440x          $this->frame->cancelChildren();
     136             }
     137         }
 ```

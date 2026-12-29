@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 117 of 117.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/FrameCodec.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -180,14 +180,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   157   600x          $ranges = [[$low, $largest]];
     158
 +   159   600x          for ($i = 0; $i < $count; ++$i) {
-+   160    43x              $high = $low - $buffer->varint() - 2;
-+   161    43x              $low = $high - $buffer->varint();
++   160    44x              $high = $low - $buffer->varint() - 2;
++   161    44x              $low = $high - $buffer->varint();
     162
-+   163    43x              if ($low < 0) {
++   163    44x              if ($low < 0) {
 +   164     3x                  throw new ProtocolError(TransportError::FrameEncodingError, "An ACK frame's ranges reach below packet number 0; close the connection with FRAME_ENCODING_ERROR.", $type);
     165                     }
     166
-+   167    41x              $ranges[] = [$low, $high];
++   167    42x              $ranges[] = [$low, $high];
     168                 }
     169
 +   170   598x          return new Ack($largest, $delay, $ranges, $type === 0x03 ? [$buffer->varint(), $buffer->varint(), $buffer->varint()] : null);
@@ -199,8 +199,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   176   596x          $encoded = VarInt::encode($ack->largest) . VarInt::encode($ack->delay) . VarInt::encode(count($ack->ranges) - 1) . VarInt::encode($ack->largest - $low);
     177
 +   178   596x          foreach (array_slice($ack->ranges, 1) as [$rangeLow, $rangeHigh]) {
-+   179    46x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
-+   180    46x              $low = $rangeLow;
++   179    47x              $encoded .= VarInt::encode($low - $rangeHigh - 2) . VarInt::encode($rangeHigh - $rangeLow);
++   180    47x              $low = $rangeLow;
     181                 }
     182
 +   183   596x          if ($ack->ecn === null) {

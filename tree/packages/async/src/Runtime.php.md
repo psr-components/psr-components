@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 7 of 7.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Runtime.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Runtime.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -43,16 +43,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19
      20             private Loop $loop;
      21
-+    22   247x      public function __construct(?ClockInterface $clock = null, ?LoggerInterface $logger = null, float|int $stall = 0.1)
++    22   265x      public function __construct(?ClockInterface $clock = null, ?LoggerInterface $logger = null, float|int $stall = 0.1)
      23             {
-+    24   247x          $nanoseconds = Options::nanoseconds('stall', $stall);
++    24   265x          $nanoseconds = Options::nanoseconds('stall', $stall);
      25
-+    26   244x          if ($nanoseconds === 0) {
++    26   262x          if ($nanoseconds === 0) {
 +    27     1x              throw new InvalidOption('stall', 'must be more than 0 seconds: it is how long a task may run without suspending before the logger hears of it');
      28                 }
      29
-+    30   243x          $this->backend = Drivers::detect();
-+    31   243x          $this->loop = new Loop($clock, $logger, $nanoseconds, backend: $this->backend);
++    30   261x          $this->backend = Drivers::detect();
++    31   261x          $this->loop = new Loop($clock, $logger, $nanoseconds, backend: $this->backend);
      32             }
      33
      34             /**
@@ -60,9 +60,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36              * @param Closure(): T $main
      37              * @return T
      38              */
-+    39   907x      public function run(Closure $main): mixed
++    39   925x      public function run(Closure $main): mixed
      40             {
-+    41   907x          return Loop::strand()?->loop === $this->loop ? $main() : $this->loop->run($main);
++    41   925x          return Loop::strand()?->loop === $this->loop ? $main() : $this->loop->run($main);
      42             }
      43
 +    44   696x      public static function running(): bool

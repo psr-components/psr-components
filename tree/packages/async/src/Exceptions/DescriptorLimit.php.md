@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Exceptions/DescriptorLimit.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Exceptions/DescriptorLimit.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class DescriptorLimit extends RuntimeException
      10         {
      11             /** @internal */
-+    12     5x      public function __construct(public readonly int $limit)
++    12     7x      public function __construct(public readonly int $limit)
      13             {
-+    14     5x          parent::__construct(sprintf('stream_select cannot watch a descriptor numbered %d or higher. Run PHP 8.6 or later, where Io\Poll has no such limit.', $limit));
++    14     7x          parent::__construct(sprintf('stream_select cannot watch a descriptor numbered %d or higher. Run PHP 8.6 or later, where Io\Poll has no such limit.', $limit));
      15             }
      16         }
 ```

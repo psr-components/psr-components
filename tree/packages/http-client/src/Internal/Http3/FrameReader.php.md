@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 57 of 57.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http3/FrameReader.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Http3/FrameReader.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -49,8 +49,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    26   314x      public function push(string $bytes): void
      27             {
 +    28   314x          if ($this->position > 0) {
-+    29   254x              $this->buffer = substr($this->buffer, $this->position);
-+    30   254x              $this->position = 0;
++    29   256x              $this->buffer = substr($this->buffer, $this->position);
++    30   256x              $this->position = 0;
      31                 }
      32
 +    33   314x          $this->buffer .= $bytes;
@@ -85,7 +85,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62                     }
      63
 +    64   299x              if ($type === FrameType::DATA) {
-+    65   201x                  return $this->takeData($most);
++    65   202x                  return $this->takeData($most);
      66                     }
      67
 +    68   297x              if (strlen($this->buffer) - $this->position < $this->remaining) {
@@ -134,24 +134,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   111   300x          return $type;
     112             }
     113
-+   114   201x      private function takeData(int $most): ?Frame
++   114   202x      private function takeData(int $most): ?Frame
     115             {
-+   116   201x          $available = strlen($this->buffer) - $this->position;
++   116   202x          $available = strlen($this->buffer) - $this->position;
     117
-+   118   201x          if ($available === 0) {
++   118   202x          if ($available === 0) {
 +   119    11x              return null;
     120                 }
     121
-+   122   201x          $length = min($available, $this->remaining, $most);
-+   123   201x          $piece = substr($this->buffer, $this->position, $length);
-+   124   201x          $this->position += $length;
-+   125   201x          $this->remaining -= $length;
++   122   202x          $length = min($available, $this->remaining, $most);
++   123   202x          $piece = substr($this->buffer, $this->position, $length);
++   124   202x          $this->position += $length;
++   125   202x          $this->remaining -= $length;
     126
-+   127   201x          if ($this->remaining === 0) {
-+   128   201x              $this->type = null;
++   127   202x          if ($this->remaining === 0) {
++   128   202x              $this->type = null;
     129                 }
     130
-+   131   201x          return new Frame(FrameType::DATA, $piece);
++   131   202x          return new Frame(FrameType::DATA, $piece);
     132             }
     133
 +   134     8x      private function discard(): void

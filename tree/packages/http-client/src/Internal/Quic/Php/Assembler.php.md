@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 83 of 83.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Assembler.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -123,8 +123,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      97                 }
      98
 +    99   637x          while ($elicit && ($control = $space->nextControl($budget - \strlen($payload))) !== null) {
-+   100   120x              $frames[] = $control;
-+   101   120x              $payload .= FrameCodec::encode($control);
++   100   119x              $frames[] = $control;
++   101   119x              $payload .= FrameCodec::encode($control);
     102                 }
     103
 +   104   637x          while ($elicit && $space->space === Space::Application && ($room = $budget - \strlen($payload) - self::STREAM_FRAME_OVERHEAD) > 0 && ($stream = $streams($room)) instanceof Stream) {
@@ -136,8 +136,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   110   637x          $answer = !$eliciting && $elicit && $due === null && $ack instanceof Ack && !$space->answered && $space->space !== Space::Application && $space->acks->unconfirmed();
     111
 +   112   637x          if (!$eliciting && ($answer || $space->probes > 0 || ($elicit && $space->space === Space::Application && $ack instanceof Ack && $due !== null && $due <= $now && $space->ackOnly() >= self::MAX_ACK_ONLY))) {
-+   113    36x              $payload .= self::PING;
-+   114    36x              $eliciting = true;
++   113    35x              $payload .= self::PING;
++   114    35x              $eliciting = true;
     115                 }
     116
 +   117   637x          if (!$eliciting && (!$ack instanceof Ack || $due === null || $due > $now)) {
@@ -154,8 +154,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     128                 }
     129
 +   130   637x          if ($eliciting && $space->probes > 0) {
-+   131    93x              --$space->probes;
-+   132    93x              $space->answered = false;
++   131    92x              --$space->probes;
++   132    92x              $space->answered = false;
     133                 }
     134
 +   135   637x          return [$space, $frames, $payload, $eliciting];

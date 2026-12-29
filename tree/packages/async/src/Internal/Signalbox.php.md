@@ -1,0 +1,119 @@
+[psr-components/psr-components](../../../../../README.md) / [packages](../../../README.md) / [async](../../README.md) / [src](../README.md) / [Internal](README.md) / `Signalbox.php`
+
+# `packages/async/src/Internal/Signalbox.php`
+
+**100.0%** of lines covered: 27 of 27.
+
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Signalbox.php) at `c86345e`
+
+## Uncovered lines
+
+None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-29 | added | 100.0% | [#106 feat\(async\): add sockets, TLS, UDP and signals](https://github.com/psr-components/psr-components/pull/106) |
+
+## Source
+
+Lines starting with + (green) ran during the tests, lines starting with - (red) never ran, and unmarked lines are not executable. The column after the line number is how many times the line ran.
+
+```diff
+      1         <?php
+      2
+      3         declare(strict_types=1);
+      4
+      5         namespace PsrComponents\Async\Internal;
+      6
+      7         use Closure;
+      8         use PsrComponents\Async\Exceptions\InvalidOption;
+      9         use PsrComponents\Async\Signals;
+     10         use ValueError;
+     11         use WeakReference;
+     12
+     13         /** @internal */
+     14         final class Signalbox
+     15         {
+     16             public const int PATIENCE = 100_000_000;
+     17
+     18             private const int STANDARD = 31;
+     19
+     20             public static int $open = 0;
+     21
+     22             /** @var array<int, array<int, WeakReference<Signals>>> */
+     23             private static array $holders = [];
+     24
+     25             /** @var array<int, (callable(): mixed)|int> */
+     26             private static array $previous = [];
+     27
+     28             /** @var array<int, true> */
+     29             private static array $arrived = [];
+     30
+     31             /** @var (Closure(int): void)|null */
+     32             private static ?Closure $recorder = null;
+     33
++    34    30x      public static function hold(Signals $holder, int $signal): void
+     35             {
++    36    30x          if (!isset(self::$holders[$signal])) {
++    37    30x              self::install($signal);
+     38                 }
+     39
++    40    30x          self::$holders[$signal][spl_object_id($holder)] = WeakReference::create($holder);
++    41    30x          ++self::$open;
+     42             }
+     43
++    44    30x      public static function release(Signals $holder, int $signal): void
+     45             {
++    46    30x          unset(self::$holders[$signal][spl_object_id($holder)]);
++    47    30x          --self::$open;
+     48
++    49    30x          if (self::$holders[$signal] !== []) {
++    50     4x              return;
+     51                 }
+     52
++    53    30x          pcntl_signal($signal, self::$previous[$signal]);
++    54    30x          unset(self::$holders[$signal], self::$previous[$signal], self::$arrived[$signal]);
+     55             }
+     56
++    57    23x      public static function dispatch(): void
+     58             {
++    59    23x          pcntl_signal_dispatch();
+     60
++    61    23x          if (self::$arrived === []) {
++    62    21x              return;
+     63                 }
+     64
++    65    16x          $arrived = self::$arrived;
++    66    16x          self::$arrived = [];
+     67
++    68    16x          foreach ($arrived as $signal => $_) {
++    69    16x              foreach (self::$holders[$signal] ?? [] as $holder) {
++    70    16x                  $holder->get()?->deliver($signal);
+     71                     }
+     72                 }
+     73             }
+     74
++    75    30x      private static function install(int $signal): void
+     76             {
+     77                 try {
+     78                     /** @psalm-var (callable(): mixed)|int $previous */
++    79    30x              $previous = pcntl_signal_get_handler($signal);
++    80     2x          } catch (ValueError) {
++    81     2x              throw new InvalidOption('signals', sprintf('cannot hold %d, which is not a signal this system has; pass a signal such as SIGINT, SIGTERM or SIGHUP', $signal));
+     82                 }
+     83
++    84    30x          if ($signal === SIGKILL || $signal === SIGSTOP || ($signal > self::STANDARD && defined('SIGRTMIN') && $signal < SIGRTMIN)) {
++    85     3x              throw new InvalidOption('signals', sprintf('cannot hold %d, which no process may catch; pass a signal such as SIGINT, SIGTERM or SIGHUP', $signal));
+     86                 }
+     87
++    88    30x          pcntl_signal($signal, self::$recorder ??= static function (int $signal): void {
++    89    16x              self::$arrived[$signal] = true;
++    90    30x          });
++    91    30x          self::$previous[$signal] = $previous;
+     92             }
+     93         }
+```
+
+<sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

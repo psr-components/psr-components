@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 178 of 178.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http3/Session.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Http3/Session.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -284,16 +284,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   257   290x      private function take(Closure $done, Deadline $deadline): void
     258             {
 +   259   290x          if ($this->reading) {
-+   260    27x              if ($this->stale) {
-+   261    26x                  $this->stale = false;
-+   262    26x                  $this->kick->wake();
++   260    26x              if ($this->stale) {
++   261    25x                  $this->stale = false;
++   262    25x                  $this->kick->wake();
     263                     }
     264
-+   265    27x              if (!$this->waiters->wait($deadline->remaining())) {
++   265    26x              if (!$this->waiters->wait($deadline->remaining())) {
 +   266     3x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     267                     }
     268
-+   269    27x              return;
++   269    26x              return;
     270                 }
     271
 +   272   290x          $this->reading = true;

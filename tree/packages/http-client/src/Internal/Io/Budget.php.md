@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Io/Budget.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Io/Budget.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -40,9 +40,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17
      18             public int $stored = 0;
      19
-+    20   121x      public function store(int $bytes): void
++    20   122x      public function store(int $bytes): void
      21             {
-+    22   121x          $this->stored += $bytes;
++    22   122x          $this->stored += $bytes;
      23             }
      24
 +    25   285x      public function rest(): void
@@ -58,12 +58,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35                 }
      36
      37                 do {
-+    38    29x              $this->moved = max(0, $this->moved - self::BYTES);
-+    39    29x              $this->stored = max(0, $this->stored - self::BYTES);
-+    40    29x              Task::pass();
-+    41    26x          } while ($this->moved > self::BYTES || $this->stored > self::BYTES);
++    38    30x              $this->moved = max(0, $this->moved - self::BYTES);
++    39    30x              $this->stored = max(0, $this->stored - self::BYTES);
++    40    30x              Task::pass();
++    41    27x          } while ($this->moved > self::BYTES || $this->stored > self::BYTES);
      42
-+    43    26x          return true;
++    43    27x          return true;
      44             }
      45         }
 ```

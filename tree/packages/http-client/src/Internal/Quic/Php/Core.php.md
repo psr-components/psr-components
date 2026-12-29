@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 254 of 254.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/Core.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Core.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -151,11 +151,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   119   598x      public function receive(string $datagram, int $now): void
     120             {
 +   121   598x          if ($this->lifecycle->ended($now)) {
-+   122    22x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
++   122    21x              if ((Packets::peek($datagram, \strlen($this->scid))[1] ?? null) === $this->scid) {
 +   123    20x                  $this->lifecycle->answer($now);
     124                     }
     125
-+   126    22x              return;
++   126    21x              return;
     127                 }
     128
 +   129   598x          $this->spaces['Application']->discardPrevious($now);
@@ -227,11 +227,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     195
 +   196   632x          foreach ($this->spaces as $space) {
 +   197   632x              if ($space->probes > 0) {
-+   198    90x                  $space->resendCrypto();
-+   199    90x                  $oldest = $this->recovery->oldest($space->space);
++   198    89x                  $space->resendCrypto();
++   199    89x                  $oldest = $this->recovery->oldest($space->space);
     200
-+   201    90x                  if ($oldest instanceof SentPacket) {
-+   202    84x                      $this->resend($oldest);
++   201    89x                  if ($oldest instanceof SentPacket) {
++   202    83x                      $this->resend($oldest);
     203                         }
     204                     }
     205                 }
@@ -287,7 +287,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     255                 }
     256
 +   257   550x          if ($space instanceof Space) {
-+   258    88x              $this->probe($space, $probes);
++   258    87x              $this->probe($space, $probes);
     259                 }
     260
 +   261   550x          if ($this->lifecycle->pingDue($now)) {
@@ -388,7 +388,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   356   392x          $bytes = $this->buffered()->transfer->read($id);
     357
 +   358   384x          if ($bytes === '' && !$this->transfer->finished($id)) {
-+   359   372x              $this->connected();
++   359   371x              $this->connected();
     360                 }
     361
 +   362   375x          return $bytes;
@@ -412,9 +412,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   380   320x          return $this->buffered()->transfer->resetReceived($id);
     381             }
     382
-+   383    25x      public function resetFinalSize(int $id): ?int
++   383    24x      public function resetFinalSize(int $id): ?int
     384             {
-+   385    25x          return $this->buffered()->transfer->resetFinalSize($id);
++   385    24x          return $this->buffered()->transfer->resetFinalSize($id);
     386             }
     387
 +   388   294x      public function stopReceived(int $id): ?int
@@ -501,13 +501,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   469   585x          $repeated = $type === PacketType::Initial && $this->remember($bytes);
     470
 +   471   585x          if (!$space->readable()) {
-+   472    28x              if (!$space->discarded()) {
++   472    29x              if (!$space->discarded()) {
 +   473     8x                  $space->buffer($bytes, $now);
 +   474    22x              } elseif ($type === PacketType::Initial && !$repeated && ($this->initialHastenedAt === null || $now - $this->initialHastenedAt >= ($this->rtt->sampled() ? $this->rtt->min() : Rtt::INITIAL)) && $this->hasten()) {
 +   475    11x                  $this->initialHastenedAt = $now;
     476                     }
     477
-+   478    28x              return false;
++   478    29x              return false;
     479                 }
     480
 +   481   585x          $packet = $space->open($bytes, \strlen($this->scid), $this->lifecycle->keepPreviousKeysUntil($now));
@@ -604,20 +604,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     572                 }
     573             }
     574
-+   575    88x      private function probe(Space $expired, int $probes): void
++   575    87x      private function probe(Space $expired, int $probes): void
     576             {
-+   577    88x          foreach ($this->spaces as $space) {
-+   578    88x              if ($space->space === $expired) {
-+   579    88x                  $space->probe($probes);
-+   580    88x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
-+   581    10x                  $space->probe(1);
++   577    87x          foreach ($this->spaces as $space) {
++   578    87x              if ($space->space === $expired) {
++   579    87x                  $space->probe($probes);
++   580    87x              } elseif ($this->recovery->oldest($space->space) instanceof SentPacket) {
++   581     9x                  $space->probe(1);
     582                     }
     583                 }
     584             }
     585
-+   586    86x      private function resend(SentPacket $packet): void
++   586    85x      private function resend(SentPacket $packet): void
     587             {
-+   588    86x          foreach ($packet->frames as $frame) {
++   588    85x          foreach ($packet->frames as $frame) {
 +   589    79x              if ($frame instanceof Crypto) {
 +   590    41x                  $this->spaces[$packet->space->name]->cryptoLost($frame);
     591                     } else {
@@ -629,13 +629,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   597   579x      private function crypto(PacketSpace $space, Crypto $frame): void
     598             {
 +   599   579x          if ($space->space === Space::Handshake && $space->repeated($frame)) {
-+   600     5x              $this->hasten();
++   600     4x              $this->hasten();
     601                 }
     602
 +   603   579x          $bytes = $space->receiveCrypto($frame);
     604
 +   605   579x          if ($bytes === '') {
-+   606    10x              return;
++   606     8x              return;
     607                 }
     608
 +   609   579x          foreach ($this->tls->receive(self::epoch($space->space), $bytes) as $event) {
@@ -666,10 +666,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   634   585x          return false;
     635             }
     636
-+   637    13x      private function hasten(): bool
++   637    12x      private function hasten(): bool
     638             {
-+   639    13x          if ($this->hastened || $this->earlyResends >= self::EARLY_CRYPTO_RESENDS || !$this->spaces['Handshake']->resendCrypto()) {
-+   640     6x              return false;
++   639    12x          if ($this->hastened || $this->earlyResends >= self::EARLY_CRYPTO_RESENDS || !$this->spaces['Handshake']->resendCrypto()) {
++   640     5x              return false;
     641                 }
     642
 +   643    11x          ++$this->earlyResends;

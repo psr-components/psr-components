@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 93 of 93.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Channel.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Channel.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -55,22 +55,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32
      33             private readonly Queue $receivers;
      34
-+    35    29x      public function __construct(private readonly int $capacity = 0)
++    35    31x      public function __construct(private readonly int $capacity = 0)
      36             {
-+    37    29x          if ($capacity < 0) {
++    37    31x          if ($capacity < 0) {
 +    38     1x              throw new InvalidOption('capacity', sprintf('must be at least 0, not %d; pass 0 for a channel whose every send waits for a receiver', $capacity));
      39                 }
      40
-+    41    28x          $this->senders = new Queue();
-+    42    28x          $this->receivers = new Queue();
++    41    30x          $this->senders = new Queue();
++    42    30x          $this->receivers = new Queue();
      43             }
      44
      45             /** @param T $value */
-+    46    27x      public function send(mixed $value): void
++    46    29x      public function send(mixed $value): void
      47             {
-+    48    27x          $strand = Loop::strand();
++    48    29x          $strand = Loop::strand();
      49
-+    50    27x          if (!$strand instanceof Strand) {
++    50    29x          if (!$strand instanceof Strand) {
 +    51     5x              Loop::outside(function () use ($value): void {
 +    52     5x                  $this->send($value);
 +    53     5x              });
@@ -78,21 +78,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    55     5x              return;
      56                 }
      57
-+    58    27x          $loop = $strand->loop;
++    58    29x          $loop = $strand->loop;
      59
-+    60    27x          if (!$this->closed && (count($this->buffer) < $this->capacity || !$this->receivers->isEmpty())) {
-+    61    23x              $loop->tick();
++    60    29x          if (!$this->closed && (count($this->buffer) < $this->capacity || !$this->receivers->isEmpty())) {
++    61    25x              $loop->tick();
      62                 }
      63
-+    64    27x          if ($this->closed) {
++    64    29x          if ($this->closed) {
 +    65     1x              throw new ChannelClosed(true);
      66                 }
      67
-+    68    27x          while (($receiver = $this->receivers->shift()) instanceof Waiter) {
-+    69    10x              if ($receiver instanceof Strand) {
-+    70     6x                  $receiver->loop->wake($receiver, $value);
++    68    29x          while (($receiver = $this->receivers->shift()) instanceof Waiter) {
++    69    12x              if ($receiver instanceof Strand) {
++    70     8x                  $receiver->loop->wake($receiver, $value);
      71
-+    72     6x                  return;
++    72     8x                  return;
      73                     }
      74
 +    75     7x              if ($receiver instanceof Selection && $receiver->strand->state === Strand::WAITING) {
@@ -118,15 +118,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      95             }
      96
      97             /** @return T */
-+    98    19x      public function receive(): mixed
++    98    21x      public function receive(): mixed
      99             {
-+   100    19x          $strand = Loop::strand();
++   100    21x          $strand = Loop::strand();
     101
-+   102    19x          if (!$strand instanceof Strand) {
++   102    21x          if (!$strand instanceof Strand) {
 +   103     5x              return Loop::outside(fn(): mixed => $this->receive());
     104                 }
     105
-+   106    19x          if ($this->buffer !== [] || !$this->senders->isEmpty()) {
++   106    21x          if ($this->buffer !== [] || !$this->senders->isEmpty()) {
 +   107    14x              $strand->loop->tick();
     108
 +   109    14x              if ($this->buffer !== [] || !$this->senders->isEmpty()) {
@@ -134,12 +134,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     111                     }
     112                 }
     113
-+   114    10x          if ($this->closed) {
++   114    12x          if ($this->closed) {
 +   115     3x              throw new ChannelClosed(false);
     116                 }
     117
     118                 /** @var T */
-+   119     8x          return $strand->loop->park($this->receivers);
++   119    10x          return $strand->loop->park($this->receivers);
     120             }
     121
 +   122     8x      public function close(): void
@@ -182,7 +182,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     159              * @param Channel<mixed> ...$from
     160              * @return array{int|string, mixed}
     161              */
-+   162    15x      public static function select(Channel ...$from): array
++   162    15x      public static function select(self ...$from): array
     163             {
 +   164    15x          if ($from === []) {
 +   165     1x              throw new InvalidOption('from', 'must hold at least one channel, since a select on none could never receive a value');

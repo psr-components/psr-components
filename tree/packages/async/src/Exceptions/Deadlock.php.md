@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2b67f7238d857c50d45619720f824a7cd25b920b/packages/async/src/Exceptions/Deadlock.php) at `2b67f72`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Exceptions/Deadlock.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -36,12 +36,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13              *
      14              * @param list<string> $waiting
      15              */
-+    16    17x      public function __construct(public readonly array $waiting)
++    16    18x      public function __construct(public readonly array $waiting)
      17             {
-+    18    17x          parent::__construct(sprintf(
-+    19    17x              'Every task is waiting and nothing can wake any of them. Make one of them wake the others, or give the wait a timeout. Waiting at: %s.',
-+    20    17x              implode(', ', $waiting),
-+    21    17x          ));
++    18    18x          parent::__construct(sprintf(
++    19    18x              'Every task is waiting and nothing can wake any of them. Make one of them wake the others, or give the wait a timeout. Waiting at: %s.',
++    20    18x              implode(', ', $waiting),
++    21    18x          ));
      22             }
      23         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 70 of 70.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Io/Connection.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Io/Connection.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -120,7 +120,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      96                 }
      97
 +    98   519x          if ($deadline->passed()) {
-+    99     6x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++    99     5x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     100                 }
     101
 +   102   518x          while (true) {

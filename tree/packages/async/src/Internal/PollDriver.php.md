@@ -2,9 +2,9 @@
 
 # `packages/async/src/Internal/PollDriver.php`
 
-**100.0%** of lines covered: 157 of 157.
+**100.0%** of lines covered: 158 of 158.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/async/src/Internal/PollDriver.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/PollDriver.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-29 | no change | 100.0% | [#106 feat\(async\): add sockets, TLS, UDP and signals](https://github.com/psr-components/psr-components/pull/106) |
 | 2026-12-26 | added | 100.0% | [#102 feat\(async\): add the core runtime](https://github.com/psr-components/psr-components/pull/102) |
 
 ## Source
@@ -89,350 +90,358 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66
      67             private int $watching = 0;
      68
-+    69   108x      public function __construct(string $family = PHP_OS_FAMILY)
-     70             {
-+    71   108x          $this->zero = Duration::fromNanoseconds(0);
-+    72   108x          $this->bound = Duration::fromNanoseconds(self::BOUND);
-+    73   108x          $this->foresees = $family !== 'Linux';
-     74             }
-     75
-     76             #[Override]
-+    77   101x      public function watch(mixed $stream, bool $write, object $waiter): void
-     78             {
-+    79   101x          if (!is_resource($stream) || (!isset($this->streams[(int) $stream]) && !isset(self::STREAMS[get_debug_type($stream)]))) {
-+    80    10x              throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
-     81                 }
-     82
-+    83    99x          $id = (int) $stream;
-+    84    99x          $bit = $write ? 2 : 1;
-     85
-+    86    99x          if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
-+    87    99x              $this->widen($stream, $id, $bit);
-     88                 }
-     89
-+    90    99x          if (!$write && !isset($this->unpolled[$id])) {
-+    91    66x              self::fill($stream);
-     92                 }
-     93
-+    94    99x          $this->waiters[$write ? -$id : $id][++$this->armed] = $waiter;
-+    95    99x          ++$this->watching;
-     96             }
-     97
-     98             #[Override]
-+    99    23x      public function unwatch(mixed $stream, bool $write, object $waiter): void
-    100             {
-+   101    23x          $id = (int) $stream;
-+   102    23x          $key = $write ? -$id : $id;
-+   103    23x          $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
-    104
-+   105    23x          if ($armed === false) {
-+   106     6x              return;
-    107                 }
-    108
-+   109    19x          unset($this->waiters[$key][$armed]);
-+   110    19x          --$this->watching;
-    111
-+   112    19x          if ($this->waiters[$key] !== []) {
-+   113     2x              return;
-    114                 }
-    115
-+   116    19x          unset($this->waiters[$key]);
-+   117    19x          $this->lingering[$id] = true;
-    118             }
-    119
-    120             #[Override]
-+   121    73x      public function watching(): int
-    122             {
-+   123    73x          if ($this->lingering !== []) {
-+   124    33x              $this->settle();
-    125                 }
-    126
-+   127    73x          return $this->watching;
-    128             }
-    129
-    130             #[Override]
-+   131   102x      public function wait(?int $nanoseconds): array
-    132             {
-+   133   102x          if ($this->lingering !== []) {
-+   134    11x              $this->settle();
-    135                 }
-    136
-+   137   102x          if ($this->streams === []) {
-+   138    22x              self::idle($nanoseconds);
-    139
-+   140    22x              return [];
-    141                 }
-    142
-+   143    96x          $context = $this->context();
+     69             private ?Operations $operations = null;
+     70
++    71   456x      public function __construct(string $family = PHP_OS_FAMILY)
+     72             {
++    73   456x          $this->zero = Duration::fromNanoseconds(0);
++    74   456x          $this->bound = Duration::fromNanoseconds(self::BOUND);
++    75   456x          $this->foresees = $family !== 'Linux';
+     76             }
+     77
+     78             #[Override]
++    79   393x      public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
+     80             {
++    81   393x          if (!is_resource($stream) || (!isset($this->streams[(int) $stream]) && !isset(self::STREAMS[get_debug_type($stream)]))) {
++    82    10x              throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
+     83                 }
+     84
++    85   391x          $id = (int) $stream;
++    86   391x          $bit = $write ? 2 : 1;
+     87
++    88   391x          if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
++    89   391x              $this->widen($stream, $id, $bit);
+     90                 }
+     91
++    92   391x          if (!$write && !$blocked && !isset($this->unpolled[$id])) {
++    93   318x              self::fill($stream);
+     94                 }
+     95
++    96   391x          $this->waiters[$write ? -$id : $id][++$this->armed] = $waiter;
++    97   391x          ++$this->watching;
+     98             }
+     99
+    100             #[Override]
++   101   122x      public function unwatch(mixed $stream, bool $write, object $waiter): void
+    102             {
++   103   122x          $id = (int) $stream;
++   104   122x          $key = $write ? -$id : $id;
++   105   122x          $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
+    106
++   107   122x          if ($armed === false) {
++   108     6x              return;
+    109                 }
+    110
++   111   118x          unset($this->waiters[$key][$armed]);
++   112   118x          --$this->watching;
+    113
++   114   118x          if ($this->waiters[$key] !== []) {
++   115     2x              return;
+    116                 }
+    117
++   118   118x          unset($this->waiters[$key]);
++   119   118x          $this->lingering[$id] = true;
+    120             }
+    121
+    122             #[Override]
++   123   418x      public function watching(): int
+    124             {
++   125   418x          if ($this->lingering !== []) {
++   126   323x              $this->settle();
+    127                 }
+    128
++   129   418x          return $this->watching;
+    130             }
+    131
+    132             #[Override]
++   133   228x      public function operations(): Operations
+    134             {
++   135   228x          return $this->operations ??= new StreamOperations();
+    136             }
+    137
+    138             #[Override]
++   139   402x      public function wait(?int $nanoseconds): array
+    140             {
++   141   402x          if ($this->lingering !== []) {
++   142   115x              $this->settle();
+    143                 }
     144
-+   145    96x          if ($this->unpolled !== [] || $nanoseconds === 0) {
-+   146    82x              $timeout = $this->zero;
-+   147    21x          } elseif ($nanoseconds === null) {
-+   148     6x              $timeout = $this->bound;
-    149                 } else {
-+   150    17x              $timeout = Duration::fromNanoseconds($nanoseconds < self::LONGEST ? $nanoseconds : self::LONGEST);
-    151                 }
++   145   402x          if ($this->streams === []) {
++   146    68x              self::idle($nanoseconds);
+    147
++   148    68x              return [];
+    149                 }
+    150
++   151   380x          $context = $this->context();
     152
-    153                 try {
-+   154    96x              $watchers = $context->wait($timeout);
-+   155     3x          } catch (FailedPollWaitException $failure) {
-+   156     3x              if ($failure->getCode() !== FailedPollWaitException::ERROR_INTERRUPTED) {
-+   157     1x                  throw $failure;
-    158                     }
-    159
-+   160     3x              return [];
-    161                 }
-    162
-+   163    93x          $waiters = [];
-    164
-+   165    93x          foreach ($watchers as $watcher) {
-    166                     /** @var int $id */
-+   167    73x              $id = $watcher->getData();
-    168
-+   169    73x              if (isset($this->waiters[$id], $this->waiters[-$id])) {
-+   170     5x                  $write = $watcher->hasTriggered(Event::Write);
-+   171     5x                  $read = !$write || $watcher->hasTriggered(Event::Read);
-    172                     } else {
-+   173    69x                  $read = isset($this->waiters[$id]);
-+   174    69x                  $write = !$read;
-    175                     }
++   153   380x          if ($this->unpolled !== [] || $nanoseconds === 0) {
++   154   258x              $timeout = $this->zero;
++   155   299x          } elseif ($nanoseconds === null) {
++   156    43x              $timeout = $this->bound;
+    157                 } else {
++   158   287x              $timeout = Duration::fromNanoseconds($nanoseconds < self::LONGEST ? $nanoseconds : self::LONGEST);
+    159                 }
+    160
+    161                 try {
++   162   380x              $watchers = $context->wait($timeout);
++   163     5x          } catch (FailedPollWaitException $failure) {
++   164     5x              if ($failure->getCode() !== FailedPollWaitException::ERROR_INTERRUPTED) {
++   165     1x                  throw $failure;
+    166                     }
+    167
++   168     5x              return [];
+    169                 }
+    170
++   171   377x          $waiters = [];
+    172
++   173   377x          foreach ($watchers as $watcher) {
+    174                     /** @var int $id */
++   175   343x              $id = $watcher->getData();
     176
-+   177    73x              if ($read) {
-+   178    50x                  $waiters += $this->waiters[$id];
-+   179    50x                  unset($this->waiters[$id]);
-    180                     }
-    181
-+   182    73x              if ($write) {
-+   183    29x                  $waiters += $this->waiters[-$id] ?? [];
-+   184    29x                  unset($this->waiters[-$id]);
-    185                     }
-    186
-+   187    73x              $this->lingering[$id] = true;
-    188                 }
++   177   343x              if (isset($this->waiters[$id], $this->waiters[-$id])) {
++   178    11x                  $write = $watcher->hasTriggered(Event::Write);
++   179    11x                  $read = !$write || $watcher->hasTriggered(Event::Read);
+    180                     } else {
++   181   339x                  $read = isset($this->waiters[$id]);
++   182   339x                  $write = !$read;
+    183                     }
+    184
++   185   343x              if ($read) {
++   186   305x                  $waiters += $this->waiters[$id];
++   187   305x                  unset($this->waiters[$id]);
+    188                     }
     189
-+   190    93x          foreach ($this->unpolled as $id => $_) {
-+   191    14x              if (is_resource($this->streams[$id])) {
-+   192    12x                  $waiters += ($this->waiters[$id] ?? []) + ($this->waiters[-$id] ?? []);
-    193                     } else {
-+   194     2x                  $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
-    195                     }
-    196
-+   197    14x              unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->unpolled[$id]);
-    198                 }
-    199
-+   200    93x          if ($waiters === []) {
-+   201    22x              if ($timeout === $this->bound) {
-+   202     1x                  $this->forget();
++   190   343x              if ($write) {
++   191   233x                  $waiters += $this->waiters[-$id] ?? [];
++   192   233x                  unset($this->waiters[-$id]);
+    193                     }
+    194
++   195   343x              $this->lingering[$id] = true;
+    196                 }
+    197
++   198   377x          foreach ($this->unpolled as $id => $_) {
++   199    14x              if (is_resource($this->streams[$id])) {
++   200    12x                  $waiters += ($this->waiters[$id] ?? []) + ($this->waiters[-$id] ?? []);
+    201                     } else {
++   202     2x                  $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
     203                     }
     204
-+   205    22x              return [];
++   205    14x              unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->unpolled[$id]);
     206                 }
     207
-+   208    85x          $this->watching -= count($waiters);
-+   209    85x          ksort($waiters);
-    210
-+   211    85x          return array_values($waiters);
-    212             }
-    213
-+   214    99x      private function context(): Context
-    215             {
-+   216    99x          $process = (int) getmypid();
-    217
-+   218    99x          if ($this->context instanceof Context && $this->process === $process) {
-+   219    95x              return $this->context;
-    220                 }
++   208   377x          if ($waiters === []) {
++   209   126x              if ($timeout === $this->bound) {
++   210     1x                  $this->forget();
+    211                     }
+    212
++   213   126x              return [];
+    214                 }
+    215
++   216   355x          $this->watching -= count($waiters);
++   217   355x          ksort($waiters);
+    218
++   219   355x          return array_values($waiters);
+    220             }
     221
-+   222    99x          if (!$this->context instanceof Context) {
-+   223    99x              if (!self::$live instanceof WeakMap) {
-+   224     1x                  self::$live = new WeakMap();
-+   225     1x                  register_shutdown_function(self::release(...));
-    226                     }
-    227
-+   228    99x              self::$live[$this] = true;
-    229                 }
-    230
-+   231    99x          $inherited = array_keys($this->watchers);
-+   232    99x          $this->context = null;
-+   233    99x          $this->watchers = [];
-+   234    99x          $context = new Context();
-+   235    99x          $this->context = $context;
-+   236    99x          $this->process = $process;
-    237
-+   238    99x          foreach ($inherited as $id) {
-+   239     5x              $events = $this->events($id);
-+   240     5x              unset($this->masks[$id], $this->lingering[$id]);
-    241
-+   242     5x              if ($events === 0) {
-+   243     2x                  unset($this->streams[$id]);
-+   244     3x              } elseif (is_resource($this->streams[$id])) {
-+   245     3x                  $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), self::EVENTS[$events], $id);
-+   246     3x                  $this->masks[$id] = $events;
-    247                     }
-    248                 }
++   222   391x      private function context(): Context
+    223             {
++   224   391x          $process = (int) getmypid();
+    225
++   226   391x          if ($this->context instanceof Context && $this->process === $process) {
++   227   387x              return $this->context;
+    228                 }
+    229
++   230   391x          if (!$this->context instanceof Context) {
++   231   391x              if (!self::$live instanceof WeakMap) {
++   232     1x                  self::$live = new WeakMap();
++   233     1x                  register_shutdown_function(self::release(...));
+    234                     }
+    235
++   236   391x              self::$live[$this] = true;
+    237                 }
+    238
++   239   391x          $inherited = array_keys($this->watchers);
++   240   391x          $this->context = null;
++   241   391x          $this->watchers = [];
++   242   391x          $context = new Context();
++   243   391x          $this->context = $context;
++   244   391x          $this->process = $process;
+    245
++   246   391x          foreach ($inherited as $id) {
++   247     5x              $events = $this->events($id);
++   248     5x              unset($this->masks[$id], $this->lingering[$id]);
     249
-+   250    99x          return $context;
-    251             }
-    252
-    253             /**
-    254              * @param resource $stream
-    255              * @param int<1, 2> $bit
-    256              */
-+   257    99x      private function widen(mixed $stream, int $id, int $bit): void
-    258             {
-+   259    99x          $context = $this->context();
-+   260    99x          $watcher = $this->watchers[$id] ?? null;
-    261
-+   262    99x          if (!$watcher instanceof Watcher) {
-+   263    99x              $this->add($context, $stream, $id, $bit);
-    264
-+   265    99x              return;
-    266                 }
-    267
-+   268    12x          $watcher->modifyEvents(self::EVENTS[3]);
-+   269    12x          $this->masks[$id] = 3;
-    270             }
-    271
-+   272    41x      private function settle(): void
-    273             {
-+   274    41x          $checked = false;
++   250     5x              if ($events === 0) {
++   251     2x                  unset($this->streams[$id]);
++   252     3x              } elseif (is_resource($this->streams[$id])) {
++   253     3x                  $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), self::EVENTS[$events], $id);
++   254     3x                  $this->masks[$id] = $events;
+    255                     }
+    256                 }
+    257
++   258   391x          return $context;
+    259             }
+    260
+    261             /**
+    262              * @param resource $stream
+    263              * @param int<1, 2> $bit
+    264              */
++   265   391x      private function widen(mixed $stream, int $id, int $bit): void
+    266             {
++   267   391x          $context = $this->context();
++   268   391x          $watcher = $this->watchers[$id] ?? null;
+    269
++   270   391x          if (!$watcher instanceof Watcher) {
++   271   391x              $this->add($context, $stream, $id, $bit);
+    272
++   273   391x              return;
+    274                 }
     275
-+   276    41x          foreach ($this->lingering as $id => $_) {
-+   277    41x              $events = $this->events($id);
-    278
-+   279    41x              if ($events === ($this->masks[$id] ?? $events)) {
-+   280    10x                  if ($events === 0) {
-+   281     1x                      unset($this->streams[$id], $this->unpolled[$id]);
-    282                         }
++   276    63x          $watcher->modifyEvents(self::EVENTS[3]);
++   277    63x          $this->masks[$id] = 3;
+    278             }
+    279
++   280   331x      private function settle(): void
+    281             {
++   282   331x          $checked = false;
     283
-+   284    10x                  continue;
-    285                     }
++   284   331x          foreach ($this->lingering as $id => $_) {
++   285   331x              $events = $this->events($id);
     286
-+   287    36x              if (!$checked) {
-+   288    36x                  $checked = true;
-+   289    36x                  $this->context();
-    290                     }
++   287   331x              if ($events === ($this->masks[$id] ?? $events)) {
++   288   101x                  if ($events === 0) {
++   289     1x                      unset($this->streams[$id], $this->unpolled[$id]);
+    290                         }
     291
-+   292    36x              $this->arm($id, $events);
-    293                 }
++   292   101x                  continue;
+    293                     }
     294
-+   295    41x          $this->lingering = [];
-    296             }
-    297
-    298             /**
-    299              * @param resource $stream
-    300              * @param int<1, 3> $events
-    301              */
-+   302    99x      private function add(Context $context, mixed $stream, int $id, int $events): void
-    303             {
-+   304    99x          if ($this->foresees && self::regular($stream)) {
-+   305     5x              $this->unpolled[$id] = true;
-+   306     5x              $this->streams[$id] = $stream;
-    307
-+   308     5x              return;
-    309                 }
-    310
-    311                 try {
-+   312    95x              $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
-+   313    86x              $this->masks[$id] = $events;
-+   314    17x          } catch (InvalidHandleException) {
-+   315     6x              throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
-+   316    11x          } catch (FailedHandleAddException $failure) {
-+   317    11x              if (!self::unpollable($stream)) {
-+   318     1x                  throw $failure;
-    319                     }
-    320
-+   321    10x              $this->unpolled[$id] = true;
-    322                 }
-    323
-+   324    95x          $this->streams[$id] = $stream;
-    325             }
-    326
-    327             /** @param int<0, 3> $events */
-+   328    36x      private function arm(int $id, int $events): void
-    329             {
-+   330    36x          $watcher = $this->watchers[$id] ?? null;
++   295   326x              if (!$checked) {
++   296   326x                  $checked = true;
++   297   326x                  $this->context();
+    298                     }
+    299
++   300   326x              $this->arm($id, $events);
+    301                 }
+    302
++   303   331x          $this->lingering = [];
+    304             }
+    305
+    306             /**
+    307              * @param resource $stream
+    308              * @param int<1, 3> $events
+    309              */
++   310   391x      private function add(Context $context, mixed $stream, int $id, int $events): void
+    311             {
++   312   391x          if ($this->foresees && self::regular($stream)) {
++   313     5x              $this->unpolled[$id] = true;
++   314     5x              $this->streams[$id] = $stream;
+    315
++   316     5x              return;
+    317                 }
+    318
+    319                 try {
++   320   387x              $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
++   321   378x              $this->masks[$id] = $events;
++   322    17x          } catch (InvalidHandleException) {
++   323     6x              throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
++   324    11x          } catch (FailedHandleAddException $failure) {
++   325    11x              if (!self::unpollable($stream)) {
++   326     1x                  throw $failure;
+    327                     }
+    328
++   329    10x              $this->unpolled[$id] = true;
+    330                 }
     331
-+   332    36x          if ($watcher instanceof Watcher && $watcher->isActive()) {
-+   333    33x              if ($events === 0) {
-+   334    30x                  $watcher->remove();
-    335                     } else {
-+   336     9x                  $watcher->modifyEvents(self::EVENTS[$events]);
-    337                     }
-    338                 }
++   332   387x          $this->streams[$id] = $stream;
+    333             }
+    334
+    335             /** @param int<0, 3> $events */
++   336   326x      private function arm(int $id, int $events): void
+    337             {
++   338   326x          $watcher = $this->watchers[$id] ?? null;
     339
-+   340    36x          if ($events === 0) {
-+   341    33x              unset($this->streams[$id], $this->watchers[$id], $this->masks[$id], $this->unpolled[$id]);
-    342                 } else {
-+   343     9x              $this->masks[$id] = $events;
-    344                 }
-    345             }
-    346
-    347             /** @return int<0, 3> */
-+   348    45x      private function events(int $id): int
-    349             {
-+   350    45x          return (isset($this->waiters[$id]) ? 1 : 0) | (isset($this->waiters[-$id]) ? 2 : 0);
-    351             }
-    352
-+   353     1x      private function forget(): void
-    354             {
-+   355     1x          foreach ($this->streams as $id => $stream) {
-+   356     1x              if (!is_resource($stream)) {
-+   357     1x                  $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
-+   358     1x                  unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id], $this->masks[$id]);
-    359                     }
-    360                 }
-    361             }
-    362
-+   363     2x      private static function release(): void
-    364             {
-+   365     2x          $process = (int) getmypid();
-    366
-+   367     2x          foreach (self::$live ?? [] as $driver => $_) {
-+   368     2x              if ($driver->process !== $process) {
-+   369     2x                  $driver->context = null;
-+   370     2x                  $driver->watchers = [];
-+   371     2x                  $driver->masks = [];
-+   372     2x                  $driver->lingering = [];
-    373                     }
-    374                 }
-    375             }
-    376
-    377             /** @param resource $stream */
-+   378    36x      private static function regular(mixed $stream): bool
-    379             {
-+   380    36x          return isset(self::FILES[stream_get_meta_data($stream)['stream_type']]) && ((fstat($stream)['mode'] ?? 0) & 0o170000) === 0o100000;
-    381             }
-    382
-    383             /** @param resource $stream */
-+   384    11x      private static function unpollable(mixed $stream): bool
-    385             {
-+   386    11x          $stat = fstat($stream);
-    387
-+   388    11x          return $stat !== false && isset(self::UNPOLLABLE[$stat['mode'] & 0o170000]);
++   340   326x          if ($watcher instanceof Watcher && $watcher->isActive()) {
++   341   273x              if ($events === 0) {
++   342   266x                  $watcher->remove();
+    343                     } else {
++   344    56x                  $watcher->modifyEvents(self::EVENTS[$events]);
+    345                     }
+    346                 }
+    347
++   348   326x          if ($events === 0) {
++   349   323x              unset($this->streams[$id], $this->watchers[$id], $this->masks[$id], $this->unpolled[$id]);
+    350                 } else {
++   351    56x              $this->masks[$id] = $events;
+    352                 }
+    353             }
+    354
+    355             /** @return int<0, 3> */
++   356   335x      private function events(int $id): int
+    357             {
++   358   335x          return (isset($this->waiters[$id]) ? 1 : 0) | (isset($this->waiters[-$id]) ? 2 : 0);
+    359             }
+    360
++   361     1x      private function forget(): void
+    362             {
++   363     1x          foreach ($this->streams as $id => $stream) {
++   364     1x              if (!is_resource($stream)) {
++   365     1x                  $this->watching -= count($this->waiters[$id] ?? []) + count($this->waiters[-$id] ?? []);
++   366     1x                  unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->watchers[$id], $this->masks[$id]);
+    367                     }
+    368                 }
+    369             }
+    370
++   371     2x      private static function release(): void
+    372             {
++   373     2x          $process = (int) getmypid();
+    374
++   375     2x          foreach (self::$live ?? [] as $driver => $_) {
++   376     2x              if ($driver->process !== $process) {
++   377     2x                  $driver->context = null;
++   378     2x                  $driver->watchers = [];
++   379     2x                  $driver->masks = [];
++   380     2x                  $driver->lingering = [];
+    381                     }
+    382                 }
+    383             }
+    384
+    385             /** @param resource $stream */
++   386    41x      private static function regular(mixed $stream): bool
+    387             {
++   388    41x          return isset(self::FILES[stream_get_meta_data($stream)['stream_type']]) && ((fstat($stream)['mode'] ?? 0) & 0o170000) === 0o100000;
     389             }
     390
     391             /** @param resource $stream */
-+   392    66x      private static function fill(mixed $stream): void
++   392    11x      private static function unpollable(mixed $stream): bool
     393             {
-+   394    66x          $meta = stream_get_meta_data($stream);
++   394    11x          $stat = fstat($stream);
     395
-+   396    66x          if (!isset($meta['crypto']) || $meta['unread_bytes'] > 0) {
-+   397    64x              return;
-    398                 }
-    399
-+   400     4x          $read = [$stream];
-+   401     4x          $write = null;
-+   402     4x          $except = null;
-+   403     4x          @stream_select($read, $write, $except, 0);
-    404             }
-    405
-+   406    22x      private static function idle(?int $nanoseconds): void
-    407             {
-+   408    22x          if ($nanoseconds !== null && $nanoseconds > 0) {
-+   409     4x              time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
-    410                 }
-    411             }
-    412         }
++   396    11x          return $stat !== false && isset(self::UNPOLLABLE[$stat['mode'] & 0o170000]);
+    397             }
+    398
+    399             /** @param resource $stream */
++   400   318x      private static function fill(mixed $stream): void
+    401             {
++   402   318x          $meta = stream_get_meta_data($stream);
+    403
++   404   318x          if (!isset($meta['crypto']) || $meta['unread_bytes'] > 0) {
++   405   316x              return;
+    406                 }
+    407
++   408    15x          $read = [$stream];
++   409    15x          $write = null;
++   410    15x          $except = null;
++   411    15x          @stream_select($read, $write, $except, 0);
+    412             }
+    413
++   414    68x      private static function idle(?int $nanoseconds): void
+    415             {
++   416    68x          if ($nanoseconds !== null && $nanoseconds > 0) {
++   417    42x              time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
+    418                 }
+    419             }
+    420         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

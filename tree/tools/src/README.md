@@ -2,11 +2,11 @@
 
 # `tools/src/`
 
-**100.0%** covered: 1,059 of 1,059.
+**100.0%** covered: 1,062 of 1,062.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [Bench/](Bench/README.md) | 100.0% | ██████████ | 79 | 79 | 0 |
+| [Bench/](Bench/README.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [Docs/](Docs/README.md) | 100.0% | ██████████ | 387 | 387 | 0 |
 | [Fuzz/](Fuzz/README.md) | 100.0% | ██████████ | 16 | 16 | 0 |
 | [InteropRunner/](InteropRunner/README.md) | 100.0% | ██████████ | 179 | 179 | 0 |

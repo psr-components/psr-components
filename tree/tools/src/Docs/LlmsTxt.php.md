@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 79 of 79.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/tools/src/Docs/LlmsTxt.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/tools/src/Docs/LlmsTxt.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -195,7 +195,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     178
 +   179    10x          foreach (explode('/', $base . $bare) as $segment) {
 +   180    10x              if ('..' === $segment) {
-+   181     1x                  array_pop($segments);
++   181     2x                  array_pop($segments);
 +   182    10x              } elseif ('.' !== $segment) {
 +   183    10x                  $segments[] = $segment;
     184                     }

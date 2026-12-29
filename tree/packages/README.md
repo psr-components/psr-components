@@ -2,11 +2,11 @@
 
 # `packages/`
 
-**100.0%** covered: 10,517 of 10,517.
+**100.0%** covered: 11,501 of 11,501.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [async/](async/README.md) | 100.0% | ██████████ | 1,144 | 1,144 | 0 |
+| [async/](async/README.md) | 100.0% | ██████████ | 2,128 | 2,128 | 0 |
 | [cache/](cache/README.md) | 100.0% | ██████████ | 908 | 908 | 0 |
 | [clock/](clock/README.md) | 100.0% | ██████████ | 141 | 141 | 0 |
 | [container/](container/README.md) | 100.0% | ██████████ | 780 | 780 | 0 |

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/dafbbc2945bd0984f7ce4fe03333766c26333ba0/packages/container/src/Container.php) at `dafbbc2`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/container/src/Container.php) at `c86345e`
 
 ## Uncovered lines
 
@@ -41,7 +41,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24
      25             private ?Instances $instances = null;
      26
-     27             private ?Container $root = null;
+     27             private ?self $root = null;
      28
      29             /**
      30              * @param array<array-key, mixed> $definitions
