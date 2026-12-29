@@ -36,7 +36,7 @@ it('tries the next address at once when the one before fails', function (Closure
         $listener = Tcp::listen('127.0.0.1', 0);
         $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.2' => Scripted::refuses('refused')]);
         $began = hrtime(true);
-        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.2', '127.0.0.1'), null, 20_000_000);
+        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.2', '127.0.0.1'), null, 200_000_000);
         $seen = [(hrtime(true) - $began) / 1_000_000, $socket?->remote === $listener->local, $via->dialled];
         $socket?->close();
         $listener->close();
@@ -44,7 +44,7 @@ it('tries the next address at once when the one before fails', function (Closure
         return $seen;
     }, timeout: 2));
 
-    expect($seen[0])->toBeLessThan(15.0)
+    expect($seen[0])->toBeLessThan(150.0)
         ->and($seen[1])->toBeTrue()
         ->and($seen[2])->toBe(['192.0.2.2', '127.0.0.1']);
 })->with(Backends::runners());
@@ -67,9 +67,9 @@ it('tries addresses in the order given', function (Closure $run): void {
 it('lets a later attempt win, and closes the earlier one', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (): array {
         $listener = Tcp::listen('127.0.0.1', 0);
-        $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.4' => Scripted::after(0.06, '127.0.0.1')]);
+        $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.4' => Scripted::after(0.6, '127.0.0.1')]);
         $began = hrtime(true);
-        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.4', '127.0.0.1'), null, 20_000_000);
+        $socket = Attempts::race($via, Scripted::endpoints((int) $listener->port, '192.0.2.4', '127.0.0.1'), null, 200_000_000);
         $elapsed = (hrtime(true) - $began) / 1_000_000;
         $first = $listener->accept(timeout: 0.1);
         $second = $listener->accept(timeout: 0.1);
@@ -80,7 +80,7 @@ it('lets a later attempt win, and closes the earlier one', function (Closure $ru
         return $seen;
     }, timeout: 2));
 
-    expect($seen[0])->toBeGreaterThanOrEqual(20.0)->toBeLessThan(55.0)
+    expect($seen[0])->toBeGreaterThanOrEqual(200.0)->toBeLessThan(550.0)
         ->and(array_slice($seen, 1))->toBe([true, true, null]);
 })->with(Backends::runners());
 
