@@ -231,13 +231,14 @@ final readonly class StreamOperations implements Operations
                 return $accepted;
             }
 
-            if (!$strand->loop->ready($stream, false, 0)) {
+            $readable = $strand->loop->ready($stream, false, 0);
+            self::ensureOpen($listener);
+
+            if (!$readable) {
                 $pause = 0;
 
                 continue;
             }
-
-            self::ensureOpen($listener);
 
             if ($pause > 0) {
                 self::pause($strand, $listener, $pause, $until);
@@ -331,16 +332,19 @@ final readonly class StreamOperations implements Operations
                     return $written;
                 }
 
-                if ($taken && $strand->loop->ready($stream, true, 0)) {
+                if ($taken) {
+                    $writable = $strand->loop->ready($stream, true, 0);
                     self::ensureOpen($socket);
 
-                    if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
-                        return 0;
+                    if ($writable) {
+                        if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
+                            return 0;
+                        }
+
+                        $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
+
+                        continue;
                     }
-
-                    $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
-
-                    continue;
                 }
 
                 $taken = $socket->tls instanceof TlsInfo;
