@@ -41,9 +41,9 @@ final class Strand extends Waiter
 
     public ?Frame $frame = null;
 
-    public ?Strand $previousSibling = null;
+    public ?self $previousSibling = null;
 
-    public ?Strand $nextSibling = null;
+    public ?self $nextSibling = null;
 
     public ?Queue $awaiters = null;
 

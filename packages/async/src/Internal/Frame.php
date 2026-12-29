@@ -16,7 +16,7 @@ use Throwable;
 /** @internal */
 final class Frame extends Waiter
 {
-    public ?Frame $outer = null;
+    public ?self $outer = null;
 
     public ?Strand $firstChild = null;
 
