@@ -25,12 +25,15 @@ final class Readability implements Driver
 
     private ?object $early = null;
 
+    private int $returned;
+
     /** @param list<bool> $script */
     public function __construct(private readonly Driver $inner, array $script)
     {
         self::$asked = 0;
         self::$script = $script;
         self::$pauses = [];
+        $this->returned = hrtime(true);
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
@@ -97,17 +100,25 @@ final class Readability implements Driver
     {
         $early = $this->early;
 
-        if ($early === null) {
-            if ($nanoseconds >= 500_000 && $nanoseconds <= 50_000_000 && $this->inner->watching() === 0) {
-                self::$pauses[] = intdiv($nanoseconds + 500_000, 1_000_000);
+        try {
+            if ($early === null) {
+                if ($nanoseconds > 0 && $nanoseconds <= 50_000_000 && $this->inner->watching() === 0) {
+                    $pause = Paused::milliseconds($nanoseconds, $nanoseconds + hrtime(true) - $this->returned, self::$pauses);
+
+                    if ($pause !== null) {
+                        self::$pauses[] = $pause;
+                    }
+                }
+
+                return $this->inner->wait($nanoseconds);
             }
 
-            return $this->inner->wait($nanoseconds);
+            $this->early = null;
+
+            return [$early, ...$this->inner->wait(0)];
+        } finally {
+            $this->returned = hrtime(true);
         }
-
-        $this->early = null;
-
-        return [$early, ...$this->inner->wait(0)];
     }
 
     #[Override]

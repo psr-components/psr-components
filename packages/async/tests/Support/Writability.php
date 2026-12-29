@@ -26,11 +26,14 @@ final class Writability implements Driver
     /** @var list<object> */
     private array $writers = [];
 
+    private int $returned;
+
     public function __construct(private readonly Driver $inner, private readonly bool $writable, private readonly bool $scripted = false)
     {
         self::$asked = 0;
         self::$script = [];
         self::$pauses = [];
+        $this->returned = hrtime(true);
     }
 
     /** @return array<string, array{Closure(Closure): mixed}> */
@@ -97,18 +100,26 @@ final class Writability implements Driver
     #[Override]
     public function wait(?int $nanoseconds): array
     {
-        if ($this->writers === [] || !$this->writable) {
-            if ($nanoseconds >= 500_000 && $nanoseconds <= 50_000_000 && $this->watching() === 0) {
-                self::$pauses[] = intdiv($nanoseconds + 500_000, 1_000_000);
+        try {
+            if ($this->writers === [] || !$this->writable) {
+                if ($nanoseconds > 0 && $nanoseconds <= 50_000_000 && $this->watching() === 0) {
+                    $pause = Paused::milliseconds($nanoseconds, $nanoseconds + hrtime(true) - $this->returned, self::$pauses);
+
+                    if ($pause !== null) {
+                        self::$pauses[] = $pause;
+                    }
+                }
+
+                return $this->inner->wait($nanoseconds);
             }
 
-            return $this->inner->wait($nanoseconds);
+            $writers = $this->writers;
+            $this->writers = [];
+
+            return [...$writers, ...$this->inner->wait(0)];
+        } finally {
+            $this->returned = hrtime(true);
         }
-
-        $writers = $this->writers;
-        $this->writers = [];
-
-        return [...$writers, ...$this->inner->wait(0)];
     }
 
     #[Override]
