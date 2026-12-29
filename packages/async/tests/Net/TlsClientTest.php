@@ -31,6 +31,7 @@ use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Tls;
 use PsrComponents\Async\Tests\Support\Watched;
+use PsrComponents\Async\Tests\Support\Writability;
 
 beforeEach(function (): void {
     if (!extension_loaded('openssl')) {
@@ -914,6 +915,52 @@ it('cuts a TLS write short when OpenSSL took a record and the write then timed o
         'read' => 'after',
     ])->and($warnings)->toBe([]);
 })->with(Backends::runners())->with(['timed out', 'cancelled']);
+
+it('paces a secured write that moves nothing although its socket is reported writable, as when OpenSSL waits to read from a peer that renegotiates and withholds its answer, until the timeout', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $asked = Writability::$asked;
+        $began = hrtime(true);
+
+        try {
+            $client->write(str_repeat('y', 33_554_432), timeout: 0.2);
+            $ended = 'written';
+        } catch (TimedOut $timedOut) {
+            $ended = $timedOut->operation;
+        }
+
+        $waited = hrtime(true) - $began;
+        $asked = Writability::$asked - $asked;
+        $client->close();
+        fclose($far);
+
+        return [$ended, $waited >= 200_000_000, $waited < 2_000_000_000, $asked > 1 && $asked < 32];
+    }, timeout: 5));
+
+    expect($seen)->toBe(['write', true, true, true]);
+})->with(Writability::always());
+
+it('goes on with a paced secured write once it can move', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $draining = $scope->spawn(static function () use ($far): bool {
+            Task::sleep(0.05);
+            Tls::drain($far, 33_554_432);
+
+            return true;
+        });
+        $client->write(str_repeat('y', 33_554_432), timeout: 5);
+        $seen = [$draining->await()];
+        $client->close();
+        fclose($far);
+
+        return $seen;
+    }, timeout: 10));
+
+    expect($seen)->toBe([true]);
+})->with([...Writability::always(), ...Backends::runners()]);
 
 it('leaves a TLS connection as it was when a write with a timeout of 0 is refused its turn', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
