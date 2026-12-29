@@ -253,8 +253,8 @@ final class Transfer
     {
         try {
             return $this->streams->known($id) ? $this->streams->receive($id) : null;
-        } catch (ProtocolError) {
-            throw new LogicException(\sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id));
+        } catch (ProtocolError $e) {
+            throw new LogicException(\sprintf('Stream %d is not a stream this client can receive on; use a bidirectional ID openBidirectional() returned or an ID incoming() returned.', $id), previous: $e);
         }
     }
 
