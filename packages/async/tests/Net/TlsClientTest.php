@@ -442,6 +442,33 @@ it('throws TimedOut naming the handshake from a timeout of 0 without suspending,
     expect($seen)->toBe(['handshake', 0.0, 0, 'closed', true]);
 })->with(Backends::runners());
 
+it('throws TlsFailed, never ConnectionLost, when the server resets the connection during the handshake, and closes', function (Closure $run, bool $connecting): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($connecting): array {
+        [$listener, $port] = Tls::listen();
+        $resetting = $scope->spawn(static function () use ($listener): bool {
+            $stream = Tls::accept($listener);
+
+            return $stream !== false && Io::readable($stream, 1) && fclose($stream);
+        });
+        $client = null;
+        $failed = null;
+
+        try {
+            if ($connecting) {
+                Tcp::connect('127.0.0.1', $port, new TlsClient('localhost'), timeout: 1);
+            } else {
+                $client = Tcp::connect('127.0.0.1', $port, timeout: 1);
+                $client->secure(new TlsClient('localhost'), timeout: 1);
+            }
+        } catch (TlsFailed $failed) {
+        }
+
+        return [$resetting->await(), $failed?->peer === "127.0.0.1:{$port}", !$client instanceof Connection || Tls::closed($client)];
+    }));
+
+    expect($seen)->toBe([true, true, true]);
+})->with(Backends::runners())->with(['through secure()' => [false], 'through Tcp::connect()' => [true]]);
+
 it('closes the connection when a handshake is cancelled', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         [$listener, $port] = Tls::listen();

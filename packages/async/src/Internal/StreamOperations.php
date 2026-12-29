@@ -430,7 +430,11 @@ final readonly class StreamOperations implements Operations
             $peer = (string) ($tls->name ?? $address);
             $unread = false;
         } else {
-            $hello = $this->hello($strand, $socket, $until);
+            try {
+                $hello = $this->hello($strand, $socket, $until);
+            } catch (ConnectionLost) {
+                throw new TlsFailed($remote, 'the client reset the connection before it sent its hello');
+            }
 
             if ($hello === false) {
                 if ($until !== null && ($until === 0 || hrtime(true) >= $until)) {
