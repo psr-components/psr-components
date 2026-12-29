@@ -8,12 +8,16 @@ use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Listener;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Handled;
+use PsrComponents\Async\Tests\Support\Pairs;
+use PsrComponents\Async\Tests\Support\Readability;
 use PsrComponents\Async\Tests\Support\Watched;
 
 it('ends an accept that was waiting when another task closes the listener', function (Closure $run): void {
@@ -81,6 +85,45 @@ it('throws ListenFailed when the process is out of descriptors, and accepts agai
 
     expect($seen)->toBe([[true, true], true, []]);
 })->with(Backends::runners())->with(['without an application handler' => [false], 'under an application handler that returns true' => [true]])->skip(!function_exists('posix_setrlimit'), 'cannot lower the descriptor limit');
+
+it('paces its tries when an accept fails with an answer it does not know and the listener stays readable, as when the system keeps a connection it will not hand over', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::sockets();
+        fwrite($far, 'x');
+        $via = new StreamOperations();
+        $listener = new Listener($via->adopt($near), $via);
+        $asked = Readability::$asked;
+        $began = hrtime(true);
+        $accepted = $listener->accept(timeout: 0.1);
+        $waited = hrtime(true) - $began;
+        $asked = Readability::$asked - $asked;
+        $listener->close();
+        fclose($far);
+
+        return [$accepted, $waited >= 100_000_000, $waited < 1_000_000_000, $asked > 2 && $asked < 32];
+    });
+
+    expect($seen)->toBe([null, true, true, true]);
+})->with(Readability::asTheSystemSays());
+
+it('skips a connection that is gone when it is taken, and waits for the next without a pause', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $scope->spawn(static function () use ($listener): void {
+            Task::sleep(0.02);
+            Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        });
+        $began = hrtime(true);
+        $accepted = $listener->accept(timeout: 1);
+        $waited = hrtime(true) - $began;
+        $asked = Readability::$asked;
+        $listener->close();
+
+        return [$accepted instanceof Connection, $waited >= 20_000_000, $waited < 500_000_000, $asked];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, true, true, 3]);
+})->with(Readability::onceBeforeAnythingIsThere());
 
 it('throws DescriptorLimit from the first accept that has to wait on stream_select, and not from one that does not', function (): void {
     $limits = posix_getrlimit();
