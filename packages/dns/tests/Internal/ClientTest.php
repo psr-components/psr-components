@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Backend;
 use PsrComponents\Async\Exceptions\ConnectFailed;
+use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
@@ -535,6 +537,83 @@ it('counts a send the system refuses as a server that cannot be reached', functi
 
     expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [true], 1]);
 })->with(Scripted::runners());
+
+it('counts a send that met the descriptor limit as a try with that outcome, and uses the answer of the next server', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $operations = Loop::strand()?->loop->operations();
+
+        if (!$operations instanceof ScriptedOperations) {
+            return [];
+        }
+
+        $met = false;
+        $operations->sending = static function (string $datagram) use (&$met): void {
+            if (!$met && (ord($datagram[2]) & 0x80) === 0) {
+                $met = true;
+
+                throw new DescriptorLimit(1_024);
+            }
+        };
+
+        return NameServer::serve(
+            static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+            static fn(NameServer $first): array => NameServer::serve(
+                static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
+                static function (NameServer $second) use ($first): array {
+                    $reply = Clients::to([$first->server, $second->server])->ask('example.com', 1, $trace = new Trace());
+
+                    return [clientAnswers($reply), $reply->server === $second->server, $trace->tries() === [['server' => $first->server, 'outcome' => 'descriptor limit']], count($first->asked), count($second->asked)];
+                },
+            ),
+        );
+    });
+
+    expect($seen)->toBe([["\xc0\x00\x02\x02"], true, true, 0, 1]);
+})->with(Scripted::runners());
+
+it('counts a socket numbered past the 1,023 that stream_select can watch as a try that met the descriptor limit, at each server in turn', function (): void {
+    $limits = posix_getrlimit();
+    $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : PHP_INT_MAX;
+    $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : PHP_INT_MAX;
+
+    if ($hard < 1_200 || !posix_setrlimit(POSIX_RLIMIT_NOFILE, 1_200, $hard)) {
+        $this->markTestSkipped('cannot raise the descriptor limit to 1,200');
+    }
+
+    $files = new ArrayObject();
+
+    try {
+        $seen = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): array => NameServer::serve(
+            static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+            static fn(NameServer $first): array => NameServer::serve(
+                static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
+                static function (NameServer $second) use ($first, $files): array {
+                    for ($i = 0; $i < 1_030; ++$i) {
+                        $files[] = fopen(__FILE__, 'r');
+                    }
+
+                    $reply = Clients::to([$first->server, $second->server])->ask('example.com', 1, $trace = new Trace());
+
+                    while (count($first->asked) + count($second->asked) < 2) {
+                        Task::sleep(0.001);
+                    }
+
+                    return [
+                        $reply->failure instanceof LookupFailed,
+                        $trace->tries() === [['server' => $first->server, 'outcome' => 'descriptor limit'], ['server' => $second->server, 'outcome' => 'descriptor limit']],
+                        count($first->asked),
+                        count($second->asked),
+                    ];
+                },
+            ),
+        ));
+    } finally {
+        array_map(fclose(...), array_filter($files->getArrayCopy(), is_resource(...)));
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
+    }
+
+    expect($seen)->toBe([true, true, 1, 1]);
+})->skip(!function_exists('posix_setrlimit'), 'cannot raise the descriptor limit to 1,200');
 
 it('adds a try that a deadline of 50 ms around the call cut off, a hundredth of the 5 s the server had, and lets the deadline pass', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(

@@ -10,6 +10,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
@@ -60,6 +61,8 @@ final class Client
                     $outcome = Trace::UNREACHABLE;
                 } catch (ConnectionLost) {
                     $outcome = Trace::LOST;
+                } catch (DescriptorLimit) {
+                    $outcome = Trace::DESCRIPTORS;
                 } catch (Cancelled $cancelled) {
                     $trace->add($server, Trace::CUT);
 

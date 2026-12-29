@@ -23,6 +23,8 @@ final class Trace
 
     public const string CUT = 'cut off';
 
+    public const string DESCRIPTORS = 'descriptor limit';
+
     /** @var list<array{server: string, outcome: string}> */
     private array $tries = [];
 
