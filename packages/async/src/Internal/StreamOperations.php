@@ -28,6 +28,8 @@ final readonly class StreamOperations implements Operations
 
     private const int LONGEST_PAUSE = 50_000_000;
 
+    private const int UNPACED_TRIES = 128;
+
     public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE, private bool $exclusive = PHP_VERSION_ID < 80_600) {}
 
     /** @param resource $stream */
@@ -148,7 +150,7 @@ final readonly class StreamOperations implements Operations
         /** @var resource $stream */
         $stream = $socket->stream;
         $address = $to->label ?? '';
-        $pause = 0;
+        $fulls = 0;
 
         for (;;) {
             Warnings::start();
@@ -175,15 +177,15 @@ final readonly class StreamOperations implements Operations
                 throw new ConnectFailed($to->port ?? (int) substr((string) strrchr($peer, ':'), 1), [$peer => $warning]);
             }
 
-            if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
+            if (!self::pause($strand, $socket, $fulls, $until)) {
                 return false;
             }
 
-            if (!$this->wait($strand, $socket, true, $until, blocked: $pause === 0)) {
+            if (!$this->wait($strand, $socket, true, $until, blocked: $fulls === 0)) {
                 return false;
             }
 
-            $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
+            ++$fulls;
         }
     }
 
@@ -219,10 +221,10 @@ final readonly class StreamOperations implements Operations
 
         /** @var resource $stream */
         $stream = $listener->stream;
-        $pause = 0;
+        $run = 0;
 
         for (;;) {
-            if (!$this->wait($strand, $listener, false, $until)) {
+            if ($run === 0 && !$this->wait($strand, $listener, false, $until)) {
                 return null;
             }
 
@@ -235,17 +237,11 @@ final readonly class StreamOperations implements Operations
             $readable = $strand->loop->ready($stream, false, 0);
             self::ensureOpen($listener);
 
-            if (!$readable) {
-                $pause = 0;
+            $run = $readable ? $run + 1 : 0;
 
-                continue;
+            if (!self::pause($strand, $listener, $run - self::UNPACED_TRIES, $until)) {
+                return null;
             }
-
-            if ($pause > 0) {
-                self::pause($strand, $listener, $pause, $until);
-            }
-
-            $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
         }
     }
 
@@ -309,7 +305,7 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
         $chunk = $offset === 0 && strlen($bytes) <= self::CHUNK ? $bytes : substr($bytes, $offset, self::CHUNK);
         $taken = false;
-        $pause = 0;
+        $run = 0;
 
         try {
             for (;;) {
@@ -338,14 +334,14 @@ final readonly class StreamOperations implements Operations
                     self::ensureOpen($socket);
 
                     if ($writable) {
-                        if ($pause > 0 && !self::pause($strand, $socket, $pause, $until)) {
+                        if (!self::pause($strand, $socket, ++$run - self::UNPACED_TRIES, $until)) {
                             return 0;
                         }
 
-                        $pause = $pause === 0 ? self::FIRST_PAUSE : min($pause * 2, self::LONGEST_PAUSE);
-
                         continue;
                     }
+
+                    $run = 0;
                 }
 
                 $taken = $socket->tls instanceof TlsInfo;
@@ -724,8 +720,13 @@ final readonly class StreamOperations implements Operations
         return $ready || !$or instanceof Queue;
     }
 
-    private static function pause(Strand $strand, Socket $socket, int $pause, ?int $until): bool
+    private static function pause(Strand $strand, Socket $socket, int $step, ?int $until): bool
     {
+        if ($step < 1) {
+            return true;
+        }
+
+        $pause = min(self::FIRST_PAUSE << min($step - 1, 16), self::LONGEST_PAUSE);
         $left = $until === null ? $pause : $until - hrtime(true);
 
         if ($left <= 0) {
