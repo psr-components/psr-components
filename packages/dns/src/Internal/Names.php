@@ -25,25 +25,18 @@ final class Names
             $checked = substr($checked, 0, -1);
         }
 
-        if (preg_match('/[^A-Za-z0-9_.-]/', $checked) === 1) {
-            throw new InvalidName($name, 'has characters other than letters, digits, hyphens and underscores');
-        }
+        $fault = self::fault($checked);
 
-        if (\strlen($checked) > 253) {
-            throw new InvalidName($name, 'is longer than 253 characters');
-        }
-
-        foreach (explode('.', $checked) as $label) {
-            if ($label === '') {
-                throw new InvalidName($name, 'has an empty label');
-            }
-
-            if (\strlen($label) > 63) {
-                throw new InvalidName($name, 'has a label longer than 63 characters');
-            }
+        if ($fault !== null) {
+            throw new InvalidName($name, $fault);
         }
 
         return $checked;
+    }
+
+    public static function valid(string $name): bool
+    {
+        return $name === '.' || self::fault($name) === null;
     }
 
     public static function wire(string $name): string
@@ -142,6 +135,29 @@ final class Names
     public static function same(string $one, string $other): bool
     {
         return strcasecmp($one, $other) === 0;
+    }
+
+    private static function fault(string $name): ?string
+    {
+        if (preg_match('/[^A-Za-z0-9_.-]/', $name) === 1) {
+            return 'has characters other than letters, digits, hyphens and underscores';
+        }
+
+        if (\strlen($name) > 253) {
+            return 'is longer than 253 characters';
+        }
+
+        foreach (explode('.', $name) as $label) {
+            if ($label === '') {
+                return 'has an empty label';
+            }
+
+            if (\strlen($label) > 63) {
+                return 'has a label longer than 63 characters';
+            }
+        }
+
+        return null;
     }
 
     private static function escape(string $label): string

@@ -150,7 +150,7 @@ final class Resolver implements ResolverInterface
             $names = [];
 
             foreach ($outcome->records as $record) {
-                if ($record instanceof Ptr) {
+                if ($record instanceof Ptr && Names::valid($record->host) && !\in_array($record->host, $names, true)) {
                     $names[] = $record->host;
                 }
             }

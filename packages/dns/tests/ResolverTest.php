@@ -18,6 +18,7 @@ use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Internal\Names;
 use PsrComponents\Dns\Internal\Platform;
 use PsrComponents\Dns\Record\A;
+use PsrComponents\Dns\Record\Ptr;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Resolver;
 use PsrComponents\Dns\ResolverInterface;
@@ -425,3 +426,26 @@ it('returns the canonical text of an address and takes what a strict reader refu
     'a zone of 33 characters: InvalidName' => ['fe80::1%' . str_repeat('z', 33), InvalidName::class, []],
     'a leading zero: asked as a name' => ['01.2.3.4', [NameNotFound::class, '01.2.3.4'], ['01.2.3.4']],
 ]);
+
+it('returns from reverse() only the hosts that are host names, in the order received and each once, and query() every PTR record', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->name === '1.2.0.192.in-addr.arpa'
+            ? $query->reply()->record(12, Names::wire('bad host.example'))->record(12, Names::wire('host.example.com'))->record(12, Names::wire('a\\.b.example'))->record(12, Names::wire('Other.example'))->record(12, Names::wire('host.example.com'))->bytes()
+            : $query->reply()->record(12, Names::wire('bad host.example'))->record(12, Names::wire('a\\.b.example'))->bytes(),
+        static function (NameServer $server): array {
+            $dns = new Resolver(servers: [$server->server], hosts: false);
+
+            return [
+                $dns->reverse('192.0.2.1'),
+                resolverSeen(resolverAttempt(static fn(): array => $dns->reverse('192.0.2.2'))),
+                array_map(static fn(RecordInterface $record): string => $record instanceof Ptr ? $record->host : '', $dns->query('1.2.0.192.in-addr.arpa', Type::Ptr)),
+            ];
+        },
+    ));
+
+    expect($seen)->toBe([
+        ['host.example.com', 'Other.example'],
+        [NameNotFound::class, '192.0.2.2'],
+        ['bad\\032host.example', 'host.example.com', 'a\\.b.example', 'Other.example', 'host.example.com'],
+    ]);
+})->with(Backends::runners());

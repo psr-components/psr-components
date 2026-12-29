@@ -120,3 +120,23 @@ it('compares names in ASCII letter case alone', function (): void {
         ->and(Names::same("\xc4.example", "\xe4.example"))->toBeFalse()
         ->and(Names::same('a\.b', 'A\.B'))->toBeTrue();
 });
+
+it('takes as valid exactly what ascii() returns unchanged, for a name read from the wire', function (string $name, bool $valid): void {
+    try {
+        $same = Names::ascii($name) === $name;
+    } catch (InvalidName) {
+        $same = false;
+    }
+
+    expect([Names::valid($name), $same])->toBe([$valid, $valid]);
+})->with([
+    'a host name' => ['host.example.com', true],
+    'letters in both cases, digits, hyphens and underscores' => ['Host-1_a.Example', true],
+    'the root' => ['.', true],
+    'a label of 63 characters' => [str_repeat('a', 63) . '.example', true],
+    'an escaped space' => ['bad\\032host.example', false],
+    'an escaped dot' => ['a\\.b.example', false],
+    'a label of 64 characters' => [str_repeat('a', 64) . '.example', false],
+    'longer than 253 characters' => [implode('.', array_fill(0, 4, str_repeat('a', 63))), false],
+    'an empty label' => ['a..example', false],
+]);
