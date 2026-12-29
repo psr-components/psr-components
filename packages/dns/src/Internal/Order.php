@@ -59,8 +59,18 @@ final class Order
         }
 
         usort($ranked, static fn(array $a, array $b): int => self::compare($a[1], $b[1]));
+        $reached = [];
+        $unreached = [];
 
-        return self::interleave(array_column($ranked, 0));
+        foreach ($ranked as [$address, $rank]) {
+            if ($rank[0]) {
+                $reached[] = $address;
+            } else {
+                $unreached[] = $address;
+            }
+        }
+
+        return [...self::interleave($reached), ...$unreached];
     }
 
     /** @return array{bool, bool, bool, int, int, int} */
@@ -127,7 +137,7 @@ final class Order
      */
     private static function interleave(array $sorted): array
     {
-        $six = str_contains($sorted[0], ':');
+        $six = str_contains($sorted[0] ?? '', ':');
         $first = [];
         $other = [];
 

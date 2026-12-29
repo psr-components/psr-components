@@ -68,7 +68,7 @@ it('interleaves the families after the sort, each in its sorted order', function
         ->and($order->sort(['192.0.2.1', '192.0.2.2', '192.0.2.3', '2001:db8::1']))->toBe(['2001:db8::1', '192.0.2.1', '192.0.2.2', '192.0.2.3']);
 });
 
-it('puts a destination with no source after every other of its family, whatever the family', function (array $sources, array $ordered): void {
+it('puts a destination with no source after every other, whatever its family', function (array $sources, array $ordered): void {
     orderFrom($sources);
 
     expect(new Order(new FakeClock())->sort(array_keys($sources)))->toBe($ordered)
@@ -79,6 +79,9 @@ it('puts a destination with no source after every other of its family, whatever 
     'one of each family, IPv6 with no source' => [['2001:db8::1' => null, '192.0.2.1' => '192.0.2.1'], ['192.0.2.1', '2001:db8::1']],
     'a source that is no address' => [['2001:db8::1' => 'nowhere', '192.0.2.1' => '192.0.2.1'], ['192.0.2.1', '2001:db8::1']],
     'neither with a source' => [['2001:db8::1' => null, '192.0.2.1' => null], ['2001:db8::1', '192.0.2.1']],
+    'two IPv4 addresses with a source, IPv6 without' => [['192.0.2.1' => '192.0.2.1', '127.0.0.1' => '127.0.0.1', '2001:db8::1' => null], ['127.0.0.1', '192.0.2.1', '2001:db8::1']],
+    'two IPv6 addresses with a source, IPv4 without' => [['2001:db8::1' => '2001:db8::1', '::1' => '::1', '192.0.2.1' => null], ['::1', '2001:db8::1', '192.0.2.1']],
+    'one without a source in each family, among others with' => [['192.0.2.9' => null, '2001:db8::1' => null, '192.0.2.1' => '192.0.2.1', '127.0.0.1' => '127.0.0.1', '::1' => '::1'], ['::1', '127.0.0.1', '192.0.2.1', '2001:db8::1', '192.0.2.9']],
 ]);
 
 it('keeps the zone on a link-local address and classifies it as link-local', function (): void {
