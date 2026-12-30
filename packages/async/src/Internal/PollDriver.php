@@ -221,9 +221,13 @@ final class PollDriver implements Driver
 
     public static function shed(): void
     {
+        if (!self::$live instanceof WeakMap) {
+            return;
+        }
+
         $process = (int) getmypid();
 
-        foreach (self::$live ?? [] as $driver => $_) {
+        foreach (self::$live as $driver => $_) {
             if ($driver->context instanceof Context && $driver->process !== $process) {
                 $driver->context = null;
                 $driver->watchers = [];
