@@ -98,6 +98,31 @@ it('lets go of the context it inherited before it makes its own, so a kqueue mad
     }
 })->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can stand for a kqueue a fork does not inherit');
 
+it('changes nothing when it sheds before any poll driver exists, and a driver made afterwards still works', function (): void {
+    $live = new ReflectionProperty(PollDriver::class, 'live');
+    $saved = $live->getValue();
+    $live->setValue(null, null);
+
+    try {
+        PollDriver::shed();
+
+        expect($live->getValue())->toBeNull();
+
+        $driver = new PollDriver();
+        [$a, $peer] = Pairs::sockets();
+        $waiter = new stdClass();
+        $driver->watch($a, false, $waiter);
+        fwrite($peer, 'x');
+
+        expect($driver->wait(0))->toBe([$waiter])
+            ->and($live->getValue())->toBeInstanceOf(WeakMap::class)
+            ->and(isset($live->getValue()[$driver]))->toBeTrue();
+    } finally {
+        unset($driver);
+        $live->setValue(null, $saved);
+    }
+});
+
 it('sheds the context and watchers of a driver of another process, keeping its masks, and leaves a driver of this process alone', function (): void {
     [$a, $aPeer] = Pairs::sockets();
     [$b] = Pairs::sockets();
