@@ -290,6 +290,10 @@ it('writes a request on a new connection while a slow generator produces the nex
                 spin(5_000);
             }
 
+            if ($i === 1) {
+                $server->awaitAccepted(1, 5);
+            }
+
             if ($i === 3) {
                 $received = $server->awaitReceived(1, 0.5);
             }
@@ -441,10 +445,11 @@ it('stops pulling and closes the connections of the requests it started when it 
     $client = new Client(timeout: 5);
     $log = new ArrayObject();
     $requests = slowly($log, ['a' => new Request('GET', $server->uri('/a')), 'b' => new Request('GET', $server->uri('/b')), 'c' => new Request('GET', $server->uri('/c')), 'd' => new Request('GET', $server->uri('/d'))], 5_000);
-    $thrown = Tasks::run(static function () use ($client, $requests): ?Throwable {
+    $thrown = Tasks::run(static function () use ($client, $requests, $server): ?Throwable {
         $batch = Tasks::spawn(static fn(): Responses => Batch::send($client, $requests, 10));
         Task::pass();
         Task::pass();
+        $server->awaitAccepted(1, 5);
         $batch->cancel();
 
         try {

@@ -124,6 +124,17 @@ final class TestServer
         return $received;
     }
 
+    public function awaitAccepted(int $count, float $seconds = 10): int
+    {
+        $deadline = microtime(true) + $seconds;
+
+        while (($accepted = $this->acceptedLogged()) < $count && microtime(true) < $deadline) {
+            usleep(1_000);
+        }
+
+        return $accepted;
+    }
+
     public function awaitFrames(FrameType $type, int $count, float $seconds = 10): int
     {
         $deadline = microtime(true) + $seconds;
@@ -186,6 +197,21 @@ final class TestServer
             $entry = json_decode($line, true);
 
             if (is_array($entry) && isset($entry['request'])) {
+                ++$count;
+            }
+        }
+
+        return $count;
+    }
+
+    private function acceptedLogged(): int
+    {
+        $count = 0;
+
+        foreach (file($this->log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $entry = json_decode($line, true);
+
+            if (is_array($entry) && isset($entry['accepted'])) {
                 ++$count;
             }
         }
