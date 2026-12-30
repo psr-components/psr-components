@@ -28,10 +28,31 @@ function runtimesServed(Closure $body): mixed
     }
 
     try {
-        $port = (int) fgets($pipes[1]);
+        stream_set_blocking($pipes[1], false);
+        $said = '';
+        $until = microtime(true) + 10.0;
 
-        if ($port === 0) {
-            throw new RuntimeException('The name server gave no port.');
+        while (!str_contains($said, "\n") && ($left = (int) (($until - microtime(true)) * 1_000_000)) > 0) {
+            $ready = [$pipes[1]];
+            $write = $except = null;
+
+            if ((int) stream_select($ready, $write, $except, intdiv($left, 1_000_000), $left % 1_000_000) === 0) {
+                continue;
+            }
+
+            $bytes = fread($pipes[1], 64);
+
+            if ($bytes === '' || $bytes === false) {
+                break;
+            }
+
+            $said .= $bytes;
+        }
+
+        $port = (int) $said;
+
+        if (!str_contains($said, "\n") || $port === 0) {
+            throw new RuntimeException(\sprintf('The name server gave no port within 10 s; it wrote %s.', json_encode($said)));
         }
 
         return $body($port);
