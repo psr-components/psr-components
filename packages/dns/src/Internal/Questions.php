@@ -197,7 +197,15 @@ final class Questions
      */
     private static function owned(array $answers, string $name, int $type): array
     {
-        return array_values(array_filter($answers, static fn(RecordInterface $record): bool => $record->type === $type && Names::same($record->name, $name)));
+        $owned = [];
+
+        foreach ($answers as $record) {
+            if ($record->type === $type && Names::same($record->name, $name)) {
+                $owned[] = $record;
+            }
+        }
+
+        return $owned;
     }
 
     /** @param list<RecordInterface> $answers */

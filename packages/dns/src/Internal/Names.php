@@ -11,6 +11,10 @@ final class Names
 {
     public static function ascii(string $name): string
     {
+        if (preg_match('/\A(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?\z/', $name) === 1 && \strlen(rtrim($name, '.')) <= 253) {
+            return str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
+        }
+
         if ($name === '') {
             throw new InvalidName($name, 'is empty');
         }

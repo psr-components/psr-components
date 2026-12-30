@@ -36,9 +36,15 @@ final class Lifetime
             return 0;
         }
 
-        $least = min([self::ANSWER, ...array_map(static fn(RecordInterface $record): int => $record->ttl, $chain)]);
+        $least = self::ANSWER;
+        $answered = false;
 
-        if (array_any($chain, static fn(RecordInterface $record): bool => $reply->type === 255 || $record->type === $reply->type)) {
+        foreach ($chain as $record) {
+            $least = min($least, $record->ttl);
+            $answered = $answered || $reply->type === 255 || $record->type === $reply->type;
+        }
+
+        if ($answered) {
             return $least;
         }
 

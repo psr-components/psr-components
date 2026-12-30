@@ -20,7 +20,7 @@ final readonly class Reports
     {
         $source = $outcome->source;
 
-        if (!$source instanceof Source) {
+        if (!$source instanceof Source || (!$this->events instanceof EventDispatcherInterface && !$this->logger instanceof LoggerInterface)) {
             return;
         }
 

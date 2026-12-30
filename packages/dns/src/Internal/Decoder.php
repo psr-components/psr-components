@@ -15,7 +15,7 @@ final class Decoder
         try {
             $header = self::header($bytes);
 
-            if ($header['questions'] !== 1) {
+            if ($header[3] !== 1) {
                 return null;
             }
 
@@ -24,23 +24,23 @@ final class Decoder
             return null;
         }
 
-        return [$header['id'], $header['flags'], $name, $type];
+        return [$header[1], $header[2], $name, $type];
     }
 
     public static function message(string $bytes): Message
     {
         $header = self::header($bytes);
 
-        if ($header['questions'] > 1) {
+        if ($header[3] > 1) {
             throw new Malformed('there is more than one question');
         }
 
-        [$name, $type, $offset] = $header['questions'] === 1 ? self::question($bytes) : [null, 0, 12];
-        $rcode = $header['flags'] & 0xf;
+        [$name, $type, $offset] = $header[3] === 1 ? self::question($bytes) : [null, 0, 12];
+        $rcode = $header[2] & 0xf;
         $udpSize = null;
         $records = [[], [], []];
 
-        foreach ([$header['answers'], $header['authority'], $header['additional']] as $section => $count) {
+        foreach ([$header[4], $header[5], $header[6]] as $section => $count) {
             while ($count-- > 0) {
                 if ($name !== null && ($bytes[$offset] ?? '') === "\xc0" && ($bytes[$offset + 1] ?? '') === "\x0c") {
                     $owner = $name;
@@ -54,7 +54,7 @@ final class Decoder
 
                 if ($fields['type'] === 41) {
                     $udpSize = $fields['class'];
-                    $rcode = ($header['flags'] & 0xf) | ($fields['ttl'] >> 24 << 4);
+                    $rcode = ($header[2] & 0xf) | ($fields['ttl'] >> 24 << 4);
                 } elseif ($fields['class'] === 1) {
                     $records[$section][] = Records::at($owner, $fields['type'], $fields['ttl'] > 0x7fffffff ? 0 : $fields['ttl'], $bytes, $offset, $fields['length']);
                 }
@@ -63,7 +63,7 @@ final class Decoder
             }
         }
 
-        return new Message($header['id'], $header['flags'], $rcode, $name, $type, $records[0], $records[1], $records[2], $udpSize);
+        return new Message($header[1], $header[2], $rcode, $name, $type, $records[0], $records[1], $records[2], $udpSize);
     }
 
     public static function record(string $bytes): RecordInterface
@@ -82,11 +82,11 @@ final class Decoder
         return Records::from($name, $fields['type'], $fields['ttl'] > 0x7fffffff ? 0 : $fields['ttl'], substr($bytes, $offset + 10));
     }
 
-    /** @return array{id: int, flags: int, questions: int, answers: int, authority: int, additional: int} */
+    /** @return array{1: int, 2: int, 3: int, 4: int, 5: int, 6: int} */
     private static function header(string $bytes): array
     {
-        /** @var array{id: int, flags: int, questions: int, answers: int, authority: int, additional: int}|false $header */
-        $header = \strlen($bytes) < 12 ? false : unpack('nid/nflags/nquestions/nanswers/nauthority/nadditional', $bytes);
+        /** @var array{1: int, 2: int, 3: int, 4: int, 5: int, 6: int}|false $header */
+        $header = \strlen($bytes) < 12 ? false : unpack('n6', $bytes);
 
         return $header === false ? throw new Malformed('the header is cut off') : $header;
     }

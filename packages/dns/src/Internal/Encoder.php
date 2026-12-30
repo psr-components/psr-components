@@ -7,9 +7,11 @@ namespace PsrComponents\Dns\Internal;
 /** @internal */
 final class Encoder
 {
+    private const string OPT = "\x00\x00\x29\x04\xd0\x00\x00\x00\x00\x00\x00";
+
     public static function query(int $id, string $name, int $type, bool $edns = true): string
     {
-        return pack('n6', $id, 0x0100, 1, 0, 0, $edns ? 1 : 0) . Names::wire($name) . pack('n2', $type, 1) . ($edns ? self::opt(1_232, 0) : '');
+        return pack('n6', $id, 0x0100, 1, 0, 0, $edns ? 1 : 0) . Names::wire($name) . pack('n2', $type, 1) . ($edns ? self::OPT : '');
     }
 
     public static function message(Message $message): string
