@@ -2191,7 +2191,7 @@ A TTL of 0 is not kept, and a TTL with its top bit set counts as 0 (RFC 2181). A
 
 #### In memory
 
-Each resolver keeps up to 4,096 questions, a name and a type each, with the name compared without regard to letter case, and drops the least recently used first. A record served from memory has the `ttl` that is left of it, and an event for it carries `Source::Cache`.
+Each resolver keeps up to 4,096 questions, a name and a type each, with the name compared without regard to letter case, in no more than about 32 MiB, and drops the least recently used first. An answer that would take more than 4 MiB of that alone, such as one of a few thousand records, is returned and not kept in memory, and a shared cache still gets it. A record served from memory has the `ttl` that is left of it, and an event for it carries `Source::Cache`.
 
 #### The shared cache
 

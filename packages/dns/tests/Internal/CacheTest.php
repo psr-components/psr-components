@@ -10,8 +10,12 @@ use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Outcome;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\RecordInterface;
+use PsrComponents\Dns\Resolver;
 use PsrComponents\Dns\Source;
 use PsrComponents\Dns\Tests\Support\Clients;
+use PsrComponents\Dns\Tests\Support\NameServer;
+use PsrComponents\Dns\Tests\Support\Query;
+use PsrComponents\Dns\Tests\Support\Response;
 use PsrComponents\Dns\Tests\Support\Store;
 
 /** @param list<int> $ttls */
@@ -26,6 +30,12 @@ function cacheAnswer(string $name = 'example.com', int $ttl = 60, array $ttls = 
 function cacheTtls(Outcome $outcome): array
 {
     return array_map(static fn(RecordInterface $record): int => $record->ttl, $outcome->records);
+}
+
+/** @param Closure(Response): Response $answer */
+function cacheLarge(Query $query, Closure $answer): string
+{
+    return $query->transport === 'udp' ? $query->reply()->truncated()->bytes() : $answer($query->reply())->bytes();
 }
 
 function cacheScope(string ...$labels): string
@@ -126,6 +136,63 @@ it('keeps 4,096 answers by default and drops the first on the 4,097th write', fu
 
     expect([$cache->get('n1.example', 1), $cache->get('n2.example', 1)?->source, $cache->get('n4097.example', 1)?->source])->toBe([null, Source::Cache, Source::Cache]);
 });
+
+it('keeps no answer whose records would take more than an eighth of what memory may hold, here 5,000 addresses, drops what it kept for that question, and still shares it', function (): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $store = new Store();
+    $cache = new Cache(Clients::config(), $clock, $store);
+    $cache->put(cacheAnswer());
+    $cache->put(cacheAnswer('other.example'));
+    $cache->put(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 0.001, array_map(static fn(int $at): A => A::of('example.com', (string) long2ip(0xC0000000 + $at), 300), range(1, 5_000)), true, ttl: 300));
+    $store->values = [];
+
+    expect($cache->get('example.com', 1))->toBeNull()
+        ->and($cache->get('other.example', 1)?->source)->toBe(Source::Cache)
+        ->and($store->writes)->toHaveCount(3)
+        ->and($store->writes[2][1]['records'] ?? [])->toHaveCount(5_000);
+});
+
+it('holds no more than 32 MiB of memory however large the answers or how many the failures a server sends, and drops the least recently used first', function (Closure $answer, int $type, int $names): void {
+    $seen = NameServer::serve($answer, static function (NameServer $server) use ($type, $names): array {
+        $dns = new Resolver(servers: [$server->server], hosts: false, clock: new FakeClock('2027-01-01 00:00:00'));
+        $ask = static function (string $name) use ($dns, $type): void {
+            try {
+                $dns->query($name, $type);
+            } catch (LookupFailed) {
+            }
+        };
+        $ask('warm.example');
+        gc_collect_cycles();
+        $before = memory_get_usage();
+
+        for ($number = 1; $number <= $names; ++$number) {
+            $ask("n{$number}.example");
+            $server->asked = [];
+        }
+
+        gc_collect_cycles();
+        $held = memory_get_usage() - $before;
+        $ask("n{$names}.example");
+        $last = count($server->asked);
+        $ask('n1.example');
+
+        return [$held, $last, count($server->asked) > $last];
+    });
+
+    expect($seen[0])->toBeLessThanOrEqual(32 * 1_048_576)
+        ->and(array_slice($seen, 1))->toBe([0, true]);
+})->with([
+    'one TXT record of 254 strings of 255 bytes, 300 names' => [static fn(Query $query): string => cacheLarge($query, static fn(Response $reply): Response => $reply->record(16, str_repeat("\xff" . str_repeat('a', 255), 254))), 16, 300],
+    'one TXT record of 21,600 strings of 2 bytes, 60 names' => [static fn(Query $query): string => cacheLarge($query, static fn(Response $reply): Response => $reply->record(16, str_repeat("\x02ab", 21_600))), 16, 60],
+    '1,500 SVCB records, 40 names' => [static fn(Query $query): string => cacheLarge($query, static function (Response $reply): Response {
+        for ($priority = 1; $priority <= 1_500; ++$priority) {
+            $reply->record(64, pack('n', $priority) . "\x00\x00\x01\x00\x03\x02h3");
+        }
+
+        return $reply;
+    }), 64, 40],
+    'a server failure, 2,000 names' => [static fn(Query $query): string => $query->reply()->rcode(2)->bytes(), 1, 2_000],
+]);
 
 it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 over the servers in force and its question, with the digest of those servers, its question, its lifetime as the TTL, the second it was written and an absolute expiry', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');

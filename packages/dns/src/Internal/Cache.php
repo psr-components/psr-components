@@ -8,6 +8,8 @@ use Closure;
 use Psr\Clock\ClockInterface;
 use Psr\SimpleCache\CacheException;
 use Psr\SimpleCache\CacheInterface;
+use PsrComponents\Dns\Record\Svcb;
+use PsrComponents\Dns\Record\Txt;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
 use Throwable;
@@ -19,8 +21,20 @@ final class Cache
 
     private const int DAY = 86_400;
 
-    /** @var array<string, array{int, int, Outcome}> */
+    private const int BUDGET = 33_554_432;
+
+    private const int ENTRY = 1_024;
+
+    private const int RECORD = 1_024;
+
+    private const int PIECE = 64;
+
+    private const int FRAME = 1_024;
+
+    /** @var array<string, array{int, int, Outcome, int}> */
     private array $entries = [];
+
+    private int $held = 0;
 
     private ?Config $seen = null;
 
@@ -42,8 +56,10 @@ final class Cache
             if ($now < $entry[0]) {
                 $this->entries[$key] = $entry;
 
-                return self::served($name, $type, $entry, $now);
+                return self::served($name, $type, $entry[0], $entry[1], $entry[2], $now);
             }
+
+            $this->held -= $entry[3];
         }
 
         $entry = $this->remembered($scope, $key, $name, $type, $now);
@@ -52,9 +68,9 @@ final class Cache
             return null;
         }
 
-        $this->keep($key, $entry);
+        $this->keep($key, ...$entry);
 
-        return self::served($name, $type, $entry, $now);
+        return self::served($name, $type, ...$entry, now: $now);
     }
 
     public function put(Outcome $outcome): void
@@ -66,7 +82,7 @@ final class Cache
         $scope = $this->scope();
         $key = self::key($outcome->name, $outcome->type);
         $now = $this->clock->now()->getTimestamp();
-        $this->keep($key, [$now + $outcome->ttl, $now, $outcome]);
+        $this->keep($key, $now + $outcome->ttl, $now, $outcome);
 
         if (!$this->shared instanceof CacheInterface || $outcome->failure instanceof Throwable) {
             return;
@@ -101,6 +117,7 @@ final class Cache
 
         if ($scope !== $this->scope) {
             $this->entries = [];
+            $this->held = 0;
         }
 
         $this->seen = $config;
@@ -109,15 +126,47 @@ final class Cache
         return $scope;
     }
 
-    /** @param array{int, int, Outcome} $entry */
-    private function keep(string $key, array $entry): void
+    private function keep(string $key, int $expires, int $made, Outcome $outcome): void
     {
-        unset($this->entries[$key]);
-        $this->entries[$key] = $entry;
+        $this->drop($key);
+        $cost = self::cost($outcome);
 
-        if (\count($this->entries) > $this->size) {
-            unset($this->entries[array_key_first($this->entries)]);
+        if ($cost > self::BUDGET >> 3) {
+            return;
         }
+
+        $this->entries[$key] = [$expires, $made, $outcome, $cost];
+        $this->held += $cost;
+
+        while (\count($this->entries) > $this->size || $this->held > self::BUDGET) {
+            $this->drop((string) array_key_first($this->entries));
+        }
+    }
+
+    private function drop(string $key): void
+    {
+        $entry = $this->entries[$key] ?? null;
+
+        if ($entry !== null) {
+            $this->held -= $entry[3];
+            unset($this->entries[$key]);
+        }
+    }
+
+    private static function cost(Outcome $outcome): int
+    {
+        $cost = self::ENTRY + ($outcome->failure instanceof Throwable ? self::FRAME * \count($outcome->failure->getTrace()) : 0);
+
+        foreach ($outcome->records as $record) {
+            $pieces = match (true) {
+                $record instanceof Txt => \count($record->strings),
+                $record instanceof Svcb => \count($record->params) + \count($record->alpn) + \count($record->ipv4Hints) + \count($record->ipv6Hints),
+                default => 0,
+            };
+            $cost += self::RECORD + \strlen($record->name) + 6 * \strlen($record->data) + self::PIECE * $pieces;
+        }
+
+        return $cost;
     }
 
     /** @return array{int, int, Outcome}|null */
@@ -178,10 +227,8 @@ final class Cache
         return $records;
     }
 
-    /** @param array{int, int, Outcome} $entry */
-    private static function served(string $name, int $type, array $entry, int $now): Outcome
+    private static function served(string $name, int $type, int $expires, int $made, Outcome $outcome, int $now): Outcome
     {
-        [$expires, $made, $outcome] = $entry;
         $gone = max(0, $now - $made);
 
         return new Outcome(
