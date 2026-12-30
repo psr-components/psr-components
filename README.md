@@ -2,7 +2,7 @@
 
 [![Coverage](https://raw.githubusercontent.com/psr-components/psr-components/coverlint/coverage.svg)](https://github.com/psr-components/psr-components/blob/coverlint/README.md)
 
-Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The twelve packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
+Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
 
 ## Installation
 
@@ -21,6 +21,7 @@ Or install one package, such as `composer require psr-components/http-client`. R
 | [`psr-components/cache`](packages/cache) | PSR-6 | memory, filesystem, and APCu pools with tags |
 | [`psr-components/clock`](packages/clock) | PSR-20 | a system clock and a fake for tests |
 | [`psr-components/container`](packages/container) | PSR-11 | autowiring, scopes, and lazy services |
+| [`psr-components/dns`](packages/dns) | none | a non-blocking DNS resolver that asks the system's own service |
 | [`psr-components/event-dispatcher`](packages/event-dispatcher) | PSR-14 | typed and attribute listeners with priorities |
 | [`psr-components/http-client`](packages/http-client) | PSR-18 | HTTP/1.1, HTTP/2 and opt-in HTTP/3 on native sockets, with retries |
 | [`psr-components/http-factory`](packages/http-factory) | PSR-17 | all six factories in one class |

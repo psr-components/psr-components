@@ -79,6 +79,12 @@ jobs:
       package: async
     secrets:
       key: ${{ secrets.SPLIT_KEY_ASYNC }}
+  dns:
+    uses: ./.github/workflows/split-package.yml
+    with:
+      package: dns
+    secrets:
+      key: ${{ secrets.SPLIT_KEY_DNS }}
   all:
     uses: ./.github/workflows/split-package.yml
     with:

@@ -16,6 +16,7 @@ This installs every package below from the same release. It's meant for applicat
 | [`psr-components/cache`](https://github.com/psr-components/cache) | PSR-6 | memory, filesystem, and APCu pools with tags |
 | [`psr-components/clock`](https://github.com/psr-components/clock) | PSR-20 | a system clock and a fake for tests |
 | [`psr-components/container`](https://github.com/psr-components/container) | PSR-11 | autowiring, scopes, and lazy services |
+| [`psr-components/dns`](https://github.com/psr-components/dns) | none | a non-blocking DNS resolver that asks the system's own service |
 | [`psr-components/event-dispatcher`](https://github.com/psr-components/event-dispatcher) | PSR-14 | typed and attribute listeners with priorities |
 | [`psr-components/http-client`](https://github.com/psr-components/http-client) | PSR-18 | HTTP/1.1, HTTP/2 and opt-in HTTP/3 on native sockets, with retries |
 | [`psr-components/http-factory`](https://github.com/psr-components/http-factory) | PSR-17 | all six factories in one class |
