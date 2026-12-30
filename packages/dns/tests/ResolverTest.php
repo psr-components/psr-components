@@ -8,6 +8,7 @@ use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Dns\Events\QuestionAnswered;
 use PsrComponents\Dns\Exceptions\InvalidName;
 use PsrComponents\Dns\Exceptions\InvalidOption;
@@ -131,6 +132,48 @@ it('orders the addresses resolve() returns by their sources, an address with no 
     'each address its own source' => ['2001:db8::1', ['2001:db8::1', '192.0.2.1']],
     'no source for the IPv6 address' => [null, ['192.0.2.1', '2001:db8::1']],
 ]);
+
+it('takes the first 64 addresses of each family an answer gives, orders only those, probes none again within 5 s, and still returns every record from query()', function (Closure $run): void {
+    $four = array_map(static fn(int $at): string => (string) long2ip(0x0A000000 + $at), range(1, 1_000));
+    $six = array_map(static fn(int $at): string => '2001:db8::' . dechex($at), range(1, 1_000));
+    $probes = new ArrayObject();
+    Order::$source = static function (string $destination) use ($probes): string {
+        $probes->append($destination);
+
+        return $destination;
+    };
+    $seen = $run(static fn(): array => NameServer::serve(
+        static function (Query $query) use ($four, $six): string {
+            if ($query->transport === 'udp') {
+                return $query->reply()->truncated()->bytes();
+            }
+
+            $reply = $query->reply();
+
+            foreach ($query->type === 1 ? $four : $six as $address) {
+                $query->type === 1 ? $reply->a($address) : $reply->aaaa($address);
+            }
+
+            return $reply->bytes();
+        },
+        static function (NameServer $server) use ($probes): array {
+            $dns = new Resolver(servers: [$server->server], hosts: false, clock: new FakeClock('2027-01-01 00:00:00'));
+            $first = $dns->resolve('flood.example');
+            $probed = count($probes);
+            $second = $dns->resolve('flood.example');
+
+            return [$first, $second, $probed, count($probes) - $probed, count($dns->query('flood.example', Type::A)), count($dns->query('flood.example', Type::Aaaa))];
+        },
+    ));
+    $expected = [];
+
+    foreach (range(0, 63) as $at) {
+        $expected[] = $six[$at];
+        $expected[] = $four[$at];
+    }
+
+    expect($seen)->toBe([$expected, $expected, 128, 0, 1_000, 1_000]);
+})->with(Backends::runners());
 
 it('asks one question for a name written with and without its trailing dot', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(

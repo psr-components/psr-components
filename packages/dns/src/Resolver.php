@@ -44,6 +44,8 @@ use Throwable;
 
 final class Resolver implements ResolverInterface
 {
+    private const int FAMILY = 64;
+
     private bool $closed = false;
 
     private Backend $backend;
@@ -128,15 +130,18 @@ final class Resolver implements ResolverInterface
 
         return $this->bounded($timeout, $checked, 1, function (Trace $trace) use ($asked, $checked): array {
             [$four, $six] = $this->backend->addresses($asked, $trace);
-            $addresses = [];
+            $v4 = [];
+            $v6 = [];
 
             foreach ([...$four->records, ...$six->records] as $record) {
-                if ($record instanceof A || $record instanceof Aaaa) {
-                    $addresses[$record->address] = true;
+                if ($record instanceof A && \count($v4) < self::FAMILY) {
+                    $v4[$record->address] = true;
+                } elseif ($record instanceof Aaaa && \count($v6) < self::FAMILY) {
+                    $v6[$record->address] = true;
                 }
             }
 
-            $ordered = $this->order->sort(array_map(strval(...), array_keys($addresses)));
+            $ordered = $this->order->sort(array_map(strval(...), array_keys($v4 + $v6)));
 
             if ($ordered === []) {
                 throw $four->failure ?? $six->failure ?? new NameNotFound($checked);

@@ -24,7 +24,7 @@ foreach ($dns->query('example.com', Type::Mx) as $mx) {
 }
 ```
 
-`resolve()` returns at least one IP address, in the order to try them: sorted by RFC 6724 with the two families interleaved, which is the list `Tcp::connect()` of `psr-components/async` takes for its RFC 8305 attempts. `new Resolver(servers: ...)` asks only the servers it is given, each an IP address with an optional port, never a name.
+`resolve()` returns at least one IP address, in the order to try them: sorted by RFC 6724 with the two families interleaved, which is the list `Tcp::connect()` of `psr-components/async` takes for its RFC 8305 attempts. It takes at most 64 addresses of each family, the first the answer gives, since a client tries a handful and ordering thousands would hold up every task of the process; `query()` returns every record. `new Resolver(servers: ...)` asks only the servers it is given, each an IP address with an optional port, never a name.
 
 ## Usage
 
