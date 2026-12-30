@@ -81,14 +81,16 @@ final class Cache
 
     public function put(Outcome $outcome): void
     {
-        if ($outcome->ttl <= 0) {
+        $ttl = self::life($outcome->ttl, $outcome->records);
+
+        if ($ttl <= 0) {
             return;
         }
 
         $scope = $this->scope();
         $key = self::key($outcome->name, $outcome->type);
         $now = $this->clock->now()->getTimestamp();
-        $this->keep($key, $now + $outcome->ttl, $now, $outcome);
+        $this->keep($key, $now + $ttl, $now, $outcome);
 
         if (!$this->shared instanceof CacheInterface || $outcome->failure instanceof Throwable) {
             return;
@@ -101,10 +103,10 @@ final class Cache
                 'name' => strtolower($outcome->name),
                 'type' => $outcome->type,
                 'at' => $now,
-                'expires' => $now + $outcome->ttl,
+                'expires' => $now + $ttl,
                 'exists' => $outcome->exists,
                 'records' => array_map(static fn(RecordInterface $record): array => [$record->name, $record->type, $record->ttl, base64_encode($record->data)], $outcome->records),
-            ], $outcome->ttl);
+            ], $ttl);
         } catch (CacheException) {
         }
     }
@@ -199,7 +201,7 @@ final class Cache
             return null;
         }
 
-        return [$expires, $now, new Outcome($name, $type, Source::Cache, records: $records, exists: $exists)];
+        return [$now + self::life($expires - $now, $records), $now, new Outcome($name, $type, Source::Cache, records: $records, exists: $exists)];
     }
 
     /** @return list<RecordInterface>|null */
@@ -238,6 +240,16 @@ final class Cache
         }
 
         return $records;
+    }
+
+    /** @param list<RecordInterface> $records */
+    private static function life(int $ttl, array $records): int
+    {
+        foreach ($records as $record) {
+            $ttl = min($ttl, $record->ttl);
+        }
+
+        return $ttl;
     }
 
     private static function served(string $name, int $type, int $expires, int $made, Outcome $outcome, int $now): Outcome

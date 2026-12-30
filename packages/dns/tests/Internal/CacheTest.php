@@ -395,8 +395,42 @@ it('counts no seconds gone for a value written by a clock ahead of its own, and 
     $store->values[cacheKey()] = cacheValue($now + 60, at: $now + 100, ttls: [300, 30]);
     $hit = new Cache(Clients::config(), $clock, $store)->get('example.com', 1);
 
-    expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([60, [60, 30]]);
+    expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([30, [30, 30]]);
 });
+
+it('keeps a value written by a clock ahead of its own in memory only until its shortest record runs out, and gives no record a TTL below 1 then or after', function (): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $now = $clock->now()->getTimestamp();
+    $store = new Store();
+    $store->values[cacheKey()] = cacheValue($now + 60, at: $now + 100, ttls: [300, 30]);
+    $cache = new Cache(Clients::config(), $clock, $store);
+    $cache->get('example.com', 1);
+    $clock->advance(29);
+    $last = $cache->get('example.com', 1);
+    $reads = count($store->reads);
+    $clock->advance(2);
+    $after = $cache->get('example.com', 1);
+    $ttls = $after === null ? [] : cacheTtls($after);
+
+    expect([$last?->ttl, $last === null ? null : cacheTtls($last), $reads])->toBe([1, [1, 1], 1])
+        ->and(count($store->reads))->toBe(2)
+        ->and($ttls === [] ? null : [min($ttls) >= 1, max($ttls) <= $after?->ttl])->toBe([true, true]);
+});
+
+it('keeps an answer in memory only until its shortest record runs out, whatever lifetime the answer gives', function (int $ttl): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $cache = new Cache(Clients::config(), $clock);
+    $cache->put(cacheAnswer(ttl: $ttl, ttls: [300, 30]));
+    $clock->advance(29);
+    $last = $cache->get('example.com', 1);
+    $clock->advance(1);
+
+    expect([$last?->ttl, $last === null ? null : cacheTtls($last)])->toBe([1, [1, 1]])
+        ->and($cache->get('example.com', 1))->toBeNull();
+})->with([
+    'a lifetime of its shortest record' => [30],
+    'a lifetime longer than its shortest record' => [60],
+]);
 
 it('gives no record of a shared value more than its expiry leaves, whatever TTL the value holds', function (int $ttl): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
