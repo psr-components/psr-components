@@ -96,6 +96,19 @@ final class Connection
 
             if ($socket->owed !== '' && $bytes !== '') {
                 self::refuseUnowed($socket, $bytes);
+                $owed = $socket->owed;
+                $handed = strlen($owed);
+
+                while ($offset < $handed) {
+                    $written = $socket->via->write($strand, $socket, $owed, $offset, $until);
+
+                    if ($written === 0) {
+                        throw new TimedOut((float) $timeout, 'write');
+                    }
+
+                    $offset += $written;
+                }
+
                 $socket->owed = '';
             }
 
@@ -132,6 +145,10 @@ final class Connection
             return 0;
         }
 
+        $length = strlen($bytes);
+        $taken = 0;
+        $handed = 0;
+
         try {
             if ($socket->lost || $socket->gone) {
                 throw new ConnectionLost($this->remote);
@@ -141,21 +158,29 @@ final class Connection
                 throw new ConnectionLost($this->remote, cut: true);
             }
 
-            if ($socket->owed !== '') {
-                self::refuseUnowed($socket, $bytes);
-            }
+            $owed = $socket->owed;
 
-            $taken = 0;
-
-            try {
+            if ($owed === '') {
+                $handed = min($length, Socket::CHUNK);
                 $taken = $socket->via->write($strand, $socket, $bytes, 0, $until);
-            } finally {
-                $socket->owed = $taken < strlen($bytes) ? substr($bytes, $taken, self::OWED) : '';
-                $socket->cut = false;
+            } else {
+                self::refuseUnowed($socket, $bytes);
+                $handed = strlen($owed);
+                $taken = $socket->via->write($strand, $socket, $owed, 0, $until);
+
+                if ($taken === $handed && $taken < $length) {
+                    $handed += min($length - $taken, Socket::CHUNK);
+                    $taken += $socket->via->write($strand, $socket, $bytes, $taken, 0);
+                }
             }
 
             return $taken;
         } finally {
+            if ($handed > 0) {
+                $socket->owed = $taken < $handed ? substr($bytes, $taken, min(self::OWED, $handed - $taken)) : '';
+                $socket->cut = false;
+            }
+
             $socket->end(true);
         }
     }

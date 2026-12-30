@@ -20,6 +20,7 @@ use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use RuntimeException;
+use Socket;
 use Throwable;
 
 final class Tls
@@ -221,7 +222,7 @@ final class Tls
      * @param array<string, mixed> $ssl
      * @return array{Connection, resource, resource}
      */
-    public static function adopted(Scope $scope, TlsClient $tls, array $ssl): array
+    public static function adopted(Scope $scope, TlsClient $tls, array $ssl, int $buffers = 0): array
     {
         [$listener, $port] = self::listen();
         $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
@@ -229,6 +230,10 @@ final class Tls
 
         if ($near === false || $far === false) {
             throw new RuntimeException("Cannot connect to 127.0.0.1:{$port}: {$message}");
+        }
+
+        if ($buffers > 0) {
+            self::shrink($near, $far, $buffers);
         }
 
         $client = Sockets::adopt($near);
@@ -386,5 +391,19 @@ final class Tls
         $header = substr($record, 0, 3);
 
         return $header . pack('n', $half) . substr($record, 5, $half) . $header . pack('n', $length - $half) . substr($record, 5 + $half);
+    }
+
+    /**
+     * @param resource $near
+     * @param resource $far
+     */
+    private static function shrink(mixed $near, mixed $far, int $buffers): void
+    {
+        $sending = socket_import_stream($near);
+        $receiving = socket_import_stream($far);
+
+        if (!$sending instanceof Socket || !$receiving instanceof Socket || !socket_set_option($sending, SOL_SOCKET, SO_SNDBUF, $buffers) || !socket_set_option($receiving, SOL_SOCKET, SO_RCVBUF, $buffers)) {
+            throw new RuntimeException('Cannot shrink the socket buffers.');
+        }
     }
 }

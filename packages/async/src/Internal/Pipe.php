@@ -96,7 +96,7 @@ final class Pipe implements Duplex
 
             if ($room > 0) {
                 $length = strlen($bytes);
-                $taken = min($room, $length - $offset);
+                $taken = min($room, $length - $offset, Socket::CHUNK);
                 $peer->buffer .= $offset === 0 && $taken === $length ? $bytes : substr($bytes, $offset, $taken);
                 self::wake($peer->reader);
 

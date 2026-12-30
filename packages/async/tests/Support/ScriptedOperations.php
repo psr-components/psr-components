@@ -23,7 +23,7 @@ final class ScriptedOperations implements Operations
     /** @var (Closure(string): void)|null */
     public ?Closure $sending = null;
 
-    /** @var (Closure(Socket): int)|null */
+    /** @var (Closure(Socket, string, int): int)|null */
     public ?Closure $writing = null;
 
     /** @param array<string, Closure(Strand, Endpoint, ?int, Operations): ?Socket> $script */
@@ -88,7 +88,7 @@ final class ScriptedOperations implements Operations
     public function write(Strand $strand, Socket $socket, string $bytes, int $offset, ?int $until): int
     {
         if ($this->writing instanceof Closure) {
-            return ($this->writing)($socket);
+            return ($this->writing)($socket, $bytes, $offset);
         }
 
         return $this->inner->write($strand, $socket, $bytes, $offset, $until);

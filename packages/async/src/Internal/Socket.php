@@ -11,6 +11,8 @@ use PsrComponents\Async\Net\TlsInfo;
 /** @internal */
 final class Socket
 {
+    public const int CHUNK = 262_144;
+
     public bool $closed = false;
 
     public bool $ended = false;
