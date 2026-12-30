@@ -34,12 +34,12 @@ There are no fakes. `HttpFactory` does no I/O apart from `createStreamFromFile()
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidUriType` | `$uri` is neither a string nor a `UriInterface` |
+| Exception         | Thrown when                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| `InvalidUriType`  | `$uri` is neither a string nor a `UriInterface`                       |
 | `InvalidResource` | `createStreamFromResource()` gets something other than an open stream |
-| `InvalidFileMode` | the mode isn't a valid `fopen()` mode, such as `r`, `w+` or `rb` |
-| `FileNotOpened` | the file is missing or a directory, or `fopen()` fails |
+| `InvalidFileMode` | the mode isn't a valid `fopen()` mode, such as `r`, `w+` or `rb`      |
+| `FileNotOpened`   | the file is missing or a directory, or `fopen()` fails                |
 
 The first three extend `InvalidArgumentException` and `FileNotOpened` extends `RuntimeException`, as PSR-17 expects. Everything else comes from http-message.
 

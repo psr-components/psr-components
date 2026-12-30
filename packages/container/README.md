@@ -138,16 +138,16 @@ $container->assertResolved(LoggerInterface::class, times: 1);
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `NotFound` | an ID has no definition and isn't a concrete class |
-| `ResolutionFailed` | a service can't be built, or its constructor, factory or a `ServiceCreated` listener threw |
-| `CircularDependency` | services depend on each other in a loop |
-| `ScopeViolation` | the root gets a scoped service, or a shared service depends on one |
-| `InvalidDefinition` | the constructor gets a definition it can't use |
-| `InvalidContainer` | `verify()` or `writePlans()` finds problems |
-| `PlanFileNotReadable` | the plan file or plans class is missing, untrusted or not written by `writePlans()` |
-| `PlanFileNotWritable` | `writePlans()` can't write the file, or the class name isn't one |
+| Exception             | Thrown when                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `NotFound`            | an ID has no definition and isn't a concrete class                                         |
+| `ResolutionFailed`    | a service can't be built, or its constructor, factory or a `ServiceCreated` listener threw |
+| `CircularDependency`  | services depend on each other in a loop                                                    |
+| `ScopeViolation`      | the root gets a scoped service, or a shared service depends on one                         |
+| `InvalidDefinition`   | the constructor gets a definition it can't use                                             |
+| `InvalidContainer`    | `verify()` or `writePlans()` finds problems                                                |
+| `PlanFileNotReadable` | the plan file or plans class is missing, untrusted or not written by `writePlans()`        |
+| `PlanFileNotWritable` | `writePlans()` can't write the file, or the class name isn't one                           |
 
 All implement `Psr\Container\ContainerExceptionInterface`, and `NotFound` implements `NotFoundExceptionInterface`. `ScopeViolation` and `InvalidContainer` extend `LogicException`, `InvalidDefinition` extends `InvalidArgumentException`, and the rest extend `RuntimeException`.
 

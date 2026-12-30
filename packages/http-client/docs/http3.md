@@ -2,11 +2,11 @@
 
 `Client` speaks HTTP/3 over QUIC, written in PHP, with nothing to install beyond ext-openssl. It is off by default. The `http3` option takes an `Http3` case:
 
-| Case | Behaviour |
-| --- | --- |
-| `Http3::Off` | Every request goes over TCP, as before. The default. |
+| Case               | Behaviour                                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Http3::Off`       | Every request goes over TCP, as before. The default.                                                                                                                             |
 | `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP when the QUIC handshake fails, or after a request on a fresh HTTP/3 connection fails before its response. |
-| `Http3::Only` | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`. |
+| `Http3::Only`      | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`.                                                                                           |
 
 ```php
 use PsrComponents\Http\Client\Client;

@@ -8,41 +8,41 @@ Run them with `composer bench:linux`, or `composer bench:linux:jit` for the trac
 
 The suite benchmarks six common operations against nyholm/psr7, the fastest widely used implementation, and guzzlehttp/psr7 on the same machine. CI runs them in a pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out, compares each implementation's fastest iteration, and fails any change that makes psr-components more than 10% slower than the faster of nyholm and guzzle on any of them. The JIT moves these ratios in both directions, by up to about 20%: with the tracing JIT, building a request measured between 2% and 13% slower than nyholm across our runs, and the other operations stayed level or faster. CI reports a tracing-JIT run on every change but doesn't fail on it. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Operation | psr-components | Nyholm | Guzzle |
-|---|---|---|---|
-| Build a request with three headers | 1.22 μs | 1.39 μs | 3.95 μs |
-| `withHeader()` | 0.25 μs | 0.26 μs | 0.46 μs |
-| Parse a full URI | 0.40 μs | 0.63 μs | 3.54 μs |
-| Parse a URI with `%20` escapes | 0.40 μs | 0.51 μs | 2.42 μs |
-| Build a response with a 1 KB body | 0.61 μs | 1.01 μs | 2.13 μs |
-| Read a 64 KB body as a string | 0.13 μs | 1.35 μs | 1.98 μs |
+| Operation                          | psr-components | Nyholm  | Guzzle  |
+| ---------------------------------- | -------------- | ------- | ------- |
+| Build a request with three headers | 1.22 μs        | 1.39 μs | 3.95 μs |
+| `withHeader()`                     | 0.25 μs        | 0.26 μs | 0.46 μs |
+| Parse a full URI                   | 0.40 μs        | 0.63 μs | 3.54 μs |
+| Parse a URI with `%20` escapes     | 0.40 μs        | 0.51 μs | 2.42 μs |
+| Build a response with a 1 KB body  | 0.61 μs        | 1.01 μs | 2.13 μs |
+| Read a 64 KB body as a string      | 0.13 μs        | 1.35 μs | 1.98 μs |
 
 ## `http-factory`
 
 The benchmarks compare each method with nyholm/psr7's `Psr17Factory`, the fastest widely used implementation, and guzzlehttp/psr7's `HttpFactory`. CI fails a change that makes psr-components take more than 1.10 times the faster of Nyholm's and Guzzle's times on any row except opening a file, which it reports without gating: `createStreamFromFile()` checks the path with one `stat()` call so it can refuse a directory, where Nyholm opens the directory and fails on the first read. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Operation | psr-components | Nyholm | Guzzle |
-|---|---|---|---|
-| `createRequest()` from a URI string | 0.65 μs | 0.87 μs | 2.71 μs |
-| `createRequest()` from a `UriInterface` | 0.35 μs | 0.43 μs | 0.66 μs |
-| `createResponse()` | 0.09 μs | 0.15 μs | 0.21 μs |
-| `createStream()` with 1 KB of JSON | 0.08 μs | 0.47 μs | 1.06 μs |
-| `createStreamFromFile()`, then `close()` | 2.38 μs | 2.02 μs | 2.80 μs |
-| `createUri()` | 0.35 μs | 0.41 μs | 1.99 μs |
-| `createServerRequest()` with 18 server params | 0.69 μs | 0.97 μs | 3.15 μs |
+| Operation                                     | psr-components | Nyholm  | Guzzle  |
+| --------------------------------------------- | -------------- | ------- | ------- |
+| `createRequest()` from a URI string           | 0.65 μs        | 0.87 μs | 2.71 μs |
+| `createRequest()` from a `UriInterface`       | 0.35 μs        | 0.43 μs | 0.66 μs |
+| `createResponse()`                            | 0.09 μs        | 0.15 μs | 0.21 μs |
+| `createStream()` with 1 KB of JSON            | 0.08 μs        | 0.47 μs | 1.06 μs |
+| `createStreamFromFile()`, then `close()`      | 2.38 μs        | 2.02 μs | 2.80 μs |
+| `createUri()`                                 | 0.35 μs        | 0.41 μs | 1.99 μs |
+| `createServerRequest()` with 18 server params | 0.69 μs        | 0.97 μs | 3.15 μs |
 
 ## `http-client`
 
 The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Guzzle 8.8 and Symfony HttpClient 8.2 (both on ext-curl, through their PSR-18 clients) against a local keep-alive server, each reusing one client so connections stay open. The HTTP/2 rows run over TLS against nghttpd from nghttp2; Guzzle asks for HTTP/2 with `'version' => 2.0` and Symfony negotiates it itself. CI fails a change that makes `Client` take more than 1.10 times the faster of Guzzle and Symfony on any row, and reports the resilient column without gating. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-27:
 
-| Operation | psr-components | psr-components, resilient | Guzzle | Symfony |
-|---|---|---|---|---|
-| GET with a 1 KiB response | 22 μs | 23 μs | 45 μs | 54 μs |
-| POST a 64 KiB body | 46 μs | 46 μs | 85 μs | 83 μs |
-| GET with a 1 MiB response | 192 μs | 190 μs | 249 μs | 547 μs |
-| 20 GETs at once, 1 KiB each | 502 μs | 520 μs | 894 μs | 675 μs |
-| GET with a 1 KiB response, HTTP/2 | 83 μs | 82 μs | 106 μs | 114 μs |
-| 20 GETs at once, 1 KiB each, HTTP/2 | 490 μs | 500 μs | 1017 μs | 747 μs |
+| Operation                           | psr-components | psr-components, resilient | Guzzle  | Symfony |
+| ----------------------------------- | -------------- | ------------------------- | ------- | ------- |
+| GET with a 1 KiB response           | 22 μs          | 23 μs                     | 45 μs   | 54 μs   |
+| POST a 64 KiB body                  | 46 μs          | 46 μs                     | 85 μs   | 83 μs   |
+| GET with a 1 MiB response           | 192 μs         | 190 μs                    | 249 μs  | 547 μs  |
+| 20 GETs at once, 1 KiB each         | 502 μs         | 520 μs                    | 894 μs  | 675 μs  |
+| GET with a 1 KiB response, HTTP/2   | 83 μs          | 82 μs                     | 106 μs  | 114 μs  |
+| 20 GETs at once, 1 KiB each, HTTP/2 | 490 μs         | 500 μs                    | 1017 μs | 747 μs  |
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
@@ -50,31 +50,31 @@ When nothing fails, the decorators cost less than the run-to-run noise. The batc
 
 The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-27:
 
-| Operation | psr-components | Guzzle | Symfony |
-|---|---|---|---|
-| GET with a 1 KiB response | 195 μs | 201 μs | 212 μs |
-| GET with a 1 MiB response | 1301 μs | 1481 μs | 1811 μs |
-| 20 GETs at once, 1 KiB each | 1088 μs | 1604 μs | 1383 μs |
+| Operation                   | psr-components | Guzzle  | Symfony |
+| --------------------------- | -------------- | ------- | ------- |
+| GET with a 1 KiB response   | 195 μs         | 201 μs  | 212 μs  |
+| GET with a 1 MiB response   | 1301 μs        | 1481 μs | 1811 μs |
+| 20 GETs at once, 1 KiB each | 1088 μs        | 1604 μs | 1383 μs |
 
 Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer bench:linux` measures the HTTP/3 rows again on that transport and reports them without gating. The same run gave:
 
-| Operation | psr-components, PHP transport | Guzzle | Symfony |
-|---|---|---|---|
-| GET with a 1 KiB response | 262 μs | 199 μs | 213 μs |
-| GET with a 1 MiB response | 8369 μs | 1528 μs | 1794 μs |
-| 20 GETs at once, 1 KiB each | 2399 μs | 1618 μs | 1359 μs |
+| Operation                   | psr-components, PHP transport | Guzzle  | Symfony |
+| --------------------------- | ----------------------------- | ------- | ------- |
+| GET with a 1 KiB response   | 262 μs                        | 199 μs  | 213 μs  |
+| GET with a 1 MiB response   | 8369 μs                       | 1528 μs | 1794 μs |
+| 20 GETs at once, 1 KiB each | 2399 μs                       | 1618 μs | 1359 μs |
 
 ## `http-handlers`
 
 The pipeline builds its chain of handlers once, so handling a request allocates nothing in the pipeline itself. A pipeline listed directly inside another has its entries copied into the outer chain when the outer one is built, so nesting costs nothing per request. Each run passes a request through ten pass-through middleware and a fallback. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-19:
 
-| Implementation | Time per request |
-| --- | --- |
-| psr-components | 0.49 μs |
-| psr-components, nested in another pipeline | 0.51 μs |
-| psr-components, every entry a container ID | 1.20 μs |
-| relay/relay | 1.16 μs |
-| laminas-stratigility | 1.41 μs |
+| Implementation                             | Time per request |
+| ------------------------------------------ | ---------------- |
+| psr-components                             | 0.49 μs          |
+| psr-components, nested in another pipeline | 0.51 μs          |
+| psr-components, every entry a container ID | 1.20 μs          |
+| relay/relay                                | 1.16 μs          |
+| laminas-stratigility                       | 1.41 μs          |
 
 CI fails a change that makes the plain pipeline take more than 1.10 times the faster of relay/relay and laminas-stratigility, and reports the nested and container ID rows without gating. Run `composer bench` in the monorepo to measure on your own machine.
 
@@ -82,16 +82,16 @@ CI fails a change that makes the plain pipeline take more than 1.10 times the fa
 
 The benchmarks build a 50-service graph from scratch, as PHP-FPM does on each request, get a request's service, and `get()` a service that's already built. For the request, psr-components and Illuminate open a scope and build a scoped `Request` that the scope keeps for its lifetime; Symfony, PHP-DI and League have no scopes, so they build a non-shared `Request` anew on each call. The plan file sits behind a release link, at `app/current/var/cache/plans.php` where `current` points to `releases/1`. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Container | Build | Request scope | `get()` of a built service |
-| --- | --- | --- | --- |
-| psr-components, plan file | 21 μs | 0.44 μs | 0.03 μs |
-| psr-components, plans class | 13 μs | 0.44 μs | 0.03 μs |
-| psr-components, runtime | 69 μs | 0.44 μs | 0.03 μs |
-| Symfony, compiled | 7 μs | 0.16 μs | 0.04 μs |
-| PHP-DI, compiled | 15 μs | 0.80 μs | 0.04 μs |
-| PHP-DI | 107 μs | 1.15 μs | 0.04 μs |
-| Illuminate | 112 μs | 1.32 μs | 0.11 μs |
-| League | 202 μs | 2.87 μs | 0.81 μs |
+| Container                   | Build  | Request scope | `get()` of a built service |
+| --------------------------- | ------ | ------------- | -------------------------- |
+| psr-components, plan file   | 21 μs  | 0.44 μs       | 0.03 μs                    |
+| psr-components, plans class | 13 μs  | 0.44 μs       | 0.03 μs                    |
+| psr-components, runtime     | 69 μs  | 0.44 μs       | 0.03 μs                    |
+| Symfony, compiled           | 7 μs   | 0.16 μs       | 0.04 μs                    |
+| PHP-DI, compiled            | 15 μs  | 0.80 μs       | 0.04 μs                    |
+| PHP-DI                      | 107 μs | 1.15 μs       | 0.04 μs                    |
+| Illuminate                  | 112 μs | 1.32 μs       | 0.11 μs                    |
+| League                      | 202 μs | 2.87 μs       | 0.81 μs                    |
 
 Symfony and PHP-DI compile one container class for the whole app. `writePlans()` generates code as well, but only for the services it plans, from the same definitions that run by reflection in development, and the package's tests run every behaviour both ways. Most of the gap between the plan file and the plans class is the plan file's ownership checks. From its second scope on, the container builds a scoped service whose constructor takes only services straight from the dependencies it found the first time, with or without plans, and with the same cycle checks, errors and events, so the three psr-components rows take about the same time in the Request scope column. CI fails a change that makes the runtime container's `get()` of a built service take more than 1.10 times the fastest competitor's time. It reports Build and the plan rows without gating until the plans close the gap with compiled containers, and Request scope because the containers do different work in it.
 
@@ -99,55 +99,55 @@ Symfony and PHP-DI compile one container class for the whole app. `writePlans()`
 
 The benchmarks compare each pool with its symfony/cache 8.2 counterpart, reading or writing a small array: `MemoryPool` with `ArrayAdapter`, `ApcuPool` with `ApcuAdapter`, `FilesystemPool` with `FilesystemAdapter`, and the tagged read with a `TagAwareAdapter` over an `ArrayAdapter`. Rows that end in "with an expiry" read or write an item that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any row except the APCu hit with an expiry, which it reports without gating: `ApcuPool` keeps the exact expiry in each APCu record and checks it against the pool's clock, where `ApcuAdapter` stores the bare value and leaves expiry to APCu. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `getItem()` hit in memory | 0.19 μs | 0.23 μs |
-| `getItem()` hit in memory, with an expiry | 0.22 μs | 0.25 μs |
-| `getItem()` miss and `save()` in memory | 0.79 μs | 1.00 μs |
-| `getItem()` miss and `save()` in memory, with an expiry | 0.88 μs | 1.10 μs |
-| `Cache::get()` hit in memory | 0.22 μs | 0.33 μs |
-| `Cache::get()` hit in memory, with an expiry | 0.32 μs | 0.36 μs |
-| `getItem()` hit on a tagged item in memory | 0.43 μs | 0.89 μs |
-| `getItem()` hit in APCu | 0.44 μs | 0.47 μs |
-| `getItem()` hit in APCu, with an expiry | 0.69 μs | 0.47 μs |
-| `getItem()` hit on the filesystem | 3.49 μs | 3.67 μs |
+| Operation                                               | psr-components | Symfony |
+| ------------------------------------------------------- | -------------- | ------- |
+| `getItem()` hit in memory                               | 0.19 μs        | 0.23 μs |
+| `getItem()` hit in memory, with an expiry               | 0.22 μs        | 0.25 μs |
+| `getItem()` miss and `save()` in memory                 | 0.79 μs        | 1.00 μs |
+| `getItem()` miss and `save()` in memory, with an expiry | 0.88 μs        | 1.10 μs |
+| `Cache::get()` hit in memory                            | 0.22 μs        | 0.33 μs |
+| `Cache::get()` hit in memory, with an expiry            | 0.32 μs        | 0.36 μs |
+| `getItem()` hit on a tagged item in memory              | 0.43 μs        | 0.89 μs |
+| `getItem()` hit in APCu                                 | 0.44 μs        | 0.47 μs |
+| `getItem()` hit in APCu, with an expiry                 | 0.69 μs        | 0.47 μs |
+| `getItem()` hit on the filesystem                       | 3.49 μs        | 3.67 μs |
 
 ## `simple-cache`
 
 The benchmarks compare `SimpleCache` with symfony/cache 8.2's `Psr16Cache`, reading or writing a small array: over `MemoryPool` and `ArrayAdapter` unless the operation names another store, over `ApcuPool` and `ApcuAdapter` in APCu, and over `FilesystemPool` and `FilesystemAdapter` on the filesystem. Rows that end in "with a TTL" read or write a value that expires in an hour. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20, and for `setMultiple()` from a run on 2026-12-23:
 
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `get()` hit | 0.19 μs | 0.26 μs |
-| `get()` hit, with a TTL | 0.22 μs | 0.29 μs |
-| `get()` miss | 0.17 μs | 0.24 μs |
-| `set()` | 0.48 μs | 0.90 μs |
-| `set()`, with a TTL | 0.50 μs | 0.96 μs |
-| `getMultiple()` of ten keys | 2.53 μs | 2.97 μs |
-| `setMultiple()` of ten keys | 5.14 μs | 9.50 μs |
-| `get()` hit in APCu | 0.41 μs | 0.50 μs |
-| `get()` hit on the filesystem | 3.43 μs | 3.67 μs |
+| Operation                     | psr-components | Symfony |
+| ----------------------------- | -------------- | ------- |
+| `get()` hit                   | 0.19 μs        | 0.26 μs |
+| `get()` hit, with a TTL       | 0.22 μs        | 0.29 μs |
+| `get()` miss                  | 0.17 μs        | 0.24 μs |
+| `set()`                       | 0.48 μs        | 0.90 μs |
+| `set()`, with a TTL           | 0.50 μs        | 0.96 μs |
+| `getMultiple()` of ten keys   | 2.53 μs        | 2.97 μs |
+| `setMultiple()` of ten keys   | 5.14 μs        | 9.50 μs |
+| `get()` hit in APCu           | 0.41 μs        | 0.50 μs |
+| `get()` hit on the filesystem | 3.43 μs        | 3.67 μs |
 
 ## `log`
 
 The benchmarks compare `Logger` with monolog's `StreamHandler` and `PsrLogMessageProcessor`, writing to `/dev/null` with one placeholder and one context value. CI fails a change that makes psr-components take more than 1.10 times monolog's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-17:
 
-| Operation | psr-components | Monolog |
-|---|---|---|
-| Write a line record | 1.80 μs | 3.19 μs |
-| Write a JSON record | 1.66 μs | 2.84 μs |
-| Drop a record below the minimum level | 0.15 μs | 0.52 μs |
+| Operation                             | psr-components | Monolog |
+| ------------------------------------- | -------------- | ------- |
+| Write a line record                   | 1.80 μs        | 3.19 μs |
+| Write a JSON record                   | 1.66 μs        | 2.84 μs |
+| Drop a record below the minimum level | 0.15 μs        | 0.52 μs |
 
 ## `event-dispatcher`
 
 The benchmarks compare `EventDispatcher` with symfony/event-dispatcher, dispatching a fresh event each time. CI fails a change that makes psr-components take more than 1.10 times Symfony's time on any of them. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Operation | psr-components | Symfony |
-|---|---|---|
-| Dispatch with no listeners | 0.07 μs | 0.08 μs |
-| Dispatch an event nobody listens to, with listeners for other events | 0.07 μs | 0.08 μs |
-| Dispatch to one listener | 0.11 μs | 0.12 μs |
-| Dispatch to ten listeners with mixed priorities | 0.32 μs | 0.35 μs |
+| Operation                                                            | psr-components | Symfony |
+| -------------------------------------------------------------------- | -------------- | ------- |
+| Dispatch with no listeners                                           | 0.07 μs        | 0.08 μs |
+| Dispatch an event nobody listens to, with listeners for other events | 0.07 μs        | 0.08 μs |
+| Dispatch to one listener                                             | 0.11 μs        | 0.12 μs |
+| Dispatch to ten listeners with mixed priorities                      | 0.32 μs        | 0.35 μs |
 
 Over a `ListenerProvider`, `EventDispatcher` reads the listeners the provider has cached for an event class without calling it through the PSR-14 interface, and returns the event at once when no listener matches. Any other PSR-14 provider is asked on every dispatch.
 
@@ -155,11 +155,11 @@ Over a `ListenerProvider`, `EventDispatcher` reads the listeners the provider ha
 
 Well-formed headers are parsed with two regular expressions, and only a malformed link falls back to a character-by-character scanner. Relations and attribute names that have already been checked are remembered, and a link's href and string attribute values are checked together, so building a link usually costs one regular expression. Writing checks a link's attribute values for characters that need encoding in one pass too. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Implementation | Parse | Write | Build |
-| --- | --- | --- | --- |
-| psr-components | 1.91 μs | 1.72 μs | 2.01 μs |
+| Implementation   | Parse   | Write   | Build   |
+| ---------------- | ------- | ------- | ------- |
+| psr-components   | 1.91 μs | 1.72 μs | 2.01 μs |
 | symfony/web-link | 2.38 μs | 1.92 μs | 1.83 μs |
-| fig/link-util | none | none | 2.36 μs |
+| fig/link-util    | none    | none    | 2.36 μs |
 
 Parse reads GitHub's four pagination links and finds `next`. Write writes five links with two relations and a title each. Build adds those five links to a set.
 
@@ -169,37 +169,37 @@ Build measures validation as well as building. `Link` checks the href, every rel
 
 The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both in UTC: `SystemClock` with `NativeClock`, and `FakeClock` with `MockClock`. CI fails a change that makes `SystemClock` take more than 1.10 times Symfony's time on either `now()` row. It reports `sleep(0)` without gating, because both clocks return in about 27 ns, too close to the timer's resolution for a stable ratio, and the fake rows too, because test doubles' speed matters only in tests. Fastest-iteration times from one run of the `php:8.5-cli` Docker image (PHP 8.5.13, OPcache, JIT off, assertions on, Linux on Apple silicon), on 2026-12-20:
 
-| Operation | psr-components | Symfony |
-|---|---|---|
-| `now()` | 0.15 μs | 0.22 μs |
-| `now()`, formatted as RFC 3339 | 0.34 μs | 0.42 μs |
-| `sleep(0)` | 0.03 μs | 0.03 μs |
-| `now()` on the fake | 0.04 μs | 0.07 μs |
-| `sleep(0.25)` on the fake | 0.35 μs | 0.39 μs |
-| Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.16 μs | 0.29 μs |
+| Operation                                                                                    | psr-components | Symfony |
+| -------------------------------------------------------------------------------------------- | -------------- | ------- |
+| `now()`                                                                                      | 0.15 μs        | 0.22 μs |
+| `now()`, formatted as RFC 3339                                                               | 0.34 μs        | 0.42 μs |
+| `sleep(0)`                                                                                   | 0.03 μs        | 0.03 μs |
+| `now()` on the fake                                                                          | 0.04 μs        | 0.07 μs |
+| `sleep(0.25)` on the fake                                                                    | 0.35 μs        | 0.39 μs |
+| Moving the fake an hour forward: `advance(new DateInterval('PT1H'))` and `modify('+1 hour')` | 0.16 μs        | 0.29 μs |
 
 ## `async`
 
 The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the others on any row but three, which it reports without gating: setting and clearing a timeout, starting a loop, and a connect whose first address is dead. The row of timeouts opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.94 times ReactPHP's time, 1.32 times Revolt's and 0.79 times AMPHP's. The rows with a timeout give each wait 5 seconds. Revolt's variants arm a delay callback beside the wait and ReactPHP's add a timer, and both take it out of their loop once the wait ends. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-28:
 
-| Operation | psr-components | Revolt | AMPHP | React |
-|---|---|---|---|---|
-| Setting and clearing 10,000 timeouts | 5607 μs | 4253 μs | 7091 μs | 2884 μs |
-| 1,000 tasks sleeping 0 to 999 μs each | 6300 μs | 8391 μs | 11998 μs | 9287 μs |
-| Spawning and joining 1,000 tasks | 732 μs | none | 2708 μs | 5331 μs |
-| Starting a loop and running two tasks that each yield once | 17.1 μs | 32.1 μs | 42.0 μs | 20.6 μs |
-| Passing 10,000 values back and forth between two tasks | 7631 μs | none | 14854 μs | none |
-| 1,000 one-byte round trips over a socket pair | 3441 μs | 5000 μs | none | 6949 μs |
-| 1,000 round trips with a timeout on each wait | 4459 μs | 6333 μs | none | 8312 μs |
-| 1,000 round trips while 500 idle sockets are watched | 64009 μs | 65806 μs | none | 67981 μs |
-| 100 tasks yielding 1,000 times each | 25694 μs | 105813 μs | 106222 μs | 242204 μs |
-| 10,000 hand-offs on a condition with a timeout | 7974 μs | 9911 μs | 25725 μs | none |
-| 1,000 echoes over TCP | 6704 μs | none | 10451 μs | 7805 μs |
-| 64 MiB one way over TCP | 6422 μs | none | 59787 μs | 13409 μs |
-| 1,000 TCP connections | 22970 μs | none | 34534 μs | 25818 μs |
-| A connect whose first address is dead | 251125 μs | none | 251654 μs | 100354 μs |
-| 1,000 echoes over TLS | 10217 μs | none | 14936 μs | 11400 μs |
-| 1,000 echoes over UDP | 6419 μs | none | 8973 μs | 6110 μs |
+| Operation                                                  | psr-components | Revolt    | AMPHP     | React     |
+| ---------------------------------------------------------- | -------------- | --------- | --------- | --------- |
+| Setting and clearing 10,000 timeouts                       | 5607 μs        | 4253 μs   | 7091 μs   | 2884 μs   |
+| 1,000 tasks sleeping 0 to 999 μs each                      | 6300 μs        | 8391 μs   | 11998 μs  | 9287 μs   |
+| Spawning and joining 1,000 tasks                           | 732 μs         | none      | 2708 μs   | 5331 μs   |
+| Starting a loop and running two tasks that each yield once | 17.1 μs        | 32.1 μs   | 42.0 μs   | 20.6 μs   |
+| Passing 10,000 values back and forth between two tasks     | 7631 μs        | none      | 14854 μs  | none      |
+| 1,000 one-byte round trips over a socket pair              | 3441 μs        | 5000 μs   | none      | 6949 μs   |
+| 1,000 round trips with a timeout on each wait              | 4459 μs        | 6333 μs   | none      | 8312 μs   |
+| 1,000 round trips while 500 idle sockets are watched       | 64009 μs       | 65806 μs  | none      | 67981 μs  |
+| 100 tasks yielding 1,000 times each                        | 25694 μs       | 105813 μs | 106222 μs | 242204 μs |
+| 10,000 hand-offs on a condition with a timeout             | 7974 μs        | 9911 μs   | 25725 μs  | none      |
+| 1,000 echoes over TCP                                      | 6704 μs        | none      | 10451 μs  | 7805 μs   |
+| 64 MiB one way over TCP                                    | 6422 μs        | none      | 59787 μs  | 13409 μs  |
+| 1,000 TCP connections                                      | 22970 μs       | none      | 34534 μs  | 25818 μs  |
+| A connect whose first address is dead                      | 251125 μs      | none      | 251654 μs | 100354 μs |
+| 1,000 echoes over TLS                                      | 10217 μs       | none      | 14936 μs  | 11400 μs  |
+| 1,000 echoes over UDP                                      | 6419 μs        | none      | 8973 μs   | 6110 μs   |
 
 On the row with 500 idle sockets, each library parks one Fiber on each idle socket and cancels it at the end: the runtime spawns a task per socket, Revolt's variant suspends a callback's Fiber on a watcher, and ReactPHP's variant awaits a promise in an `async()` function.
 
@@ -217,64 +217,64 @@ On PHP 8.6 two cheaper ways for a socket operation to wait on `Io\Poll` after th
 
 The first candidate skips the look for plaintext that OpenSSL has decrypted and `Io\Poll` cannot see when the wait follows an empty read, which has proved there is none. It was kept: on Linux it took 376 μs off 1,000 echoes over TCP and 1,657 μs off 1,000 echoes over TLS, and no row rose by more than its spread on either system.
 
-| Operation | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
-|---|---|---|---|---|---|---|
-| 1,000 tasks sleeping 0 to 999 μs each | 6522 μs | 6565 μs | 239 μs | 4882 μs | 4851 μs | 259 μs |
-| Spawning and joining 1,000 tasks | 757 μs | 757 μs | 7 μs | 582 μs | 584 μs | 5 μs |
-| Passing 10,000 values back and forth between two tasks | 7791 μs | 7796 μs | 35 μs | 6346 μs | 6391 μs | 97 μs |
-| 1,000 one-byte round trips over a socket pair | 4550 μs | 4559 μs | 72 μs | 3912 μs | 3922 μs | 58 μs |
-| 1,000 round trips with a timeout on each wait | 5519 μs | 5568 μs | 57 μs | 5033 μs | 4991 μs | 147 μs |
-| 1,000 round trips while 500 idle sockets are watched | 15631 μs | 15800 μs | 262 μs | 13829 μs | 13886 μs | 203 μs |
-| 100 tasks yielding 1,000 times each | 26215 μs | 26316 μs | 221 μs | 24118 μs | 24206 μs | 470 μs |
-| 10,000 hand-offs on a condition with a timeout | 8141 μs | 8166 μs | 60 μs | 6591 μs | 6566 μs | 51 μs |
-| 1,000 echoes over TCP | 9249 μs | 8873 μs | 145 μs | 21599 μs | 21324 μs | 95 μs |
-| 64 MiB one way over TCP | 6719 μs | 6657 μs | 131 μs | 7974 μs | 7977 μs | 86 μs |
-| 1,000 TCP connections | 25254 μs | 25531 μs | 316 μs | not run | not run | not run |
-| 1,000 echoes over TLS | 15358 μs | 13701 μs | 1587 μs | 19301 μs | 19028 μs | 56 μs |
-| 1,000 echoes over UDP | 8351 μs | 8341 μs | 196 μs | 25886 μs | 25868 μs | 356 μs |
+| Operation                                              | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
+| ------------------------------------------------------ | ------------ | ----------- | ------------ | ------------ | ----------- | ------------ |
+| 1,000 tasks sleeping 0 to 999 μs each                  | 6522 μs      | 6565 μs     | 239 μs       | 4882 μs      | 4851 μs     | 259 μs       |
+| Spawning and joining 1,000 tasks                       | 757 μs       | 757 μs      | 7 μs         | 582 μs       | 584 μs      | 5 μs         |
+| Passing 10,000 values back and forth between two tasks | 7791 μs      | 7796 μs     | 35 μs        | 6346 μs      | 6391 μs     | 97 μs        |
+| 1,000 one-byte round trips over a socket pair          | 4550 μs      | 4559 μs     | 72 μs        | 3912 μs      | 3922 μs     | 58 μs        |
+| 1,000 round trips with a timeout on each wait          | 5519 μs      | 5568 μs     | 57 μs        | 5033 μs      | 4991 μs     | 147 μs       |
+| 1,000 round trips while 500 idle sockets are watched   | 15631 μs     | 15800 μs    | 262 μs       | 13829 μs     | 13886 μs    | 203 μs       |
+| 100 tasks yielding 1,000 times each                    | 26215 μs     | 26316 μs    | 221 μs       | 24118 μs     | 24206 μs    | 470 μs       |
+| 10,000 hand-offs on a condition with a timeout         | 8141 μs      | 8166 μs     | 60 μs        | 6591 μs      | 6566 μs     | 51 μs        |
+| 1,000 echoes over TCP                                  | 9249 μs      | 8873 μs     | 145 μs       | 21599 μs     | 21324 μs    | 95 μs        |
+| 64 MiB one way over TCP                                | 6719 μs      | 6657 μs     | 131 μs       | 7974 μs      | 7977 μs     | 86 μs        |
+| 1,000 TCP connections                                  | 25254 μs     | 25531 μs    | 316 μs       | not run      | not run     | not run      |
+| 1,000 echoes over TLS                                  | 15358 μs     | 13701 μs    | 1587 μs      | 19301 μs     | 19028 μs    | 56 μs        |
+| 1,000 echoes over UDP                                  | 8351 μs      | 8341 μs     | 196 μs       | 25886 μs     | 25868 μs    | 356 μs       |
 
 The second candidate registered a socket whose waits all follow a would-block once, for reading and writing, edge-triggered, and left it registered until it closed. It was not kept: on Linux it took 350 μs off 1,000 echoes over TLS, against a spread of 321 μs, but on macOS 1,000 one-byte round trips over a socket pair rose 72 μs, against a spread of 37 μs. Its baseline is the first candidate.
 
-| Operation | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
-|---|---|---|---|---|---|---|
-| 1,000 tasks sleeping 0 to 999 μs each | 6661 μs | 6579 μs | 601 μs | 4915 μs | 4915 μs | 133 μs |
-| Spawning and joining 1,000 tasks | 759 μs | 758 μs | 18 μs | 587 μs | 584 μs | 11 μs |
-| Passing 10,000 values back and forth between two tasks | 7796 μs | 7807 μs | 416 μs | 6348 μs | 6379 μs | 108 μs |
-| 1,000 one-byte round trips over a socket pair | 4593 μs | 4585 μs | 131 μs | 3937 μs | 4009 μs | 37 μs |
-| 1,000 round trips with a timeout on each wait | 5542 μs | 5570 μs | 188 μs | 5025 μs | 5011 μs | 100 μs |
-| 1,000 round trips while 500 idle sockets are watched | 15630 μs | 15859 μs | 488 μs | 14022 μs | 13969 μs | 1641 μs |
-| 100 tasks yielding 1,000 times each | 26336 μs | 26344 μs | 1315 μs | 24154 μs | 24242 μs | 109 μs |
-| 10,000 hand-offs on a condition with a timeout | 8201 μs | 8190 μs | 70 μs | 6596 μs | 6599 μs | 49 μs |
-| 1,000 echoes over TCP | 8885 μs | 8689 μs | 267 μs | 21303 μs | 21348 μs | 73 μs |
-| 64 MiB one way over TCP | 6720 μs | 6770 μs | 188 μs | 8001 μs | 7959 μs | 70 μs |
-| 1,000 TCP connections | 25799 μs | 25643 μs | 560 μs | not run | not run | not run |
-| 1,000 echoes over TLS | 13836 μs | 13486 μs | 321 μs | 19140 μs | 18726 μs | 555 μs |
-| 1,000 echoes over UDP | 8346 μs | 8438 μs | 254 μs | 25898 μs | 25961 μs | 117 μs |
+| Operation                                              | Linux before | Linux after | Linux spread | macOS before | macOS after | macOS spread |
+| ------------------------------------------------------ | ------------ | ----------- | ------------ | ------------ | ----------- | ------------ |
+| 1,000 tasks sleeping 0 to 999 μs each                  | 6661 μs      | 6579 μs     | 601 μs       | 4915 μs      | 4915 μs     | 133 μs       |
+| Spawning and joining 1,000 tasks                       | 759 μs       | 758 μs      | 18 μs        | 587 μs       | 584 μs      | 11 μs        |
+| Passing 10,000 values back and forth between two tasks | 7796 μs      | 7807 μs     | 416 μs       | 6348 μs      | 6379 μs     | 108 μs       |
+| 1,000 one-byte round trips over a socket pair          | 4593 μs      | 4585 μs     | 131 μs       | 3937 μs      | 4009 μs     | 37 μs        |
+| 1,000 round trips with a timeout on each wait          | 5542 μs      | 5570 μs     | 188 μs       | 5025 μs      | 5011 μs     | 100 μs       |
+| 1,000 round trips while 500 idle sockets are watched   | 15630 μs     | 15859 μs    | 488 μs       | 14022 μs     | 13969 μs    | 1641 μs      |
+| 100 tasks yielding 1,000 times each                    | 26336 μs     | 26344 μs    | 1315 μs      | 24154 μs     | 24242 μs    | 109 μs       |
+| 10,000 hand-offs on a condition with a timeout         | 8201 μs      | 8190 μs     | 70 μs        | 6596 μs      | 6599 μs     | 49 μs        |
+| 1,000 echoes over TCP                                  | 8885 μs      | 8689 μs     | 267 μs       | 21303 μs     | 21348 μs    | 73 μs        |
+| 64 MiB one way over TCP                                | 6720 μs      | 6770 μs     | 188 μs       | 8001 μs      | 7959 μs     | 70 μs        |
+| 1,000 TCP connections                                  | 25799 μs     | 25643 μs    | 560 μs       | not run      | not run     | not run      |
+| 1,000 echoes over TLS                                  | 13836 μs     | 13486 μs    | 321 μs       | 19140 μs     | 18726 μs    | 555 μs       |
+| 1,000 echoes over UDP                                  | 8346 μs      | 8438 μs     | 254 μs       | 25898 μs     | 25961 μs    | 117 μs       |
 
 ## `dns`
 
 The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in the columns headed AMPHP and React, each asking a name server of the benchmark's own (`benchmarks/Dns/server.php`) that runs in another process and answers over UDP on loopback. A row shows `none` for a library that has no variant for it. CI fails a change that makes psr-components take more than 1.10 times the faster of the other two on any row. The decoding rows read a reply of 61 bytes with two A records and one of 1,089 bytes with 20 TXT records, and AMPHP decodes with daverandom/libdns 2.1. Each lookup of a new name asks for a name nobody has asked for before, so no cache can answer it, and AMPHP's variant turns its resolver's cache off. `resolve()` asks for the A and AAAA records of a new name and orders the addresses, and ReactPHP has no call that does both. The cached lookup asks again for a name whose answer the resolver already holds. The row of 500 lookups at once spawns a task for each name in one `Scope::all()`, where AMPHP's variant starts each in `async()` and ReactPHP's starts all 500 promises and awaits them together; the resolver puts at most 32 questions to its servers at once, and AMPHP and ReactPHP have no such limit. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-29:
 
-| Operation | psr-components | AMPHP | React |
-|---|---|---|---|
-| Decoding a reply of 61 bytes with two A records | 1.63 μs | 8.59 μs | 2.82 μs |
-| Decoding a reply of 1,089 bytes with 20 TXT records | 10.1 μs | 51.0 μs | 22.0 μs |
-| An A lookup of a new name | 30.6 μs | 61.2 μs | 32.4 μs |
-| `resolve()` of a new name | 73.8 μs | 151.4 μs | none |
-| An A lookup the cache answers | 1.81 μs | 3.70 μs | 3.62 μs |
-| 500 A lookups of new names at once | 17330 μs | 35192 μs | 16231 μs |
+| Operation                                           | psr-components | AMPHP    | React    |
+| --------------------------------------------------- | -------------- | -------- | -------- |
+| Decoding a reply of 61 bytes with two A records     | 1.63 μs        | 8.59 μs  | 2.82 μs  |
+| Decoding a reply of 1,089 bytes with 20 TXT records | 10.1 μs        | 51.0 μs  | 22.0 μs  |
+| An A lookup of a new name                           | 30.6 μs        | 61.2 μs  | 32.4 μs  |
+| `resolve()` of a new name                           | 73.8 μs        | 151.4 μs | none     |
+| An A lookup the cache answers                       | 1.81 μs        | 3.70 μs  | 3.62 μs  |
+| 500 A lookups of new names at once                  | 17330 μs       | 35192 μs | 16231 μs |
 
 On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks, where ReactPHP's promises need none: in the same image, spawning 500 tasks that each yield once took about 2.6 ms.
 
 With the tracing JIT, in one run of `composer bench:linux:jit` on the same day, which CI reports without gating, psr-components took 1.14 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.09 times on 500 lookups at once:
 
-| Operation | psr-components | AMPHP | React |
-|---|---|---|---|
-| Decoding a reply of 61 bytes with two A records | 2.89 μs | 11.8 μs | 4.20 μs |
-| Decoding a reply of 1,089 bytes with 20 TXT records | 9.13 μs | 45.1 μs | 18.4 μs |
-| An A lookup of a new name | 86.7 μs | 146.2 μs | 75.9 μs |
-| `resolve()` of a new name | 138.9 μs | 252.7 μs | none |
-| An A lookup the cache answers | 4.06 μs | 6.49 μs | 6.79 μs |
-| 500 A lookups of new names at once | 17536 μs | 51538 μs | 16061 μs |
+| Operation                                           | psr-components | AMPHP    | React    |
+| --------------------------------------------------- | -------------- | -------- | -------- |
+| Decoding a reply of 61 bytes with two A records     | 2.89 μs        | 11.8 μs  | 4.20 μs  |
+| Decoding a reply of 1,089 bytes with 20 TXT records | 9.13 μs        | 45.1 μs  | 18.4 μs  |
+| An A lookup of a new name                           | 86.7 μs        | 146.2 μs | 75.9 μs  |
+| `resolve()` of a new name                           | 138.9 μs       | 252.7 μs | none     |
+| An A lookup the cache answers                       | 4.06 μs        | 6.49 μs  | 6.79 μs  |
+| 500 A lookups of new names at once                  | 17536 μs       | 51538 μs | 16061 μs |
 
 On macOS, `Resolver::system()` asks the Mac's own mDNSResponder. Neither AMPHP nor ReactPHP asks it, and the gate needs a competitor's time on every row it checks, so a script measured it outside the benchmarks, with PHP 8.5.13 on macOS 27.2 on Apple silicon, on 2026-12-29: 1,000 calls of `resolve('localhost')` took 96 ms and 112 ms in two runs, about 0.1 ms a call. CI neither runs nor gates it. On Linux, `Resolver::system()` asks systemd-resolved, whose time hasn't been measured.

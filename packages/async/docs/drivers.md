@@ -4,10 +4,10 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 
 ## Choosing a driver
 
-| `Backend` | Waits with | Used |
-| --- | --- | --- |
-| `Poll` | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
-| `Select` | `stream_select()` | everywhere else |
+| `Backend` | Waits with          | Used                                   |
+| --------- | ------------------- | -------------------------------------- |
+| `Poll`    | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
+| `Select`  | `stream_select()`   | everywhere else                        |
 
 `$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream and the forking rules below, a program sees no difference between the two.
 

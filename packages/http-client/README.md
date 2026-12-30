@@ -87,13 +87,13 @@ $client->assertSent('POST https://api.example.com/users', times: 1);
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `RequestError` | the request is invalid and can't be sent |
-| `NetworkError` | DNS, connect, TLS, the timeout or an early close left no response |
-| `ResponseError` | the response is malformed, too large or doesn't decompress |
-| `CircuitOpen` | `CircuitBreakingClient` refused a request to a failing origin |
-| `BatchFailed` | `Responses::throwIfAnyFailed()` found failed requests |
+| Exception       | Thrown when                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RequestError`  | the request is invalid and can't be sent                                                                                                                                                             |
+| `NetworkError`  | DNS, connect, TLS, the timeout or an early close left no response                                                                                                                                    |
+| `ResponseError` | the response is malformed, too large or doesn't decompress                                                                                                                                           |
+| `CircuitOpen`   | `CircuitBreakingClient` refused a request to a failing origin                                                                                                                                        |
+| `BatchFailed`   | `Responses::throwIfAnyFailed()` found failed requests                                                                                                                                                |
 | `InvalidOption` | an option is out of range or malformed, a `redirectPolicy` returns something other than a bool, or code a request runs for an option or for its body suspends its Fiber outside psr-components/async |
 
 `InvalidOption` extends `InvalidArgumentException` and the rest extend `RuntimeException`, implementing PSR-18's `RequestExceptionInterface` (`RequestError`), `NetworkExceptionInterface` (`NetworkError`, `CircuitOpen`) or `ClientExceptionInterface` (`ResponseError`, `BatchFailed`).

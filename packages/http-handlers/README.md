@@ -65,13 +65,13 @@ $next->assertHandled('GET /account', times: 1);
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidMiddleware` | an entry isn't middleware, or a container ID or closure returns something else |
-| `RequestNotHandled` | every middleware passed the request on and there is no fallback |
-| `HeadersAlreadySent` | output was sent or buffered before `emit()` |
-| `InvalidResponse` | the response has a header, reason phrase, or body PHP can't send safely |
-| `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 |
+| Exception            | Thrown when                                                                    |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `InvalidMiddleware`  | an entry isn't middleware, or a container ID or closure returns something else |
+| `RequestNotHandled`  | every middleware passed the request on and there is no fallback                |
+| `HeadersAlreadySent` | output was sent or buffered before `emit()`                                    |
+| `InvalidResponse`    | the response has a header, reason phrase, or body PHP can't send safely        |
+| `InvalidChunkSize`   | `new Emitter()` gets a chunk size below 1                                      |
 
 `InvalidMiddleware` extends `LogicException`, `RequestNotHandled` and `HeadersAlreadySent` extend `RuntimeException`, and the others extend `InvalidArgumentException`.
 

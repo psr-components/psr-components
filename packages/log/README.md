@@ -52,11 +52,11 @@ $logger->assertNotLogged(LogLevel::Error);
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidLogLevel` | a level isn't one of PSR-3's eight |
-| `InvalidStream` | `Logger` gets something other than a path or an open stream |
-| `StreamNotOpened` | `Logger` can't open its path, or gets a read-only stream |
+| Exception         | Thrown when                                                 |
+| ----------------- | ----------------------------------------------------------- |
+| `InvalidLogLevel` | a level isn't one of PSR-3's eight                          |
+| `InvalidStream`   | `Logger` gets something other than a path or an open stream |
+| `StreamNotOpened` | `Logger` can't open its path, or gets a read-only stream    |
 
 `InvalidLogLevel` and `InvalidStream` extend `Psr\Log\InvalidArgumentException` and `StreamNotOpened` extends `RuntimeException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 

@@ -35,10 +35,10 @@ $response = new Links(
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidLink` | a relation, attribute name, or value can't be written in a `Link` header |
-| `InvalidBaseUri` | `Links::from()` gets a base URI without a scheme |
+| Exception         | Thrown when                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `InvalidLink`     | a relation, attribute name, or value can't be written in a `Link` header                           |
+| `InvalidBaseUri`  | `Links::from()` gets a base URI without a scheme                                                   |
 | `LinkNotWritable` | writing meets a templated link, a link without a relation, or an invalid link from another library |
 
 `InvalidLink` and `InvalidBaseUri` extend `InvalidArgumentException`, and `LinkNotWritable` extends `LogicException`.

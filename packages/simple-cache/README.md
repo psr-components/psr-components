@@ -51,10 +51,10 @@ $cache->assertWritten('forecast.Oslo', fn (Written $written): bool => $written->
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidKey` | a key is empty, contains one of `{}()/\@:`, or the pool rejects it |
-| `ValueNotSerializable` | a value holds a closure or a resource |
+| Exception              | Thrown when                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `InvalidKey`           | a key is empty, contains one of `{}()/\@:`, or the pool rejects it |
+| `ValueNotSerializable` | a value holds a closure or a resource                              |
 
 Both extend `InvalidArgumentException` and implement `Psr\SimpleCache\InvalidArgumentException`.
 

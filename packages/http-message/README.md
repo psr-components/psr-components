@@ -35,20 +35,20 @@ A string body becomes a `Stream`, and the `Host` header comes from the URI.
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidHeader` | a header name or value HTTP doesn't allow |
-| `InvalidUri` | a URI or one of its parts isn't valid |
-| `InvalidMethod` | a method isn't a token |
-| `InvalidRequestTarget` | a request target isn't valid |
-| `InvalidProtocolVersion` | a protocol version isn't valid |
-| `InvalidStatusCode` | a status code isn't valid |
-| `InvalidReasonPhrase` | a reason phrase isn't valid |
-| `InvalidStream` | a `Stream` gets neither a string nor a stream resource |
-| `StreamFailed` | a stream operation fails, for example after `detach()` |
-| `InvalidParsedBody` | a parsed body isn't null, an array, or an object |
-| `InvalidUploadedFile` | an upload error code, `moveTo()` target or `$files` entry isn't valid |
-| `UploadedFileMoveFailed` | an upload was already moved, failed to arrive, or can't be moved |
+| Exception                | Thrown when                                                           |
+| ------------------------ | --------------------------------------------------------------------- |
+| `InvalidHeader`          | a header name or value HTTP doesn't allow                             |
+| `InvalidUri`             | a URI or one of its parts isn't valid                                 |
+| `InvalidMethod`          | a method isn't a token                                                |
+| `InvalidRequestTarget`   | a request target isn't valid                                          |
+| `InvalidProtocolVersion` | a protocol version isn't valid                                        |
+| `InvalidStatusCode`      | a status code isn't valid                                             |
+| `InvalidReasonPhrase`    | a reason phrase isn't valid                                           |
+| `InvalidStream`          | a `Stream` gets neither a string nor a stream resource                |
+| `StreamFailed`           | a stream operation fails, for example after `detach()`                |
+| `InvalidParsedBody`      | a parsed body isn't null, an array, or an object                      |
+| `InvalidUploadedFile`    | an upload error code, `moveTo()` target or `$files` entry isn't valid |
+| `UploadedFileMoveFailed` | an upload was already moved, failed to arrive, or can't be moved      |
 
 `StreamFailed` and `UploadedFileMoveFailed` extend `RuntimeException`; the rest extend `InvalidArgumentException`, as PSR-7 expects.
 

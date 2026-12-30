@@ -72,8 +72,8 @@ $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $e
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
+| Exception         | Thrown when                                                                   |
+| ----------------- | ----------------------------------------------------------------------------- |
 | `InvalidListener` | a listener or subscriber can't receive events; the message says how to fix it |
 
 `InvalidListener` extends `InvalidArgumentException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and an unknown class, a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.

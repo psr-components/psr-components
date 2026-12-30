@@ -49,11 +49,11 @@ Time moves only through `sleep()`, `advance()` and `set()`, and only `sleep()` i
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
+| Exception         | Thrown when                                         |
+| ----------------- | --------------------------------------------------- |
 | `InvalidDuration` | a duration is negative, infinite, `NAN` or too long |
-| `InvalidTime` | `FakeClock` gets a time it can't read |
-| `InvalidTimezone` | a timezone name PHP doesn't know |
+| `InvalidTime`     | `FakeClock` gets a time it can't read               |
+| `InvalidTimezone` | a timezone name PHP doesn't know                    |
 
 All three extend `InvalidArgumentException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 

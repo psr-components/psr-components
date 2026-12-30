@@ -86,18 +86,18 @@ $cache->assertCached('oauth.token', fn (Cached $cached): bool => $cached->expire
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidKey` | a key is empty or contains one of `{}()/\@:` |
-| `InvalidTag` | a tag breaks the same rules |
-| `ValueNotSerializable` | a value holds a closure or a resource |
-| `InvalidBeta` | `get()` gets a negative or NaN `beta` |
-| `InvalidOption` | a pool option such as `namespace` or `maxItems` is invalid |
-| `ApcuUnavailable` | APCu isn't loaded or enabled (the CLI also needs `apc.enable_cli=1`) |
-| `UnsafeDirectory` | another user could plant entries in `FilesystemPool`'s directory |
-| `DirectoryNotWritable` | `FilesystemPool` can't create or write its directory |
-| `UnsupportedPlatform` | `FilesystemPool` is built on Windows |
-| `PosixUnavailable` | `trustGroup: true` is passed without ext-posix |
+| Exception              | Thrown when                                                          |
+| ---------------------- | -------------------------------------------------------------------- |
+| `InvalidKey`           | a key is empty or contains one of `{}()/\@:`                         |
+| `InvalidTag`           | a tag breaks the same rules                                          |
+| `ValueNotSerializable` | a value holds a closure or a resource                                |
+| `InvalidBeta`          | `get()` gets a negative or NaN `beta`                                |
+| `InvalidOption`        | a pool option such as `namespace` or `maxItems` is invalid           |
+| `ApcuUnavailable`      | APCu isn't loaded or enabled (the CLI also needs `apc.enable_cli=1`) |
+| `UnsafeDirectory`      | another user could plant entries in `FilesystemPool`'s directory     |
+| `DirectoryNotWritable` | `FilesystemPool` can't create or write its directory                 |
+| `UnsupportedPlatform`  | `FilesystemPool` is built on Windows                                 |
+| `PosixUnavailable`     | `trustGroup: true` is passed without ext-posix                       |
 
 The first five extend `InvalidArgumentException` and implement `Psr\Cache\InvalidArgumentException`. The rest extend `RuntimeException`, implement `Psr\Cache\CacheException`, and come only from constructors, so a misconfigured pool fails at startup.
 

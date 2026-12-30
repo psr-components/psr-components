@@ -102,11 +102,11 @@ The server is an echo over TLS: it secures each connection in that connection's 
 
 Pass a PSR-3 logger to `Runtime`. The context keys are public API:
 
-| Level | Message | Context |
-| --- | --- | --- |
-| `debug` | `The async runtime uses the {backend} backend.` | `backend`: `poll` or `select` |
+| Level     | Message                                                                                         | Context                           |
+| --------- | ----------------------------------------------------------------------------------------------- | --------------------------------- |
+| `debug`   | `The async runtime uses the {backend} backend.`                                                 | `backend`: `poll` or `select`     |
 | `warning` | `A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.` | `seconds` (float), `file`, `line` |
-| `warning` | `A scope dropped {class} while it unwound: {message}` | `class`, `message`, `exception` |
+| `warning` | `A scope dropped {class} while it unwound: {message}`                                           | `class`, `message`, `exception`   |
 
 The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once the outermost task around that run has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. A task spawned with `eager: true` runs until its first wait inside its spawner's run, so that time counts toward the spawner's; when that first stretch alone passes `stall`, a second record, written after the spawner's, names the eager task. Eager tasks started inside that first stretch are timed the same way, each over its own first stretch and the ones nested in it, and their records follow the spawner's innermost first. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task hands its warnings to the outermost loop to write. Whatever the logger throws is ignored.
 
@@ -148,23 +148,23 @@ new Runtime(new FakeClock())->run(function (): void {
 
 ## Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
-| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
-| `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
-| `ScopeClosed` | `spawn()` on a scope that has returned |
-| `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
-| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
-| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound |
-| `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
-| `InvalidOption` | an argument is out of range or unusable; `option` names it |
-| `SocketClosed` | an operation meets a closed socket, or the socket is closed while the operation waits on it |
-| `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
-| `ConnectFailed` | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
-| `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address` |
-| `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed |
-| `MissingExtension` | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`) |
+| Exception           | Thrown when                                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cancelled`         | a task waits inside a canceled scope, or awaits a task that was canceled                                                                                                                                            |
+| `TimedOut`          | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
+| `ChannelClosed`     | a send meets a closed channel, or a receive a closed and empty one; `sending` says which                                                                                                                            |
+| `ScopeClosed`       | `spawn()` on a scope that has returned                                                                                                                                                                              |
+| `Deadlock`          | every task waits and nothing can wake any of them; `waiting` names where                                                                                                                                            |
+| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure                                                                                                                        |
+| `DescriptorLimit`   | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound                                                          |
+| `FiberLimit`        | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start                                |
+| `InvalidOption`     | an argument is out of range or unusable; `option` names it                                                                                                                                                          |
+| `SocketClosed`      | an operation meets a closed socket, or the socket is closed while the operation waits on it                                                                                                                         |
+| `ConnectionLost`    | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which                                                                   |
+| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                  |
+| `ListenFailed`      | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address`                                                  |
+| `TlsFailed`         | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed            |
+| `MissingExtension`  | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`)                                                             |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
