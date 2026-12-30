@@ -190,6 +190,21 @@ it('answers from the hosts file of the machine before asking a server, and asks 
         ->and(array_map(static fn(object $event): ?Source => $event instanceof QuestionAnswered ? $event->source : null, $events->dispatched()))->toBe([Source::Hosts, Source::Hosts]);
 })->with(Backends::runners());
 
+it('reads no hosts file when it is made with hosts: true, and reads it at the first lookup', function (Closure $run): void {
+    Platform::$override = Machine::make(hosts: "192.0.2.10 db\n");
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->rcode(3)->bytes(),
+        static function (NameServer $server): array {
+            $dns = new Resolver(servers: [$server->server]);
+            file_put_contents(Machine::path('hosts'), "192.0.2.11 db\n");
+
+            return [$dns->resolve('db'), count($server->asked)];
+        },
+    ));
+
+    expect($seen)->toBe([['192.0.2.11'], 0]);
+})->with(Backends::runners());
+
 it('asks query() for the name as given whatever the search list, with a type as a case or a number alike', function (Closure $run): void {
     $events = new FakeEventDispatcher();
     $seen = $run(static fn(): array => NameServer::serve(
