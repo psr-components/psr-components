@@ -169,13 +169,13 @@ final class Questions
 
             while ($records === [] && ($alias = self::alias($message->answers, $at)) instanceof Cname) {
                 if (++$steps > self::STEPS) {
-                    return self::failed($name, $type, $reply, $trace, Trace::CHAIN);
+                    return self::failed($name, $type, $reply->server, $reply->seconds, $trace, Trace::CHAIN);
                 }
 
                 $at = $alias->target;
 
                 if (isset($seen[strtolower($at)])) {
-                    return self::failed($name, $type, $reply, $trace, Trace::LOOP);
+                    return self::failed($name, $type, $reply->server, $reply->seconds, $trace, Trace::LOOP);
                 }
 
                 $seen[strtolower($at)] = true;
@@ -226,11 +226,11 @@ final class Questions
         return array_any($authority, static fn(RecordInterface $record): bool => $record->type === 6 && ($record->name === '.' || Names::same($record->name, $name) || str_ends_with(strtolower($name), '.' . strtolower($record->name))));
     }
 
-    private static function failed(string $name, int $type, Reply $reply, Trace $trace, string $outcome): Outcome
+    private static function failed(string $name, int $type, string $server, float $seconds, Trace $trace, string $outcome): Outcome
     {
-        $trace->add($reply->server, $outcome);
+        $trace->add($server, $outcome);
         $failure = new LookupFailed($name, $type, $trace->tries());
 
-        return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $failure, ttl: Lifetime::of($reply->message, $failure, []));
+        return new Outcome($name, $type, Source::Server, $server, $seconds, failure: $failure, ttl: Lifetime::of(null, $failure, []));
     }
 }
