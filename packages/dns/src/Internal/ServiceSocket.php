@@ -30,7 +30,7 @@ final class ServiceSocket
     private readonly Semaphore $permits;
 
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private readonly string $service, public readonly string $path, private readonly Closure $serverTimeout, int $limit)
+    public function __construct(private readonly string $service, private readonly string $path, private readonly Closure $serverTimeout, int $limit)
     {
         $this->permits = new Semaphore($limit);
     }
