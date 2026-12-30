@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "psr-components",
-  "description": "Implementations of eleven PHP-FIG standards for PHP 8.5 and a Fiber runtime (async), one Composer package each: PSR-3 logger (log), PSR-6 cache pools (cache), PSR-7 HTTP messages (http-message), PSR-11 container (container), PSR-13 links (link), PSR-14 event dispatcher (event-dispatcher), PSR-15 middleware (http-handlers), PSR-16 simple cache (simple-cache), PSR-17 HTTP factory (http-factory), PSR-18 HTTP client (http-client) and PSR-20 clock (clock). Packages with I/O or state ship test fakes.",
+  "description": "Implementations of eleven PHP-FIG standards for PHP 8.5, a Fiber runtime (async) and a DNS resolver (dns), one Composer package each: PSR-3 logger (log), PSR-6 cache (cache), PSR-7 messages (http-message), PSR-11 container (container), PSR-13 links (link), PSR-14 events (event-dispatcher), PSR-15 middleware (http-handlers), PSR-16 simple cache (simple-cache), PSR-17 factories (http-factory), PSR-18 HTTP client (http-client) and PSR-20 clock (clock). Packages with I/O or state ship test fakes.",
   "folders": [
     "packages",
     "docs"
@@ -28,7 +28,7 @@
   "rules": [
     "Type parameters and properties against PSR interfaces such as LoggerInterface, ClientInterface, CacheItemPoolInterface and ClockInterface, not psr-components classes, so any implementation can be passed in.",
     "In library code, default optional collaborators to the do-nothing implementations: LoggerInterface $logger = new NullLogger() and EventDispatcherInterface $dispatcher = new NullEventDispatcher().",
-    "In tests, use the package's fake instead of a mock (FakeClient, FakeLogger, FakeEventDispatcher, FakeCache, FakeSimpleCache, FakeContainer, FakeHandler, FakeClock) and verify calls with its assert*() methods.",
+    "In tests, use the package's fake instead of a mock (FakeClient, FakeLogger, FakeEventDispatcher, FakeCache, FakeSimpleCache, FakeContainer, FakeHandler, FakeClock, FakeResolver) and verify calls with its assert*() methods.",
     "Inject a PSR-20 ClockInterface, or SleepingClock when the code waits, instead of calling time(), new DateTimeImmutable() or sleep(); in tests pass a FakeClock, whose sleep() advances time without waiting.",
     "Messages, URIs, links, pipelines and containers are immutable: with*() methods, Pipeline::pipe() and Links::addTo() return a new instance marked #[\\NoDiscard], so always use the returned value.",
     "Use one HttpFactory instance wherever a PSR-17 factory is needed: it implements all six factory interfaces (request, response, server request, stream, uploaded file and URI).",
