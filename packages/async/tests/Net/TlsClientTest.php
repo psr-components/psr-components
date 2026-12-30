@@ -337,6 +337,121 @@ it('uses TLS 1.2 only with an AEAD suite, and nothing older', function (Closure 
     expect($seen)->toBe([['TLSv1.2', 1], 'failed', 'failed']);
 })->with(Backends::runners());
 
+it('connects with legacy to a TLS 1.2 server that offers only one older suite, and fails without it, naming legacy', function (Closure $run, string $suite, bool $rsa): void {
+    [$served, $strict, $legacy] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($suite, $rsa): array {
+        $certificate = Certificates::issue(['localhost'], rsa: $rsa);
+        $server = ['local_cert' => $certificate->both, 'ciphers' => $suite, 'dh_param' => Certificates::dhParameters()];
+
+        if (!Tls::serves($scope, $server, STREAM_CRYPTO_METHOD_TLSv1_2_SERVER)) {
+            return [false, null, null];
+        }
+
+        [$client] = Tls::pair($scope, $server, STREAM_CRYPTO_METHOD_TLSv1_2_SERVER);
+
+        try {
+            $client->secure(new TlsClient('localhost', caFile: $certificate->both), timeout: 1);
+            $strict = $client->tls;
+        } catch (TlsFailed $failed) {
+            $strict = $failed;
+        }
+
+        [$legacy] = Tls::pair($scope, $server, STREAM_CRYPTO_METHOD_TLSv1_2_SERVER);
+        $legacy->secure(new TlsClient('localhost', caFile: $certificate->both, legacy: true), timeout: 1);
+        $legacy->close();
+
+        return [true, $strict, $legacy];
+    }));
+
+    if (!$served) {
+        $this->markTestSkipped(sprintf('%s cannot serve %s even to a client that offers it, so this row shows nothing of the client here', OPENSSL_VERSION_TEXT, $suite));
+    }
+
+    expect($strict)->toBeInstanceOf(TlsFailed::class)
+        ->and($strict->legacy)->toBeTrue()
+        ->and($strict->getMessage())->toContain('legacy: true')->toContain('ended it with a handshake_failure alert, so it may offer only older TLS 1.2 suites')
+        ->and($strict->reason)->toContain('alert handshake failure')->not->toContain('certificate')
+        ->and([$legacy->tls?->version, $legacy->tls?->cipher])->toBe(['TLSv1.2', $suite]);
+})->with(Backends::runners())->with([
+    'ECDHE with AES-CBC' => ['ECDHE-ECDSA-AES128-SHA', false],
+    'DHE with AES-GCM' => ['DHE-RSA-AES128-GCM-SHA256', true],
+    'DHE with ChaCha20-Poly1305' => ['DHE-RSA-CHACHA20-POLY1305', true],
+    'RSA key exchange with AES-GCM' => ['AES128-GCM-SHA256', true],
+    'RSA key exchange with AES-CBC' => ['AES128-SHA', true],
+]);
+
+it('refuses 3DES, anonymous and NULL suites and TLS 1.1 with legacy too, and then says nothing of legacy', function (Closure $run, array $offered, int $methods): void {
+    [$served, $failed] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($offered, $methods): array {
+        $certificate = Certificates::issue(['localhost'], rsa: true);
+        $server = ['local_cert' => $certificate->both, 'dh_param' => Certificates::dhParameters()] + $offered;
+
+        if (!Tls::serves($scope, $server, $methods)) {
+            return [false, null];
+        }
+
+        [$client] = Tls::pair($scope, $server, $methods);
+
+        try {
+            $client->secure(new TlsClient('localhost', caFile: $certificate->both, legacy: true), timeout: 1);
+
+            return [true, $client->tls];
+        } catch (TlsFailed $failed) {
+            return [true, $failed];
+        }
+    }));
+
+    if (!$served) {
+        $this->markTestSkipped(sprintf('%s cannot serve %s even to a client that offers it, so this row shows nothing of the client here', OPENSSL_VERSION_TEXT, var_export($offered['ciphers'], true)));
+    }
+
+    expect($failed)->toBeInstanceOf(TlsFailed::class)->and($failed->legacy)->toBeFalse()->and($failed->getMessage())->not->toContain('legacy');
+})->with(Backends::runners())->with([
+    '3DES' => [['ciphers' => 'DES-CBC3-SHA:@SECLEVEL=0'], STREAM_CRYPTO_METHOD_TLSv1_2_SERVER],
+    'anonymous' => [['ciphers' => 'ADH-AES128-GCM-SHA256:@SECLEVEL=0'], STREAM_CRYPTO_METHOD_TLSv1_2_SERVER],
+    'NULL' => [['ciphers' => 'NULL-SHA256:@SECLEVEL=0'], STREAM_CRYPTO_METHOD_TLSv1_2_SERVER],
+    'TLS 1.1' => [['ciphers' => 'DEFAULT:@SECLEVEL=0'], STREAM_CRYPTO_METHOD_TLSv1_1_SERVER],
+]);
+
+it('does not name legacy when a strict handshake fails for another reason', function (Closure $run): void {
+    $failed = $run(static fn(): ?TlsFailed => Scope::open(static function (Scope $scope): ?TlsFailed {
+        $certificate = Certificates::issue(['localhost']);
+        [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+
+        try {
+            $client->secure(new TlsClient('other.test', caFile: $certificate->both), timeout: 1);
+
+            return null;
+        } catch (TlsFailed $failed) {
+            return $failed;
+        }
+    }));
+
+    expect($failed)->toBeInstanceOf(TlsFailed::class)
+        ->and($failed?->legacy)->toBeFalse()
+        ->and($failed?->getMessage())->not->toContain('legacy');
+})->with(Backends::runners());
+
+it('leaves TLS 1.3 as it is with legacy', function (Closure $run): void {
+    $versions = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $certificate = Certificates::issue(['localhost']);
+        $versions = [];
+
+        foreach ([false, true] as $legacy) {
+            [$client] = Tls::pair($scope, ['local_cert' => $certificate->both]);
+            $client->secure(new TlsClient('localhost', caFile: $certificate->both, legacy: $legacy), timeout: 1);
+            $versions[] = $client->tls?->version;
+            $client->close();
+        }
+
+        return $versions;
+    }));
+
+    expect($versions)->toBe(['TLSv1.3', 'TLSv1.3']);
+})->with(Backends::runners());
+
+it('takes legacy in insecure() too', function (): void {
+    expect([TlsClient::insecure(legacy: true)->legacy, TlsClient::insecure()->legacy, new TlsClient()->legacy])->toBe([true, false, false]);
+});
+
 it('ends a handshake that was waiting when another task closes the connection', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         [$listener, $port] = Tls::listen();

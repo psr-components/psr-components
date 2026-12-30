@@ -493,7 +493,9 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($done === false) {
-                throw new TlsFailed($remote, self::refusal($warnings, $tls, $peer));
+                $legacy = $tls instanceof TlsClient && !$tls->legacy && array_any($warnings, Warnings::handshakeFailure(...));
+
+                throw new TlsFailed($remote, self::refusal($warnings, $tls, $peer, $legacy), $legacy);
             }
 
             if ($until === 0) {
@@ -684,11 +686,11 @@ final readonly class StreamOperations implements Operations
     }
 
     /** @param list<string> $warnings */
-    private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer): string
+    private static function refusal(array $warnings, TlsClient|TlsServer $tls, string $peer, bool $legacy): string
     {
         $reason = $warnings === [] ? 'the peer ended the connection' : implode('; ', array_map(static fn(string $warning): string => (string) preg_replace(['/\Astream_socket_enable_crypto\(\): /', '/\s+/'], ['', ' '], self::line($warning)), $warnings));
 
-        if ($tls instanceof TlsServer || !$tls->verify) {
+        if ($legacy || $tls instanceof TlsServer || !$tls->verify) {
             return $reason;
         }
 

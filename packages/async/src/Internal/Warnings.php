@@ -25,6 +25,11 @@ final class Warnings
         return preg_match('/open files|file descriptors|buffer space|memory/', $message) === 1;
     }
 
+    public static function handshakeFailure(string $message): bool
+    {
+        return preg_match('/error:(?:0A000410|14[0-9A-F]{3}410):/', $message) === 1;
+    }
+
     public static function full(string $message): bool
     {
         return preg_match('/temporarily unavailable|buffer space/', $message) === 1;

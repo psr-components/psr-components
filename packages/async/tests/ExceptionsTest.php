@@ -40,8 +40,9 @@ dataset('exceptions', [
     'ListenFailed accepting' => [new ListenFailed('127.0.0.1:80', 'stream_socket_accept(): Accept failed: Too many open files', true), RuntimeException::class, ['address' => '127.0.0.1:80'], 'wait a moment before accepting again'],
     'TimedOut handshake' => [new TimedOut(0.05, 'handshake'), RuntimeException::class, ['seconds' => 0.05, 'operation' => 'handshake', 'answers' => []], 'The handshake timed out after 0.05 seconds'],
     'TimedOut connect' => [new TimedOut(0.25, 'connect', ['192.0.2.1' => 'Connection refused', '2001:db8::1' => null]), RuntimeException::class, ['seconds' => 0.25, 'operation' => 'connect', 'answers' => ['192.0.2.1' => 'Connection refused', '2001:db8::1' => null]], '2001:db8::1: no answer yet'],
-    'TlsFailed' => [new TlsFailed('127.0.0.1:443', 'certificate verify failed'), RuntimeException::class, ['peer' => '127.0.0.1:443', 'reason' => 'certificate verify failed'], '127.0.0.1:443 failed (certificate verify failed)'],
-    'TlsFailed with no name' => [new TlsFailed('', 'the peer ended the connection'), RuntimeException::class, ['peer' => '', 'reason' => 'the peer ended the connection'], 'its peer'],
+    'TlsFailed' => [new TlsFailed('127.0.0.1:443', 'certificate verify failed'), RuntimeException::class, ['peer' => '127.0.0.1:443', 'reason' => 'certificate verify failed', 'legacy' => false], '127.0.0.1:443 failed (certificate verify failed)'],
+    'TlsFailed legacy' => [new TlsFailed('127.0.0.1:443', 'sslv3 alert handshake failure', true), RuntimeException::class, ['peer' => '127.0.0.1:443', 'reason' => 'sslv3 alert handshake failure', 'legacy' => true], 'legacy: true'],
+    'TlsFailed with no name' => [new TlsFailed('', 'the peer ended the connection'), RuntimeException::class, ['peer' => '', 'reason' => 'the peer ended the connection', 'legacy' => false], 'its peer'],
     'MissingExtension' => [new MissingExtension('openssl'), RuntimeException::class, ['extension' => 'openssl'], 'Install ext-openssl'],
     'InvalidOption' => [new InvalidOption('limit', 'must be positive.'), InvalidArgumentException::class, ['option' => 'limit', 'reason' => 'must be positive.'], 'The limit option must be positive.'],
 ]);

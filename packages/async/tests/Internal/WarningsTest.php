@@ -148,3 +148,22 @@ it('reads a datagram longer than the system sends as too long', function (): voi
 it('reads any other failed send as neither full nor too long', function (string $message): void {
     expect(Warnings::full($message))->toBeFalse()->and(Warnings::tooLong($message))->toBeFalse();
 })->with(['stream_socket_sendto(): Connection refused', 'stream_socket_sendto(): No route to host', 'stream_socket_sendto(): Address family not supported by protocol', '']);
+
+it('reads the peer\'s handshake_failure alert in the words of each OpenSSL', function (string $message): void {
+    expect(Warnings::handshakeFailure($message))->toBeTrue();
+})->with([
+    'OpenSSL 3.5' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:0A000410:SSL routines::ssl/tls alert handshake failure",
+    'OpenSSL 4.1' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:0A000410:SSL routines::tls alert handshake failure",
+    'OpenSSL 1.1.1' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:14094410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure",
+]);
+
+it('reads no other failed handshake as the peer\'s handshake_failure alert', function (string $message): void {
+    expect(Warnings::handshakeFailure($message))->toBeFalse();
+})->with([
+    'a protocol version alert from OpenSSL 1.1.1' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:1409442E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version",
+    'a protocol version alert' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:0A00042E:SSL routines::tlsv1 alert protocol version",
+    'an unknown CA alert' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:0A000418:SSL routines::tlsv1 alert unknown ca",
+    'a certificate it refused' => "stream_socket_enable_crypto(): SSL operation failed with code 1. OpenSSL Error messages:\nerror:0A000086:SSL routines::certificate verify failed",
+    'the words without the code' => 'stream_socket_enable_crypto(): the peer sent a tls alert handshake failure',
+    'nothing' => '',
+]);
