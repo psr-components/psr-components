@@ -31,6 +31,7 @@ const GATES = [
     'Clock' => ['symfony'],
     'Container' => ['symfony', 'php-di', 'php-di-compiled', 'illuminate', 'league'],
     'Async' => ['revolt', 'amphp', 'react'],
+    'Dns' => ['amphp', 'react'],
 ];
 
 const COMPILED_CONTAINERS = 'Symfony and PHP-DI compile one container class for the whole app, so';
