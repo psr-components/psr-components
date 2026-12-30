@@ -53,3 +53,23 @@ it('reads again when only the size changed and when the file appears', function 
 
     expect($seen)->toBe(['', 'ab', 'abc']);
 });
+
+it('looks at the file again when the clock is behind its last look, as when the wall clock is stepped back', function (): void {
+    $path = Machine::make()->resolvConf;
+    file_put_contents($path, 'one');
+    touch($path, 1_800_000_000);
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $watched = new Watched($path, $clock, static fn(string $text): string => $text);
+    $seen = [$watched->get()];
+
+    file_put_contents($path, 'two');
+    touch($path, 1_800_000_010);
+    $clock->set('2026-12-31 23:00:00');
+    $seen[] = $watched->get();
+    file_put_contents($path, 'three');
+    touch($path, 1_800_000_020);
+    $clock->advance(4);
+    $seen[] = $watched->get();
+
+    expect($seen)->toBe(['one', 'two', 'two']);
+});

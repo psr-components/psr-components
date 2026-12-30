@@ -29,7 +29,7 @@ final class Watched
     {
         $now = (float) $this->clock->now()->format('U.u');
 
-        if ($this->held !== null && $this->looked !== null && $now - $this->looked < 5.0) {
+        if ($this->held !== null && $this->looked !== null && $now >= $this->looked && $now - $this->looked < 5.0) {
             return $this->held[0];
         }
 
