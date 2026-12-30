@@ -9,6 +9,8 @@ use PsrComponents\Dns\Exceptions\InvalidName;
 /** @internal */
 final class Names
 {
+    private const string UNPRINTED = '/[^\x21-\x2d\x2f-\x5b\x5d-\x7e]/';
+
     public static function ascii(string $name): string
     {
         if (preg_match('/\A(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?\z/', $name) === 1 && \strlen(rtrim($name, '.')) <= 253) {
@@ -166,12 +168,12 @@ final class Names
 
     private static function escape(string $label): string
     {
-        if (preg_match('/[^\x21-\x2d\x2f-\x5b\x5d-\x7e]/', $label) !== 1) {
+        if (preg_match(self::UNPRINTED, $label) !== 1) {
             return $label;
         }
 
         return (string) preg_replace_callback(
-            '/[^\x21-\x2d\x2f-\x5b\x5d-\x7e]/',
+            self::UNPRINTED,
             static fn(array $byte): string => match ($byte[0]) {
                 '.', '\\' => '\\' . $byte[0],
                 default => \sprintf('\\%03d', \ord($byte[0])),

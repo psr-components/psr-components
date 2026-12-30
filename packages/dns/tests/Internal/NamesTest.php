@@ -140,3 +140,45 @@ it('takes as valid exactly what ascii() returns unchanged, for a name read from 
     'longer than 253 characters' => [implode('.', array_fill(0, 4, str_repeat('a', 63))), false],
     'an empty label' => ['a..example', false],
 ]);
+
+dataset('names at the limits of the quick check', function (): array {
+    $cases = [
+        'a label of 63 characters' => [str_repeat('a', 63), true],
+        'a label of 64 characters' => [str_repeat('a', 64), false],
+        'a label of 64 characters between two others' => ['a.' . str_repeat('a', 64) . '.b', false],
+        'a name of 253 characters' => [implode('.', [str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 61)]), true],
+        'a name of 254 characters' => [implode('.', [str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 62)]), false],
+        'a name of 253 characters and one trailing dot' => [implode('.', [str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 61)]) . '.', true],
+        'a name of 254 characters and one trailing dot' => [implode('.', [str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 63), str_repeat('a', 62)]) . '.', false],
+        'one trailing dot' => ['example.com.', true],
+        'two trailing dots' => ['example.com..', false],
+        'an empty label in the middle' => ['a..b', false],
+        'an empty label at the start' => ['.a', false],
+    ];
+
+    foreach (array_map(\chr(...), range(0, 0x7f)) as $char) {
+        if ($char === '.') {
+            continue;
+        }
+
+        $allowed = preg_match('/[A-Za-z0-9_-]/', $char) === 1;
+
+        foreach (['start' => $char . 'ab', 'middle' => 'a' . $char . 'b', 'end' => 'ab' . $char] as $where => $label) {
+            $cases[\sprintf('%s 0x%02x at the %s of a label', $allowed ? 'allowed' : 'refused', \ord($char), $where)] = [$label . '.example', $allowed];
+        }
+    }
+
+    return $cases;
+});
+
+it('takes and refuses the same names on its quick check as on its full one', function (string $name, bool $valid): void {
+    $fault = Closure::bind(static fn(string $name): ?string => Names::fault($name), null, Names::class);
+
+    try {
+        $quick = Names::ascii($name) === (str_ends_with($name, '.') ? substr($name, 0, -1) : $name);
+    } catch (InvalidName) {
+        $quick = false;
+    }
+
+    expect([$quick, $fault(str_ends_with($name, '.') ? substr($name, 0, -1) : $name) === null])->toBe([$valid, $valid]);
+})->with('names at the limits of the quick check');
