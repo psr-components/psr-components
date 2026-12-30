@@ -313,6 +313,22 @@ it('passes the failure of the client on as it is, with what the server did in th
     expect($seen)->toBe([$seen[0], $tries, $tries, $seen[0], null, []]);
 })->with(Backends::runners());
 
+it('fails with what the server did on a later step of an alias chain, under the name it asked on that step, as the answer to the name first asked', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->name === 'a.example' ? questionsAlias($query, 'b.example') : $query->reply()->rcode(2)->bytes(),
+        static function (NameServer $server): array {
+            $outcome = new Questions(Clients::to([$server->server]), new Reports())->ask('a.example', 1, $trace = new Trace());
+            $failure = $outcome->failure;
+
+            return [$server->server, $outcome->name, $failure instanceof LookupFailed ? [$failure->name, $failure->type, $failure->tries] : $failure, $trace->tries(), array_map(static fn(Query $query): string => $query->name, $server->asked)];
+        },
+    ));
+
+    $tries = [['server' => $seen[0], 'outcome' => 'server failure']];
+
+    expect($seen)->toBe([$seen[0], 'a.example', ['b.example', 1, $tries], $tries, ['a.example', 'b.example']]);
+})->with(Backends::runners());
+
 it('reports a question that four tasks share once', function (Closure $run): void {
     $events = new FakeEventDispatcher();
     $gate = questionsGate(static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes());
