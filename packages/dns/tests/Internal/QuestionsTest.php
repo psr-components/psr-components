@@ -448,6 +448,28 @@ it('answers the second identical question from the cache, asking no server, and 
     expect(array_map(static fn(object $event): ?Source => $event instanceof QuestionAnswered ? $event->source : null, $events->dispatched()))->toBe([Source::Server, Source::Cache]);
 })->with(Backends::runners());
 
+it('reads no cached answer once closed, and throws ResolverClosed for a question it holds an answer to', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->a('192.0.2.1', 120)->bytes(),
+        static function (NameServer $server): array {
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), 32, new Cache(Clients::config(), new FakeClock('2027-01-01 00:00:00')));
+            $primed = $questions->ask('example.com', 1, new Trace())->source;
+            $cached = $questions->ask('example.com', 1, new Trace())->source;
+            $questions->close();
+
+            try {
+                $questions->ask('example.com', 1, new Trace());
+            } catch (ResolverClosed $closed) {
+                return [$primed, $cached, $closed::class, count($server->asked)];
+            }
+
+            return [$primed, $cached, null, count($server->asked)];
+        },
+    ));
+
+    expect($seen)->toBe([Source::Server, Source::Cache, ResolverClosed::class, 1]);
+})->with(Backends::runners());
+
 it('asks the server again once the 60 s TTL has passed on the resolver clock, and not before', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->a('192.0.2.1', 60)->bytes(),
