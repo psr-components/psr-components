@@ -41,7 +41,10 @@ for (;;) {
     foreach ($read as $stream) {
         if ($stream === $udp) {
             $datagram = stream_socket_recvfrom($udp, 65_535, 0, $peer);
-            stream_socket_sendto($udp, $datagram, 0, (string) $peer);
+
+            if ($datagram !== false) {
+                stream_socket_sendto($udp, $datagram, 0, (string) $peer);
+            }
         } elseif ($stream === $tcp) {
             $accepted = @stream_socket_accept($tcp, 0);
 
