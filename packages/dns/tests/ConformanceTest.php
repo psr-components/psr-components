@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Dns\Exceptions\InvalidOption;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\NameNotFoundExceptionInterface;
 use PsrComponents\Dns\Record\Mx;
@@ -87,6 +88,13 @@ it('returns the records of a type', function (Closure $run): void {
 it('returns an empty list from query() for a name that does not exist and for one without records', function (Closure $run, string $name): void {
     expect($run(static fn(ResolverInterface $resolver): array => $resolver->query($name, 1)))->toBe([]);
 })->with('resolvers')->with(['missing' => 'nothing.example.com', 'empty' => 'empty.example.com']);
+
+it('throws InvalidOption from query() for a type outside 0 to 65535', function (Closure $run, int $type): void {
+    $thrown = $run(static fn(ResolverInterface $resolver): mixed => conformanceOutcome(static fn(): array => $resolver->query('example.com', $type)));
+
+    expect($thrown)->toBeInstanceOf(InvalidOption::class)->toBeInstanceOf(ResolverExceptionInterface::class)
+        ->and($thrown->option)->toBe('type');
+})->with('resolvers')->with([-1, 65_536]);
 
 it('throws a resolver exception that is not a name-not-found one for a name whose servers fail', function (Closure $run, string $method): void {
     $thrown = $run(static fn(ResolverInterface $resolver): mixed => conformanceOutcome(static fn(): array => 'resolve' === $method ? $resolver->resolve('broken.example.com') : $resolver->query('broken.example.com', 1)));

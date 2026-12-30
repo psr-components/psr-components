@@ -6,6 +6,7 @@ namespace PsrComponents\Dns\Testing;
 
 use Override;
 use PsrComponents\Dns\Exceptions\InvalidName;
+use PsrComponents\Dns\Exceptions\InvalidOption;
 use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Names;
@@ -131,7 +132,12 @@ final class FakeResolver implements ResolverInterface
     #[Override]
     public function query(string $name, Type|int $type): array
     {
-        $number = self::number($type);
+        $number = $type instanceof Type ? $type->value : $type;
+
+        if ($number < 0 || $number > 65_535) {
+            throw new InvalidOption('type', \sprintf('is %d, outside 0 to 65,535', $number));
+        }
+
         $key = self::key($name);
         $this->queried[] = [$name, $number];
 

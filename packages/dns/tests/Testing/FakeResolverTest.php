@@ -107,7 +107,8 @@ it('rejects a name that cannot be a DNS name as the real resolver does', functio
 });
 
 it('rejects a type outside 0 to 65535', function (int $type): void {
-    expect(fn() => new FakeResolver()->query('example.com', $type))->toThrow(InvalidExpectation::class);
+    expect(fn() => new FakeResolver()->records('example.com', $type, []))->toThrow(InvalidExpectation::class)
+        ->and(fn() => new FakeResolver()->assertQueried('example.com', $type))->toThrow(InvalidExpectation::class);
 })->with([-1, 65_536]);
 
 it('rejects expectations it cannot honour', function (Closure $set, string $expectation): void {
