@@ -61,7 +61,7 @@ function cacheValue(int $expires, string $name = 'example.com', int $type = 1, ?
     return ['v' => 1, 'servers' => cacheScope(), 'name' => $name, 'type' => $type, 'at' => $at ?? $expires - 60, 'expires' => $expires, 'exists' => true, 'records' => array_map(static fn(int $ttl): array => ['example.com', 1, $ttl, base64_encode("\xc0\x00\x02\x01")], $ttls)];
 }
 
-it('keeps an answer for its smallest TTL and returns the time that remains', function (): void {
+it('keeps an answer for its smallest TTL and returns the time that remains, no record with more than that', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00.700');
     $cache = new Cache(Clients::config(), $clock);
     $cache->put(cacheAnswer());
@@ -69,7 +69,7 @@ it('keeps an answer for its smallest TTL and returns the time that remains', fun
     $hit = $cache->get('EXAMPLE.com', 1);
     $clock->advance(1);
 
-    expect([$hit?->source, $hit?->server, $hit?->exists, $hit?->failure, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([Source::Cache, null, true, null, 1, [241, 1]])
+    expect([$hit?->source, $hit?->server, $hit?->exists, $hit?->failure, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([Source::Cache, null, true, null, 1, [1, 1]])
         ->and(array_map(static fn(RecordInterface $record): string => $record->data, $hit->records ?? []))->toBe(["\xc0\x00\x02\x01", "\xc0\x00\x02\x02"])
         ->and($cache->get('example.com', 1))->toBeNull();
 });
@@ -249,7 +249,7 @@ it('writes an answer to the shared cache under dns. and 40 hex characters of SHA
         ]]);
 });
 
-it('reads an answer another cache shared when memory has nothing, each record less the seconds since it was written, and copies it into memory', function (): void {
+it('reads an answer another cache shared when memory has nothing, each record less the seconds since it was written and no more than its expiry leaves, and copies it into memory', function (): void {
     $clock = new FakeClock('2027-01-01 00:00:00');
     $store = new Store();
     new Cache(Clients::config(), $clock, $store)->put(cacheAnswer());
@@ -258,8 +258,8 @@ it('reads an answer another cache shared when memory has nothing, each record le
     $hit = $other->get('example.com', 1);
     $again = $other->get('EXAMPLE.com', 1);
 
-    expect([$hit?->name, $hit?->source, $hit?->server, $hit?->exists, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe(['example.com', Source::Cache, null, true, 50, [290, 50]])
-        ->and([$again?->source, $again === null ? null : cacheTtls($again)])->toBe([Source::Cache, [290, 50]])
+    expect([$hit?->name, $hit?->source, $hit?->server, $hit?->exists, $hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe(['example.com', Source::Cache, null, true, 50, [50, 50]])
+        ->and([$again?->source, $again === null ? null : cacheTtls($again)])->toBe([Source::Cache, [50, 50]])
         ->and($store->reads)->toBe([cacheKey()]);
 });
 
@@ -368,6 +368,20 @@ it('counts no seconds gone for a value written by a clock ahead of its own, and 
 
     expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([60, [60, 30]]);
 });
+
+it('gives no record of a shared value more than its expiry leaves, whatever TTL the value holds', function (int $ttl): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $now = $clock->now()->getTimestamp();
+    $store = new Store();
+    $store->values[cacheKey()] = cacheValue($now + 60, at: $now - 10, ttls: [$ttl]);
+    $hit = new Cache(Clients::config(), $clock, $store)->get('example.com', 1);
+
+    expect([$hit?->ttl, $hit === null ? null : cacheTtls($hit)])->toBe([60, [60]]);
+})->with([
+    'a day' => [86_400],
+    '4,000,000,000,000' => [4_000_000_000_000],
+    'PHP_INT_MAX' => [PHP_INT_MAX],
+]);
 
 it('keeps the shared answers of other servers apart and shares those of the same servers in another order', function (array $servers, bool $hit): void {
     $clock = new FakeClock('2027-01-01 00:00:00');

@@ -37,15 +37,15 @@ An `Aaaa` from a system service carries a zone on a link-local address, as `fe80
 
 ## What `ttl` means
 
-| Source                                           | `ttl`                                                                                                                                                       |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A name server, through the package's own client  | the TTL in the reply; one with its top bit set counts as 0 (RFC 2181)                                                                                       |
-| The memory cache                                 | what is left of it                                                                                                                                          |
-| A shared PSR-16 cache                            | what is left of it, counted from the second the entry was written                                                                                           |
-| mDNSResponder                                    | the TTL it reports; one with its top bit set counts as 0                                                                                                    |
-| systemd-resolved                                 | from `query()`, the TTL in the record it hands over; the addresses and names it gives for `resolve()` and `reverse()` have 0, because its methods give none |
-| The hosts file, and `localhost` answered by rule | 0                                                                                                                                                           |
-| `of()`                                           | what it was given, 300 by default                                                                                                                           |
+| Source                                           | `ttl`                                                                                                                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A name server, through the package's own client  | the TTL in the reply, at most the lifetime of the answer it came in, which is the least TTL on its alias chain and at most 86,400 seconds; one with its top bit set counts as 0 (RFC 2181) |
+| The memory cache                                 | what is left of it, at most what is left of its answer                                                                                                                                     |
+| A shared PSR-16 cache                            | what is left of it, counted from the second the entry was written, at most what is left before the entry expires                                                                           |
+| mDNSResponder                                    | the TTL it reports; one with its top bit set counts as 0                                                                                                                                   |
+| systemd-resolved                                 | from `query()`, the TTL in the record it hands over; the addresses and names it gives for `resolve()` and `reverse()` have 0, because its methods give none                                |
+| The hosts file, and `localhost` answered by rule | 0                                                                                                                                                                                          |
+| `of()`                                           | what it was given, 300 by default                                                                                                                                                          |
 
 The records of `resolve()` and `reverse()` are not returned, only their addresses and names, but they reach `QuestionAnswered::$records`.
 

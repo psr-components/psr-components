@@ -15,7 +15,7 @@ A TTL of 0 is not kept, and a TTL with its top bit set counts as 0 (RFC 2181). A
 
 ## In memory
 
-Each resolver keeps up to 4,096 questions, a name and a type each, with the name compared without regard to letter case, in no more than about 32 MiB, and drops the least recently used first. An answer that would take more than 4 MiB of that alone, such as one of a few thousand records, is returned and not kept in memory, and a shared cache still gets it. A record served from memory has the `ttl` that is left of it, and an event for it carries `Source::Cache`.
+Each resolver keeps up to 4,096 questions, a name and a type each, with the name compared without regard to letter case, in no more than about 32 MiB, and drops the least recently used first. An answer that would take more than 4 MiB of that alone, such as one of a few thousand records, is returned and not kept in memory, and a shared cache still gets it. A record served from memory has the `ttl` that is left of it, and no more than its answer has left, and an event for it carries `Source::Cache`.
 
 ## The shared cache
 
@@ -44,7 +44,7 @@ The key is `dns.` followed by 40 hex characters of SHA-256 over the servers in f
 | `exists`  | whether the name exists: `true`, `false` or `null`                                             |
 | `records` | a list of `[name, type, ttl, data]`, each record as it was when written, with `data` in base64 |
 
-A value read back counts only when it is of that shape and version, names the same servers and the same question, expires within a day and has not expired, and has records that read; anything else is a miss. A hit's TTLs count from the second in `at`, so a record written with 300 seconds and read 100 seconds later has 200, and it is copied into memory. A `CacheException` from the cache is a miss on reading and is ignored on writing, where the answer is still kept in memory.
+A value read back counts only when it is of that shape and version, names the same servers and the same question, expires within a day and has not expired, and has records that read; anything else is a miss. A hit's TTLs count from the second in `at`, so a record written with 300 seconds and read 100 seconds later has 200, no record has more than is left before `expires`, and it is copied into memory. A `CacheException` from the cache is a miss on reading and is ignored on writing, where the answer is still kept in memory.
 
 **Never shared:** failures and timeouts, which stay in memory for their 5 seconds and 1 second, and everything a system service answers, which is not cached at all.
 

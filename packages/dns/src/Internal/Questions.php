@@ -160,8 +160,9 @@ final class Questions
 
             if ($type === 5 || $type === 255) {
                 $records = self::owned($message->answers, $asked, $type === 5 ? 5 : null);
+                $ttl = Lifetime::of($message, null, $records);
 
-                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3, ttl: Lifetime::of($message, null, $records));
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, self::capped($records, $ttl), $message->rcode !== 3, ttl: $ttl);
             }
 
             $at = $asked;
@@ -184,7 +185,9 @@ final class Questions
             }
 
             if ($records !== [] || $at === $asked || $message->rcode !== 0 || self::zone($message->authority, $at)) {
-                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3, ttl: Lifetime::of($message, null, [...$chain, ...$records]));
+                $ttl = Lifetime::of($message, null, [...$chain, ...$records]);
+
+                return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, self::capped($records, $ttl), $message->rcode !== 3, ttl: $ttl);
             }
 
             $asked = $at;
@@ -206,6 +209,21 @@ final class Questions
         }
 
         return $owned;
+    }
+
+    /**
+     * @param list<RecordInterface> $records
+     * @return list<RecordInterface>
+     */
+    private static function capped(array $records, int $ttl): array
+    {
+        foreach ($records as $at => $record) {
+            if ($record->ttl > $ttl) {
+                $records[$at] = Records::from($record->name, $record->type, $ttl, $record->data);
+            }
+        }
+
+        return $records;
     }
 
     /** @param list<RecordInterface> $answers */

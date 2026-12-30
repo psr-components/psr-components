@@ -239,6 +239,25 @@ it('returns the records of the name itself for type CNAME and for type ANY, foll
     'ANY' => [255, [['www.example.com', 5, Names::wire('web.example.com')]]],
 ]);
 
+it('gives every record it returns at most the lifetime of its answer, the least TTL on its chain and at most a day', function (Closure $run, string $name, int $type, array $ttls): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->record(5, Names::wire('target.example'), 5, name: 'alias.example')->record(1, "\xc0\x00\x02\x01", 1_000_000, name: 'target.example')->record(1, "\xc0\x00\x02\x02", 1_000_000, name: 'plain.example')->record(1, "\xc0\x00\x02\x03", 30, name: 'plain.example')->bytes(),
+        static function (NameServer $server) use ($name, $type): array {
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), cache: new Cache(Clients::config([$server->server]), new FakeClock('2027-01-01 00:00:00')));
+            $ttls = static fn(Outcome $outcome): array => [$outcome->ttl, array_map(static fn(RecordInterface $record): int => $record->ttl, $outcome->records)];
+
+            return [$ttls($questions->ask($name, $type, new Trace())), $ttls($questions->ask($name, $type, new Trace()))];
+        },
+    ));
+
+    expect($seen)->toBe([$ttls, $ttls]);
+})->with(Backends::runners())->with([
+    'an address of 1,000,000 s behind an alias of 5 s' => ['alias.example', 1, [5, [5]]],
+    'addresses of 1,000,000 s and 30 s' => ['plain.example', 1, [30, [30, 30]]],
+    'every record of the name' => ['plain.example', 255, [30, [30, 30]]],
+    'an address of 1,000,000 s alone' => ['target.example', 1, [86_400, [86_400]]],
+]);
+
 it('keeps of an answer to type ANY only the records the name asked owns, in any letter case, and serves the same from the cache', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->record(1, "\x06\x06\x06\x06", name: 'bank.example')->record(1, "\x01\x02\x03\x04")->record(16, "\x02hi", name: 'VICTIM.example')->bytes(),

@@ -187,7 +187,7 @@ final class Cache
         }
 
         $exists = $value['exists'];
-        $records = self::records($value['records'] ?? null, max(0, $now - $at), $at > $now ? $expires - $now : PHP_INT_MAX);
+        $records = self::records($value['records'] ?? null, max(0, $now - $at), $expires - $now);
 
         if (($exists !== null && !\is_bool($exists)) || $records === null) {
             return null;
@@ -235,7 +235,7 @@ final class Cache
             $name,
             $type,
             Source::Cache,
-            records: array_map(static fn(RecordInterface $record): RecordInterface => Records::from($record->name, $record->type, $record->ttl - $gone, $record->data), $outcome->records),
+            records: array_map(static fn(RecordInterface $record): RecordInterface => Records::from($record->name, $record->type, min($record->ttl - $gone, $expires - $now), $record->data), $outcome->records),
             exists: $outcome->exists,
             failure: $outcome->failure,
             ttl: $expires - $now,
