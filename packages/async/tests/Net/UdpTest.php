@@ -10,6 +10,7 @@ use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Io;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
@@ -272,6 +273,24 @@ it('ends a receive when its condition is woken, also while it waits its turn', f
     expect($seen)->toBe([null, null, true, 'after']);
 })->with(Binds::runners());
 
+it('ends a receive with no timeout when its condition is woken, and keeps a later datagram for the next receive', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $woken = new Condition();
+        $receiving = $scope->spawn(static fn(): ?string => $b->receive(or: $woken));
+        Task::pass();
+        $woken->wake();
+        $seen = [$receiving->await()];
+        $a->send('after', $b->local, timeout: 1);
+        $seen[] = $b->receive(timeout: 1);
+
+        return $seen;
+    }, timeout: 2));
+
+    expect($seen)->toBe([null, 'after']);
+})->with(Binds::runners());
+
 it('serves receivers in the order they asked, and loses nothing when one is cancelled', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $a = Udp::bind('127.0.0.1', 0);
@@ -411,6 +430,34 @@ it('is told that a connected peer is not there', function (Closure $run): void {
     });
 
     expect($seen)->toBe([true, true, ['127.0.0.1']]);
+})->with(Binds::runners());
+
+it('throws SocketClosed from a receive with no timeout whose datagram arrives as a task woken before it closes the socket', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $a = Udp::bind('127.0.0.1', 0);
+        $b = Udp::bind('127.0.0.1', 0);
+        $closer = $scope->spawn(static function () use ($near, $b): bool {
+            $woken = Io::readable($near);
+            $b->close();
+
+            return $woken;
+        });
+        $receiving = $scope->spawn(static function () use ($b): string {
+            try {
+                return (string) $b->receive();
+            } catch (SocketClosed $closed) {
+                return $closed::class;
+            }
+        });
+        Task::pass();
+        fwrite($far, 'x');
+        $a->send('arrived', $b->local, timeout: 1);
+
+        return [$closer->await(), $receiving->await()];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, SocketClosed::class]);
 })->with(Binds::runners());
 
 it('keys a refused send on a connected socket it did not connect itself by the address the system reports for the peer, without the port', function (Closure $run): void {

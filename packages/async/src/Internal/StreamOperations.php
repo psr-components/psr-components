@@ -204,7 +204,17 @@ final readonly class StreamOperations implements Operations
         /** @var resource $stream */
         $stream = $socket->stream;
 
-        if ($until !== 0 && ($until === null || $until > hrtime(true)) && !$this->wait($strand, $socket, false, $until, $or)) {
+        if ($until === null) {
+            $ready = $strand->loop->ready($stream, false, null, $or);
+
+            if ($socket->closed) {
+                throw new SocketClosed();
+            }
+
+            if (!$ready && $or instanceof Queue) {
+                return null;
+            }
+        } elseif ($until !== 0 && $until > hrtime(true) && !$this->wait($strand, $socket, false, $until, $or)) {
             return null;
         }
 

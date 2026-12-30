@@ -7,7 +7,7 @@ namespace PsrComponents\Async\Internal;
 /** @internal */
 final class Queue
 {
-    private ?Waiter $head = null;
+    public private(set) ?Waiter $head = null;
     private ?Waiter $tail = null;
 
     public function push(Waiter $waiter): void

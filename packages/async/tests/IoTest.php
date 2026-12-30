@@ -9,6 +9,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
+use PsrComponents\Async\Internal\Strand;
 use PsrComponents\Async\Io;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
@@ -451,6 +452,32 @@ it('calls a callback once, from the loop with no task running, when its stream i
 
     expect($calls)->toBe([[null, null]]);
 });
+
+it('keeps what a callback gave a task it woke when the same poll finds the task\'s own stream ready', function (Closure $run): void {
+    [$a, $b] = Pairs::sockets();
+    [$c, $d] = Pairs::sockets();
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($a, $b, $c, $d): array {
+        $loop = (Loop::strand() ?? throw new LogicException('No strand.'))->loop;
+        $waiting = null;
+        $loop->callback($a, false, static function () use ($loop, &$waiting): void {
+            if ($waiting instanceof Strand) {
+                $loop->wake($waiting, 'woken by the callback');
+            }
+        });
+        $task = $scope->spawn(static function () use ($loop, $c, &$waiting): bool {
+            $waiting = Loop::strand();
+
+            return $loop->ready($c, false);
+        });
+        Task::pass();
+        fwrite($b, 'x');
+        fwrite($d, 'y');
+
+        return [$task->await(), fread($c, 1)];
+    }));
+
+    expect($seen)->toBe([false, 'y']);
+})->with(Backends::runners());
 
 it('leaves no callback of a finished run watched, and never calls it in the next run', function (): void {
     [$a, $b] = Pairs::sockets();

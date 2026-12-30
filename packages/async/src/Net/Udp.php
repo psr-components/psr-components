@@ -60,7 +60,7 @@ final class Udp
 
         $peer = $this->peer;
         $socket = $this->socket;
-        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
 
         if (!$socket->begin($strand, true, $until)) {
             return false;
@@ -93,7 +93,7 @@ final class Udp
 
         $socket = $this->socket;
         $queue = $or?->waiters;
-        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
+        $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
 
         if (!$socket->begin($strand, false, $until, $queue)) {
             return null;

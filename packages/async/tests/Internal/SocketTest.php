@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\SocketClosed;
+use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Scope;
@@ -77,4 +79,41 @@ it('throws SocketClosed from a wait for a turn whose timeout passes in the pass 
     sort($seen);
 
     expect($seen)->toBe(['holder', 'holding writer', 'reader', 'writer']);
+});
+
+it('frees the write turn when the writer holding it and the writer queued behind it run out of time in the same pass', function (): void {
+    [$seen] = Virtual::run(static function (): array {
+        [$a, $b] = Loopback::pair();
+        $seen = [];
+        Scope::open(static function (Scope $scope) use ($a, &$seen): void {
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $a->write(str_repeat('w', 65_537), timeout: 5);
+                } catch (TimedOut $timedOut) {
+                    $seen[] = "holding {$timedOut->operation}";
+                }
+            });
+            $scope->spawn(static function () use ($a, &$seen): void {
+                try {
+                    $a->write('x', timeout: 5);
+                } catch (TimedOut $timedOut) {
+                    $seen[] = "queued {$timedOut->operation}";
+                }
+            });
+        });
+
+        try {
+            $a->write('y', timeout: 0);
+        } catch (ConnectionLost $lost) {
+            $seen[] = $lost->cut ? 'cut short' : 'lost';
+        } catch (TimedOut) {
+            $seen[] = 'turn still held';
+        }
+
+        $seen[] = strlen((string) $b->read(timeout: 0));
+
+        return $seen;
+    });
+
+    expect($seen)->toBe(['holding write', 'queued write', 'cut short', 65_536]);
 });

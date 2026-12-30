@@ -81,7 +81,7 @@ final class Loop implements Scheduler
 
     private bool $driving = false;
 
-    private int $budget = self::BUDGET;
+    public int $budget = self::BUDGET;
 
     private ?Deadlock $deadlock = null;
 
@@ -444,7 +444,7 @@ final class Loop implements Scheduler
     public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null, bool $blocked = false): bool
     {
         $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
-        $driver = $this->driver();
+        $driver = $this->driver ?? $this->driver();
         $driver->watch($stream, $write, $strand, $blocked);
 
         if ($strand->cancelled) {
@@ -1017,7 +1017,18 @@ final class Loop implements Scheduler
         foreach ($waiters as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;
-                $this->wake($waiter, true);
+
+                if ($waiter->state !== Strand::WAITING) {
+                    continue;
+                }
+
+                if (!$waiter->queue instanceof Queue && $waiter->slot < 0) {
+                    $waiter->value = true;
+                    $waiter->state = Strand::READY;
+                    $this->ready[] = $waiter;
+                } else {
+                    $this->wake($waiter, true);
+                }
             } elseif ($waiter instanceof Closure) {
                 $waiter();
             }

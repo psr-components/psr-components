@@ -73,7 +73,7 @@ final class Socket
 
         $queue = $write ? $this->writers : $this->readers;
         $holder = $write ? $this->writing : $this->reading;
-        $free = !$holder instanceof Strand && $queue->isEmpty();
+        $free = !$holder instanceof Strand && !$queue->head instanceof Waiter;
 
         if ($until === 0) {
             if (!$free) {
@@ -104,7 +104,12 @@ final class Socket
                 $this->reading = $strand;
             }
 
-            $strand->loop->tick();
+            $loop = $strand->loop;
+
+            if (--$loop->budget <= 0) {
+                $loop->pass();
+            }
+
             $this->ensureOpen();
 
             $held = true;
@@ -120,6 +125,16 @@ final class Socket
     public function end(bool $write): void
     {
         $queue = $write ? $this->writers : $this->readers;
+
+        if (!$queue->head instanceof Waiter) {
+            if ($write) {
+                $this->writing = null;
+            } else {
+                $this->reading = null;
+            }
+
+            return;
+        }
 
         while (($turn = $queue->shift()) instanceof Turn) {
             $next = $turn->strand;
