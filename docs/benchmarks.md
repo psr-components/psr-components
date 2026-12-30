@@ -266,15 +266,15 @@ The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in th
 
 On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks the first time and reuses the finished Fibers it keeps, up to 512, on every run after, where ReactPHP's promises need none.
 
-With the tracing JIT, in one run of `composer bench:linux:jit` on the same day, which CI reports without gating, psr-components took 1.14 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.09 times on 500 lookups at once:
+With the tracing JIT, in one run of `composer bench:linux:jit` on 2026-12-30, which CI reports without gating, psr-components took 1.15 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.05 times on 500 lookups at once; on every other row it was under 1.10 times the faster of the other two:
 
 | Operation                                           | psr-components | AMPHP    | React    |
 | --------------------------------------------------- | -------------- | -------- | -------- |
-| Decoding a reply of 61 bytes with two A records     | 2.89 μs        | 11.8 μs  | 4.20 μs  |
-| Decoding a reply of 1,089 bytes with 20 TXT records | 9.13 μs        | 45.1 μs  | 18.4 μs  |
-| An A lookup of a new name                           | 86.7 μs        | 146.2 μs | 75.9 μs  |
-| `resolve()` of a new name                           | 138.9 μs       | 252.7 μs | none     |
-| An A lookup the cache answers                       | 4.06 μs        | 6.49 μs  | 6.79 μs  |
-| 500 A lookups of new names at once                  | 17536 μs       | 51538 μs | 16061 μs |
+| Decoding a reply of 61 bytes with two A records     | 2.71 μs        | 11.3 μs  | 3.95 μs  |
+| Decoding a reply of 1,089 bytes with 20 TXT records | 8.79 μs        | 43.8 μs  | 18.1 μs  |
+| An A lookup of a new name                           | 81.7 μs        | 137.8 μs | 71.3 μs  |
+| `resolve()` of a new name                           | 138.6 μs       | 234.4 μs | none     |
+| An A lookup the cache answers                       | 3.80 μs        | 6.28 μs  | 6.53 μs  |
+| 500 A lookups of new names at once                  | 14751 μs       | 47739 μs | 13994 μs |
 
 On macOS, `Resolver::system()` asks the Mac's own mDNSResponder. Neither AMPHP nor ReactPHP asks it, and the gate needs a competitor's time on every row it checks, so a script measured it outside the benchmarks, with PHP 8.5.13 on macOS 27.2 on Apple silicon, on 2026-12-29: 1,000 calls of `resolve('localhost')` took 96 ms and 112 ms in two runs, about 0.1 ms a call. CI neither runs nor gates it. On Linux, `Resolver::system()` asks systemd-resolved, whose time hasn't been measured.
