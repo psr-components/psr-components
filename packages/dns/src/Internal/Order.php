@@ -82,9 +82,15 @@ final class Order
             return $known[1];
         }
 
-        $found = self::$source instanceof Closure ? (self::$source)($destination) : self::probe($destination);
-        $source = $found === null ? null : Config::packed($found);
-        $rank = self::classify(self::mapped((string) Config::packed($destination)), $source === null ? null : self::mapped($source));
+        $packed = Config::packed($destination);
+
+        if ($packed === null) {
+            $rank = [false, false, false, 0, 0, 0];
+        } else {
+            $found = self::$source instanceof Closure ? (self::$source)($destination) : self::probe($destination);
+            $source = $found === null ? null : Config::packed($found);
+            $rank = self::classify(self::mapped($packed), $source === null ? null : self::mapped($source));
+        }
 
         if ($known === null && \count($this->known) >= self::LIMIT) {
             $this->known = [];

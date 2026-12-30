@@ -92,6 +92,18 @@ it('keeps the zone on a link-local address and classifies it as link-local', fun
     expect(new Order(new FakeClock())->sort(['2001:db8::1', 'fe80::1%en0']))->toBe(['fe80::1%en0', '2001:db8::1']);
 });
 
+it('sorts a destination that is no address it can read last, as one with no source, and asks no source for it', function (): void {
+    $asked = [];
+    Order::$source = static function (string $destination) use (&$asked): string {
+        $asked[] = $destination;
+
+        return $destination;
+    };
+    $sorted = new Order(new FakeClock())->sort(['nowhere', '192.0.2.1', '2001:db8::1', '192.0.2.01']);
+
+    expect([$sorted, $asked])->toBe([['2001:db8::1', '192.0.2.1', 'nowhere', '192.0.2.01'], ['192.0.2.1', '2001:db8::1']]);
+});
+
 it('remembers the source of each destination for 5 seconds by the resolver\'s clock', function (): void {
     $asked = [];
     Order::$source = static function (string $destination) use (&$asked): string {
