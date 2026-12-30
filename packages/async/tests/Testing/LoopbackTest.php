@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\Deadlock;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Runtime;
+use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use PsrComponents\Async\Testing\Loopback;
 use PsrComponents\Async\Tests\Support\Virtual;
 
@@ -37,6 +40,59 @@ it('makes a write wait for room and times it out on the clock', function (): voi
     });
 
     expect($caught)->toBe(['write', 5.0, 'abcd'])->and(Virtual::elapsed($clock))->toBe(5.0);
+});
+
+it('times writeSome out on the clock of the runtime and returns 0, with no real time passing', function (): void {
+    $began = hrtime(true);
+    [[$result, $refused], $clock] = Virtual::run(static function (): array {
+        [$a, $b] = Loopback::pair(1);
+        $a->write('f');
+        $result = $a->writeSome('x', timeout: 5);
+
+        try {
+            $a->write('z', timeout: 0);
+        } catch (InvalidOption $refusal) {
+            return [$result, $refusal->option];
+        }
+
+        return [$result, null];
+    });
+
+    expect($result)->toBe(0)
+        ->and($refused)->toBe('bytes')
+        ->and(Virtual::elapsed($clock))->toBe(5.0)
+        ->and(hrtime(true) - $began)->toBeLessThan(1_000_000_000);
+});
+
+it('owes the bytes of a writeSome cancelled while it waited for room, as TLS would', function (): void {
+    [$seen] = Virtual::run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$a, $b] = Loopback::pair(1);
+        $a->write('f');
+        $writer = $scope->spawn(static fn(): int => $a->writeSome('x'));
+        Task::pass();
+        $writer->cancel();
+        $seen = [];
+
+        try {
+            $writer->await();
+        } catch (Cancelled) {
+            $seen[] = 'cancelled';
+        }
+
+        try {
+            $a->writeSome('z', timeout: 0);
+        } catch (InvalidOption $refused) {
+            $seen[] = $refused->option;
+        }
+
+        $reading = $scope->spawn(static fn(): string => $b->read() . $b->read() . $b->read());
+        $a->write('xz');
+        $seen[] = $reading->await();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe(['cancelled', 'bytes', 'fxz']);
 });
 
 it('names its ends loopback:a and loopback:b, each the other\'s remote', function (): void {

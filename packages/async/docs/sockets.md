@@ -8,10 +8,27 @@ The runtime has its own TCP and Unix connections and listeners, TLS as a client 
 
 - `read(int $limit = 65_536, float|int|null $timeout = null): ?string` returns the bytes that have arrived, at least one and at most `$limit`, waiting until there is one. Over TLS a read returns at most one TLS record, 16 KiB.
 - `write(string $bytes, float|int|null $timeout = null): void` returns once the system has taken every byte.
+- `writeSome(string $bytes, float|int|null $timeout = null): int` writes as many leading bytes as the connection takes now and returns how many.
 - `close(): void` may be called from any task, any number of times.
 - `$local` and `$remote` name the two ends as the system reports them, and `$tls` is `null` until the connection is [secured](#tls).
 
 A read tells three endings apart. `''` is the end of the stream: the peer finished, and every later read returns `''` again. `ConnectionLost` is a peer that reset the connection or went away, and every later read throws it too. `SocketClosed` is this program closing the connection. Over TLS an empty read is weaker than it looks: see [reading over TLS](#reading-and-writing-over-tls).
+
+`writeSome()` is for a protocol that keeps its own queue of bytes to send, such as HTTP/2. It returns how many leading bytes the connection finished taking, and the runtime holds none of the rest back. It waits only while the connection takes nothing, returns once it has taken at least one byte, and returns `0` when its timeout passes first; with `timeout: 0` it never waits, and returns `0` when nothing can be taken at once. An empty string returns `0` at once. It waits for its turn on the write side as `write()` does, and with `timeout: 0` it returns `0` while another task holds that turn or waits for it. A timeout or a cancellation changes nothing: the connection keeps working, and the bytes not counted are the caller's to offer again.
+
+The bytes a `writeSome()` did not count are owed. Once it has tried to write and counted less than it was given, `0` included, the next `writeSome()` or `write()` on that connection, from any task, must begin with those bytes; one that does not throws `InvalidOption` with `$option` set to `bytes` and changes nothing, so the owed bytes can still be offered. The runtime checks the first 16 KiB of them. A call that tried no write owes nothing: an empty string, a write side another task holds at `timeout: 0`, or a timeout that passes while it waits for its turn. Any other end of a call that tried, an exception included, owes what it did not count. An empty `write()` or `writeSome()` moves nothing, so it is never refused and the bytes stay owed. A task that was canceled before the call still writes at `timeout: 0` and returns its count. The rule is the same on every connection, `Loopback` included, so a test in memory catches a caller that would fail over TLS, where it is what lets OpenSSL finish its record ([writing over TLS](#reading-and-writing-over-tls)). `writeSome()` throws `ConnectionLost`, `SocketClosed` and `Cancelled` as `write()` does, and `ConnectionLost` with `$cut` set once a `write()` was [cut short](#cancellation-and-a-write-cut-short).
+
+```php
+while ($queue !== '') {
+    $taken = $connection->writeSome($queue, timeout: 5);
+
+    if ($taken === 0) {
+        break;
+    }
+
+    $queue = substr($queue, $taken);
+}
+```
 
 A write that finds the peer gone throws `ConnectionLost`, and so does every later write. It does not end reading: a read still returns what the peer had sent before it left, and after that the end or the loss, as the system reports it. A server that answers and closes while its client is still sending is the usual case, and the client reads that answer after its write has failed. Over TLS that depends on OpenSSL, as [writing over TLS](#reading-and-writing-over-tls) says.
 
@@ -27,7 +44,7 @@ One task may read while another writes; that is the way to use a connection from
 
 Every operation that waits is a point where `Cancelled` reaches its task. A canceled read loses nothing: the bytes go to the next read.
 
-A write that is canceled, or whose timeout passes, after part of its bytes went out is cut short. The peer may hold half a message, so the connection can no longer write: every later write throws `ConnectionLost` with `$cut` set to `true`, and reads still work, so a program can read what is left before it closes. A write stopped before its first byte, while it waited for its turn included, leaves the connection as it was. A write over TLS is cut sooner, as [writing over TLS](#reading-and-writing-over-tls) says.
+A write that is canceled, or whose timeout passes, after part of its bytes went out is cut short. The peer may hold half a message, so the connection can no longer write: every later write throws `ConnectionLost` with `$cut` set to `true`, and reads still work, so a program can read what is left before it closes. A write stopped before its first byte, while it waited for its turn included, leaves the connection as it was. A write over TLS is cut sooner, as [writing over TLS](#reading-and-writing-over-tls) says. `writeSome()` is never cut short: it counts what it wrote, so a timeout or a cancellation leaves the connection writing.
 
 ### Closing
 
@@ -144,7 +161,7 @@ $tls = new TlsServer(new Certificate('/etc/tls/default.pem', '/etc/tls/default.k
 
 `$connection->secure(TlsClient|TlsServer $tls, float|int|null $timeout = null)` runs the handshake on a connection as a client or as a server. It is how a server secures each accepted connection, in that connection's own task, and how a client upgrades in the middle of a protocol. `Tcp::connect()` with a `TlsClient` is the same as connecting and then calling `secure()`, under one timeout. Afterward `$connection->tls` is a `TlsInfo`: `$version` (`TLSv1.3`), `$cipher` (`TLS_AES_256_GCM_SHA384`) and `$alpn`, the protocol agreed or `null`.
 
-`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so does a second `secure()`; without ext-openssl it throws `MissingExtension`. All three leave the connection open. Any other failure closes the connection: `TlsFailed`, which carries `$peer` and says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
+`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so do a second `secure()` and a `secure()` while bytes a `writeSome()` did not count are still [owed](#connections), which asks to finish that short write first; without ext-openssl it throws `MissingExtension`. These leave the connection open and as it was. Any other failure closes the connection: `TlsFailed`, which carries `$peer` and says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
 
 A server passes a timeout to `secure()`. Until the first byte of the client's hello arrives, the handshake's timeout is the only bound on the wait; with no timeout a client that sends nothing is waited for forever. From that first byte the hello gets one second, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout.
 
@@ -162,6 +179,8 @@ A hello the server could not read (split across records, malformed, or stalled f
 **An empty read over TLS is not proof that the peer finished.** PHP reads a TLS stream cut short without `close_notify` as its end, the same `''` as a clean close, so anyone who can end the TCP connection can end the stream at a point of their choosing. A protocol over TLS carries its own length or terminator, as HTTP's `Content-Length` and chunked encoding do, and treats an end before it as a failure. A reset is still `ConnectionLost`.
 
 A write over TLS that times out or is canceled after OpenSSL took its record ends the connection's writing, even if none of it reached the network, because OpenSSL only ever retries that same record: later writes throw `ConnectionLost` with `$cut` set to `true`, and reads still work. A write still waiting for its turn leaves the connection as it was.
+
+`writeSome()` counts only what OpenSSL finished writing, whole records, so nothing it counted is ever left in the program. Closing the connection after a short `writeSome()` delivers the bytes counted and at most the one record OpenSSL was holding, the next bytes of those offered, and never anything else: whether OpenSSL sends that record as it closes depends on its version. A record OpenSSL took but could not finish is held by OpenSSL, which must be given the same bytes again: that is why the bytes a `writeSome()` did not count are [owed](#connections). The caller's only duty is the natural one, offering the unwritten remainder next, and a timeout or a cancellation then never ends the connection's writing.
 
 After a write over TLS found the peer gone, OpenSSL 3 still reads what the peer had sent, as a plain connection does. OpenSSL 4 reads nothing more from a connection whose write failed: every read then throws `ConnectionLost`, and what had arrived is not delivered. A protocol that must have a peer's last words on OpenSSL 4 reads them before it writes again.
 
