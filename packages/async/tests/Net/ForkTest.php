@@ -253,3 +253,55 @@ it('lets a forked child open a socket and use it while its parent keeps a connec
 
     expect([$status, $stdout, $stderr])->toBe([0, "child ok\nparent ok\n", '']);
 })->with('openers')->with('arrangements')->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
+
+it('wakes a parent task parked in a read before the fork with bytes that arrive after its child has opened sockets of its own and exited', function (): void {
+    $script = <<<'PHP'
+        use PsrComponents\Async\Net\Tcp;
+        use PsrComponents\Async\Runtime;
+        use PsrComponents\Async\Tests\Support\Forks;
+
+        $parent = getmypid();
+        $said = new Runtime()->run(static fn(): string => Scope::open(static function (Scope $scope): string {
+            $listener = Tcp::listen('127.0.0.1', 0);
+            $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+            $accepted = $listener->accept(timeout: 1) ?? throw new RuntimeException('accept() gave no connection');
+            $reader = $scope->spawn(static fn(): ?string => $accepted->read(timeout: 5));
+            Task::sleep(0.05);
+            $pid = pcntl_fork();
+
+            if ($pid === 0) {
+                $own = Tcp::listen('127.0.0.1', 0);
+                $mine = Tcp::connect('127.0.0.1', (int) $own->port, timeout: 1);
+                $peer = $own->accept(timeout: 1) ?? throw new RuntimeException("the child's accept() gave no connection");
+                $mine->write('child');
+                $got = $peer->read(timeout: 1);
+                echo $got === 'child' ? "child ok\n" : 'the child read ' . var_export($got, true) . "\n";
+
+                exit($got === 'child' ? 0 : 1);
+            }
+
+            $status = Forks::reap($pid);
+
+            if (!pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                return "the child ended with status {$status}";
+            }
+
+            Task::sleep(0.05);
+            $client->write('late');
+            $started = hrtime(true);
+            $got = $reader->await();
+            $waited = (hrtime(true) - $started) / 1e9;
+
+            return $got === 'late' && $waited < 1 ? 'parent ok' : 'the parked read gave ' . var_export($got, true) . sprintf(' after %.3f s', $waited);
+        }));
+
+        if (getmypid() === $parent) {
+            echo $said, "\n";
+        }
+
+        exit($said === 'parent ok' ? 0 : 1);
+        PHP;
+    [$status, $stdout, $stderr] = Script::run($script);
+
+    expect([$status, $stdout, $stderr])->toBe([0, "child ok\nparent ok\n", '']);
+})->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
