@@ -827,7 +827,7 @@ it('asks this machine\'s systemd-resolved for the addresses of localhost and of 
     expect(array_slice($seen, 0, 2))->toBe([
         [['localhost', 1, true, ['127.0.0.1'], null], ['localhost', 28, true, ['::1'], null]],
         [['nothing.invalid', 1, false, [], null], ['nothing.invalid', 28, false, [], null]],
-    ])->and(is_array($names) && ($names[0] ?? null) === '1.0.0.127.in-addr.arpa' && ($names[3] ?? []) !== [] && ($names[4] ?? 'none') === null ? 'a record' : $names)->toBe('a record');
+    ])->and(is_array($names) && ($names[0] ?? null) === '1.0.0.127.in-addr.arpa' && ($names[3] ?? []) !== [] && array_key_exists(4, $names) && $names[4] === null ? 'a record' : $names)->toBe('a record');
 })->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux' || !file_exists(Platform::current()->resolved), 'needs Linux and the socket of systemd-resolved');
 
 it('asks this machine\'s systemd-resolved for the A records of localhost with ResolveRecord', function (Closure $run): void {
