@@ -274,7 +274,7 @@ final class Streams
 
     private function take(int $line, string $bytes): void
     {
-        $buffer = $this->buffers[$line] . $bytes;
+        $buffer = ($this->buffers[$line] ?? '') . $bytes;
         $length = strlen($buffer);
         $offset = 0;
 

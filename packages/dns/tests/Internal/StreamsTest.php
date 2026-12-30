@@ -570,6 +570,44 @@ it('leaves the connection opened after the process ID changed kept when the conn
     expect($seen)->toBe([[Lost::class, [2, 'b.example', '192.0.2.2'], [3, 'c.example', '192.0.2.3'], 1, 2, ['1 a.example', '2 b.example', '2 c.example']], []]);
 })->with(Backends::runners());
 
+it('lets a task waiting for its reply on the connection it inherited take it after another copied task lost that connection', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $release = new Condition();
+
+        return NameServer::serve(
+            static fn(Query $query): Closure|string => $query->name !== 'a.example' ? streamsAnswers($query) : static function (Connection $connection) use ($query, $release): void {
+                $release->wait();
+                $connection->write(pack('n', strlen(streamsAnswers($query))) . streamsAnswers($query));
+            },
+            static fn(NameServer $server): array => streamsQuiet(static fn(): array => Scope::open(static function (Scope $scope) use ($server, $release): array {
+                Process::$source = static fn(): int => 1;
+                $streams = new Streams(new SystemClock());
+                $waiting = $scope->spawn(streamsAsk($streams, $server, 1, 'a.example'));
+
+                while ($server->asked === []) {
+                    Task::sleep(0.001);
+                }
+
+                Process::$source = static fn(): int => 2;
+                $second = streamsAsk($streams, $server, 2, 'b.example')();
+                $inherited = Inherited::$held[0] ?? null;
+
+                if (!$inherited instanceof Connection) {
+                    return [];
+                }
+
+                $lose = Closure::bind(static fn(Streams $streams, string $server, Connection $connection): mixed => $streams->lose($server, $connection), null, Streams::class);
+                $lose($streams, '127.0.0.1#' . $server->port, $inherited);
+                $release->wake();
+
+                return [$waiting->await(), $second, count(Inherited::$held), $streams->partial()];
+            })),
+        );
+    });
+
+    expect($seen)->toBe([[[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], 1, 0], []]);
+})->with(Backends::runners());
+
 it('sets aside what a connect begun before the process ID changed made, and sends that task\'s query on a connection made after', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
         streamsAnswers(...),
