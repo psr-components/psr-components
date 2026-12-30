@@ -175,7 +175,13 @@
       "@php vendor/bin/php-cs-fixer fix"
     ],
     "monorepo:validate": "@php tools/bin/monorepo validate",
-    "test": "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation",
-    "test:coverage": "@php -d memory_limit=1G vendor/bin/pest --coverage --coverage-clover build/coverage/clover.xml --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
+    "test": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation"
+    ],
+    "test:coverage": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php -d memory_limit=1G vendor/bin/pest --coverage --coverage-clover build/coverage/clover.xml --min=100 --fail-on-risky --fail-on-warning --fail-on-deprecation"
+    ]
   }
 }
