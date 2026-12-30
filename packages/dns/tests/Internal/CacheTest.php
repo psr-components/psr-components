@@ -200,33 +200,40 @@ it('holds no more than 32 MiB of memory however large the answers or how many th
     'a server failure, 2,000 names' => [static fn(Query $query): string => $query->reply()->rcode(2)->bytes(), 1, 2_000],
 ]);
 
-it('holds no reply in the failures it keeps, whether or not exceptions keep the arguments of their frames', function (Closure $answer): void {
-    $held = NameServer::serve(
-        static fn(Query $query): string => $query->transport === 'udp' ? $query->reply()->truncated()->bytes() : $answer($query->reply()->record(16, str_repeat("\xff" . str_repeat('a', 255), 250), name: 'pad.example'), $query->name),
-        static function (NameServer $server): int {
-            $dns = new Resolver(servers: [$server->server], hosts: false, clock: new FakeClock('2027-01-01 00:00:00'));
-            $ask = static function (string $name) use ($dns): void {
-                try {
-                    $dns->query($name, 1);
-                } catch (LookupFailed) {
+it('holds no reply in the failures it keeps, whether or not exceptions keep the arguments of their frames', function (Closure $answer, string $setting): void {
+    $was = (string) ini_get('zend.exception_ignore_args');
+    ini_set('zend.exception_ignore_args', $setting);
+
+    try {
+        $held = NameServer::serve(
+            static fn(Query $query): string => $query->transport === 'udp' ? $query->reply()->truncated()->bytes() : $answer($query->reply()->record(16, str_repeat("\xff" . str_repeat('a', 255), 250), name: 'pad.example'), $query->name),
+            static function (NameServer $server): int {
+                $dns = new Resolver(servers: [$server->server], hosts: false, clock: new FakeClock('2027-01-01 00:00:00'));
+                $ask = static function (string $name) use ($dns): void {
+                    try {
+                        $dns->query($name, 1);
+                    } catch (LookupFailed) {
+                    }
+                };
+                $ask('warm.example');
+                gc_collect_cycles();
+                $before = memory_get_usage();
+
+                for ($number = 1; $number <= 300; ++$number) {
+                    $ask("n{$number}.example");
+                    $server->asked = [];
                 }
-            };
-            $ask('warm.example');
-            gc_collect_cycles();
-            $before = memory_get_usage();
 
-            for ($number = 1; $number <= 300; ++$number) {
-                $ask("n{$number}.example");
-                $server->asked = [];
-            }
+                gc_collect_cycles();
 
-            gc_collect_cycles();
+                return memory_get_usage() - $before;
+            },
+        );
+    } finally {
+        ini_set('zend.exception_ignore_args', $was);
+    }
 
-            return memory_get_usage() - $before;
-        },
-    );
-
-    expect($held)->toBeLessThan(300 * 65_536, 'zend.exception_ignore_args is ' . var_export(ini_get('zend.exception_ignore_args'), true));
+    expect($held)->toBeLessThan(300 * 65_536, 'zend.exception_ignore_args is ' . $setting);
 })->with([
     'an alias loop in a reply of 64 KB, 300 names' => [static fn(Response $reply, string $name): string => $reply->record(5, Names::wire($name))->bytes()],
     'a chain of nine aliases in a reply of 64 KB, 300 names' => [static function (Response $reply, string $name): string {
@@ -237,6 +244,9 @@ it('holds no reply in the failures it keeps, whether or not exceptions keep the 
         return $reply->bytes();
     }],
     'a reply of 64 KB cut short of its last byte, 300 names' => [static fn(Response $reply, string $name): string => substr($reply->bytes(), 0, -1)],
+])->with([
+    'arguments kept, zend.exception_ignore_args 0' => ['0'],
+    'arguments dropped, zend.exception_ignore_args 1' => ['1'],
 ]);
 
 it('writes an answer to the shared cache under dns. and 40 hex characters of SHA-256 over the servers in force and its question, with the digest of those servers, its question, its lifetime as the TTL, the second it was written and an absolute expiry', function (): void {
