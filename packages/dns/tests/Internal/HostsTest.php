@@ -27,6 +27,15 @@ it('finds the names of an address by its binary form', function (): void {
         ->and(hostsFixture()->names('192.0.2.11'))->toBe([]);
 });
 
+it('reads a file whose lines end in CRLF as it reads one whose lines end in LF', function (): void {
+    $hosts = Hosts::parse("127.0.0.1 localhost\r\n192.0.2.10 db.corp.example db # the database\r\n2001:db8::10 DB\r\n\r\n# only a comment\r\n");
+
+    expect($hosts->addresses('db'))->toBe(['192.0.2.10', '2001:db8::10'])
+        ->and($hosts->addresses('localhost'))->toBe(['127.0.0.1'])
+        ->and($hosts->names('192.0.2.10'))->toBe(['db.corp.example', 'db'])
+        ->and($hosts->names('2001:db8::10'))->toBe(['DB']);
+});
+
 it('reads the empty file', function (): void {
     expect(Hosts::parse('')->addresses('localhost'))->toBe([]);
 });

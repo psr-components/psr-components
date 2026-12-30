@@ -19,6 +19,13 @@ it('reads resolv.conf as glibc does', function (): void {
     ));
 });
 
+it('reads a file whose lines end in CRLF as it reads one whose lines end in LF', function (): void {
+    $text = "# a comment\nsearch corp.example example.net\nnameserver 192.0.2.53\nnameserver 2001:db8::53\noptions ndots:2 timeout:3 attempts:4 rotate\n";
+
+    expect(ResolvConf::parse(str_replace("\n", "\r\n", $text), [], 53, null, null))->toEqual(ResolvConf::parse($text, [], 53, null, null))
+        ->and(ResolvConf::parse(str_replace("\n", "\r\n", $text), [], 53, null, null))->toEqual(new Config([['192.0.2.53', 53], ['2001:db8::53', 53]], ['corp.example', 'example.net'], 2, 3.0, 4, true));
+});
+
 it('takes the last of search and domain', function (): void {
     expect(ResolvConf::parse("search a.example\ndomain old.example\n", [], 53, null, null)->search)->toBe(['old.example'])
         ->and(ResolvConf::parse("domain old.example\nsearch a.example b.example\n", [], 53, null, null)->search)->toBe(['a.example', 'b.example']);
