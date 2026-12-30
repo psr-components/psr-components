@@ -27,7 +27,7 @@ it('lets no exception end an input and rejects nothing in its seeds', function (
     $seeds = glob($root . '/tools/fuzz/corpus/dns-message/*');
 
     expect($config->allowedExceptions)->toBe([])
-        ->and($config->maxLen)->toBe(4_096)
+        ->and($config->maxLen)->toBe(65_535)
         ->and($seeds)->toBeArray()->not->toBeEmpty();
 
     $seeded = array_map(static fn(string $seed): string => (string) file_get_contents($seed), (array) $seeds);
@@ -52,6 +52,8 @@ it('lets no exception end an input and rejects nothing in its seeds', function (
         $header . $question . "\xc0\x0c\x00\x40\x00\x01\x00\x00\x01\x2c\x00\x0f\x00\x01\x00\x00\x03\x00\x02\x00\x35\x00\x03\x00\x02\x00\x35",
         "\x12\x34\x81\x80\x00\x00\xff\xff\xff\xff\xff\xff" . str_repeat("\x00", 4_084),
         "\x12\x34\x81\x80\x00\x00\x00\x00\x00\x00\x01\x74" . str_repeat("\x00\x00\x29\x04\xd0\x00\x00\x00\x00\x00\x00", 372),
+        "\x12\x34\x81\x80\x00\x01\x0f\xf0\x00\x00\x00\x00" . $question . str_repeat("\xc0\x0c\x00\x01\x00\x01\x00\x00\x01\x2c\x00\x04\xc0\x00\x02\x01", 4_080),
+        "\x12\x34\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00" . $question . "\xc0\x0c\x00\x10\x00\x01\x00\x00\x01\x2c\xfc\x06" . str_repeat("\xfd" . str_repeat('a', 253), 254) . "\x01a",
     ];
 
     foreach ($seeded as $seed) {

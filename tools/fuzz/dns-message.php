@@ -6,6 +6,7 @@ use PhpFuzzer\Config;
 use PsrComponents\Dns\Internal\Decoder;
 use PsrComponents\Dns\Internal\Encoder;
 use PsrComponents\Dns\Internal\Malformed;
+use PsrComponents\Dns\Internal\Names;
 use PsrComponents\Tools\Fuzz\MutatorWarnings;
 
 require __DIR__ . '/../../vendor/autoload.php';
@@ -29,6 +30,12 @@ $config->setTarget(static function (string $input): void {
     if (Decoder::message(Encoder::message($message)) != $message) {
         throw new RuntimeException('Re-encoding a decoded message and decoding it again must give an equal message.');
     }
+
+    foreach ($message->answers as $record) {
+        if (Decoder::record(Names::wire($record->name) . pack('nnNn', $record->type, 1, $record->ttl, \strlen($record->data)) . $record->data) != $record) {
+            throw new RuntimeException('A decoded answer read again on its own, as systemd-resolved hands records over, must give an equal record.');
+        }
+    }
 });
 $config->setAllowedExceptions([]);
-$config->setMaxLen(4_096);
+$config->setMaxLen(65_535);
