@@ -79,10 +79,20 @@ it('reports nothing of an outcome that has no source', function (): void {
     $logger->assertNothingLogged();
 });
 
-it('reports a question to nobody without a logger or a dispatcher', function (): void {
-    $reports = new Reports();
-    $reports->question(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 0.1, exists: true));
-    $reports->question(new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 0.1, failure: new LookupFailed('example.com', 1, [])));
+it('reports a question to the dispatcher alone without a logger, to the logger alone without a dispatcher, and to nobody without either', function (): void {
+    $logger = new FakeLogger();
+    $events = new FakeEventDispatcher();
+    $answered = new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 0.1, exists: true);
+    $failed = new Outcome('example.com', 1, Source::Server, '192.0.2.53:53', 0.1, failure: new LookupFailed('example.com', 1, []));
 
-    expect($reports)->toBeInstanceOf(Reports::class);
+    foreach ([new Reports(events: $events), new Reports($logger), new Reports()] as $reports) {
+        $reports->question($answered);
+        $reports->question($failed);
+    }
+
+    expect(array_map(static fn(object $event): string => $event::class, $events->dispatched()))->toBe([QuestionAnswered::class, QuestionFailed::class])
+        ->and(array_map(static fn(Logged $logged): array => [$logged->level, $logged->message], $logger->logged()))->toBe([
+            [LogLevel::Debug, 'server answered example.com (type 1) with 0 records in 0.1 seconds.'],
+            [LogLevel::Debug, 'server failed to answer example.com (type 1) after 0.1 seconds.'],
+        ]);
 });
