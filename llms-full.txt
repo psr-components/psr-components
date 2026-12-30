@@ -2096,6 +2096,20 @@ function connectTo(ResolverInterface $resolver, string $host, int $port)
 }
 ```
 
+### Testing
+
+```php
+use PsrComponents\Dns\Testing\FakeResolver;
+
+$resolver = new FakeResolver();
+$resolver->returns('example.com', ['192.0.2.1']);
+
+expect(connectTo($resolver, 'example.com', 80))->not->toBeNull();
+$resolver->assertResolved('example.com');
+```
+
+`returns()` answers `resolve()`, `records()` answers `query()` and `fails()` makes both throw what it is given. A name it was not told of is `NameNotFound` from `resolve()` and `[]` from `query()`, as with the real resolver. Names match without regard to letter case or a trailing dot. A failed `assertResolved()`, `assertQueried()` or `assertNothingAsked()` throws `Testing\AssertionFailed`, an `AssertionError`; a list of addresses that is empty or holds no IP address, or a record of the wrong type, throws `Testing\InvalidExpectation`.
+
 ### Errors
 
 | Exception | Thrown when |
@@ -2552,6 +2566,42 @@ final readonly class Txt implements \PsrComponents\Dns\RecordInterface
     public array $strings;
     public string $text;
     public static function of(string $name, string|array $strings, int $ttl = 300): self;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Testing;
+
+final class AssertionFailed extends \AssertionError
+{
+}
+```
+
+```php
+namespace PsrComponents\Dns\Testing;
+
+final class FakeResolver implements \PsrComponents\Dns\ResolverInterface
+{
+    public function returns(string $name, array $addresses): void;
+    public function records(string $name, \PsrComponents\Dns\Type|int $type, array $records): void;
+    public function fails(string $name, \Throwable $with): void;
+    public function resolve(string $name): array;
+    public function query(string $name, \PsrComponents\Dns\Type|int $type): array;
+    public function resolved(): array;
+    public function queried(): array;
+    public function reset(): void;
+    public function assertResolved(string $name): void;
+    public function assertQueried(string $name, \PsrComponents\Dns\Type|int $type): void;
+    public function assertNothingAsked(): void;
+}
+```
+
+```php
+namespace PsrComponents\Dns\Testing;
+
+final class InvalidExpectation extends \InvalidArgumentException
+{
+    public function __construct(public readonly string $expectation, string $message);
 }
 ```
 
