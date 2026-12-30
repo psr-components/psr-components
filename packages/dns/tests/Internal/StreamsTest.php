@@ -570,6 +570,37 @@ it('leaves the connection opened after the process ID changed kept when the conn
     expect($seen)->toBe([[Lost::class, [2, 'b.example', '192.0.2.2'], [3, 'c.example', '192.0.2.3'], 1, 2, ['1 a.example', '2 b.example', '2 c.example']], []]);
 })->with(Backends::runners());
 
+it('sets aside what a connect begun before the process ID changed made, and sends that task\'s query on a connection made after', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        streamsAnswers(...),
+        static fn(NameServer $server): array => streamsQuiet(static fn(): array => Scope::open(static function (Scope $scope) use ($server): array {
+            $operations = Loop::strand()?->loop->operations();
+
+            if (!$operations instanceof ScriptedOperations) {
+                return [];
+            }
+
+            Process::$source = static fn(): int => 1;
+            $streams = new Streams(new SystemClock());
+            $connecting = $scope->spawn(streamsAsk($streams, $server, 1, 'a.example', address: '192.0.2.9'));
+
+            while ($operations->dialled === []) {
+                Task::pass();
+            }
+
+            Process::$source = static fn(): int => 2;
+            $after = $scope->spawn(streamsAsk($streams, $server, 2, 'b.example', address: '192.0.2.9'));
+            $replies = [$connecting->await(), $after->await()];
+            $asked = array_map(static fn(Query $query): string => "{$query->connection} {$query->name}", $server->asked);
+            sort($asked);
+
+            return [...$replies, count(Inherited::$held), count($operations->dialled), $server->connections, $asked];
+        })),
+    ));
+
+    expect($seen)->toBe([[[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], 1, 2, 2, ['2 a.example', '2 b.example']], []]);
+})->with(Scripted::runners(['192.0.2.9' => Scripted::after(0.05, '127.0.0.1')]));
+
 it('takes the process ID from getmypid() when no source is set', function (): void {
     expect(Process::id())->toBe(getmypid());
 });

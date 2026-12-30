@@ -159,13 +159,19 @@ final class Streams
 
     private function connect(string $server, string $address, int $port, int $until): void
     {
+        $process = $this->process;
         $connecting = $this->connecting[$server] = new Condition();
 
         try {
             $made = Tcp::connect($address, $port, timeout: self::left($until));
         } finally {
-            unset($this->connecting[$server]);
-            $connecting->wakeAll();
+            $this->release($server, $connecting);
+        }
+
+        if (Process::id() !== $process) {
+            Inherited::$held[] = $made;
+
+            return;
         }
 
         if ($this->closed) {
@@ -178,6 +184,15 @@ final class Streams
         $this->connections[$server] = $made;
         $this->buffers[$line] = '';
         $this->used[$line] = (float) $this->clock->now()->format('U.u');
+    }
+
+    private function release(string $server, Condition $connecting): void
+    {
+        if (($this->connecting[$server] ?? null) === $connecting) {
+            unset($this->connecting[$server]);
+        }
+
+        $connecting->wakeAll();
     }
 
     private function converse(string $server, Connection $connection, int $id, string $query, int $until, bool $again): string|false|null
