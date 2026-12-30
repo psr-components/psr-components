@@ -2,7 +2,7 @@
 
 [![Coverage](https://raw.githubusercontent.com/psr-components/psr-components/coverlint/coverage.svg)](https://github.com/psr-components/psr-components/blob/coverlint/README.md)
 
-Fast, strictly typed PSR implementations for modern PHP, and an async runtime with structured concurrency. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
+Fast, strictly typed PSR implementations for modern PHP, an async runtime with structured concurrency, and a non-blocking DNS resolver. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
 
 ## Installation
 

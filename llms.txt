@@ -1,12 +1,12 @@
 # psr-components
 
-> Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
+> Fast, strictly typed PSR implementations for modern PHP, an async runtime with structured concurrency, and a non-blocking DNS resolver. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
 
 
 
 ## Packages
 
-- [psr-components/all](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/all/README.md): All psr-components packages in one install: PSR-3, PSR-6, PSR-7, PSR-11, PSR-13, PSR-14, PSR-15, PSR-16, PSR-17, PSR-18 and PSR-20 implementations and an async runtime for PHP 8.5.
+- [psr-components/all](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/all/README.md): All psr-components packages in one install: PSR-3, PSR-6, PSR-7, PSR-11, PSR-13, PSR-14, PSR-15, PSR-16, PSR-17, PSR-18 and PSR-20 implementations, an async runtime and a non-blocking DNS resolver for PHP 8.5.
 - [psr-components/async](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/async/README.md): A Fiber runtime for PHP 8.5 with structured concurrency: tasks in scopes, channels, timeouts and cancellation, on stream_select or PHP 8.6's Io\Poll, with no extension required.
 - [psr-components/async: Backends and limits](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/async/docs/drivers.md): The runtime waits on streams and timers through one of two drivers, picked when a `Runtime` is created. This page covers how it picks, how readiness works on both, how sockets wait, how many tasks a process can hold, forking, deadlock reports, and `Waiting::wait()` inside a task.
 - [psr-components/async: Scopes and cancellation](https://raw.githubusercontent.com/psr-components/psr-components/main/packages/async/docs/scopes.md): A scope is a block of code that owns the tasks started in it. This page covers how scopes nest, what happens when something in one fails, how cancellation and timeouts reach a task, and how a server keeps one connection from taking down the rest.

@@ -1,10 +1,10 @@
 # psr-components
 
-> Fast, strictly typed PSR implementations for PHP 8.5, and an async runtime with structured concurrency. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
+> Fast, strictly typed PSR implementations for modern PHP, an async runtime with structured concurrency, and a non-blocking DNS resolver. The thirteen packages work with `new` and no setup. The PSR implementations meet only at PSR interfaces, so you can mix them with any other implementation; the async runtime implements no PSR, takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`.
 
 ## psr-components/all
 
-Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, and an async runtime. The PSR implementations meet only at PSR interfaces, so you can swap any of them for another implementation. The async runtime implements no PSR: it takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`. All of them release together at one version.
+Every psr-components package in one install: implementations of eleven PSRs for PHP 8.5, an async runtime, and a non-blocking DNS resolver. The PSR implementations meet only at PSR interfaces, so you can swap any of them for another implementation. The async runtime implements no PSR: it takes any PSR-20 clock and PSR-3 logger, and builds on `psr-components/clock`. All of them release together at one version.
 
 ### Installation
 
@@ -14,21 +14,21 @@ composer require psr-components/all
 
 This installs every package below from the same release. It's meant for applications: a library should require only the packages it uses, or only the `psr/*` interfaces.
 
-| Package | PSR | Highlights |
-| --- | --- | --- |
-| [`psr-components/async`](https://github.com/psr-components/async) | none | a Fiber runtime with structured concurrency |
-| [`psr-components/cache`](https://github.com/psr-components/cache) | PSR-6 | memory, filesystem, and APCu pools with tags |
-| [`psr-components/clock`](https://github.com/psr-components/clock) | PSR-20 | a system clock and a fake for tests |
-| [`psr-components/container`](https://github.com/psr-components/container) | PSR-11 | autowiring, scopes, and lazy services |
-| [`psr-components/dns`](https://github.com/psr-components/dns) | none | a non-blocking DNS resolver that asks the system's own service |
-| [`psr-components/event-dispatcher`](https://github.com/psr-components/event-dispatcher) | PSR-14 | typed and attribute listeners with priorities |
-| [`psr-components/http-client`](https://github.com/psr-components/http-client) | PSR-18 | HTTP/1.1, HTTP/2 and opt-in HTTP/3 on native sockets, with retries |
-| [`psr-components/http-factory`](https://github.com/psr-components/http-factory) | PSR-17 | all six factories in one class |
-| [`psr-components/http-handlers`](https://github.com/psr-components/http-handlers) | PSR-15 | a lazy middleware pipeline and a response emitter |
-| [`psr-components/http-message`](https://github.com/psr-components/http-message) | PSR-7 | strictly validated, immutable messages |
-| [`psr-components/link`](https://github.com/psr-components/link) | PSR-13 | a `Link` header parser and writer |
-| [`psr-components/log`](https://github.com/psr-components/log) | PSR-3 | line and JSON output |
-| [`psr-components/simple-cache`](https://github.com/psr-components/simple-cache) | PSR-16 | a simple cache over any PSR-6 pool |
+| Package                                                                                 | PSR    | Highlights                                                         |
+| --------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------ |
+| [`psr-components/async`](https://github.com/psr-components/async)                       | none   | a Fiber runtime with structured concurrency                        |
+| [`psr-components/cache`](https://github.com/psr-components/cache)                       | PSR-6  | memory, filesystem, and APCu pools with tags                       |
+| [`psr-components/clock`](https://github.com/psr-components/clock)                       | PSR-20 | a system clock and a fake for tests                                |
+| [`psr-components/container`](https://github.com/psr-components/container)               | PSR-11 | autowiring, scopes, and lazy services                              |
+| [`psr-components/dns`](https://github.com/psr-components/dns)                           | none   | a non-blocking DNS resolver that asks the system's own service     |
+| [`psr-components/event-dispatcher`](https://github.com/psr-components/event-dispatcher) | PSR-14 | typed and attribute listeners with priorities                      |
+| [`psr-components/http-client`](https://github.com/psr-components/http-client)           | PSR-18 | HTTP/1.1, HTTP/2 and opt-in HTTP/3 on native sockets, with retries |
+| [`psr-components/http-factory`](https://github.com/psr-components/http-factory)         | PSR-17 | all six factories in one class                                     |
+| [`psr-components/http-handlers`](https://github.com/psr-components/http-handlers)       | PSR-15 | a lazy middleware pipeline and a response emitter                  |
+| [`psr-components/http-message`](https://github.com/psr-components/http-message)         | PSR-7  | strictly validated, immutable messages                             |
+| [`psr-components/link`](https://github.com/psr-components/link)                         | PSR-13 | a `Link` header parser and writer                                  |
+| [`psr-components/log`](https://github.com/psr-components/log)                           | PSR-3  | line and JSON output                                               |
+| [`psr-components/simple-cache`](https://github.com/psr-components/simple-cache)         | PSR-16 | a simple cache over any PSR-6 pool                                 |
 
 ---
 
@@ -138,11 +138,11 @@ The server is an echo over TLS: it secures each connection in that connection's 
 
 Pass a PSR-3 logger to `Runtime`. The context keys are public API:
 
-| Level | Message | Context |
-| --- | --- | --- |
-| `debug` | `The async runtime uses the {backend} backend.` | `backend`: `poll` or `select` |
+| Level     | Message                                                                                         | Context                           |
+| --------- | ----------------------------------------------------------------------------------------------- | --------------------------------- |
+| `debug`   | `The async runtime uses the {backend} backend.`                                                 | `backend`: `poll` or `select`     |
 | `warning` | `A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.` | `seconds` (float), `file`, `line` |
-| `warning` | `A scope dropped {class} while it unwound: {message}` | `class`, `message`, `exception` |
+| `warning` | `A scope dropped {class} while it unwound: {message}`                                           | `class`, `message`, `exception`   |
 
 The first record is written once per `Runtime`, at its first `run()`: before the closure runs, or, when that run starts inside a task, by the outermost loop once the outermost task around that run has switched out. A task is timed in real time each time it is resumed, against `stall` (0.1 seconds by default), only when a logger is set; a run started inside a task times nothing, since the outer task's time counts it. A task spawned with `eager: true` runs until its first wait inside its spawner's run, so that time counts toward the spawner's; when that first stretch alone passes `stall`, a second record, written after the spawner's, names the eager task. Eager tasks started inside that first stretch are timed the same way, each over its own first stretch and the ones nested in it, and their records follow the spawner's innermost first. The two warnings are written by the loop once the task has switched out, never from inside a task; a run started inside a task hands its warnings to the outermost loop to write. Whatever the logger throws is ignored.
 
@@ -184,23 +184,23 @@ new Runtime(new FakeClock())->run(function (): void {
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `Cancelled` | a task waits inside a canceled scope, or awaits a task that was canceled |
-| `TimedOut` | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
-| `ChannelClosed` | a send meets a closed channel, or a receive a closed and empty one; `sending` says which |
-| `ScopeClosed` | `spawn()` on a scope that has returned |
-| `Deadlock` | every task waits and nothing can wake any of them; `waiting` names where |
-| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure |
-| `DescriptorLimit` | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound |
-| `FiberLimit` | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start |
-| `InvalidOption` | an argument is out of range or unusable; `option` names it |
-| `SocketClosed` | an operation meets a closed socket, or the socket is closed while the operation waits on it |
-| `ConnectionLost` | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which |
-| `ConnectFailed` | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered |
-| `ListenFailed` | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address` |
-| `TlsFailed` | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed |
-| `MissingExtension` | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`) |
+| Exception           | Thrown when                                                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cancelled`         | a task waits inside a canceled scope, or awaits a task that was canceled                                                                                                                                            |
+| `TimedOut`          | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
+| `ChannelClosed`     | a send meets a closed channel, or a receive a closed and empty one; `sending` says which                                                                                                                            |
+| `ScopeClosed`       | `spawn()` on a scope that has returned                                                                                                                                                                              |
+| `Deadlock`          | every task waits and nothing can wake any of them; `waiting` names where                                                                                                                                            |
+| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure                                                                                                                        |
+| `DescriptorLimit`   | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound                                                          |
+| `FiberLimit`        | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start                                |
+| `InvalidOption`     | an argument is out of range or unusable; `option` names it                                                                                                                                                          |
+| `SocketClosed`      | an operation meets a closed socket, or the socket is closed while the operation waits on it                                                                                                                         |
+| `ConnectionLost`    | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which                                                                   |
+| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                  |
+| `ListenFailed`      | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address`                                                  |
+| `TlsFailed`         | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed            |
+| `MissingExtension`  | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`)                                                             |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
@@ -214,10 +214,10 @@ The runtime waits on streams and timers through one of two drivers, picked when 
 
 #### Choosing a driver
 
-| `Backend` | Waits with | Used |
-| --- | --- | --- |
-| `Poll` | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
-| `Select` | `stream_select()` | everywhere else |
+| `Backend` | Waits with          | Used                                   |
+| --------- | ------------------- | -------------------------------------- |
+| `Poll`    | PHP 8.6's `Io\Poll` | on PHP 8.6 or later, except on Windows |
+| `Select`  | `stream_select()`   | everywhere else                        |
 
 `$runtime->backend` says which one a runtime uses, and a logger hears it once, at `debug`, at the runtime's first `run()`. There is no setting to choose. `Backend::Extension` is reserved for a C extension and is never picked in this release. Apart from speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream and the forking rules below, a program sees no difference between the two.
 
@@ -1132,18 +1132,18 @@ $cache->assertCached('oauth.token', fn (Cached $cached): bool => $cached->expire
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidKey` | a key is empty or contains one of `{}()/\@:` |
-| `InvalidTag` | a tag breaks the same rules |
-| `ValueNotSerializable` | a value holds a closure or a resource |
-| `InvalidBeta` | `get()` gets a negative or NaN `beta` |
-| `InvalidOption` | a pool option such as `namespace` or `maxItems` is invalid |
-| `ApcuUnavailable` | APCu isn't loaded or enabled (the CLI also needs `apc.enable_cli=1`) |
-| `UnsafeDirectory` | another user could plant entries in `FilesystemPool`'s directory |
-| `DirectoryNotWritable` | `FilesystemPool` can't create or write its directory |
-| `UnsupportedPlatform` | `FilesystemPool` is built on Windows |
-| `PosixUnavailable` | `trustGroup: true` is passed without ext-posix |
+| Exception              | Thrown when                                                          |
+| ---------------------- | -------------------------------------------------------------------- |
+| `InvalidKey`           | a key is empty or contains one of `{}()/\@:`                         |
+| `InvalidTag`           | a tag breaks the same rules                                          |
+| `ValueNotSerializable` | a value holds a closure or a resource                                |
+| `InvalidBeta`          | `get()` gets a negative or NaN `beta`                                |
+| `InvalidOption`        | a pool option such as `namespace` or `maxItems` is invalid           |
+| `ApcuUnavailable`      | APCu isn't loaded or enabled (the CLI also needs `apc.enable_cli=1`) |
+| `UnsafeDirectory`      | another user could plant entries in `FilesystemPool`'s directory     |
+| `DirectoryNotWritable` | `FilesystemPool` can't create or write its directory                 |
+| `UnsupportedPlatform`  | `FilesystemPool` is built on Windows                                 |
+| `PosixUnavailable`     | `trustGroup: true` is passed without ext-posix                       |
 
 The first five extend `InvalidArgumentException` and implement `Psr\Cache\InvalidArgumentException`. The rest extend `RuntimeException`, implement `Psr\Cache\CacheException`, and come only from constructors, so a misconfigured pool fails at startup.
 
@@ -1530,11 +1530,11 @@ Time moves only through `sleep()`, `advance()` and `set()`, and only `sleep()` i
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
+| Exception         | Thrown when                                         |
+| ----------------- | --------------------------------------------------- |
 | `InvalidDuration` | a duration is negative, infinite, `NAN` or too long |
-| `InvalidTime` | `FakeClock` gets a time it can't read |
-| `InvalidTimezone` | a timezone name PHP doesn't know |
+| `InvalidTime`     | `FakeClock` gets a time it can't read               |
+| `InvalidTimezone` | a timezone name PHP doesn't know                    |
 
 All three extend `InvalidArgumentException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
@@ -1815,16 +1815,16 @@ $container->assertResolved(LoggerInterface::class, times: 1);
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `NotFound` | an ID has no definition and isn't a concrete class |
-| `ResolutionFailed` | a service can't be built, or its constructor, factory or a `ServiceCreated` listener threw |
-| `CircularDependency` | services depend on each other in a loop |
-| `ScopeViolation` | the root gets a scoped service, or a shared service depends on one |
-| `InvalidDefinition` | the constructor gets a definition it can't use |
-| `InvalidContainer` | `verify()` or `writePlans()` finds problems |
-| `PlanFileNotReadable` | the plan file or plans class is missing, untrusted or not written by `writePlans()` |
-| `PlanFileNotWritable` | `writePlans()` can't write the file, or the class name isn't one |
+| Exception             | Thrown when                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `NotFound`            | an ID has no definition and isn't a concrete class                                         |
+| `ResolutionFailed`    | a service can't be built, or its constructor, factory or a `ServiceCreated` listener threw |
+| `CircularDependency`  | services depend on each other in a loop                                                    |
+| `ScopeViolation`      | the root gets a scoped service, or a shared service depends on one                         |
+| `InvalidDefinition`   | the constructor gets a definition it can't use                                             |
+| `InvalidContainer`    | `verify()` or `writePlans()` finds problems                                                |
+| `PlanFileNotReadable` | the plan file or plans class is missing, untrusted or not written by `writePlans()`        |
+| `PlanFileNotWritable` | `writePlans()` can't write the file, or the class name isn't one                           |
 
 All implement `Psr\Container\ContainerExceptionInterface`, and `NotFound` implements `NotFoundExceptionInterface`. `ScopeViolation` and `InvalidContainer` extend `LogicException`, `InvalidDefinition` extends `InvalidArgumentException`, and the rest extend `RuntimeException`.
 
@@ -2953,8 +2953,8 @@ $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $e
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
+| Exception         | Thrown when                                                                   |
+| ----------------- | ----------------------------------------------------------------------------- |
 | `InvalidListener` | a listener or subscriber can't receive events; the message says how to fix it |
 
 `InvalidListener` extends `InvalidArgumentException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and an unknown class, a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
@@ -3140,13 +3140,13 @@ $client->assertSent('POST https://api.example.com/users', times: 1);
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `RequestError` | the request is invalid and can't be sent |
-| `NetworkError` | DNS, connect, TLS, the timeout or an early close left no response |
-| `ResponseError` | the response is malformed, too large or doesn't decompress |
-| `CircuitOpen` | `CircuitBreakingClient` refused a request to a failing origin |
-| `BatchFailed` | `Responses::throwIfAnyFailed()` found failed requests |
+| Exception       | Thrown when                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RequestError`  | the request is invalid and can't be sent                                                                                                                                                             |
+| `NetworkError`  | DNS, connect, TLS, the timeout or an early close left no response                                                                                                                                    |
+| `ResponseError` | the response is malformed, too large or doesn't decompress                                                                                                                                           |
+| `CircuitOpen`   | `CircuitBreakingClient` refused a request to a failing origin                                                                                                                                        |
+| `BatchFailed`   | `Responses::throwIfAnyFailed()` found failed requests                                                                                                                                                |
 | `InvalidOption` | an option is out of range or malformed, a `redirectPolicy` returns something other than a bool, or code a request runs for an option or for its body suspends its Fiber outside psr-components/async |
 
 `InvalidOption` extends `InvalidArgumentException` and the rest extend `RuntimeException`, implementing PSR-18's `RequestExceptionInterface` (`RequestError`), `NetworkExceptionInterface` (`NetworkError`, `CircuitOpen`) or `ClientExceptionInterface` (`ResponseError`, `BatchFailed`).
@@ -3159,11 +3159,11 @@ Part of [psr-components](https://github.com/psr-components/psr-components) · [C
 
 `Client` speaks HTTP/3 over QUIC, written in PHP, with nothing to install beyond ext-openssl. It is off by default. The `http3` option takes an `Http3` case:
 
-| Case | Behaviour |
-| --- | --- |
-| `Http3::Off` | Every request goes over TCP, as before. The default. |
+| Case               | Behaviour                                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Http3::Off`       | Every request goes over TCP, as before. The default.                                                                                                                             |
 | `Http3::Negotiate` | An origin moves to HTTP/3 once it advertises it, and falls back to TCP when the QUIC handshake fails, or after a request on a fresh HTTP/3 connection fails before its response. |
-| `Http3::Only` | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`. |
+| `Http3::Only`      | Every `https://` request goes over HTTP/3. An `http://` request throws `RequestError`.                                                                                           |
 
 ```php
 use PsrComponents\Http\Client\Client;
@@ -3639,12 +3639,12 @@ There are no fakes. `HttpFactory` does no I/O apart from `createStreamFromFile()
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidUriType` | `$uri` is neither a string nor a `UriInterface` |
+| Exception         | Thrown when                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| `InvalidUriType`  | `$uri` is neither a string nor a `UriInterface`                       |
 | `InvalidResource` | `createStreamFromResource()` gets something other than an open stream |
-| `InvalidFileMode` | the mode isn't a valid `fopen()` mode, such as `r`, `w+` or `rb` |
-| `FileNotOpened` | the file is missing or a directory, or `fopen()` fails |
+| `InvalidFileMode` | the mode isn't a valid `fopen()` mode, such as `r`, `w+` or `rb`      |
+| `FileNotOpened`   | the file is missing or a directory, or `fopen()` fails                |
 
 The first three extend `InvalidArgumentException` and `FileNotOpened` extends `RuntimeException`, as PSR-17 expects. Everything else comes from http-message.
 
@@ -3778,13 +3778,13 @@ $next->assertHandled('GET /account', times: 1);
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidMiddleware` | an entry isn't middleware, or a container ID or closure returns something else |
-| `RequestNotHandled` | every middleware passed the request on and there is no fallback |
-| `HeadersAlreadySent` | output was sent or buffered before `emit()` |
-| `InvalidResponse` | the response has a header, reason phrase, or body PHP can't send safely |
-| `InvalidChunkSize` | `new Emitter()` gets a chunk size below 1 |
+| Exception            | Thrown when                                                                    |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `InvalidMiddleware`  | an entry isn't middleware, or a container ID or closure returns something else |
+| `RequestNotHandled`  | every middleware passed the request on and there is no fallback                |
+| `HeadersAlreadySent` | output was sent or buffered before `emit()`                                    |
+| `InvalidResponse`    | the response has a header, reason phrase, or body PHP can't send safely        |
+| `InvalidChunkSize`   | `new Emitter()` gets a chunk size below 1                                      |
 
 `InvalidMiddleware` extends `LogicException`, `RequestNotHandled` and `HeadersAlreadySent` extend `RuntimeException`, and the others extend `InvalidArgumentException`.
 
@@ -3937,20 +3937,20 @@ A string body becomes a `Stream`, and the `Host` header comes from the URI.
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidHeader` | a header name or value HTTP doesn't allow |
-| `InvalidUri` | a URI or one of its parts isn't valid |
-| `InvalidMethod` | a method isn't a token |
-| `InvalidRequestTarget` | a request target isn't valid |
-| `InvalidProtocolVersion` | a protocol version isn't valid |
-| `InvalidStatusCode` | a status code isn't valid |
-| `InvalidReasonPhrase` | a reason phrase isn't valid |
-| `InvalidStream` | a `Stream` gets neither a string nor a stream resource |
-| `StreamFailed` | a stream operation fails, for example after `detach()` |
-| `InvalidParsedBody` | a parsed body isn't null, an array, or an object |
-| `InvalidUploadedFile` | an upload error code, `moveTo()` target or `$files` entry isn't valid |
-| `UploadedFileMoveFailed` | an upload was already moved, failed to arrive, or can't be moved |
+| Exception                | Thrown when                                                           |
+| ------------------------ | --------------------------------------------------------------------- |
+| `InvalidHeader`          | a header name or value HTTP doesn't allow                             |
+| `InvalidUri`             | a URI or one of its parts isn't valid                                 |
+| `InvalidMethod`          | a method isn't a token                                                |
+| `InvalidRequestTarget`   | a request target isn't valid                                          |
+| `InvalidProtocolVersion` | a protocol version isn't valid                                        |
+| `InvalidStatusCode`      | a status code isn't valid                                             |
+| `InvalidReasonPhrase`    | a reason phrase isn't valid                                           |
+| `InvalidStream`          | a `Stream` gets neither a string nor a stream resource                |
+| `StreamFailed`           | a stream operation fails, for example after `detach()`                |
+| `InvalidParsedBody`      | a parsed body isn't null, an array, or an object                      |
+| `InvalidUploadedFile`    | an upload error code, `moveTo()` target or `$files` entry isn't valid |
+| `UploadedFileMoveFailed` | an upload was already moved, failed to arrive, or can't be moved      |
 
 `StreamFailed` and `UploadedFileMoveFailed` extend `RuntimeException`; the rest extend `InvalidArgumentException`, as PSR-7 expects.
 
@@ -4277,10 +4277,10 @@ $response = new Links(
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidLink` | a relation, attribute name, or value can't be written in a `Link` header |
-| `InvalidBaseUri` | `Links::from()` gets a base URI without a scheme |
+| Exception         | Thrown when                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `InvalidLink`     | a relation, attribute name, or value can't be written in a `Link` header                           |
+| `InvalidBaseUri`  | `Links::from()` gets a base URI without a scheme                                                   |
 | `LinkNotWritable` | writing meets a templated link, a link without a relation, or an invalid link from another library |
 
 `InvalidLink` and `InvalidBaseUri` extend `InvalidArgumentException`, and `LinkNotWritable` extends `LogicException`.
@@ -4418,11 +4418,11 @@ $logger->assertNotLogged(LogLevel::Error);
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidLogLevel` | a level isn't one of PSR-3's eight |
-| `InvalidStream` | `Logger` gets something other than a path or an open stream |
-| `StreamNotOpened` | `Logger` can't open its path, or gets a read-only stream |
+| Exception         | Thrown when                                                 |
+| ----------------- | ----------------------------------------------------------- |
+| `InvalidLogLevel` | a level isn't one of PSR-3's eight                          |
+| `InvalidStream`   | `Logger` gets something other than a path or an open stream |
+| `StreamNotOpened` | `Logger` can't open its path, or gets a read-only stream    |
 
 `InvalidLogLevel` and `InvalidStream` extend `Psr\Log\InvalidArgumentException` and `StreamNotOpened` extends `RuntimeException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
@@ -4629,10 +4629,10 @@ $cache->assertWritten('forecast.Oslo', fn (Written $written): bool => $written->
 
 ### Errors
 
-| Exception | Thrown when |
-| --- | --- |
-| `InvalidKey` | a key is empty, contains one of `{}()/\@:`, or the pool rejects it |
-| `ValueNotSerializable` | a value holds a closure or a resource |
+| Exception              | Thrown when                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `InvalidKey`           | a key is empty, contains one of `{}()/\@:`, or the pool rejects it |
+| `ValueNotSerializable` | a value holds a closure or a resource                              |
 
 Both extend `InvalidArgumentException` and implement `Psr\SimpleCache\InvalidArgumentException`.
 

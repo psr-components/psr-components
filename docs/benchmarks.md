@@ -264,7 +264,7 @@ The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in th
 | An A lookup the cache answers                       | 1.81 μs        | 3.70 μs  | 3.62 μs  |
 | 500 A lookups of new names at once                  | 17330 μs       | 35192 μs | 16231 μs |
 
-On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks, where ReactPHP's promises need none: in the same image, spawning 500 tasks that each yield once took about 2.6 ms.
+On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks, where ReactPHP's promises need none.
 
 With the tracing JIT, in one run of `composer bench:linux:jit` on the same day, which CI reports without gating, psr-components took 1.14 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.09 times on 500 lookups at once:
 
