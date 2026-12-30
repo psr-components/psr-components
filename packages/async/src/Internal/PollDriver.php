@@ -221,8 +221,10 @@ final class PollDriver implements Driver
 
     public static function shed(): void
     {
+        $process = (int) getmypid();
+
         foreach (self::$live ?? [] as $driver => $_) {
-            if ($driver->context instanceof Context && $driver->process !== getmypid()) {
+            if ($driver->context instanceof Context && $driver->process !== $process) {
                 $driver->context = null;
                 $driver->watchers = [];
             }
