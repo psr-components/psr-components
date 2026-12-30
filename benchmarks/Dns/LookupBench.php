@@ -75,6 +75,11 @@ final class LookupBench
     public function setUp(array $params): void
     {
         $this->name = $params['name'];
+
+        if (PHP_OS_FAMILY === 'Linux') {
+            self::pinToOneCpu();
+        }
+
         $process = proc_open([PHP_BINARY, __DIR__ . '/server.php'], [1 => ['pipe', 'w']], $pipes);
 
         if ($process === false) {
@@ -239,6 +244,37 @@ final class LookupBench
     private static function reactCount(PromiseInterface $promise): int
     {
         return \count(Async\await($promise));
+    }
+
+    private static function pinToOneCpu(): void
+    {
+        $status = @file_get_contents('/proc/self/status');
+
+        if (!\is_string($status) || preg_match('/^Cpus_allowed_list:\s*([0-9,-]+)$/m', $status, $match) !== 1) {
+            throw new RuntimeException('Cannot read the CPUs this process may run on from /proc/self/status; run the benchmark where /proc is mounted.');
+        }
+
+        $ranges = explode(',', $match[1]);
+        $bounds = explode('-', end($ranges));
+        $cpu = end($bounds);
+
+        if (!ctype_digit($cpu)) {
+            throw new RuntimeException("Cannot read the CPUs this process may run on from \"{$match[1]}\" in /proc/self/status.");
+        }
+
+        $process = @proc_open(['taskset', '-p', '-c', $cpu, (string) getmypid()], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
+
+        if ($process === false) {
+            throw new RuntimeException('Cannot start taskset to pin the benchmark to one CPU; install util-linux.');
+        }
+
+        $error = trim((string) stream_get_contents($pipes[2]));
+        fclose($pipes[2]);
+        $exit = proc_close($process);
+
+        if ($exit !== 0) {
+            throw new RuntimeException("taskset could not pin the benchmark to CPU {$cpu} (exit {$exit}: {$error}); install util-linux, or run the benchmark where it may set its own CPU affinity.");
+        }
     }
 
     private function psrResolver(): Resolver
