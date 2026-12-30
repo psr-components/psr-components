@@ -326,7 +326,7 @@ final readonly class Resolved implements Backend
 
     private static function shown(string $reply): string
     {
-        $shown = addcslashes(substr($reply, 0, self::SHOWN), "\0..\37\177..\377");
+        $shown = Text::shown(substr($reply, 0, self::SHOWN));
 
         return \strlen($reply) > self::SHOWN ? \sprintf('%s (%d bytes in all)', $shown, \strlen($reply)) : $shown;
     }

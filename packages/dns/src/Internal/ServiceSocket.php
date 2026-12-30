@@ -97,7 +97,7 @@ final class ServiceSocket
                 throw new ResolverClosed();
             }
 
-            throw new Unusable($this->service, \sprintf('its socket at %s failed: %s', $this->path, $failed->getMessage()));
+            throw new Unusable($this->service, \sprintf('its socket at %s failed: %s', Text::shown($this->path), Text::shown($failed->getMessage())));
         } catch (Cancelled $cancelled) {
             $trace->add($this->path, Trace::CUT);
 

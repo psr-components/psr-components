@@ -131,7 +131,7 @@ final readonly class Config
     private static function server(string $text): array
     {
         if (\str_contains($text, '://')) {
-            throw new InvalidOption('servers', \sprintf('has "%s", which carries a scheme; schemes are kept for a later release, so give an address with an optional port', $text));
+            throw new InvalidOption('servers', \sprintf('has "%s", which carries a scheme; schemes are kept for a later release, so give an address with an optional port', Text::shown($text)));
         }
 
         $port = '53';
@@ -140,7 +140,7 @@ final readonly class Config
             $close = \strpos($text, ']');
 
             if ($close === false) {
-                throw new InvalidOption('servers', \sprintf('has "%s", which has an unclosed bracket', $text));
+                throw new InvalidOption('servers', \sprintf('has "%s", which has an unclosed bracket', Text::shown($text)));
             }
 
             $address = \substr($text, 1, $close - 1);
@@ -156,19 +156,19 @@ final readonly class Config
         $cut = \strpos($address, '%');
 
         if (self::leadingZero($cut === false ? $address : \substr($address, 0, $cut))) {
-            throw new InvalidOption('servers', \sprintf('has "%s", which has a leading zero in an IPv4 octet; write each octet without one, as in 192.0.2.1', $text));
+            throw new InvalidOption('servers', \sprintf('has "%s", which has a leading zero in an IPv4 octet; write each octet without one, as in 192.0.2.1', Text::shown($text)));
         }
 
         if ($cut !== false && $cut < \strlen($address) - 1 && ! self::zone(\substr($address, $cut + 1))) {
-            throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', $text));
+            throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', Text::shown($text)));
         }
 
         if (! self::ip($address)) {
-            throw new InvalidOption('servers', \sprintf('has "%s", which is not an IP address with an optional port', $text));
+            throw new InvalidOption('servers', \sprintf('has "%s", which is not an IP address with an optional port', Text::shown($text)));
         }
 
         if (\preg_match('/^\d+$/', $port) !== 1 || (int) $port < 1 || (int) $port > 65_535) {
-            throw new InvalidOption('servers', \sprintf('has "%s", whose port is not between 1 and 65535', $text));
+            throw new InvalidOption('servers', \sprintf('has "%s", whose port is not between 1 and 65535', Text::shown($text)));
         }
 
         return [$address, (int) $port];

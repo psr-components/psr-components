@@ -9,6 +9,7 @@ use PsrComponents\Dns\Exceptions\InvalidName;
 use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Names;
+use PsrComponents\Dns\Internal\Text;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Dns\Testing\Internal\Assertions;
@@ -259,6 +260,6 @@ final class FakeResolver implements ResolverInterface
 
     private static function line(string $text): string
     {
-        return addcslashes($text, "\0..\37\177");
+        return Text::shown($text);
     }
 }

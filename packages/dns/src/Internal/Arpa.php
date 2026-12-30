@@ -14,7 +14,7 @@ final class Arpa
         $packed = Config::packed($address);
 
         if ($packed === null) {
-            throw new InvalidOption('address', \sprintf('is "%s", which is not an IP address', addcslashes($address, "\0..\37\177")));
+            throw new InvalidOption('address', \sprintf('is "%s", which is not an IP address', Text::shown($address)));
         }
 
         if (\strlen($packed) === 4) {

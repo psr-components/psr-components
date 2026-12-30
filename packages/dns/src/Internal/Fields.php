@@ -59,7 +59,7 @@ final class Fields
         $packed = preg_match($pattern, $address) === 1 ? inet_pton($address) : false;
 
         if ($packed === false || \strlen($packed) !== ($six ? 16 : 4)) {
-            throw new InvalidOption($argument, \sprintf('%s %s, which is not an IPv%d address', $verb, $address, $six ? 6 : 4));
+            throw new InvalidOption($argument, \sprintf('%s %s, which is not an IPv%d address', $verb, Text::shown($address), $six ? 6 : 4));
         }
 
         return $packed;
