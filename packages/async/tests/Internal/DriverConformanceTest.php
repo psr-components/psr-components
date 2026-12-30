@@ -47,6 +47,16 @@ it('returns a readable stream once and stops watching it', function (Closure $ma
     expect($driver->wait(0))->toBe([$waiter])->and($driver->watching())->toBe(0)->and($driver->wait(0))->toBe([]);
 })->with('drivers');
 
+it('reads nothing of a stream that is readable when it first watches it', function (Closure $make): void {
+    $driver = $make();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    fwrite($peer, 'xy');
+    $driver->watch($a, false, $waiter);
+
+    expect($driver->wait(0))->toBe([$waiter])->and(fread($a, 8))->toBe('xy');
+})->with('drivers');
+
 it('reports a stream left unread again when watched again', function (Closure $make): void {
     $driver = $make();
     [$a, $peer] = Pairs::sockets();

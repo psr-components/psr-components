@@ -170,7 +170,7 @@ final class SelectDriver implements Driver
         });
 
         try {
-            $ready = stream_select($read, $write, $except, -1);
+            $ready = stream_select($read, $write, $except, 0);
         } catch (ValueError) {
             $ready = null;
         } finally {
