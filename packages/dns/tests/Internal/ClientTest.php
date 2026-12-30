@@ -14,10 +14,13 @@ use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
+use PsrComponents\Clock\SystemClock;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
+use PsrComponents\Dns\Internal\Client;
+use PsrComponents\Dns\Internal\Config;
 use PsrComponents\Dns\Internal\Reply;
 use PsrComponents\Dns\Internal\Reports;
 use PsrComponents\Dns\Internal\Trace;
@@ -460,20 +463,30 @@ it('opens a new TCP connection inside the same try when the server has closed th
     expect($seen)->toBe([["\xc0\x00\x02\x01"], ["\xc0\x00\x02\x02"], [], 2]);
 })->with(Backends::runners());
 
-it('counts a server that is silent over TCP as silent once the 50 ms of the try are up', function (Closure $run): void {
+it('counts a server that is silent over TCP as silent once the 50 ms of the try are up, on a connection made before the try began', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(
-        static fn(Query $query): ?string => $query->transport === 'udp' ? $query->reply()->truncated()->bytes() : null,
+        static fn(Query $query): ?string => match (true) {
+            $query->transport === 'udp' => $query->reply()->truncated()->bytes(),
+            $query->name === 'warm.example' => $query->reply()->a('192.0.2.1')->bytes(),
+            default => null,
+        },
         static function (NameServer $server): array {
+            $timeout = 5.0;
+            $client = new Client(static function () use ($server, &$timeout): Config {
+                return Config::of([$server->server], [], 1, $timeout, 1, false);
+            }, new SystemClock(), new Reports());
+            $warm = $client->ask('warm.example', 1, new Trace())->failure;
+            $timeout = 0.05;
             $began = hrtime(true);
-            $reply = Clients::to([$server->server], serverTimeout: 0.05)->ask('example.com', 1, $trace = new Trace());
+            $reply = $client->ask('example.com', 1, $trace = new Trace());
             $waited = hrtime(true) - $began;
             $failure = $reply->failure;
 
-            return [$failure instanceof LookupTimedOut ? $failure->seconds : $failure, clientOutcomes($trace), $waited >= 50_000_000, array_map(static fn(Query $query): string => $query->transport, $server->asked)];
+            return [$warm, $failure instanceof LookupTimedOut ? $failure->seconds : $failure, clientOutcomes($trace), $waited >= 50_000_000, array_map(static fn(Query $query): string => $query->transport, $server->asked), $server->connections];
         },
     ));
 
-    expect($seen)->toBe([0.05, ['no reply'], true, ['udp', 'tcp']]);
+    expect($seen)->toBe([null, 0.05, ['no reply'], true, ['udp', 'tcp', 'udp', 'tcp'], 1]);
 })->with(Backends::runners());
 
 it('counts a reply over TCP that does not answer the question, or cannot be read, as malformed', function (Closure $reply, Closure $run): void {

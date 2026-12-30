@@ -158,28 +158,33 @@ it('drops a reply nobody waits for, a message too short to carry an ID and a sec
     expect($seen)->toBe([[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], 0, 1]);
 })->with(Backends::runners());
 
-it('answers null when 50 ms pass with no reply, and drops the reply when it comes after all', function (Closure $run): void {
+it('answers null when 50 ms pass with no reply on a connection made before, and drops the reply when it comes after all', function (Closure $run): void {
     $seen = $run(static function (): array {
         $held = [];
 
         return NameServer::serve(
-            static function (Query $query) use (&$held): ?array {
+            static function (Query $query) use (&$held): string|array|null {
+                if ($query->name === 'w.example') {
+                    return streamsAnswers($query);
+                }
+
                 $held[] = $query;
 
                 return count($held) < 2 ? null : array_map(streamsAnswers(...), $held);
             },
             static function (NameServer $server): array {
                 $streams = new Streams(new SystemClock());
+                $warm = streamsAsk($streams, $server, 3, 'w.example')();
                 $began = hrtime(true);
                 $late = streamsAsk($streams, $server, 1, 'a.example', 0.05)();
                 $waited = hrtime(true) - $began;
 
-                return [$late, $waited >= 50_000_000, streamsAsk($streams, $server, 2, 'b.example')(), $server->connections];
+                return [$warm, $late, $waited >= 50_000_000, streamsAsk($streams, $server, 2, 'b.example')(), $server->connections];
             },
         );
     });
 
-    expect($seen)->toBe([null, true, [2, 'b.example', '192.0.2.2'], 1]);
+    expect($seen)->toBe([[3, 'w.example', '192.0.2.3'], null, true, [2, 'b.example', '192.0.2.2'], 1]);
 })->with(Backends::runners());
 
 it('answers null to a task whose 50 ms are up while another task, with 5 s, reads', function (Closure $run): void {
