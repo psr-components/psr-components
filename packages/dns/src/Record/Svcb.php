@@ -44,10 +44,10 @@ final readonly class Svcb implements RecordInterface
     ) {}
 
     /**
-     * @param list<string> $alpn
+     * @param array<mixed> $alpn
      * @param list<string> $ipv4Hints
      * @param list<string> $ipv6Hints
-     * @param array<int, string> $params
+     * @param array<mixed> $params
      */
     public static function of(
         string $name,
@@ -66,10 +66,10 @@ final readonly class Svcb implements RecordInterface
     }
 
     /**
-     * @param list<string> $alpn
+     * @param array<mixed> $alpn
      * @param list<string> $ipv4Hints
      * @param list<string> $ipv6Hints
-     * @param array<int, string> $params
+     * @param array<mixed> $params
      */
     public static function https(
         string $name,
@@ -88,10 +88,10 @@ final readonly class Svcb implements RecordInterface
     }
 
     /**
-     * @param list<string> $alpn
+     * @param array<mixed> $alpn
      * @param list<string> $ipv4Hints
      * @param list<string> $ipv6Hints
-     * @param array<int, string> $params
+     * @param array<mixed> $params
      */
     private static function build(string $name, int $type, int $priority, string $target, array $alpn, bool $defaultAlpn, ?int $port, array $ipv4Hints, array $ipv6Hints, ?string $ech, array $params, int $ttl): self
     {
@@ -100,7 +100,17 @@ final readonly class Svcb implements RecordInterface
         $ipv4 = array_map(static fn(string $hint): string => Fields::address('ipv4Hints', $hint, false, 'has'), $ipv4Hints);
         $ipv6 = array_map(static fn(string $hint): string => Fields::address('ipv6Hints', $hint, true, 'has'), $ipv6Hints);
 
-        foreach (array_keys($params) as $key) {
+        $protocols = self::protocols($alpn);
+
+        foreach ($params as $key => $value) {
+            if (!\is_int($key)) {
+                throw new InvalidOption('params', 'has a key that is not an integer');
+            }
+
+            if (!\is_string($value)) {
+                throw new InvalidOption('params', \sprintf('has a value for key %d that is not a string', $key));
+            }
+
             if (isset(self::ARGUMENTS[$key])) {
                 throw new InvalidOption('params', \sprintf('has key %d, which the %s argument sets', $key, self::ARGUMENTS[$key]));
             }
@@ -112,7 +122,7 @@ final readonly class Svcb implements RecordInterface
 
         $all = $params + array_filter(
             [
-                1 => $alpn === [] ? null : implode('', array_map(self::protocol(...), $alpn)),
+                1 => $protocols === [] ? null : implode('', array_map(self::protocol(...), $protocols)),
                 2 => $defaultAlpn ? null : '',
                 3 => $port === null ? null : pack('n', Fields::number('port', $port, 16)),
                 4 => $ipv4 === [] ? null : implode('', $ipv4),
@@ -148,7 +158,26 @@ final readonly class Svcb implements RecordInterface
 
         $text = static fn(string $address): string => (string) inet_ntop($address);
 
-        return new self(Fields::name('name', $name), $type, Fields::ttl($ttl), $data, $priority, $target, $alpn, $defaultAlpn, $port, array_map($text, $ipv4), array_map($text, $ipv6), $ech, $all);
+        return new self(Fields::name('name', $name), $type, Fields::ttl($ttl), $data, $priority, $target, $protocols, $defaultAlpn, $port, array_map($text, $ipv4), array_map($text, $ipv6), $ech, $all);
+    }
+
+    /**
+     * @param array<mixed> $alpn
+     * @return list<string>
+     */
+    private static function protocols(array $alpn): array
+    {
+        $protocols = [];
+
+        foreach ($alpn as $protocol) {
+            if (!\is_string($protocol)) {
+                throw new InvalidOption('alpn', 'has a protocol that is not a string');
+            }
+
+            $protocols[] = $protocol;
+        }
+
+        return $protocols;
     }
 
     private static function protocol(string $protocol): string
