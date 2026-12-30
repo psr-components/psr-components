@@ -130,15 +130,22 @@ A forked child inherits its parent's sockets. Both processes may accept on one l
 
 ## TLS
 
-TLS runs over TCP only, through PHP's OpenSSL, and needs ext-openssl: without it `secure()`, and a `Certificate`, throw `MissingExtension`. It offers TLS 1.2 and 1.3, and on TLS 1.2 only ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's suites are all AEAD. Compression is off. There is no option to change the versions or the suites. The smallest key a handshake accepts is whatever OpenSSL's security level on that system allows: the runtime sets none, because it cannot read the system's level and a fixed one could lower it.
+TLS runs over TCP only, through PHP's OpenSSL, and needs ext-openssl: without it `secure()`, and a `Certificate`, throw `MissingExtension`. It offers TLS 1.2 and 1.3, and on TLS 1.2 only ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's suites are all AEAD. Compression is off. A `TlsClient` made with `legacy: true` also offers on TLS 1.2 the older suites that some servers, such as Windows Server 2012, still offer alone (ECDHE with AES-CBC, DHE with AES-GCM or ChaCha20-Poly1305, and RSA key exchange with AES-GCM or AES-CBC). Even then it never offers 3DES, RC4, anonymous, export or NULL suites, or a version below TLS 1.2, and TLS 1.3 and every `TlsServer` stay as they are. There is no other option to change the versions or the suites. The smallest key a handshake accepts is whatever OpenSSL's security level on that system allows: the runtime sets none, because it cannot read the system's level and a fixed one could lower it.
 
 ### Clients
 
-`new TlsClient(?string $name = null, array $alpn = [], ?string $caFile = null, ?string $caPath = null)` verifies the certificate chain and the name:
+`new TlsClient(?string $name = null, array $alpn = [], ?string $caFile = null, ?string $caPath = null, bool $legacy = false)` verifies the certificate chain and the name:
 
 - With `$name`, the certificate must be valid for that host name, and the name is sent as SNI. An IP address is refused here with `InvalidOption`: leave the name out instead.
 - With no name, the certificate must name the IP address connected to, and no SNI is sent. A client that forgets the name therefore fails closed, and its `TlsFailed` says to pass the host name.
-- `TlsClient::insecure(?string $name = null, array $alpn = [])` verifies nothing, and is the only way to get that. It still sends `$name` as SNI.
+- `TlsClient::insecure(?string $name = null, array $alpn = [], bool $legacy = false)` verifies nothing, and is the only way to get that. It still sends `$name` as SNI.
+- With `$legacy`, either also offers the [older TLS 1.2 suites](#tls). A client without it whose handshake the server ends with a handshake_failure alert throws `TlsFailed` with `$legacy` set to `true`, and its message names `legacy: true`; that hint needs OpenSSL, and with another TLS library such as LibreSSL `$legacy` stays `false`. Pass it only for a server that cannot be upgraded:
+
+```php
+use PsrComponents\Async\Net\{Tcp, TlsClient};
+
+$connection = Tcp::connect('192.0.2.10', 443, new TlsClient('intranet.example.com', legacy: true), timeout: 5);
+```
 
 Trust comes from `$caFile` (PEM) or `$caPath` (a directory of hashed certificates), and otherwise from the store PHP's OpenSSL is configured with: `openssl.cafile` and `openssl.capath` in php.ini, or the defaults OpenSSL was built with. It is not the macOS keychain or the Windows certificate store. Pass `$caFile` for a private CA.
 
@@ -161,7 +168,7 @@ $tls = new TlsServer(new Certificate('/etc/tls/default.pem', '/etc/tls/default.k
 
 `$connection->secure(TlsClient|TlsServer $tls, float|int|null $timeout = null)` runs the handshake on a connection as a client or as a server. It is how a server secures each accepted connection, in that connection's own task, and how a client upgrades in the middle of a protocol. `Tcp::connect()` with a `TlsClient` is the same as connecting and then calling `secure()`, under one timeout. Afterward `$connection->tls` is a `TlsInfo`: `$version` (`TLSv1.3`), `$cipher` (`TLS_AES_256_GCM_SHA384`) and `$alpn`, the protocol agreed or `null`.
 
-`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so do a second `secure()` and a `secure()` while bytes a `writeSome()` did not count are still [owed](#connections), which asks to finish that short write first; without ext-openssl it throws `MissingExtension`. These leave the connection open and as it was. Any other failure closes the connection: `TlsFailed`, which carries `$peer`, and `$reason`, which says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
+`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so do a second `secure()` and a `secure()` while bytes a `writeSome()` did not count are still [owed](#connections), which asks to finish that short write first; without ext-openssl it throws `MissingExtension`. These leave the connection open and as it was. Any other failure closes the connection: `TlsFailed`, which carries `$peer`, `$reason`, which says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included), and `$legacy`, which is `true` when a client without `legacy` had its handshake ended by the server's handshake_failure alert; `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
 
 A server passes a timeout to `secure()`. Until the first byte of the client's hello arrives, the handshake's timeout is the only bound on the wait; with no timeout a client that sends nothing is waited for forever. From that first byte the hello gets one second, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout.
 
@@ -198,7 +205,7 @@ A message that quotes what a peer sent, the protocols it offered or the names in
 
 ### Not offered
 
-Client certificates, session resumption, early data, half-close and TLS over a Unix socket are left out, and so are options for Nagle's algorithm, which is off on every TCP connection, and for IPv6-only sockets, which every IPv6 socket is.
+No 3DES, RC4, anonymous, export or NULL suite, and no version below TLS 1.2, is ever offered, with `legacy` or without. Client certificates, session resumption, early data, half-close and TLS over a Unix socket are left out, and so are options for Nagle's algorithm, which is off on every TCP connection, and for IPv6-only sockets, which every IPv6 socket is.
 
 ## UDP
 

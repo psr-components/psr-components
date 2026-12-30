@@ -76,6 +76,35 @@ final class Tls
         }
     }
 
+    /** @param array<string, mixed> $ssl */
+    public static function serves(Scope $scope, array $ssl, int $methods): bool
+    {
+        [$listener, $port] = self::listen();
+        $raw = self::dial($port);
+        $far = self::accept($listener);
+
+        if ($far === false) {
+            throw new RuntimeException('The listener accepted nothing.');
+        }
+
+        $serving = $scope->spawn(static fn(): bool => self::serve($far, $ssl, $methods));
+        $willing = self::connect($raw, ['verify_peer' => false, 'verify_peer_name' => false, 'ciphers' => $ssl['ciphers'] ?? 'DEFAULT'], $methods === STREAM_CRYPTO_METHOD_TLSv1_1_SERVER ? STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT : STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT);
+
+        if (!$willing) {
+            fclose($raw);
+        }
+
+        $served = $serving->await();
+
+        if (is_resource($raw)) {
+            fclose($raw);
+        }
+
+        fclose($far);
+
+        return $willing && $served;
+    }
+
     /** @return resource */
     public static function dial(int $port): mixed
     {

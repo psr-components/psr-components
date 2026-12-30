@@ -9,8 +9,22 @@ use RuntimeException;
 
 final class Certificates
 {
+    private const string FFDHE2048 = <<<'PEM'
+        -----BEGIN DH PARAMETERS-----
+        MIIBCAKCAQEA//////////+t+FRYortKmq/cViAnPTzx2LnFg84tNpWp4TZBFGQz
+        +8yTnc4kmz75fS/jY2MMddj2gbICrsRhetPfHtXV/WVhJDP1H18GbtCFY2VVPe0a
+        87VXE15/V8k1mE8McODmi3fipona8+/och3xWKE2rec1MKzKT0g6eXq8CrGCsyT7
+        YdEIqUuyyOP7uWrat2DX9GgdT0Kj3jlN9K5W7edjcrsZCwenyO4KbXCeAvzhzffi
+        7MA0BM0oNC9hkXL+nOmFg/+OTxIy7vKBg8P+OxtMb61zO7X8vC7CIAXFjvGDfRaD
+        ssbzSibBsu/6iGtCOGEoXJf//////////wIBAg==
+        -----END DH PARAMETERS-----
+
+        PEM;
+
     /** @var list<string> */
     private static array $files = [];
+
+    private static ?string $dhParameters = null;
 
     private function __construct(public readonly string $chain, public readonly string $key, public readonly string $both) {}
 
@@ -18,12 +32,12 @@ final class Certificates
      * @param list<string> $names
      * @param list<string> $addresses
      */
-    public static function issue(array $names, array $addresses = []): self
+    public static function issue(array $names, array $addresses = [], bool $rsa = false): self
     {
         $alternatives = implode(',', [...array_map(static fn(string $name): string => "DNS:{$name}", $names), ...array_map(static fn(string $address): string => "IP:{$address}", $addresses)]);
         $config = self::file("[req]\ndistinguished_name = names\n[names]\n[extensions]\nsubjectAltName = {$alternatives}\n");
         $options = ['config' => $config, 'digest_alg' => 'sha384'];
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1', 'config' => $config]);
+        $key = openssl_pkey_new($rsa ? ['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048, 'config' => $config] : ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1', 'config' => $config]);
 
         if ($key === false) {
             throw new RuntimeException('Cannot make a key: ' . openssl_error_string());
@@ -65,6 +79,11 @@ final class Certificates
         $pem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode(self::der(0x30, $body . $algorithm . self::der(0x03, "\0" . $signature))), 64) . "-----END CERTIFICATE-----\n";
 
         return new self(self::file($pem), self::file($private), self::file($pem . $private));
+    }
+
+    public static function dhParameters(): string
+    {
+        return self::$dhParameters ??= self::file(self::FFDHE2048);
     }
 
     public function encrypted(string $passphrase): string

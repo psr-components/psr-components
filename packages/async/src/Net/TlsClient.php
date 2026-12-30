@@ -16,7 +16,7 @@ final readonly class TlsClient
     public bool $verify;
 
     /** @param array<mixed> $alpn */
-    public function __construct(public ?string $name = null, array $alpn = [], public ?string $caFile = null, public ?string $caPath = null)
+    public function __construct(public ?string $name = null, array $alpn = [], public ?string $caFile = null, public ?string $caPath = null, public bool $legacy = false)
     {
         if ($name !== null) {
             if (inet_pton($name) !== false) {
@@ -42,8 +42,8 @@ final readonly class TlsClient
     }
 
     /** @param array<mixed> $alpn */
-    public static function insecure(?string $name = null, array $alpn = []): self
+    public static function insecure(?string $name = null, array $alpn = [], bool $legacy = false): self
     {
-        return clone(new self($name, $alpn), ['verify' => false]);
+        return clone(new self($name, $alpn, legacy: $legacy), ['verify' => false]);
     }
 }
