@@ -18,7 +18,7 @@ use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
 
 /** @internal */
-final class Resolved implements Backend
+final readonly class Resolved implements Backend
 {
     private const string SERVICE = 'systemd-resolved';
 
@@ -32,12 +32,10 @@ final class Resolved implements Backend
 
     private const int SHOWN = 200;
 
-    public bool $records = true;
-
-    private readonly ServiceSocket $socket;
+    private ServiceSocket $socket;
 
     /** @param Closure(): float $serverTimeout */
-    public function __construct(private readonly string $path, Closure $serverTimeout, private readonly Reports $reports, int $limit = 32)
+    public function __construct(private string $path, Closure $serverTimeout, private Reports $reports, int $limit = 32)
     {
         $this->socket = new ServiceSocket(self::SERVICE, $path, $serverTimeout, $limit);
     }
@@ -57,15 +55,7 @@ final class Resolved implements Backend
     #[Override]
     public function records(string $name, int $type, Trace $trace): Outcome
     {
-        try {
-            return $this->call('ResolveRecord', ['name' => $name, 'type' => $type], self::bare($name), $type, $trace);
-        } catch (Unusable $unusable) {
-            if ($unusable->method) {
-                $this->records = false;
-            }
-
-            throw $unusable;
-        }
+        return $this->call('ResolveRecord', ['name' => $name, 'type' => $type], self::bare($name), $type, $trace);
     }
 
     #[Override]

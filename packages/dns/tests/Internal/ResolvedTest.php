@@ -448,28 +448,26 @@ it('fails as an answer the zone gave, with a malformed reply as its try, a recor
     ])->and($events)->toBe([QuestionAnswered::class, QuestionFailed::class, QuestionFailed::class, QuestionFailed::class]);
 })->with(Backends::runners());
 
-it('throws Unusable with method true when the service has no ResolveRecord, and remembers it, while another missing method leaves records() alone', function (Closure $run): void {
+it('throws Unusable with method true for each method the service does not have, and asks for ResolveRecord again on the next query, since System is what remembers', function (Closure $run): void {
     $seen = $run(static fn(): array => ResolvedPeer::serve(
         static fn(string $method, array $parameters): array => resolvedError('org.varlink.service.MethodNotFound', ['method' => $method]),
         static function (ResolvedPeer $peer): array {
             $resolved = resolvedTo($peer);
-            $before = $resolved->records;
             $addresses = resolvedUnusable(static fn(): array => $resolved->addresses('example.com', new Trace()));
             $names = resolvedUnusable(static fn(): Outcome => $resolved->names('192.0.2.1', new Trace()));
-            $after = $resolved->records;
             $records = resolvedUnusable(static fn(): Outcome => $resolved->records('example.com', 1, new Trace()));
+            $again = resolvedUnusable(static fn(): Outcome => $resolved->records('example.com', 1, new Trace()));
 
-            return [$before, $addresses, $names, $after, $records, $resolved->records];
+            return [$addresses, $names, $records, $again, count(array_filter($peer->calls, static fn(array $call): bool => $call['method'] === 'io.systemd.Resolve.ResolveRecord'))];
         },
     ));
 
     expect($seen)->toBe([
-        true,
         ['systemd-resolved', 'it has no method io.systemd.Resolve.ResolveHostname', true],
         ['systemd-resolved', 'it has no method io.systemd.Resolve.ResolveAddress', true],
-        true,
         ['systemd-resolved', 'it has no method io.systemd.Resolve.ResolveRecord', true],
-        false,
+        ['systemd-resolved', 'it has no method io.systemd.Resolve.ResolveRecord', true],
+        2,
     ]);
 })->with(Backends::runners());
 
