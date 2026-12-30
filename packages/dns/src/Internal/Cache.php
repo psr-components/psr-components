@@ -133,14 +133,14 @@ final class Cache
             return null;
         }
 
-        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['servers'] ?? null) !== $scope || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($at = $value['at'] ?? null) || !\is_int($expires = $value['expires'] ?? null)) {
+        if (!\is_array($value) || ($value['v'] ?? null) !== self::VERSION || ($value['servers'] ?? null) !== $scope || ($value['name'] ?? null) !== strtolower($name) || ($value['type'] ?? null) !== $type || !\array_key_exists('exists', $value) || !\is_int($at = $value['at'] ?? null) || !\is_int($expires = $value['expires'] ?? null) || $expires <= $now || $expires - $now > self::DAY || $at - $now > self::DAY || $expires - $at > self::DAY) {
             return null;
         }
 
         $exists = $value['exists'];
         $records = self::records($value['records'] ?? null, max(0, $now - $at), $at > $now ? $expires - $now : PHP_INT_MAX);
 
-        if (($exists !== null && !\is_bool($exists)) || $expires <= $now || $expires - $now > self::DAY || $records === null) {
+        if (($exists !== null && !\is_bool($exists)) || $records === null) {
             return null;
         }
 

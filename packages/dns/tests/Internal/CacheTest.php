@@ -209,6 +209,13 @@ it('takes a shared value only of its own shape and version, within a day of its 
     'a record with a type past 65,535' => [static fn(int $now): array => ['records' => [['example.com', 65_536, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), false],
     'a record whose data is not base64' => [static fn(int $now): array => ['records' => [['example.com', 1, 300, '*not base64*']]] + cacheValue($now + 60), false],
     'a record whose data Records refuses' => [static fn(int $now): array => ['records' => [['example.com', 1, 300, base64_encode("\xc0\x00\x02")]]] + cacheValue($now + 60), false],
+    'a second it was written of PHP_INT_MIN' => [static fn(int $now): array => cacheValue($now + 60, at: PHP_INT_MIN), false],
+    'a second it was written of PHP_INT_MAX' => [static fn(int $now): array => cacheValue($now + 60, at: PHP_INT_MAX), false],
+    'a second it was written more than 86,400 s ahead' => [static fn(int $now): array => cacheValue($now + 60, at: $now + 86_401), false],
+    'a second it was written more than 86,400 s before its expiry' => [static fn(int $now): array => cacheValue($now + 60, at: $now + 60 - 86_401, ttls: [100_000]), false],
+    'an expiry of PHP_INT_MIN, written by a clock ahead' => [static fn(int $now): array => cacheValue(PHP_INT_MIN, at: $now + 100), false],
+    'an expiry of PHP_INT_MAX' => [static fn(int $now): array => cacheValue(PHP_INT_MAX, at: $now), false],
+    'a record with a TTL of PHP_INT_MIN' => [static fn(int $now): array => cacheValue($now + 60, ttls: [PHP_INT_MIN]), false],
 ]);
 
 it('takes a shared cache that throws on reading as a miss', function (): void {
