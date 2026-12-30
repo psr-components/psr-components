@@ -8,7 +8,6 @@ use Closure;
 use Override;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Scope;
-use PsrComponents\Dns\Exceptions\InvalidName;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Record\A;
@@ -205,7 +204,7 @@ final readonly class Resolved implements Backend
 
             return [self::bytes($object['address'] ?? null, $family === 2 ? 4 : 16, $shape), self::index($object['ifindex'] ?? null, $shape)];
         }, self::entries($parameters['addresses'] ?? null, $shape));
-        $owner = self::canonical(self::text($parameters['name'] ?? null, $shape));
+        $owner = Names::canonical(self::text($parameters['name'] ?? null, $shape));
 
         if ($owner === null) {
             return null;
@@ -233,7 +232,7 @@ final readonly class Resolved implements Backend
         $records = [];
 
         foreach ($hosts as $host) {
-            $name = self::canonical($host);
+            $name = Names::canonical($host);
 
             if ($name !== null) {
                 $records[] = new Ptr($arpa, 12, 0, Names::wire($name), $name);
@@ -323,18 +322,6 @@ final readonly class Resolved implements Backend
         }
 
         return implode('', array_map(static fn(mixed $byte): string => \is_int($byte) && $byte >= 0 && $byte <= 255 ? \chr($byte) : throw $shape(), $bytes));
-    }
-
-    private static function canonical(string $text): ?string
-    {
-        $escapes = strspn(strrev(substr($text, 0, -1)), '\\');
-        $bare = $text !== '.' && str_ends_with($text, '.') && $escapes % 2 === 0 ? substr($text, 0, -1) : $text;
-
-        try {
-            return Names::read(Names::wire($bare), 0)[0];
-        } catch (InvalidName) {
-            return null;
-        }
     }
 
     private static function shown(string $reply): string

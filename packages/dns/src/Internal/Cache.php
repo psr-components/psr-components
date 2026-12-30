@@ -31,6 +31,12 @@ final class Cache
 
     private const int FRAME = 1_024;
 
+    private const int ANSWERS = 65_518;
+
+    private const int NAME = 253;
+
+    private const array NAMES = [2 => 1, 5 => 1, 6 => 2, 12 => 1, 15 => 1, 33 => 1, 35 => 1, 39 => 1, 64 => 1, 65 => 1];
+
     /** @var array<string, array{int, int, Outcome, int}> */
     private array $entries = [];
 
@@ -187,7 +193,7 @@ final class Cache
         }
 
         $exists = $value['exists'];
-        $records = self::records($value['records'] ?? null, max(0, $now - $at), $expires - $now);
+        $records = self::records($value['records'] ?? null, $type, max(0, $now - $at), $expires - $now);
 
         if (($exists !== null && !\is_bool($exists)) || $records === null) {
             return null;
@@ -197,13 +203,14 @@ final class Cache
     }
 
     /** @return list<RecordInterface>|null */
-    private static function records(mixed $values, int $gone, int $most): ?array
+    private static function records(mixed $values, int $type, int $gone, int $most): ?array
     {
         if (!\is_array($values) || !array_is_list($values)) {
             return null;
         }
 
         $records = [];
+        $room = self::ANSWERS;
 
         foreach ($values as $value) {
             if (!\is_array($value) || !array_is_list($value) || \count($value) !== 4 || !\is_string($value[0]) || !\is_string($value[3])) {
@@ -213,7 +220,13 @@ final class Cache
             $bytes = base64_decode($value[3], true);
             $ttl = \is_int($value[2]) ? min($value[2] - $gone, $most) : 0;
 
-            if (!\is_int($value[1]) || $value[1] < 0 || $value[1] > 0xffff || $ttl < 1 || $bytes === false) {
+            if (!\is_int($value[1]) || $value[1] < 0 || $value[1] > 0xffff || ($type !== 255 && $value[1] !== $type) || $ttl < 1 || $bytes === false || Names::canonical($value[0]) !== $value[0]) {
+                return null;
+            }
+
+            $room -= 12 + max(0, \strlen($bytes) - self::NAME * (self::NAMES[$value[1]] ?? 0));
+
+            if ($room < 0) {
                 return null;
             }
 

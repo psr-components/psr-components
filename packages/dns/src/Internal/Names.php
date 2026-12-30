@@ -45,6 +45,18 @@ final class Names
         return $name === '.' || self::fault($name) === null;
     }
 
+    public static function canonical(string $text): ?string
+    {
+        $escapes = strspn(strrev(substr($text, 0, -1)), '\\');
+        $bare = $text !== '.' && str_ends_with($text, '.') && $escapes % 2 === 0 ? substr($text, 0, -1) : $text;
+
+        try {
+            return self::read(self::wire($bare), 0)[0];
+        } catch (InvalidName) {
+            return null;
+        }
+    }
+
     public static function wire(string $name): string
     {
         if ($name === '.') {

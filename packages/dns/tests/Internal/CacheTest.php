@@ -39,6 +39,11 @@ function cacheLarge(Query $query, Closure $answer): string
     return $query->transport === 'udp' ? $query->reply()->truncated()->bytes() : $answer($query->reply())->bytes();
 }
 
+function cacheLongest(): string
+{
+    return implode('.', [str_repeat('a', 63), str_repeat('b', 63), str_repeat('c', 63), str_repeat('d', 61)]);
+}
+
 function cacheScope(string ...$labels): string
 {
     $labels = $labels === [] ? ['192.0.2.53 53'] : $labels;
@@ -323,6 +328,30 @@ it('takes a shared value only of its own shape and version, within a day of its 
     'an expiry of PHP_INT_MIN, written by a clock ahead' => [static fn(int $now): array => cacheValue(PHP_INT_MIN, at: $now + 100), false],
     'an expiry of PHP_INT_MAX' => [static fn(int $now): array => cacheValue(PHP_INT_MAX, at: $now), false],
     'a record with a TTL of PHP_INT_MIN' => [static fn(int $now): array => cacheValue($now + 60, ttls: [PHP_INT_MIN]), false],
+    'a record whose owner holds a line break' => [static fn(int $now): array => ['records' => [["evil\r\n.example.com", 1, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), false],
+    'a record whose owner ends in a dot' => [static fn(int $now): array => ['records' => [['example.com.', 1, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), false],
+    'a record whose owner has an empty label' => [static fn(int $now): array => ['records' => [['example..com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), false],
+    'a record whose owner escapes a letter the decoder writes plain' => [static fn(int $now): array => ['records' => [['ex\\097mple.com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), false],
+    'a record whose owner escapes a byte the decoder escapes' => [static fn(int $now): array => ['records' => [['a\\010b.example.com', 1, 300, base64_encode("\xc0\x00\x02\x01")]]] + cacheValue($now + 60), true],
+    'an AAAA record in the answer to A' => [static fn(int $now): array => ['records' => [['example.com', 28, 300, base64_encode(str_repeat("\x20", 16))]]] + cacheValue($now + 60), false],
+    'a CNAME record in the answer to A' => [static fn(int $now): array => ['records' => [['example.com', 5, 300, base64_encode(Names::wire('other.example'))]]] + cacheValue($now + 60), false],
+    '4,094 addresses, as many as one message carries' => [static fn(int $now): array => cacheValue($now + 60, ttls: array_fill(0, 4_094, 300)), true],
+    '4,095 addresses, one more than a message carries' => [static fn(int $now): array => cacheValue($now + 60, ttls: array_fill(0, 4_095, 300)), false],
+]);
+
+it('takes a shared value whose records are what one answer of 65,535 bytes holds, a name inside the data counted as the pointer it can be, and of any type for ANY', function (int $type, Closure $records, bool $hit): void {
+    $clock = new FakeClock('2027-01-01 00:00:00');
+    $now = $clock->now()->getTimestamp();
+    $store = new Store();
+    $store->values[cacheKey(type: $type)] = ['records' => $records()] + cacheValue($now + 60, type: $type);
+
+    expect(new Cache(Clients::config(), $clock, $store)->get('example.com', $type) instanceof Outcome)->toBe($hit);
+})->with([
+    'every type for ANY' => [255, static fn(): array => [['example.com', 1, 300, base64_encode("\xc0\x00\x02\x01")], ['example.com', 16, 300, base64_encode("\x02hi")], ['example.com', 5, 300, base64_encode(Names::wire('other.example'))]], true],
+    '4,679 aliases to names of 255 bytes' => [5, static fn(): array => array_fill(0, 4_679, ['example.com', 5, 300, base64_encode(Names::wire(cacheLongest()))]), true],
+    '4,680 aliases to names of 255 bytes' => [5, static fn(): array => array_fill(0, 4_680, ['example.com', 5, 300, base64_encode(Names::wire(cacheLongest()))]), false],
+    'a TXT record of 65,506 bytes' => [16, static fn(): array => [['example.com', 16, 300, base64_encode(str_repeat("\xff" . str_repeat('a', 255), 255) . "\xe1" . str_repeat('a', 225))]], true],
+    'a TXT record of 65,507 bytes' => [16, static fn(): array => [['example.com', 16, 300, base64_encode(str_repeat("\xff" . str_repeat('a', 255), 255) . "\xe2" . str_repeat('a', 226))]], false],
 ]);
 
 it('takes a shared cache that throws on reading as a miss', function (): void {
