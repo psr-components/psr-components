@@ -20,6 +20,8 @@ final class Streams
 
     private bool $closed = false;
 
+    private int $process;
+
     /** @var array<string, Connection> */
     private array $connections = [];
 
@@ -47,7 +49,10 @@ final class Streams
     /** @var array<int, bool> */
     private array $ended = [];
 
-    public function __construct(private readonly ClockInterface $clock) {}
+    public function __construct(private readonly ClockInterface $clock)
+    {
+        $this->process = Process::id();
+    }
 
     public function exchange(string $address, int $port, int $id, string $query, int $until): ?string
     {
@@ -103,6 +108,7 @@ final class Streams
                 throw new ResolverClosed();
             }
 
+            $this->inherit();
             $now = (float) $this->clock->now()->format('U.u');
             $kept = $this->connections[$server] ?? null;
 
@@ -126,6 +132,27 @@ final class Streams
                 return null;
             }
         }
+    }
+
+    private function inherit(): void
+    {
+        $process = Process::id();
+
+        if ($process === $this->process) {
+            return;
+        }
+
+        array_push(Inherited::$held, ...array_values($this->connections));
+        $this->connections = [];
+        $this->connecting = [];
+        $this->buffers = [];
+        $this->used = [];
+        $this->answered = [];
+        $this->reading = [];
+        $this->waiting = [];
+        $this->replies = [];
+        $this->ended = [];
+        $this->process = $process;
     }
 
     private function connect(string $server, string $address, int $port, int $until): void

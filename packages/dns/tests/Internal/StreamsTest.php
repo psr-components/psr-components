@@ -17,7 +17,9 @@ use PsrComponents\Clock\SystemClock;
 use PsrComponents\Dns\Exceptions\ResolverClosed;
 use PsrComponents\Dns\Internal\Decoder;
 use PsrComponents\Dns\Internal\Encoder;
+use PsrComponents\Dns\Internal\Inherited;
 use PsrComponents\Dns\Internal\Lost;
+use PsrComponents\Dns\Internal\Process;
 use PsrComponents\Dns\Internal\Streams;
 use PsrComponents\Dns\Tests\Support\NameServer;
 use PsrComponents\Dns\Tests\Support\Query;
@@ -447,3 +449,42 @@ it('throws ResolverClosed once it is closed: in a task that connects, in one tha
 
     expect($seen)->toBe([ResolverClosed::class, ResolverClosed::class, ResolverClosed::class, 1, 1, []]);
 })->with(Scripted::runners(['192.0.2.9' => Scripted::after(0.05, '127.0.0.1')]));
+
+it('sets aside the connections it holds when the process ID changes, opens its own, and leaves those it set aside open when it is closed', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        streamsAnswers(...),
+        static function (NameServer $server): array {
+            Process::$source = static fn(): int => 1;
+            $streams = new Streams(new SystemClock());
+            $first = streamsAsk($streams, $server, 1, 'a.example')();
+            Process::$source = static fn(): int => 2;
+            $seen = [$first, streamsAsk($streams, $server, 2, 'b.example')(), $server->connections, $server->ended, count(Inherited::$held)];
+            $held = Inherited::$held[0] ?? null;
+            $streams->close();
+
+            while ($server->ended === 0) {
+                Task::sleep(0.001);
+            }
+
+            if (!$held instanceof Connection) {
+                return [...$seen, null];
+            }
+
+            $query = Encoder::query(3, 'c.example', 1);
+            $held->write(pack('n', strlen($query)) . $query);
+            $reply = '';
+
+            while ((strlen($reply) < 2 || strlen($reply) < 2 + unpack('n', $reply)[1]) && ($bytes = $held->read(timeout: 5)) !== null && $bytes !== '') {
+                $reply .= $bytes;
+            }
+
+            return [...$seen, streamsRead(substr($reply, 2)), $server->connections, $server->ended];
+        },
+    ));
+
+    expect($seen)->toBe([[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], 2, 0, 1, [3, 'c.example', '192.0.2.3'], 2, 1]);
+})->with(Backends::runners());
+
+it('takes the process ID from getmypid() when no source is set', function (): void {
+    expect(Process::id())->toBe(getmypid());
+});

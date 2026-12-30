@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Dns\Tests\Support;
 
 use PsrComponents\Dns\Internal\Idn;
+use PsrComponents\Dns\Internal\Inherited;
 use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
+use PsrComponents\Dns\Internal\Process;
 
 final class Seams
 {
@@ -26,6 +28,8 @@ final class Seams
         Idn::$converter = null;
         Order::$source = null;
         Platform::$override = null;
+        Process::$source = null;
+        Inherited::$held = [];
         Machine::clean();
     }
 }
