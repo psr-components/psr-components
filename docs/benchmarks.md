@@ -185,7 +185,7 @@ The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and Rea
 | Operation                                                  | psr-components | Revolt    | AMPHP     | React     |
 | ---------------------------------------------------------- | -------------- | --------- | --------- | --------- |
 | Setting and clearing 10,000 timeouts                       | 5607 μs        | 4253 μs   | 7091 μs   | 2884 μs   |
-| 1,000 tasks sleeping 0 to 999 μs each                      | 6300 μs        | 8391 μs   | 11998 μs  | 9287 μs   |
+| 1,000 tasks sleeping 0 to 999 μs each                      | 4139 μs        | 8395 μs   | 12050 μs  | 9107 μs   |
 | Spawning and joining 1,000 tasks                           | 732 μs         | none      | 2708 μs   | 5331 μs   |
 | Starting a loop and running two tasks that each yield once | 17.1 μs        | 32.1 μs   | 42.0 μs   | 20.6 μs   |
 | Passing 10,000 values back and forth between two tasks     | 7631 μs        | none      | 14854 μs  | none      |
@@ -257,14 +257,14 @@ The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in th
 
 | Operation                                           | psr-components | AMPHP    | React    |
 | --------------------------------------------------- | -------------- | -------- | -------- |
-| Decoding a reply of 61 bytes with two A records     | 1.63 μs        | 8.59 μs  | 2.82 μs  |
-| Decoding a reply of 1,089 bytes with 20 TXT records | 10.1 μs        | 51.0 μs  | 22.0 μs  |
-| An A lookup of a new name                           | 30.6 μs        | 61.2 μs  | 32.4 μs  |
-| `resolve()` of a new name                           | 73.8 μs        | 151.4 μs | none     |
-| An A lookup the cache answers                       | 1.81 μs        | 3.70 μs  | 3.62 μs  |
-| 500 A lookups of new names at once                  | 17330 μs       | 35192 μs | 16231 μs |
+| Decoding a reply of 61 bytes with two A records     | 1.61 μs        | 8.60 μs  | 2.73 μs  |
+| Decoding a reply of 1,089 bytes with 20 TXT records | 10.1 μs        | 50.7 μs  | 21.8 μs  |
+| An A lookup of a new name                           | 31.0 μs        | 61.1 μs  | 32.1 μs  |
+| `resolve()` of a new name                           | 73.3 μs        | 147.3 μs | none     |
+| An A lookup the cache answers                       | 1.76 μs        | 3.72 μs  | 3.56 μs  |
+| 500 A lookups of new names at once                  | 13961 μs       | 34199 μs | 15704 μs |
 
-On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks, where ReactPHP's promises need none.
+On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks the first time and reuses the finished Fibers it keeps, up to 512, on every run after, where ReactPHP's promises need none.
 
 With the tracing JIT, in one run of `composer bench:linux:jit` on the same day, which CI reports without gating, psr-components took 1.14 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.09 times on 500 lookups at once:
 
