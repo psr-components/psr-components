@@ -298,8 +298,12 @@ final class Streams
     private function forget(string $server, Connection $connection): void
     {
         $line = spl_object_id($connection);
-        unset($this->connections[$server], $this->buffers[$line], $this->used[$line], $this->answered[$line]);
-        $connection->close();
+        unset($this->buffers[$line], $this->used[$line], $this->answered[$line]);
+
+        if (($this->connections[$server] ?? null) === $connection) {
+            unset($this->connections[$server]);
+            $connection->close();
+        }
     }
 
     private function leave(int $line, int $wire): void
