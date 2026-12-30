@@ -246,7 +246,7 @@ final readonly class Mdns implements Backend
      */
     private static function withdraw(array $records, string $owner, int $type, string $rdata): array
     {
-        return array_values(array_filter($records, static fn(RecordInterface $record): bool => $record->name !== $owner || $record->type !== $type || $record->data !== $rdata));
+        return array_values(array_filter($records, static fn(RecordInterface $record): bool => !Names::same($record->name, $owner) || $record->type !== $type || $record->data !== $rdata));
     }
 
     private static function bare(string $name): string

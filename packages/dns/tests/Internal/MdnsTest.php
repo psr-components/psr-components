@@ -442,6 +442,21 @@ it('drops a record a data reply without the add flag withdraws, and keeps the ot
     ]);
 })->with(Backends::runners());
 
+it('drops a record a data reply withdraws under its owner name in other letters', function (Closure $run): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => [
+            MdnsPeer::code(0),
+            MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.1'), 60),
+            MdnsPeer::reply(72, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.2'), 60),
+            MdnsPeer::reply(72, 0x1, 0, 0, 'EXAMPLE.Com.', 1, (string) inet_pton('192.0.2.2'), 60),
+            MdnsPeer::reply(72, 0x2, 0, 0, 'example.com.', 28, (string) inet_pton('2001:db8::1'), 60),
+        ],
+        static fn(MdnsPeer $peer): array => array_map(mdnsSeen(...), mdnsTo($peer)->addresses('example.com', new Trace())),
+    ));
+
+    expect($seen[0][5] ?? null)->toBe(['192.0.2.1']);
+})->with(Backends::runners());
+
 it('reports each outcome with the system as its source and the socket as its server', function (Closure $run): void {
     $events = new FakeEventDispatcher();
     $run(static fn(): array => MdnsPeer::serve(
