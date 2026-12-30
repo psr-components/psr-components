@@ -49,4 +49,4 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/composer-update
       - name: Run the whole suite with psr_http
-        run: php -d memory_limit=512M -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
+        run: php -d memory_limit=1G -d openssl.cafile= -d openssl.capath= vendor/bin/pest --fail-on-risky --fail-on-warning --fail-on-deprecation
