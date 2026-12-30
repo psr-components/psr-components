@@ -182,7 +182,9 @@ it('refuses a certificate for another name, naming the name it expected, and clo
         expect(static fn() => $client->secure(new TlsClient('other.test', caFile: $certificate->both), timeout: 1))->toThrow(static function (TlsFailed $failed) use ($client): void {
             expect($failed->peer)->toBe($client->remote)
                 ->and($client->remote)->not->toBe('')
-                ->and($failed->getMessage())->toContain('other.test');
+                ->and($failed->getMessage())->toContain('other.test')
+                ->and($failed->reason)->toContain('other.test')
+                ->and($failed->getMessage())->toContain($failed->reason);
         })
             ->and(static fn() => $client->read(timeout: 1))->toThrow(SocketClosed::class);
     }));

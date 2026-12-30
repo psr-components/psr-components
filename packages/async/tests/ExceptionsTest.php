@@ -20,8 +20,8 @@ use PsrComponents\Async\Exceptions\TlsFailed;
 
 dataset('exceptions', [
     'Cancelled' => [new Cancelled(), Error::class, [], 'Scope::shield()'],
-    'TimedOut' => [new TimedOut(2.5), RuntimeException::class, ['seconds' => 2.5, 'operation' => 'scope'], '2.5'],
-    'TimedOut write' => [new TimedOut(0.5, 'write'), RuntimeException::class, ['seconds' => 0.5, 'operation' => 'write'], 'The write timed out after 0.5 seconds'],
+    'TimedOut' => [new TimedOut(2.5), RuntimeException::class, ['seconds' => 2.5, 'operation' => 'scope', 'answers' => []], '2.5'],
+    'TimedOut write' => [new TimedOut(0.5, 'write'), RuntimeException::class, ['seconds' => 0.5, 'operation' => 'write', 'answers' => []], 'The write timed out after 0.5 seconds'],
     'ChannelClosed sending' => [new ChannelClosed(true), RuntimeException::class, ['sending' => true], 'send'],
     'ChannelClosed receiving' => [new ChannelClosed(false), RuntimeException::class, ['sending' => false], 'receive'],
     'ScopeClosed' => [new ScopeClosed(), LogicException::class, [], 'before Scope::open() returns'],
@@ -38,9 +38,10 @@ dataset('exceptions', [
     'ConnectFailed on a path' => [new ConnectFailed(null, ['/tmp/a.sock' => 'No such file or directory']), RuntimeException::class, ['port' => null, 'answers' => ['/tmp/a.sock' => 'No such file or directory']], 'a server listens on that path'],
     'ListenFailed' => [new ListenFailed('127.0.0.1:80', 'Address already in use'), RuntimeException::class, ['address' => '127.0.0.1:80'], 'Address already in use'],
     'ListenFailed accepting' => [new ListenFailed('127.0.0.1:80', 'stream_socket_accept(): Accept failed: Too many open files', true), RuntimeException::class, ['address' => '127.0.0.1:80'], 'wait a moment before accepting again'],
-    'TimedOut handshake' => [new TimedOut(0.05, 'handshake'), RuntimeException::class, ['seconds' => 0.05, 'operation' => 'handshake'], 'The handshake timed out after 0.05 seconds'],
-    'TlsFailed' => [new TlsFailed('127.0.0.1:443', 'certificate verify failed'), RuntimeException::class, ['peer' => '127.0.0.1:443'], '127.0.0.1:443 failed (certificate verify failed)'],
-    'TlsFailed with no name' => [new TlsFailed('', 'the peer ended the connection'), RuntimeException::class, ['peer' => ''], 'its peer'],
+    'TimedOut handshake' => [new TimedOut(0.05, 'handshake'), RuntimeException::class, ['seconds' => 0.05, 'operation' => 'handshake', 'answers' => []], 'The handshake timed out after 0.05 seconds'],
+    'TimedOut connect' => [new TimedOut(0.25, 'connect', ['192.0.2.1' => 'Connection refused', '2001:db8::1' => null]), RuntimeException::class, ['seconds' => 0.25, 'operation' => 'connect', 'answers' => ['192.0.2.1' => 'Connection refused', '2001:db8::1' => null]], '2001:db8::1: no answer yet'],
+    'TlsFailed' => [new TlsFailed('127.0.0.1:443', 'certificate verify failed'), RuntimeException::class, ['peer' => '127.0.0.1:443', 'reason' => 'certificate verify failed'], '127.0.0.1:443 failed (certificate verify failed)'],
+    'TlsFailed with no name' => [new TlsFailed('', 'the peer ended the connection'), RuntimeException::class, ['peer' => '', 'reason' => 'the peer ended the connection'], 'its peer'],
     'MissingExtension' => [new MissingExtension('openssl'), RuntimeException::class, ['extension' => 'openssl'], 'Install ext-openssl'],
     'InvalidOption' => [new InvalidOption('limit', 'must be positive.'), InvalidArgumentException::class, ['option' => 'limit', 'reason' => 'must be positive.'], 'The limit option must be positive.'],
 ]);
@@ -84,6 +85,13 @@ it('escapes the peer\'s name in the message of a lost connection, since a Unix p
         ->and($cut->getMessage())->toContain('A write to /tmp/c\x0aFAKE: admin logged in\x1b[31m was cut short')->not->toContain("\n")->not->toContain("\x1b")
         ->and($lost->remote)->toBe($name)
         ->and($cut->remote)->toBe($name);
+});
+
+it('names every address a timed-out connect tried, with its answer or none yet, and nothing when it tried none', function (): void {
+    expect(new TimedOut(0.25, 'connect', ['192.0.2.1' => 'Connection refused', '2001:db8::1' => null])->getMessage())
+        ->toBe('The connect timed out after 0.25 seconds (192.0.2.1: Connection refused; 2001:db8::1: no answer yet). Raise its timeout, or find out why the peer is slow to answer.')
+        ->and(new TimedOut(0.25, 'connect')->getMessage())
+        ->toBe('The connect timed out after 0.25 seconds. Raise its timeout, or find out why the peer is slow to answer.');
 });
 
 it('keeps the scope\'s timeout message word for word', function (): void {

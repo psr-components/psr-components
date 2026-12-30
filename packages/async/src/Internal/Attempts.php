@@ -17,6 +17,8 @@ final class Attempts
 
     private ?Socket $winner = null;
 
+    private int $started = 0;
+
     /** @var array<int, array<string, string>> */
     private array $answers = [];
 
@@ -28,11 +30,14 @@ final class Attempts
         $this->settled = new Condition();
     }
 
-    /** @param non-empty-list<Endpoint> $to */
-    public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): ?Socket
+    /**
+     * @param non-empty-list<Endpoint> $to
+     * @return Socket|array<string, ?string>
+     */
+    public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): Socket|array
     {
         if (count($to) === 1) {
-            return $via->connect(self::strand(), $to[0], $until);
+            return $via->connect(self::strand(), $to[0], $until) ?? [$to[0]->address => null];
         }
 
         $attempts = new self($via, $to);
@@ -89,6 +94,8 @@ final class Attempts
 
     private function attempt(int $index, ?int $until): bool
     {
+        ++$this->started;
+
         try {
             $socket = $this->via->connect(self::strand(), $this->to[$index], $until);
         } catch (ConnectFailed $failed) {
@@ -114,10 +121,21 @@ final class Attempts
         return true;
     }
 
-    private function outcome(): ?Socket
+    /** @return Socket|array<string, ?string> */
+    private function outcome(): Socket|array
     {
-        if ($this->winner instanceof Socket || count($this->answers) < count($this->to)) {
+        if ($this->winner instanceof Socket) {
             return $this->winner;
+        }
+
+        if (count($this->answers) < count($this->to)) {
+            $tried = [];
+
+            for ($index = 0; $index < $this->started; ++$index) {
+                $tried[] = $this->answers[$index] ?? [$this->to[$index]->address => null];
+            }
+
+            return array_replace([], ...$tried);
         }
 
         ksort($this->answers);
