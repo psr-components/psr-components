@@ -425,6 +425,14 @@ it('refuses from the constructor what Config refuses', function (array $argument
     'attempts below 1' => [['servers' => ['192.0.2.53'], 'attempts' => 0], 'attempts'],
 ]);
 
+it('tells an empty server list to name a server or use Resolver::system()', function (): void {
+    $seen = resolverAttempt(static fn(): Resolver => new Resolver(servers: []));
+
+    expect($seen)->toBeInstanceOf(InvalidOption::class)
+        ->and($seen->getMessage())->toContain('give at least one server, or use Resolver::system() for the machine\'s own')
+        ->and($seen->getMessage())->not->toContain('leave it out');
+});
+
 it('refuses a name that cannot be a DNS name before anything is asked', function (Closure $run, Closure $call): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),

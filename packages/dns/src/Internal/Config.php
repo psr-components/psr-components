@@ -40,7 +40,7 @@ final readonly class Config
         }
 
         if ($parsed === []) {
-            throw new InvalidOption('servers', "is empty; give at least one server, or leave it out to use the machine's own");
+            throw new InvalidOption('servers', "is empty; give at least one server, or use Resolver::system() for the machine's own");
         }
 
         $names = [];
