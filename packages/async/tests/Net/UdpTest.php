@@ -453,6 +453,7 @@ it('throws SocketClosed from a receive with no timeout whose datagram arrives as
         Task::pass();
         fwrite($far, 'x');
         $a->send('arrived', $b->local, timeout: 1);
+        usleep(20_000);
 
         return [$closer->await(), $receiving->await()];
     }, timeout: 2));
