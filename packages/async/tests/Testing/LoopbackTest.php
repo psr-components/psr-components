@@ -134,3 +134,31 @@ it('opens no descriptor', function (): void {
 
     expect(count(get_resources('stream')))->toBe($before)->and($pair)->toHaveCount(2);
 });
+
+it('times out a write that offers the owed bytes when the connection takes none of them, and leaves them owed and the connection writing', function (): void {
+    [$seen] = Virtual::run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$a, $b] = Loopback::pair(1);
+        $a->write('f');
+        $seen = [$a->writeSome('x', timeout: 0)];
+
+        try {
+            $a->write('xz', timeout: 5);
+        } catch (TimedOut $timedOut) {
+            $seen[] = $timedOut->operation;
+        }
+
+        try {
+            $a->writeSome('q', timeout: 0);
+        } catch (InvalidOption $refused) {
+            $seen[] = $refused->option;
+        }
+
+        $reading = $scope->spawn(static fn(): string => $b->read() . $b->read() . $b->read());
+        $a->write('xy');
+        $seen[] = $reading->await();
+
+        return $seen;
+    }));
+
+    expect($seen)->toBe([0, 'write', 'bytes', 'fxy']);
+});

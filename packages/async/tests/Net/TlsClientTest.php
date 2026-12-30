@@ -1069,7 +1069,89 @@ it('never cuts a TLS connection when writeSome times out after OpenSSL took a re
         ->and($received)->toBe($bytes . 'end');
 })->with(Backends::runners());
 
-it('delivers on close the counted bytes and at most the one record OpenSSL was holding, never anything else', function (Closure $run): void {
+it('lets no byte leave that a count does not name when the writer keeps only the owed bytes after every short count and replaces the rest, while the peer reads in small uneven steps from 16 KiB socket buffers', function (Closure $run, string $via): void {
+    if (!extension_loaded('sockets')) {
+        $this->markTestSkipped('ext-sockets is not loaded, so the socket buffers cannot be made small');
+    }
+
+    [$checked, $mismatch, $shorts, $left] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($via): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both], buffers: 16384);
+        $random = new Random\Randomizer(new Random\Engine\Mt19937(20_261_230));
+        $stamp = 0;
+        $fresh = static function (int $length) use (&$stamp): string {
+            $bytes = '';
+
+            while (strlen($bytes) < $length) {
+                $bytes .= sprintf('%07d|', $stamp++);
+            }
+
+            return substr($bytes, 0, $length);
+        };
+        $expected = '';
+        $checked = 0;
+        $mismatch = null;
+        $done = false;
+        $reader = $scope->spawn(static function () use ($far, $random, &$expected, &$checked, &$mismatch, &$done): void {
+            $until = hrtime(true) + 30_000_000_000;
+
+            while ((!$done || $expected !== '') && hrtime(true) < $until) {
+                $bytes = (string) @fread($far, $random->getInt(1, 12_000));
+                $length = strlen($bytes);
+
+                if ($length > 0) {
+                    if ($mismatch === null && strncmp($bytes, $expected, $length) !== 0) {
+                        $mismatch = $checked + strspn($bytes ^ substr($expected, 0, $length), "\0");
+                    }
+
+                    $expected = substr($expected, $length);
+                    $checked += $length;
+                }
+
+                Task::pass();
+            }
+        });
+        $offer = $fresh(65_536);
+        $shorts = 0;
+
+        while ($shorts < 600) {
+            $taken = $client->writeSome($offer, timeout: 0);
+            $expected .= substr($offer, 0, $taken);
+
+            if ($taken === strlen($offer)) {
+                $offer = $fresh($random->getInt(32_768, 98_304));
+
+                continue;
+            }
+
+            ++$shorts;
+            $kept = substr($offer, $taken, 16_384);
+
+            if ($via === 'write' && $shorts % 2 === 0) {
+                $whole = $kept . $fresh($random->getInt(32_768, 98_304));
+                $expected .= $whole;
+                $client->write($whole, timeout: 10);
+                $offer = $fresh($random->getInt(32_768, 98_304));
+            } else {
+                $offer = $kept . $fresh($random->getInt(32_768, 98_304));
+            }
+
+            Task::pass();
+        }
+
+        $expected .= $offer;
+        $client->write($offer, timeout: 10);
+        $done = true;
+        $reader->await();
+        $client->close();
+
+        return [$checked, $mismatch, $shorts, strlen($expected)];
+    }));
+
+    expect($mismatch)->toBeNull()->and($shorts)->toBe(600)->and($checked)->toBeGreaterThan(0)->and($left)->toBe(0);
+})->with(Backends::runners())->with(['writeSome', 'write']);
+
+it('delivers on close the bytes counted and at most the owed bytes after them, never anything else', function (Closure $run): void {
     $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 2_097_151)));
     [$counted, $received] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes): array {
         $certificate = Certificates::issue(['localhost']);

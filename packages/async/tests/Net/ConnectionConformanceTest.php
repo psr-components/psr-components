@@ -845,7 +845,12 @@ it('refuses a write that does not begin with the bytes the last writeSome left u
         [$a, $b] = $pair();
         [$fill, $owed] = Sockets::fill($a);
         $offered = $owed . str_repeat('-', 4_194_304) . 'abc';
-        $taken = $a->writeSome($offered, timeout: 0);
+        $taken = 0;
+
+        do {
+            $count = $a->writeSome(substr($offered, $taken), timeout: 0);
+            $taken += $count;
+        } while ($count > 0);
         $refusals = [];
 
         foreach ([static fn(): int => $a->writeSome('zzz', timeout: 0), static fn() => $a->write('zzz', timeout: 0)] as $attempt) {
@@ -898,7 +903,12 @@ it('takes an empty write as a no-op while bytes are owed, and still owes them', 
         [$a, $b] = $pair();
         [$fill, $owed] = Sockets::fill($a);
         $offered = $owed . str_repeat('-', 4_194_304) . 'abc';
-        $taken = $a->writeSome($offered, timeout: 0);
+        $taken = 0;
+
+        do {
+            $count = $a->writeSome(substr($offered, $taken), timeout: 0);
+            $taken += $count;
+        } while ($count > 0);
         $a->write('');
         $empty = $a->writeSome('');
         $refused = null;
@@ -973,7 +983,12 @@ it('refuses to secure a connection while bytes a writeSome left uncounted are ow
         [$a, $b] = $pair();
         [$fill, $owed] = Sockets::fill($a);
         $offered = $owed . str_repeat('-', 4_194_304);
-        $taken = $a->writeSome($offered, timeout: 0);
+        $taken = 0;
+
+        do {
+            $count = $a->writeSome(substr($offered, $taken), timeout: 0);
+            $taken += $count;
+        } while ($count > 0);
         $refused = null;
         $message = '';
 
@@ -1000,6 +1015,28 @@ it('refuses to secure a connection while bytes a writeSome left uncounted are ow
         ->and($tls)->toBeNull()
         ->and($intact)->toBeTrue();
 })->with(Carriers::only('tcp'));
+
+it('writes an offer of 8 MiB to a peer that reads freely in a few calls, never 16 KiB at a time', function (Closure $run, Closure $pair): void {
+    [$calls, $intact] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        $big = str_repeat('0123456789abcdef', 524_288);
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $big): array {
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($big)));
+            $calls = 0;
+            $offset = 0;
+
+            while ($offset < strlen($big)) {
+                $offset += $a->writeSome(substr($big, $offset), timeout: 5);
+                ++$calls;
+            }
+
+            return [$calls, $reading->await() === $big];
+        });
+    });
+
+    expect($calls)->toBeLessThanOrEqual(128)->and($intact)->toBeTrue();
+})->with(Carriers::only('tcp', 'tls'));
 
 it('returns 0 for an empty string without waiting, on a full connection too', function (Closure $run, Closure $pair): void {
     $seen = $run(static function () use ($pair): array {

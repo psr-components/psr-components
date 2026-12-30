@@ -20,8 +20,6 @@ use SensitiveParameterValue;
 /** @internal */
 final readonly class StreamOperations implements Operations
 {
-    private const int CHUNK = 262_144;
-
     private const string UNANSWERED = 'refused or unreachable';
 
     private const int FIRST_PAUSE = 1_000_000;
@@ -324,7 +322,7 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
-        $chunk = $offset === 0 && strlen($bytes) <= self::CHUNK ? $bytes : substr($bytes, $offset, self::CHUNK);
+        $chunk = $offset === 0 && strlen($bytes) <= Socket::CHUNK ? $bytes : substr($bytes, $offset, Socket::CHUNK);
         $taken = false;
         $run = 0;
 
