@@ -23,6 +23,8 @@ final class Socket
 
     public bool $drained = false;
 
+    public string $owed = '';
+
     public ?Strand $reading = null;
 
     public ?Strand $writing = null;

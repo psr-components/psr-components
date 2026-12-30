@@ -16,6 +16,8 @@ use Throwable;
 
 final class Connection
 {
+    private const int OWED = 16_384;
+
     public readonly string $local;
 
     public readonly string $remote;
@@ -92,6 +94,11 @@ final class Connection
                 throw new ConnectionLost($this->remote, cut: true);
             }
 
+            if ($socket->owed !== '' && $bytes !== '') {
+                self::refuseUnowed($socket, $bytes);
+                $socket->owed = '';
+            }
+
             while ($offset < $length) {
                 $written = $socket->via->write($strand, $socket, $bytes, $offset, $until);
 
@@ -106,6 +113,49 @@ final class Connection
                 $socket->cut = true;
             }
 
+            $socket->end(true);
+        }
+    }
+
+    public function writeSome(string $bytes, float|int|null $timeout = null): int
+    {
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            return Loop::outside(fn(): int => $this->writeSome($bytes, $timeout));
+        }
+
+        $socket = $this->socket;
+        $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout), $socket->clocked ? $strand->loop : null);
+
+        if ($bytes === '' || !$socket->begin($strand, true, $until)) {
+            return 0;
+        }
+
+        try {
+            if ($socket->lost || $socket->gone) {
+                throw new ConnectionLost($this->remote);
+            }
+
+            if ($socket->cut) {
+                throw new ConnectionLost($this->remote, cut: true);
+            }
+
+            if ($socket->owed !== '') {
+                self::refuseUnowed($socket, $bytes);
+            }
+
+            $taken = 0;
+
+            try {
+                $taken = $socket->via->write($strand, $socket, $bytes, 0, $until);
+            } finally {
+                $socket->owed = $taken < strlen($bytes) ? substr($bytes, $taken, self::OWED) : '';
+                $socket->cut = false;
+            }
+
+            return $taken;
+        } finally {
             $socket->end(true);
         }
     }
@@ -144,6 +194,10 @@ final class Connection
                         throw new InvalidOption('tls', 'is already in effect on this connection; secure a connection once, right after it opens or when its protocol upgrades');
                     }
 
+                    if ($socket->owed !== '') {
+                        throw new InvalidOption('tls', sprintf('cannot start while the %d bytes the last writeSome() left uncounted on this connection are still owed; finish the short write first by offering the unwritten remainder, then secure the connection', strlen($socket->owed)));
+                    }
+
                     $socket->tls = $socket->via->handshake($strand, $socket, $tls, $until);
                     $info = $socket->tls;
                 }
@@ -174,5 +228,12 @@ final class Connection
     public function close(): void
     {
         $this->socket->close();
+    }
+
+    private static function refuseUnowed(Socket $socket, string $bytes): void
+    {
+        if (!str_starts_with($bytes, $socket->owed)) {
+            throw new InvalidOption('bytes', sprintf('must begin with the %d bytes the last writeSome() left uncounted on this connection, since the connection may already hold part of them; offer the unwritten remainder first, then any new bytes', strlen($socket->owed)));
+        }
     }
 }

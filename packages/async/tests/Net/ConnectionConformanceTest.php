@@ -7,6 +7,7 @@ use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
@@ -718,11 +719,357 @@ it('lets other tasks run when it writes to a peer that is always ready', functio
     expect($runs)->toBeGreaterThanOrEqual(7);
 })->with(Carriers::all());
 
+it('writes as many leading bytes as the connection takes now and returns how many', function (Closure $run, Closure $pair): void {
+    $bytes = str_repeat('abcdefgh', 1_048_576);
+    [$taken, $received, $more] = $run(static function () use ($pair, $bytes): array {
+        [$a, $b] = $pair();
+        $taken = $a->writeSome($bytes, timeout: 0);
+        $received = Sockets::receive($b, $taken);
+
+        return [$taken, $received, $b->read(timeout: 0.05)];
+    });
+
+    expect($taken)->toBeGreaterThan(0)->toBeLessThan(strlen($bytes))
+        ->and($received)->toBe(substr($bytes, 0, $taken))
+        ->and($more)->toBeNull();
+})->with(Carriers::all());
+
+it('returns 0 at timeout: 0 on a connection that gained no room over a wait of 0.3 s, past the 200 ms a delayed ACK can take, takes nothing, without suspending, and the connection still works', function (Closure $run, Closure $pair): void {
+    [$last, $passes, $intact, $tail] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        [$fill, $owed] = Sockets::fill($a, settle: 0.3);
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $fill, $owed): array {
+            $passes = 0;
+            $done = false;
+            $scope->spawn(static function () use (&$passes, &$done): void {
+                while (!$done) {
+                    ++$passes;
+                    Task::pass();
+                }
+            });
+            $last = $a->writeSome($owed . 'x', timeout: 0);
+            $seen = $passes;
+            $done = true;
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($fill) + strlen($owed) + 2));
+            $a->write($owed . 'xy');
+            $received = $reading->await();
+
+            return [$last, $seen, str_starts_with($received, $fill), substr($received, strlen($fill)) === $owed . 'xy'];
+        });
+    });
+
+    expect($last)->toBe(0)->and($passes)->toBe(0)->and($intact)->toBeTrue()->and($tail)->toBeTrue();
+})->with(Carriers::all());
+
+it('returns 0 when its timeout of 0.05 s passes with nothing taken on a connection that gained no room over a wait of 0.3 s, past the 200 ms a delayed ACK can take, and leaves the connection writing and reading', function (Closure $run, Closure $pair): void {
+    [$result, $waited, $intact, $tail, $back] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        [$fill, $owed] = Sockets::fill($a, settle: 0.3);
+        $began = hrtime(true);
+        $result = $a->writeSome($owed . 'x', timeout: 0.05);
+        $waited = hrtime(true) - $began;
+        $received = Scope::open(static function (Scope $scope) use ($a, $b, $fill, $owed): string {
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($fill) + strlen($owed) + 2));
+            $a->write($owed . 'xy');
+
+            return $reading->await();
+        });
+        $b->write('back');
+
+        return [$result, $waited, str_starts_with($received, $fill), substr($received, strlen($fill)) === $owed . 'xy', $a->read(timeout: 1)];
+    });
+
+    expect($result)->toBe(0)
+        ->and($waited)->toBeGreaterThanOrEqual(50_000_000)->toBeLessThan(1_000_000_000)
+        ->and($intact)->toBeTrue()
+        ->and($tail)->toBeTrue()
+        ->and($back)->toBe('back');
+})->with(Carriers::all());
+
+it('delivers each byte once when the caller offers the unwritten remainder again while the peer reads', function (Closure $run, Closure $pair): void {
+    $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 1_048_575)));
+    $received = $run(static function () use ($pair, $bytes): string {
+        [$a, $b] = $pair();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $bytes): string {
+            $scope->spawn(static function () use ($a, $bytes): void {
+                $offset = 0;
+
+                while ($offset < strlen($bytes)) {
+                    $offset += $a->writeSome(substr($bytes, $offset), timeout: 5);
+                }
+            });
+
+            return Sockets::receive($b, strlen($bytes));
+        });
+    });
+
+    expect($received)->toBe($bytes);
+})->with(Carriers::all());
+
+it('leaves the connection usable when its task is cancelled while it waits for room', function (Closure $run, Closure $pair): void {
+    [$thrown, $intact] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        $payload = str_repeat('0123456789abcdef', 2_097_152);
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $payload): array {
+            $offset = 0;
+            $writer = $scope->spawn(static function () use ($a, $payload, &$offset): never {
+                for (;;) {
+                    $offset += $a->writeSome(substr($payload, $offset, 65_536));
+                }
+            });
+            Task::sleep(0.05);
+            $writer->cancel();
+            $thrown = null;
+
+            try {
+                $writer->await();
+            } catch (Cancelled $cancelled) {
+                $thrown = $cancelled;
+            }
+
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, $offset + 65_537));
+            $a->write(substr($payload, $offset, 65_536) . 'z');
+
+            return [$thrown, $reading->await() === substr($payload, 0, $offset + 65_536) . 'z'];
+        });
+    });
+
+    expect($thrown)->toBeInstanceOf(Cancelled::class)->and($intact)->toBeTrue();
+})->with(Carriers::all());
+
+it('refuses a write that does not begin with the bytes the last writeSome left uncounted, and takes them once they are offered', function (Closure $run, Closure $pair): void {
+    [$refusals, $intact, $tail] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        [$fill, $owed] = Sockets::fill($a);
+        $offered = $owed . str_repeat('-', 4_194_304) . 'abc';
+        $taken = $a->writeSome($offered, timeout: 0);
+        $refusals = [];
+
+        foreach ([static fn(): int => $a->writeSome('zzz', timeout: 0), static fn() => $a->write('zzz', timeout: 0)] as $attempt) {
+            try {
+                $attempt();
+            } catch (InvalidOption $refused) {
+                $refusals[] = $refused->option;
+            }
+        }
+
+        $sent = $fill . substr($offered, 0, $taken);
+        $rest = substr($offered, $taken) . 'd';
+        $received = Scope::open(static function (Scope $scope) use ($a, $b, $sent, $rest): string {
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($sent) + strlen($rest)));
+            $a->write($rest);
+
+            return $reading->await();
+        });
+
+        return [$refusals, $received === $sent . $rest, substr($received, -4)];
+    });
+
+    expect($refusals)->toBe(['bytes', 'bytes'])->and($intact)->toBeTrue()->and($tail)->toBe('abcd');
+})->with(Carriers::all());
+
+it('owes nothing after a call that attempted no write', function (Closure $run, Closure $pair): void {
+    $large = str_repeat('w', 8 * 1_048_576);
+    [$result, $received] = $run(static function () use ($pair, $large): array {
+        [$a, $b] = $pair();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $large): array {
+            $writer = $scope->spawn(static function () use ($a, $large): void {
+                $a->write($large);
+            });
+            Task::pass();
+            $result = $a->writeSome('x', timeout: 0);
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($large) + 1));
+            $writer->await();
+            $a->write('y');
+
+            return [$result, $reading->await()];
+        });
+    });
+
+    expect($result)->toBe(0)->and($received)->toEndWith('y')->and(strlen($received))->toBe(strlen($large) + 1);
+})->with(Carriers::all());
+
+it('takes an empty write as a no-op while bytes are owed, and still owes them', function (Closure $run, Closure $pair): void {
+    [$empty, $refused, $intact] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        [$fill, $owed] = Sockets::fill($a);
+        $offered = $owed . str_repeat('-', 4_194_304) . 'abc';
+        $taken = $a->writeSome($offered, timeout: 0);
+        $a->write('');
+        $empty = $a->writeSome('');
+        $refused = null;
+
+        try {
+            $a->write('zzz', timeout: 0);
+        } catch (InvalidOption $refusal) {
+            $refused = $refusal->option;
+        }
+
+        $sent = $fill . substr($offered, 0, $taken);
+        $rest = substr($offered, $taken) . 'd';
+        $received = Scope::open(static function (Scope $scope) use ($a, $b, $sent, $rest): string {
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($sent) + strlen($rest)));
+            $a->write($rest);
+
+            return $reading->await();
+        });
+
+        return [$empty, $refused, $received === $sent . $rest];
+    });
+
+    expect($empty)->toBe(0)->and($refused)->toBe('bytes')->and($intact)->toBeTrue();
+})->with(Carriers::all());
+
+it('never throws Cancelled at timeout: 0 in a task that was cancelled before the call, and returns its count', function (Closure $run, Closure $pair): void {
+    [$seen, $intact] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b): array {
+            $seen = [];
+            $filled = '';
+            $offered = '';
+            $writer = $scope->spawn(static function () use ($a, &$seen, &$filled, &$offered): void {
+                try {
+                    Task::sleep(10);
+                } catch (Cancelled) {
+                    $seen[] = 'cancelled';
+                }
+
+                $seen[] = $a->writeSome('x', timeout: 0);
+                [$filled, $owed] = Sockets::fill($a);
+                $offered = $owed . 'y';
+                $seen[] = $a->writeSome($offered, timeout: 0);
+            });
+            Task::pass();
+            $writer->cancel();
+
+            try {
+                $writer->await();
+            } catch (Cancelled) {
+                $seen[] = 'awaited';
+            }
+
+            $counted = is_int($seen[2] ?? null) ? $seen[2] : 0;
+            $expected = 'x' . $filled . $offered;
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($expected)));
+            $a->write(substr($offered, $counted));
+
+            return [$seen, $reading->await() === $expected];
+        });
+    });
+
+    expect(array_slice($seen, 0, 2))->toBe(['cancelled', 1])
+        ->and($seen[2] ?? null)->toBeInt()
+        ->and(count($seen))->toBe(3)
+        ->and($intact)->toBeTrue();
+})->with(Carriers::all());
+
+it('refuses to secure a connection while bytes a writeSome left uncounted are owed, and leaves it as it was', function (Closure $run, Closure $pair): void {
+    [$refused, $message, $tls, $intact] = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        [$fill, $owed] = Sockets::fill($a);
+        $offered = $owed . str_repeat('-', 4_194_304);
+        $taken = $a->writeSome($offered, timeout: 0);
+        $refused = null;
+        $message = '';
+
+        try {
+            $a->secure(new TlsClient('localhost'), timeout: 1);
+        } catch (InvalidOption $refusal) {
+            $refused = $refusal->option;
+            $message = $refusal->getMessage();
+        }
+
+        $sent = $fill . $offered;
+        $received = Scope::open(static function (Scope $scope) use ($a, $b, $sent, $offered, $taken): string {
+            $reading = $scope->spawn(static fn(): string => Sockets::receive($b, strlen($sent)));
+            $a->write(substr($offered, $taken));
+
+            return $reading->await();
+        });
+
+        return [$refused, $message, $a->tls, $received === $sent];
+    });
+
+    expect($refused)->toBe('tls')
+        ->and($message)->toContain('writeSome()')->toContain('finish the short write first')
+        ->and($tls)->toBeNull()
+        ->and($intact)->toBeTrue();
+})->with(Carriers::only('tcp'));
+
+it('returns 0 for an empty string without waiting, on a full connection too', function (Closure $run, Closure $pair): void {
+    $seen = $run(static function () use ($pair): array {
+        [$a, $b] = $pair();
+        $empty = $a->writeSome('');
+        Sockets::fill($a);
+
+        return [$empty, $a->writeSome('')];
+    });
+
+    expect($seen)->toBe([0, 0]);
+})->with(Carriers::all());
+
+it('returns 0 at timeout: 0 while another task holds the write side', function (Closure $run, Closure $pair): void {
+    $large = str_repeat('w', 8 * 1_048_576);
+    [$result, $received] = $run(static function () use ($pair, $large): array {
+        [$a, $b] = $pair();
+
+        return Scope::open(static function (Scope $scope) use ($a, $b, $large): array {
+            $scope->spawn(static function () use ($a, $large): void {
+                $a->write($large);
+            });
+            Task::pass();
+            $result = $a->writeSome('x', timeout: 0);
+            $received = Sockets::receive($b, strlen($large));
+
+            return [$result, $received . ($b->read(timeout: 0.05) ?? '')];
+        });
+    });
+
+    expect($result)->toBe(0)->and($received === $large)->toBeTrue();
+})->with(Carriers::all());
+
+it('throws ConnectionLost once a write has cut the connection', function (Closure $run, Closure $pair): void {
+    $run(static function () use ($pair): void {
+        [$a, $b] = $pair();
+
+        expect(static fn() => $a->write(str_repeat('a', 8 * 1_048_576), timeout: 0.02))->toThrow(TimedOut::class)
+            ->and(static fn() => $a->writeSome('x'))->toThrow(static function (ConnectionLost $lost): void {
+                expect($lost->cut)->toBeTrue();
+            });
+    });
+})->with(Carriers::all());
+
+it('throws ConnectionLost when the peer is gone, SocketClosed once closed, and InvalidOption for a negative timeout', function (Closure $run, Closure $pair): void {
+    $run(static function () use ($pair): void {
+        [$a, $b] = $pair();
+        $b->close();
+        $lost = Sockets::lose(static fn(): int => $a->writeSome('x'));
+
+        expect($lost)->toBeInstanceOf(ConnectionLost::class)
+            ->and($lost?->cut)->toBeFalse()
+            ->and(static fn() => $a->writeSome('x'))->toThrow(ConnectionLost::class)
+            ->and(static fn() => $a->writeSome('x', timeout: -1))->toThrow(static function (InvalidOption $refused): void {
+                expect($refused->option)->toBe('timeout');
+            });
+
+        $a->close();
+
+        expect(static fn() => $a->writeSome('x'))->toThrow(SocketClosed::class);
+    });
+})->with(Carriers::all());
+
 it('works outside a runtime', function (Closure $run, Closure $pair): void {
     [$a, $b] = $pair();
     $a->write('outside');
 
-    expect($b->read())->toBe('outside');
+    expect($b->read())->toBe('outside')
+        ->and($a->writeSome('x'))->toBe(1)
+        ->and($b->read())->toBe('x');
 
     $a->close();
 

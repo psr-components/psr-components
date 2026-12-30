@@ -985,6 +985,126 @@ it('cuts a TLS write short when OpenSSL took a record and the write then timed o
     ])->and($warnings)->toBe([]);
 })->with(Backends::runners())->with(['timed out', 'cancelled']);
 
+it('finishes the record OpenSSL was holding when the caller offers the remainder again, each byte once', function (Closure $run): void {
+    $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 1_048_575)));
+    [$received, $zeros] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $reading = $scope->spawn(static function () use ($far, $bytes): string {
+            $received = '';
+            $until = hrtime(true) + 10_000_000_000;
+
+            while (strlen($received) < strlen($bytes) + 3 && hrtime(true) < $until) {
+                $received .= (string) @fread($far, 65_536);
+                Task::sleep(0.001);
+            }
+
+            return $received;
+        });
+        $offset = 0;
+        $zeros = 0;
+
+        while ($offset < strlen($bytes)) {
+            $taken = $client->writeSome(substr($bytes, $offset), timeout: 0);
+
+            if ($taken === 0) {
+                ++$zeros;
+                Task::sleep(0.001);
+            }
+
+            $offset += $taken;
+        }
+
+        $client->write('end', timeout: 5);
+        $received = $reading->await();
+        $client->close();
+
+        return [$received, $zeros];
+    }));
+
+    expect($zeros)->toBeGreaterThan(0)->and($received)->toBe($bytes . 'end');
+})->with(Backends::runners());
+
+it('never cuts a TLS connection when writeSome times out after OpenSSL took a record', function (Closure $run): void {
+    $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 2_097_151)));
+    [$thrown, $counted, $received] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $counted = 0;
+
+        do {
+            $taken = $client->writeSome(substr($bytes, $counted), timeout: 0.05);
+            $counted += $taken;
+        } while ($taken > 0);
+
+        $reading = $scope->spawn(static function () use ($far, $bytes): string {
+            $received = '';
+            $until = hrtime(true) + 10_000_000_000;
+
+            while (strlen($received) < strlen($bytes) + 3 && hrtime(true) < $until) {
+                $received .= (string) @fread($far, 65_536);
+                Task::sleep(0.001);
+            }
+
+            return $received;
+        });
+        $thrown = null;
+
+        try {
+            $client->write(substr($bytes, $counted) . 'end', timeout: 10);
+        } catch (Throwable $failed) {
+            $thrown = $failed;
+        }
+
+        $received = $reading->await();
+        $client->close();
+
+        return [$thrown, $counted, $received];
+    }));
+
+    expect($thrown)->toBeNull()
+        ->and($counted)->toBeGreaterThan(0)->toBeLessThan(strlen($bytes))
+        ->and($received)->toBe($bytes . 'end');
+})->with(Backends::runners());
+
+it('delivers on close the counted bytes and at most the one record OpenSSL was holding, never anything else', function (Closure $run): void {
+    $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 2_097_151)));
+    [$counted, $received] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both]);
+        $counted = 0;
+
+        do {
+            $taken = $client->writeSome(substr($bytes, $counted), timeout: 0);
+            $counted += $taken;
+        } while ($taken > 0);
+
+        $client->close();
+        $received = '';
+        $until = hrtime(true) + 5_000_000_000;
+
+        while (hrtime(true) < $until) {
+            $read = @fread($far, 65_536);
+
+            if ($read === false || ($read === '' && feof($far))) {
+                break;
+            }
+
+            $received .= $read;
+
+            if ($read === '') {
+                Task::sleep(0.001);
+            }
+        }
+
+        return [$counted, $received];
+    }));
+
+    expect($counted)->toBeGreaterThan(0)->toBeLessThan(strlen($bytes))
+        ->and(str_starts_with($bytes, $received))->toBeTrue()
+        ->and(strlen($received))->toBeGreaterThanOrEqual($counted)->toBeLessThanOrEqual($counted + 16_384);
+})->with(Backends::runners());
+
 it('paces a secured write that moves nothing although its socket is reported writable, as when OpenSSL waits to read from a peer that renegotiates and withholds its answer: it pauses 1 ms and then twice as long before each write, never more than 50 ms, until the timeout, and is cut', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         $certificate = Certificates::issue(['localhost']);

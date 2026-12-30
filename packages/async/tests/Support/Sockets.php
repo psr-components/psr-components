@@ -10,9 +10,12 @@ use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Task;
+use RuntimeException;
 
 final class Sockets
 {
+    private const int SETTLES = 10;
+
     /** @return array{Connection, Connection} */
     public static function pair(): array
     {
@@ -53,6 +56,46 @@ final class Sockets
         }
 
         return true;
+    }
+
+    /** @return array{string, string} */
+    public static function fill(Connection $connection, float $settle = 0.0): array
+    {
+        $chunk = str_repeat('f', 65_536);
+        $pending = $chunk;
+        $filled = '';
+        $waits = 0;
+
+        for (;;) {
+            $gained = false;
+
+            while (($taken = $connection->writeSome($pending, timeout: 0)) > 0) {
+                $filled .= substr($pending, 0, $taken);
+                $pending = $taken < strlen($pending) ? substr($pending, $taken) : $chunk;
+                $gained = true;
+            }
+
+            if ($settle <= 0.0 || ($waits > 0 && !$gained)) {
+                return [$filled, substr($pending, 0, 16_384)];
+            }
+
+            if (++$waits > self::SETTLES) {
+                throw new RuntimeException(sprintf('The connection still gained room after %d waits of %s s each, so the test cannot hold its buffer full on this system.', self::SETTLES, $settle));
+            }
+
+            Task::sleep($settle);
+        }
+    }
+
+    public static function receive(Connection $connection, int $length): string
+    {
+        $received = '';
+
+        while (strlen($received) < $length && ($bytes = $connection->read(timeout: 5)) !== null && $bytes !== '') {
+            $received .= $bytes;
+        }
+
+        return $received;
     }
 
     public static function lose(Closure $write): ?ConnectionLost
