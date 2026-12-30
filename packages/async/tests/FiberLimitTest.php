@@ -299,14 +299,17 @@ function spares(): int
 }
 
 it('makes no new Fiber for a second burst of 500 tasks after a first has ended', function (): void {
-    Scope::all(passing(500));
+    $burst = 500;
+    $fibers = 1 + $burst;
+
+    Scope::all(passing($burst));
     $kept = [alive(), spares()];
 
-    Scope::all(passing(500));
+    Scope::all(passing($burst));
 
-    expect($kept)->toBe([$this->base + 501, 501])
-        ->and(alive())->toBe($this->base + 501)
-        ->and(spares())->toBe(501);
+    expect($kept)->toBe([$this->base + $fibers, $fibers])
+        ->and(alive())->toBe($this->base + $fibers)
+        ->and(spares())->toBe($fibers);
 });
 
 it('keeps no more than 512 finished Fibers for reuse', function (): void {
