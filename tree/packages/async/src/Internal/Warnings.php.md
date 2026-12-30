@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Warnings.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Warnings.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -59,39 +59,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36             }
      37
      38             /** @return array{mixed, list<string>} */
-+    39   575x      public static function collect(Closure $call): array
++    39  1334x      public static function collect(Closure $call): array
      40             {
-+    41   575x          self::start();
++    41  1334x          self::start();
      42
      43                 try {
-+    44   575x              return [$call(), self::$caught];
++    44  1334x              return [$call(), self::$caught];
      45                 } finally {
-+    46   575x              self::stop();
++    46  1334x              self::stop();
      47                 }
      48             }
      49
-+    50   728x      public static function start(): void
++    50  1491x      public static function start(): void
      51             {
-+    52   728x          if (self::$depth++ > 0) {
++    52  1491x          if (self::$depth++ > 0) {
 +    53     5x              self::$outer[] = self::$caught;
 +    54     5x              self::$caught = [];
      55                 }
      56
-+    57   728x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
-+    58   278x              self::$caught[] = $message;
++    57  1491x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
++    58   603x              self::$caught[] = $message;
      59
-+    60   278x              return true;
-+    61   728x          });
++    60   603x              return true;
++    61  1491x          });
      62             }
      63
      64             /** @return list<string> */
-+    65   728x      public static function stop(): array
++    65  1491x      public static function stop(): array
      66             {
-+    67   728x          restore_error_handler();
-+    68   728x          $caught = self::$caught;
-+    69   728x          self::$caught = --self::$depth > 0 ? array_pop(self::$outer) ?? [] : [];
++    67  1491x          restore_error_handler();
++    68  1491x          $caught = self::$caught;
++    69  1491x          self::$caught = --self::$depth > 0 ? array_pop(self::$outer) ?? [] : [];
      70
-+    71   728x          return $caught;
++    71  1491x          return $caught;
      72             }
      73         }
 ```

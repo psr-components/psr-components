@@ -2,12 +2,12 @@
 
 # `packages/async/src/`
 
-**100.0%** covered: 2,128 of 2,128.
+**100.0%** covered: 2,159 of 2,159.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 36 | 36 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 1,616 | 1,616 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 1,647 | 1,647 | 0 |
 | [Net/](Net/README.md) | 100.0% | ██████████ | 223 | 223 | 0 |
 | [Testing/](Testing/README.md) | 100.0% | ██████████ | 4 | 4 | 0 |
 | [Channel.php](Channel.php.md) | 100.0% | ██████████ | 93 | 93 | 0 |

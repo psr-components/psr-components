@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 36 of 36.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Scope.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Scope.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -38,16 +38,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         final readonly class Scope
      15         {
      16             /** @internal */
-+    17  1292x      public function __construct(private Frame $frame) {}
++    17  2013x      public function __construct(private Frame $frame) {}
      18
      19             /**
      20              * @template T
      21              * @param Closure(Scope): T $body
      22              * @return T
      23              */
-+    24  1239x      public static function open(Closure $body, float|int|null $timeout = null): mixed
++    24  1951x      public static function open(Closure $body, float|int|null $timeout = null): mixed
      25             {
-+    26  1239x          return self::enter($body, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), false);
++    26  1951x          return self::enter($body, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), false);
      27             }
      28
      29             /**
@@ -65,18 +65,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      41              * @param Closure(Scope): T $body
      42              * @return T
      43              */
-+    44  1238x      private static function enter(Closure $body, ?int $nanoseconds, bool $shielded): mixed
++    44  1950x      private static function enter(Closure $body, ?int $nanoseconds, bool $shielded): mixed
      45             {
-+    46  1238x          $strand = Loop::strand();
++    46  1950x          $strand = Loop::strand();
      47
-+    48  1238x          if (!$strand instanceof Strand) {
-+    49   492x              return Loop::outside(static fn(): mixed => self::enter($body, $nanoseconds, $shielded));
++    48  1950x          if (!$strand instanceof Strand) {
++    49   513x              return Loop::outside(static fn(): mixed => self::enter($body, $nanoseconds, $shielded));
      50                 }
      51
-+    52  1238x          $frame = new Frame($strand->loop, $strand, $nanoseconds, $shielded);
++    52  1950x          $frame = new Frame($strand->loop, $strand, $nanoseconds, $shielded);
      53
      54                 /** @var T */
-+    55  1238x          return $frame->run($body, new self($frame));
++    55  1950x          return $frame->run($body, new self($frame));
      56             }
      57
      58             /**
@@ -86,32 +86,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      62              * @param ?positive-int $limit
      63              * @return array<K, T>
      64              */
-+    65    80x      public static function all(iterable $work, ?int $limit = null): array
++    65   299x      public static function all(iterable $work, ?int $limit = null): array
      66             {
-+    67    80x          Options::limit($limit);
-+    68    78x          $strand = Loop::strand();
++    67   299x          Options::limit($limit);
++    68   297x          $strand = Loop::strand();
      69
-+    70    78x          if (!$strand instanceof Strand) {
-+    71    28x              return Loop::outside(static fn(): array => self::all($work, $limit));
++    70   297x          if (!$strand instanceof Strand) {
++    71    31x              return Loop::outside(static fn(): array => self::all($work, $limit));
      72                 }
      73
-+    74    78x          $frame = new Frame($strand->loop, $strand, null, false);
++    74   297x          $frame = new Frame($strand->loop, $strand, null, false);
      75
      76                 /** @var array<K, Strand> $strands */
-+    77    78x          $strands = $frame->run(static fn(): array => $frame->gather($work, $limit), new self($frame));
-+    78    71x          $values = [];
++    77   297x          $strands = $frame->run(static fn(): array => $frame->gather($work, $limit), new self($frame));
++    78   188x          $values = [];
      79
-+    80    71x          foreach ($strands as $key => $child) {
-+    81    70x              if ($child->error instanceof Throwable) {
-+    82     2x                  throw $child->error;
++    80   188x          foreach ($strands as $key => $child) {
++    81   187x              if ($child->error instanceof Throwable) {
++    82    10x                  throw $child->error;
      83                     }
      84
      85                     /** @var T $value */
-+    86    68x              $value = $child->result;
-+    87    68x              $values[$key] = $value;
++    86   177x              $value = $child->result;
++    87   177x              $values[$key] = $value;
      88                 }
      89
-+    90    69x          return $values;
++    90   178x          return $values;
      91             }
      92
      93             /**
@@ -149,14 +149,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     125              * @param Closure(): T $work
     126              * @return Task<T>
     127              */
-+   128   996x      public function spawn(Closure $work, bool $eager = false): Task
++   128  1708x      public function spawn(Closure $work, bool $eager = false): Task
     129             {
-+   130   996x          return new Task($this->frame->spawn($work, $eager));
++   130  1708x          return new Task($this->frame->spawn($work, $eager));
     131             }
     132
-+   133   440x      public function cancel(): void
++   133  1139x      public function cancel(): void
     134             {
-+   135   440x          $this->frame->cancelChildren();
++   135  1139x          $this->frame->cancelChildren();
     136             }
     137         }
 ```

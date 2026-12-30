@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 185 of 185.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Exchange.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Exchange.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -121,18 +121,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    95   378x          };
 +    96   378x          $sinkFor = function (int $status, array $fields) use ($decode, $connection, &$answered): BodySink {
      97                     /** @var list<array{string, string}> $fields */
-+    98   338x              $answered = true;
-+    99   338x              $codings = [];
++    98   337x              $answered = true;
++    99   337x              $codings = [];
     100
-+   101   338x              foreach ($fields as [$name, $value]) {
++   101   337x              foreach ($fields as [$name, $value]) {
 +   102   166x                  if ($name === 'content-encoding') {
 +   103     6x                      $codings[] = $value;
     104                         }
     105                     }
     106
-+   107   338x              $decoder = $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null;
++   107   337x              $decoder = $decode && $status !== 204 && $status !== 304 ? Decoder::for(implode(',', $codings)) : null;
     108
-+   109   338x              return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder || $connection->protocol === '3' ? $connection->budget : null);
++   109   337x              return BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder || $connection->protocol === '3' ? $connection->budget : null);
 +   110   378x          };
     111
     112                 try {

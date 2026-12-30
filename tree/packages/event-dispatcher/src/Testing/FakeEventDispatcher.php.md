@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 37 of 37.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/d2f0bda566c09fb0f125d1bb2d480a216a6ca0da/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `d2f0bda`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18
      19             private readonly ?EventDispatcher $dispatcher;
      20
-+    21   235x      public function __construct(?ListenerProviderInterface $provider = null)
++    21   352x      public function __construct(?ListenerProviderInterface $provider = null)
      22             {
-+    23   235x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
++    23   352x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
      24             }
      25
      26             /**
@@ -46,17 +46,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29              * @return T
      30              */
      31             #[Override]
-+    32   233x      public function dispatch(object $event): object
++    32   262x      public function dispatch(object $event): object
      33             {
-+    34   233x          $this->events[] = $event;
++    34   262x          $this->events[] = $event;
      35
-+    36   233x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
++    36   262x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
      37             }
      38
      39             /** @return list<object> */
-+    40    16x      public function dispatched(): array
++    40   132x      public function dispatched(): array
      41             {
-+    42    16x          return $this->events;
++    42   132x          return $this->events;
      43             }
      44
 +    45     4x      public function reset(): void
@@ -64,24 +64,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    47     4x          $this->events = [];
      48             }
      49
-+    50    35x      public function assertDispatched(string $event, ?Closure $match = null, ?int $times = null): void
++    50    37x      public function assertDispatched(string $event, ?Closure $match = null, ?int $times = null): void
      51             {
-+    52    35x          if ($times !== null && $times < 0) {
++    52    37x          if ($times !== null && $times < 0) {
 +    53     1x              throw new InvalidExpectation('times', "The expected number of dispatched events must be zero or greater; got {$times}.");
      54                 }
      55
-+    56    35x          $found = $this->count($event, $match);
-+    57    33x          $description = self::describe($event, $match);
++    56    37x          $found = $this->count($event, $match);
++    57    35x          $description = self::describe($event, $match);
      58
-+    59    33x          if ($times === null && $found === 0) {
++    59    35x          if ($times === null && $found === 0) {
 +    60     1x              Assertions::fail("Expected {$description} to be dispatched. " . $this->listing());
      61                 }
      62
-+    63    33x          if ($times !== null && $found !== $times) {
++    63    35x          if ($times !== null && $found !== $times) {
 +    64     1x              Assertions::fail("Expected {$description} to be dispatched " . self::times($times) . ', but it was dispatched ' . self::times($found) . '. ' . $this->listing());
      65                 }
      66
-+    67    32x          Assertions::pass();
++    67    34x          Assertions::pass();
      68             }
      69
 +    70    16x      public function assertNotDispatched(string $event, ?Closure $match = null): void
@@ -95,46 +95,46 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    78    13x          Assertions::pass();
      79             }
      80
-+    81     4x      public function assertNothingDispatched(): void
++    81     5x      public function assertNothingDispatched(): void
      82             {
-+    83     4x          if ($this->events !== []) {
++    83     5x          if ($this->events !== []) {
 +    84     1x              Assertions::fail('Expected nothing to be dispatched. ' . $this->listing());
      85                 }
      86
-+    87     3x          Assertions::pass();
++    87     4x          Assertions::pass();
      88             }
      89
-+    90    36x      private function count(string $event, ?Closure $match): int
++    90    38x      private function count(string $event, ?Closure $match): int
      91             {
-+    92    36x          if (!class_exists($event) && !interface_exists($event)) {
++    92    38x          if (!class_exists($event) && !interface_exists($event)) {
 +    93     1x              throw new InvalidExpectation('event', sprintf('%s is not a class or interface, so no event can match it; check the name and that it autoloads.', addcslashes($event, "\0..\37\177")));
      94                 }
      95
-+    96    35x          $found = 0;
++    96    37x          $found = 0;
      97
-+    98    35x          foreach ($this->events as $dispatched) {
-+    99    34x              if ($dispatched instanceof $event && (!$match instanceof Closure || self::matches($match, $dispatched))) {
-+   100    33x                  ++$found;
++    98    37x          foreach ($this->events as $dispatched) {
++    99    36x              if ($dispatched instanceof $event && (!$match instanceof Closure || self::matches($match, $dispatched))) {
++   100    35x                  ++$found;
     101                     }
     102                 }
     103
-+   104    34x          return $found;
++   104    36x          return $found;
     105             }
     106
-+   107    23x      private static function matches(Closure $match, object $event): bool
++   107    25x      private static function matches(Closure $match, object $event): bool
     108             {
-+   109    23x          $result = $match($event);
++   109    25x          $result = $match($event);
     110
-+   111    23x          if (!is_bool($result)) {
++   111    25x          if (!is_bool($result)) {
 +   112     1x              throw new InvalidExpectation('match', 'The match callback must return true or false; it returned ' . get_debug_type($result) . '.');
     113                 }
     114
-+   115    22x          return $result;
++   115    24x          return $result;
     116             }
     117
-+   118    33x      private static function describe(string $event, ?Closure $match): string
++   118    35x      private static function describe(string $event, ?Closure $match): string
     119             {
-+   120    33x          return $match instanceof Closure ? "{$event} matching the given callback" : $event;
++   120    35x          return $match instanceof Closure ? "{$event} matching the given callback" : $event;
     121             }
     122
 +   123     1x      private static function times(int $count): string

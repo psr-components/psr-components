@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 13 of 13.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/Listener.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Net/Listener.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -40,39 +40,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17             public ?int $port;
      18
      19             /** @internal */
-+    20   390x      public function __construct(private Socket $socket, private Operations $via)
++    20  1089x      public function __construct(private Socket $socket, private Operations $via)
      21             {
-+    22   390x          $this->local = $socket->local;
-+    23   390x          $this->port = $socket->path === null ? (int) substr((string) strrchr($socket->local, ':'), 1) : null;
++    22  1089x          $this->local = $socket->local;
++    23  1089x          $this->port = $socket->path === null ? (int) substr((string) strrchr($socket->local, ':'), 1) : null;
      24             }
      25
-+    26   360x      public function accept(float|int|null $timeout = null): ?Connection
++    26   984x      public function accept(float|int|null $timeout = null): ?Connection
      27             {
-+    28   360x          $strand = Loop::strand();
++    28   984x          $strand = Loop::strand();
      29
-+    30   360x          if (!$strand instanceof Strand) {
++    30   984x          if (!$strand instanceof Strand) {
 +    31    14x              return Loop::outside(fn(): ?Connection => $this->accept($timeout));
      32                 }
      33
-+    34   360x          $socket = $this->socket;
-+    35   360x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
++    34   984x          $socket = $this->socket;
++    35   984x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
      36
-+    37   360x          if (!$socket->begin($strand, false, $until)) {
++    37   984x          if (!$socket->begin($strand, false, $until)) {
 +    38     2x              return null;
      39                 }
      40
      41                 try {
-+    42   360x              $accepted = $this->via->accept($strand, $socket, $until);
++    42   984x              $accepted = $this->via->accept($strand, $socket, $until);
      43                 } finally {
-+    44   360x              $socket->end(false);
++    44   984x              $socket->end(false);
      45                 }
      46
-+    47   352x          return $accepted instanceof Socket ? new Connection($accepted) : null;
++    47   744x          return $accepted instanceof Socket ? new Connection($accepted) : null;
      48             }
      49
-+    50   384x      public function close(): void
++    50  1083x      public function close(): void
      51             {
-+    52   384x          $this->socket->close();
++    52  1083x          $this->socket->close();
      53             }
      54         }
 ```

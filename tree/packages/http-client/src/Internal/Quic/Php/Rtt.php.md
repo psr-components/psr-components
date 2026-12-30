@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Quic/Php/Rtt.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -58,16 +58,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    34   624x              return;
      35                 }
      36
-+    37   506x          $this->min = min($this->min, $latestNs);
++    37   507x          $this->min = min($this->min, $latestNs);
      38
-+    39   506x          if ($handshakeConfirmed) {
++    39   507x          if ($handshakeConfirmed) {
 +    40   395x              $ackDelayNs = min($ackDelayNs, $maxAckDelayNs);
      41                 }
      42
-+    43   506x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
++    43   507x          $adjusted = $latestNs - $this->min >= $ackDelayNs ? $latestNs - $ackDelayNs : $latestNs;
      44
-+    45   506x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
-+    46   506x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
++    45   507x          $this->variance = intdiv(3 * $this->variance + abs($this->smoothed - $adjusted), 4);
++    46   507x          $this->smoothed = intdiv(7 * $this->smoothed + $adjusted, 8);
      47             }
      48
 +    49   687x      public function smoothed(): int

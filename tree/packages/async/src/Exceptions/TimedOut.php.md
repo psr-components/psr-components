@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Exceptions/TimedOut.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Exceptions/TimedOut.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -33,11 +33,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class TimedOut extends RuntimeException
      10         {
      11             /** @internal */
-+    12    98x      public function __construct(public readonly float $seconds, public readonly string $operation = 'scope')
++    12   117x      public function __construct(public readonly float $seconds, public readonly string $operation = 'scope')
      13             {
-+    14    98x          parent::__construct($operation === 'scope'
-+    15    25x              ? sprintf('The scope timed out after %s seconds. Raise its timeout, or make the work inside it finish sooner.', $seconds)
-+    16    98x              : sprintf('The %s timed out after %s seconds. Raise its timeout, or find out why the peer is slow to answer.', $operation, $seconds));
++    14   117x          parent::__construct($operation === 'scope'
++    15    41x              ? sprintf('The scope timed out after %s seconds. Raise its timeout, or make the work inside it finish sooner.', $seconds)
++    16   117x              : sprintf('The %s timed out after %s seconds. Raise its timeout, or find out why the peer is slow to answer.', $operation, $seconds));
      17             }
      18         }
 ```

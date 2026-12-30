@@ -2,7 +2,7 @@
 
 # `packages/async/src/Internal/`
 
-**100.0%** covered: 1,616 of 1,616.
+**100.0%** covered: 1,647 of 1,647.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -12,18 +12,18 @@
 | [Endpoint.php](Endpoint.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [Extensions.php](Extensions.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Frame.php](Frame.php.md) | 100.0% | ██████████ | 108 | 108 | 0 |
-| [Loop.php](Loop.php.md) | 100.0% | ██████████ | 445 | 445 | 0 |
+| [Loop.php](Loop.php.md) | 100.0% | ██████████ | 451 | 451 | 0 |
 | [Options.php](Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [Pipe.php](Pipe.php.md) | 100.0% | ██████████ | 60 | 60 | 0 |
-| [PollDriver.php](PollDriver.php.md) | 100.0% | ██████████ | 158 | 158 | 0 |
+| [PollDriver.php](PollDriver.php.md) | 100.0% | ██████████ | 166 | 166 | 0 |
 | [Queue.php](Queue.php.md) | 100.0% | ██████████ | 34 | 34 | 0 |
 | [Quote.php](Quote.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [SelectDriver.php](SelectDriver.php.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [Selection.php](Selection.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Signalbox.php](Signalbox.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
-| [Socket.php](Socket.php.md) | 100.0% | ██████████ | 66 | 66 | 0 |
+| [Socket.php](Socket.php.md) | 100.0% | ██████████ | 73 | 73 | 0 |
 | [Strand.php](Strand.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
-| [StreamOperations.php](StreamOperations.php.md) | 100.0% | ██████████ | 310 | 310 | 0 |
+| [StreamOperations.php](StreamOperations.php.md) | 100.0% | ██████████ | 320 | 320 | 0 |
 | [Timers.php](Timers.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
 | [TlsPolicy.php](TlsPolicy.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |
 | [Turn.php](Turn.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |

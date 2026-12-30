@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Drivers.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Drivers.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -32,14 +32,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         /** @internal */
      10         final class Drivers
      11         {
-+    12   288x      public static function detect(int $version = PHP_VERSION_ID, string $family = PHP_OS_FAMILY): Backend
++    12   290x      public static function detect(int $version = PHP_VERSION_ID, string $family = PHP_OS_FAMILY): Backend
      13             {
-+    14   288x          return $version >= 80_600 && $family !== 'Windows' ? Backend::Poll : Backend::Select;
++    14   290x          return $version >= 80_600 && $family !== 'Windows' ? Backend::Poll : Backend::Select;
      15             }
      16
-+    17   583x      public static function make(Backend $backend): Driver
++    17  1261x      public static function make(Backend $backend): Driver
      18             {
-+    19   583x          return $backend === Backend::Poll ? new PollDriver() : new SelectDriver();
++    19  1261x          return $backend === Backend::Poll ? new PollDriver() : new SelectDriver();
      20             }
      21         }
 ```

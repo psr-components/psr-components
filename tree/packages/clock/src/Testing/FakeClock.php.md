@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 75 of 75.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/clock/src/Testing/FakeClock.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/clock/src/Testing/FakeClock.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -52,16 +52,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29
      30             private DateTimeImmutable $now;
      31
-+    32  2072x      public function __construct(DateTimeImmutable|string $now = 'now', DateTimeZone|string $timezone = 'UTC')
++    32  2313x      public function __construct(DateTimeImmutable|string $now = 'now', DateTimeZone|string $timezone = 'UTC')
      33             {
-+    34  2072x          $this->timezone = Timezone::from($timezone);
-+    35  2071x          $this->now = $this->instant($now);
++    34  2313x          $this->timezone = Timezone::from($timezone);
++    35  2312x          $this->now = $this->instant($now);
      36             }
      37
      38             #[Override]
-+    39   993x      public function now(): DateTimeImmutable
++    39  1233x      public function now(): DateTimeImmutable
      40             {
-+    41   993x          return $this->now;
++    41  1233x          return $this->now;
      42             }
      43
      44             #[Override]
@@ -73,12 +73,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      50             }
      51
      52             #[Override]
-+    53   198x      public function advance(float|int|DateInterval $by): void
++    53   240x      public function advance(float|int|DateInterval $by): void
      54             {
-+    55   198x          if (!$by instanceof DateInterval) {
-+    56   192x              $this->move(self::microseconds($by, Operation::Advance));
++    55   240x          if (!$by instanceof DateInterval) {
++    56   234x              $this->move(self::microseconds($by, Operation::Advance));
      57
-+    58   189x              return;
++    58   231x              return;
      59                 }
      60
 +    61     6x          $target = $this->now->add($by);
@@ -96,9 +96,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    73   122x          $this->slept[] = (float) self::microseconds($seconds, Operation::Sleep) / 1_000_000.0;
      74             }
      75
-+    76     2x      public function set(DateTimeImmutable|string $to): void
++    76     3x      public function set(DateTimeImmutable|string $to): void
      77             {
-+    78     2x          $this->now = $this->instant($to);
++    78     3x          $this->now = $this->instant($to);
      79             }
      80
      81             /**
@@ -170,29 +170,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   147    10x          Assertions::pass();
     148             }
     149
-+   150  2071x      private function instant(DateTimeImmutable|string $time): DateTimeImmutable
++   150  2312x      private function instant(DateTimeImmutable|string $time): DateTimeImmutable
     151             {
-+   152  2071x          if ($time instanceof DateTimeImmutable) {
++   152  2312x          if ($time instanceof DateTimeImmutable) {
 +   153     2x              return $time->setTimezone($this->timezone);
     154                 }
     155
-+   156  2070x          if ('' === trim($time)) {
++   156  2311x          if ('' === trim($time)) {
 +   157     1x              throw new InvalidTime($time);
     158                 }
     159
     160                 try {
-+   161  2070x              return new DateTimeImmutable($time, $this->timezone)->setTimezone($this->timezone);
++   161  2311x              return new DateTimeImmutable($time, $this->timezone)->setTimezone($this->timezone);
 +   162     2x          } catch (DateMalformedStringException $exception) {
 +   163     2x              throw new InvalidTime($time, $exception);
     164                 }
     165             }
     166
-+   167   259x      private function move(int $microseconds): void
++   167   301x      private function move(int $microseconds): void
     168             {
-+   169   259x          $micro = $this->now->getMicrosecond() + $microseconds % 1_000_000;
-+   170   259x          $this->now = DateTimeImmutable::createFromTimestamp($this->now->getTimestamp() + intdiv($microseconds, 1_000_000) + intdiv($micro, 1_000_000))
-+   171   259x              ->setMicrosecond($micro % 1_000_000)
-+   172   259x              ->setTimezone($this->timezone);
++   169   301x          $micro = $this->now->getMicrosecond() + $microseconds % 1_000_000;
++   170   301x          $this->now = DateTimeImmutable::createFromTimestamp($this->now->getTimestamp() + intdiv($microseconds, 1_000_000) + intdiv($micro, 1_000_000))
++   171   301x              ->setMicrosecond($micro % 1_000_000)
++   172   301x              ->setTimezone($this->timezone);
     173             }
     174
 +   175    34x      private function count(float|int|Closure|null $match): int
@@ -248,10 +248,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   225    12x          return rtrim(rtrim(sprintf('%.6F', $seconds), '0'), '.');
     226             }
     227
-+   228   306x      private static function microseconds(float|int $seconds, Operation $operation): int
++   228   348x      private static function microseconds(float|int $seconds, Operation $operation): int
     229             {
-+   230   306x          if ($seconds >= 0 && $seconds <= InvalidDuration::MAXIMUM_SECONDS) {
-+   231   291x              return is_int($seconds) ? $seconds * 1_000_000 : (int) round($seconds * 1_000_000.0);
++   230   348x          if ($seconds >= 0 && $seconds <= InvalidDuration::MAXIMUM_SECONDS) {
++   231   333x              return is_int($seconds) ? $seconds * 1_000_000 : (int) round($seconds * 1_000_000.0);
     232                 }
     233
 +   234    16x          return (int) Duration::seconds($seconds, $operation);

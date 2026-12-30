@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Io/Ready.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Io/Ready.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -41,10 +41,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             public const float LONGEST = 9_223_372_036.0;
      19
      20             /** @param resource $socket */
-+    21   928x      public static function readable(mixed $socket, float $seconds, ?Condition $or = null): bool
++    21   927x      public static function readable(mixed $socket, float $seconds, ?Condition $or = null): bool
      22             {
      23                 try {
-+    24   928x              return Io::readable($socket, min($seconds, self::LONGEST), $or);
++    24   927x              return Io::readable($socket, min($seconds, self::LONGEST), $or);
 +    25    31x          } catch (DescriptorLimit|InvalidOption $error) {
 +    26     2x              throw self::failure($error);
      27                 }

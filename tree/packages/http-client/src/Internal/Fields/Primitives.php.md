@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 42 of 42.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Fields/Primitives.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Fields/Primitives.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -53,17 +53,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    30   248x          return $out . chr($value & 0x7f);
      31             }
      32
-+    33   705x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
++    33   704x      public static function readInteger(string $block, int &$offset, int $prefixBits): int
      34             {
-+    35   705x          if ($offset >= strlen($block)) {
++    35   704x          if ($offset >= strlen($block)) {
 +    36     3x              throw self::cut('an integer');
      37                 }
      38
-+    39   704x          $max = (1 << $prefixBits) - 1;
-+    40   704x          $value = ord($block[$offset++]) & $max;
++    39   703x          $max = (1 << $prefixBits) - 1;
++    40   703x          $value = ord($block[$offset++]) & $max;
      41
-+    42   704x          if ($value < $max) {
-+    43   691x              return $value;
++    42   703x          if ($value < $max) {
++    43   690x              return $value;
      44                 }
      45
 +    46   190x          for ($shift = 0; ; $shift += 7) {

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Io.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Io.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -36,9 +36,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12         final class Io
      13         {
      14             /** @param resource $stream */
-+    15  1151x      public static function readable(mixed $stream, float|int|null $timeout = null, ?Condition $or = null): bool
++    15  1154x      public static function readable(mixed $stream, float|int|null $timeout = null, ?Condition $or = null): bool
      16             {
-+    17  1151x          return self::wait($stream, false, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), $or?->waiters);
++    17  1154x          return self::wait($stream, false, $timeout === null ? null : Options::nanoseconds('timeout', $timeout), $or?->waiters);
      18             }
      19
      20             /** @param resource $stream */
@@ -48,12 +48,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24             }
      25
      26             /** @param resource $stream */
-+    27  1193x      private static function wait(mixed $stream, bool $write, ?int $nanoseconds, ?Queue $or): bool
++    27  1197x      private static function wait(mixed $stream, bool $write, ?int $nanoseconds, ?Queue $or): bool
      28             {
-+    29  1193x          $strand = Loop::strand();
++    29  1197x          $strand = Loop::strand();
      30
-+    31  1193x          if ($strand instanceof Strand) {
-+    32  1193x              return $strand->loop->ready($stream, $write, $nanoseconds, $or);
++    31  1197x          if ($strand instanceof Strand) {
++    32  1197x              return $strand->loop->ready($stream, $write, $nanoseconds, $or);
      33                 }
      34
 +    35     8x          return Loop::outside(static fn(): bool => self::wait($stream, $write, $nanoseconds, $or));

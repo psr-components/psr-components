@@ -2,14 +2,15 @@
 
 # `packages/`
 
-**100.0%** covered: 11,501 of 11,501.
+**100.0%** covered: 13,294 of 13,294.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
-| [async/](async/README.md) | 100.0% | ██████████ | 2,128 | 2,128 | 0 |
+| [async/](async/README.md) | 100.0% | ██████████ | 2,159 | 2,159 | 0 |
 | [cache/](cache/README.md) | 100.0% | ██████████ | 908 | 908 | 0 |
 | [clock/](clock/README.md) | 100.0% | ██████████ | 141 | 141 | 0 |
 | [container/](container/README.md) | 100.0% | ██████████ | 780 | 780 | 0 |
+| [dns/](dns/README.md) | 100.0% | ██████████ | 1,762 | 1,762 | 0 |
 | [event-dispatcher/](event-dispatcher/README.md) | 100.0% | ██████████ | 161 | 161 | 0 |
 | [http-client/](http-client/README.md) | 100.0% | ██████████ | 5,585 | 5,585 | 0 |
 | [http-factory/](http-factory/README.md) | 100.0% | ██████████ | 45 | 45 | 0 |

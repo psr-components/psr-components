@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Options.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Options.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -35,14 +35,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             public const int LONGEST = 9_223_372_036;
      13
-+    14  1957x      public static function nanoseconds(string $option, float|int $seconds): int
++    14  2687x      public static function nanoseconds(string $option, float|int $seconds): int
      15             {
-+    16  1957x          if (is_int($seconds)) {
-+    17   826x              if ($seconds >= 0 && $seconds <= self::LONGEST) {
-+    18   813x                  return $seconds * 1_000_000_000;
++    16  2687x          if (is_int($seconds)) {
++    17  1546x              if ($seconds >= 0 && $seconds <= self::LONGEST) {
++    18  1533x                  return $seconds * 1_000_000_000;
      19                     }
-+    20  1589x          } elseif ($seconds >= 0.0 && $seconds <= (float) self::LONGEST) {
-+    21  1567x              return (int) round($seconds * 1_000_000_000.0);
++    20  2230x          } elseif ($seconds >= 0.0 && $seconds <= (float) self::LONGEST) {
++    21  2208x              return (int) round($seconds * 1_000_000_000.0);
      22                 }
      23
 +    24    34x          throw new InvalidOption($option, sprintf('must be a finite number of seconds from 0 to %d, not %s', self::LONGEST, var_export($seconds, true)));
@@ -67,9 +67,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    43   260x          return $protocols;
      44             }
      45
-+    46    80x      public static function limit(?int $limit): void
++    46   299x      public static function limit(?int $limit): void
      47             {
-+    48    80x          if ($limit !== null && $limit < 1) {
++    48   299x          if ($limit !== null && $limit < 1) {
 +    49     2x              throw new InvalidOption('limit', sprintf('must be at least 1, not %d; pass null to start every item at once', $limit));
      50                 }
      51             }

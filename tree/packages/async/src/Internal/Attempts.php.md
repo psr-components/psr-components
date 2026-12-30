@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 45 of 45.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Attempts.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Attempts.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -52,10 +52,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29             }
      30
      31             /** @param non-empty-list<Endpoint> $to */
-+    32   293x      public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): ?Socket
++    32   378x      public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): ?Socket
      33             {
-+    34   293x          if (count($to) === 1) {
-+    35   261x              return $via->connect(self::strand(), $to[0], $until);
++    34   378x          if (count($to) === 1) {
++    35   346x              return $via->connect(self::strand(), $to[0], $until);
      36                 }
      37
 +    38    32x          $attempts = new self($via, $to);
@@ -81,9 +81,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    58    28x          return $attempts->outcome();
      59             }
      60
-+    61   293x      private static function strand(): Strand
++    61   378x      private static function strand(): Strand
      62             {
-+    63   293x          return Loop::strand() ?? throw new LogicException('Only a running task can connect; call Tcp::connect() from inside Runtime::run().');
++    63   378x          return Loop::strand() ?? throw new LogicException('Only a running task can connect; call Tcp::connect() from inside Runtime::run().');
      64             }
      65
 +    66    28x      private function stagger(Scope $scope, ?int $until, int $stagger): void

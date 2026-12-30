@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 103 of 103.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Quic/Php/Transfer.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -138,9 +138,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   316x          return $this->receiving($id)?->resetCode();
     110             }
     111
-+   112    20x      public function resetFinalSize(int $id): ?int
++   112    21x      public function resetFinalSize(int $id): ?int
     113             {
-+   114    20x          return $this->receiving($id)?->resetFinalSize();
++   114    21x          return $this->receiving($id)?->resetFinalSize();
     115             }
     116
 +   117   294x      public function stopReceived(int $id): ?int
@@ -171,8 +171,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     142             {
 +   143   433x          if ($frame instanceof Stream) {
 +   144   401x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->data($frame) ?? 0);
-+   145   137x          } elseif ($frame instanceof ResetStream) {
-+   146    67x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
++   145   138x          } elseif ($frame instanceof ResetStream) {
++   146    68x              $this->streams->connectionData($this->streams->receive($frame->streamId)?->reset($frame) ?? 0);
 +   147    85x          } elseif ($frame instanceof StopSending) {
 +   148    22x              $stream = $this->streams->send($frame->streamId);
     149
@@ -207,27 +207,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   178   369x                  $stream->acked($frame->offset, \strlen($frame->data), $frame->fin);
 +   179   369x                  $this->held -= $held - $stream->unacknowledged();
     180                     }
-+   181    94x          } elseif ($frame instanceof ResetStream) {
++   181    96x          } elseif ($frame instanceof ResetStream) {
 +   182    22x              $this->streams->send($frame->streamId)?->resetAcknowledged();
-+   183    87x          } elseif ($frame instanceof StopSending) {
-+   184    36x              $this->streams->receive($frame->streamId)?->stopAcknowledged();
-+   185    56x          } elseif ($frame instanceof RetireConnectionId) {
++   183    89x          } elseif ($frame instanceof StopSending) {
++   184    37x              $this->streams->receive($frame->streamId)?->stopAcknowledged();
++   185    57x          } elseif ($frame instanceof RetireConnectionId) {
 +   186     3x              $this->cids->retirementAcked($frame->sequence);
     187                 }
     188             }
     189
-+   190    71x      public function lost(object $frame): void
++   190    70x      public function lost(object $frame): void
     191             {
-+   192    71x          if ($frame instanceof Stream) {
++   192    70x          if ($frame instanceof Stream) {
 +   193    34x              $this->streams->send($frame->streamId)?->lost($frame->offset, \strlen($frame->data), $frame->fin);
 +   194    34x              $this->active = [$frame->streamId => true] + $this->active;
-+   195    57x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
-+   196     6x              $this->queue($this->streams->current($frame));
-+   197    51x          } elseif ($frame instanceof ResetStream) {
++   195    56x          } elseif ($frame instanceof MaxData || $frame instanceof MaxStreamData || $frame instanceof MaxStreams) {
++   196     7x              $this->queue($this->streams->current($frame));
++   197    50x          } elseif ($frame instanceof ResetStream) {
 +   198     4x              $this->queue($this->streams->send($frame->streamId)?->lostReset());
-+   199    47x          } elseif ($frame instanceof StopSending) {
++   199    46x          } elseif ($frame instanceof StopSending) {
 +   200    12x              $this->queue($this->streams->receive($frame->streamId)?->lostStop());
-+   201    36x          } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
++   201    35x          } elseif (!$frame instanceof Ack && !$frame instanceof PathResponse) {
 +   202     5x              $this->queue($frame);
     203                 }
     204             }
@@ -251,7 +251,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   222   580x      public function flow(): void
     223             {
 +   224   580x          foreach ([...$this->streams->updates(), ...$this->streams->blocked()] as $frame) {
-+   225    58x              $this->queue($frame);
++   225    59x              $this->queue($frame);
     226                 }
     227
 +   228   580x          $this->forgetStops();
@@ -294,11 +294,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   265   423x          return $id;
     266             }
     267
-+   268   144x      private function queue(?object ...$frames): void
++   268   145x      private function queue(?object ...$frames): void
     269             {
-+   270   144x          foreach ($frames as $frame) {
-+   271   144x              if ($frame !== null) {
-+   272   134x                  $this->space->queue($frame);
++   270   145x          foreach ($frames as $frame) {
++   271   145x              if ($frame !== null) {
++   272   135x                  $this->space->queue($frame);
     273                     }
     274                 }
     275             }

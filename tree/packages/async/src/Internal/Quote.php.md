@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Quote.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Quote.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -36,14 +36,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13
      14             public const int TEXT = 512;
      15
-+    16   142x      public static function bytes(string $bytes): string
++    16   231x      public static function bytes(string $bytes): string
      17             {
-+    18   142x          return (string) preg_replace_callback('/[^\x20-\x5b\x5d-\x7e]/', static fn(array $byte): string => sprintf('\x%02x', ord($byte[0])), $bytes);
++    18   231x          return (string) preg_replace_callback('/[^\x20-\x5b\x5d-\x7e]/', static fn(array $byte): string => sprintf('\x%02x', ord($byte[0])), $bytes);
      19             }
      20
-+    21    81x      public static function text(string $text): string
++    21   169x      public static function text(string $text): string
      22             {
-+    23    81x          return self::cut($text, self::TEXT);
++    23   169x          return self::cut($text, self::TEXT);
      24             }
      25
      26             /** @param list<string> $names */
@@ -55,9 +55,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    32    14x          return implode(', ', $shown) . ($more > 0 ? sprintf(' and %d more', $more) : '');
      33             }
      34
-+    35    91x      private static function cut(string $bytes, int $longest): string
++    35   179x      private static function cut(string $bytes, int $longest): string
      36             {
-+    37    91x          return strlen($bytes) > $longest ? self::bytes(substr($bytes, 0, $longest)) . '…' : self::bytes($bytes);
++    37   179x          return strlen($bytes) > $longest ? self::bytes(substr($bytes, 0, $longest)) . '…' : self::bytes($bytes);
      38             }
      39         }
 ```

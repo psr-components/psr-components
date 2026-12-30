@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ec9752734ada318216771d8b6bdd595887c9e590/packages/log/src/Internal/LevelMethods.php) at `ec97527`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/log/src/Internal/LevelMethods.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -60,16 +60,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      43
      44             /** @param array<array-key, mixed> $context */
      45             #[Override]
-+    46    38x      public function warning(string|Stringable $message, array $context = []): void
++    46    47x      public function warning(string|Stringable $message, array $context = []): void
      47             {
-+    48    38x          $this->log(LogLevel::Warning, $message, $context);
++    48    47x          $this->log(LogLevel::Warning, $message, $context);
      49             }
      50
      51             /** @param array<array-key, mixed> $context */
      52             #[Override]
-+    53     3x      public function notice(string|Stringable $message, array $context = []): void
++    53    17x      public function notice(string|Stringable $message, array $context = []): void
      54             {
-+    55     3x          $this->log(LogLevel::Notice, $message, $context);
++    55    17x          $this->log(LogLevel::Notice, $message, $context);
      56             }
      57
      58             /** @param array<array-key, mixed> $context */
@@ -81,9 +81,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      64
      65             /** @param array<array-key, mixed> $context */
      66             #[Override]
-+    67   182x      public function debug(string|Stringable $message, array $context = []): void
++    67   215x      public function debug(string|Stringable $message, array $context = []): void
      68             {
-+    69   182x          $this->log(LogLevel::Debug, $message, $context);
++    69   215x          $this->log(LogLevel::Debug, $message, $context);
      70             }
      71         }
 ```

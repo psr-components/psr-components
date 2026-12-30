@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Exceptions/ConnectFailed.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Exceptions/ConnectFailed.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -35,17 +35,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12              * @internal
      13              * @param array<string, string> $answers
      14              */
-+    15    51x      public function __construct(public readonly ?int $port, public readonly array $answers)
++    15    69x      public function __construct(public readonly ?int $port, public readonly array $answers)
      16             {
-+    17    51x          $tried = [];
++    17    69x          $tried = [];
      18
-+    19    51x          foreach ($answers as $address => $answer) {
-+    20    51x              $tried[] = "{$address}: {$answer}";
++    19    69x          foreach ($answers as $address => $answer) {
++    20    69x              $tried[] = "{$address}: {$answer}";
      21                 }
      22
-+    23    51x          parent::__construct($port === null
-+    24     2x              ? sprintf('Cannot connect to the Unix socket (%s). Check that a server listens on that path and that this process may open it.', implode('; ', $tried))
-+    25    51x              : sprintf('Cannot connect on port %d (%s). Check that a server listens there and that the address is reachable, or try another address.', $port, implode('; ', $tried)));
++    23    69x          parent::__construct($port === null
++    24     8x              ? sprintf('Cannot connect to the Unix socket (%s). Check that a server listens on that path and that this process may open it.', implode('; ', $tried))
++    25    69x              : sprintf('Cannot connect on port %d (%s). Check that a server listens there and that the address is reachable, or try another address.', $port, implode('; ', $tried)));
      26             }
      27         }
 ```

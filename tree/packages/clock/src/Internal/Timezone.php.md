@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 7 of 7.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/clock/src/Internal/Timezone.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/clock/src/Internal/Timezone.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -30,18 +30,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13          */
      14         final class Timezone
      15         {
-+    16  2876x      public static function from(DateTimeZone|string $timezone): DateTimeZone
++    16  3468x      public static function from(DateTimeZone|string $timezone): DateTimeZone
      17             {
-+    18  2876x          if ($timezone instanceof DateTimeZone) {
++    18  3468x          if ($timezone instanceof DateTimeZone) {
 +    19     2x              return $timezone;
      20                 }
      21
-+    22  2874x          if ('' === $timezone) {
++    22  3466x          if ('' === $timezone) {
 +    23     1x              throw new InvalidTimezone($timezone);
      24                 }
      25
      26                 try {
-+    27  2873x              return new DateTimeZone($timezone);
++    27  3465x              return new DateTimeZone($timezone);
 +    28     2x          } catch (DateInvalidTimeZoneException $exception) {
 +    29     2x              throw new InvalidTimezone($timezone, $exception);
      30                 }

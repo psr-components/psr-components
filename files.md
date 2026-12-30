@@ -1,6 +1,6 @@
 [psr-components/psr-components](README.md) / All files
 
-# All 408 files
+# All 470 files
 
 Most uncovered first.
 
@@ -29,18 +29,18 @@ Most uncovered first.
 | [packages/async/src/Internal/Endpoint.php](tree/packages/async/src/Internal/Endpoint.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
 | [packages/async/src/Internal/Extensions.php](tree/packages/async/src/Internal/Extensions.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Internal/Frame.php](tree/packages/async/src/Internal/Frame.php.md) | 100.0% | ██████████ | 108 | 108 | 0 |
-| [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) | 100.0% | ██████████ | 445 | 445 | 0 |
+| [packages/async/src/Internal/Loop.php](tree/packages/async/src/Internal/Loop.php.md) | 100.0% | ██████████ | 451 | 451 | 0 |
 | [packages/async/src/Internal/Options.php](tree/packages/async/src/Internal/Options.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [packages/async/src/Internal/Pipe.php](tree/packages/async/src/Internal/Pipe.php.md) | 100.0% | ██████████ | 60 | 60 | 0 |
-| [packages/async/src/Internal/PollDriver.php](tree/packages/async/src/Internal/PollDriver.php.md) | 100.0% | ██████████ | 158 | 158 | 0 |
+| [packages/async/src/Internal/PollDriver.php](tree/packages/async/src/Internal/PollDriver.php.md) | 100.0% | ██████████ | 166 | 166 | 0 |
 | [packages/async/src/Internal/Queue.php](tree/packages/async/src/Internal/Queue.php.md) | 100.0% | ██████████ | 34 | 34 | 0 |
 | [packages/async/src/Internal/Quote.php](tree/packages/async/src/Internal/Quote.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [packages/async/src/Internal/SelectDriver.php](tree/packages/async/src/Internal/SelectDriver.php.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [packages/async/src/Internal/Selection.php](tree/packages/async/src/Internal/Selection.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/async/src/Internal/Signalbox.php](tree/packages/async/src/Internal/Signalbox.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
-| [packages/async/src/Internal/Socket.php](tree/packages/async/src/Internal/Socket.php.md) | 100.0% | ██████████ | 66 | 66 | 0 |
+| [packages/async/src/Internal/Socket.php](tree/packages/async/src/Internal/Socket.php.md) | 100.0% | ██████████ | 73 | 73 | 0 |
 | [packages/async/src/Internal/Strand.php](tree/packages/async/src/Internal/Strand.php.md) | 100.0% | ██████████ | 35 | 35 | 0 |
-| [packages/async/src/Internal/StreamOperations.php](tree/packages/async/src/Internal/StreamOperations.php.md) | 100.0% | ██████████ | 310 | 310 | 0 |
+| [packages/async/src/Internal/StreamOperations.php](tree/packages/async/src/Internal/StreamOperations.php.md) | 100.0% | ██████████ | 320 | 320 | 0 |
 | [packages/async/src/Internal/Timers.php](tree/packages/async/src/Internal/Timers.php.md) | 100.0% | ██████████ | 67 | 67 | 0 |
 | [packages/async/src/Internal/TlsPolicy.php](tree/packages/async/src/Internal/TlsPolicy.php.md) | 100.0% | ██████████ | 37 | 37 | 0 |
 | [packages/async/src/Internal/Turn.php](tree/packages/async/src/Internal/Turn.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
@@ -137,6 +137,68 @@ Most uncovered first.
 | [packages/container/src/Testing/FakeContainer.php](tree/packages/container/src/Testing/FakeContainer.php.md) | 100.0% | ██████████ | 33 | 33 | 0 |
 | [packages/container/src/Testing/Internal/Assertions.php](tree/packages/container/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [packages/container/src/Testing/InvalidExpectation.php](tree/packages/container/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Events/QuestionAnswered.php](tree/packages/dns/src/Events/QuestionAnswered.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Events/QuestionFailed.php](tree/packages/dns/src/Events/QuestionFailed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Exceptions/InvalidName.php](tree/packages/dns/src/Exceptions/InvalidName.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Exceptions/InvalidOption.php](tree/packages/dns/src/Exceptions/InvalidOption.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Exceptions/LookupFailed.php](tree/packages/dns/src/Exceptions/LookupFailed.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/dns/src/Exceptions/LookupTimedOut.php](tree/packages/dns/src/Exceptions/LookupTimedOut.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
+| [packages/dns/src/Exceptions/NameNotFound.php](tree/packages/dns/src/Exceptions/NameNotFound.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Exceptions/ResolverClosed.php](tree/packages/dns/src/Exceptions/ResolverClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Exceptions/SystemUnsupported.php](tree/packages/dns/src/Exceptions/SystemUnsupported.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Arpa.php](tree/packages/dns/src/Internal/Arpa.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/dns/src/Internal/Cache.php](tree/packages/dns/src/Internal/Cache.php.md) | 100.0% | ██████████ | 113 | 113 | 0 |
+| [packages/dns/src/Internal/Client.php](tree/packages/dns/src/Internal/Client.php.md) | 100.0% | ██████████ | 89 | 89 | 0 |
+| [packages/dns/src/Internal/Config.php](tree/packages/dns/src/Internal/Config.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
+| [packages/dns/src/Internal/Decoder.php](tree/packages/dns/src/Internal/Decoder.php.md) | 100.0% | ██████████ | 51 | 51 | 0 |
+| [packages/dns/src/Internal/Encoder.php](tree/packages/dns/src/Internal/Encoder.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
+| [packages/dns/src/Internal/Fields.php](tree/packages/dns/src/Internal/Fields.php.md) | 100.0% | ██████████ | 25 | 25 | 0 |
+| [packages/dns/src/Internal/Hosts.php](tree/packages/dns/src/Internal/Hosts.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
+| [packages/dns/src/Internal/Idn.php](tree/packages/dns/src/Internal/Idn.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
+| [packages/dns/src/Internal/Lifetime.php](tree/packages/dns/src/Internal/Lifetime.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
+| [packages/dns/src/Internal/Lost.php](tree/packages/dns/src/Internal/Lost.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Malformed.php](tree/packages/dns/src/Internal/Malformed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Mdns.php](tree/packages/dns/src/Internal/Mdns.php.md) | 100.0% | ██████████ | 110 | 110 | 0 |
+| [packages/dns/src/Internal/Message.php](tree/packages/dns/src/Internal/Message.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Names.php](tree/packages/dns/src/Internal/Names.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
+| [packages/dns/src/Internal/Order.php](tree/packages/dns/src/Internal/Order.php.md) | 100.0% | ██████████ | 72 | 72 | 0 |
+| [packages/dns/src/Internal/Outcome.php](tree/packages/dns/src/Internal/Outcome.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Platform.php](tree/packages/dns/src/Internal/Platform.php.md) | 100.0% | ██████████ | 11 | 11 | 0 |
+| [packages/dns/src/Internal/Process.php](tree/packages/dns/src/Internal/Process.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Questions.php](tree/packages/dns/src/Internal/Questions.php.md) | 100.0% | ██████████ | 95 | 95 | 0 |
+| [packages/dns/src/Internal/Records.php](tree/packages/dns/src/Internal/Records.php.md) | 100.0% | ██████████ | 154 | 154 | 0 |
+| [packages/dns/src/Internal/Reply.php](tree/packages/dns/src/Internal/Reply.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Reports.php](tree/packages/dns/src/Internal/Reports.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [packages/dns/src/Internal/ResolvConf.php](tree/packages/dns/src/Internal/ResolvConf.php.md) | 100.0% | ██████████ | 52 | 52 | 0 |
+| [packages/dns/src/Internal/Resolved.php](tree/packages/dns/src/Internal/Resolved.php.md) | 100.0% | ██████████ | 123 | 123 | 0 |
+| [packages/dns/src/Internal/ServiceSocket.php](tree/packages/dns/src/Internal/ServiceSocket.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
+| [packages/dns/src/Internal/Streams.php](tree/packages/dns/src/Internal/Streams.php.md) | 100.0% | ██████████ | 138 | 138 | 0 |
+| [packages/dns/src/Internal/Stub.php](tree/packages/dns/src/Internal/Stub.php.md) | 100.0% | ██████████ | 66 | 66 | 0 |
+| [packages/dns/src/Internal/System.php](tree/packages/dns/src/Internal/System.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
+| [packages/dns/src/Internal/Text.php](tree/packages/dns/src/Internal/Text.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
+| [packages/dns/src/Internal/Trace.php](tree/packages/dns/src/Internal/Trace.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
+| [packages/dns/src/Internal/Unusable.php](tree/packages/dns/src/Internal/Unusable.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [packages/dns/src/Internal/Watched.php](tree/packages/dns/src/Internal/Watched.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
+| [packages/dns/src/Record/A.php](tree/packages/dns/src/Record/A.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Aaaa.php](tree/packages/dns/src/Record/Aaaa.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Caa.php](tree/packages/dns/src/Record/Caa.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
+| [packages/dns/src/Record/Cname.php](tree/packages/dns/src/Record/Cname.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Dname.php](tree/packages/dns/src/Record/Dname.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Mx.php](tree/packages/dns/src/Record/Mx.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
+| [packages/dns/src/Record/Naptr.php](tree/packages/dns/src/Record/Naptr.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
+| [packages/dns/src/Record/Ns.php](tree/packages/dns/src/Record/Ns.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Ptr.php](tree/packages/dns/src/Record/Ptr.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Raw.php](tree/packages/dns/src/Record/Raw.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
+| [packages/dns/src/Record/Soa.php](tree/packages/dns/src/Record/Soa.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |
+| [packages/dns/src/Record/Srv.php](tree/packages/dns/src/Record/Srv.php.md) | 100.0% | ██████████ | 4 | 4 | 0 |
+| [packages/dns/src/Record/Sshfp.php](tree/packages/dns/src/Record/Sshfp.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Svcb.php](tree/packages/dns/src/Record/Svcb.php.md) | 100.0% | ██████████ | 56 | 56 | 0 |
+| [packages/dns/src/Record/Tlsa.php](tree/packages/dns/src/Record/Tlsa.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Record/Txt.php](tree/packages/dns/src/Record/Txt.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
+| [packages/dns/src/Resolver.php](tree/packages/dns/src/Resolver.php.md) | 100.0% | ██████████ | 95 | 95 | 0 |
+| [packages/dns/src/Testing/FakeResolver.php](tree/packages/dns/src/Testing/FakeResolver.php.md) | 100.0% | ██████████ | 84 | 84 | 0 |
+| [packages/dns/src/Testing/Internal/Assertions.php](tree/packages/dns/src/Testing/Internal/Assertions.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
+| [packages/dns/src/Testing/InvalidExpectation.php](tree/packages/dns/src/Testing/InvalidExpectation.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/event-dispatcher/src/EventDispatcher.php](tree/packages/event-dispatcher/src/EventDispatcher.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [packages/event-dispatcher/src/Exceptions/InvalidListener.php](tree/packages/event-dispatcher/src/Exceptions/InvalidListener.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [packages/event-dispatcher/src/Internal/ListenerType.php](tree/packages/event-dispatcher/src/Internal/ListenerType.php.md) | 100.0% | ██████████ | 57 | 57 | 0 |

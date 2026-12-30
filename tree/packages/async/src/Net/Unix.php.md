@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/Unix.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Net/Unix.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -37,45 +37,45 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14
      15         final class Unix
      16         {
-+    17    76x      public static function connect(string $path, float|int|null $timeout = null): Connection
++    17   409x      public static function connect(string $path, float|int|null $timeout = null): Connection
      18             {
-+    19    76x          return self::dial(Endpoint::unix($path), $timeout);
++    19   409x          return self::dial(Endpoint::unix($path), $timeout);
      20             }
      21
-+    22    87x      public static function listen(string $path, int $backlog = 4_096): Listener
++    22   406x      public static function listen(string $path, int $backlog = 4_096): Listener
      23             {
-+    24    87x          return self::open(Endpoint::unix($path), $backlog);
++    24   406x          return self::open(Endpoint::unix($path), $backlog);
      25             }
      26
-+    27    75x      private static function dial(Endpoint $to, float|int|null $timeout): Connection
++    27   404x      private static function dial(Endpoint $to, float|int|null $timeout): Connection
      28             {
-+    29    75x          $strand = Loop::strand();
++    29   404x          $strand = Loop::strand();
      30
-+    31    75x          if (!$strand instanceof Strand) {
++    31   404x          if (!$strand instanceof Strand) {
 +    32     5x              return Loop::outside(static fn(): Connection => self::dial($to, $timeout));
      33                 }
      34
-+    35    75x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
-+    36    75x          $socket = $strand->loop->operations()->connect($strand, $to, $until);
++    35   404x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
++    36   404x          $socket = $strand->loop->operations()->connect($strand, $to, $until);
      37
-+    38    73x          return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
++    38   396x          return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
      39             }
      40
-+    41    86x      private static function open(Endpoint $at, int $backlog): Listener
++    41   405x      private static function open(Endpoint $at, int $backlog): Listener
      42             {
-+    43    86x          if ($backlog < 1) {
++    43   405x          if ($backlog < 1) {
 +    44     1x              throw new InvalidOption('backlog', sprintf('must be at least 1, not %d', $backlog));
      45                 }
      46
-+    47    85x          $strand = Loop::strand();
++    47   404x          $strand = Loop::strand();
      48
-+    49    85x          if (!$strand instanceof Strand) {
++    49   404x          if (!$strand instanceof Strand) {
 +    50     5x              return Loop::outside(static fn(): Listener => self::open($at, $backlog));
      51                 }
      52
-+    53    85x          $operations = $strand->loop->operations();
++    53   404x          $operations = $strand->loop->operations();
      54
-+    55    85x          return new Listener($operations->listen($at, $backlog, false), $operations);
++    55   404x          return new Listener($operations->listen($at, $backlog, false), $operations);
      56             }
      57         }
 ```

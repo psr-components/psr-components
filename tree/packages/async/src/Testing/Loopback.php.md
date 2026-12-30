@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Testing/Loopback.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Testing/Loopback.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -34,15 +34,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         final class Loopback
      12         {
      13             /** @return array{Connection, Connection} */
-+    14    76x      public static function pair(int $buffer = 65_536): array
++    14    77x      public static function pair(int $buffer = 65_536): array
      15             {
-+    16    76x          if ($buffer < 1) {
++    16    77x          if ($buffer < 1) {
 +    17     2x              throw new InvalidOption('buffer', sprintf('must be at least 1, not %d', $buffer));
      18                 }
      19
-+    20    74x          [$a, $b] = Pipe::pair($buffer);
++    20    75x          [$a, $b] = Pipe::pair($buffer);
      21
-+    22    74x          return [new Connection($a), new Connection($b)];
++    22    75x          return [new Connection($a), new Connection($b)];
      23             }
      24         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Io/Budget.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Io/Budget.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -40,9 +40,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17
      18             public int $stored = 0;
      19
-+    20   122x      public function store(int $bytes): void
++    20   121x      public function store(int $bytes): void
      21             {
-+    22   122x          $this->stored += $bytes;
++    22   121x          $this->stored += $bytes;
      23             }
      24
 +    25   285x      public function rest(): void

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Exceptions/SocketClosed.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Exceptions/SocketClosed.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class SocketClosed extends RuntimeException
      10         {
      11             /** @internal */
-+    12   157x      public function __construct()
++    12   785x      public function __construct()
      13             {
-+    14   157x          parent::__construct('The socket was closed, before this operation began or while it waited. Stop using a socket once any task has closed it, and open a new one.');
++    14   785x          parent::__construct('The socket was closed, before this operation began or while it waited. Stop using a socket once any task has closed it, and open a new one.');
      15             }
      16         }
 ```

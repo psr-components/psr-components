@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 46 of 46.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/Udp.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Net/Udp.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -46,119 +46,119 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      23             private ?string $to = null;
      24
      25             /** @internal */
-+    26    91x      public function __construct(private readonly Socket $socket, private readonly Operations $via, private ?Endpoint $peer = null)
++    26   551x      public function __construct(private readonly Socket $socket, private readonly Operations $via, private ?Endpoint $peer = null)
      27             {
-+    28    91x          $this->local = $socket->local;
-+    29    91x          $this->remote = $socket->remote;
++    28   551x          $this->local = $socket->local;
++    29   551x          $this->remote = $socket->remote;
      30             }
      31
-+    32    87x      public static function bind(string $host, int $port, bool $reusePort = false): self
++    32   507x      public static function bind(string $host, int $port, bool $reusePort = false): self
      33             {
-+    34    87x          return self::open(Endpoint::udp($host, $port, 'host', any: true), $reusePort);
++    34   507x          return self::open(Endpoint::udp($host, $port, 'host', any: true), $reusePort);
      35             }
      36
-+    37    23x      public static function connect(string $address, int $port): self
++    37   340x      public static function connect(string $address, int $port): self
      38             {
-+    39    23x          return self::dial(Endpoint::udp($address, $port, 'address'));
++    39   340x          return self::dial(Endpoint::udp($address, $port, 'address'));
      40             }
      41
-+    42    83x      public function send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool
++    42   366x      public function send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool
      43             {
-+    44    83x          $strand = Loop::strand();
++    44   366x          $strand = Loop::strand();
      45
-+    46    83x          if (!$strand instanceof Strand) {
++    46   366x          if (!$strand instanceof Strand) {
 +    47     1x              return Loop::outside(fn(): bool => $this->send($datagram, $to, $timeout));
      48                 }
      49
-+    50    83x          if (($to === null) !== ($this->remote !== null)) {
++    50   366x          if (($to === null) !== ($this->remote !== null)) {
 +    51     4x              throw new InvalidOption('to', $to === null
 +    52     4x                  ? 'is required on a bound socket; pass the address to send to as receiveFrom() reports it (127.0.0.1:53 or [::1]:53)'
 +    53     4x                  : 'is refused on a connected socket, which sends only to its peer; leave it out, or bind a socket to send to many peers');
      54                 }
      55
-+    56    83x          if ($to !== null && $to !== $this->to) {
-+    57    61x              $this->peer = Endpoint::peer($to);
-+    58    57x              $this->to = $to;
++    56   366x          if ($to !== null && $to !== $this->to) {
++    57   314x              $this->peer = Endpoint::peer($to);
++    58   310x              $this->to = $to;
      59                 }
      60
-+    61    79x          $peer = $this->peer;
-+    62    79x          $socket = $this->socket;
-+    63    79x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
++    61   362x          $peer = $this->peer;
++    62   362x          $socket = $this->socket;
++    63   362x          $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
      64
-+    65    79x          if (!$socket->begin($strand, true, $until)) {
++    65   362x          if (!$socket->begin($strand, true, $until)) {
 +    66     4x              return false;
      67                 }
      68
      69                 try {
-+    70    75x              return $this->via->send($strand, $socket, $datagram, $peer, $until);
++    70   358x              return $this->via->send($strand, $socket, $datagram, $peer, $until);
      71                 } finally {
-+    72    75x              $socket->end(true);
++    72   358x              $socket->end(true);
      73                 }
      74             }
      75
-+    76    45x      public function receive(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?string
++    76   328x      public function receive(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?string
      77             {
-+    78    45x          return $this->receiveFrom($limit, $timeout, $or)[0] ?? null;
++    78   328x          return $this->receiveFrom($limit, $timeout, $or)[0] ?? null;
      79             }
      80
      81             /** @return array{string, string}|null */
-+    82    49x      public function receiveFrom(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?array
++    82   396x      public function receiveFrom(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?array
      83             {
-+    84    49x          $strand = Loop::strand();
++    84   396x          $strand = Loop::strand();
      85
-+    86    49x          if (!$strand instanceof Strand) {
++    86   396x          if (!$strand instanceof Strand) {
 +    87     1x              return Loop::outside(fn(): ?array => $this->receiveFrom($limit, $timeout, $or));
      88                 }
      89
-+    90    49x          if ($limit < 1 || $limit > 65_535) {
++    90   396x          if ($limit < 1 || $limit > 65_535) {
 +    91     4x              throw new InvalidOption('limit', sprintf('must be from 1 to 65535, not %d', $limit));
      92                 }
      93
-+    94    45x          $socket = $this->socket;
-+    95    45x          $queue = $or?->waiters;
-+    96    45x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
++    94   392x          $socket = $this->socket;
++    95   392x          $queue = $or?->waiters;
++    96   392x          $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
      97
-+    98    45x          if (!$socket->begin($strand, false, $until, $queue)) {
++    98   392x          if (!$socket->begin($strand, false, $until, $queue)) {
 +    99     4x              return null;
     100                 }
     101
     102                 try {
-+   103    45x              return $this->via->receive($strand, $socket, $limit, $until, $queue);
++   103   392x              return $this->via->receive($strand, $socket, $limit, $until, $queue);
     104                 } finally {
-+   105    45x              $socket->end(false);
++   105   392x              $socket->end(false);
     106                 }
     107             }
     108
-+   109    47x      public function close(): void
++   109   503x      public function close(): void
     110             {
-+   111    47x          $this->socket->close();
++   111   503x          $this->socket->close();
     112             }
     113
-+   114    87x      private static function open(Endpoint $at, bool $reusePort): self
++   114   507x      private static function open(Endpoint $at, bool $reusePort): self
     115             {
-+   116    87x          $strand = Loop::strand();
++   116   507x          $strand = Loop::strand();
     117
-+   118    87x          if (!$strand instanceof Strand) {
++   118   507x          if (!$strand instanceof Strand) {
 +   119     1x              return Loop::outside(static fn(): self => self::open($at, $reusePort));
     120                 }
     121
-+   122    87x          $operations = $strand->loop->operations();
++   122   507x          $operations = $strand->loop->operations();
     123
-+   124    87x          return new self($operations->bind($at, $reusePort), $operations);
++   124   507x          return new self($operations->bind($at, $reusePort), $operations);
     125             }
     126
-+   127    19x      private static function dial(Endpoint $to): self
++   127   336x      private static function dial(Endpoint $to): self
     128             {
-+   129    19x          $strand = Loop::strand();
++   129   336x          $strand = Loop::strand();
     130
-+   131    19x          if (!$strand instanceof Strand) {
++   131   336x          if (!$strand instanceof Strand) {
 +   132     1x              return Loop::outside(static fn(): self => self::dial($to));
     133                 }
     134
-+   135    19x          $operations = $strand->loop->operations();
-+   136    19x          $socket = $operations->connect($strand, $to, 0);
++   135   336x          $operations = $strand->loop->operations();
++   136   336x          $socket = $operations->connect($strand, $to, 0);
     137
-+   138    11x          return $socket instanceof Socket ? new self($socket, $operations, $to) : throw new ConnectFailed($to->port, [$to->address => 'the system did not connect the socket at once']);
++   138   324x          return $socket instanceof Socket ? new self($socket, $operations, $to) : throw new ConnectFailed($to->port, [$to->address => 'the system did not connect the socket at once']);
     139             }
     140         }
 ```

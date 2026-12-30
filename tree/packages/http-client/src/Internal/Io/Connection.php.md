@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 70 of 70.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Io/Connection.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Io/Connection.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -120,7 +120,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      96                 }
      97
 +    98   519x          if ($deadline->passed()) {
-+    99     5x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++    99     6x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     100                 }
     101
 +   102   518x          while (true) {
@@ -133,13 +133,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   109   506x                  return $data;
     110                     }
     111
-+   112   503x              if ($data === false || feof($this->socket)) {
++   112   502x              if ($data === false || feof($this->socket)) {
 +   113    29x                  $this->reusable = false;
     114
 +   115    29x                  return '';
     116                     }
     117
-+   118   499x              $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
++   118   498x              $this->settled(Ready::readable($this->socket, $deadline->remaining(), $this->shared() ? $this->closing : null));
     119                 }
     120             }
     121
@@ -211,13 +211,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     187                 }
     188             }
     189
-+   190   496x      private function settled(bool $ready): void
++   190   495x      private function settled(bool $ready): void
     191             {
-+   192   496x          $this->budget->moved = 0;
-+   193   496x          $this->budget->stored = 0;
++   192   495x          $this->budget->moved = 0;
++   193   495x          $this->budget->stored = 0;
     194
-+   195   496x          if ($ready) {
-+   196   483x              return;
++   195   495x          if ($ready) {
++   196   482x              return;
     197                 }
     198
 +   199    20x          throw $this->open ? new Failure(NetworkFailure::Timeout, 'the timeout passed') : new Failure(NetworkFailure::Closed, 'the connection was closed while the request waited on it');

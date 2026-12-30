@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 35 of 35.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Strand.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Strand.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -77,81 +77,81 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      54
      55             public int $deadlines = 0;
      56
-+    57  2283x      public function __construct(public readonly Loop $loop, public readonly Closure $work, public readonly ?Frame $home = null) {}
++    57  3067x      public function __construct(public readonly Loop $loop, public readonly Closure $work, public readonly ?Frame $home = null) {}
      58
-+    59  2282x      public function run(): void
++    59  3066x      public function run(): void
      60             {
-+    61  2282x          $this->state = self::RUNNING;
++    61  3066x          $this->state = self::RUNNING;
      62
      63                 try {
-+    64  2282x              if ($this->cancelled) {
-+    65    31x                  throw new Cancelled();
++    64  3066x              if ($this->cancelled) {
++    65   112x                  throw new Cancelled();
      66                     }
      67
-+    68  2282x              $this->result = ($this->work)();
-+    69   572x          } catch (Throwable $error) {
-+    70   536x              if (!$this->error instanceof Throwable) {
-+    71   530x                  $this->error = $error;
++    68  3066x              $this->result = ($this->work)();
++    69  1277x          } catch (Throwable $error) {
++    70  1241x              if (!$this->error instanceof Throwable) {
++    71  1235x                  $this->error = $error;
 +    72    10x              } elseif (!$error instanceof Cancelled || !$this->cancelled) {
 +    73     9x                  $this->loop->drop($error);
      74                     }
      75                 }
      76
-+    77  2265x          $this->end();
++    77  3049x          $this->end();
      78             }
      79
-+    80   377x      public function cancel(): void
++    80  1080x      public function cancel(): void
      81             {
-+    82   377x          if (!$this->done && !$this->halted) {
-+    83   371x              $this->halted = true;
-+    84   371x              $this->cancelFrames(null);
++    82  1080x          if (!$this->done && !$this->halted) {
++    83  1074x              $this->halted = true;
++    84  1074x              $this->cancelFrames(null);
      85                 }
      86             }
      87
-+    88   426x      public function cancelFrames(?Frame $entry): void
++    88  1129x      public function cancelFrames(?Frame $entry): void
      89             {
-+    90   426x          $start = $this->frame;
++    90  1129x          $start = $this->frame;
      91
-+    92   426x          for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
-+    93    46x              if ($frame->shield) {
++    92  1129x          for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
++    93    54x              if ($frame->shield) {
 +    94     3x                  $start = $frame->outer;
      95                     }
      96                 }
      97
-+    98   426x          for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
-+    99    44x              if (!$frame->cancelled) {
-+   100    40x                  $frame->cancelled = true;
-+   101    40x                  $frame->cancelChildren();
++    98  1129x          for ($frame = $start; $frame instanceof Frame && $frame !== $entry; $frame = $frame->outer) {
++    99    52x              if (!$frame->cancelled) {
++   100    48x                  $frame->cancelled = true;
++   101    48x                  $frame->cancelChildren();
     102                     }
     103                 }
     104
-+   105   426x          if ($start === $this->frame) {
-+   106   424x              $this->cancelled = true;
++   105  1129x          if ($start === $this->frame) {
++   106  1127x              $this->cancelled = true;
     107
-+   108   424x              if ($this->frame?->joining !== true) {
-+   109   414x                  $this->loop->interrupt($this);
++   108  1127x              if ($this->frame?->joining !== true) {
++   109  1117x                  $this->loop->interrupt($this);
     110                     }
     111                 }
     112             }
     113
-+   114  2279x      public function end(): void
++   114  3063x      public function end(): void
     115             {
-+   116  2279x          if ($this->done) {
++   116  3063x          if ($this->done) {
 +   117    10x              return;
     118                 }
     119
-+   120  2278x          $this->finish();
-+   121  2278x          $this->home?->leave($this);
++   120  3062x          $this->finish();
++   121  3062x          $this->home?->leave($this);
     122             }
     123
-+   124  2282x      public function finish(): void
++   124  3066x      public function finish(): void
     125             {
-+   126  2282x          $this->done = true;
-+   127  2282x          $awaiters = $this->awaiters;
++   126  3066x          $this->done = true;
++   127  3066x          $awaiters = $this->awaiters;
     128
-+   129  2282x          if ($awaiters instanceof Queue) {
-+   130   234x              while (($awaiter = $awaiters->shift()) instanceof self) {
-+   131   233x                  $awaiter->loop->wake($awaiter);
++   129  3066x          if ($awaiters instanceof Queue) {
++   130   312x              while (($awaiter = $awaiters->shift()) instanceof self) {
++   131   311x                  $awaiter->loop->wake($awaiter);
     132                     }
     133                 }
     134             }

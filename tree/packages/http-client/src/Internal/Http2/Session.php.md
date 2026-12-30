@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 332 of 332.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/http-client/src/Internal/Http2/Session.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Http2/Session.php) at `ffb040d`
 
 ## Uncovered lines
 
@@ -319,10 +319,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     293             {
 +   294   261x          if ($this->reading) {
 +   295    30x              if (!$this->waiters->wait($deadline->remaining())) {
-+   296     3x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   296     5x                  throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     297                     }
     298
-+   299    29x              return;
++   299    30x              return;
     300                 }
     301
 +   302   261x          $this->reading = true;
@@ -430,9 +430,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     404                         }
     405
 +   406   264x                  if (!$frame instanceof Frame) {
-+   407   246x                      $this->interrupted = false;
++   407   245x                      $this->interrupted = false;
     408
-+   409   246x                      return;
++   409   245x                      return;
     410                         }
     411
 +   412   264x                  $this->dispatch($frame);

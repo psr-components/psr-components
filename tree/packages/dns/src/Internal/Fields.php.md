@@ -1,0 +1,116 @@
+[psr-components/psr-components](../../../../../README.md) / [packages](../../../README.md) / [dns](../../README.md) / [src](../README.md) / [Internal](README.md) / `Fields.php`
+
+# `packages/dns/src/Internal/Fields.php`
+
+**100.0%** of lines covered: 25 of 25.
+
+[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Fields.php) at `ffb040d`
+
+## Uncovered lines
+
+None.
+
+## History
+
+| Date | Change | Coverage | Pull request |
+| :--- | ---: | ---: | :--- |
+| 2026-12-30 | added | 100.0% | [#107 feat\(dns\): add a non-blocking resolver package](https://github.com/psr-components/psr-components/pull/107) |
+
+## Source
+
+Lines starting with + (green) ran during the tests, lines starting with - (red) never ran, and unmarked lines are not executable. The column after the line number is how many times the line ran.
+
+```diff
+      1         <?php
+      2
+      3         declare(strict_types=1);
+      4
+      5         namespace PsrComponents\Dns\Internal;
+      6
+      7         use PsrComponents\Dns\Exceptions\InvalidName;
+      8         use PsrComponents\Dns\Exceptions\InvalidOption;
+      9
+     10         /** @internal */
+     11         final class Fields
+     12         {
+     13             private const string OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])';
+     14
+     15             private const string IPV4 = '(?:' . self::OCTET . '\.){3}' . self::OCTET;
+     16
++    17   329x      public static function name(string $argument, string $name): string
+     18             {
+     19                 try {
++    20   329x              return Names::ascii($name);
++    21    16x          } catch (InvalidName $exception) {
++    22    16x              throw new InvalidOption($argument, 'is a name that ' . $exception->reason);
+     23                 }
+     24             }
+     25
+     26             /** @param 16|32 $bits */
++    27   114x      public static function number(string $argument, int $value, int $bits): int
+     28             {
++    29   114x          $most = (1 << $bits) - 1;
+     30
++    31   114x          if ($value < 0 || $value > $most) {
++    32    16x              throw self::outside($argument, $value, $most);
+     33                 }
+     34
++    35   106x          return $value;
+     36             }
+     37
++    38     9x      public static function byte(string $argument, int $value): string
+     39             {
++    40     9x          if ($value < 0 || $value > 255) {
++    41     5x              throw self::outside($argument, $value, 255);
+     42                 }
+     43
++    44     7x          return \chr($value);
+     45             }
+     46
++    47   272x      public static function ttl(int $ttl): int
+     48             {
++    49   272x          if ($ttl < 0 || $ttl > 0x7fffffff) {
++    50     2x              throw self::outside('ttl', $ttl, 0x7fffffff);
+     51                 }
+     52
++    53   270x          return $ttl;
+     54             }
+     55
++    56   211x      public static function address(string $argument, string $address, bool $six, string $verb = 'is'): string
+     57             {
++    58   211x          $pattern = $six ? '/\A(?:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*|[0-9A-Fa-f:]*:' . self::IPV4 . ')\z/' : '/\A' . self::IPV4 . '\z/';
++    59   211x          $packed = preg_match($pattern, $address) === 1 ? inet_pton($address) : false;
+     60
++    61   211x          if ($packed === false || \strlen($packed) !== ($six ? 16 : 4)) {
++    62    10x              throw new InvalidOption($argument, \sprintf('%s %s, which is not an IPv%d address', $verb, Text::shown($address), $six ? 6 : 4));
+     63                 }
+     64
++    65   202x          return $packed;
+     66             }
+     67
++    68    20x      public static function string(string $argument, string $value, string $reason = 'is longer than 255 bytes'): string
+     69             {
++    70    20x          if (\strlen($value) > 255) {
++    71     5x              throw new InvalidOption($argument, $reason);
+     72                 }
+     73
++    74    18x          return \chr(\strlen($value)) . $value;
+     75             }
+     76
++    77    22x      public static function data(string $argument, string $data): string
+     78             {
++    79    22x          if (\strlen($data) > 0xffff) {
++    80     5x              throw new InvalidOption($argument, 'makes the data longer than 65,535 bytes');
+     81                 }
+     82
++    83    17x          return $data;
+     84             }
+     85
++    86    23x      private static function outside(string $argument, int $value, int $most): InvalidOption
+     87             {
++    88    23x          return new InvalidOption($argument, \sprintf('is %d, outside 0 to %s', $value, number_format($most)));
+     89             }
+     90         }
+```
+
+<sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>
