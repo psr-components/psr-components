@@ -27,6 +27,8 @@ final readonly class Mdns implements Backend
 
     private const int REPLIES = 4_096;
 
+    private const int DATA = 1_048_576;
+
     private const int ADD = 0x2;
 
     private const int ANY = 255;
@@ -109,6 +111,7 @@ final readonly class Mdns implements Backend
     {
         $replies = [];
         $kept = 0;
+        $data = 0;
         $buffer = '';
         $taken = false;
 
@@ -160,6 +163,12 @@ final readonly class Mdns implements Backend
                         throw new Unusable(self::SERVICE, 'more replies than any answer holds');
                     }
 
+                    $data += \strlen($rdata);
+
+                    if ($data > self::DATA) {
+                        throw new Unusable(self::SERVICE, 'more record data than any answer holds');
+                    }
+
                     $replies[$family] ??= ['records' => [], 'error' => null, 'broken' => false];
 
                     if ($error === 0 && ($flags & self::ADD) === 0) {
@@ -209,7 +218,7 @@ final readonly class Mdns implements Backend
         return $size;
     }
 
-    /** @return array{int, int, int, string, int, int, string, int} */
+    /** @return array{int, int, int, ?string, int, int, string, int} */
     private static function reply(string $body): array
     {
         $end = \strlen($body);
@@ -226,7 +235,7 @@ final readonly class Mdns implements Backend
             self::long($body, 0),
             self::signed(self::long($body, 4)),
             self::signed(self::long($body, 8)),
-            str_ends_with($owner, '.') ? substr($owner, 0, -1) : $owner,
+            Names::canonical($owner),
             self::short($body, $nul + 1),
             self::short($body, $nul + 3),
             substr($body, $nul + 7, $length),
@@ -234,8 +243,12 @@ final readonly class Mdns implements Backend
         ];
     }
 
-    private static function record(string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
+    private static function record(?string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
     {
+        if ($owner === null) {
+            throw new Malformed('a reply is owned by no name');
+        }
+
         return ServiceSocket::zone(Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata), $index);
     }
 
@@ -244,9 +257,9 @@ final readonly class Mdns implements Backend
      *
      * @return list<RecordInterface>
      */
-    private static function withdraw(array $records, string $owner, int $type, string $rdata): array
+    private static function withdraw(array $records, ?string $owner, int $type, string $rdata): array
     {
-        return array_values(array_filter($records, static fn(RecordInterface $record): bool => !Names::same($record->name, $owner) || $record->type !== $type || $record->data !== $rdata));
+        return array_values(array_filter($records, static fn(RecordInterface $record): bool => $owner === null || !Names::same($record->name, $owner) || $record->type !== $type || $record->data !== $rdata));
     }
 
     private static function bare(string $name): string

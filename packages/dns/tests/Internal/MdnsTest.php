@@ -422,6 +422,58 @@ it('keeps at most 4,096 replies a request and finds the service unusable at one 
     '4,097' => [4_097, [null, ['mDNSResponder', 'more replies than any answer holds']]],
 ]);
 
+it('takes at most 1 MiB of record data a request and finds the service unusable at one byte more', function (Closure $run, int $last, ?array $expected): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static function (array $request) use ($last): array {
+            $replies = [MdnsPeer::code(0)];
+
+            for ($at = 1; $at <= 16; ++$at) {
+                $replies[] = MdnsPeer::reply(68, 0x3, 0, 0, 'example.com.', 99, str_repeat('a', 65_000), 60);
+            }
+
+            $replies[] = MdnsPeer::reply(68, 0x2, 0, 0, 'example.com.', 99, str_repeat('b', $last), 60);
+
+            return [implode('', $replies)];
+        },
+        static function (MdnsPeer $peer): array {
+            $unusable = null;
+            $outcome = null;
+
+            try {
+                $outcome = mdnsTo($peer)->records('example.com', 99, new Trace());
+            } catch (Unusable $failed) {
+                $unusable = [$failed->service, $failed->reason];
+            }
+
+            return [$outcome === null ? null : count($outcome->records), $unusable];
+        },
+    ));
+
+    expect($seen)->toBe($expected);
+})->with(Backends::runners())->with([
+    '16 records of 65,000 bytes and one of 8,576, 1 MiB in all' => [8_576, [17, null]],
+    '16 records of 65,000 bytes and one of 8,577' => [8_577, [null, ['mDNSResponder', 'more record data than any answer holds']]],
+]);
+
+it('puts the owner name of each reply in the form the decoder gives, and fails the family of a reply whose owner is no name', function (Closure $run, string $owner, array $expected): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply(68, 0x2, 0, 0, $owner, 1, (string) inet_pton('192.0.2.1'), 60)],
+        static function (MdnsPeer $peer): array {
+            $outcome = mdnsTo($peer)->records('example.com', 1, new Trace());
+
+            return [array_map(static fn(RecordInterface $record): string => $record->name, $outcome->records), $outcome->failure === null ? null : $outcome->failure::class];
+        },
+    ));
+
+    expect($seen)->toBe($expected);
+})->with(Backends::runners())->with([
+    'a carriage return and a line feed' => ["a\r\nb.example.", [['a\\013\\010b.example'], null]],
+    'an escaped dot' => ['a\\.b.example.', [['a\\.b.example'], null]],
+    'an escaped letter' => ['ex\\097mple.com.', [['example.com'], null]],
+    'no trailing dot' => ['example.com', [['example.com'], null]],
+    'an empty label' => ['bad..example.', [[], LookupFailed::class]],
+]);
+
 it('drops a record a data reply without the add flag withdraws, and keeps the others', function (Closure $run): void {
     $seen = $run(static fn(): array => MdnsPeer::serve(
         static fn(array $request): array => [
@@ -440,6 +492,19 @@ it('drops a record a data reply without the add flag withdraws, and keeps the ot
         ['example.com', 1, Source::System, Machine::path('mdns.sock'), true, ['192.0.2.1', '192.0.2.3'], null],
         ['example.com', 28, Source::System, Machine::path('mdns.sock'), true, ['2001:db8::2'], null],
     ]);
+})->with(Backends::runners());
+
+it('withdraws nothing on a data reply whose owner is no name', function (Closure $run): void {
+    $seen = $run(static fn(): array => MdnsPeer::serve(
+        static fn(array $request): array => [
+            MdnsPeer::code(0),
+            MdnsPeer::reply(68, 0x3, 0, 0, 'example.com.', 1, (string) inet_pton('192.0.2.1'), 60),
+            MdnsPeer::reply(68, 0x0, 0, 0, 'bad..example.', 1, (string) inet_pton('192.0.2.1'), 60),
+        ],
+        static fn(MdnsPeer $peer): array => mdnsSeen(mdnsTo($peer)->records('example.com', 1, new Trace())),
+    ));
+
+    expect($seen[5])->toBe(['192.0.2.1']);
 })->with(Backends::runners());
 
 it('drops a record a data reply withdraws under its owner name in other letters', function (Closure $run): void {
