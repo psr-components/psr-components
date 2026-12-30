@@ -29,7 +29,7 @@ use Throwable;
 /** @internal */
 final class Loop implements Scheduler
 {
-    public const int SPARE = 64;
+    public const int SPARE = 512;
 
     public const int PROBE = 4_096;
 

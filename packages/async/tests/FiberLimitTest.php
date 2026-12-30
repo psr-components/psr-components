@@ -293,6 +293,28 @@ it('counts the Fibers it keeps for reuse as alive, and as room for the tasks tha
     expect($spawned)->toBe(13)->and($limit?->fibers)->toBe($cap)->and(alive())->toBe($cap);
 });
 
+function spares(): int
+{
+    return count((array) new ReflectionProperty(Loop::class, 'spare')->getValue());
+}
+
+it('makes no new Fiber for a second burst of 500 tasks after a first has ended', function (): void {
+    Scope::all(passing(500));
+    $kept = [alive(), spares()];
+
+    Scope::all(passing(500));
+
+    expect($kept)->toBe([$this->base + 501, 501])
+        ->and(alive())->toBe($this->base + 501)
+        ->and(spares())->toBe(501);
+});
+
+it('keeps no more than 512 finished Fibers for reuse', function (): void {
+    Scope::all(passing(600));
+
+    expect(spares())->toBe(Loop::SPARE)->and(Loop::SPARE)->toBe(512)->and(alive())->toBe($this->base + 512);
+});
+
 it('stops counting a task that is torn down before it starts', function (): void {
     Loop::probe(capFile($this->base + 14), 1);
     $ran = 0;
