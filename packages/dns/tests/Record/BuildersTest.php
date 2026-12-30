@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Dns\Exceptions\InvalidOption;
 use PsrComponents\Dns\Internal\Idn;
+use PsrComponents\Dns\Internal\Malformed;
 use PsrComponents\Dns\Internal\Records;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\Record\Aaaa;
@@ -271,3 +272,26 @@ it('refuses a raw record of a type that has a class, naming the class', function
     'HTTPS' => [Type::Https, Svcb::class],
     'CAA' => [257, Caa::class],
 ]);
+
+it('refuses as raw exactly the types that Records reads into a class of their own, across all 65,536', function (): void {
+    $refused = [];
+    $typed = [];
+
+    foreach (range(0, 65_535) as $type) {
+        try {
+            Raw::of('example.com', $type, '');
+        } catch (InvalidOption) {
+            $refused[] = $type;
+        }
+
+        try {
+            if (!Records::from('example.com', $type, 300, '') instanceof Raw) {
+                $typed[] = $type;
+            }
+        } catch (Malformed) {
+            $typed[] = $type;
+        }
+    }
+
+    expect($refused)->toBe($typed)->and($typed)->toHaveCount(16);
+});
