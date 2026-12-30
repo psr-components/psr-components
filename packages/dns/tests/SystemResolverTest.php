@@ -341,6 +341,13 @@ it('hands mDNSResponder the serverTimeout of resolv.conf, here its smallest, 1 s
 })->with(array_slice(Backends::runners(), 0, 1));
 
 it('sends a lookup after resolv.conf is rewritten to the new server, asking it again for a name the old one answered', function (Closure $run): void {
+    $probe = @stream_socket_server('tcp://[::1]:0');
+
+    if ($probe === false) {
+        $this->markTestSkipped('cannot listen on ::1');
+    }
+
+    fclose($probe);
     $clock = new FakeClock('2027-01-01 00:00:00');
     $seen = $run(static fn(): array => NameServer::serve(systemServer('192.0.2.1'), static fn(NameServer $old): array => NameServer::serve(systemServer('192.0.2.2'), static function (NameServer $new) use ($old, $clock): array {
         Platform::$override = Machine::make('BSD', resolvConf: "nameserver 127.0.0.1\n", port: $old->port);

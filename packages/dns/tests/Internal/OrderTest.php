@@ -148,6 +148,13 @@ it('empties the memory of sources when it would pass 256 destinations', function
 });
 
 it('finds the source of each destination by connecting a datagram socket to it', function (Closure $run): void {
+    $probe = @stream_socket_server('tcp://[::1]:0');
+
+    if ($probe === false) {
+        $this->markTestSkipped('cannot listen on ::1');
+    }
+
+    fclose($probe);
     Order::$source = null;
 
     $seen = $run(static fn(): array => [
