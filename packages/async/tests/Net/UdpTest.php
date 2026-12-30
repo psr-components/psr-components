@@ -192,6 +192,35 @@ it('talks to one peer when connected', function (Closure $run): void {
     expect($seen)->toBe([true, true, 'x', true, true, true, 'to', 'to']);
 })->with(Binds::runners());
 
+it('reports as its remote the name the system gives a socket connected to the same address, however the address is written', function (string $address, Closure $run): void {
+    $label = str_contains($address, ':') ? "[{$address}]:53" : "{$address}:53";
+    $plain = @stream_socket_client('udp://' . $label, $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
+
+    if ($plain === false) {
+        $this->markTestSkipped("cannot connect a UDP socket to {$label}: {$message}");
+    }
+
+    $named = stream_socket_get_name($plain, true);
+    fclose($plain);
+    $remote = $run(static function () use ($address): ?string {
+        $udp = Udp::connect($address, 53);
+        $remote = $udp->remote;
+        $udp->close();
+
+        return $remote;
+    });
+
+    expect($named)->toBeString()->and($remote)->toBe($named);
+})->with([
+    'IPv4 loopback' => '127.0.0.1',
+    'IPv4 unspecified, which the system connects to a local address' => '0.0.0.0',
+    'IPv6 loopback' => '::1',
+    'IPv6 loopback written in full' => '0:0:0:0:0:0:0:1',
+    'IPv6 unspecified, which the system connects to a local address' => '::',
+    'IPv4-mapped, dotted' => '::ffff:127.0.0.1',
+    'IPv4-mapped, in upper-case hexadecimal' => '::FFFF:7F00:1',
+])->with(Binds::runners());
+
 it('answers null at the timeout and keeps a later datagram for the next receive', function (Closure $run): void {
     $seen = $run(static function (): array {
         $a = Udp::bind('127.0.0.1', 0);

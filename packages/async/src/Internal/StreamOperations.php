@@ -61,23 +61,25 @@ final readonly class StreamOperations implements Operations
         $dialing = new Socket($this, $stream, '', $to->label);
 
         try {
-            $connected = $until === 0 && stream_socket_get_name($stream, true) !== false;
+            $peer = $until === 0 ? stream_socket_get_name($stream, true) : false;
 
-            while (!$connected) {
+            for (;;) {
+                if ($peer !== false) {
+                    $dialing->stream = null;
+
+                    return $this->own($stream, $peer);
+                }
+
                 if (!$this->wait($strand, $dialing, true, $until)) {
                     return null;
                 }
 
-                $connected = stream_socket_get_name($stream, true) !== false;
+                $peer = stream_socket_get_name($stream, true);
 
-                if (!$connected && ($until === null || hrtime(true) < $until)) {
+                if ($peer === false && ($until === null || hrtime(true) < $until)) {
                     throw new ConnectFailed($to->port, [$to->address => $this->unanswered($stream)]);
                 }
             }
-
-            $dialing->stream = null;
-
-            return $this->adopt($stream);
         } finally {
             $dialing->close();
         }
