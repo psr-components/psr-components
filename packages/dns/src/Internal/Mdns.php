@@ -52,7 +52,9 @@ final readonly class Mdns implements Backend
     #[Override]
     public function records(string $name, int $type, Trace $trace): Outcome
     {
-        return $this->request(8, pack('NN', self::NEGATIVES, 0) . $name . "\0" . pack('nn', $type, 1), 68, self::bare($name), [$type], $trace)[0];
+        $bare = self::bare($name);
+
+        return $this->request(8, pack('NN', self::NEGATIVES, 0) . ($bare === '.' ? '.' : $bare . '.') . "\0" . pack('nn', $type, 1), 68, $bare, [$type], $trace)[0];
     }
 
     #[Override]

@@ -60,7 +60,7 @@ function systemMdns(): Closure
 {
     return static fn(array $request): array => $request['op'] === 15
         ? [MdnsPeer::code(0), MdnsPeer::reply(72, 0x2, 0, 0, $request['name'] . '.', 1, (string) inet_pton('192.0.2.1'), 60), MdnsPeer::reply(72, 0x2, 0, 0, $request['name'] . '.', 28, (string) inet_pton('2001:db8::1'), 60)]
-        : [MdnsPeer::code(0), MdnsPeer::reply(68, 0x2, 0, 0, $request['name'] . '.', (int) $request['type'], $request['type'] === 12 ? Names::wire('host.example.com') : (string) inet_pton('192.0.2.1'), 60)];
+        : [MdnsPeer::code(0), MdnsPeer::reply(68, 0x2, 0, 0, $request['name'], (int) $request['type'], $request['type'] === 12 ? Names::wire('host.example.com') : (string) inet_pton('192.0.2.1'), 60)];
 }
 
 function systemResolved(): Closure

@@ -54,7 +54,7 @@ function mdnsGate(): object
                     $this->opened->wait();
                 }
 
-                $connection->write(MdnsPeer::code(0) . MdnsPeer::reply(68, 0x2, 0, 0, $request['name'] . '.', 1, (string) inet_pton('192.0.2.1'), 60));
+                $connection->write(MdnsPeer::code(0) . MdnsPeer::reply(68, 0x2, 0, 0, rtrim($request['name'], '.') . '.', 1, (string) inet_pton('192.0.2.1'), 60));
             };
         }
 
@@ -116,12 +116,13 @@ it('asks for both families with negative answers and reads until each has answer
     ]);
 })->with(Backends::runners());
 
-it('sends an address request and a record request as exactly the bytes of the protocol', function (Closure $run): void {
+it('sends an address request with the name as given and a record request with the name fully qualified, as exactly the bytes of the protocol', function (Closure $run): void {
     $seen = $run(static fn(): array => MdnsPeer::serve(
         static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply($request['op'] === 15 ? 72 : 68, 0x2, 0, -65554, 'example.com.', $request['type'] ?? 1, '', 60), MdnsPeer::reply(72, 0x2, 0, -65554, 'example.com.', 28, '', 60)],
         static function (MdnsPeer $peer): array {
             mdnsTo($peer)->addresses('example.com', new Trace());
             mdnsTo($peer)->records('example.com', 15, new Trace());
+            mdnsTo($peer)->records('.', 2, new Trace());
 
             return $peer->received;
         },
@@ -129,7 +130,8 @@ it('sends an address request and a record request as exactly the bytes of the pr
 
     expect($seen)->toBe([
         pack('NNNN', 1, 24, 0, 15) . str_repeat("\0", 8) . pack('N', 0) . pack('NNN', 0x1000, 0, 3) . "example.com\0",
-        pack('NNNN', 1, 24, 0, 8) . str_repeat("\0", 8) . pack('N', 0) . pack('NN', 0x1000, 0) . "example.com\0" . pack('nn', 15, 1),
+        pack('NNNN', 1, 25, 0, 8) . str_repeat("\0", 8) . pack('N', 0) . pack('NN', 0x1000, 0) . "example.com.\0" . pack('nn', 15, 1),
+        pack('NNNN', 1, 14, 0, 8) . str_repeat("\0", 8) . pack('N', 0) . pack('NN', 0x1000, 0) . ".\0" . pack('nn', 2, 1),
     ]);
 })->with(Backends::runners());
 
@@ -244,7 +246,7 @@ it('asks a record request for exactly the type and skips the aliases on the way 
     ));
 
     expect($seen)->toBe([
-        [['op' => 8, 'flags' => 0x1000, 'ifindex' => 0, 'protocol' => null, 'name' => 'example.com', 'type' => 15]],
+        [['op' => 8, 'flags' => 0x1000, 'ifindex' => 0, 'protocol' => null, 'name' => 'example.com.', 'type' => 15]],
         ['example.com', 15, Source::System, Machine::path('mdns.sock'), true, ['10 mx.example.net', '20 mx2.example.net'], null],
         ['mail.example.net', 'mail.example.net'],
     ]);
@@ -295,7 +297,7 @@ it('asks for the PTR records of the reverse name of an address', function (Closu
 
     expect($seen)->toBe([
         ['1.2.0.192.in-addr.arpa', 12, Source::System, Machine::path('mdns.sock'), true, ['host.example'], null],
-        [['op' => 8, 'flags' => 0x1000, 'ifindex' => 0, 'protocol' => null, 'name' => '1.2.0.192.in-addr.arpa', 'type' => 12]],
+        [['op' => 8, 'flags' => 0x1000, 'ifindex' => 0, 'protocol' => null, 'name' => '1.2.0.192.in-addr.arpa.', 'type' => 12]],
     ]);
 })->with(Backends::runners());
 
