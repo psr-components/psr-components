@@ -142,16 +142,18 @@ final class Streams
             return;
         }
 
-        array_push(Inherited::$held, ...array_values($this->connections));
+        foreach ($this->connections as $connection) {
+            $line = spl_object_id($connection);
+            Inherited::$held[] = $connection;
+            unset($this->used[$line]);
+
+            if (!isset($this->waiting[$line])) {
+                unset($this->buffers[$line], $this->answered[$line]);
+            }
+        }
+
         $this->connections = [];
         $this->connecting = [];
-        $this->buffers = [];
-        $this->used = [];
-        $this->answered = [];
-        $this->reading = [];
-        $this->waiting = [];
-        $this->replies = [];
-        $this->ended = [];
         $this->process = $process;
     }
 
@@ -306,6 +308,10 @@ final class Streams
 
         if ($this->waiting[$line] === []) {
             unset($this->waiting[$line], $this->replies[$line], $this->ended[$line]);
+
+            if (!isset($this->used[$line])) {
+                unset($this->buffers[$line], $this->answered[$line]);
+            }
 
             return;
         }

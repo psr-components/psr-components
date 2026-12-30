@@ -485,6 +485,59 @@ it('sets aside the connections it holds when the process ID changes, opens its o
     expect($seen)->toBe([[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], 2, 0, 1, [3, 'c.example', '192.0.2.3'], 2, 1]);
 })->with(Backends::runners());
 
+/**
+ * @template T
+ * @param Closure(): T $body
+ * @return array{T, list<string>}
+ */
+function streamsQuiet(Closure $body): array
+{
+    $raised = [];
+    set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$raised): bool {
+        $raised[] = basename($file) . ":{$line}: {$message}";
+
+        return true;
+    });
+
+    try {
+        return [$body(), $raised];
+    } finally {
+        restore_error_handler();
+    }
+}
+
+it('lets a task waiting for its reply when the process ID changes take it on the connection it inherited, and keeps the connection opened after', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $release = new Condition();
+
+        return NameServer::serve(
+            static fn(Query $query): Closure|string => $query->name !== 'a.example' ? streamsAnswers($query) : static function (Connection $connection) use ($query, $release): void {
+                $release->wait();
+                $connection->write(pack('n', strlen(streamsAnswers($query))) . streamsAnswers($query));
+            },
+            static fn(NameServer $server): array => streamsQuiet(static fn(): array => Scope::open(static function (Scope $scope) use ($server, $release): array {
+                Process::$source = static fn(): int => 1;
+                $streams = new Streams(new SystemClock());
+                $waiting = $scope->spawn(streamsAsk($streams, $server, 1, 'a.example'));
+
+                while ($server->asked === []) {
+                    Task::sleep(0.001);
+                }
+
+                Process::$source = static fn(): int => 2;
+                $second = streamsAsk($streams, $server, 2, 'b.example')();
+                $release->wake();
+                $first = $waiting->await();
+                $third = streamsAsk($streams, $server, 3, 'c.example')();
+
+                return [$first, $second, $third, count(Inherited::$held), $streams->partial(), $server->connections, array_map(static fn(Query $query): string => "{$query->connection} {$query->name}", $server->asked)];
+            })),
+        );
+    });
+
+    expect($seen)->toBe([[[1, 'a.example', '192.0.2.1'], [2, 'b.example', '192.0.2.2'], [3, 'c.example', '192.0.2.3'], 1, 0, 2, ['1 a.example', '2 b.example', '2 c.example']], []]);
+})->with(Backends::runners());
+
 it('takes the process ID from getmypid() when no source is set', function (): void {
     expect(Process::id())->toBe(getmypid());
 });
