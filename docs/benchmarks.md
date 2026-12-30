@@ -180,7 +180,7 @@ The benchmarks compare each clock with its symfony/clock 8.2 counterpart, both i
 
 ## `async`
 
-The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the others on any row but three, which it reports without gating: setting and clearing a timeout, starting a loop, and a connect whose first address is dead. The row of timeouts opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.94 times ReactPHP's time, 1.32 times Revolt's and 0.79 times AMPHP's. The rows with a timeout give each wait 5 seconds. Revolt's variants arm a delay callback beside the wait and ReactPHP's add a timer, and both take it out of their loop once the wait ends. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-28:
+The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and ReactPHP's event loop 1.6 with `react/async` 4.3, each doing the same work through its own API, in the column headed React for ReactPHP. A row shows `none` for a library that has no variant for it. On PHP 8.5 all four wait on sockets with `stream_select()`, through the runtime's select driver, Revolt's `StreamSelectDriver` and ReactPHP's `StreamSelectLoop`. CI fails a change that makes psr-components take more than 1.10 times the fastest of the others on any row but three, which it reports without gating: setting and clearing a timeout, starting a loop, and a connect whose first address is dead. The row of timeouts opens 10,000 scopes with a 10-second timeout whose bodies return at once, so each timeout is set and cleared with no suspension in between and the deadline never reaches the timer heap. ReactPHP's and Revolt's variants set and cancel a bare timer, where a scope with a timeout also builds the `Scope` its body receives, calls the body and tracks cancellation: in this run psr-components took 1.94 times ReactPHP's time, 1.32 times Revolt's and 0.79 times AMPHP's. The rows with a timeout give each wait 5 seconds. Revolt's variants arm a delay callback beside the wait and ReactPHP's add a timer, and both take it out of their loop once the wait ends. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-28, except the rows of 1,000 round trips while 500 idle sockets are watched and 1,000 echoes over UDP, which come from one run on 2026-12-30:
 
 | Operation                                                  | psr-components | Revolt    | AMPHP     | React     |
 | ---------------------------------------------------------- | -------------- | --------- | --------- | --------- |
@@ -191,7 +191,7 @@ The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and Rea
 | Passing 10,000 values back and forth between two tasks     | 7631 μs        | none      | 14854 μs  | none      |
 | 1,000 one-byte round trips over a socket pair              | 3441 μs        | 5000 μs   | none      | 6949 μs   |
 | 1,000 round trips with a timeout on each wait              | 4459 μs        | 6333 μs   | none      | 8312 μs   |
-| 1,000 round trips while 500 idle sockets are watched       | 64009 μs       | 65806 μs  | none      | 67981 μs  |
+| 1,000 round trips while 500 idle sockets are watched       | 60033 μs       | 64732 μs  | none      | 67193 μs  |
 | 100 tasks yielding 1,000 times each                        | 25694 μs       | 105813 μs | 106222 μs | 242204 μs |
 | 10,000 hand-offs on a condition with a timeout             | 7974 μs        | 9911 μs   | 25725 μs  | none      |
 | 1,000 echoes over TCP                                      | 6704 μs        | none      | 10451 μs  | 7805 μs   |
@@ -199,7 +199,7 @@ The benchmarks compare the runtime with Revolt 1.1, AMPHP 3.1 on Revolt, and Rea
 | 1,000 TCP connections                                      | 22970 μs       | none      | 34534 μs  | 25818 μs  |
 | A connect whose first address is dead                      | 251125 μs      | none      | 251654 μs | 100354 μs |
 | 1,000 echoes over TLS                                      | 10217 μs       | none      | 14936 μs  | 11400 μs  |
-| 1,000 echoes over UDP                                      | 6419 μs        | none      | 8973 μs   | 6110 μs   |
+| 1,000 echoes over UDP                                      | 5935 μs        | none      | 8944 μs   | 6065 μs   |
 
 On the row with 500 idle sockets, each library parks one Fiber on each idle socket and cancels it at the end: the runtime spawns a task per socket, Revolt's variant suspends a callback's Fiber on a watcher, and ReactPHP's variant awaits a promise in an `async()` function.
 
@@ -253,28 +253,28 @@ The second candidate registered a socket whose waits all follow a would-block on
 
 ## `dns`
 
-The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in the columns headed AMPHP and React, each asking a name server of the benchmark's own (`benchmarks/Dns/server.php`) that runs in another process and answers over UDP on loopback. On Linux the benchmark pins its own process to one CPU before it starts that server, which inherits the CPU, because with the server woken on another CPU a lookup's time depends on whether the library reaches its wait before the reply arrives, a race and not the work the row compares. A row shows `none` for a library that has no variant for it. CI fails a change that makes psr-components take more than 1.10 times the faster of the other two on any row. The decoding rows read a reply of 61 bytes with two A records and one of 1,089 bytes with 20 TXT records, and AMPHP decodes with daverandom/libdns 2.1. Each lookup of a new name asks for a name nobody has asked for before, so no cache can answer it, and AMPHP's variant turns its resolver's cache off. `resolve()` asks for the A and AAAA records of a new name and orders the addresses, and ReactPHP has no call that does both. The cached lookup asks again for a name whose answer the resolver already holds. The row of 500 lookups at once spawns a task for each name in one `Scope::all()`, where AMPHP's variant starts each in `async()` and ReactPHP's starts all 500 promises and awaits them together; the resolver puts at most 32 questions to its servers at once, and AMPHP and ReactPHP have no such limit. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-29:
+The benchmarks compare the resolver with amphp/dns 2.4 and react/dns 1.14, in the columns headed AMPHP and React, each asking a name server of the benchmark's own (`benchmarks/Dns/server.php`) that runs in another process and answers over UDP on loopback. On Linux the benchmark pins its own process to one CPU before it starts that server, which inherits the CPU, because with the server woken on another CPU a lookup's time depends on whether the library reaches its wait before the reply arrives, a race and not the work the row compares. A row shows `none` for a library that has no variant for it. CI fails a change that makes psr-components take more than 1.10 times the faster of the other two on any row. The decoding rows read a reply of 61 bytes with two A records and one of 1,089 bytes with 20 TXT records, and AMPHP decodes with daverandom/libdns 2.1. Each lookup of a new name asks for a name nobody has asked for before, so no cache can answer it, and AMPHP's variant turns its resolver's cache off. `resolve()` asks for the A and AAAA records of a new name and orders the addresses, and ReactPHP has no call that does both. The cached lookup asks again for a name whose answer the resolver already holds. The row of 500 lookups at once spawns a task for each name in one `Scope::all()`, where AMPHP's variant starts each in `async()` and ReactPHP's starts all 500 promises and awaits them together; the resolver puts at most 32 questions to its servers at once, and AMPHP and ReactPHP have no such limit. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-29 for the decoding rows and on 2026-12-30 for the lookups:
 
 | Operation                                           | psr-components | AMPHP    | React    |
 | --------------------------------------------------- | -------------- | -------- | -------- |
 | Decoding a reply of 61 bytes with two A records     | 1.61 μs        | 8.60 μs  | 2.73 μs  |
 | Decoding a reply of 1,089 bytes with 20 TXT records | 10.1 μs        | 50.7 μs  | 21.8 μs  |
-| An A lookup of a new name                           | 31.0 μs        | 61.1 μs  | 32.1 μs  |
-| `resolve()` of a new name                           | 73.3 μs        | 147.3 μs | none     |
-| An A lookup the cache answers                       | 1.76 μs        | 3.72 μs  | 3.56 μs  |
-| 500 A lookups of new names at once                  | 13961 μs       | 34199 μs | 15704 μs |
+| An A lookup of a new name                           | 30.9 μs        | 60.3 μs  | 32.2 μs  |
+| `resolve()` of a new name                           | 73.4 μs        | 147.0 μs | none     |
+| An A lookup the cache answers                       | 1.79 μs        | 3.60 μs  | 3.58 μs  |
+| 500 A lookups of new names at once                  | 14153 μs       | 34010 μs | 15842 μs |
 
 On the row of 500 lookups at once, the runtime makes a Fiber for each of the 500 tasks the first time and reuses the finished Fibers it keeps, up to 512, on every run after, where ReactPHP's promises need none.
 
-With the tracing JIT, in one run of `composer bench:linux:jit` on 2026-12-30, which CI reports without gating, psr-components took 1.15 times ReactPHP's time on an A lookup of a new name, over the 1.10 that the gate allows without the JIT, and 1.05 times on 500 lookups at once; on every other row it was under 1.10 times the faster of the other two:
+With the tracing JIT, which CI reports without gating, in runs of `composer bench:linux:jit` on 2026-12-30, the decoding rows from one and the lookups from a later one, psr-components took 1.09 times ReactPHP's time on an A lookup of a new name, under the 1.10 that the gate allows without the JIT, and less than the faster of the other two on every other row:
 
 | Operation                                           | psr-components | AMPHP    | React    |
 | --------------------------------------------------- | -------------- | -------- | -------- |
 | Decoding a reply of 61 bytes with two A records     | 2.71 μs        | 11.3 μs  | 3.95 μs  |
 | Decoding a reply of 1,089 bytes with 20 TXT records | 8.79 μs        | 43.8 μs  | 18.1 μs  |
-| An A lookup of a new name                           | 81.7 μs        | 137.8 μs | 71.3 μs  |
-| `resolve()` of a new name                           | 138.6 μs       | 234.4 μs | none     |
-| An A lookup the cache answers                       | 3.80 μs        | 6.28 μs  | 6.53 μs  |
-| 500 A lookups of new names at once                  | 14751 μs       | 47739 μs | 13994 μs |
+| An A lookup of a new name                           | 79.8 μs        | 133.0 μs | 73.2 μs  |
+| `resolve()` of a new name                           | 132.3 μs       | 233.7 μs | none     |
+| An A lookup the cache answers                       | 2.96 μs        | 6.39 μs  | 6.43 μs  |
+| 500 A lookups of new names at once                  | 12503 μs       | 29692 μs | 14297 μs |
 
 On macOS, `Resolver::system()` asks the Mac's own mDNSResponder. Neither AMPHP nor ReactPHP asks it, and the gate needs a competitor's time on every row it checks, so a script measured it outside the benchmarks, with PHP 8.5.13 on macOS 27.2 on Apple silicon, on 2026-12-29: 1,000 calls of `resolve('localhost')` took 96 ms and 112 ms in two runs, about 0.1 ms a call. CI neither runs nor gates it. On Linux, `Resolver::system()` asks systemd-resolved, whose time hasn't been measured.
