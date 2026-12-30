@@ -84,6 +84,20 @@ it('throws TimedOut naming the connect when the address never answers', function
     });
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
+it('carries the one address with no answer yet when a connect to it times out after 0.05 s', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        try {
+            Tcp::connect('192.0.2.1', 80, timeout: 0.05);
+        } catch (TimedOut $error) {
+            return [$error->operation, $error->answers];
+        }
+
+        return ['connected'];
+    });
+
+    expect($seen)->toBe(['connect', ['192.0.2.1' => null]]);
+})->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
+
 it('throws TimedOut naming the connect from a timeout of 0 that would have to wait, without suspending', function (Closure $run): void {
     $seen = $run(static fn(): mixed => Scope::open(static function (Scope $scope): array {
         $runs = 0;

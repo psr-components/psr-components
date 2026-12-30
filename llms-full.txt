@@ -184,23 +184,23 @@ new Runtime(new FakeClock())->run(function (): void {
 
 ### Errors
 
-| Exception           | Thrown when                                                                                                                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cancelled`         | a task waits inside a canceled scope, or awaits a task that was canceled                                                                                                                                            |
-| `TimedOut`          | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, and `operation`, which is `scope`, `write`, `connect` or `handshake` |
-| `ChannelClosed`     | a send meets a closed channel, or a receive a closed and empty one; `sending` says which                                                                                                                            |
-| `ScopeClosed`       | `spawn()` on a scope that has returned                                                                                                                                                                              |
-| `Deadlock`          | every task waits and nothing can wake any of them; `waiting` names where                                                                                                                                            |
-| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure                                                                                                                        |
-| `DescriptorLimit`   | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound                                                          |
-| `FiberLimit`        | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start                                |
-| `InvalidOption`     | an argument is out of range or unusable; `option` names it                                                                                                                                                          |
-| `SocketClosed`      | an operation meets a closed socket, or the socket is closed while the operation waits on it                                                                                                                         |
-| `ConnectionLost`    | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which                                                                   |
-| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                  |
-| `ListenFailed`      | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address`                                                  |
-| `TlsFailed`         | a TLS handshake failed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, and the connection is closed            |
-| `MissingExtension`  | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`)                                                             |
+| Exception           | Thrown when                                                                                                                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cancelled`         | a task waits inside a canceled scope, or awaits a task that was canceled                                                                                                                                                                                                                                |
+| `TimedOut`          | a scope's `timeout` interrupted its work, or a connection's `write`, a connect or a TLS handshake ran past its own timeout; carries `seconds`, `operation`, which is `scope`, `write`, `connect` or `handshake`, and for a connect `answers`, each address tried with its answer or `null` for none yet |
+| `ChannelClosed`     | a send meets a closed channel, or a receive a closed and empty one; `sending` says which                                                                                                                                                                                                                |
+| `ScopeClosed`       | `spawn()` on a scope that has returned                                                                                                                                                                                                                                                                  |
+| `Deadlock`          | every task waits and nothing can wake any of them; `waiting` names where                                                                                                                                                                                                                                |
+| `ForeignSuspension` | code in a task suspended its Fiber itself; `taskFile` and `taskLine` name the task's closure                                                                                                                                                                                                            |
+| `DescriptorLimit`   | `stream_select()` is given a descriptor numbered 1,024 or higher, by `Io` or by the first operation on a socket that has to wait; `limit` holds that bound                                                                                                                                              |
+| `FiberLimit`        | `spawn()`, `Scope::all()`, `Scope::race()` or `run()` would start a task and the process cannot hold another Fiber; `fibers` counts the Fibers in use and the tasks waiting to start                                                                                                                    |
+| `InvalidOption`     | an argument is out of range or unusable; `option` names it                                                                                                                                                                                                                                              |
+| `SocketClosed`      | an operation meets a closed socket, or the socket is closed while the operation waits on it                                                                                                                                                                                                             |
+| `ConnectionLost`    | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which                                                                                                                                                       |
+| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                                                                                                      |
+| `ListenFailed`      | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address`                                                                                                                                      |
+| `TlsFailed`         | a TLS handshake failed, and the connection is closed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer` and `reason`, the words its message quotes                                                     |
+| `MissingExtension`  | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`)                                                                                                                                                 |
 
 `Cancelled` extends `Error`, so `catch (Exception)` lets it through. `InvalidOption` extends `InvalidArgumentException`, `ScopeClosed` and `ForeignSuspension` extend `LogicException`, and the rest extend `RuntimeException`.
 
@@ -526,11 +526,11 @@ A failure of the system reaches the task that asked as one of the package's exce
 
 An address is an IP address, and an IPv6 one may carry a zone, which a link-local address needs: `fe80::1%en0`. A host name is refused with `InvalidOption` before any system call, because no name ever reaches a stream call here: resolve it to its addresses with `psr-components/dns` first. A port is from 1 to 65,535. A Unix path is 1 to 103 bytes with no NUL byte, so that it means the same on every system.
 
-A connect that nothing answers throws `ConnectFailed`. Its `$port` is the port, or `null` for a Unix path, and `$answers` maps each address tried, as the caller gave it, to what the system answered; the message carries the system's wording where PHP reports it. Refused and unreachable are the same exception. A connect whose timeout passes throws `TimedOut` with `$operation` set to `connect`, and with `timeout: 0` a connect that needs no wait returns its connection, as a Unix connect always does, and any other throws `TimedOut` at once. A canceled connect closes whatever it had opened.
+A connect that nothing answers throws `ConnectFailed`. Its `$port` is the port, or `null` for a Unix path, and `$answers` maps each address tried, as the caller gave it, to what the system answered; the message carries the system's wording where PHP reports it. Refused and unreachable are the same exception. A connect whose timeout passes throws `TimedOut` with `$operation` set to `connect`. Its `$answers` maps each address whose attempt had started, or the path of a Unix connect, as the caller gave it and in that order, to what the system answered, or to `null` when it had not answered yet; an address whose attempt never started is left out. With `timeout: 0` a connect that needs no wait returns its connection, as a Unix connect always does, and any other throws `TimedOut` at once. A canceled connect closes whatever it had opened.
 
 ##### Several addresses
 
-Given a list, `Tcp::connect()` makes the connection attempts of RFC 8305. It tries the addresses in the order given and starts each attempt 250 ms after the one before, or at once when the one before fails. The first to connect wins, and every other is closed, one that connects later included. Sorting the addresses and interleaving the two families is the caller's; `psr-components/dns` returns them in that order. The list may be keyed or have gaps, as `array_unique()` leaves it, and is read in order; an empty list, or a member that is not a string, is `InvalidOption`. When every address fails, `ConnectFailed::$answers` holds what each one answered. With `timeout: 0` each address is tried once, at once and in order, with no 250 ms between them.
+Given a list, `Tcp::connect()` makes the connection attempts of RFC 8305. It tries the addresses in the order given and starts each attempt 250 ms after the one before, or at once when the one before fails. The first to connect wins, and every other is closed, one that connects later included. Sorting the addresses and interleaving the two families is the caller's; `psr-components/dns` returns them in that order. The list may be keyed or have gaps, as `array_unique()` leaves it, and is read in order; an empty list, or a member that is not a string, is `InvalidOption`. When every address fails, `ConnectFailed::$answers` holds what each one answered. When the timeout passes first, `TimedOut::$answers` holds what each attempt started so far answered, `null` for one still connecting, and leaves out an address the 250 ms stagger had not reached. An address listed twice keeps one entry in either `$answers`, in the place of its first attempt, with the answer of its later one. With `timeout: 0` each address is tried once, at once and in order, with no 250 ms between them, so `TimedOut::$answers` names every address.
 
 One timeout bounds every attempt and, with `$tls`, the handshake as well, which runs on the winning connection only:
 
@@ -598,7 +598,7 @@ $tls = new TlsServer(new Certificate('/etc/tls/default.pem', '/etc/tls/default.k
 
 `$connection->secure(TlsClient|TlsServer $tls, float|int|null $timeout = null)` runs the handshake on a connection as a client or as a server. It is how a server secures each accepted connection, in that connection's own task, and how a client upgrades in the middle of a protocol. `Tcp::connect()` with a `TlsClient` is the same as connecting and then calling `secure()`, under one timeout. Afterward `$connection->tls` is a `TlsInfo`: `$version` (`TLSv1.3`), `$cipher` (`TLS_AES_256_GCM_SHA384`) and `$alpn`, the protocol agreed or `null`.
 
-`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so do a second `secure()` and a `secure()` while bytes a `writeSome()` did not count are still [owed](#connections), which asks to finish that short write first; without ext-openssl it throws `MissingExtension`. These leave the connection open and as it was. Any other failure closes the connection: `TlsFailed`, which carries `$peer` and says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
+`secure()` on a connection that is not TCP, a Unix connection or a `Loopback` end, throws `InvalidOption`, and so do a second `secure()` and a `secure()` while bytes a `writeSome()` did not count are still [owed](#connections), which asks to finish that short write first; without ext-openssl it throws `MissingExtension`. These leave the connection open and as it was. Any other failure closes the connection: `TlsFailed`, which carries `$peer`, and `$reason`, which says what failed (the certificate, the name, no version or suite in common, the peer's alert, a peer that ended or reset the connection, before its hello included); `TimedOut`, whose `$operation` is `handshake`; and a cancellation, also while `secure()` still waited for its turn on the connection.
 
 A server passes a timeout to `secure()`. Until the first byte of the client's hello arrives, the handshake's timeout is the only bound on the wait; with no timeout a client that sends nothing is waited for forever. From that first byte the hello gets one second, and a client that sends half a hello and stops is then handed to OpenSSL, which waits for it by readiness until the handshake's timeout.
 
@@ -631,7 +631,7 @@ PHP keeps TLS settings in a context that the connections accepted from one liste
 
 ##### Messages
 
-A message that quotes what a peer sent, the protocols it offered or the names in its certificate, escapes every byte outside printable ASCII as `\xNN`, shows at most eight protocol names of 32 bytes each, and cuts what OpenSSL or PHP said about a failure at 512 bytes, with `…` where it was cut.
+A message that quotes what a peer sent, the protocols it offered or the names in its certificate, escapes every byte outside printable ASCII as `\xNN`, shows at most eight protocol names of 32 bytes each, and cuts what OpenSSL or PHP said about a failure at 512 bytes, with `…` where it was cut. `TlsFailed::$reason` holds those words exactly as its message quotes them.
 
 ##### Not offered
 
@@ -935,6 +935,7 @@ final class TimedOut extends \RuntimeException
 {
     public readonly float $seconds;
     public readonly string $operation;
+    public readonly array $answers;
 }
 ```
 
@@ -944,6 +945,7 @@ namespace PsrComponents\Async\Exceptions;
 final class TlsFailed extends \RuntimeException
 {
     public readonly string $peer;
+    public readonly string $reason;
 }
 ```
 

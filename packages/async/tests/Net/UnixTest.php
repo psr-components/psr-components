@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Unix;
 use PsrComponents\Async\Tests\Support\Backends;
@@ -12,6 +13,7 @@ use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Script;
+use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Unseen;
 
@@ -32,6 +34,20 @@ it('connects, accepts and echoes, and names each end as the system does', functi
 
     expect($seen)->toBe(['ping', $path, null, '', $path, $path, '']);
 })->with(Backends::runners());
+
+it('carries its one path with no answer yet when a connect to it times out after 0.05 s', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        try {
+            Unix::connect('/tmp/psr-async-never-answers.sock', timeout: 0.05);
+        } catch (TimedOut $error) {
+            return [$error->operation, $error->seconds, $error->answers];
+        }
+
+        return ['connected'];
+    });
+
+    expect($seen)->toBe(['connect', 0.05, ['/tmp/psr-async-never-answers.sock' => null]]);
+})->with(Scripted::runners(['/tmp/psr-async-never-answers.sock' => Scripted::dead()]));
 
 it('throws ConnectFailed keyed by the path when nothing is there', function (Closure $run): void {
     $path = Carriers::path();

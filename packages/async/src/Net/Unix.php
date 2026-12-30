@@ -35,7 +35,7 @@ final class Unix
         $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
         $socket = $strand->loop->operations()->connect($strand, $to, $until);
 
-        return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect');
+        return $socket instanceof Socket ? new Connection($socket) : throw new TimedOut((float) $timeout, 'connect', [$to->address => null]);
     }
 
     private static function open(Endpoint $at, int $backlog): Listener

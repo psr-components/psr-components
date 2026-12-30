@@ -8,8 +8,10 @@ use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Attempts;
+use PsrComponents\Async\Internal\Endpoint;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Internal\Socket;
+use PsrComponents\Async\Internal\Strand;
 use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Async\Scope;
@@ -146,7 +148,7 @@ it('answers null at the deadline and ends every attempt', function (Closure $run
             '192.0.2.5' => Scripted::noting(Scripted::dead(), $cancelled),
         ]);
         $began = hrtime(true);
-        $socket = Scope::open(static fn(): ?Socket => Attempts::race($via, Scripted::endpoints(80, '192.0.2.1', '192.0.2.5'), hrtime(true) + 300_000_000, 10_000_000), timeout: 5);
+        $socket = Scope::open(static fn(): Socket|array => Attempts::race($via, Scripted::endpoints(80, '192.0.2.1', '192.0.2.5'), hrtime(true) + 300_000_000, 10_000_000), timeout: 5);
         $elapsed = hrtime(true) - $began;
         $waits = count(Scripted::$waits);
 
@@ -154,17 +156,60 @@ it('answers null at the deadline and ends every attempt', function (Closure $run
             Tcp::connect(['192.0.2.1', '192.0.2.5'], 80, timeout: 0.05);
             $timedOut = null;
         } catch (TimedOut $error) {
-            $timedOut = [$error->operation, $error->seconds];
+            $timedOut = [$error->operation, $error->seconds, $error->answers];
         }
 
         return [$socket, $cancelled, $via->dialled, $elapsed, $timedOut, Scripted::$waits[$waits] ?? null];
     });
 
-    expect(array_slice($seen, 0, 3))->toBe([null, 2, ['192.0.2.1', '192.0.2.5']])
+    expect(array_slice($seen, 0, 3))->toBe([['192.0.2.1' => null, '192.0.2.5' => null], 2, ['192.0.2.1', '192.0.2.5']])
         ->and($seen[3])->toBeGreaterThanOrEqual(300_000_000)->toBeLessThan(3_000_000_000)
-        ->and($seen[4])->toBe(['connect', 0.05])
+        ->and($seen[4])->toBe(['connect', 0.05, ['192.0.2.1' => null]])
         ->and($seen[5])->toBeGreaterThan(0)->toBeLessThanOrEqual(50_000_000);
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead(), '192.0.2.5' => Scripted::dead()]));
+
+it('carries the answer of each address tried when a connect of 0.1 s times out, null for one still connecting, and leaves out one the 250 ms stagger never reached', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        try {
+            Tcp::connect(['192.0.2.2', '192.0.2.1', '192.0.2.5'], 80, timeout: 0.1);
+        } catch (TimedOut $error) {
+            return [$error->operation, $error->answers];
+        }
+
+        return ['connected'];
+    });
+
+    expect($seen)->toBe(['connect', ['192.0.2.2' => 'Connection refused', '192.0.2.1' => null]]);
+})->with(Scripted::runners(['192.0.2.2' => Scripted::refuses('Connection refused'), '192.0.2.1' => Scripted::dead(), '192.0.2.5' => Scripted::dead()]));
+
+it('with timeout: 0, carries every address, null for each still connecting', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        try {
+            Tcp::connect(['192.0.2.1', '192.0.2.5'], 80, timeout: 0);
+        } catch (TimedOut $error) {
+            return [$error->operation, $error->answers];
+        }
+
+        return ['connected'];
+    });
+
+    expect($seen)->toBe(['connect', ['192.0.2.1' => null, '192.0.2.5' => null]]);
+})->with(Scripted::runners(['192.0.2.1' => Scripted::dead(), '192.0.2.5' => Scripted::dead()]));
+
+it('keeps one key for an address listed twice when the time runs out, in its first place, with the answer of its later attempt', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (): array {
+        $tries = 0;
+        $twice = static function (Strand $strand, Endpoint $to, ?int $until) use (&$tries): ?Socket {
+            return ++$tries === 1 ? Scripted::refuses('refused')($strand, $to) : Scripted::dead()($strand, $to, $until);
+        };
+        $via = new ScriptedOperations(new StreamOperations(), ['192.0.2.2' => $twice, '192.0.2.1' => Scripted::dead()]);
+        $outcome = Attempts::race($via, Scripted::endpoints(80, '192.0.2.2', '192.0.2.1', '192.0.2.2'), hrtime(true) + 300_000_000, 10_000_000);
+
+        return [$outcome, $via->dialled];
+    }, timeout: 5));
+
+    expect($seen)->toBe([['192.0.2.2' => null, '192.0.2.1' => null], ['192.0.2.2', '192.0.2.1', '192.0.2.2']]);
+})->with(Backends::runners());
 
 it('ends every attempt when it is cancelled', function (Closure $run): void {
     $seen = $run(static function (): array {

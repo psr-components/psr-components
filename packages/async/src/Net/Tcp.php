@@ -43,13 +43,13 @@ final class Tcp
         }
 
         $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
-        $socket = Attempts::race($strand->loop->operations(), $to, $until);
+        $outcome = Attempts::race($strand->loop->operations(), $to, $until);
 
-        if (!$socket instanceof Socket) {
-            throw new TimedOut((float) $timeout, 'connect');
+        if (!$outcome instanceof Socket) {
+            throw new TimedOut((float) $timeout, 'connect', $outcome);
         }
 
-        $connection = new Connection($socket);
+        $connection = new Connection($outcome);
 
         if ($tls instanceof TlsClient) {
             try {
