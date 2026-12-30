@@ -223,7 +223,7 @@ it('fails with the entry alias loop when an alias leads back to a name already m
     expect($seen)->toBe([$seen[0], [['server' => $seen[0], 'outcome' => 'alias loop']], 2]);
 })->with(Backends::runners());
 
-it('returns the CNAME records of the name itself for type CNAME, and every answer record for type ANY, asking once each', function (Closure $run, int $type, array $records): void {
+it('returns the records of the name itself for type CNAME and for type ANY, following no alias, asking once each', function (Closure $run, int $type, array $records): void {
     $seen = $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->record(5, Names::wire('web.example.com'))->record(1, "\xc0\x00\x02\x01", name: 'web.example.com')->bytes(),
         static function (NameServer $server) use ($type): array {
@@ -236,8 +236,22 @@ it('returns the CNAME records of the name itself for type CNAME, and every answe
     expect($seen)->toBe([$records, 1]);
 })->with(Backends::runners())->with([
     'CNAME' => [5, [['www.example.com', 5, Names::wire('web.example.com')]]],
-    'ANY' => [255, [['www.example.com', 5, Names::wire('web.example.com')], ['web.example.com', 1, "\xc0\x00\x02\x01"]]],
+    'ANY' => [255, [['www.example.com', 5, Names::wire('web.example.com')]]],
 ]);
+
+it('keeps of an answer to type ANY only the records the name asked owns, in any letter case, and serves the same from the cache', function (Closure $run): void {
+    $seen = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->record(1, "\x06\x06\x06\x06", name: 'bank.example')->record(1, "\x01\x02\x03\x04")->record(16, "\x02hi", name: 'VICTIM.example')->bytes(),
+        static function (NameServer $server): array {
+            $questions = new Questions(Clients::to([$server->server]), new Reports(), cache: new Cache(Clients::config([$server->server]), new FakeClock('2027-01-01 00:00:00')));
+
+            return [questionsRecords($questions->ask('victim.example', 255, new Trace())), questionsRecords($questions->ask('victim.example', 255, new Trace())), count($server->asked)];
+        },
+    ));
+    $owned = [['victim.example', 1, "\x01\x02\x03\x04"], ['VICTIM.example', 16, "\x02hi"]];
+
+    expect($seen)->toBe([$owned, $owned, 1]);
+})->with(Backends::runners());
 
 it('takes a chain that ends in a reply that the name does not exist as the answer, with exists false and no records', function (Closure $run): void {
     $seen = $run(static fn(): array => NameServer::serve(

@@ -159,7 +159,7 @@ final class Questions
             }
 
             if ($type === 5 || $type === 255) {
-                $records = $type === 5 ? self::owned($message->answers, $asked, 5) : $message->answers;
+                $records = self::owned($message->answers, $asked, $type === 5 ? 5 : null);
 
                 return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, $records, $message->rcode !== 3, ttl: Lifetime::of($message, null, $records));
             }
@@ -195,12 +195,12 @@ final class Questions
      * @param list<RecordInterface> $answers
      * @return list<RecordInterface>
      */
-    private static function owned(array $answers, string $name, int $type): array
+    private static function owned(array $answers, string $name, ?int $type): array
     {
         $owned = [];
 
         foreach ($answers as $record) {
-            if ($record->type === $type && Names::same($record->name, $name)) {
+            if (($type === null || $record->type === $type) && Names::same($record->name, $name)) {
                 $owned[] = $record;
             }
         }
