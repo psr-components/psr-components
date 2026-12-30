@@ -102,25 +102,9 @@ final readonly class Svcb implements RecordInterface
 
         $protocols = self::protocols($alpn);
 
-        foreach ($params as $key => $value) {
-            if (!\is_int($key)) {
-                throw new InvalidOption('params', 'has a key that is not an integer');
-            }
+        $given = self::parameters($params);
 
-            if (!\is_string($value)) {
-                throw new InvalidOption('params', \sprintf('has a value for key %d that is not a string', $key));
-            }
-
-            if (isset(self::ARGUMENTS[$key])) {
-                throw new InvalidOption('params', \sprintf('has key %d, which the %s argument sets', $key, self::ARGUMENTS[$key]));
-            }
-
-            if ($key < 0 || $key > 0xffff) {
-                throw new InvalidOption('params', \sprintf('has key %d, outside 0 to 65,535', $key));
-            }
-        }
-
-        $all = $params + array_filter(
+        $all = $given + array_filter(
             [
                 1 => $protocols === [] ? null : implode('', array_map(self::protocol(...), $protocols)),
                 2 => $defaultAlpn ? null : '',
@@ -159,6 +143,37 @@ final readonly class Svcb implements RecordInterface
         $text = static fn(string $address): string => (string) inet_ntop($address);
 
         return new self(Fields::name('name', $name), $type, Fields::ttl($ttl), $data, $priority, $target, $protocols, $defaultAlpn, $port, array_map($text, $ipv4), array_map($text, $ipv6), $ech, $all);
+    }
+
+    /**
+     * @param array<mixed> $params
+     * @return array<int, string>
+     */
+    private static function parameters(array $params): array
+    {
+        $given = [];
+
+        foreach ($params as $key => $value) {
+            if (!\is_int($key)) {
+                throw new InvalidOption('params', 'has a key that is not an integer');
+            }
+
+            if (!\is_string($value)) {
+                throw new InvalidOption('params', \sprintf('has a value for key %d that is not a string', $key));
+            }
+
+            if (isset(self::ARGUMENTS[$key])) {
+                throw new InvalidOption('params', \sprintf('has key %d, which the %s argument sets', $key, self::ARGUMENTS[$key]));
+            }
+
+            if ($key < 0 || $key > 0xffff) {
+                throw new InvalidOption('params', \sprintf('has key %d, outside 0 to 65,535', $key));
+            }
+
+            $given[$key] = $value;
+        }
+
+        return $given;
     }
 
     /**
