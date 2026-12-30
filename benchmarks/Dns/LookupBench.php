@@ -86,6 +86,9 @@ final class LookupBench
         fclose($pipes[1]);
 
         if ($port === 0) {
+            proc_terminate($process);
+            proc_close($process);
+
             throw new RuntimeException('The benchmark name server did not say its port.');
         }
 

@@ -80,8 +80,16 @@ final class ClientBench
             throw new RuntimeException('Cannot start the benchmark server.');
         }
 
-        $this->server = $process;
         $port = (int) fgets($pipes[1]);
+
+        if ($port === 0) {
+            proc_terminate($process);
+            proc_close($process);
+
+            throw new RuntimeException('The benchmark server did not say its port.');
+        }
+
+        $this->server = $process;
         $base = "http://127.0.0.1:{$port}";
         $this->small = new Request('GET', "{$base}/small");
         $this->upload = new Request('POST', "{$base}/upload", ['Content-Type' => 'application/octet-stream'], str_repeat('c', 65536));
