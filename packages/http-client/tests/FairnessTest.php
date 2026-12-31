@@ -6,6 +6,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Exchange;
@@ -42,7 +43,7 @@ function scriptedConnection(string $protocol, string $replies, string $held = ''
 {
     [$socket, $peer] = ScriptedPeer::connect($replies, $held, $gate);
 
-    return [new Connection('http://example.test:80', $socket, $protocol), $peer];
+    return [new Connection('http://example.test:80', Sockets::adopt($socket), $protocol), $peer];
 }
 
 /** @param array<string, string> $headers */
@@ -71,7 +72,7 @@ function scriptedDownload(string $protocol, string $body, array $headers = []): 
 {
     if ($protocol === '3') {
         $quic = new ScriptedQuic(H3::headers([[':status', '200'], ['content-length', (string) strlen($body)], ...array_map(null, array_keys($headers), array_values($headers))]) . H3::data($body));
-        $connection = new Connection('https://example.test:443', $quic->socket(), '3', $quic);
+        $connection = new Connection('https://example.test:443', $quic, '3');
         $connection->session = new Http3Session($quic, budget: $connection->budget);
     } else {
         [$connection] = scriptedConnection($protocol, scriptedResponse($protocol, $body, $headers));

@@ -2,18 +2,39 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Net\Connection as NetConnection;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Testing\Loopback;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Http3\ScriptedQuic;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 
+/** @return array{Connection, NetConnection} */
+function loopbackConnection(string $protocol = '1.1', int $buffer = 65_536): array
+{
+    [$near, $far] = Loopback::pair($buffer);
+
+    return [new Connection('http://a:80', $near, $protocol), $far];
+}
+
+function readAll(NetConnection $peer, int $bytes): string
+{
+    $read = '';
+
+    while (strlen($read) < $bytes && ($data = $peer->read(65_536, 5)) !== '' && $data !== null) {
+        $read .= $data;
+    }
+
+    return $read;
+}
+
 it('waits for the socket to drain when its buffer is full, up to the deadline', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $connection = new Connection('http://a:80', $client);
+    [$connection, $peer] = loopbackConnection();
     $started = hrtime(true);
 
     try {
@@ -22,58 +43,55 @@ it('waits for the socket to drain when its buffer is full, up to the deadline', 
     } catch (Failure $failure) {
         expect($failure->failure)->toBe(NetworkFailure::Timeout)
             ->and($connection->wrote)->toBeTrue()
+            ->and($connection->reusable)->toBeFalse()
             ->and((hrtime(true) - $started) / 1e9)->toBeGreaterThanOrEqual(0.19);
     }
 
-    fclose($server);
+    $peer->close();
 });
 
 it('finishes the write once the peer drains a full buffer', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $reader = proc_open([PHP_BINARY, '-r', 'usleep(100000); $n = 0; while ($n < 8388608 && !feof(STDIN)) { $n += strlen((string) fread(STDIN, 65536)); } echo $n;'], [0 => $server, 1 => ['pipe', 'w']], $pipes);
-    fclose($server);
-    $connection = new Connection('http://a:80', $client);
-    Tasks::run(static fn() => $connection->write(str_repeat('x', 8 * 1024 * 1024), Deadline::in(10)));
+    [$connection, $peer] = loopbackConnection();
+    $read = Tasks::run(static function () use ($connection, $peer): int {
+        $reader = Tasks::spawn(static function () use ($peer): int {
+            Task::sleep(0.1);
+
+            return strlen(readAll($peer, 8 * 1024 * 1024));
+        });
+        $connection->write(str_repeat('x', 8 * 1024 * 1024), Deadline::in(10));
+
+        return $reader->await();
+    });
     $connection->close();
 
-    expect(stream_get_contents($pipes[1]))->toBe((string) (8 * 1024 * 1024));
-    proc_close($reader);
+    expect($read)->toBe(8 * 1024 * 1024);
 });
 
 it('fails a read at the timeout even while data keeps arriving', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    fwrite($server, str_repeat('x', 1_000));
-    $connection = new Connection('http://a:80', $client);
+    [$connection, $peer] = loopbackConnection();
+    $peer->write(str_repeat('x', 1_000));
     $deadline = Deadline::in(0);
     usleep(1_000);
 
     expect(fn() => Tasks::run(static fn(): string => $connection->read($deadline)))->toThrow(Failure::class, 'the timeout passed');
-    fclose($server);
 });
 
 it('waits for data to arrive and returns it', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $connection = new Connection('http://a:80', $client);
-    $read = Tasks::run(static function () use ($connection, $server): string {
-        Tasks::spawn(static function () use ($server): void {
+    [$connection, $peer] = loopbackConnection();
+    $read = Tasks::run(static function () use ($connection, $peer): string {
+        Tasks::spawn(static function () use ($peer): void {
             Task::sleep(0.02);
-            fwrite($server, 'late');
+            $peer->write('late');
         });
 
         return $connection->read(Deadline::in(5));
     });
 
     expect($read)->toBe('late');
-    fclose($server);
 });
 
 it('fails a read at once when a shared connection is closed under it', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $connection = new Connection('http://example.test:80', $client, '2');
+    [$connection, $peer] = loopbackConnection('2');
     [$failure, $elapsed] = Tasks::run(static function () use ($connection): array {
         Tasks::spawn(static function () use ($connection): void {
             Task::sleep(0.05);
@@ -93,17 +111,52 @@ it('fails a read at once when a shared connection is closed under it', function 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toBe('the connection was closed while the request waited on it')
         ->and($elapsed)->toBeLessThan(1.0)
-        ->and(is_resource($server))->toBeTrue();
+        ->and($peer->read(timeout: 0))->toBe('');
 });
 
-it('fails a read as Closed, not with a TypeError, when the connection is already closed', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $connection = new Connection('http://example.test:80', $client, '2');
+it('fails a read as Closed when the connection is already closed', function (): void {
+    [$connection, $peer] = loopbackConnection('2');
     $connection->close();
 
     expect(fn() => $connection->read(Deadline::in(5)))->toThrow(Failure::class, 'the connection was closed while the request waited on it')
-        ->and(is_resource($server))->toBeTrue();
+        ->and($peer->read(timeout: 0))->toBe('');
+});
+
+it('fails a read as Closed, the connection no longer reusable, when the server resets it', function (): void {
+    [$connection, $peer] = loopbackConnection();
+    $connection->write('unread', Deadline::in(1));
+    $peer->close();
+
+    expect(fn() => $connection->read(Deadline::in(1)))->toThrow(Failure::class, 'the server reset the connection before the response was complete')
+        ->and($connection->reusable)->toBeFalse();
+});
+
+it('reads the end of the stream as an empty string and leaves the connection unusable', function (): void {
+    [$connection, $peer] = loopbackConnection();
+    $peer->close();
+
+    expect([$connection->read(Deadline::in(1)), $connection->reusable])->toBe(['', false]);
+});
+
+it('fails a write as Closed when the server has gone, and when the connection is closed', function (): void {
+    [$gone, $peer] = loopbackConnection();
+    $peer->close();
+    [$closed] = loopbackConnection();
+    $closed->close();
+    $failures = [];
+
+    foreach ([$gone, $closed] as $connection) {
+        try {
+            $connection->write('GET / HTTP/1.1', Deadline::in(1));
+        } catch (Failure $failure) {
+            $failures[] = [$failure->failure, $failure->getMessage(), $connection->reusable, $connection->wrote];
+        }
+    }
+
+    expect($failures)->toBe([
+        [NetworkFailure::Closed, 'the server closed the connection while the request was being sent', false, false],
+        [NetworkFailure::Closed, 'the connection was closed while the request was being sent', false, false],
+    ]);
 });
 
 /** @return resource */
@@ -136,7 +189,7 @@ function readThrough(Connection $connection, int $most = PHP_INT_MAX): int
 }
 
 it('lets other tasks run once for each 2 MiB it reads without waiting, and not at all below that', function (int $bytes, int $passes): void {
-    $connection = new Connection('http://a:80', filledFile($bytes));
+    $connection = new Connection('http://a:80', Sockets::adopt(filledFile($bytes)));
 
     expect(Tasks::counted(static fn(): int => readThrough($connection)))->toBe([$bytes, $passes]);
 })->with([
@@ -147,7 +200,7 @@ it('lets other tasks run once for each 2 MiB it reads without waiting, and not a
 
 it('lets other tasks run once for each 2 MiB it writes without waiting, and not at all below that', function (int $bytes, int $passes): void {
     $file = tmpfile();
-    $connection = new Connection('http://a:80', $file);
+    $connection = new Connection('http://a:80', Sockets::adopt($file));
 
     expect(Tasks::counted(static function () use ($connection, $bytes): int {
         for ($left = $bytes; $left > 0; $left -= 65_536) {
@@ -164,8 +217,8 @@ it('lets other tasks run once for each 2 MiB it writes without waiting, and not 
 ]);
 
 it('starts counting again for each request it carries', function (): void {
-    $connection = new Connection('http://a:80', filledFile(3_145_728));
-    $other = new Connection('http://a:80', filledFile(3_145_728));
+    $connection = new Connection('http://a:80', Sockets::adopt(filledFile(3_145_728)));
+    $other = new Connection('http://a:80', Sockets::adopt(filledFile(3_145_728)));
 
     expect(Tasks::counted(static function () use ($connection): int {
         readThrough($connection, 1_572_864);
@@ -181,7 +234,7 @@ it('starts counting again for each request it carries', function (): void {
 });
 
 it('fails a read as Closed when another task closes the connection while the reader lets it run', function (): void {
-    $connection = new Connection('http://a:80', filledFile(4_194_304));
+    $connection = new Connection('http://a:80', Sockets::adopt(filledFile(4_194_304)));
 
     $failure = Tasks::run(static function () use ($connection): ?Failure {
         Tasks::spawn(static fn() => $connection->close());
@@ -200,7 +253,7 @@ it('fails a read as Closed when another task closes the connection while the rea
 });
 
 it('fails a write as Closed when another task closes the connection while the writer lets it run', function (): void {
-    $connection = new Connection('http://a:80', tmpfile());
+    $connection = new Connection('http://a:80', Sockets::adopt(tmpfile()));
 
     $failure = Tasks::run(static function () use ($connection): ?Failure {
         Tasks::spawn(static fn() => $connection->close());
@@ -220,14 +273,166 @@ it('fails a write as Closed when another task closes the connection while the wr
         ->and($failure?->getMessage())->toBe('the connection was closed while the request was being sent');
 });
 
-it('fails a check for waiting bytes as Closed, not with a TypeError, when the connection is already closed', function (): void {
-    [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $connection = new Connection('http://example.test:80', $client, '2');
+it('fails a check for waiting bytes as Closed when the connection is already closed', function (): void {
+    [$connection, $peer] = loopbackConnection('2');
     $session = new Session($connection);
     $connection->close();
 
     expect(fn() => $connection->available())->toThrow(Failure::class, 'the connection was closed while the request waited on it')
         ->and(fn() => $session->alive())->toThrow(Failure::class, 'the connection was closed while the request waited on it')
-        ->and(is_resource($server))->toBeTrue();
+        ->and($peer->read(timeout: 0))->toBe('');
+});
+
+it('reports an idle connection alive, and one the server closed or that sent a stray byte dead', function (?string $spoil, bool $alive): void {
+    [$connection, $peer] = loopbackConnection();
+
+    match ($spoil) {
+        null => null,
+        'close' => $peer->close(),
+        default => $peer->write($spoil),
+    };
+
+    expect($connection->alive())->toBe($alive);
+})->with(['idle' => [null, true], 'closed' => ['close', false], 'stray byte' => ['x', false]]);
+
+it('reports a connection the server reset, or one closed here, dead', function (bool $reset): void {
+    [$connection, $peer] = loopbackConnection();
+
+    if ($reset) {
+        $connection->write('unread', Deadline::in(1));
+        $peer->close();
+    } else {
+        $connection->close();
+    }
+
+    expect($connection->alive())->toBeFalse();
+})->with(['reset by the server' => true, 'closed here' => false]);
+
+it('answers available() with an empty string when nothing has arrived, the bytes when they have, and null at the end', function (): void {
+    [$connection, $peer] = loopbackConnection('2');
+    $nothing = $connection->available();
+    $peer->write('hello');
+    $bytes = $connection->available();
+    $peer->close();
+    $end = $connection->available();
+
+    expect([$nothing, $bytes, $end, $connection->reusable])->toBe(['', 'hello', null, false]);
+});
+
+it('answers available() with null, the end, when the server reset the connection', function (): void {
+    [$connection, $peer] = loopbackConnection('2');
+    $connection->write('unread', Deadline::in(1));
+    $peer->close();
+
+    expect([$connection->available(), $connection->reusable])->toBe([null, false]);
+});
+
+it('throws Timeout before reading when the deadline has already passed, and leaves what arrived for the next read', function (): void {
+    [$connection, $peer] = loopbackConnection();
+    $peer->write('waiting');
+    $failure = null;
+
+    try {
+        $connection->read(Deadline::in(0.0));
+    } catch (Failure $caught) {
+        $failure = $caught;
+    }
+
+    expect([$failure?->failure, $connection->read(Deadline::in(1))])->toBe([NetworkFailure::Timeout, 'waiting']);
+});
+
+it('drains what the connection takes without waiting and leaves the rest', function (): void {
+    [$connection, $peer] = loopbackConnection(buffer: 1024);
+    $bytes = str_repeat('d', 4096);
+    $connection->drain($bytes);
+
+    expect(strlen($bytes))->toBe(3072)
+        ->and($connection->wrote)->toBeTrue()
+        ->and(strlen((string) $peer->read(timeout: 0)))->toBe(1024);
+});
+
+it('waits in writeSome() until the connection takes a byte, and at a deadline of 0.05 s throws Timeout and leaves the connection working', function (): void {
+    [$connection, $peer] = loopbackConnection(buffer: 1);
+    [$failure, $tail] = Tasks::run(static function () use ($connection, $peer): array {
+        $bytes = 'xy';
+        $connection->writeSome($bytes, Deadline::in(1));
+        $failure = null;
+
+        try {
+            $connection->writeSome($bytes, Deadline::in(0.05));
+        } catch (Failure $caught) {
+            $failure = $caught;
+        }
+
+        Tasks::spawn(static function () use ($peer): void {
+            Task::sleep(0.02);
+            $peer->read();
+        });
+        $connection->writeSome($bytes, Deadline::in(1));
+
+        return [$failure, [$bytes, $peer->read()]];
+    });
+
+    expect([$failure?->failure, $connection->reusable, $tail])->toBe([NetworkFailure::Timeout, true, ['', 'y']]);
+});
+
+it('fails writeSome() and drain() as Closed when the server has gone', function (): void {
+    [$connection, $peer] = loopbackConnection('2');
+    $peer->close();
+    $failures = [];
+
+    foreach (['writeSome', 'drain'] as $method) {
+        $bytes = 'frame';
+
+        try {
+            $method === 'drain' ? $connection->drain($bytes) : $connection->writeSome($bytes, Deadline::in(1));
+        } catch (Failure $failure) {
+            $failures[] = [$failure->failure, $failure->getMessage(), $bytes];
+        }
+    }
+
+    expect($failures)->toBe([
+        [NetworkFailure::Closed, 'the server closed the connection while the request was being sent', 'frame'],
+        [NetworkFailure::Closed, 'the server closed the connection while the request was being sent', 'frame'],
+    ])->and($connection->reusable)->toBeFalse();
+});
+
+it('refuses to read or write an HTTP/3 connection as a byte stream, since its session moves its bytes through QUIC', function (Closure $use): void {
+    $connection = new Connection('https://example.test', new ScriptedQuic(), '3');
+
+    expect(static fn() => $use($connection))->toThrow(LogicException::class, 'An HTTP/3 connection carries no TCP stream');
+})->with([
+    'read' => [static fn(Connection $connection): string => $connection->read(Deadline::in(1))],
+    'write' => [static fn(Connection $connection): null => $connection->write('x', Deadline::in(1))],
+    'available' => [static fn(Connection $connection): ?string => $connection->available()],
+]);
+
+it('fails writeSome() as Closed when another task closes the connection while it waits, and drain() once it is closed', function (): void {
+    [$connection, $peer] = loopbackConnection('2', 1);
+    $failures = Tasks::run(static function () use ($connection): array {
+        $failures = [];
+        Tasks::spawn(static function () use ($connection): void {
+            Task::sleep(0.05);
+            $connection->close();
+        });
+
+        $bytes = 'xframe';
+        $connection->drain($bytes);
+
+        foreach (['writeSome', 'drain'] as $method) {
+            try {
+                $method === 'drain' ? $connection->drain($bytes) : $connection->writeSome($bytes, Deadline::in(5));
+            } catch (Failure $failure) {
+                $failures[] = [$failure->failure, $failure->getMessage(), $bytes];
+            }
+        }
+
+        return $failures;
+    });
+    $peer->close();
+
+    expect($failures)->toBe([
+        [NetworkFailure::Closed, 'the connection was closed while the request was being sent', 'frame'],
+        [NetworkFailure::Closed, 'the connection was closed while the request was being sent', 'frame'],
+    ]);
 });

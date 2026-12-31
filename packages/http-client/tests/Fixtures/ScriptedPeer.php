@@ -44,6 +44,7 @@ final class ScriptedPeer
 
         try {
             $stream = fopen('scripted://' . $key, 'r+') ?: throw new RuntimeException('The scripted peer did not open.');
+            stream_set_chunk_size($stream, 65_536);
         } finally {
             unset(self::$connecting[$key]);
         }

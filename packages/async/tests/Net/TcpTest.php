@@ -324,3 +324,19 @@ it('listens and connects on a link-local address with its zone, and reports name
 
     expect($seen)->toBe(['zoned', false, true]);
 })->with(Backends::runners());
+
+it('turns off Nagle on each connection it connects', function (Closure $run): void {
+    $nodelay = $run(static function (): mixed {
+        $listener = Tcp::listen('127.0.0.1', 0);
+        $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 1);
+        $stream = new ReflectionProperty(Connection::class, 'socket')->getValue($client)->stream;
+        $socket = socket_import_stream($stream);
+        $nodelay = $socket instanceof Socket ? socket_get_option($socket, SOL_TCP, TCP_NODELAY) : null;
+        $client->close();
+        $listener->close();
+
+        return $nodelay;
+    });
+
+    expect($nodelay)->toBeGreaterThan(0);
+})->with(Backends::runners())->skip(!extension_loaded('sockets'), 'needs ext-sockets');

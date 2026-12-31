@@ -236,7 +236,7 @@ final class Pool
     {
         try {
             return $connection->session ??= $connection->quic instanceof QuicConnection
-                ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection), kick: $connection->closing, budget: $connection->budget)
+                ? new Http3Session($connection->quic, new Encoder($this->credentials), onLimit: fn() => $this->share($connection), kick: $connection->kick, budget: $connection->budget)
                 : new Session($connection, new Hpack(credentials: $this->credentials), onLimit: fn() => $this->share($connection));
         } catch (Throwable $error) {
             $connection->close();

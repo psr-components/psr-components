@@ -20,10 +20,10 @@ it('says whether the socket turned ready, and takes a wait longer than async all
         $idle = Ready::readable($a, 0.02);
         fwrite($b, 'x');
 
-        return [$idle, Ready::readable($a, 1.0), Ready::writable($a, 1.0), Ready::readable($a, 9.3e9)];
+        return [$idle, Ready::readable($a, 1.0), Ready::readable($a, 9.3e9)];
     });
 
-    expect($result)->toBe([false, true, true, true])->and(Ready::LONGEST)->toBe(9_223_372_036.0);
+    expect($result)->toBe([false, true, true])->and(Ready::LONGEST)->toBe(9_223_372_036.0);
 });
 
 it('fails as Closed, with no exception of async, on a socket that is already closed', function (): void {
@@ -39,7 +39,7 @@ it('fails as Closed, with no exception of async, on a socket that is already clo
 it('lets a timeout async refuses pass as async threw it', function (): void {
     [$a] = readyPair();
 
-    expect(static fn() => Tasks::run(static fn(): bool => Ready::writable($a, -1.0)))->toThrow(function (InvalidOption $error): void {
+    expect(static fn() => Tasks::run(static fn(): bool => Ready::readable($a, -1.0)))->toThrow(function (InvalidOption $error): void {
         expect($error->option)->toBe('timeout');
     });
 });

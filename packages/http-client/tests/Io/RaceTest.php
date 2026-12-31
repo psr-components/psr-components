@@ -160,7 +160,7 @@ it("marks the origin broken when QUIC fails after TCP started, and throws TCP's 
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
-        ->and($failure?->getMessage())->toBe('the TLS handshake did not finish within 2 seconds')
+        ->and($failure?->getMessage())->toStartWith('the TLS handshake with 127.0.0.1 did not finish within 2 seconds.')
         ->and($broken->count)->toBe(1);
 });
 

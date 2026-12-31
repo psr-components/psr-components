@@ -170,7 +170,12 @@ final class Connection
 
                 if ($taken === $handed && $taken < $length) {
                     $handed += min($length - $taken, Socket::CHUNK);
-                    $taken += $socket->via->write($strand, $socket, $bytes, $taken, 0);
+
+                    try {
+                        $taken += $socket->via->write($strand, $socket, $bytes, $taken, 0);
+                    } catch (ConnectionLost) {
+                        $handed = $taken;
+                    }
                 }
             }
 
