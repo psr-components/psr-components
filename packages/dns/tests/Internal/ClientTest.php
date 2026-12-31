@@ -9,9 +9,11 @@ use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
+use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Clock\SystemClock;
@@ -42,6 +44,15 @@ function clientAnswers(Reply $reply): array
 function clientOutcomes(Trace $trace): array
 {
     return array_column($trace->tries(), 'outcome');
+}
+
+function clientClosedPort(): int
+{
+    $socket = Udp::bind('127.0.0.1', 0);
+    $port = (int) substr((string) strrchr($socket->local, ':'), 1);
+    $socket->close();
+
+    return $port;
 }
 
 function clientTruncates(Query $query): string
@@ -550,6 +561,84 @@ it('counts a send the system refuses as a server that cannot be reached', functi
     });
 
     expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [true], 1]);
+})->with(Scripted::runners());
+
+it('answers from the second server in under 1 s, not after the first\'s serverTimeout of 10 s, when nothing listens on the first, and sets the first aside for 30 seconds of its own clock', function (Closure $path, string $reason, Closure $run): void {
+    [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
+        static function (NameServer $second): array {
+            $closed = clientClosedPort();
+            $clock = new FakeClock('2027-01-01 00:00:00');
+            $logger = new FakeLogger();
+            $client = Clients::to(["127.0.0.1:{$closed}", $second->server], serverTimeout: 10.0, clock: $clock, reports: new Reports($logger));
+            $began = hrtime(true);
+            $seen = [];
+
+            foreach ([0, 0, 29, 1] as $later) {
+                $clock->advance($later);
+                $trace = new Trace();
+                $seen[] = [clientAnswers($client->ask('example.com', 1, $trace)), clientOutcomes($trace), count($second->asked)];
+            }
+
+            return [
+                [$seen, array_map(static fn(Logged $logged): array => [$logged->level, $logged->context === ['server' => "127.0.0.1:{$closed}", 'seconds' => 30], str_contains($logged->message, 'could not be reached')], $logger->logged())],
+                (hrtime(true) - $began) / 1_000_000_000,
+            ];
+        },
+    )));
+
+    expect($seen)->toBe([
+        [
+            [["\xc0\x00\x02\x02"], ['cannot be reached'], 1],
+            [["\xc0\x00\x02\x02"], [], 2],
+            [["\xc0\x00\x02\x02"], [], 3],
+            [["\xc0\x00\x02\x02"], ['cannot be reached'], 4],
+        ],
+        [[LogLevel::Warning, true, true], [LogLevel::Warning, true, true]],
+    ])->and($elapsed)->toBeLessThan(1.0);
+})->with(Paths::both())->with(Backends::runners());
+
+it('fails as LookupFailed in under 1 s when its only server refuses, after two tries, not as LookupTimedOut after 2 × 10 s', function (Closure $path, string $reason, Closure $run): void {
+    [$failed, $tries, $label, $elapsed] = $path(static fn(): array => $run(static function (): array {
+        $server = '127.0.0.1:' . clientClosedPort();
+        $began = hrtime(true);
+        $reply = Clients::to([$server], serverTimeout: 10.0, attempts: 2)->ask('example.com', 1, $trace = new Trace());
+
+        return [$reply->failure instanceof LookupFailed, $trace->tries(), $server, (hrtime(true) - $began) / 1_000_000_000];
+    }));
+
+    expect([$failed, $tries])->toBe([true, [['server' => $label, 'outcome' => 'cannot be reached'], ['server' => $label, 'outcome' => 'cannot be reached']]])->and($elapsed)->toBeLessThan(1.0);
+})->with(Paths::both())->with(Backends::runners());
+
+it('warns once of a server that is silent for its 50 ms in one lookup and unreachable in the next', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $operations = Loop::strand()?->loop->operations();
+
+        if (!$operations instanceof ScriptedOperations) {
+            return [];
+        }
+
+        $sends = 0;
+        $operations->sending = static function () use (&$sends): void {
+            if (++$sends > 1) {
+                throw new PeerUnreachable('127.0.0.1', 53, 'Connection refused');
+            }
+        };
+
+        return NameServer::serve(
+            static fn(Query $query): null => null,
+            static function (NameServer $server): array {
+                $logger = new FakeLogger();
+                $client = Clients::to([$server->server], serverTimeout: 0.05, reports: new Reports($logger));
+                $client->ask('example.com', 1, $first = new Trace());
+                $client->ask('example.com', 1, $second = new Trace());
+
+                return [clientOutcomes($first), clientOutcomes($second), count($logger->logged())];
+            },
+        );
+    });
+
+    expect($seen)->toBe([['no reply'], ['cannot be reached'], 1]);
 })->with(Scripted::runners());
 
 it('counts a server whose address async will not take as one that cannot be reached, and uses the answer of the next server', function (Closure $run): void {

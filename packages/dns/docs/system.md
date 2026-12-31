@@ -42,7 +42,7 @@ Each file is looked at no more than once in 5 seconds by the resolver's clock, a
 
 `serverTimeout` and `attempts` of `Resolver::system()` come from its arguments, then from `resolv.conf` and `RES_OPTIONS`, then from the defaults: 5 seconds for `serverTimeout` and 2 for `attempts`. `new Resolver()` takes them as arguments, with the same defaults.
 
-The package's own client gives each server `serverTimeout` for each try and goes through the list of servers `attempts` times, so a lookup that nobody answers takes `attempts` × servers × `serverTimeout`, and that product is the `seconds` of its `LookupTimedOut`. A server that stayed silent is asked after the others for 30 seconds by the resolver's clock, with one `warning` in the log. A service gets one deadline for each request, its `serverTimeout`, read from the arguments or `resolv.conf` as each request starts, and `attempts` does not apply to it.
+The package's own client gives each server `serverTimeout` for each try and goes through the list of servers `attempts` times, so a lookup that nobody answers takes `attempts` × servers × `serverTimeout`, and that product is the `seconds` of its `LookupTimedOut`. A server that stayed silent or that the network reported unreachable is asked after the others for 30 seconds by the resolver's clock, with one `warning` in the log for either reason. A service gets one deadline for each request, its `serverTimeout`, read from the arguments or `resolv.conf` as each request starts, and `attempts` does not apply to it.
 
 ## Timeouts and clocks
 
@@ -54,7 +54,9 @@ Three clocks are at work, and each decides something else.
 
 ## A server with nothing listening
 
-A UDP socket is never told that a port refused it, so a server with nothing listening on its port costs the whole `serverTimeout` of each try, as a silent one does. With one such server and the defaults, a lookup takes 10 seconds before it throws `LookupTimedOut`. The 30 seconds it is asked after the others help only when there are others. Name servers that answer, a smaller `serverTimeout` or a call's `timeout` bound that cost.
+The system reports a refused port to the socket a query was sent on, and the client reads that report: it asks the next server at once, and asks that one after the others for 30 seconds, with one `warning`. A lookup whose only server refuses throws `LookupFailed` in milliseconds, with no pause between tries, as glibc's and Go's resolvers do. A server that is silent for its whole `serverTimeout` still costs it, and a lookup that only silent servers meet throws `LookupTimedOut`.
+
+The report is not authenticated. Forging one costs a guess at the query's source port and gains only that this lookup asks the next server. Async's [sockets documentation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md#limits) describes the false report a socket can give without ext-sockets.
 
 ## Runtimes and forks
 
