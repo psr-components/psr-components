@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support;
 
 use Composer\Autoload\ClassLoader;
+use PsrComponents\Async\Exceptions\TlsFailed;
+use PsrComponents\Async\Io;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Scope;
+use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
 use PsrComponents\Http\Client\Internal\Tls13\HandshakeFailure;
 use PsrComponents\Http\Client\Internal\Tls13\OpenSslErrors;
-use PsrComponents\Http\Client\Internal\TlsContext;
+use PsrComponents\Http\Client\Internal\TlsClients;
 use PsrComponents\Http\Client\Tls;
 use ReflectionClass;
 use RuntimeException;
@@ -37,7 +42,9 @@ final class Parity
      */
     public static function tcp(array $case): array
     {
-        $server = stream_socket_server('tcp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => [
+        $bare = trim($case['host'], '[]');
+        $address = inet_pton($bare) === false ? '127.0.0.1' : $bare;
+        $server = stream_socket_server('tcp://' . (str_contains($address, ':') ? "[{$address}]" : $address) . ':0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['ssl' => [
             'local_cert' => $case['chainFile'],
             'local_pk' => $case['keyFile'],
             'verify_peer' => false,
@@ -49,37 +56,61 @@ final class Parity
             throw new RuntimeException('The parity test server did not start: ' . $message);
         }
 
-        $options = TlsContext::options($case['tls'], trim($case['host'], '[]'));
-        $client = stream_socket_client('tcp://' . $name, $code, $message, 5, STREAM_CLIENT_CONNECT, stream_context_create(['ssl' => $options]));
-        $peer = stream_socket_accept($server, 5);
+        $port = (int) substr($name, (int) strrpos($name, ':') + 1);
 
-        if ($client === false || $peer === false) {
-            throw new RuntimeException('The parity test client did not connect: ' . $message);
+        try {
+            $client = TlsClients::of($case['tls'], $case['host'], ['http/1.1']);
+        } catch (Failure $refused) {
+            fclose($server);
+
+            return [false, $refused->getMessage()];
         }
 
-        stream_set_blocking($client, false);
+        try {
+            return Scope::open(static function (Scope $scope) use ($server, $address, $port, $client): array {
+                $scope->spawn(static fn() => self::serve($server));
+
+                try {
+                    Tcp::connect($address, $port, $client, timeout: 5)->close();
+
+                    return [true, 'accepted'];
+                } catch (TlsFailed $failed) {
+                    return [false, $failed->reason];
+                } finally {
+                    $scope->cancel();
+                }
+            });
+        } finally {
+            fclose($server);
+            OpenSslErrors::drain();
+        }
+    }
+
+    /** @param resource $server */
+    private static function serve(mixed $server): void
+    {
+        Io::readable($server, 5);
+        $peer = stream_socket_accept($server, 0);
+
+        if ($peer === false) {
+            return;
+        }
+
         stream_set_blocking($peer, false);
-        $accepted = 0;
-        $served = 0;
-        $reason = '';
 
-        for ($attempt = 0; $attempt < 5_000 && $accepted === 0; ++$attempt) {
-            [$accepted, $warning] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($client, true, (int) $options['crypto_method']));
-            $reason = $warning ?? $reason;
-
-            if ($served === 0) {
+        try {
+            for ($attempt = 0; $attempt < 5_000; ++$attempt) {
                 [$served] = Quietly::run(static fn(): bool|int => stream_socket_enable_crypto($peer, true, STREAM_CRYPTO_METHOD_TLS_SERVER));
+
+                if ($served !== 0) {
+                    return;
+                }
+
+                Io::readable($peer, 0.01);
             }
-
-            usleep(100);
+        } finally {
+            fclose($peer);
         }
-
-        fclose($client);
-        fclose($peer);
-        fclose($server);
-        OpenSslErrors::drain();
-
-        return [$accepted === true, $accepted === true ? 'accepted' : $reason];
     }
 
     /**

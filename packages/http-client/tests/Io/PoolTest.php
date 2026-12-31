@@ -6,6 +6,7 @@ use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http3\Session as Http3Session;
@@ -56,9 +57,8 @@ function socketPair(): array
 function pair(string $origin = 'http://a:80'): array
 {
     [$client, $server] = socketPair();
-    stream_set_blocking($client, false);
 
-    return [new Connection($origin, $client), $server];
+    return [new Connection($origin, Sockets::adopt($client)), $server];
 }
 
 it('hands back the most recently released connection for an origin', function (): void {
@@ -390,9 +390,8 @@ it('gives a request that needs a new connection a slot, not a used connection', 
 function h2Pair(string $origin = 'http://a:80'): Connection
 {
     [$client] = socketPair();
-    stream_set_blocking($client, false);
 
-    return new Connection($origin, $client, '2');
+    return new Connection($origin, Sockets::adopt($client), '2');
 }
 
 it('shares an HTTP/2 connection and closes it once idle past its expiry', function (): void {
@@ -469,9 +468,8 @@ it('hands a waiting request a stream on a shared connection once it opens, but n
 
 it('discards a shared connection that allows no streams once its server closes it, and gives its slot to the waiting request', function (): void {
     [$client, $server] = socketPair();
-    stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
-    $connection = new Connection('http://a:80', $client, '2');
+    $connection = new Connection('http://a:80', Sockets::adopt($client), '2');
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     [$given, $elapsed] = Tasks::run(static function () use ($pool, $connection, $server): array {
         $pool->acquire('http://a:80', Deadline::in(1));
@@ -492,9 +490,8 @@ it('discards a shared connection that allows no streams once its server closes i
 
 it('gives one slot, not two, for a stalled shared connection that two waiting requests find closed', function (): void {
     [$client, $server] = socketPair();
-    stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
-    $connection = new Connection('http://a:80', $client, '2');
+    $connection = new Connection('http://a:80', Sockets::adopt($client), '2');
     $pool = new Pool(perOrigin: 1, http2: Http2::PriorKnowledge);
     $outcomes = Tasks::run(static function () use ($pool, $connection, $server): array {
         $pool->acquire('http://a:80', Deadline::in(1));
@@ -527,9 +524,8 @@ it('gives one slot, not two, for a stalled shared connection that two waiting re
 function stalledH2(Pool $pool): array
 {
     [$client, $server] = socketPair();
-    stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 0]));
-    $connection = new Connection('http://a:80', $client, '2');
+    $connection = new Connection('http://a:80', Sockets::adopt($client), '2');
     $pool->acquire('http://a:80', Deadline::in(1));
     $pool->opened($connection);
     $pool->finished($connection);
@@ -668,9 +664,8 @@ it('counts only idle connections toward the 64 it keeps', function (): void {
 
 it('reads the settings a server sent before an HTTP/2 connection is handed out', function (): void {
     [$client, $server] = socketPair();
-    stream_set_blocking($client, false);
     fwrite($server, H2::settings([3 => 1]));
-    $connection = new Connection('http://a:80', $client, '2');
+    $connection = new Connection('http://a:80', Sockets::adopt($client), '2');
     $pool = new Pool(http2: Http2::PriorKnowledge);
     $pool->acquire('http://a:80', Deadline::in(1));
     $pool->opened($connection);
@@ -698,7 +693,7 @@ it('closes a new HTTP/3 connection whose session cannot be set up, and gives its
         $thrown = null;
 
         try {
-            $pool->opened(new Connection($origin, $quic->socket(), '3', $spy));
+            $pool->opened(new Connection($origin, $spy, '3'));
         } catch (Failure $failure) {
             $thrown = $failure;
             $pool->failed($origin, $failure);
@@ -715,7 +710,7 @@ it('closes a new HTTP/3 connection whose session cannot be set up, and gives its
         ->and($spy->closed())->toBeTrue();
 });
 
-it("gives an HTTP/3 session its connection's closing condition as its kick", function (): void {
+it("gives an HTTP/3 session its connection's kick condition", function (): void {
     $server = H3Server::start([]);
     $origin = 'https://127.0.0.1:' . $server->port();
     [$kick, $closing] = Tasks::run(static function () use ($server, $origin): array {
@@ -724,7 +719,7 @@ it("gives an HTTP/3 session its connection's closing condition as its kick", fun
         $connection = Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5));
         $pool->opened($connection);
         $kick = new ReflectionProperty(Http3Session::class, 'kick')->getValue($connection->session);
-        $closing = $connection->closing;
+        $closing = $connection->kick;
         $connection->close();
 
         return [$kick, $closing];

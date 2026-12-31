@@ -201,3 +201,45 @@ it('owes nothing after a writeSome that counted all it handed, however long the 
         ->and($refused)->toBeNull()
         ->and($received)->toBe(str_repeat('a', 262_144) . 'other');
 });
+
+it('returns the count of the owed bytes when the write after them in the same call finds the connection lost, owes nothing, and reports the loss at the next call', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::sockets();
+        $via = new ScriptedOperations(new StreamOperations(), []);
+        $socket = new Socket($via, $near, 'near', 'far');
+        $client = new Connection($socket);
+        $script = [4, 4, 'lost'];
+        $via->writing = static function (Socket $socket) use (&$script): int {
+            $step = array_shift($script);
+
+            if ($step === 'lost') {
+                $socket->gone = true;
+
+                throw new ConnectionLost('far');
+            }
+
+            return (int) $step;
+        };
+        $counts = [$client->writeSome('abcdefgh', timeout: 0)];
+        $owedBefore = $socket->owed;
+        $counts[] = $client->writeSome('efghijkl', timeout: 0);
+        $owedAfter = $socket->owed;
+        $after = [];
+
+        foreach ([static fn(): int => $client->writeSome('ijkl', timeout: 0), static fn(): null => $client->write('ijkl', timeout: 0)] as $call) {
+            try {
+                $call();
+                $after[] = 'returned';
+            } catch (ConnectionLost $lost) {
+                $after[] = $lost::class;
+            }
+        }
+
+        $client->close();
+        fclose($far);
+
+        return [$counts, $owedBefore, $owedAfter, $after, $script];
+    });
+
+    expect($seen)->toBe([[4, 4], 'efgh', '', [ConnectionLost::class, ConnectionLost::class], []]);
+})->with(Backends::runners());

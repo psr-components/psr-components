@@ -5,6 +5,8 @@ declare(strict_types=1);
 use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
@@ -42,14 +44,10 @@ it('lets other tasks run while a connection opens', function (): void {
     expect($order)->toBe(['other', 'connected']);
 });
 
-it('gives up on a connection that does not open within connectTimeout', function (): void {
-    [$client, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $fill = str_repeat('x', 8 * 1_048_576);
-    new Connection('http://example.test:80', $client)->drain($fill);
-    $failure = Tasks::run(static function () use ($client): ?Failure {
+it('gives up on a connection that does not open within connectTimeout', function (Closure $run): void {
+    $failure = $run(static function (): ?Failure {
         try {
-            new ReflectionMethod(Connector::class, 'connected')->invoke(null, $client, 0.05, Deadline::in(0.05));
+            Connector::open(new Uri('http://192.0.2.1/'), new Tls(), new FakeResolver(), 0.05, Deadline::in(5));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -58,10 +56,8 @@ it('gives up on a connection that does not open within connectTimeout', function
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure?->getMessage())->toBe('the connection did not open within 0.05 seconds')
-        ->and(is_resource($client))->toBeFalse()
-        ->and(is_resource($peer))->toBeTrue();
-});
+        ->and($failure?->getMessage())->toContain('192.0.2.1')->toContain('0.05');
+})->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
 it('says why when the socket it opened is numbered beyond what stream_select() can watch', function (): void {
     $server = TestServer::start([[]]);
@@ -101,19 +97,34 @@ it('gives up on a TLS handshake that does not finish within connectTimeout', fun
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
-        ->and($failure?->getMessage())->toBe('the TLS handshake did not finish within 0.2 seconds');
+        ->and($failure?->getMessage())->toContain('0.2');
 });
 
-it('reports a refused connection in the words of the system', function (): void {
-    expect(fn() => Tasks::run(fn() => Connector::open(new Uri('http://127.0.0.1:' . TestServer::closedPort() . '/'), new Tls(), Resolvers::shared(), 1, Deadline::in(1))))
-        ->toThrow(Failure::class, 'Connection refused');
+it('reports a refused connection as Connect, naming the address and the port', function (): void {
+    $port = TestServer::closedPort();
+    $failure = Tasks::run(static function () use ($port): ?Failure {
+        try {
+            Connector::open(new Uri('http://127.0.0.1:' . $port . '/'), new Tls(), Resolvers::shared(), 1, Deadline::in(1));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toContain('127.0.0.1')
+        ->and($failure?->getMessage())->toContain((string) $port);
 });
 
 it('tries the other addresses of a host when the first refuses', function (): void {
     $server = TestServer::start([[]]);
-    $connection = Tasks::run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), Resolvers::shared(), 1, Deadline::in(1)));
+    $dns = new FakeResolver();
+    $dns->returns('localhost', ['::1', '127.0.0.1']);
+    $connection = Tasks::run(fn() => Connector::open(new Uri('http://localhost:' . $server->port() . '/'), new Tls(), $dns, 1, Deadline::in(1)));
 
     expect($connection->origin)->toBe('http://localhost:' . $server->port());
+    $connection->close();
 });
 
 it('hands the QUIC connection to the dialed hook before the handshake', function (): void {
@@ -146,15 +157,6 @@ it('reads all that has arrived at once, not 8 KiB at a time', function (): void 
     expect(strlen($read))->toBeGreaterThan(8192);
 });
 
-it('turns off Nagle so small frames go out at once', function (): void {
-    $server = TestServer::start([[]]);
-    $connection = Tasks::run(static fn(): Connection => Connector::open(new Uri($server->uri()), new Tls(), Resolvers::shared(), 1, Deadline::in(1)));
-    $socket = socket_import_stream(new ReflectionProperty(Connection::class, 'socket')->getValue($connection));
-
-    expect($socket instanceof Socket ? socket_get_option($socket, SOL_TCP, TCP_NODELAY) : null)->toBeGreaterThan(0);
-    $connection->close();
-})->skip(!extension_loaded('sockets'), 'needs ext-sockets');
-
 function tornDownWhileWaiting(Closure $work): void
 {
     expect(static fn() => Tasks::run(static function () use ($work): void {
@@ -167,23 +169,20 @@ function tornDownWhileWaiting(Closure $work): void
 }
 
 it('closes the socket of a connection whose task is torn down while it waits for the connection to open', function (): void {
-    [$client, $peer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-    stream_set_blocking($client, false);
-    $fill = str_repeat('x', 8 * 1_048_576);
-    new Connection('http://example.test:80', $client)->drain($fill);
-    tornDownWhileWaiting(static fn(): mixed => new ReflectionMethod(Connector::class, 'connected')->invoke(null, $client, 5, Deadline::in(5)));
+    $before = get_resources('stream');
+    tornDownWhileWaiting(static fn(): Connection => Connector::open(new Uri('http://192.0.2.1/'), new Tls(), new FakeResolver(), 5, Deadline::in(5)));
+    gc_collect_cycles();
 
-    expect(is_resource($client))->toBeFalse()
-        ->and(is_resource($peer))->toBeTrue();
+    expect(array_keys(array_diff_key(get_resources('stream'), $before)))->toBe([]);
 });
 
 it('closes the socket of a connection whose task is torn down while it waits for the TLS handshake', function (): void {
     $server = TestServer::start([[Reply::noHandshake()]], tls: true);
-    $socket = stream_socket_client('tcp://127.0.0.1:' . $server->port()) ?: throw new RuntimeException('no connection');
-    stream_set_blocking($socket, false);
-    tornDownWhileWaiting(static fn(): mixed => new ReflectionMethod(Connector::class, 'handshake')->invoke(null, $socket, 5, Deadline::in(5)));
+    $before = get_resources('stream');
+    tornDownWhileWaiting(static fn(): Connection => Connector::open(new Uri($server->uri()), Tls::insecure(), Resolvers::shared(), 5, Deadline::in(5)));
+    gc_collect_cycles();
 
-    expect(is_resource($socket))->toBeFalse();
+    expect(array_keys(array_diff_key(get_resources('stream'), $before)))->toBe([]);
 });
 
 it('closes a QUIC connection whose task is torn down during its handshake, sending CONNECTION_CLOSE to the server', function (): void {

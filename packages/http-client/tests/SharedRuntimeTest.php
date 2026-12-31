@@ -214,7 +214,7 @@ it('lets the next request connect when the task of a request that was connecting
             Fiber::suspend();
         }))->toThrow(ForeignSuspension::class);
 
-        expect(static fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class, 'the TLS handshake did not finish within 0.3 seconds');
+        expect(static fn() => $client->sendRequest(new Request('GET', $uri)))->toThrow(NetworkError::class, 'the TLS handshake with 127.0.0.1 did not finish within 0.3 seconds');
     } finally {
         fclose($listener);
     }

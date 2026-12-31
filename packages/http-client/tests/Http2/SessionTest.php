@@ -9,9 +9,16 @@ use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
-use PsrComponents\Async\Io;
+use PsrComponents\Async\Net\Certificate;
+use PsrComponents\Async\Net\Connection as NetConnection;
+use PsrComponents\Async\Net\Tcp;
+use PsrComponents\Async\Net\TlsClient;
+use PsrComponents\Async\Net\TlsServer;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Testing\Loopback;
+use PsrComponents\Async\Tests\Support\Certificates as AsyncCertificates;
+use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Decoder;
@@ -21,6 +28,7 @@ use PsrComponents\Http\Client\Internal\Http2\Frames;
 use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Http2\Session;
 use PsrComponents\Http\Client\Internal\Http2\Setting;
+use PsrComponents\Http\Client\Internal\Http2\Stream;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
@@ -32,24 +40,30 @@ use PsrComponents\Http\Client\Tests\Fixtures\BlockingStream;
 use PsrComponents\Http\Client\Tests\Fixtures\FailingStreams;
 use PsrComponents\Http\Client\Tests\Fixtures\WaitingStream;
 use PsrComponents\Http\Client\Tests\Support\H2;
+use PsrComponents\Http\Client\Tests\Support\Loopbacks;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Factory\HttpFactory;
 use PsrComponents\Http\Message\Request;
 use PsrComponents\Http\Message\Response;
 
-/** @return array{Session, Connection, resource} */
-function socketSession(): array
+/** @return array{Session, Connection, NetConnection} */
+function socketSession(int $buffer = 65_536): array
 {
-    $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$near, $peer] = Loopback::pair($buffer);
+    $connection = new Connection('http://example.test:80', $near, '2');
 
-    if ($pair === false) {
-        throw new RuntimeException('no socket pair');
+    return [new Session($connection), $connection, $peer];
+}
+
+function peerArrived(NetConnection $peer): string
+{
+    $arrived = '';
+
+    while (($bytes = $peer->read(timeout: 0)) !== null && $bytes !== '') {
+        $arrived .= $bytes;
     }
 
-    stream_set_blocking($pair[0], false);
-    $connection = new Connection('http://example.test:80', $pair[0], '2');
-
-    return [new Session($connection), $connection, $pair[1]];
+    return $arrived;
 }
 
 function sessionClient(Session $session): ClientInterface
@@ -78,7 +92,7 @@ function sessionSend(Session $session, float $timeout, ?Closure $body = null, st
 
 it('breaks the session when a frame cannot be written', function (): void {
     [$session, $connection, $peer] = socketSession();
-    fclose($peer);
+    $peer->close();
     $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
     expect($result)->toBeInstanceOf(Failure::class)
@@ -89,9 +103,8 @@ it('breaks the session when a frame cannot be written', function (): void {
 
 it('reports an idle session dead when it cannot answer the server', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::ping('12345678'));
-    stream_socket_shutdown($peer, STREAM_SHUT_RD);
-    fclose($peer);
+    $peer->write(H2::ping('12345678'));
+    $peer->close();
 
     expect(Tasks::run(static fn(): bool => $session->alive()))->toBeFalse()
         ->and($session->closed())->toBeTrue();
@@ -99,7 +112,7 @@ it('reports an idle session dead when it cannot answer the server', function ():
 
 it('times out streams queued behind a blocked frame without breaking the session', function (): void {
     [$session, $connection, $peer] = socketSession();
-    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = Tasks::run(static function () use ($session): array {
         $results = [];
         Tasks::spawn(static function () use ($session, &$results): void {
@@ -132,7 +145,7 @@ it('times out streams queued behind a blocked frame without breaking the session
 
 it('reads a response and answers a PING while another stream waits for the socket', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
         Tasks::spawn(static function () use ($session, &$results): void {
@@ -148,7 +161,7 @@ it('reads a response and answers a PING while another stream waits for the socke
         });
         Tasks::spawn(static function () use ($peer, &$results): void {
             Task::sleep(0.15);
-            fwrite($peer, H2::response(1, 200) . H2::ping('blocked!'));
+            $peer->write(H2::response(1, 200) . H2::ping('blocked!'));
             $results['peer'] = [];
         });
 
@@ -165,7 +178,7 @@ it('reads a response and answers a PING while another stream waits for the socke
 
 it('keeps no response body once a stream has finished', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings() . H2::response(1, 200, [], str_repeat('b', 1000)));
+    $peer->write(H2::settings() . H2::response(1, 200, [], str_repeat('b', 1000)));
     $sink = Tasks::run(static function () use ($session): ?WeakReference {
         $result = sessionSend($session, 1);
 
@@ -180,7 +193,7 @@ it('keeps no response body once a stream has finished', function (): void {
 
 it('refuses a stream on a session that has broken, as not sent', function (): void {
     [$session, , $peer] = socketSession();
-    fclose($peer);
+    $peer->close();
     $alive = $session->alive();
     $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
@@ -190,7 +203,7 @@ it('refuses a stream on a session that has broken, as not sent', function (): vo
 
 it('reports a stream started after a GOAWAY as unprocessed', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::goaway(0));
+    $peer->write(H2::goaway(0));
     $alive = $session->alive();
     $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 1));
 
@@ -200,15 +213,20 @@ it('reports a stream started after a GOAWAY as unprocessed', function (): void {
 
 it('fails a stream at its timeout while the server floods the connection', function (): void {
     [$session, , $peer] = socketSession();
-    $flood = proc_open([PHP_BINARY, '-r', '$s = fopen("php://fd/3", "w"); $f = str_repeat("\x00\x00\x00\xfa\x00\x00\x00\x00\x00", 10000); $end = microtime(true) + 3; while (microtime(true) < $end && @fwrite($s, $f)) {}'], [3 => $peer], $pipes);
     $start = hrtime(true);
-    $result = Tasks::run(static fn(): Throwable|array => sessionSend($session, 0.3));
-    $elapsed = (float) (hrtime(true) - $start) / 1e9;
+    $result = Tasks::run(static function () use ($session, $peer): Throwable|array {
+        Tasks::spawn(static function () use ($peer): void {
+            $flood = str_repeat("\x00\x00\x00\xfa\x00\x00\x00\x00\x00", 10000);
+            $end = hrtime(true) + 3_000_000_000;
 
-    if (is_resource($flood)) {
-        proc_terminate($flood);
-        proc_close($flood);
-    }
+            while (hrtime(true) < $end) {
+                $peer->write($flood);
+            }
+        });
+
+        return sessionSend($session, 0.3);
+    });
+    $elapsed = (float) (hrtime(true) - $start) / 1e9;
 
     expect($result instanceof Failure ? $result->failure : $result)->toBe(NetworkFailure::Timeout)
         ->and($result instanceof Failure ? $result->getPrevious() : null)->toBeInstanceOf(Failure::class)
@@ -217,8 +235,7 @@ it('fails a stream at its timeout while the server floods the connection', funct
 
 it('fails a stream that times out behind a blocked frame alone', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
-    stream_set_blocking($peer, false);
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
         Tasks::spawn(static function () use ($session, &$results): void {
@@ -237,11 +254,10 @@ it('fails a stream that times out behind a blocked frame alone', function (): vo
         $start = hrtime(true);
 
         while (count($results) < 2 && hrtime(true) - $start < 4_000_000_000) {
-            Io::readable($peer, 0.05);
-            $received += strlen((string) fread($peer, 1_048_576));
+            $received += strlen((string) $peer->read(1_048_576, 0.05));
 
             if (!$responded && $received >= 4_194_304) {
-                fwrite($peer, H2::response(3, 200, [], 'done'));
+                $peer->write(H2::response(3, 200, [], 'done'));
                 $responded = true;
             }
         }
@@ -277,9 +293,8 @@ it('writes the HEADERS of requests started together on one connection in two wri
     }
 
     [$socket, $peer] = $pair;
-    stream_set_blocking($socket, false);
     stream_set_blocking($peer, false);
-    $client = sessionClient(new Session(new Connection('http://example.test:80', $socket, '2')));
+    $client = sessionClient(new Session(new Connection('http://example.test:80', Sockets::adopt($socket), '2')));
     $requests = [new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/'), new Request('GET', 'http://example.test/')];
     $inTask ? Tasks::run(static fn(): mixed => $send($client, $requests)) : $send($client, $requests);
     $writes = [];
@@ -296,17 +311,16 @@ it('writes the HEADERS of requests started together on one connection in two wri
 
 it('writes the HEADERS of a request before another ready task gets a turn when no other stream is open on the connection', function (bool $after): void {
     [$session, , $peer] = socketSession();
-    stream_set_blocking($peer, false);
     $seen = Tasks::run(static function () use ($session, $peer, $after): array {
         if ($after) {
-            fwrite($peer, H2::settings() . H2::response(1, 200));
+            $peer->write(H2::settings() . H2::response(1, 200));
             sessionSend($session, 1);
-            fread($peer, 65_536);
+            $peer->read(65_536, 0);
         }
 
         $seen = null;
         Tasks::spawn(static function () use ($peer, &$seen): void {
-            $seen = headersIn((string) fread($peer, 65_536));
+            $seen = headersIn((string) $peer->read(65_536, 0));
         });
         sessionSend($session, 0.05);
 
@@ -318,7 +332,6 @@ it('writes the HEADERS of a request before another ready task gets a turn when n
 
 it('resets once a request cancelled while it gives up its turn after queueing its HEADERS, and leaves the session to the requests after it', function (): void {
     [$session, $connection, $peer] = socketSession();
-    stream_set_blocking($peer, false);
     $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
         Tasks::spawn(static function () use ($session, &$results): void {
@@ -328,7 +341,7 @@ it('resets once a request cancelled while it gives up its turn after queueing it
             $results['second'] = sessionSend($session, 1);
         });
         Tasks::spawn(static function () use ($peer, $second, &$results): void {
-            $results['written before the cancel'] = headersIn((string) fread($peer, 65_536));
+            $results['written before the cancel'] = headersIn((string) $peer->read(65_536, 0));
             $second->cancel();
         });
 
@@ -336,7 +349,7 @@ it('resets once a request cancelled while it gives up its turn after queueing it
             Task::sleep(0.01);
         }
 
-        fwrite($peer, H2::settings() . H2::response(1, 200) . H2::response(5, 200));
+        $peer->write(H2::settings() . H2::response(1, 200) . H2::response(5, 200));
         $results['third'] = sessionSend($session, 1);
 
         while (count($results) < 4) {
@@ -345,7 +358,7 @@ it('resets once a request cancelled while it gives up its turn after queueing it
 
         return $results;
     });
-    $written = (string) stream_get_contents($peer);
+    $written = peerArrived($peer);
     $offset = 0;
     $frames = [];
 
@@ -367,7 +380,7 @@ it('resets once a request cancelled while it gives up its turn after queueing it
 
 it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_LIST_SIZE of the server, and sends none of it', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings([Setting::MaxHeaderListSize->value => 180]));
+    $peer->write(H2::settings([Setting::MaxHeaderListSize->value => 180]));
     [$alive, $small, $large] = Tasks::run(static function () use ($session): array {
         $alive = $session->alive();
 
@@ -379,8 +392,7 @@ it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_
 
         return [$alive, 'sent', null];
     });
-    stream_set_blocking($peer, false);
-    $written = substr((string) stream_get_contents($peer), 24);
+    $written = substr(peerArrived($peer), 24);
     $types = [];
 
     for ($offset = 0; $offset + 9 <= strlen($written); $offset += 9 + (unpack('N', "\0" . substr($written, $offset, 3))[1] ?? 0)) {
@@ -396,7 +408,7 @@ it('refuses to open a stream whose header fields exceed the SETTINGS_MAX_HEADER_
 
 it('hands the read to a parked request when the reader is cancelled', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
     $results = Tasks::run(static function () use ($session, $peer): array {
         $results = [];
         $reader = Tasks::spawn(static function () use ($session, &$results): void {
@@ -409,7 +421,7 @@ it('hands the read to a parked request when the reader is cancelled', function (
         Task::sleep(0.05);
         $reader->cancel();
         Task::sleep(0.05);
-        fwrite($peer, H2::response(3, 200));
+        $peer->write(H2::response(3, 200));
 
         while (count($results) < 2) {
             Task::sleep(0.01);
@@ -425,7 +437,7 @@ it('hands the read to a parked request when the reader is cancelled', function (
 
 it('fails its reader and a parked request as Closed when the connection is closed under them', function (): void {
     [$session, $connection, $peer] = socketSession();
-    fwrite($peer, H2::settings());
+    $peer->write(H2::settings());
     $results = Tasks::run(static function () use ($session, $connection): array {
         $results = [];
         Tasks::spawn(static function () use ($session, &$results): void {
@@ -464,7 +476,7 @@ it('fails its reader and a parked request as Closed when the connection is close
 
 it('resets the stream of a request whose task is torn down', function (): void {
     [$session, , $peer] = socketSession();
-    fwrite($peer, H2::settings());
+    $peer->write(H2::settings());
 
     expect(static fn() => Tasks::run(static function () use ($session): void {
         Scope::open(static function (Scope $scope) use ($session): void {
@@ -473,8 +485,7 @@ it('resets the stream of a request whose task is torn down', function (): void {
             Fiber::suspend();
         });
     }))->toThrow(ForeignSuspension::class);
-    stream_set_blocking($peer, false);
-    $written = substr((string) fread($peer, 65_536), 24);
+    $written = substr((string) $peer->read(65_536, 0), 24);
     $offset = 0;
     $resets = [];
 
@@ -503,14 +514,10 @@ function sessionStore(Session $session, Closure $sinkFor, float $timeout): array
     }
 }
 
-/**
- * @param resource $peer
- * @return list<array{int, ErrorCode|int}>
- */
-function peerResets($peer): array
+/** @return list<array{int, ErrorCode|int}> */
+function peerResets(NetConnection $peer): array
 {
-    stream_set_blocking($peer, false);
-    $written = substr((string) stream_get_contents($peer), 24);
+    $written = substr(peerArrived($peer), 24);
     $offset = 0;
     $resets = [];
 
@@ -546,7 +553,7 @@ it('fails a parked request as Closed when the reader is cancelled while it store
             $results[5] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 1);
         });
         Task::sleep(0.05);
-        fwrite($peer, H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false) . H2::data(3, 'def', true) . H2::response(5, 200, [], 'xyz'));
+        $peer->write(H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false) . H2::data(3, 'def', true) . H2::response(5, 200, [], 'xyz'));
         $writing->wait();
         $reader->cancel();
 
@@ -579,11 +586,11 @@ it('fails a parked request as Closed, not with the rest of its body, when the re
             $results[3] = sessionStore($session, WaitingStream::sinkFor(0.2, $writing), 2);
         });
         Task::sleep(0.05);
-        fwrite($peer, H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false));
+        $peer->write(H2::settings() . H2::headers(3, [[':status', '200'], ['content-length', '6']]) . H2::data(3, 'abc', false));
         $writing->wait();
         $reader->cancel();
         Task::sleep(0.05);
-        fwrite($peer, H2::data(3, 'def', true));
+        $peer->write(H2::data(3, 'def', true));
 
         while (count($results) < 2) {
             Task::sleep(0.01);
@@ -606,7 +613,7 @@ it('throws Cancelled to a reader cancelled while it stores its own response body
             $result = sessionStore($session, WaitingStream::sinkFor(1.0, $writing), 1);
         });
         Task::sleep(0.02);
-        fwrite($peer, H2::settings() . H2::headers(1, [[':status', '200'], ['content-length', '6']]) . H2::data(1, 'abc', false));
+        $peer->write(H2::settings() . H2::headers(1, [[':status', '200'], ['content-length', '6']]) . H2::data(1, 'abc', false));
         $writing->wait();
         $reader->cancel();
 
@@ -651,11 +658,8 @@ it('hands the frames behind it, whole, to the next reader when the reader is can
 
             $reader->cancel();
         });
-        stream_set_blocking($peer, false);
-
         while ($bytes !== '' && count($results) < 2) {
-            $bytes = substr($bytes, (int) fwrite($peer, $bytes));
-            Io::writable($peer, 0.1);
+            $bytes = substr($bytes, $peer->writeSome($bytes, 0.1));
         }
 
         while (count($results) < 2) {
@@ -669,4 +673,382 @@ it('hands the frames behind it, whole, to the next reader when the reader is can
     expect($results[1])->toBeInstanceOf(Cancelled::class)
         ->and(is_array($parked) ? [$parked[0], strlen($parked[1]), md5($parked[1])] : $parked)->toBe([200, $stored, md5($body)])
         ->and(peerResets($peer))->toBe([[1, ErrorCode::Cancel]]);
+});
+
+/** @return list<array{FrameType, int, string}> */
+function framesIn(string $written, bool $whole = true): array
+{
+    $offset = str_starts_with($written, Session::PREFACE) ? 24 : 0;
+    $frames = [];
+
+    while (($frame = new Frames()->decode($written, $offset, 16_777_215)) instanceof Frame) {
+        $frames[] = [$frame->type, $frame->stream, $frame->payload];
+    }
+
+    return !$whole || $offset === strlen($written) ? $frames : throw new RuntimeException(sprintf('The bytes did not end on a frame: %d of %d read.', $offset, strlen($written)));
+}
+
+it('keeps the connection working after a request times out in its flush: once the server reads, the next request gets its response', function (): void {
+    [$session, $connection, $peer] = socketSession(16_384);
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $written = '';
+    [$first, $second] = Tasks::run(static function () use ($session, $peer, &$written): array {
+        $sent = 0;
+        $first = sessionSend($session, 0.1, static function () use (&$sent): ?string {
+            return $sent++ < 16 ? str_repeat('w', 16_384) : null;
+        }, 'POST');
+        Tasks::spawn(static function () use ($peer, &$written): void {
+            $until = hrtime(true) + 5_000_000_000;
+
+            while (!in_array(3, headersIn($written), true) && hrtime(true) < $until) {
+                $written .= (string) $peer->read(65_536, 1);
+            }
+
+            $peer->write(H2::response(3, 200));
+        });
+
+        return [$first, sessionSend($session, 2)];
+    });
+    $control = array_values(array_filter(array_map(static fn(array $frame): ?array => in_array($frame[0], [FrameType::Headers, FrameType::RstStream], true) ? [$frame[0], $frame[1]] : null, framesIn($written))));
+
+    expect([$first instanceof Failure ? [$first->failure, $first->sent] : $first, $session->closed(), is_array($second) ? (string) $second[0] : $second, $connection->reusable])->toBe([[NetworkFailure::Timeout, true], false, '200', true])
+        ->and($control)->toBe([[FrameType::Headers, 1], [FrameType::RstStream, 1], [FrameType::Headers, 3]]);
+});
+
+it('delivers every byte once and in order when a short flush is followed by a PING answer, a WINDOW_UPDATE and a new request', function (): void {
+    [$session, , $peer] = socketSession(16_384);
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    $body = str_repeat('d', 2_162_688);
+    [$results, $written] = Tasks::run(static function () use ($session, $peer, $body): array {
+        $results = [];
+        Tasks::spawn(static function () use ($session, &$results): void {
+            $results[1] = sessionStore($session, static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null), 5);
+        });
+        Task::sleep(0.01);
+        $sent = 0;
+        $results[3] = sessionSend($session, 0.1, static function () use (&$sent): ?string {
+            return $sent++ < 16 ? str_repeat('w', 16_384) : null;
+        }, 'POST');
+        $peer->write(H2::ping('answer!!') . H2::headers(1, [[':status', '200']]));
+
+        for ($offset = 0; $offset < strlen($body); $offset += 16_384) {
+            $peer->write(H2::data(1, substr($body, $offset, 16_384), $offset + 16_384 >= strlen($body)));
+        }
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        $reader = Tasks::spawn(static function () use ($peer): string {
+            $written = '';
+            $until = hrtime(true) + 5_000_000_000;
+
+            while (!in_array(5, headersIn($written), true) && hrtime(true) < $until) {
+                $written .= (string) $peer->read(65_536, 1);
+            }
+
+            $peer->write(H2::response(5, 200));
+
+            return $written;
+        });
+        $results[5] = sessionSend($session, 2);
+
+        return [$results, $reader->await()];
+    });
+    $frames = framesIn($written);
+    $control = array_values(array_filter(array_map(static fn(array $frame): ?array => match ($frame[0]) {
+        FrameType::Headers, FrameType::RstStream => [$frame[0], $frame[1]],
+        FrameType::Ping => [$frame[0], $frame[2]],
+        FrameType::WindowUpdate => $frame[1] === 1 ? [$frame[0], $frame[1]] : null,
+        default => null,
+    }, $frames)));
+    $uploaded = implode('', array_map(static fn(array $frame): string => $frame[0] === FrameType::Data && $frame[1] === 3 ? $frame[2] : '', $frames));
+
+    expect($control)->toBe([[FrameType::Headers, 1], [FrameType::Headers, 3], [FrameType::RstStream, 3], [FrameType::Ping, 'answer!!'], [FrameType::WindowUpdate, 1], [FrameType::Headers, 5]])
+        ->and($uploaded)->toBe(str_repeat('w', strlen($uploaded)))
+        ->and(strlen($uploaded) % 16_384)->toBe(0)
+        ->and($results[1])->toBe([200, $body])
+        ->and($results[3] instanceof Failure ? $results[3]->failure : $results[3])->toBe(NetworkFailure::Timeout)
+        ->and(is_array($results[5]) ? $results[5][0] : $results[5])->toBe(200)
+        ->and($session->closed())->toBeFalse();
+});
+
+/** @return array{NetConnection, NetConnection} */
+function tcpPair(bool $tls): array
+{
+    $listener = Tcp::listen('127.0.0.1', 0);
+    $client = Tcp::connect('127.0.0.1', (int) $listener->port, timeout: 5);
+    $server = $listener->accept(timeout: 5) ?? throw new RuntimeException('The listener accepted nothing within 5 seconds.');
+    $listener->close();
+
+    if ($tls) {
+        $certificate = AsyncCertificates::issue(['localhost']);
+        Scope::open(static function (Scope $scope) use ($client, $server, $certificate): void {
+            $scope->spawn(static fn() => $server->secure(new TlsServer(new Certificate($certificate->chain, $certificate->key)), timeout: 5));
+            $client->secure(new TlsClient('localhost', caFile: $certificate->chain), timeout: 5);
+        });
+    }
+
+    return [$client, $server];
+}
+
+/** @return array{counted: int, queued: int, outbox: int, flushing: bool, starts: array<int, int>, uncounted: int} */
+function lineState(Session $session, Connection $connection): array
+{
+    $queued = new ReflectionProperty(Session::class, 'queued')->getValue($session);
+    $outbox = new ReflectionProperty(Session::class, 'outbox')->getValue($session);
+    $streams = new ReflectionProperty(Session::class, 'streams')->getValue($session);
+
+    if (!is_int($queued) || !is_string($outbox) || !is_array($streams)) {
+        throw new LogicException('Session keeps $queued, $outbox and $streams.');
+    }
+
+    return [
+        'counted' => $queued - strlen($outbox),
+        'queued' => $queued,
+        'outbox' => strlen($outbox),
+        'flushing' => new ReflectionProperty(Session::class, 'flushing')->getValue($session) === true,
+        'starts' => array_map(static fn(mixed $stream): int => $stream instanceof Stream ? $stream->startsAt : -1, $streams),
+        'uncounted' => $connection->uncounted,
+    ];
+}
+
+/** @param Closure(): bool $holds */
+function lineUntil(Closure $holds, Session $session, Connection $connection): void
+{
+    for ($turn = 0; $turn < 100_000 && !$holds(); ++$turn) {
+        Task::pass();
+    }
+
+    if (!$holds()) {
+        throw new RuntimeException('The session never reached the state the test waits for: ' . json_encode(lineState($session, $connection), JSON_THROW_ON_ERROR));
+    }
+}
+
+/** @return array{sent: array<string, bool|string>, observer: string} */
+function lineEnds(bool $secure, bool $reader, string $layout): array
+{
+    return Tasks::run(static function () use ($secure, $reader, $layout): array {
+        [$near, $peer] = Loopbacks::pair(8_192, $secure);
+        $connection = new Connection('https://example.test:443', $near, '2');
+        $session = new Session($connection);
+        $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+        $state = static fn(): array => lineState($session, $connection);
+        $until = static function (Closure $holds) use ($session, $connection): void {
+            lineUntil($holds, $session, $connection);
+        };
+        $outcomes = [];
+        $spawned = 0;
+        $spawn = static function (string $name, Closure $send) use (&$outcomes, &$spawned, $state, $until): void {
+            ++$spawned;
+            $before = count($state()['starts']);
+            Tasks::spawn(static function () use ($name, $send, &$outcomes): void {
+                $outcomes[$name] = $send();
+            });
+            $until(static fn(): bool => count($state()['starts']) > $before || isset($outcomes[$name]));
+        };
+
+        if ($reader) {
+            $spawn('reader', static fn(): Throwable|array => sessionLarge($session, 5, ''));
+            $until(static fn(): bool => $state()['outbox'] === 0);
+        }
+
+        $chunks = 0;
+        $spawn('counted', $layout === 'after a full count' ? static fn(): Throwable|array => sessionLarge($session, 5, str_repeat('~', 20_000)) : static fn(): Throwable|array => sessionSend($session, 5, static function () use (&$chunks): ?string {
+            return $chunks++ < 64 ? str_repeat('w', 4_096) : null;
+        }, 'POST'));
+        $until(static fn(): bool => $state()['counted'] === 8_192 && $state()['flushing']);
+        $left = $state()['outbox'];
+
+        if ($left < 2) {
+            throw new RuntimeException(sprintf('The write that filled the connection left %d bytes, and the layout needs at least 2.', $left));
+        }
+
+        if ($layout === 'beyond') {
+            $spawn('inside', static fn(): Throwable|array => sessionLarge($session, 5, str_repeat('~', 20_000)));
+            $spawn('beyond', static fn(): Throwable|array => sessionLarge($session, 5, ''));
+            $peer->read(1, 0);
+            $until(static fn(): bool => $state()['counted'] === 8_193 && $state()['flushing']);
+            $spawn('late', static fn(): Throwable|array => sessionLarge($session, 5, ''));
+        } elseif ($layout === 'late within') {
+            $spawn('late', static fn(): Throwable|array => sessionLarge($session, 5, ''));
+
+            if ($reader) {
+                $queued = $state()['outbox'];
+                $peer->write(H2::ping('pinging!'));
+                $until(static fn(): bool => $state()['outbox'] === $queued + 17);
+            }
+        } else {
+            $acknowledged = $state()['queued'] + ($reader ? 0 : 9);
+            $owed = $acknowledged - 8_192;
+            $until(static function () use ($peer, $state, $acknowledged, &$owed): bool {
+                if ($owed > 0) {
+                    $owed -= strlen($peer->read($owed, 0) ?? '');
+                }
+
+                return $owed === 0 && $state()['queued'] === $acknowledged && $state()['outbox'] === 0 && !$state()['flushing'];
+            });
+
+            if (!$reader) {
+                $peer->write(H2::response(1, 200));
+                $until(static function () use (&$outcomes): bool {
+                    return isset($outcomes['counted']);
+                });
+            }
+
+            $spawn('in flight', static fn(): Throwable|array => sessionLarge($session, 5, ''));
+            $until(static fn(): bool => $state()['flushing']);
+        }
+
+        $peer->close();
+        $until(static function () use (&$outcomes, &$spawned): bool {
+            return count($outcomes) === $spawned;
+        });
+        $observer = '';
+
+        foreach ($outcomes as $outcome) {
+            if ($outcome instanceof Failure) {
+                $observer = $outcome->getMessage();
+            }
+        }
+
+        return [
+            'sent' => array_map(static fn(Throwable|array $outcome): bool|string => $outcome instanceof Failure && $outcome->failure === NetworkFailure::Closed ? (bool) $outcome->sent : get_debug_type($outcome), $outcomes),
+            'observer' => $observer,
+        ];
+    });
+}
+
+it('draws one line between sent and unsent when the session ends with frames queued, whether the waiting writer or a waiting reader notices the loss: the counted bytes, and on a secure connection the first 16 KiB a write was handed, are sent; bytes queued while a write waited never were', function (bool $secure, string $layout, array $expected): void {
+    $writer = lineEnds($secure, false, $layout);
+    $reader = lineEnds($secure, true, $layout);
+    $shared = static fn(array $sent): array => array_intersect_key($sent, $expected);
+
+    expect([$writer['observer'], $reader['observer']])->toBe(['the HTTP/2 connection broke while a frame was being sent', 'the server reset the connection before the response was complete'])
+        ->and($shared($writer['sent']))->toBe($expected)
+        ->and($shared($reader['sent']))->toBe($expected)
+        ->and($reader['sent']['reader'])->toBeTrue();
+})->with([
+    'secure, a write in flight handed a stream inside its first 16 KiB and one beyond, then another stream queued' => [true, 'beyond', ['counted' => true, 'inside' => true, 'beyond' => false, 'late' => false]],
+    'plain, a write in flight handed a stream inside its first 16 KiB and one beyond, then another stream queued' => [false, 'beyond', ['counted' => true, 'inside' => false, 'beyond' => false, 'late' => false]],
+    'secure, a stream queued within 16 KiB of the count while a write waited' => [true, 'late within', ['counted' => true, 'late' => false]],
+    'plain, a stream queued within 16 KiB of the count while a write waited' => [false, 'late within', ['counted' => true, 'late' => false]],
+    'secure, a write in flight after one that counted all it was handed' => [true, 'after a full count', ['in flight' => true]],
+    'plain, a write in flight after one that counted all it was handed' => [false, 'after a full count', ['in flight' => false]],
+]);
+
+it('reports every request Closed when a real connection ends with frames queued, a request whose HEADERS were counted as sent, and no request sent that starts after one that is not, on TLS and on plain TCP', function (bool $tls): void {
+    [$outcomes, $closed] = Tasks::run(static function () use ($tls): array {
+        [$client, $server] = tcpPair($tls);
+        $connection = new Connection('https://localhost:443', $client, '2');
+        $session = new Session($connection);
+        $server->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+        $outcomes = [];
+        $chunks = 0;
+        $spawn = static function (int $index, Closure $send) use (&$outcomes): void {
+            Tasks::spawn(static function () use ($index, $send, &$outcomes): void {
+                $outcomes[$index] = $send();
+            });
+        };
+        $wait = static function (Closure $holds) use ($session, $connection): void {
+            $until = hrtime(true) + 5_000_000_000;
+
+            while (!$holds()) {
+                if (hrtime(true) > $until) {
+                    throw new RuntimeException('The session never reached the state the test waits for: ' . json_encode(lineState($session, $connection), JSON_THROW_ON_ERROR));
+                }
+
+                Task::sleep(0.001);
+            }
+        };
+        $spawn(0, static fn(): Throwable|array => sessionSend($session, 5, static function () use (&$chunks): ?string {
+            return $chunks++ < 16_384 ? str_repeat('w', 4_096) : null;
+        }, 'POST'));
+        $wait(static fn(): bool => lineState($session, $connection)['counted'] > (lineState($session, $connection)['starts'][1] ?? PHP_INT_MAX) && lineState($session, $connection)['flushing']);
+        $spawn(1, static fn(): Throwable|array => sessionLarge($session, 5, str_repeat('~', 20_000)));
+        $spawn(2, static fn(): Throwable|array => sessionLarge($session, 5, ''));
+        $wait(static fn(): bool => count(lineState($session, $connection)['starts']) === 3);
+        $server->close();
+        $wait(static function () use (&$outcomes): bool {
+            return count($outcomes) === 3;
+        });
+        ksort($outcomes);
+
+        return [$outcomes, $session->closed()];
+    });
+    $sent = array_map(static fn(Throwable|array $outcome): ?bool => $outcome instanceof Failure ? $outcome->sent : null, $outcomes);
+
+    expect(array_map(static fn(Throwable|array $outcome): ?NetworkFailure => $outcome instanceof Failure ? $outcome->failure : null, $outcomes))->toBe([NetworkFailure::Closed, NetworkFailure::Closed, NetworkFailure::Closed])
+        ->and($sent[0])->toBeTrue()
+        ->and($sent)->toBe(array_values(array_merge(array_filter($sent), array_filter($sent, static fn(?bool $each): bool => $each !== true))))
+        ->and($closed)->toBeTrue();
+})->with(['TLS' => [true], 'TCP' => [false]]);
+
+it('counts a request that times out while its connection stays open as sent once its frames are queued, behind a stalled connection on TLS and on plain TCP', function (bool $tls): void {
+    $outcomes = Tasks::run(static function () use ($tls): array {
+        [$client, $server] = tcpPair($tls);
+        $session = new Session(new Connection('https://localhost:443', $client, '2'));
+        $server->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+        $chunks = 0;
+        $outcomes = [sessionSend($session, 0.3, static function () use (&$chunks): ?string {
+            return $chunks++ < 16_384 ? str_repeat('w', 4_096) : null;
+        }, 'POST')];
+        $outcomes[] = sessionLarge($session, 0.05, str_repeat('~', 20_000));
+        $outcomes[] = sessionLarge($session, 0.05, '');
+        $outcomes[] = $session->closed();
+        $server->close();
+
+        return $outcomes;
+    });
+    $closed = array_pop($outcomes);
+
+    expect(array_map(static fn(Throwable|array $outcome): array => $outcome instanceof Failure ? [$outcome->failure, $outcome->sent] : [get_debug_type($outcome), null], $outcomes))
+        ->toBe([[NetworkFailure::Timeout, true], [NetworkFailure::Timeout, true], [NetworkFailure::Timeout, true]])
+        ->and($closed)->toBeFalse();
+})->with(['TLS' => [true], 'TCP' => [false]]);
+
+function sessionLarge(Session $session, float $timeout, string $value): Throwable|array
+{
+    try {
+        return $session->send([[':method', 'GET'], [':scheme', 'https'], [':authority', 'localhost'], [':path', '/'], ...($value === '' ? [] : [['x-large', $value]])], static fn(): ?string => null, false, Deadline::in($timeout), static fn(): BodySink => BodySink::open(new HttpFactory(), null, null, null));
+    } catch (Throwable $error) {
+        return $error;
+    }
+}
+
+it('sends each byte once when a second request flushes while the first waits for a full connection to drain', function (): void {
+    [$session, , $peer] = socketSession(16_384);
+    $peer->write(H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+    [$results, $written] = Tasks::run(static function () use ($session, $peer): array {
+        $results = [];
+        Tasks::spawn(static function () use ($session, &$results): void {
+            $sent = 0;
+            $results[1] = sessionSend($session, 5, static function () use (&$sent): ?string {
+                return $sent++ < 8 ? str_repeat('w', 16_384) : null;
+            }, 'POST');
+        });
+        Tasks::spawn(static function () use ($session, &$results): void {
+            Task::sleep(0.02);
+            $results[3] = sessionSend($session, 5);
+        });
+        Task::sleep(0.05);
+        $written = '';
+        $until = hrtime(true) + 5_000_000_000;
+
+        while ((count(array_filter(framesIn($written, false), static fn(array $frame): bool => $frame[0] === FrameType::Data && $frame[1] === 1)) < 8 || !in_array(3, headersIn($written), true)) && hrtime(true) < $until) {
+            $written .= (string) $peer->read(65_536, 1);
+        }
+
+        $peer->write(H2::response(1, 200) . H2::response(3, 200));
+
+        while (count($results) < 2) {
+            Task::sleep(0.01);
+        }
+
+        return [$results, $written];
+    });
+    $uploaded = implode('', array_map(static fn(array $frame): string => $frame[0] === FrameType::Data && $frame[1] === 1 ? $frame[2] : '', framesIn($written)));
+
+    expect([is_array($results[1]) ? $results[1][0] : $results[1], is_array($results[3]) ? $results[3][0] : $results[3], $uploaded])->toBe([200, 200, str_repeat('w', 131_072)])
+        ->and(headersIn($written))->toBe([1, 3]);
 });

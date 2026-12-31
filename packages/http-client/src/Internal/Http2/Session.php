@@ -100,7 +100,11 @@ final class Session implements Multiplexed
 
     private bool $interrupted = false;
 
+    private bool $flushing = false;
+
     private readonly Condition $waiters;
+
+    private readonly Condition $flushed;
 
     public function __construct(
         private readonly Connection $connection,
@@ -118,6 +122,7 @@ final class Session implements Multiplexed
             . $this->frames->encode(Frames::windowUpdate(0, self::CONNECTION_WINDOW - self::DEFAULT_WINDOW));
         $this->queued = strlen($this->outbox);
         $this->waiters = new Condition();
+        $this->flushed = new Condition();
     }
 
     /**
@@ -145,7 +150,7 @@ final class Session implements Multiplexed
 
             throw $error;
         } catch (Failure $failure) {
-            throw $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $this->sent($stream), $failure->stale, $failure);
+            throw $stream->error instanceof Failure ? $stream->error : new Failure($failure->failure, $failure->getMessage(), $failure->sent ?? $stream->id > 0, $failure->stale, $failure);
         } finally {
             $this->cancel($stream);
             unset($this->streams[$stream->id]);
@@ -326,14 +331,23 @@ final class Session implements Multiplexed
         $until = $this->queued;
 
         try {
-            while (true) {
-                $this->connection->drain($this->outbox, true);
+            while ($this->queued - strlen($this->outbox) < $until) {
+                if ($this->flushing) {
+                    if (!$this->flushed->wait($deadline->remaining())) {
+                        throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+                    }
 
-                if ($this->queued - strlen($this->outbox) >= $until) {
-                    return;
+                    continue;
                 }
 
-                $this->connection->writable($deadline);
+                $this->flushing = true;
+
+                try {
+                    $this->connection->writeSome($this->outbox, $deadline);
+                } finally {
+                    $this->flushing = false;
+                    $this->flushed->wakeAll();
+                }
             }
         } catch (Failure $failure) {
             if ($failure->failure !== NetworkFailure::Timeout) {
@@ -346,6 +360,10 @@ final class Session implements Multiplexed
 
     private function nudge(): void
     {
+        if ($this->flushing) {
+            return;
+        }
+
         try {
             $this->connection->drain($this->outbox);
         } catch (Failure) {
@@ -355,7 +373,7 @@ final class Session implements Multiplexed
 
     private function sent(Stream $stream): bool
     {
-        return $stream->id > 0 && $this->queued - strlen($this->outbox) > $stream->startsAt;
+        return $stream->id > 0 && $this->queued - strlen($this->outbox) + $this->connection->uncounted > $stream->startsAt;
     }
 
     private function pump(Deadline $deadline): void
@@ -368,7 +386,15 @@ final class Session implements Multiplexed
             return;
         }
 
-        $data = $this->connection->read($deadline);
+        try {
+            $data = $this->connection->read($deadline);
+        } catch (Failure $failure) {
+            if ($failure->failure === NetworkFailure::Closed) {
+                $this->broken($failure->getMessage(), true);
+            }
+
+            throw $failure;
+        }
 
         if ($data === '') {
             $this->broken('the server closed the HTTP/2 connection before the response was complete', true);

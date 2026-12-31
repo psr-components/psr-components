@@ -27,16 +27,6 @@ final readonly class Ready
         }
     }
 
-    /** @param resource $socket */
-    public static function writable(mixed $socket, float $seconds, ?Condition $or = null): bool
-    {
-        try {
-            return Io::writable($socket, min($seconds, self::LONGEST), $or);
-        } catch (DescriptorLimit|InvalidOption $error) {
-            throw self::failure($error);
-        }
-    }
-
     private static function failure(DescriptorLimit|InvalidOption $error): Failure|InvalidOption
     {
         if ($error instanceof DescriptorLimit) {
