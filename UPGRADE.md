@@ -70,6 +70,7 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - A TLS 1.2 server that offers no ECDHE suite with AEAD fails the handshake with `NetworkFailure::Tls`: pass `new Tls(legacy: true)` to reach it
 - A host whose last label is a number, such as `127.1` or `0x7f.1`, is refused with `NetworkFailure::Resolve`: write the address in full, as `127.0.0.1`
 - `connectTimeout` now includes the DNS lookup, so a slow lookup leaves less of it for the connect and the handshake
+- A response whose connection is reset before it ends fails with `NetworkFailure::Closed`, a body delimited by the close of the connection included, where that body used to come back cut short as if it were whole
 - New: `Client`'s `maxCompressionRatio`, after `maxBodySize`, 100 by default: a call that passes `redirectPolicy`, `connectionsPerOrigin` or `http2` by position passes them by name instead, and `maxCompressionRatio: null` restores unlimited decompression
 
 ### psr-components/http-factory
