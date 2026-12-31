@@ -126,6 +126,56 @@ it('dials an IPv6 address with its zone and never asks the resolver', function (
     ];
 });
 
+it('dials the zone of an IPv6 host written after %25, as RFC 6874 writes it in a URI, or after a bare %, and never asks the resolver', function (string $written): void {
+    $zone = PHP_OS_FAMILY === 'Darwin' ? 'lo0' : 'lo';
+
+    try {
+        $listener = Tcp::listen("fe80::1%{$zone}", 0);
+    } catch (Throwable $error) {
+        $this->markTestSkipped("fe80::1%{$zone} cannot be bound here: {$error->getMessage()}");
+    }
+
+    $dns = new FakeResolver();
+    $host = str_replace('ZONE', $zone, $written);
+    [$outcome, $accepted] = Tasks::run(static function () use ($listener, $host, $dns): array {
+        $accepting = Tasks::spawn(static fn(): ?Connection => $listener->accept(timeout: 5));
+        $outcome = dialed(new ForgedUri(new Uri("http://127.0.0.1:{$listener->port}/"), $host), $dns, connectTimeout: 5);
+        $accepted = $accepting->await();
+        $listener->close();
+        $accepted?->close();
+
+        if ($outcome instanceof Connection) {
+            $outcome->close();
+        }
+
+        return [$outcome instanceof Connection ? 'connected' : $outcome->getMessage(), $accepted instanceof Connection];
+    });
+
+    expect([$outcome, $accepted])->toBe(['connected', true]);
+    $dns->assertNothingAsked();
+})->with([
+    'in brackets, after %25' => ['[fe80::1%25ZONE]'],
+    'in brackets, after %' => ['[fe80::1%ZONE]'],
+    'bare, after %25' => ['fe80::1%25ZONE'],
+    'bare, after %' => ['fe80::1%ZONE'],
+]);
+
+it('reads %25 with nothing after it as the zone 25, the bare % being the delimiter, and dials it as an address', function (): void {
+    $dns = new FakeResolver();
+    $outcome = refused(Tasks::run(static fn(): Connection|Failure => dialed(new ForgedUri(new Uri('http://127.0.0.1:' . TestServer::closedPort() . '/'), '[fe80::1%25]'), $dns, connectTimeout: 1)));
+
+    expect([$outcome->failure, str_contains($outcome->getMessage(), 'fe80::1%25')])->toBe([NetworkFailure::Connect, true]);
+    $dns->assertNothingAsked();
+});
+
+it('refuses a zone after %25 that no system takes as Resolve, saying what brackets hold', function (string $host): void {
+    $dns = new FakeResolver();
+    $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed(new ForgedUri(new Uri('http://127.0.0.1:80/'), $host), $dns)));
+
+    expect([$failure->failure, str_contains($failure->getMessage(), 'brackets hold only an IPv6 address')])->toBe([NetworkFailure::Resolve, true]);
+    $dns->assertNothingAsked();
+})->with(['[fe80::1%25en%200]', '[fe80::1%25' . str_repeat('a', 33) . ']', '[1.2.3.4%25en0]']);
+
 it('refuses a host with a colon that is no IP address the client can connect to, before the resolver, as Resolve', function (string $host): void {
     $dns = new FakeResolver();
     $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed(new ForgedUri(new Uri('http://127.0.0.1:80/'), $host), $dns)));
@@ -554,5 +604,6 @@ it('reads a bracketed IPv6 host for TLS as the dial does: no server name, and th
     expect(TlsClients::of(new Tls(), '[::1]', [])->name)->toBeNull()
         ->and(TlsClients::certificateHost('[::1]'))->toBe('::1')
         ->and(TlsClients::certificateHost('fe80::1%en0'))->toBe('fe80::1')
+        ->and(TlsClients::certificateHost('[fe80::1%25en0]'))->toBe('fe80::1')
         ->and(TlsClients::of(new Tls(), 'example.com', [])->name)->toBe('example.com');
 });

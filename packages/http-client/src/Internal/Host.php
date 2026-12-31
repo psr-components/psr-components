@@ -19,7 +19,7 @@ final class Host
     public static function bare(string $host): string
     {
         return self::of($host) ?? throw new Failure(NetworkFailure::Resolve, strpbrk($host, self::CONTROL) === false
-            ? sprintf('%s is not a host the client can connect to: brackets hold only an IPv6 address, as in [2001:db8::1], with an optional zone after %% of 1 to 32 letters, digits, dots, hyphens and underscores, as in [fe80::1%%en0]. Write a host name or an IPv4 address without brackets', Quote::text($host))
+            ? sprintf('%s is not a host the client can connect to: brackets hold only an IPv6 address, as in [2001:db8::1], with an optional zone of 1 to 32 letters, digits, dots, hyphens and underscores after %%25 or %%, as in [fe80::1%%25en0]. Write a host name or an IPv4 address without brackets', Quote::text($host))
             : sprintf('%s holds a control character or a space, which no host name or IP address holds. Check the URI', Quote::text($host)));
     }
 
@@ -30,10 +30,10 @@ final class Host
         }
 
         if (strpbrk($host, '[]') === false) {
-            return $host;
+            return self::zoned($host);
         }
 
-        $inner = substr($host, 1, -1);
+        $inner = self::zoned(substr($host, 1, -1));
 
         return $host[0] === '[' && $host[-1] === ']' && strpbrk($inner, '[]') === false && str_contains($inner, ':') && self::address($inner) ? $inner : null;
     }
@@ -51,6 +51,19 @@ final class Host
         }
 
         return str_contains($text, ':') ? self::ipv6($text) : self::canonical($text);
+    }
+
+    private static function zoned(string $host): string
+    {
+        $cut = strpos($host, '%25');
+
+        if ($cut === false || $cut !== strpos($host, '%')) {
+            return $host;
+        }
+
+        $zone = substr($host, $cut + 3);
+
+        return preg_match(self::ZONE, $zone) === 1 && self::ipv6(substr($host, 0, $cut)) ? substr($host, 0, $cut) . '%' . $zone : $host;
     }
 
     private static function ipv6(string $text): bool
