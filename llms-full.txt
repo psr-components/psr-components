@@ -3476,8 +3476,8 @@ namespace PsrComponents\Http\Client;
 final readonly class Tls
 {
     public bool $verify;
-    public function __construct(public ?string $caFile = null, public ?string $caPath = null);
-    public static function insecure(): self;
+    public function __construct(public ?string $caFile = null, public ?string $caPath = null, public bool $legacy = false);
+    public static function insecure(bool $legacy = false): self;
 }
 ```
 

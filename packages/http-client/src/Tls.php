@@ -10,7 +10,7 @@ final readonly class Tls
 {
     public bool $verify;
 
-    public function __construct(public ?string $caFile = null, public ?string $caPath = null)
+    public function __construct(public ?string $caFile = null, public ?string $caPath = null, public bool $legacy = false)
     {
         if ($caFile !== null && !is_file($caFile)) {
             throw new InvalidOption('caFile', sprintf('points to %s, which does not exist. Pass the path of a PEM file of trusted certificates', $caFile));
@@ -23,8 +23,8 @@ final readonly class Tls
         $this->verify = true;
     }
 
-    public static function insecure(): self
+    public static function insecure(bool $legacy = false): self
     {
-        return clone(new self(), ['verify' => false]);
+        return clone(new self(legacy: $legacy), ['verify' => false]);
     }
 }
