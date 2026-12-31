@@ -96,7 +96,7 @@ final readonly class Dial
         } catch (ResolverExceptionInterface $error) {
             throw new Failure(NetworkFailure::Resolve, sprintf('cannot resolve %s: %s', Quote::text($host), $error->getMessage()), previous: $error);
         } catch (TimedOut $error) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve %s, or check that the resolver answers', Quote::text($host), $this->within($left)), previous: $error);
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve: %s, or check that the resolver answers', Quote::text($host), $this->within($left)), previous: $error);
         }
 
         $addresses = array_values(array_filter($answer, Host::address(...)));
@@ -132,7 +132,7 @@ final readonly class Dial
 
         return $this->byRequest || $used < 0.01
             ? $this->within($left)
-            : sprintf("within the %s seconds connectTimeout's %s left after a lookup of %s seconds. Raise connectTimeout", round($left, 3), $this->connectTimeout, round($used, 3));
+            : sprintf("connectTimeout's %s seconds ran out, and the lookup used %s seconds of them. Raise connectTimeout", $this->connectTimeout, round($used, 3));
     }
 
     /** @param non-empty-list<string> $addresses */
@@ -148,8 +148,8 @@ final readonly class Dial
             throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d (%s). Check that a server listens there and that the address is reachable', $host, $port, self::answers($error->answers)), previous: $error);
         } catch (TimedOut $error) {
             throw $error->operation === 'handshake'
-                ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish %s, or check that the server speaks TLS on port %d', $host, $this->within($left), $port), previous: $error)
-                : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, $this->within($left), self::answers($error->answers)), previous: $error);
+                ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish: %s, or check that the server speaks TLS on port %d', $host, $this->within($left), $port), previous: $error)
+                : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open: %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, $this->within($left), self::answers($error->answers)), previous: $error);
         } catch (DescriptorLimit $error) {
             throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
         } catch (TlsFailed $error) {
@@ -230,14 +230,14 @@ final readonly class Dial
     private function within(float $left): string
     {
         return $this->byRequest
-            ? sprintf("within the %s seconds the request's timeout left for it. Raise the request's timeout", round($left, 3))
-            : sprintf('within %s seconds. Raise connectTimeout', $this->connectTimeout);
+            ? sprintf("the request's timeout ran out, with %s seconds of it left for this step. Raise the request's timeout", round($left, 3))
+            : sprintf("connectTimeout's %s seconds ran out. Raise connectTimeout", $this->connectTimeout);
     }
 
     private function noTime(): string
     {
         return $this->byRequest
-            ? "the request's timeout left no time for it. Raise the request's timeout"
-            : sprintf("connectTimeout's %s seconds left no time for it. Raise connectTimeout", $this->connectTimeout);
+            ? "the request's timeout had run out. Raise the request's timeout"
+            : sprintf("connectTimeout's %s seconds had run out. Raise connectTimeout", $this->connectTimeout);
     }
 }

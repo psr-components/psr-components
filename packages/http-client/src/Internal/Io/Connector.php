@@ -80,7 +80,7 @@ final readonly class Connector
             $established = true;
         } catch (Failure $error) {
             throw $error->failure === NetworkFailure::Timeout
-                ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d%s did not finish %s, or check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', Quote::text($dial->host), $dial->port, $address === $dial->host ? '' : " ({$address})", $dial->afterLookup($left), $dial->port))
+                ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d%s did not finish: %s, or check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', Quote::text($dial->host), $dial->port, $address === $dial->host ? '' : " ({$address})", $dial->afterLookup($left), $dial->port))
                 : $error;
         } finally {
             if (!$established) {

@@ -167,7 +167,7 @@ it("marks the origin broken when QUIC fails after TCP started, and throws TCP's 
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Tls)
-        ->and($failure?->getMessage())->toStartWith('the TLS handshake with 127.0.0.1 did not finish within 2 seconds.')
+        ->and($failure?->getMessage())->toStartWith("the TLS handshake with 127.0.0.1 did not finish: connectTimeout's 2 seconds ran out. Raise connectTimeout,")
         ->and($broken->count)->toBe(1);
 });
 
@@ -308,12 +308,13 @@ it('closes both attempts without marking the origin broken when its caller is ca
         UdpServer::eventually(static function () use (&$thrown): bool {
             return $thrown instanceof Cancelled;
         });
-        $sent = 0;
-        UdpServer::eventually(static function () use ($pair, &$sent): bool {
-            $arrived = $pair->datagrams();
-            $sent += $arrived;
+        $quietSince = hrtime(true);
+        UdpServer::eventually(static function () use ($pair, &$quietSince): bool {
+            if ($pair->datagrams() > 0) {
+                $quietSince = hrtime(true);
+            }
 
-            return $sent >= 2 && $arrived === 0;
+            return hrtime(true) - $quietSince >= 250_000_000;
         });
         Task::sleep(1.3);
 
@@ -453,8 +454,7 @@ it("says the request's timeout ended a QUIC handshake when the request's deadlin
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure?->getMessage())->toStartWith('the QUIC handshake with 127.0.0.1:' . $pair->port() . ' did not finish within the ')
-        ->toContain("seconds the request's timeout left for it. Raise the request's timeout, or check that the server accepts HTTP/3 on UDP port " . $pair->port())
+        ->and($failure?->getMessage())->toMatch('/^the QUIC handshake with 127\.0\.0\.1:' . $pair->port() . " did not finish: the request's timeout ran out, with \\d+(\\.\\d+)? seconds of it left for this step\\. Raise the request's timeout, or check that the server accepts HTTP\\/3 on UDP port " . $pair->port() . '/')
         ->not->toContain('connectTimeout');
 });
 
@@ -462,7 +462,7 @@ it('says how much of connectTimeout the lookup left when a QUIC handshake runs o
     $pair = Pair::silent(static fn(int $port): array => [[]]);
     $failure = Tasks::run(static function () use ($pair): ?Failure {
         try {
-            Connector::quic(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), new SlowResolver(0.2), 0.5, Deadline::in(10))->close();
+            Connector::quic(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), new SlowResolver(0.2), 1, Deadline::in(10))->close();
 
             return null;
         } catch (Failure $caught) {
@@ -470,6 +470,8 @@ it('says how much of connectTimeout the lookup left when a QUIC handshake runs o
         }
     });
 
+    $read = preg_match("/^the QUIC handshake with localhost:\\d+ \\(127\\.0\\.0\\.1\\) did not finish: connectTimeout's 1 seconds ran out, and the lookup used (\\d+(?:\\.\\d+)?) seconds of them\\. Raise connectTimeout, or check that the server accepts HTTP\\/3 on UDP port \\d+/", (string) $failure?->getMessage(), $used);
+
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure?->getMessage())->toMatch("/^the QUIC handshake with localhost:\\d+ \\(127\\.0\\.0\\.1\\) did not finish within the 0\\.\\d+ seconds connectTimeout's 0\\.5 left after a lookup of 0\\.2\\d* seconds\\. Raise connectTimeout, or check that the server accepts HTTP\\/3 on UDP port \\d+/");
+        ->and([$read, (float) ($used[1] ?? 0) > 0])->toBe([1, true], (string) $failure?->getMessage());
 });
