@@ -20,28 +20,26 @@ final class UdpDatagrams implements Datagrams
     private bool $closed = false;
 
     /** @param resource|closed-resource $socket */
-    private function __construct(private readonly mixed $socket, private readonly int $port) {}
+    private function __construct(private readonly mixed $socket, private readonly string $address, private readonly int $port) {}
 
-    public static function open(string $host, int $port): self
+    public static function open(string $address, int $port): self
     {
-        $undialable = Failures::undialable($host, $port);
+        $undialable = Failures::undialable($address, $port);
 
         if ($undialable instanceof Failure) {
             throw $undialable;
         }
 
-        [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $host . ':' . $port));
+        $target = str_contains($address, ':') ? '[' . $address . ']' : $address;
+        [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $target . ':' . $port));
 
         if (!\is_resource($socket)) {
-            $detail = (string) $warning;
-            $resolve = str_contains($detail, 'getaddrinfo') || str_contains($detail, 'php_network_getaddresses');
-
-            throw new Failure($resolve ? NetworkFailure::Resolve : NetworkFailure::Connect, str_replace('stream_socket_client(): ', '', $detail));
+            throw new Failure(NetworkFailure::Connect, str_replace('stream_socket_client(): ', '', (string) $warning));
         }
 
         stream_set_blocking($socket, false);
 
-        return new self($socket, $port);
+        return new self($socket, $address, $port);
     }
 
     #[Override]
@@ -63,7 +61,7 @@ final class UdpDatagrams implements Datagrams
         [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
 
         if (str_contains((string) $warning, 'refused')) {
-            throw Failures::refused($this->port);
+            throw Failures::refused($this->port, $this->address);
         }
     }
 
@@ -92,7 +90,7 @@ final class UdpDatagrams implements Datagrams
         $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
 
         if ($datagram === false) {
-            throw Failures::refused($this->port);
+            throw Failures::refused($this->port, $this->address);
         }
 
         return $datagram;

@@ -49,7 +49,7 @@ final class Certificates
             'extendedKeyUsage = serverAuth',
             '[ipLeaf]',
             'basicConstraints = CA:FALSE',
-            'subjectAltName = DNS:localhost, IP:127.0.0.1',
+            'subjectAltName = DNS:localhost, IP:127.0.0.1, IP:fe80::1',
             'extendedKeyUsage = serverAuth',
             '',
         ]));

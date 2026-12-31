@@ -28,10 +28,10 @@ final class Engine
      * @param list<string> $alpn
      * @param (Closure(int): string)|null $applicationError
      */
-    public static function connect(?int $loaded, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection
+    public static function connect(?int $loaded, string $address, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection
     {
         if ($loaded === self::API_VERSION) {
-            return ExtQuicConnection::connect($host, $port, $tls, $alpn, $applicationError);
+            return ExtQuicConnection::connect($address, $host, $port, $tls, $alpn, $applicationError);
         }
 
         if ($loaded !== null && !self::$warned) {
@@ -45,6 +45,6 @@ final class Engine
             }
         }
 
-        return PhpQuicConnection::connect($host, $port, $tls, $alpn, applicationError: $applicationError);
+        return PhpQuicConnection::connect($address, $host, $port, $tls, $alpn, applicationError: $applicationError);
     }
 }

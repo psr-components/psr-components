@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
 use Closure;
 use Override;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\Internal\Tls13\CertificateValidator;
@@ -32,9 +33,15 @@ final class PhpQuicConnection implements QuicConnection
      * @param (Closure(string, int): Datagrams)|null $datagrams
      * @param (Closure(int): string)|null $applicationError
      */
-    public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
+    public static function connect(string $address, string $host, int $port, Tls $tls, array $alpn, ?Closure $datagrams = null, ?Closure $applicationError = null, ?Interop $interop = null): self
     {
-        $transport = ($datagrams ?? UdpDatagrams::open(...))($host, $port);
+        $undialable = Failures::undialable($address, $port);
+
+        if ($undialable instanceof Failure) {
+            throw $undialable;
+        }
+
+        $transport = ($datagrams ?? UdpDatagrams::open(...))($address, $port);
 
         $connected = false;
 

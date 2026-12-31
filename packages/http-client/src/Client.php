@@ -242,7 +242,7 @@ final readonly class Client implements ClientInterface
         try {
             $registry = $this->registry;
             $connection = match (true) {
-                $this->http3 === Http3::Only => Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline),
+                $this->http3 === Http3::Only => Connector::quic($request->getUri(), $this->tls, $this->resolver, $this->connectTimeout, $deadline),
                 $registry instanceof Registry && str_starts_with($origin, 'https://') && $registry->usable($origin) => Race::connect($request->getUri(), $this->tls, $this->resolver, $this->connectTimeout, $deadline, $this->http2, static fn() => $registry->broken($origin)),
                 default => Connector::open($request->getUri(), $this->tls, $this->resolver, $this->connectTimeout, $deadline, $this->http2),
             };

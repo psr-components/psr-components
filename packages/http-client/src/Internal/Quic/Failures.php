@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic;
 
 use Closure;
+use PsrComponents\Http\Client\Internal\Io\Dial;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
@@ -90,25 +91,18 @@ final class Failures
         return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
     }
 
-    public static function refused(int $port): Failure
+    public static function refused(int $port, string $address): Failure
     {
-        return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
+        return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, $address));
     }
 
-    public static function undialable(string $host, int $port): ?Failure
+    public static function undialable(string $address, int $port): ?Failure
     {
-        $bare = trim($host, '[]');
-
-        if ($bare === '' || str_contains($bare, "\x00")) {
-            return new Failure(NetworkFailure::Resolve, $bare === '' ? 'the host name is empty' : 'the host name contains a null byte');
+        if (!Dial::address($address)) {
+            return new Failure(NetworkFailure::Connect, sprintf('a QUIC transport connects to an IP address, written without brackets and with an optional zone after %% on IPv6, and was handed "%s": resolve a host name before handing it over', addcslashes($address, "\0..\37\177")));
         }
 
-        return $port < 1 || $port > 65_535 ? self::dial($host, $port, 'a port must be between 1 and 65535') : null;
-    }
-
-    public static function resolve(string $host, string $detail): Failure
-    {
-        return new Failure(NetworkFailure::Resolve, sprintf('getaddrinfo for %s failed: %s', $host, $detail));
+        return $port < 1 || $port > 65_535 ? self::dial($address, $port, 'a port must be between 1 and 65535') : null;
     }
 
     public static function dial(string $host, int $port, string $detail): Failure

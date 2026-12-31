@@ -8,6 +8,7 @@ use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
+use PsrComponents\Http\Client\Tls;
 
 it('never starts on a port that another open UDP socket holds', function (): void {
     $result = Tasks::run(static function (): array {
@@ -48,7 +49,7 @@ it('never starts on a port that another open UDP socket holds', function (): voi
 it('reports a refusal when an earlier ICMP error is already waiting on the socket', function (): void {
     $refused = Tasks::run(static function (): bool {
         $udp = UdpServer::start(stallHandshake: true);
-        $connection = $udp->connect(PhpQuicConnection::connect(...));
+        $connection = $udp->connect(static fn(string $address, int $port, Tls $tls, array $alpn): PhpQuicConnection => PhpQuicConnection::connect($address, $address, $port, $tls, $alpn));
         Driver::until($connection, $connection->answered(...), Deadline::in(5));
         $udp->stop();
         $socket = $connection->socket();

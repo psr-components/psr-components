@@ -30,6 +30,7 @@ final class ExtQuicConnection implements QuicConnection
     /** @param (Closure(int): string)|null $applicationError */
     private function __construct(
         private readonly Connection $connection,
+        private readonly string $address,
         private readonly string $host,
         private readonly int $port,
         private readonly Tls $tls,
@@ -40,19 +41,18 @@ final class ExtQuicConnection implements QuicConnection
      * @param list<string> $alpn
      * @param (Closure(int): string)|null $applicationError
      */
-    public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
+    public static function connect(string $address, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
     {
-        $undialable = Failures::undialable($host, $port);
+        $undialable = Failures::undialable($address, $port);
 
         if ($undialable instanceof Failure) {
             throw $undialable;
         }
 
-        $bare = trim($host, '[]');
         $local = TransportParameters::client('');
 
         try {
-            $connection = Connection::connect($bare, $port, $bare, $alpn, [
+            $connection = Connection::connect($address, $port, trim($host, '[]'), $alpn, [
                 'maxIdleTimeout' => $local->maxIdleTimeout,
                 'initialMaxData' => $local->initialMaxData,
                 'initialMaxStreamDataBidiLocal' => $local->initialMaxStreamDataBidiLocal,
@@ -65,10 +65,10 @@ final class ExtQuicConnection implements QuicConnection
                 'activeConnectionIdLimit' => $local->activeConnectionIdLimit,
             ]);
         } catch (Exception $error) {
-            throw self::translate($error, $host, $port, null, $applicationError);
+            throw self::translate($error, $address, $port, null, $applicationError);
         }
 
-        return new self($connection, $host, $port, $tls, $applicationError);
+        return new self($connection, $address, $host, $port, $tls, $applicationError);
     }
 
     /** @return resource */
@@ -258,17 +258,16 @@ final class ExtQuicConnection implements QuicConnection
         try {
             return $call();
         } catch (Exception $error) {
-            throw $this->failure ??= self::translate($error, $this->host, $this->port, $this->connection, $this->applicationError);
+            throw $this->failure ??= self::translate($error, $this->address, $this->port, $this->connection, $this->applicationError);
         }
     }
 
     /** @param (Closure(int): string)|null $applicationError */
-    private static function translate(Exception $e, string $host, int $port, ?Connection $connection, ?Closure $applicationError): Failure
+    private static function translate(Exception $e, string $address, int $port, ?Connection $connection, ?Closure $applicationError): Failure
     {
         return match ($e->event) {
-            Exception::RESOLVE => Failures::resolve($host, $e->reason),
-            Exception::CONNECT => Failures::dial($host, $port, $e->reason),
-            Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port),
+            Exception::RESOLVE, Exception::CONNECT => Failures::dial($address, $port, $e->reason),
+            Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port, $address),
             Exception::UNREACHABLE => Failures::unreachable(),
             Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
             Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),

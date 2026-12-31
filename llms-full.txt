@@ -3110,7 +3110,7 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 
 ### Usage
 
-- `timeout` (30 seconds) covers the whole call, redirects included, and `connectTimeout` (10 seconds) each new connection. DNS lookups block, and no timeout bounds them.
+- `timeout` (30 seconds) covers the whole call, redirects included, and `connectTimeout` (10 seconds) each new connection, its DNS lookup included.
 - Up to 5 redirects are followed; pass `redirects: 0` to get every 3xx back. A redirect from https to http is never followed.
 - `Authorization`, `Cookie`, credentials in the URI and any header whose name contains a word such as `key`, `token`, `secret` or `auth` never follow a redirect to another origin. Name other credential headers in `credentialHeaders`.
 - A 307 or 308 to another origin resends the body. When a body holds secrets, or you fetch URLs your users supply, check each hop with `redirectPolicy`.
@@ -3120,7 +3120,7 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 - With ext-zlib loaded, the client asks for gzip and deflate and returns the decoded body, unless you set `Accept-Encoding` or `Range` yourself.
 - `Tls::insecure()` is the only way to turn off certificate verification.
 - There is no proxy support and no cookie jar.
-- Inside a task of `psr-components/async`, a request suspends only that task: other tasks run while it waits, and canceling the task, or a timeout of a scope around it, ends the request at its next wait and frees its connection. Two steps of opening a connection still block every task until they return: the DNS lookup, and a second, blocking attempt to connect after the server refuses the first at once, which can take up to `connectTimeout`. Anywhere else the call blocks until it returns, in a Fiber of another scheduler too. Use one `Client` from one runtime at a time: a request sent under a runtime nested inside a task waits, until its timeout, for a connection that a task of the outer runtime holds.
+- Inside a task of `psr-components/async`, a request suspends only that task: other tasks run while it waits, and canceling the task, or a timeout of a scope around it, ends the request at its next wait and frees its connection. Opening a connection blocks no other task: the host is looked up through the client's `resolver` over every protocol, HTTP/3 included, and a TCP connection tries every address the lookup returns. On Windows the default `resolver` is PHP's own lookup, which blocks. Anywhere else the call blocks until it returns, in a Fiber of another scheduler too. Use one `Client` from one runtime at a time: a request sent under a runtime nested inside a task waits, until its timeout, for a connection that a task of the outer runtime holds.
 - On PHP 8.6 or later, except on Windows, the client waits on sockets with `Io\Poll`. On PHP 8.5, and on Windows on every PHP version, it uses `stream_select()`, which cannot watch a descriptor numbered 1,024 or higher: a request on such a socket throws `NetworkError`, which says so.
 
 #### Retries
@@ -3292,7 +3292,7 @@ With the extension loaded, a caller can observe these differences:
 
 #### Limits of this version
 
-- QUIC uses the first address the host name resolves to.
+- QUIC connects to the first address the client's `resolver` returns for the host, where TCP tries every address.
 - Without the `psr_http` extension, an HTTP/3 connection whose UDP socket is numbered 1,024 or higher fails, on PHP 8.6 too, because the PHP transport checks its socket with `stream_select()`. With `Http3::Negotiate` the request then goes over TCP.
 - Datagrams are 1,200 bytes.
 - There is no 0-RTT and no connection migration.

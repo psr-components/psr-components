@@ -6,6 +6,7 @@ namespace PsrComponents\Tools\Tests\InteropRunner;
 
 use Closure;
 use FilesystemIterator;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Tools\InteropRunner\Client;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -50,14 +51,14 @@ final class Workspace
     }
 
     /** @param array<string, string> $environment */
-    public function run(array $environment, ?float $timeout = null): int
+    public function run(array $environment, ?float $timeout = null, ?ResolverInterface $resolver = null): int
     {
         $log = function (string $line): void {
             $this->lines[] = $line;
             ($this->observe)?->__invoke($line);
         };
 
-        return ($timeout === null ? new Client($log) : new Client($log, $timeout))->run($environment + ['DOWNLOADS' => $this->downloads]);
+        return ($timeout === null ? new Client($log, resolver: $resolver) : new Client($log, $timeout, resolver: $resolver))->run($environment + ['DOWNLOADS' => $this->downloads]);
     }
 
     public function outcome(string $url): ?string

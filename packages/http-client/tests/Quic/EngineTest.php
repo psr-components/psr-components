@@ -27,7 +27,7 @@ it('uses the PHP path when the extension is not loaded', function (): void {
     });
 
     try {
-        $quic = Engine::connect(null, '127.0.0.1', 9, Tls::insecure(), ['h3']);
+        $quic = Engine::connect(null, '127.0.0.1', '127.0.0.1', 9, Tls::insecure(), ['h3']);
     } finally {
         restore_error_handler();
     }
@@ -38,10 +38,16 @@ it('uses the PHP path when the extension is not loaded', function (): void {
         ->and($warnings)->toBe([]);
 });
 
-it('uses the extension when its API version matches', function (): void {
-    Connection::$connecting = static fn(): Connection => Connection::scripted([]);
+it('uses the extension when its API version matches, handing it the address and the host apart', function (): void {
+    $seen = [];
+    Connection::$connecting = static function (mixed ...$arguments) use (&$seen): Connection {
+        $seen = $arguments;
 
-    expect(Engine::connect(Engine::API_VERSION, '127.0.0.1', 443, Tls::insecure(), ['h3']))->toBeInstanceOf(ExtQuicConnection::class);
+        return Connection::scripted([]);
+    };
+
+    expect(Engine::connect(Engine::API_VERSION, '192.0.2.1', 'example.test', 443, Tls::insecure(), ['h3']))->toBeInstanceOf(ExtQuicConnection::class)
+        ->and(array_slice($seen, 0, 4))->toBe(['192.0.2.1', 443, 'example.test', ['h3']]);
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
 it('falls back with one warning per process when the versions differ', function (): void {
@@ -55,7 +61,7 @@ it('falls back with one warning per process when the versions differ', function 
 
     try {
         for ($attempt = 0; $attempt < 5; ++$attempt) {
-            $connections[] = Engine::connect(1, '127.0.0.1', 9, Tls::insecure(), ['h3']);
+            $connections[] = Engine::connect(1, '127.0.0.1', '127.0.0.1', 9, Tls::insecure(), ['h3']);
         }
     } finally {
         restore_error_handler();
@@ -82,7 +88,7 @@ it('falls back for every connection and logs the warning when the error handler 
 
     try {
         for ($attempt = 0; $attempt < 3; ++$attempt) {
-            $connections[] = Engine::connect(1, '127.0.0.1', 9, Tls::insecure(), ['h3']);
+            $connections[] = Engine::connect(1, '127.0.0.1', '127.0.0.1', 9, Tls::insecure(), ['h3']);
         }
     } finally {
         restore_error_handler();

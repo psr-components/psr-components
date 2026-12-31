@@ -8,9 +8,12 @@ use Closure;
 use InvalidArgumentException;
 use LogicException;
 use PsrComponents\Async\Runtime;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Dial;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Resolvers;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
@@ -38,7 +41,7 @@ final readonly class Client
     private const string EXTENSION_TESTCASE = 'http3';
 
     /** @param Closure(string): void $log */
-    public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS, private ?int $extension = null) {}
+    public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS, private ?int $extension = null, private ?ResolverInterface $resolver = null) {}
 
     /** @param array<string, string> $environment */
     public function run(array $environment): int
@@ -136,9 +139,10 @@ final readonly class Client
         $reason = self::UNFINISHED;
 
         try {
+            $address = Dial::to(new Uri('https://' . $host . ':' . $port . '/'), $this->timeout, $deadline)->addresses($this->resolver ?? Resolvers::shared())[0];
             $quic = $this->extension === null
-                ? PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop)
-                : Engine::connect($this->extension, $host, $port, Tls::insecure(), [$plan->alpn], ErrorCode::describe(...));
+                ? PhpQuicConnection::connect($address, $host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop)
+                : Engine::connect($this->extension, $address, $host, $port, Tls::insecure(), [$plan->alpn], ErrorCode::describe(...));
             Driver::until($quic, $quic->established(...), $deadline);
 
             if ($plan->h3()) {

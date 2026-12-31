@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Scripted;
+use PsrComponents\Dns\Exceptions\NameNotFound;
+use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
@@ -14,8 +17,10 @@ use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Counter;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
 use PsrComponents\Http\Client\Tests\Support\Pair;
+use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\SlowResolver;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Client\Tls;
@@ -229,6 +234,58 @@ it("does not mark the origin broken when the QUIC server answered but the caller
     expect($failure)->toBeInstanceOf(Failure::class)
         ->and($broken->count)->toBe(0);
 })->with(['before TCP starts' => [0.1], 'after TCP started' => [0.5]]);
+
+it('asks the resolver once for both attempts of a race', function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[]]);
+    $dns = new FakeResolver();
+    $dns->returns('localhost', ['127.0.0.1']);
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), $dns, 2, Deadline::in(5), Http2::Negotiate, new Counter()(...)));
+    $protocol = $connection->protocol;
+    $connection->close();
+
+    expect([$dns->resolved(), $protocol, $pair->datagrams() > 0, $pair->tcp->accepted()])->toBe([['localhost'], '2', true, 1]);
+});
+
+it('ends a race as Resolve without blaming HTTP/3 when the lookup fails, and sends nothing, though the system resolves that name, localhost, to the port that listens', function (): void {
+    $udp = CountingUdp::start();
+    $dns = new FakeResolver();
+    $dns->fails('localhost', new NameNotFound('localhost'));
+    $broken = new Counter();
+    $failure = Tasks::run(static function () use ($udp, $dns, $broken): ?Failure {
+        try {
+            Race::connect(new Uri('https://localhost:' . $udp->port . '/'), new Tls(), $dns, 0.3, Deadline::in(5), Http2::Negotiate, $broken(...));
+        } catch (Failure $caught) {
+            return $caught;
+        }
+
+        return null;
+    });
+
+    expect([$failure?->failure, $broken->count, $udp->received(), $dns->resolved()])->toBe([NetworkFailure::Resolve, 0, 0, ['localhost']]);
+});
+
+it('gives TCP every address and QUIC the first when the first answers neither', function (Closure $run): void {
+    $pair = Pair::start(static fn(int $port): array => [[]], []);
+    $dns = new FakeResolver();
+    $dns->returns('localhost', ['::1', '127.0.0.1']);
+    $connection = $run(static fn(): Connection => Race::connect(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), $dns, 2, Deadline::in(5), Http2::Negotiate, new Counter()(...)));
+    $protocol = $connection->protocol;
+    $connection->close();
+
+    expect([$protocol, $pair->tcp->accepted(), $pair->h3?->connections(), $dns->resolved()])->toBe(['2', 1, 0, ['localhost']]);
+})->with(Scripted::runners(['::1' => Scripted::dead()]));
+
+it('measures the 250 ms head start from when QUIC starts, after a lookup of 0.3 s', function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[]]);
+    $dns = new SlowResolver(0.3);
+    $started = hrtime(true);
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), $dns, 5, Deadline::in(10), Http2::Negotiate, new Counter()(...)));
+    $elapsed = (hrtime(true) - $started) / 1e9;
+    $protocol = $connection->protocol;
+    $connection->close();
+
+    expect([$protocol, $dns->calls, $elapsed >= 0.55])->toBe(['2', 1, true]);
+});
 
 it('closes both attempts without marking the origin broken when its caller is cancelled mid-race', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);

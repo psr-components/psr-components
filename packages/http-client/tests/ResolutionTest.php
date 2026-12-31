@@ -6,11 +6,17 @@ use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
+use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\Internal\AltSvc\Registry;
+use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
+use PsrComponents\Http\Client\Tests\Support\RecordingCache;
 use PsrComponents\Http\Client\Tests\Support\Reply;
 use PsrComponents\Http\Client\Tests\Support\SlowResolver;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
+use PsrComponents\Http\Message\Uri;
 
 afterEach(fn() => TestServer::stopAll());
 
@@ -65,6 +71,27 @@ it('fails a name the resolver it is given refuses as NetworkError Resolve, sent 
     expect([$error->failure, $error->sent, str_contains($error->getMessage(), 'localhost')])->toBe([NetworkFailure::Resolve, false, true])
         ->and($dns->resolved())->toBe(['localhost'])
         ->and($server->awaitAccepted(1, 0.2))->toBe(0);
+});
+
+it('fails an Http3::Only request whose name the resolver refuses as NetworkError Resolve, sent false, and sends no datagram, though the system resolves that name, localhost, to the port that listens', function (): void {
+    $udp = CountingUdp::start();
+    $dns = new FakeResolver();
+    $dns->fails('localhost', new NameNotFound('localhost'));
+    $error = resolutionFailure(new Client(connectTimeout: 0.3, resolver: $dns, http3: Http3::Only), 'https://localhost:' . $udp->port . '/');
+
+    expect([$error->failure, $error->sent, $udp->received(), $dns->resolved()])->toBe([NetworkFailure::Resolve, false, 0, ['localhost']]);
+});
+
+it('fails a request that a stored Alt-Svc advertisement sends to a race as NetworkError Resolve, sent false, when the resolver refuses its name, sends no datagram and keeps HTTP/3 for the origin', function (): void {
+    $udp = CountingUdp::start();
+    $origin = Connector::origin(new Uri('https://localhost:' . $udp->port . '/'));
+    $cache = new RecordingCache();
+    new Registry($cache)->learn($origin, 'h3=":' . $udp->port . '"');
+    $dns = new FakeResolver();
+    $dns->fails('localhost', new NameNotFound('localhost'));
+    $error = resolutionFailure(new Client(connectTimeout: 0.3, resolver: $dns, http3: Http3::Negotiate, altSvc: $cache), 'https://localhost:' . $udp->port . '/');
+
+    expect([$error->failure, $error->sent, $udp->received(), $dns->resolved(), new Registry($cache)->usable($origin)])->toBe([NetworkFailure::Resolve, false, 0, ['localhost'], true]);
 });
 
 it('refuses http://127.1/ as Resolve and reaches http://127.0.0.1/', function (): void {
