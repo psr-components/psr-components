@@ -64,6 +64,6 @@ it('gives up on a handshake that never finishes', function (): void {
     $error = tlsFailureOf(fn() => new Client(connectTimeout: 0.3, tls: Tls::insecure())->sendRequest(new Request('GET', $server->uri())));
 
     expect($error->failure)->toBe(NetworkFailure::Tls)
-        ->and($error->getMessage())->toContain('the TLS handshake with localhost did not finish within 0.3 seconds')
+        ->and($error->getMessage())->toContain("the TLS handshake with localhost did not finish: connectTimeout's 0.3 seconds ran out. Raise connectTimeout")
         ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(1.5);
 });

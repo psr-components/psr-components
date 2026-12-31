@@ -330,7 +330,7 @@ it("names the request's timeout, not connectTimeout, when the request's 0.1 s de
     $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed('http://slow.test:80/', new SlowResolver(5), connectTimeout: 5, deadline: Deadline::in(0.1))));
 
     expect($failure->failure)->toBe(NetworkFailure::Resolve)
-        ->and($failure->getMessage())->toContain("the request's timeout left for it. Raise the request's timeout")->not->toContain('connectTimeout');
+        ->and($failure->getMessage())->toContain("the request's timeout ran out, with ")->toContain(" seconds of it left for this step. Raise the request's timeout")->not->toContain('connectTimeout');
 });
 
 it("lets the TimedOut of the caller's own 0.05 s scope through when it passes during the lookup, with connectTimeout 5", function (): void {
@@ -414,7 +414,7 @@ it("names the request's timeout, not connectTimeout, when the request's 0.05 s d
     $failure = refused($run(static fn(): Connection|Failure => dialed('http://192.0.2.1:80/', new FakeResolver(), connectTimeout: 5, deadline: Deadline::in(0.05))));
 
     expect($failure->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure->getMessage())->toContain("the request's timeout left for it. Raise the request's timeout")->toContain('192.0.2.1: no answer yet')->not->toContain('connectTimeout');
+        ->and($failure->getMessage())->toContain("the request's timeout ran out, with ")->toContain(" seconds of it left for this step. Raise the request's timeout")->toContain('192.0.2.1: no answer yet')->not->toContain('connectTimeout');
 })->with(Scripted::runners(['192.0.2.1' => Scripted::dead()]));
 
 it('says why when the socket it opened is numbered beyond what stream_select() can watch', function (): void {
