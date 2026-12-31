@@ -19,6 +19,7 @@ use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Carriers;
 use PsrComponents\Async\Tests\Support\Certificates;
 use PsrComponents\Async\Tests\Support\Handled;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Tls;
 
@@ -310,8 +311,8 @@ it('throws ListenFailed for a UDP address it cannot bind under an application ha
     expect($failed?->address)->toBe('192.0.2.9:0')->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
-it('receives a datagram, finds an empty socket and reports a refused peer under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
-    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): array {
+it('receives a datagram, finds an empty socket and reports a refused peer under an application handler that returns true, and calls it for nothing', function (Closure $path, string $reason, Closure $run): void {
+    [$seen, $warnings] = Handled::warnings(static fn(): mixed => $path(static fn(): mixed => $run(static function (): array {
         $a = Udp::bind('127.0.0.1', 0);
         $b = Udp::bind('127.0.0.1', 0);
         $a->send('x', $b->local);
@@ -334,7 +335,7 @@ it('receives a datagram, finds an empty socket and reports a refused peer under 
         $c->close();
 
         return $seen;
-    }));
+    })));
 
     expect($seen)->toBe(['x', null, PeerUnreachable::class])->and($warnings)->toBe([]);
-})->with(Backends::runners());
+})->with(Paths::both())->with(Backends::runners());

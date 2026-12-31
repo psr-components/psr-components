@@ -6,6 +6,7 @@ use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\PeerUnreachable;
+use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
@@ -169,6 +170,118 @@ it('takes a zero-length datagram for a datagram, waiting and at timeout 0', func
     }));
 
     expect($seen)->toBe(['', 'a', '', 'b']);
+})->with(Paths::both())->with(Backends::runners());
+
+it('reports the sender of a datagram on a connected socket as the peer\'s own local address', function (Closure $path, string $reason, Closure $run, string $host): void {
+    [$received, $local] = $path(static fn(): array => $run(static function () use ($host): array {
+        $server = Udp::bind($host, 0);
+        $client = Udp::connect($host, (int) substr((string) strrchr($server->local, ':'), 1));
+        $server->send('x', $client->local, timeout: 1);
+
+        return [$client->receiveFrom(timeout: 1), $server->local];
+    }));
+
+    expect($received)->toBe(['x', $local]);
+})->with(Paths::both())->with(Backends::runners())->with(['IPv4' => ['127.0.0.1'], 'IPv6' => ['::1']]);
+
+it('cuts a datagram longer than limit to limit with no sign and loses the rest', function (Closure $path, string $reason, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static function (): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1));
+        $peer->send('abcdefgh', $client->local, timeout: 1);
+        $peer->send('next', $client->local, timeout: 1);
+
+        return [$client->receive(4, timeout: 1), $client->receive(timeout: 1)];
+    }));
+
+    expect($seen)->toBe(['abcd', 'next']);
+})->with(Paths::both())->with(Backends::runners());
+
+it('asks the driver nothing for a zero-timeout receive when ext-sockets reads the socket, and once when it does not', function (Closure $path, string $reason, Closure $run): void {
+    [$seen, $asked] = $path(static fn(): array => $run(static function (): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1));
+        $before = Readability::$questions;
+        $seen = $client->receive(timeout: 0);
+
+        return [$seen, Readability::$questions - $before];
+    }));
+
+    expect($seen)->toBeNull()->and($asked)->toBe($reason === Paths::UNKNOWN ? 1 : 0);
+})->with(Paths::both())->with(Readability::asTheSystemSays());
+
+it('waits on when a socket is reported readable with nothing to read, and returns the datagram that arrives, with ext-sockets', function (Closure $run): void {
+    $seen = $run(static fn(): ?string => Scope::open(static function (Scope $scope): ?string {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1));
+        $scope->spawn(static function () use ($peer, $client): void {
+            Task::sleep(0.05);
+            $peer->send('late', $client->local, timeout: 1);
+        });
+
+        return $client->receive(timeout: 1);
+    }, timeout: 2));
+
+    expect($seen)->toBe('late');
+})->with(Readability::onceBeforeAnythingIsThere())->skip(!extension_loaded('sockets'), 'ext-sockets is not loaded');
+
+it('leaves a socket opened after close() alone when the closed one is destroyed', function (Closure $path, string $reason, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($peer->local, ':'), 1);
+        $first = Udp::connect('127.0.0.1', $port);
+        $first->close();
+        $second = Udp::connect('127.0.0.1', $port);
+        unset($first);
+        gc_collect_cycles();
+        $scope->spawn(static function () use ($peer): void {
+            [$datagram, $from] = $peer->receiveFrom(timeout: 1) ?? ['', ''];
+            $peer->send($datagram, $from, timeout: 1);
+        });
+
+        return [$second->send('ping', timeout: 1), $second->receive(timeout: 1)];
+    }, timeout: 2)));
+
+    expect($seen)->toBe([true, 'ping']);
+})->with(Paths::both())->with(Backends::runners());
+
+it('leaves no descriptor open when a connected socket is dropped without close()', function (Closure $path, string $reason, Closure $run): void {
+    [$before, $after] = $path(static fn(): array => $run(static function (): array {
+        $descriptors = static fn(): int => is_array($open = scandir('/dev/fd')) ? count($open) : 0;
+        $peer = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($peer->local, ':'), 1);
+        $before = $descriptors();
+        $client = Udp::connect('127.0.0.1', $port);
+        $client->send('x', timeout: 1);
+        unset($client);
+        gc_collect_cycles();
+
+        return [$before, $descriptors()];
+    }));
+
+    expect($after)->toBe($before);
+})->with(Paths::both())->with(Backends::runners());
+
+it('throws SocketClosed from a receive parked when another task closes the socket', function (Closure $path, string $reason, Closure $run): void {
+    $thrown = $path(static fn(): string => $run(static fn(): string => Scope::open(static function (Scope $scope): string {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1));
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                $client->receive(timeout: 1);
+            } catch (SocketClosed $closed) {
+                return $closed::class;
+            }
+
+            return 'returned';
+        });
+        Task::pass();
+        $client->close();
+
+        return $receiving->await();
+    }, timeout: 2)));
+
+    expect($thrown)->toBe(SocketClosed::class);
 })->with(Paths::both())->with(Backends::runners());
 
 it('reads null, not a report, when its condition is woken on an idle connected socket', function (Closure $path, string $reason, Closure $run): void {

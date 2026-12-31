@@ -51,6 +51,8 @@ final class Socket
 
     public ?string $made = null;
 
+    public ?\Socket $imported = null;
+
     /** @param resource|null $stream */
     public function __construct(
         public readonly Duplex $via,
