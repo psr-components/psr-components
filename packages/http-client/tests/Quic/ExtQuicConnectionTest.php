@@ -7,6 +7,7 @@ use PsrComponents\Http\Client\Internal\Quic\Ext\ExtQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Quic\NoAddress;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Ext\Quic\Connection;
 use PsrComponents\Http\Ext\Quic\Exception;
@@ -15,7 +16,7 @@ function extConnect(Connection $fake, ?Tls $tls = null, string $host = 'example.
 {
     Connection::$connecting = static fn(): Connection => $fake;
 
-    return ExtQuicConnection::connect($host, 443, $tls ?? Tls::insecure(), ['h3'], $applicationError);
+    return ExtQuicConnection::connect('192.0.2.1', $host, 443, $tls ?? Tls::insecure(), ['h3'], $applicationError);
 }
 
 function extCalls(Connection $fake, string $method): array
@@ -34,34 +35,36 @@ afterEach(function (): void {
     }
 });
 
-it('opens the extension connection with the PHP path\'s parameters and a bare host', function (): void {
+it('opens the extension connection to the address, with the PHP path\'s parameters and the bare host as the server name', function (): void {
     $seen = [];
     Connection::$connecting = static function (mixed ...$arguments) use (&$seen): Connection {
-        $seen = $arguments;
+        $seen[] = $arguments;
 
         return Connection::scripted([]);
     };
-    ExtQuicConnection::connect('[::1]', 443, Tls::insecure(), ['h3']);
+    ExtQuicConnection::connect('::1', '[::1]', 443, Tls::insecure(), ['h3']);
+    ExtQuicConnection::connect('192.0.2.1', 'example.test', 8443, Tls::insecure(), ['h3']);
 
-    expect($seen)->toBe(['::1', 443, '::1', ['h3'], [
-        'maxIdleTimeout' => 30_000, 'initialMaxData' => 16_777_216, 'initialMaxStreamDataBidiLocal' => 4_194_304,
-        'initialMaxStreamDataBidiRemote' => 0, 'initialMaxStreamDataUni' => 1_048_576, 'initialMaxStreamsBidi' => 0,
-        'initialMaxStreamsUni' => 16, 'ackDelayExponent' => 3, 'maxAckDelay' => 25, 'activeConnectionIdLimit' => 4,
-    ]]);
+    expect(array_map(static fn(array $call): array => array_slice($call, 0, 4), $seen))->toBe([['::1', 443, '::1', ['h3']], ['192.0.2.1', 8443, 'example.test', ['h3']]])
+        ->and($seen[0][4])->toBe([
+            'maxIdleTimeout' => 30_000, 'initialMaxData' => 16_777_216, 'initialMaxStreamDataBidiLocal' => 4_194_304,
+            'initialMaxStreamDataBidiRemote' => 0, 'initialMaxStreamDataUni' => 1_048_576, 'initialMaxStreamsBidi' => 0,
+            'initialMaxStreamsUni' => 16, 'ackDelayExponent' => 3, 'maxAckDelay' => 25, 'activeConnectionIdLimit' => 4,
+        ]);
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
-it('turns a failure while connecting into the PHP path\'s failure', function (): void {
-    Connection::$connecting = static fn(): never => throw new Exception(Exception::RESOLVE, 'no such host');
+it('turns an address the system cannot look up into Connect naming the address, as the PHP path does, since it is handed no name', function (): void {
+    Connection::$connecting = static fn(): never => throw new Exception(Exception::RESOLVE, 'Name or service not known');
 
     try {
-        ExtQuicConnection::connect('nohost.invalid', 443, Tls::insecure(), ['h3']);
+        ExtQuicConnection::connect('fe80::1%zz9', '[fe80::1%zz9]', 443, Tls::insecure(), ['h3']);
         $caught = null;
     } catch (Failure $failure) {
         $caught = $failure;
     }
 
-    expect($caught?->failure)->toBe(NetworkFailure::Resolve)
-        ->and($caught?->getMessage())->toBe(Failures::resolve('nohost.invalid', 'no such host')->getMessage());
+    expect($caught?->failure)->toBe(NetworkFailure::Connect)
+        ->and($caught?->getMessage())->toBe(Failures::dial('fe80::1%zz9', 443, 'Name or service not known')->getMessage());
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
 it('passes each seam call through and returns what the extension returns', function (string $method, array $arguments, mixed $return): void {
@@ -246,7 +249,7 @@ it('keeps asking until the extension has a chain', function (): void {
     expect(extCalls($fake, 'verdict'))->toBe([['verdict', [null]]]);
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
-it('refuses a port and a host the extension would not, before it calls the extension', function (string $host, int $port, Failure $expected): void {
+it('refuses a port and an address the extension would not, before it calls the extension', function (string $address, int $port, Failure $expected): void {
     $called = false;
     Connection::$connecting = static function () use (&$called): Connection {
         $called = true;
@@ -256,17 +259,19 @@ it('refuses a port and a host the extension would not, before it calls the exten
     $caught = null;
 
     try {
-        ExtQuicConnection::connect($host, $port, Tls::insecure(), ['h3']);
+        ExtQuicConnection::connect($address, 'example.test', $port, Tls::insecure(), ['h3']);
     } catch (Failure $failure) {
         $caught = $failure;
     }
 
     expect([$caught?->failure, $caught?->getMessage(), $called])->toBe([$expected->failure, $expected->getMessage(), false]);
 })->with([
-    'port 0' => ['example.test', 0, Failures::dial('example.test', 0, 'a port must be between 1 and 65535')],
-    'port 65,536' => ['example.test', 65_536, Failures::dial('example.test', 65_536, 'a port must be between 1 and 65535')],
-    'an empty host' => ['', 443, new Failure(NetworkFailure::Resolve, 'the host name is empty')],
-    'a host with a null byte' => ["a\x00b", 443, new Failure(NetworkFailure::Resolve, 'the host name contains a null byte')],
+    'port 0' => ['192.0.2.1', 0, Failures::dial('192.0.2.1', 0, 'a port must be between 1 and 65535')],
+    'port 65,536' => ['192.0.2.1', 65_536, Failures::dial('192.0.2.1', 65_536, 'a port must be between 1 and 65535')],
+    'an empty address' => ['', 443, new Failure(NetworkFailure::Connect, NoAddress::handed(''))],
+    'an address with a null byte' => ["a\x00b", 443, new Failure(NetworkFailure::Connect, NoAddress::handed('a\000b'))],
+    'a name' => ['localhost', 443, new Failure(NetworkFailure::Connect, NoAddress::handed('localhost'))],
+    'an IPv6 address in brackets' => ['[::1]', 443, new Failure(NetworkFailure::Connect, NoAddress::handed('[::1]'))],
 ])->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
 it('turns each extension event into the PHP path\'s failure', function (string $key, array $arguments, bool $answered = true): void {
@@ -274,9 +279,9 @@ it('turns each extension event into the PHP path\'s failure', function (string $
     $fake = Connection::scripted(['process' => [new Exception(...$arguments)], 'answered' => [$answered]]);
     $quic = extConnect($fake, null, 'example.test', $applicationError);
     $expected = [
-        'resolve' => Failures::resolve('example.test', 'no such host'),
-        'connect' => Failures::dial('example.test', 443, 'refused'),
-        'refused' => Failures::refused(443),
+        'resolve' => Failures::dial('192.0.2.1', 443, 'no such host'),
+        'connect' => Failures::dial('192.0.2.1', 443, 'refused'),
+        'refused' => Failures::refused(443, '192.0.2.1'),
         'refusedAfterAnAnswer' => Failures::unreachable(false),
         'unreachable' => Failures::unreachable(),
         'version' => Failures::versionNegotiation(),

@@ -164,8 +164,8 @@ final class Containers
         $tls = new Tls(caFile: Certificates::authority()['caFile']);
 
         return $datagrams === null
-            ? Engine::connect(Engine::loaded(), self::HOST, $this->port, $tls, $alpn)
-            : PhpQuicConnection::connect(self::HOST, $this->port, $tls, $alpn, $datagrams);
+            ? Engine::connect(Engine::loaded(), self::HOST, self::HOST, $this->port, $tls, $alpn)
+            : PhpQuicConnection::connect(self::HOST, self::HOST, $this->port, $tls, $alpn, $datagrams);
     }
 
     public function client(): Client

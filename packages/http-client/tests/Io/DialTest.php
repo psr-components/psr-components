@@ -121,7 +121,7 @@ it('dials an IPv6 address with its zone and never asks the resolver', function (
     return [
         'bare' => [new ForgedUri(new Uri("http://127.0.0.1:{$port}/"), $zoned), $zoned],
         'in brackets' => [new ForgedUri(new Uri("http://127.0.0.1:{$port}/"), "[{$zoned}]"), $zoned],
-        'in brackets over https, where the certificate is checked against the address' => [new ForgedUri(new Uri("https://127.0.0.1:{$port}/"), "[{$zoned}]"), $zoned],
+        'in brackets over https, its TlsClient built without a name, to a closed port where no handshake starts' => [new ForgedUri(new Uri("https://127.0.0.1:{$port}/"), "[{$zoned}]"), $zoned],
     ];
 });
 

@@ -12,10 +12,8 @@ it('names a TLS alert it knows and numbers one it does not', function (): void {
 });
 
 it('builds the failures only the extension reports', function (): void {
-    expect(Failures::refused(4433)->getMessage())->toBe('nothing answered on UDP port 4433; set http3: Http3::Off if UDP is blocked')
-        ->and(Failures::refused(4433)->failure)->toBe(NetworkFailure::Connect)
-        ->and(Failures::resolve('nohost.invalid', 'Name or service not known')->getMessage())->toBe('getaddrinfo for nohost.invalid failed: Name or service not known')
-        ->and(Failures::resolve('nohost.invalid', 'x')->failure)->toBe(NetworkFailure::Resolve)
+    expect(Failures::refused(4433, '::1')->getMessage())->toBe('nothing answered on UDP port 4433 at ::1; set http3: Http3::Off if UDP is blocked')
+        ->and(Failures::refused(4433, '::1')->failure)->toBe(NetworkFailure::Connect)
         ->and(Failures::dial('::1', 443, 'Network is unreachable')->getMessage())->toBe('Unable to connect to udp://::1:443 (Network is unreachable)')
         ->and(Failures::dial('::1', 443, 'x')->failure)->toBe(NetworkFailure::Connect);
 });

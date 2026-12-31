@@ -105,7 +105,7 @@ With the extension loaded, a caller can observe these differences:
 
 ## Limits of this version
 
-- QUIC uses the first address the host name resolves to.
+- QUIC connects to the first address the client's `resolver` returns for the host, where TCP tries every address.
 - Without the `psr_http` extension, an HTTP/3 connection whose UDP socket is numbered 1,024 or higher fails, on PHP 8.6 too, because the PHP transport checks its socket with `stream_select()`. With `Http3::Negotiate` the request then goes over TCP.
 - Datagrams are 1,200 bytes.
 - There is no 0-RTT and no connection migration.

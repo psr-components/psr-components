@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Tls13\CipherSuite;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Reply;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
+use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqApp;
 use PsrComponents\Http\Client\Tests\Support\Quic\HqServer;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
@@ -139,6 +141,32 @@ it('downloads over HTTP/3 for the http3 case, serving each file by its path', fu
         ->and($workspace->lines)->toHaveCount(2)
         ->and($workspace->outcome($urls[0]))->toBe('downloaded')
         ->and($workspace->outcome($urls[1]))->toBe('downloaded');
+});
+
+it('resolves the server\'s name through its resolver, connects to the address and keeps the name as the authority', function (): void {
+    $workspace = Workspace::create();
+    $workspace->serve('named', Pump::bytes(23, 2_000));
+    $server = H3Server::start([], documents: $workspace->www);
+    $dns = new FakeResolver();
+    $dns->returns('interop.test', ['127.0.0.1']);
+    $url = 'https://interop.test:' . $server->port() . '/named';
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => $url], resolver: $dns);
+
+    expect($status)->toBe(0)
+        ->and($workspace->outcome($url))->toBe('downloaded')
+        ->and($dns->resolved())->toBe(['interop.test'])
+        ->and(array_map(static fn(array $request): array => \array_slice($request['fields'], 0, 3), $server->requests()))->toBe([[[':method', 'GET'], [':scheme', 'https'], [':authority', 'interop.test:' . $server->port()]]]);
+});
+
+it('fails every file of a server whose name its resolver refuses, and sends nothing to either loopback address', function (): void {
+    $workspace = Workspace::create();
+    $udp = CountingUdp::start();
+    $dns = new FakeResolver();
+    $url = 'https://localhost:' . $udp->port . '/refused';
+    $status = $workspace->run(['TESTCASE' => 'http3', 'REQUESTS' => $url], 1.0, $dns);
+
+    expect([$status, $udp->received()])->toBe([1, 0])
+        ->and($workspace->outcome($url))->toStartWith('failed: cannot resolve localhost');
 });
 
 it('fails an HTTP/3 download that is not answered with 200 or whose stream is reset', function (): void {
@@ -488,15 +516,17 @@ it('downloads over the extension\'s connection for http3', function (): void {
         throw new Exception(Exception::REFUSED);
     };
     $log = [];
+    $dns = new FakeResolver();
+    $dns->returns('server', ['192.0.2.1']);
     $client = new Client(static function (string $line) use (&$log): void {
         $log[] = $line;
-    }, extension: Engine::API_VERSION);
+    }, extension: Engine::API_VERSION, resolver: $dns);
     $status = $client->run(['TESTCASE' => 'http3', 'REQUESTS' => 'https://server:443/a', 'DOWNLOADS' => $workspace->downloads, 'SSLKEYLOGFILE' => $keyLog]);
 
     expect($status)->toBe(Client::FAILED)
-        ->and($log)->toBe(['https://server:443/a: failed: ' . Failures::refused(443)->getMessage()])
+        ->and($log)->toBe(['https://server:443/a: failed: ' . Failures::refused(443, '192.0.2.1')->getMessage()])
         ->and($log[0])->toContain('nothing answered on UDP port 443')
         ->and($seen)->toHaveCount(5)
-        ->and(\array_slice($seen, 0, 4))->toBe(['server', 443, 'server', ['h3']])
+        ->and(\array_slice($seen, 0, 4))->toBe(['192.0.2.1', 443, 'server', ['h3']])
         ->and(file_exists($keyLog))->toBeFalse();
 })->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');

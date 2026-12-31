@@ -42,8 +42,8 @@ final class H3
     public static function connect(H3Server $server, ?Closure $datagrams = null): QuicConnection
     {
         $quic = $datagrams === null
-            ? Engine::connect(Engine::loaded(), '127.0.0.1', $server->port(), $server->tls(), ['h3'], ErrorCode::describe(...))
-            : PhpQuicConnection::connect('127.0.0.1', $server->port(), $server->tls(), ['h3'], $datagrams, ErrorCode::describe(...));
+            ? Engine::connect(Engine::loaded(), '127.0.0.1', '127.0.0.1', $server->port(), $server->tls(), ['h3'], ErrorCode::describe(...))
+            : PhpQuicConnection::connect('127.0.0.1', '127.0.0.1', $server->port(), $server->tls(), ['h3'], $datagrams, ErrorCode::describe(...));
         Driver::until($quic, $quic->established(...), Deadline::in(5));
 
         return $quic;

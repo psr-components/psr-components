@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Io;
 
-use Closure;
 use Psr\Http\Message\UriInterface;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
@@ -31,67 +30,124 @@ final readonly class Dial
 
     private const string ZONE = '/\A[A-Za-z0-9._-]{1,32}\z/';
 
+    /** @param non-empty-list<string>|null $literal */
+    private function __construct(
+        public string $host,
+        public int $port,
+        public Deadline $deadline,
+        private bool $secure,
+        private float $connectTimeout,
+        private bool $byRequest,
+        private ?array $literal,
+    ) {}
+
     /** @param list<string> $alpn */
     public static function tcp(UriInterface $uri, Tls $tls, array $alpn, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline): Connection
     {
-        $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
-        $byRequest = $connectDeadline === $deadline;
-        $host = $uri->getHost();
-        $secure = strtolower($uri->getScheme()) === 'https';
-        $port = $uri->getPort() ?? ($secure ? 443 : 80);
+        $dial = self::to($uri, $connectTimeout, $deadline);
+        $client = $dial->client($tls, $alpn);
 
-        if ($port < 1 || $port > 65_535) {
-            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d: a port must be between 1 and 65535', trim($host, '[]'), $port));
-        }
-
-        $client = null;
-        $addresses = self::addresses($host, $resolver, $connectTimeout, $connectDeadline, $byRequest, $secure ? static function () use (&$client, $tls, $host, $alpn): void {
-            $client = TlsClients::of($tls, $host, $alpn);
-        } : null);
-
-        return self::connect(trim($host, '[]'), $addresses, $port, $client, $connectTimeout, $connectDeadline, $byRequest);
+        return $dial->connect($dial->addresses($resolver), $client);
     }
 
-    /**
-     * @param ?Closure(): void $beforeLookup
-     * @return non-empty-list<string>
-     */
-    private static function addresses(string $host, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline, bool $byRequest, ?Closure $beforeLookup): array
+    public static function to(UriInterface $uri, float $connectTimeout, Deadline $deadline): self
     {
-        $bare = trim($host, '[]');
+        $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
+        $secure = strtolower($uri->getScheme()) === 'https';
+        $port = $uri->getPort() ?? ($secure ? 443 : 80);
+        $bare = trim($uri->getHost(), '[]');
+
+        if ($port < 1 || $port > 65_535) {
+            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d: a port must be between 1 and 65535', $bare, $port));
+        }
+
         $address = self::address($bare);
 
         if (!$address) {
             self::refuse($bare);
         }
 
-        $beforeLookup?->__invoke();
+        return new self($bare, $port, $connectDeadline, $secure, $connectTimeout, $connectDeadline === $deadline, $address ? [$bare] : null);
+    }
 
-        if ($address) {
-            return [$bare];
+    /** @param list<string> $alpn */
+    public function client(Tls $tls, array $alpn): ?TlsClient
+    {
+        return $this->secure ? TlsClients::of($tls, $this->host, $alpn) : null;
+    }
+
+    /** @return non-empty-list<string> */
+    public function addresses(ResolverInterface $resolver): array
+    {
+        if ($this->literal !== null) {
+            return $this->literal;
         }
 
-        $left = $deadline->remaining();
+        $left = $this->deadline->remaining();
 
         if ($left <= 0.0) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s was not resolved: %s', $bare, self::noTime($byRequest, $connectTimeout)));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s was not resolved: %s', $this->host, $this->noTime()));
         }
 
+        $host = $this->host;
+
         try {
-            $answer = Scope::open(static fn(): array => $resolver->resolve($bare), timeout: $left);
+            $answer = Scope::open(static fn(): array => $resolver->resolve($host), timeout: $left);
         } catch (ResolverExceptionInterface $error) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('cannot resolve %s: %s', $bare, $error->getMessage()), previous: $error);
+            throw new Failure(NetworkFailure::Resolve, sprintf('cannot resolve %s: %s', $host, $error->getMessage()), previous: $error);
         } catch (TimedOut $error) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve %s, or check that the resolver answers', $bare, self::within($byRequest, $left, $connectTimeout)), previous: $error);
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve %s, or check that the resolver answers', $host, $this->within($left)), previous: $error);
         }
 
         $addresses = array_values(array_filter($answer, self::address(...)));
 
         if ($addresses === []) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', $bare, json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', $host, json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)));
         }
 
         return $addresses;
+    }
+
+    /** @param non-empty-list<string> $addresses */
+    private function left(array $addresses): float
+    {
+        $left = $this->deadline->remaining();
+
+        if ($left <= 0.0) {
+            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', $this->host, $this->port, implode(', ', $addresses), $this->noTime()));
+        }
+
+        return $left;
+    }
+
+    /** @param non-empty-list<string> $addresses */
+    public function ensureTimeLeft(array $addresses): void
+    {
+        $this->left($addresses);
+    }
+
+    /** @param non-empty-list<string> $addresses */
+    public function connect(array $addresses, ?TlsClient $client): Connection
+    {
+        $left = $this->left($addresses);
+        $host = $this->host;
+        $port = $this->port;
+
+        try {
+            return Tcp::connect($addresses, $port, $client, timeout: $left);
+        } catch (ConnectFailed $error) {
+            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d (%s). Check that a server listens there and that the address is reachable', $host, $port, self::answers($error->answers)), previous: $error);
+        } catch (TimedOut $error) {
+            throw $error->operation === 'handshake'
+                ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish %s, or check that the server speaks TLS on port %d', $host, $this->within($left), $port), previous: $error)
+                : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, $this->within($left), self::answers($error->answers)), previous: $error);
+        } catch (DescriptorLimit $error) {
+            throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
+        } catch (TlsFailed $error) {
+            throw new Failure(NetworkFailure::Tls, $error->legacy
+                ? sprintf('the TLS handshake with %s failed (%s). The server ended it with a handshake failure, so it may offer only older TLS 1.2 suites: upgrade the server if you can, or pass tls: new Tls(legacy: true)', $host, $error->reason)
+                : sprintf("the TLS handshake with %s failed (%s). Check that the server's certificate is for %s and signed by an authority the client trusts (pass caFile or caPath to Tls for a private one), and that the server speaks TLS 1.2 or 1.3", $host, $error->reason, $host), previous: $error);
+        }
     }
 
     private static function refuse(string $bare): void
@@ -116,34 +172,12 @@ final readonly class Dial
         }
     }
 
-    /** @param non-empty-list<string> $addresses */
-    private static function connect(string $host, array $addresses, int $port, ?TlsClient $client, float $connectTimeout, Deadline $deadline, bool $byRequest): Connection
+    public static function address(string $text): bool
     {
-        $left = $deadline->remaining();
-
-        if ($left <= 0.0) {
-            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', $host, $port, implode(', ', $addresses), self::noTime($byRequest, $connectTimeout)));
+        if (str_contains($text, "\0")) {
+            return false;
         }
 
-        try {
-            return Tcp::connect($addresses, $port, $client, timeout: $left);
-        } catch (ConnectFailed $error) {
-            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d (%s). Check that a server listens there and that the address is reachable', $host, $port, self::answers($error->answers)), previous: $error);
-        } catch (TimedOut $error) {
-            throw $error->operation === 'handshake'
-                ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish %s, or check that the server speaks TLS on port %d', $host, self::within($byRequest, $left, $connectTimeout), $port), previous: $error)
-                : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, self::within($byRequest, $left, $connectTimeout), self::answers($error->answers)), previous: $error);
-        } catch (DescriptorLimit $error) {
-            throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
-        } catch (TlsFailed $error) {
-            throw new Failure(NetworkFailure::Tls, $error->legacy
-                ? sprintf('the TLS handshake with %s failed (%s). The server ended it with a handshake failure, so it may offer only older TLS 1.2 suites: upgrade the server if you can, or pass tls: new Tls(legacy: true)', $host, $error->reason)
-                : sprintf("the TLS handshake with %s failed (%s). Check that the server's certificate is for %s and signed by an authority the client trusts (pass caFile or caPath to Tls for a private one), and that the server speaks TLS 1.2 or 1.3", $host, $error->reason, $host), previous: $error);
-        }
-    }
-
-    private static function address(string $text): bool
-    {
         $cut = strpos($text, '%');
 
         if ($cut !== false) {
@@ -211,17 +245,17 @@ final readonly class Dial
         return implode('; ', $tried);
     }
 
-    private static function within(bool $byRequest, float $left, float $connectTimeout): string
+    private function within(float $left): string
     {
-        return $byRequest
+        return $this->byRequest
             ? sprintf("within the %s seconds the request's timeout left for it. Raise the request's timeout", round($left, 3))
-            : sprintf('within %s seconds. Raise connectTimeout', $connectTimeout);
+            : sprintf('within %s seconds. Raise connectTimeout', $this->connectTimeout);
     }
 
-    private static function noTime(bool $byRequest, float $connectTimeout): string
+    private function noTime(): string
     {
-        return $byRequest
+        return $this->byRequest
             ? "the request's timeout left no time for it. Raise the request's timeout"
-            : sprintf("connectTimeout's %s seconds left no time for it. Raise connectTimeout", $connectTimeout);
+            : sprintf("connectTimeout's %s seconds left no time for it. Raise connectTimeout", $this->connectTimeout);
     }
 }

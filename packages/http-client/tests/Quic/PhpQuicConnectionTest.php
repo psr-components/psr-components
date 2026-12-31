@@ -41,7 +41,7 @@ it('closes its datagram socket when the task opening the connection is torn down
 
     expect(static fn() => Tasks::run(static function () use ($transport): void {
         Scope::open(static function (Scope $scope) use ($transport): void {
-            $scope->spawn(static fn(): PhpQuicConnection => PhpQuicConnection::connect('127.0.0.1', 443, new Tls(), ['h3'], static fn(): Datagrams => $transport));
+            $scope->spawn(static fn(): PhpQuicConnection => PhpQuicConnection::connect('127.0.0.1', '127.0.0.1', 443, new Tls(), ['h3'], static fn(): Datagrams => $transport));
             Task::sleep(0.05);
             Fiber::suspend();
         });

@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Io;
 use Closure;
 use Psr\Http\Message\UriInterface;
 use PsrComponents\Async\Condition;
+use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Dns\ResolverInterface;
@@ -47,24 +48,28 @@ final class Race
     /** @param Closure(): void $broken */
     public static function connect(UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
     {
+        $dial = Dial::to($uri, $connectTimeout, $deadline);
+        $client = $dial->client($tls, Connector::alpn($http2));
+        $addresses = $dial->addresses($resolver);
         $race = new self($broken, $deadline);
         $kept = null;
 
         try {
-            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $tls, $resolver, $connectTimeout, $http2));
+            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $dial, $addresses, $client, $tls, $connectTimeout, $http2));
         } finally {
             $race->release($kept);
         }
     }
 
-    private function within(Scope $scope, UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Http2 $http2): Connection
+    /** @param non-empty-list<string> $addresses */
+    private function within(Scope $scope, UriInterface $uri, Dial $dial, array $addresses, ?TlsClient $client, Tls $tls, float $connectTimeout, Http2 $http2): Connection
     {
-        $deadline = $this->deadline;
+        $overTcp = static fn(): Connection => Connector::opened($uri, $dial->connect($addresses, $client), $http2);
 
         try {
-            $quic = $this->spawn($scope, fn(): Connection => Connector::quic($uri, $tls, $connectTimeout, $deadline, $this->dialed(...)), $this->quicDone(...));
+            $quic = $this->spawn($scope, fn(): Connection => Connector::handshake($uri, $dial, $addresses[0], $tls, $connectTimeout, $this->dialed(...)), $this->quicDone(...));
             $this->quicAttempt = $quic;
-            $this->settled->wait(min(self::DELAY, $deadline->remaining()));
+            $this->settled->wait(min(self::DELAY, $this->deadline->remaining()));
 
             if ($quic->done) {
                 $outcome = $quic->await();
@@ -75,11 +80,11 @@ final class Race
 
                 $this->blame();
 
-                return Connector::open($uri, $tls, $resolver, $connectTimeout, $deadline, $http2);
+                return $overTcp();
             }
 
             $this->racing = true;
-            $tcp = $this->spawn($scope, static fn(): Connection => Connector::open($uri, $tls, $resolver, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
+            $tcp = $this->spawn($scope, $overTcp, $this->tcpDone(...));
             $this->tcpAttempt = $tcp;
 
             while ($this->connections === [] && !array_all([$quic, $tcp], static fn(Task $attempt): bool => $attempt->done)) {

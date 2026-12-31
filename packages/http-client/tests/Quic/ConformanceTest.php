@@ -22,6 +22,8 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
+use PsrComponents\Http\Client\Tests\Support\Quic\NoAddress;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
 use PsrComponents\Http\Client\Tests\Support\Quic\RefusingDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\TestServer;
@@ -31,8 +33,8 @@ use PsrComponents\Http\Client\Tests\Support\Tls13Server;
 use PsrComponents\Http\Client\Tls;
 
 dataset('implementations', [
-    'php' => static fn(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => PhpQuicConnection::connect($host, $port, $tls, $alpn, applicationError: $applicationError),
-    ...(extension_loaded('psr_http') ? ['psr_http' => static fn(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => ExtQuicConnection::connect($host, $port, $tls, $alpn, $applicationError)] : []),
+    'php' => static fn(string $address, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => PhpQuicConnection::connect($address, $address, $port, $tls, $alpn, applicationError: $applicationError),
+    ...(extension_loaded('psr_http') ? ['psr_http' => static fn(string $address, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): QuicConnection => ExtQuicConnection::connect($address, $address, $port, $tls, $alpn, $applicationError)] : []),
 ]);
 
 it('completes the handshake and agrees on the application protocol', function (Closure $connect): void {
@@ -863,7 +865,7 @@ it('closes the datagram transport when setting up a connection fails after openi
     $error = null;
 
     try {
-        PhpQuicConnection::connect(UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
+        PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
     } catch (RuntimeException $caught) {
         $error = $caught;
     }
@@ -1020,7 +1022,7 @@ it('refuses a server whose certificate no trusted authority issued, before any s
         ->and($close?->code)->toBe(0x12a);
 })->with('implementations');
 
-it('refuses a port outside 1 to 65,535 as Connect and a host it cannot name as Resolve, before it dials', function (Closure $connect, string $host, int $port, NetworkFailure $failure, string $message): void {
+it('refuses a port outside 1 to 65,535 and anything but an IP address as Connect, before it dials', function (Closure $connect, string $host, int $port, NetworkFailure $failure, string $message): void {
     $started = hrtime(true);
     $caught = Tasks::run(static function () use ($connect, $host, $port): ?Throwable {
         try {
@@ -1041,10 +1043,29 @@ it('refuses a port outside 1 to 65,535 as Connect and a host it cannot name as R
     'port 0' => [UdpServer::HOST, 0, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:0 (a port must be between 1 and 65535)'],
     'port 65,536' => [UdpServer::HOST, 65_536, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:65536 (a port must be between 1 and 65535)'],
     'a negative port' => [UdpServer::HOST, -1, NetworkFailure::Connect, 'Unable to connect to udp://127.0.0.1:-1 (a port must be between 1 and 65535)'],
-    'an empty host' => ['', 8443, NetworkFailure::Resolve, 'the host name is empty'],
-    'empty brackets' => ['[]', 8443, NetworkFailure::Resolve, 'the host name is empty'],
-    'a host with a null byte' => ["a\x00b", 8443, NetworkFailure::Resolve, 'the host name contains a null byte'],
+    'an empty address' => ['', 8443, NetworkFailure::Connect, NoAddress::handed('')],
+    'empty brackets' => ['[]', 8443, NetworkFailure::Connect, NoAddress::handed('[]')],
+    'an address with a null byte' => ["a\x00b", 8443, NetworkFailure::Connect, NoAddress::handed('a\000b')],
+    'a name' => ['localhost', 8443, NetworkFailure::Connect, NoAddress::handed('localhost')],
+    'an IPv6 address in brackets' => ['[::1]', 8443, NetworkFailure::Connect, NoAddress::handed('[::1]')],
+    'an IPv4 address with a zone' => ['127.0.0.1%lo0', 8443, NetworkFailure::Connect, NoAddress::handed('127.0.0.1%lo0')],
+    'an IPv6 address with an empty zone' => ['fe80::1%', 8443, NetworkFailure::Connect, NoAddress::handed('fe80::1%')],
 ]);
+
+it('refuses a name handed to it as the address before it opens a socket, so nothing reaches localhost on either loopback', function (Closure $connect): void {
+    $udp = CountingUdp::start();
+    $caught = null;
+
+    try {
+        $connect('localhost', $udp->port, Tls::insecure(), ['h3']);
+    } catch (Failure $failure) {
+        $caught = $failure;
+    }
+
+    usleep(100_000);
+
+    expect([$caught?->failure, $caught?->getMessage(), $udp->received()])->toBe([NetworkFailure::Connect, NoAddress::handed('localhost'), 0]);
+})->with('implementations');
 
 it('throws Connect when nothing listens on the UDP port', function (Closure $connect): void {
     $port = UdpServer::closedPort();
@@ -1063,7 +1084,7 @@ it('throws Connect when nothing listens on the UDP port', function (Closure $con
     });
 
     expect($failure[0]?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure[0]?->getMessage())->toBe(\sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port))
+        ->and($failure[0]?->getMessage())->toBe(\sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, UdpServer::HOST))
         ->and(\array_slice($failure, 1))->toBe([true, true]);
 })->with('implementations');
 
@@ -1231,11 +1252,11 @@ it('keeps its own close as the failure when the server is gone by the time it cl
         ->and($failure?->getMessage())->toStartWith('this client closed the QUIC connection with application error 0x101: leaving');
 })->with('implementations');
 
-it('throws Resolve when the host name does not resolve', function (Closure $connect): void {
-    expect(static fn() => $connect('nonexistent.invalid', 443, Tls::insecure(), ['h3']))
+it('throws Connect naming the address when the system cannot use the address it is handed, a zone no interface has, since it is handed no name to look up', function (Closure $connect): void {
+    expect(static fn() => $connect('fe80::1%zz9', 443, Tls::insecure(), ['h3']))
         ->toThrow(static function (Failure $failure): void {
-            expect($failure->failure)->toBe(NetworkFailure::Resolve)
-                ->and($failure->getMessage())->toContain('nonexistent.invalid');
+            expect($failure->failure)->toBe(NetworkFailure::Connect)
+                ->and($failure->getMessage())->toContain('fe80::1%zz9');
         });
 })->with('implementations');
 
@@ -1323,7 +1344,7 @@ it('reports a refused send as unreachable and drops every other failed send', fu
 
     expect(static fn() => $datagrams->send('second'))->toThrow(static function (Failure $failure) use ($port): void {
         expect($failure->failure)->toBe(NetworkFailure::Connect)
-            ->and($failure->getMessage())->toBe(\sprintf('nothing answered on UDP port %d; set http3: Http3::Off if UDP is blocked', $port));
+            ->and($failure->getMessage())->toBe(\sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, UdpServer::HOST));
     });
 });
 
@@ -1331,8 +1352,8 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
     [$read, $refused, $later] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
-            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($address, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $chunks = str_split(Pump::bytes(51, 600_000), 50_000);
@@ -1369,8 +1390,8 @@ it('keeps every response readable and the connection open when reading the last 
     [$bodies, $refused, $outcomes] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
-            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($address, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $ids = $udp->act(static function (TestServer $server, int $now): array {
@@ -1418,8 +1439,8 @@ it('keeps exchanging data after an ICMP error on send or receive once the handsh
     [$echoed, $refused, $closed] = Tasks::run(static function () use ($onSend): array {
         $udp = UdpServer::start();
         $transport = null;
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
-            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($address, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
@@ -1454,8 +1475,8 @@ it('stays open past a retransmission timeout when the server answers after an IC
     [$failure, $closed] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
-            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($address, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
@@ -1493,8 +1514,8 @@ it('reads the datagrams queued behind an ICMP error in the same call once the ha
     [$read, $closed] = Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $host, int $port) use (&$transport): Datagrams {
-            return $transport = new RefusingDatagrams(UdpDatagrams::open($host, $port));
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams(UdpDatagrams::open($address, $port));
         });
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
@@ -1826,14 +1847,14 @@ it('sends its first flight through the datagram transport a caller injects', fun
         }
     };
     $opened = [];
-    $connection = PhpQuicConnection::connect('[::1]', 4433, Tls::insecure(), ['h3'], static function (string $host, int $port) use ($transport, &$opened): Datagrams {
-        $opened = [$host, $port];
+    $connection = PhpQuicConnection::connect('::1', '[::1]', 4433, Tls::insecure(), ['h3'], static function (string $address, int $port) use ($transport, &$opened): Datagrams {
+        $opened = [$address, $port];
 
         return $transport;
     });
     $connection->process();
 
-    expect($opened)->toBe(['[::1]', 4433])
+    expect($opened)->toBe(['::1', 4433])
         ->and(array_map(strlen(...), $transport->sent))->toBe([1_200])
         ->and($transport->inbox)->toBe([])
         ->and($connection->socket())->toBe($transport->socket())
@@ -1931,7 +1952,7 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
         }
     };
     [$batch, $failure, $elapsed] = Tasks::run(static function () use ($transport): array {
-        $connection = PhpQuicConnection::connect(UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
+        $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, 443, Tls::insecure(), ['h3'], static fn(): Datagrams => $transport);
         $connection->process();
         $batch = $transport->received;
         $started = hrtime(true);

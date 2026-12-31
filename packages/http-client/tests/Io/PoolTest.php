@@ -7,6 +7,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Sockets;
+use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Http3;
 use PsrComponents\Http\Client\Internal\Http3\Session as Http3Session;
@@ -687,7 +688,7 @@ it('closes a new HTTP/3 connection whose session cannot be set up, and gives its
                 return $failure;
             }
         });
-        $quic = Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5))->quic ?? throw new LogicException('no QUIC connection');
+        $quic = Connector::quic(new Uri($server->uri()), $server->tls(), new FakeResolver(), 5, Deadline::in(5))->quic ?? throw new LogicException('no QUIC connection');
         $spy = new SpyQuic($quic);
         $spy->unidirectionalFailure = new Failure(NetworkFailure::Closed, 'the server closed the QUIC connection');
         $thrown = null;
@@ -716,7 +717,7 @@ it("gives an HTTP/3 session its connection's kick condition", function (): void 
     [$kick, $closing] = Tasks::run(static function () use ($server, $origin): array {
         $pool = new Pool(http3: Http3::Only);
         $pool->acquire($origin, Deadline::in(1));
-        $connection = Connector::quic(new Uri($server->uri()), $server->tls(), 5, Deadline::in(5));
+        $connection = Connector::quic(new Uri($server->uri()), $server->tls(), new FakeResolver(), 5, Deadline::in(5));
         $pool->opened($connection);
         $kick = new ReflectionProperty(Http3Session::class, 'kick')->getValue($connection->session);
         $closing = $connection->kick;
