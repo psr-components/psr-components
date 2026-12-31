@@ -306,7 +306,13 @@ it('closes both attempts without marking the origin broken when its caller is ca
         UdpServer::eventually(static function () use (&$thrown): bool {
             return $thrown instanceof Cancelled;
         });
-        $pair->datagrams();
+        $sent = 0;
+        UdpServer::eventually(static function () use ($pair, &$sent): bool {
+            $arrived = $pair->datagrams();
+            $sent += $arrived;
+
+            return $sent >= 2 && $arrived === 0;
+        });
         Task::sleep(1.3);
 
         return [$thrown, $pair->datagrams()];
