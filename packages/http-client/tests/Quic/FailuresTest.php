@@ -18,6 +18,11 @@ it('builds the failures only the extension reports', function (): void {
         ->and(Failures::dial('::1', 443, 'x')->failure)->toBe(NetworkFailure::Connect);
 });
 
+it('says that the descriptor limit of the PHP QUIC transport is PHP 8.5\'s', function (): void {
+    expect(Failures::descriptorLimit()->getMessage())->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open, or set http3: Http3::Off')
+        ->and(Failures::descriptorLimit()->failure)->toBe(NetworkFailure::Connect);
+});
+
 it('builds a local close and a peer close from plain values', function (): void {
     expect(Failures::local(0x3, 'too much')->getMessage())->toBe('the client closed the QUIC connection with FLOW_CONTROL_ERROR (0x3) because the server broke the protocol: too much Retry the request; if this keeps happening, report it to the server operator.')
         ->and(Failures::peerClosed(false, 0x3, 'too much')->getMessage())->toBe('the server closed the QUIC connection with FLOW_CONTROL_ERROR (0x3): too much. Retry the request on a new connection; if the server keeps closing with this code, report it to the server operator.');

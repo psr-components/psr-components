@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Ready;
@@ -1338,21 +1339,25 @@ it('never reports a negative time to its next timer', function (Closure $connect
         ->and($after)->toBeGreaterThan(0.0);
 })->with('implementations');
 
-it('reports a refused send as unreachable and drops every other failed send', function (): void {
+it('reports a refused send as unreachable and drops every other failed send', function (Closure $path, string $reason): void {
     $port = UdpServer::closedPort();
-    $datagrams = UdpDatagrams::open(UdpServer::HOST, $port);
-    $datagrams->send(str_repeat('x', 70_000));
-    $datagrams->send('first');
+    $datagrams = $path(static function () use ($port): UdpDatagrams {
+        $datagrams = UdpDatagrams::open(UdpServer::HOST, $port);
+        $datagrams->send(str_repeat('x', 70_000));
+        $datagrams->send('first');
+
+        return $datagrams;
+    });
     usleep(50_000);
 
     expect(static fn() => $datagrams->send('second'))->toThrow(static function (Failure $failure) use ($port): void {
         expect($failure->failure)->toBe(NetworkFailure::Connect)
             ->and($failure->getMessage())->toBe(\sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, UdpServer::HOST));
     });
-});
+})->with(Paths::both());
 
-it('returns what read() took and stays usable when the acknowledgement it sends is refused', function (): void {
-    [$read, $refused, $later] = Tasks::run(static function (): array {
+it('returns what read() took and stays usable when the acknowledgement it sends is refused', function (Closure $path, string $reason): void {
+    [$read, $refused, $later] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
@@ -1382,15 +1387,15 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
         $later = UdpServer::outcomes(['read' => static fn() => $connection->read($id), 'process' => $connection->process(...), 'closed' => $connection->closed(...)]);
 
         return [\strlen($read), $transport instanceof RefusingDatagrams ? $transport->refused : 0, $later];
-    });
+    }));
 
     expect($read)->toBe(600_000)
         ->and($refused)->toBeGreaterThan(0)
         ->and($later)->toBe(['read' => '', 'process' => null, 'closed' => false]);
-});
+})->with(Paths::both());
 
-it('keeps every response readable and the connection open when reading the last bytes of one triggers a refused send', function (): void {
-    [$bodies, $refused, $outcomes] = Tasks::run(static function (): array {
+it('keeps every response readable and the connection open when reading the last bytes of one triggers a refused send', function (Closure $path, string $reason): void {
+    [$bodies, $refused, $outcomes] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
@@ -1431,15 +1436,15 @@ it('keeps every response readable and the connection open when reading the last 
             'write' => static fn() => $connection->openUnidirectional(),
             'closed' => $connection->closed(...),
         ])];
-    });
+    }));
 
     expect($bodies)->toBe(array_map(static fn(int $stream): string => 'response ' . $stream, range(0, 7)))
         ->and($refused)->toBeGreaterThan(0)
         ->and($outcomes)->toBe(['finished' => true, 'read finished' => '', 'incoming' => [3, 7, 11, 15, 19, 23, 27, 31, 35], 'read partial' => 'partial', 'read partial again' => '', 'process' => null, 'write' => 2, 'closed' => false]);
-});
+})->with(Paths::both());
 
-it('keeps exchanging data after an ICMP error on send or receive once the handshake is done', function (bool $onSend): void {
-    [$echoed, $refused, $closed] = Tasks::run(static function () use ($onSend): array {
+it('keeps exchanging data after an ICMP error on send or receive once the handshake is done', function (Closure $path, string $reason, bool $onSend): void {
+    [$echoed, $refused, $closed] = $path(static fn(): array => Tasks::run(static function () use ($onSend): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
@@ -1467,15 +1472,15 @@ it('keeps exchanging data after an ICMP error on send or receive once the handsh
         }, Deadline::in(5));
 
         return [$echoed, $refusing->refused + $refusing->failedReceives, $connection->closed()];
-    });
+    }));
 
     expect($echoed)->toBe('still there?')
         ->and($refused)->toBe(1)
         ->and($closed)->toBeFalse();
-})->with(['on send' => [true], 'on receive' => [false]]);
+})->with(Paths::both())->with(['on send' => [true], 'on receive' => [false]]);
 
-it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (): void {
-    [$failure, $closed] = Tasks::run(static function (): array {
+it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (Closure $path, string $reason): void {
+    [$failure, $closed] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
@@ -1506,15 +1511,15 @@ it('stays open past a retransmission timeout when the server answers after an IC
         }
 
         return [$failure, $connection->closed()];
-    });
+    }));
 
     expect($failure?->failure)->toBe(NetworkFailure::Timeout)
         ->and($failure?->getMessage())->toStartWith('the timeout passed while waiting for the server over QUIC')
         ->and($closed)->toBeFalse();
-});
+})->with(Paths::both());
 
-it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (): void {
-    [$read, $closed] = Tasks::run(static function (): array {
+it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (Closure $path, string $reason): void {
+    [$read, $closed] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
         $connection = PhpQuicConnection::connect(UdpServer::HOST, UdpServer::HOST, $udp->port, new Tls(caFile: Certificates::authority()['caFile']), ['h3'], static function (string $address, int $port) use (&$transport): Datagrams {
@@ -1529,11 +1534,11 @@ it('reads the datagrams queued behind an ICMP error in the same call once the ha
         $connection->process();
 
         return [$connection->read($id), $connection->closed()];
-    });
+    }));
 
     expect($read)->toBe('echo this')
         ->and($closed)->toBeFalse();
-});
+})->with(Paths::both());
 
 it('reads the datagrams that arrived before the network reported the server unreachable in the same call once the handshake is done', function (Closure $connect): void {
     $result = Tasks::run(static function () use ($connect): array {

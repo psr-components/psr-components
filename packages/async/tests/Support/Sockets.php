@@ -6,10 +6,12 @@ namespace PsrComponents\Async\Tests\Support;
 
 use Closure;
 use PsrComponents\Async\Exceptions\ConnectionLost;
+use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Internal\StreamOperations;
 use PsrComponents\Async\Net\Connection;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Task;
+use ReflectionProperty;
 use RuntimeException;
 
 final class Sockets
@@ -36,6 +38,15 @@ final class Sockets
         $via = new StreamOperations();
 
         return new Udp($via->adopt($stream), $via);
+    }
+
+    /** @return resource|closed-resource */
+    public static function stream(Udp $udp): mixed
+    {
+        $socket = new ReflectionProperty($udp, 'socket')->getValue($udp);
+        $stream = $socket instanceof Socket ? $socket->stream : null;
+
+        return \is_resource($stream) || get_debug_type($stream) === 'resource (closed)' ? $stream : throw new RuntimeException('The UDP socket holds no stream.');
     }
 
     /** @param resource $stream */

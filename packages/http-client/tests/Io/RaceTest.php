@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Dns\Exceptions\NameNotFound;
 use PsrComponents\Dns\ResolverInterface;
@@ -75,11 +76,11 @@ it('does not mark the origin broken when TCP wins while the QUIC server has answ
         ->and($broken->count)->toBe(0);
 });
 
-it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (): void {
+it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (Closure $path, string $reason): void {
     $pair = Pair::refused(static fn(int $port): array => [[]]);
     $broken = new Counter();
     $started = hrtime(true);
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = $path(static fn(): Connection => Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...))));
     $elapsed = (hrtime(true) - $started) / 1e9;
     $protocol = $connection->protocol;
     $connection->close();
@@ -87,7 +88,7 @@ it('opens TCP at once and marks the origin broken when nothing listens on the UD
     expect($protocol)->toBe('2')
         ->and($elapsed)->toBeLessThan(0.25)
         ->and($broken->count)->toBe(1);
-});
+})->with(Paths::both());
 
 it('falls back to TCP and marks the origin broken when it rejects the HTTP/3 certificate', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], trusted: false);

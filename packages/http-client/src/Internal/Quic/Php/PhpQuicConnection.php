@@ -309,7 +309,7 @@ final class PhpQuicConnection implements QuicConnection
 
     private function unreachable(Failure $unreachable): void
     {
-        if ($this->core->failure() instanceof Failure) {
+        if ($this->closed()) {
             return;
         }
 
