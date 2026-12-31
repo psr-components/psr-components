@@ -25,3 +25,11 @@ RUN cd /usr/src/psr_http \
     && cp /usr/local/etc/php/conf.d/docker-php-ext-apcu.ini /usr/local/etc/php/php-path.d/
 
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+
+RUN docker-php-ext-install sockets > /dev/null \
+    && cd /usr/local/etc/php \
+    && cp conf.d/docker-php-ext-sockets.ini php-path.d/ \
+    && mkdir no-sockets.d php-path-no-sockets.d \
+    && cp conf.d/*.ini no-sockets.d/ \
+    && rm no-sockets.d/docker-php-ext-sockets.ini \
+    && cp conf.d/docker-php-ext-apcu.ini php-path-no-sockets.d/
