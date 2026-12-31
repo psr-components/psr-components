@@ -15,6 +15,7 @@ use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Quic\ClientSocket;
 use PsrComponents\Http\Client\Tests\Support\Quic\RefusingDatagrams;
 use PsrComponents\Http\Client\Tests\Support\Quic\UdpServer;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
@@ -261,4 +262,54 @@ it('returns from a wait of 0.5 s when another task closes the connection after 0
         ->and($closed)->toBeTrue()
         ->and($failure?->failure)->toBe(NetworkFailure::Closed)
         ->and($failure?->getMessage())->toStartWith('this client closed the QUIC connection with application error 0x100');
+});
+
+it('keeps the failure another task\'s process() gave it while a wait was suspended, when that wait then ends with a failure of its own', function (): void {
+    [$peer, $port] = phpQuicSilentPeer();
+    [$waitThrew, $messages] = Tasks::run(static function () use ($port): array {
+        $transport = null;
+        $connection = phpQuicConnect($port, static function (Datagrams $inner) use (&$transport): Datagrams {
+            return $transport = new RefusingDatagrams($inner);
+        }, Tls::insecure());
+        $refusing = $transport instanceof RefusingDatagrams ? $transport : throw new RuntimeException('no transport');
+        $waitThrew = false;
+        $waiter = Tasks::spawn(static function () use ($connection, &$waitThrew): void {
+            try {
+                $connection->wait(5.0);
+            } catch (Failure) {
+                $waitThrew = true;
+            }
+        });
+        Task::pass();
+        $refusing->failingReceives = 1;
+        $messages = [];
+
+        foreach (['process', 'close the socket', 'process again', 'nextTimer'] as $step) {
+            try {
+                match ($step) {
+                    'process', 'process again' => $connection->process(),
+                    'close the socket' => ClientSocket::close($connection),
+                    'nextTimer' => $connection->nextTimer(),
+                };
+
+                if ($step === 'close the socket') {
+                    $waiter->await();
+
+                    continue;
+                }
+
+                $messages[$step] = 'no failure';
+            } catch (Failure $caught) {
+                $messages[$step] = $caught->getMessage();
+            }
+        }
+
+        $connection->close(0);
+
+        return [$waitThrew, $messages];
+    });
+    fclose($peer);
+
+    expect($waitThrew)->toBeFalse()
+        ->and($messages)->toBe(array_fill_keys(['process', 'process again', 'nextTimer'], 'nothing answered on UDP port 0; set http3: Http3::Off if UDP is blocked'));
 });

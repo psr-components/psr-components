@@ -47,7 +47,7 @@ it('sends over a socket numbered 1,024 or higher on PHP 8.6', function (): void 
     expect($body)->toBe('ok');
 })->skip(PHP_VERSION_ID < 80_600, 'stream_select() cannot watch it.');
 
-it('says why the PHP QUIC transport cannot use a UDP socket numbered 1,024 or higher, on every PHP version', function (): void {
+it('says why the PHP QUIC transport cannot use a UDP socket numbered 1,024 or higher on PHP 8.5', function (): void {
     $server = H3Server::start([H3Reply::response(200, [], 'ok')]);
     $error = Descriptors::high(static function () use ($server): ?NetworkError {
         try {
@@ -61,8 +61,15 @@ it('says why the PHP QUIC transport cannot use a UDP socket numbered 1,024 or hi
 
     expect($error?->failure)->toBe(NetworkFailure::Connect)
         ->and($error?->sent)->toBeFalse()
-        ->and($error?->reason)->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch, and the PHP QUIC transport checks its socket with stream_select() on every PHP version. Keep fewer files and sockets open, or set http3: Http3::Off');
-})->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.');
+        ->and($error?->reason)->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open, or set http3: Http3::Off');
+})->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.')->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
+
+it('sends over HTTP/3 on a UDP socket numbered 1,024 or higher on PHP 8.6, on the PHP transport', function (): void {
+    $server = H3Server::start([H3Reply::response(200, [], 'ok')]);
+    $body = Descriptors::high(static fn(): string => (string) new Client(tls: $server->tls(), timeout: 2, http3: Http3::Only)->sendRequest(new Request('GET', $server->uri()))->getBody());
+
+    expect($body)->toBe('ok');
+})->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.')->skip(PHP_VERSION_ID < 80_600, 'stream_select() cannot watch it.');
 
 it('sends over TCP with Http3::Negotiate when the PHP QUIC transport refuses a UDP socket numbered 1,024 or higher, and stops trying HTTP/3 with the origin', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::with("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\ntcp")]], [H3Reply::response(200, [], 'quic')], h2: false);
@@ -81,4 +88,4 @@ it('sends over TCP with Http3::Negotiate when the PHP QUIC transport refuses a U
         ->and($pair->tcp->accepted())->toBe(1)
         ->and($pair->h3?->requests())->toBe([])
         ->and(new Registry($cache)->usable($origin))->toBeFalse();
-})->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.');
+})->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.')->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit, so the PHP QUIC transport does not refuse the socket.');
