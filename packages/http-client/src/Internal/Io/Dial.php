@@ -102,7 +102,7 @@ final readonly class Dial
         $addresses = array_values(array_filter($answer, Host::address(...)));
 
         if ($addresses === []) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', Quote::text($host), json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', Quote::text($host), Quote::list($answer)));
         }
 
         return $addresses;
@@ -114,7 +114,7 @@ final readonly class Dial
         $left = $this->deadline->remaining();
 
         if ($left <= 0.0) {
-            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', Quote::text($this->host), $this->port, implode(', ', $addresses), $this->noTime()));
+            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', Quote::text($this->host), $this->port, Quote::list($addresses), $this->noTime()));
         }
 
         return $left;
@@ -215,7 +215,7 @@ final readonly class Dial
             $tried[] = $address . ': ' . ($answer ?? 'no answer yet');
         }
 
-        return implode('; ', $tried);
+        return Quote::list($tried, '; ');
     }
 
     private function within(float $left): string

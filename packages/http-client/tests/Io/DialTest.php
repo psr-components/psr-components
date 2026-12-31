@@ -607,3 +607,38 @@ it('reads a bracketed IPv6 host for TLS as the dial does: no server name, and th
         ->and(TlsClients::certificateHost('[fe80::1%25en0]'))->toBe('fe80::1')
         ->and(TlsClients::of(new Tls(), 'example.com', [])->name)->toBe('example.com');
 });
+
+it('quotes at most eight of the entries a resolver answered with no address, each escaped and cut short, and counts the rest', function (): void {
+    $answer = ["evil\u{202E}txt.example\n" . str_repeat('a', 300), ...array_fill(0, 20_000, 'not-an-address')];
+    $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed('http://many.test:80/', new SlowResolver(0, $answer))));
+
+    expect($failure->failure)->toBe(NetworkFailure::Resolve)
+        ->and(strlen($failure->getMessage()))->toBeLessThan(2_048)
+        ->and(preg_match('/[^\x20-\x7e]/', str_replace('…', '', $failure->getMessage())))->toBe(0)
+        ->and($failure->getMessage())->toContain('evil\xe2\x80\xaetxt.example\x0a')->toContain('not-an-address and 19993 more');
+});
+
+it('names at most eight of the addresses it had no time left to try, and counts the rest', function (): void {
+    $addresses = array_map(static fn(int $i): string => "192.0.2.{$i}", range(1, 20));
+    $dial = Dial::to(new Uri('http://many.test:80/'), 5, Deadline::in(0));
+
+    try {
+        $dial->ensureTimeLeft($addresses);
+        $failure = null;
+    } catch (Failure $caught) {
+        $failure = $caught;
+    }
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toContain('192.0.2.1, 192.0.2.2')->toContain('192.0.2.8 and 12 more')->not->toContain('192.0.2.20');
+});
+
+it('lists at most eight of the addresses a failed connect tried, with what each answered, and counts the rest', function (Closure $run): void {
+    $addresses = array_map(static fn(int $i): string => "192.0.2.{$i}", range(1, 20));
+    $dns = new FakeResolver();
+    $dns->returns('many.test', $addresses);
+    $failure = refused($run(static fn(): Connection|Failure => dialed('http://many.test:80/', $dns, connectTimeout: 30, deadline: Deadline::in(30))));
+
+    expect($failure->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure->getMessage())->toContain('192.0.2.1: refused by script; 192.0.2.2: refused by script')->toContain('and 12 more')->not->toContain('192.0.2.20');
+})->with(Scripted::runners(array_fill_keys(array_map(static fn(int $i): string => "192.0.2.{$i}", range(1, 20)), Scripted::refuses('refused by script'))));

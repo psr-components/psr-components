@@ -154,10 +154,10 @@ function certificateExpectations(): array
         'subjectAltName longer than its extension' => [Alert::BadCertificate, [$malformed]],
         'subjectAltName in a constructed OCTET STRING under a name-constrained CA' => [Alert::BadCertificate, [$malformed]],
         'a name with a NUL after the host' => [Alert::BadCertificate, ['not valid for localhost']],
-        'a UTF-8 name for a host of the same bytes' => [Alert::BadCertificate, ["not valid for b\xc3\xbccher.test", 'xn--']],
-        'a Latin-1 name for a host of the same bytes' => [Alert::BadCertificate, ["not valid for b\xfccher.test", 'xn--']],
-        'a UTF-8 wildcard name' => [Alert::BadCertificate, ["not valid for a.b\xc3\xbccher.test", 'xn--']],
-        'a UTF-8 name for a host that differs in case' => [Alert::BadCertificate, ["not valid for B\xc3\xbccher.test", 'xn--']],
+        'a UTF-8 name for a host of the same bytes' => [Alert::BadCertificate, ['not valid for b\xc3\xbccher.test; it lists DNS:b\xc3\xbccher.test', 'xn--']],
+        'a Latin-1 name for a host of the same bytes' => [Alert::BadCertificate, ['not valid for b\xfccher.test', 'xn--']],
+        'a UTF-8 wildcard name' => [Alert::BadCertificate, ['not valid for a.b\xc3\xbccher.test; it lists DNS:*.b\xc3\xbccher.test', 'xn--']],
+        'a UTF-8 name for a host that differs in case' => [Alert::BadCertificate, ['not valid for B\xc3\xbccher.test', 'xn--']],
         '1024-bit RSA-PSS intermediate' => [Alert::BadCertificate, ['/CN=psr-components 1024-bit RSA-PSS intermediate has a 1024-bit RSA-PSS key', '2048']],
         '512-bit RSA-PSS intermediate' => [Alert::BadCertificate, ['/CN=psr-components 512-bit RSA-PSS intermediate has a 512-bit RSA-PSS key', '2048']],
         '2048-bit RSA-PSS intermediate' => [null, []],
@@ -602,3 +602,20 @@ it('reads openssl.cafile and openssl.capath when the Tls options leave them out'
     'capath beside a caFile option' => [['openssl.capath' => __DIR__], 'new PsrComponents\\Http\\Client\\Tls(caFile: ' . var_export(__FILE__, true) . ')', '{"files":[__FILE__],"dirs":[__DIR__]}'],
     'neither' => [[], 'new PsrComponents\\Http\\Client\\Tls()', 'null'],
 ]);
+
+it('quotes at most eight of the names a certificate for another host lists, each escaped, and counts the rest', function (): void {
+    $names = Certificates::dnsName("good.example\n\e[2J\e[31mFAKE LOG LINE") . implode('', array_map(static fn(int $i): string => Certificates::dnsName("n{$i}.example"), range(1, 20)));
+    $leaf = Certificates::withSubjectAltName(Certificates::wrap(0x30, $names));
+    $caFile = (string) tempnam(sys_get_temp_dir(), 'psr-components-leaf');
+    file_put_contents($caFile, Certificates::pem($leaf));
+
+    try {
+        $failure = certificateRejection(new Tls(caFile: $caFile), [$leaf], 'other.example');
+    } finally {
+        unlink($caFile);
+    }
+
+    expect($failure?->alert)->toBe(Alert::BadCertificate)
+        ->and(preg_match('/[^\x20-\x7e]/', (string) $failure?->getMessage()))->toBe(0)
+        ->and($failure?->getMessage())->toContain('not valid for other.example; it lists DNS:good.example\x0a\x1b[2J\x1b[31mFAKE LOG LINE, DNS:n1.example')->toContain('DNS:n7.example and 13 more')->not->toContain('n8.example');
+});

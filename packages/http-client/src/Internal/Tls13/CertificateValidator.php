@@ -7,6 +7,7 @@ namespace PsrComponents\Http\Client\Internal\Tls13;
 use OpenSSLAsymmetricKey;
 use OpenSSLCertificate;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
+use PsrComponents\Http\Client\Internal\Quote;
 use PsrComponents\Http\Client\Tls;
 
 /**
@@ -306,7 +307,7 @@ final class CertificateValidator
         $listed = array_map(static fn(array $name): string => $name[0] === 0x82 ? 'DNS:' . $name[1] : 'IP:' . self::address($name[1]), $names);
         $advice = self::ascii($host) ? 'Connect with a host name or IP address the certificate lists' : 'A host name is matched only when it and the name the certificate lists are ASCII: connect with the xn-- form of an internationalised name';
 
-        throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate is not valid for %s; it lists %s. %s', $host, $listed === [] ? 'no subjectAltName entries' : implode(', ', $listed), $advice));
+        throw new HandshakeFailure(Alert::BadCertificate, sprintf('the server certificate is not valid for %s; it lists %s. %s', Quote::text($host), $listed === [] ? 'no subjectAltName entries' : Quote::list($listed), $advice));
     }
 
     private static function ascii(string $value): bool
