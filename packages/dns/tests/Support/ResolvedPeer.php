@@ -20,6 +20,8 @@ final class ResolvedPeer
     /** @var list<string> */
     public array $received = [];
 
+    public int $ended = 0;
+
     /** @param Closure(string, array<mixed>): (array<mixed>|string|Closure(Connection): void|null) $script */
     private function __construct(public readonly string $path, private readonly Closure $script) {}
 
@@ -64,6 +66,10 @@ final class ResolvedPeer
             while (($end = strpos($buffer, "\0")) === false) {
                 $bytes = $connection->read();
 
+                if ($bytes === '') {
+                    ++$this->ended;
+                }
+
                 if ($bytes === null || $bytes === '') {
                     return;
                 }
@@ -88,7 +94,13 @@ final class ResolvedPeer
 
             while (($bytes = $connection->read()) !== null && $bytes !== '') {
             }
-        } catch (ConnectionLost|SocketClosed) {
+
+            if ($bytes === '') {
+                ++$this->ended;
+            }
+        } catch (ConnectionLost) {
+            ++$this->ended;
+        } catch (SocketClosed) {
         } finally {
             $connection->close();
         }

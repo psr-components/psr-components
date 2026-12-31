@@ -6,7 +6,6 @@ namespace PsrComponents\Dns\Internal;
 
 use Closure;
 use Override;
-use PsrComponents\Async\Scope;
 use PsrComponents\Dns\Exceptions\InvalidOption;
 use PsrComponents\Dns\Record\A;
 use PsrComponents\Dns\Record\Aaaa;
@@ -137,12 +136,19 @@ final readonly class Stub implements Backend
     /** @return array{Outcome, Outcome} */
     private function both(string $name, Trace $trace): array
     {
-        $outcomes = Scope::all([
-            fn(): Outcome => $this->questions->ask($name, 1, $trace),
-            fn(): Outcome => $this->questions->ask($name, 28, $trace),
-        ]);
+        return Families::ask(
+            fn(): Outcome|Throwable => $this->family($name, 1, $trace),
+            fn(): Outcome|Throwable => $this->family($name, 28, $trace),
+        );
+    }
 
-        return [$outcomes[0], $outcomes[1]];
+    private function family(string $name, int $type, Trace $trace): Outcome|Throwable
+    {
+        try {
+            return $this->questions->ask($name, $type, $trace);
+        } catch (Throwable $thrown) {
+            return $thrown;
+        }
     }
 
     /** @return non-empty-list<string> */

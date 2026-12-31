@@ -7,7 +7,6 @@ namespace PsrComponents\Dns\Internal;
 use Closure;
 use Override;
 use PsrComponents\Async\Net\Connection;
-use PsrComponents\Async\Scope;
 use PsrComponents\Dns\Exceptions\LookupFailed;
 use PsrComponents\Dns\Exceptions\LookupTimedOut;
 use PsrComponents\Dns\Record\A;
@@ -15,6 +14,7 @@ use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\Record\Ptr;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Source;
+use Throwable;
 
 /** @internal */
 final readonly class Resolved implements Backend
@@ -43,12 +43,11 @@ final readonly class Resolved implements Backend
     public function addresses(string $name, Trace $trace): array
     {
         $bare = self::bare($name);
-        $outcomes = Scope::all([
-            fn(): Outcome => $this->call('ResolveHostname', ['name' => $name, 'family' => 2], $bare, 1, $trace),
-            fn(): Outcome => $this->call('ResolveHostname', ['name' => $name, 'family' => 10], $bare, 28, $trace),
-        ]);
 
-        return [$outcomes[0], $outcomes[1]];
+        return Families::ask(
+            fn(): Outcome|Throwable => $this->family($name, $bare, 1, $trace),
+            fn(): Outcome|Throwable => $this->family($name, $bare, 28, $trace),
+        );
     }
 
     #[Override]
@@ -71,6 +70,15 @@ final readonly class Resolved implements Backend
     public function close(): void
     {
         $this->socket->close();
+    }
+
+    private function family(string $name, string $bare, int $type, Trace $trace): Outcome|Throwable
+    {
+        try {
+            return $this->call('ResolveHostname', ['name' => $name, 'family' => $type === 1 ? 2 : 10], $bare, $type, $trace);
+        } catch (Throwable $thrown) {
+            return $thrown;
+        }
     }
 
     /** @param array<string, string|int|list<int>> $parameters */

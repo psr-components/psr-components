@@ -82,13 +82,15 @@ final readonly class Mdns implements Backend
             $trace,
         );
 
-        if (\count($replies) < \count($types)) {
+        $released = self::released($replies, $types);
+
+        if (!$released && \count($replies) < \count($types)) {
             $trace->add($this->path, Trace::SILENT);
         }
 
         $outcomes = [];
 
-        foreach ($types as $type) {
+        foreach ($released ? [1] : $types as $type) {
             $reply = $replies[$type] ?? null;
             $records = $reply === null || $reply['broken'] ? [] : $reply['records'];
             $failure = match (true) {
@@ -99,6 +101,10 @@ final readonly class Mdns implements Backend
             $outcome = new Outcome($name, $type, Source::System, $this->path, $elapsed, $records, $records === [] ? null : true, $failure);
             $this->reports->question($outcome);
             $outcomes[] = $outcome;
+        }
+
+        if ($released) {
+            $outcomes[] = new Outcome($name, 28, null);
         }
 
         return $outcomes;
@@ -116,9 +122,10 @@ final readonly class Mdns implements Backend
         $data = 0;
         $buffer = '';
         $taken = false;
+        $end = $until;
 
         while (true) {
-            $left = $until - hrtime(true);
+            $left = $end - hrtime(true);
             $bytes = $left > 0 ? $connection->read(65_536, $left / 1_000_000_000) : null;
 
             if ($bytes === null) {
@@ -197,7 +204,17 @@ final readonly class Mdns implements Backend
             }
 
             $buffer = substr($buffer, $at);
+            $end = self::released($replies, $types) ? min($end, hrtime(true) + (int) (Families::DELAY * 1_000_000_000.0)) : $until;
         }
+    }
+
+    /**
+     * @param array<int, array{records: list<RecordInterface>, error: ?string, broken: bool}> $replies
+     * @param non-empty-list<int> $types
+     */
+    private static function released(array $replies, array $types): bool
+    {
+        return !isset($replies[28]) && $types === [1, 28] && isset($replies[1]) && !$replies[1]['broken'] && $replies[1]['records'] !== [];
     }
 
     private static function header(string $buffer, int $at, int $answer): int

@@ -97,6 +97,15 @@ function resolvedUnusable(Closure $lookup): ?array
     return null;
 }
 
+function resolvedEnded(ResolvedPeer $peer): int
+{
+    for ($waited = 0; $peer->ended < count($peer->calls) && $waited < 1_000; ++$waited) {
+        Task::sleep(0.001);
+    }
+
+    return $peer->ended;
+}
+
 function resolvedGate(): object
 {
     return new class {
@@ -172,6 +181,27 @@ it('asks ResolveHostname once a family, with the two calls in flight together, a
         ['example.com', 1, Source::System, $path, true, ['192.0.2.1'], null, null],
         ['example.com', 28, Source::System, $path, true, ['2001:db8::1'], null, null],
     ]);
+})->with(Backends::runners());
+
+it('lets IPv6 go 50 ms after a positive IPv4 answer while IPv6 stays silent, well inside a serverTimeout of 5 s, with no failure or event for it, and ends its call', function (Closure $run): void {
+    $events = new FakeEventDispatcher();
+    [$outcomes, $elapsed, $ended, $calls] = $run(static fn(): array => ResolvedPeer::serve(
+        static fn(string $method, array $parameters): ?array => $parameters['family'] === 2 ? resolvedHost('example.com', '192.0.2.1') : null,
+        static function (ResolvedPeer $peer) use ($events): array {
+            $began = hrtime(true);
+            $outcomes = resolvedTo($peer, reports: new Reports(events: $events))->addresses('example.com', new Trace());
+            $elapsed = (hrtime(true) - $began) / 1_000_000_000;
+
+            return [array_map(resolvedSeen(...), $outcomes), $elapsed, resolvedEnded($peer), count($peer->calls)];
+        },
+    ));
+
+    expect($outcomes)->toBe([
+        ['example.com', 1, Source::System, Machine::path('resolved.sock'), true, ['192.0.2.1'], null, null],
+        ['example.com', 28, null, null, null, [], null, null],
+    ])->and($elapsed)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5)
+        ->and([$ended, $calls])->toBe([2, 2])
+        ->and(array_map(static fn(object $event): string => $event::class, $events->dispatched()))->toBe([QuestionAnswered::class]);
 })->with(Backends::runners());
 
 it('sends each method as exactly one JSON object and a NUL, with no flags', function (Closure $run): void {

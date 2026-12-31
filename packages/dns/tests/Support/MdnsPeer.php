@@ -20,6 +20,8 @@ final class MdnsPeer
     /** @var list<string> */
     public array $received = [];
 
+    public int $ended = 0;
+
     /** @param Closure(array{op: int, flags: int, ifindex: int, protocol: ?int, name: string, type: ?int}): (list<string>|Closure(Connection): void|null) $script */
     private function __construct(public readonly string $path, private readonly Closure $script) {}
 
@@ -76,6 +78,10 @@ final class MdnsPeer
             while (strlen($buffer) < 28 || strlen($buffer) < 28 + (int) unpack('N', $buffer, 4)[1]) {
                 $bytes = $connection->read();
 
+                if ($bytes === '') {
+                    ++$this->ended;
+                }
+
                 if ($bytes === null || $bytes === '') {
                     return;
                 }
@@ -98,7 +104,13 @@ final class MdnsPeer
 
             while (($bytes = $connection->read()) !== null && $bytes !== '') {
             }
-        } catch (ConnectionLost|SocketClosed) {
+
+            if ($bytes === '') {
+                ++$this->ended;
+            }
+        } catch (ConnectionLost) {
+            ++$this->ended;
+        } catch (SocketClosed) {
         } finally {
             $connection->close();
         }
