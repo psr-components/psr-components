@@ -197,7 +197,8 @@ new Runtime(new FakeClock())->run(function (): void {
 | `InvalidOption`     | an argument is out of range or unusable; `option` names it                                                                                                                                                                                                                                                     |
 | `SocketClosed`      | an operation meets a closed socket, or the socket is closed while the operation waits on it                                                                                                                                                                                                                    |
 | `ConnectionLost`    | the peer reset the connection or went away, or a write was cut short by a timeout or a cancellation; `remote` names the peer and `cut` says which                                                                                                                                                              |
-| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect or a datagram; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                                                                                                             |
+| `ConnectFailed`     | no address given accepted a connection, or the system refused a UDP connect; carries `port` (`null` for a Unix path) and `answers`, what each address tried answered                                                                                                                             |
+| `PeerUnreachable`   | the system or the network reports that the peer of a UDP socket cannot be reached, from `send()`; carries `address`, `port` and `reason`, the system's words; the socket stays usable                                                                                                                          |
 | `ListenFailed`      | an address cannot be bound, or `accept()` failed because the process is out of descriptors or memory, which a later `accept()` can recover from; carries `address`                                                                                                                                             |
 | `TlsFailed`         | a TLS handshake failed, and the connection is closed: the certificate, the name, no version or suite in common, the peer's alert, or a peer that ended or reset the connection during it; carries `peer`, `reason`, the words its message quotes, and `legacy`, true when older TLS 1.2 suites may get through |
 | `MissingExtension`  | a `Certificate` is made or a connection secured without ext-openssl, or `Signals` is made without ext-pcntl; carries `extension` (`openssl` or `pcntl`)                                                                                                                                                        |
@@ -650,7 +651,7 @@ No 3DES, RC4, anonymous, export or NULL suite, and no version below TLS 1.2, is 
 
 `send(string $datagram, ?string $to = null, float|int|null $timeout = null): bool` returns `true` once the system has taken the datagram, and `false` when its buffer stayed full for the whole timeout, or with `timeout: 0` when another send holds the turn; nothing was sent, and the call can simply be made again. `$to` is required on a bound socket and refused on a connected one, and is written as `receiveFrom()` reports a sender: `127.0.0.1:53` or `[::1]:53`. `receiveFrom()` never reports a zone, so an answer to a link-local sender needs the zone added back: `[fe80::1%en0]:53`. A datagram too long to send is `InvalidOption`.
 
-`ConnectFailed` from a send is not about a listener: the system refused the datagram. On a bound socket that is a destination it cannot send to, such as one of the other family. On a connected socket, on Linux and macOS alike, it is also how the system reports that an earlier datagram found nothing bound to the peer's port; the send that reports it is a later one, its own datagram is not sent, and sends after it go out again. The message is worded for a connection; for a datagram it means that nothing at that address and port takes datagrams. A bound socket is never told, and a receive never reports it. The `$answers` of a `ConnectFailed` from `connect()` or from a send has one entry, keyed by the address as the caller gave it, `::1` for a datagram sent to `[::1]:53`, and `$port` is the port.
+`PeerUnreachable` from a send is not about a listener: the system refused the datagram. Its `$address` is the address as the caller gave it, `::1` for a datagram sent to `[::1]:53`, or for a connected socket the peer the system reports, `$port` is the port, and `$reason` is the system's answer; the socket stays usable. On a bound socket that is a destination it cannot send to, such as one of the other family. On a connected socket, on Linux and macOS alike, it is also how the system reports that an earlier datagram found nothing bound to the peer's port; the send that reports it is a later one, its own datagram is not sent, and sends after it go out again. A bound socket is never told, and a receive never reports it. The `$answers` of a `ConnectFailed` from `connect()` has one entry, keyed by the address as the caller gave it, and `$port` is the port.
 
 `receive(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?string` returns one datagram, and `receiveFrom()` takes the same arguments and returns `[$datagram, $from]`. A datagram longer than `$limit` is cut to it with no sign, so the default of 65,535 takes any. A zero-length datagram is `''`, which on UDP is a datagram and not an end. `$from` is the address the datagram carries, which its sender wrote and nothing checked: anyone who can reach the socket can send a datagram that names another sender, so `$from` proves nothing about who sent it, and a server that answers to it can be made to send to a third party. Either returns `null` when the timeout passes, or when `$or` is woken first, also while it waits for its turn, which is how another task interrupts a receive.
 
@@ -701,7 +702,7 @@ The scope's body makes the `Signals` before it serves, because a spawned task fi
 - Virtual time stands still while a task waits on a real socket. A `Loopback` pair's timeouts run on the runtime's clock instead, so test timing against `Loopback`.
 - A peer that vanishes without a word is waited for until a timeout ends the wait ([a peer that vanishes](#a-peer-that-vanishes)).
 - With OpenSSL 4, a TLS connection whose write found the peer gone reads nothing more: every read then throws `ConnectionLost`, and what had arrived is not delivered ([reading and writing over TLS](#reading-and-writing-over-tls)).
-- Three outcomes are recognized by the English text of the system's message: `ListenFailed` from `accept()` when the process is out of file descriptors or memory, the wait of a `send()` while a UDP socket's buffer is full, and `InvalidOption` for a datagram too long to send. A process on glibc that sets a translated `LC_MESSAGES` gets in their place an `accept()` that tries again until its timeout, with a pause before each try once 128 in a row have failed, and `ConnectFailed` from both sends.
+- Three outcomes are recognized by the English text of the system's message: `ListenFailed` from `accept()` when the process is out of file descriptors or memory, the wait of a `send()` while a UDP socket's buffer is full, and `InvalidOption` for a datagram too long to send. A process on glibc that sets a translated `LC_MESSAGES` gets in their place an `accept()` that tries again until its timeout, with a pause before each try once 128 in a row have failed, and `PeerUnreachable` from both sends.
 
 ### API reference
 
@@ -916,6 +917,17 @@ namespace PsrComponents\Async\Exceptions;
 final class MissingExtension extends \RuntimeException
 {
     public readonly string $extension;
+}
+```
+
+```php
+namespace PsrComponents\Async\Exceptions;
+
+final class PeerUnreachable extends \RuntimeException
+{
+    public readonly string $address;
+    public readonly int $port;
+    public readonly string $reason;
 }
 ```
 

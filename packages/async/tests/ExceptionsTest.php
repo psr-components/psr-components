@@ -13,6 +13,7 @@ use PsrComponents\Async\Exceptions\ForeignSuspension;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\MissingExtension;
+use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\ScopeClosed;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TimedOut;
@@ -36,6 +37,7 @@ dataset('exceptions', [
     'ConnectionLost cut' => [new ConnectionLost('[::1]:443', cut: true), RuntimeException::class, ['remote' => '[::1]:443', 'cut' => true], 'cut short'],
     'ConnectFailed' => [new ConnectFailed(443, ['192.0.2.1' => 'Connection refused']), RuntimeException::class, ['port' => 443, 'answers' => ['192.0.2.1' => 'Connection refused']], '192.0.2.1: Connection refused'],
     'ConnectFailed on a path' => [new ConnectFailed(null, ['/tmp/a.sock' => 'No such file or directory']), RuntimeException::class, ['port' => null, 'answers' => ['/tmp/a.sock' => 'No such file or directory']], 'a server listens on that path'],
+    'PeerUnreachable' => [new PeerUnreachable('::1', 53, 'Connection refused'), RuntimeException::class, ['address' => '::1', 'port' => 53, 'reason' => 'Connection refused'], 'still usable'],
     'ListenFailed' => [new ListenFailed('127.0.0.1:80', 'Address already in use'), RuntimeException::class, ['address' => '127.0.0.1:80'], 'Address already in use'],
     'ListenFailed accepting' => [new ListenFailed('127.0.0.1:80', 'stream_socket_accept(): Accept failed: Too many open files', true), RuntimeException::class, ['address' => '127.0.0.1:80'], 'wait a moment before accepting again'],
     'TimedOut handshake' => [new TimedOut(0.05, 'handshake'), RuntimeException::class, ['seconds' => 0.05, 'operation' => 'handshake', 'answers' => []], 'The handshake timed out after 0.05 seconds'],
@@ -71,6 +73,10 @@ it('names descriptors and memory when an accept fails for want of them', functio
 it('names every address tried with its answer', function (): void {
     expect(new ConnectFailed(443, ['192.0.2.1' => 'Connection refused', '2001:db8::1' => 'No route to host'])->getMessage())
         ->toContain('port 443')->toContain('192.0.2.1: Connection refused; 2001:db8::1: No route to host');
+});
+
+it('names the peer and the system\'s words in the message of an unreachable peer', function (): void {
+    expect(new PeerUnreachable('::1', 53, 'Connection refused')->getMessage())->toBe('The system or the network reported that ::1 port 53 cannot be reached (Connection refused). The socket is still usable: send again, or try another address.');
 });
 
 it('says a write cut short must be followed by a close', function (): void {

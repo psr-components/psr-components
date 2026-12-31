@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use PsrComponents\Async\Backend;
-use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\InvalidOption;
+use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Internal\Loop;
 use PsrComponents\Async\Net\Connection;
@@ -532,7 +532,7 @@ it('counts a send the system refuses as a server that cannot be reached', functi
 
         $operations->sending = static function (string $datagram): void {
             if ((ord($datagram[2]) & 0x80) === 0 && substr($datagram, 10, 2) === "\x00\x00") {
-                throw new ConnectFailed(53, ['127.0.0.1' => 'Connection refused']);
+                throw new PeerUnreachable('127.0.0.1', 53, 'Connection refused');
             }
         };
 
