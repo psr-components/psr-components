@@ -15,6 +15,8 @@ use PsrComponents\Async\Net\TlsClient;
 use PsrComponents\Async\Scope;
 use PsrComponents\Dns\ResolverExceptionInterface;
 use PsrComponents\Dns\ResolverInterface;
+use PsrComponents\Http\Client\Internal\Host;
+use PsrComponents\Http\Client\Internal\Quote;
 use PsrComponents\Http\Client\Internal\TlsClients;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
@@ -27,8 +29,6 @@ final readonly class Dial
     private const string NON_ASCII = '/%[89a-f][0-9a-f]|[^\x00-\x7F]/i';
 
     private const string NUMBER = '/\A(?:[0-9]+|0[xX][0-9A-Fa-f]*)\z/';
-
-    private const string ZONE = '/\A[A-Za-z0-9._-]{1,32}\z/';
 
     /** @param non-empty-list<string>|null $literal */
     private function __construct(
@@ -55,13 +55,13 @@ final readonly class Dial
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
         $secure = strtolower($uri->getScheme()) === 'https';
         $port = $uri->getPort() ?? ($secure ? 443 : 80);
-        $bare = trim($uri->getHost(), '[]');
+        $bare = Host::bare($uri->getHost());
 
         if ($port < 1 || $port > 65_535) {
-            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d: a port must be between 1 and 65535', $bare, $port));
+            throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d: a port must be between 1 and 65535', Quote::text($bare), $port));
         }
 
-        $address = self::address($bare);
+        $address = Host::address($bare);
 
         if (!$address) {
             self::refuse($bare);
@@ -86,7 +86,7 @@ final readonly class Dial
         $left = $this->deadline->remaining();
 
         if ($left <= 0.0) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s was not resolved: %s', $this->host, $this->noTime()));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s was not resolved: %s', Quote::text($this->host), $this->noTime()));
         }
 
         $host = $this->host;
@@ -94,15 +94,15 @@ final readonly class Dial
         try {
             $answer = Scope::open(static fn(): array => $resolver->resolve($host), timeout: $left);
         } catch (ResolverExceptionInterface $error) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('cannot resolve %s: %s', $host, $error->getMessage()), previous: $error);
+            throw new Failure(NetworkFailure::Resolve, sprintf('cannot resolve %s: %s', Quote::text($host), $error->getMessage()), previous: $error);
         } catch (TimedOut $error) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve %s, or check that the resolver answers', $host, $this->within($left)), previous: $error);
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s did not resolve %s, or check that the resolver answers', Quote::text($host), $this->within($left)), previous: $error);
         }
 
-        $addresses = array_values(array_filter($answer, self::address(...)));
+        $addresses = array_values(array_filter($answer, Host::address(...)));
 
         if ($addresses === []) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', $host, json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s resolved to no IP address the client can connect to: the resolver returned %s. Check that the resolver answers IP addresses for it', Quote::text($host), json_encode($answer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)));
         }
 
         return $addresses;
@@ -114,7 +114,7 @@ final readonly class Dial
         $left = $this->deadline->remaining();
 
         if ($left <= 0.0) {
-            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', $this->host, $this->port, implode(', ', $addresses), $this->noTime()));
+            throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', Quote::text($this->host), $this->port, implode(', ', $addresses), $this->noTime()));
         }
 
         return $left;
@@ -130,7 +130,7 @@ final readonly class Dial
     public function connect(array $addresses, ?TlsClient $client): Connection
     {
         $left = $this->left($addresses);
-        $host = $this->host;
+        $host = Quote::text($this->host);
         $port = $this->port;
 
         try {
@@ -153,11 +153,11 @@ final readonly class Dial
     private static function refuse(string $bare): void
     {
         if (preg_match(self::NON_ASCII, $bare) === 1) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s is not an ASCII host name: convert an international domain name to its ASCII form with idn_to_ascii() first', $bare));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s is not an ASCII host name: convert an international domain name to its ASCII form with idn_to_ascii() first', Quote::text($bare)));
         }
 
         if (str_contains($bare, ':')) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s is neither a host name nor an IP address the client can connect to; an IPv6 zone, after the %%, is 1 to 32 letters, digits, dots, hyphens and underscores', $bare));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s is neither a host name nor an IP address the client can connect to; an IPv6 zone, after the %%, is 1 to 32 letters, digits, dots, hyphens and underscores', Quote::text($bare)));
         }
 
         $name = str_ends_with($bare, '.') ? substr($bare, 0, -1) : $bare;
@@ -167,36 +167,9 @@ final readonly class Dial
             $full = self::ipv4($name);
 
             throw new Failure(NetworkFailure::Resolve, $full === null
-                ? sprintf('%s ends in a number, so some systems read it as an IPv4 address and others as a name: write an IPv4 address in full as four decimal numbers, or use a name whose last label is not a number', $bare)
-                : sprintf('%s is the IPv4 address %s written in a form that systems read differently: write it in full, as %s', $bare, $full, $full));
+                ? sprintf('%s ends in a number, so some systems read it as an IPv4 address and others as a name: write an IPv4 address in full as four decimal numbers, or use a name whose last label is not a number', Quote::text($bare))
+                : sprintf('%s is the IPv4 address %s written in a form that systems read differently: write it in full, as %s', Quote::text($bare), $full, $full));
         }
-    }
-
-    public static function address(string $text): bool
-    {
-        if (str_contains($text, "\0")) {
-            return false;
-        }
-
-        $cut = strpos($text, '%');
-
-        if ($cut !== false) {
-            return self::ipv6(substr($text, 0, $cut)) && preg_match(self::ZONE, substr($text, $cut + 1)) === 1;
-        }
-
-        return str_contains($text, ':') ? self::ipv6($text) : self::canonical($text);
-    }
-
-    private static function ipv6(string $text): bool
-    {
-        return strlen((string) inet_pton($text)) === 16 && (!str_contains($text, '.') || self::canonical(substr($text, (int) strrpos($text, ':') + 1)));
-    }
-
-    private static function canonical(string $text): bool
-    {
-        $packed = inet_pton($text);
-
-        return $packed !== false && strlen($packed) === 4 && inet_ntop($packed) === $text;
     }
 
     private static function ipv4(string $name): ?string

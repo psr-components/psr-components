@@ -94,6 +94,16 @@ it('fails a request that a stored Alt-Svc advertisement sends to a race as Netwo
     expect([$error->failure, $error->sent, $udp->received(), $dns->resolved(), new Registry($cache)->usable($origin)])->toBe([NetworkFailure::Resolve, false, 0, ['localhost'], true]);
 });
 
+it('fails a redirect to https://[v1.internal.example]/ as NetworkError Resolve, sent false, without asking the resolver for that name or any other', function (): void {
+    $server = TestServer::start([[Reply::with("HTTP/1.1 302 Found\r\nLocation: https://[v1.internal.example]/\r\nContent-Length: 0\r\n\r\n")]]);
+    $dns = new FakeResolver();
+    $error = resolutionFailure(new Client(resolver: $dns), $server->uri());
+
+    expect([$error->failure, $error->sent, $error->getRequest()->getUri()->getHost()])->toBe([NetworkFailure::Resolve, false, '[v1.internal.example]'])
+        ->and($error->getMessage())->toContain('brackets hold only an IPv6 address');
+    $dns->assertNothingAsked();
+});
+
 it('refuses http://127.1/ as Resolve and reaches http://127.0.0.1/', function (): void {
     $server = TestServer::start([[resolvedOk()]]);
     $dns = new FakeResolver();
