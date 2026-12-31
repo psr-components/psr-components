@@ -30,7 +30,14 @@ $client = new RetryingClient(
 - a network failure after it was sent, or a 502, 503 or 504, only for GET, HEAD, OPTIONS, TRACE, PUT, DELETE or a request with an `Idempotency-Key` header;
 - a 429, for any method.
 
-`NetworkError::$sent` says whether the request left. It is always false for `NetworkFailure::Resolve`, `Connect` and `Tls`. Over HTTP/2, a request whose own timeout passes after its frames were queued counts as sent while its connection stays open, since those frames leave once the server reads again; when the connection is lost, a request counts as sent when its first byte lies within the bytes the connection counted as written, plus, over TLS, the up to 16,384 bytes that may have left without being counted. A network exception from another PSR-18 client counts as sent. Request errors and response errors are never retried, and neither is a body that can't be rewound.
+`NetworkError::$sent` says whether any byte of the request may have left:
+
+- It is always false for `NetworkFailure::Resolve`, `Connect` and `Tls`.
+- Over HTTP/1.1, a request counts as sent once the connection counted any of its bytes as written, and over TLS also once its bytes were handed to a connection that was then lost, since up to 16,384 of them may have left without being counted. On a plain connection, a request lost before the connection took its first byte is unsent, as when the server closed a kept-alive connection while it sat idle. A timeout while the request is being written counts as sent.
+- Over HTTP/2, a request whose own timeout passes after its frames were queued counts as sent while its connection stays open, since those frames leave once the server reads again. When the connection is lost, a request counts as sent when its first byte lies within the bytes the connection counted as written, plus, over TLS, the up to 16,384 bytes that may have left without being counted.
+- A network exception from another PSR-18 client counts as sent.
+
+Request errors and response errors are never retried, and neither is a body that can't be rewound.
 
 Each wait is random, between 0 and `baseDelay` doubled per retry, capped at `maxDelay`. A `Retry-After` header replaces it, and one longer than `maxDelay` returns the response at once. No retry starts once the time spent plus the next wait would pass `maxElapsed`. When the retries run out, you get the last response or exception unchanged.
 

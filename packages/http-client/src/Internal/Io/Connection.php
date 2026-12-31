@@ -8,7 +8,6 @@ use LogicException;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\SocketClosed;
-use PsrComponents\Async\Exceptions\TimedOut;
 use PsrComponents\Async\Net\Connection as NetConnection;
 use PsrComponents\Async\Net\TlsInfo;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
@@ -71,26 +70,33 @@ final class Connection
     {
         $tcp = $this->tcp();
         $this->budget->pace();
+        $length = strlen($bytes);
 
         try {
-            $tcp->write($bytes, $deadline->remaining());
-        } catch (TimedOut $e) {
-            $this->reusable = false;
-            $this->wrote = true;
+            $taken = $tcp->writeSome($bytes, $deadline->remaining());
 
-            throw new Failure(NetworkFailure::Timeout, 'the timeout passed', previous: $e);
-        } catch (ConnectionLost $e) {
-            $this->reusable = false;
+            while ($taken < $length) {
+                if ($taken === 0) {
+                    $this->reusable = false;
+                    $this->wrote = true;
 
-            throw new Failure(NetworkFailure::Closed, 'the server closed the connection while the request was being sent', previous: $e);
-        } catch (SocketClosed $e) {
-            $this->reusable = false;
+                    throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
+                }
 
-            throw new Failure(NetworkFailure::Closed, 'the connection was closed while the request was being sent', previous: $e);
+                $this->took($bytes, $taken);
+                $length -= $taken;
+                $taken = $tcp->writeSome($bytes, $deadline->remaining());
+            }
+        } catch (ConnectionLost|SocketClosed $error) {
+            if ($this->secure) {
+                $this->wrote = true;
+            }
+
+            throw $this->unsent($error);
         }
 
         $this->wrote = true;
-        $this->budget->moved += strlen($bytes);
+        $this->budget->moved += $length;
     }
 
     public function drain(string &$bytes): void
