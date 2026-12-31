@@ -31,6 +31,8 @@ final class Socket
 
     public int $backoff = 0;
 
+    public int $reports = 0;
+
     public string $owed = '';
 
     public ?Strand $reading = null;

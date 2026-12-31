@@ -14,6 +14,9 @@ interface Driver
 
     public function watching(): int;
 
+    /** @param resource $stream */
+    public function readable(mixed $stream): ?bool;
+
     /** @return list<object> */
     public function wait(?int $nanoseconds): array;
 

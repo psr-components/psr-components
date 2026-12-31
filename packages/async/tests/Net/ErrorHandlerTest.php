@@ -310,7 +310,7 @@ it('throws ListenFailed for a UDP address it cannot bind under an application ha
     expect($failed?->address)->toBe('192.0.2.9:0')->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
-it('receives a datagram, finds an empty socket and reads past a refused peer\'s error under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+it('receives a datagram, finds an empty socket and reports a refused peer under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
     [$seen, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): array {
         $a = Udp::bind('127.0.0.1', 0);
         $b = Udp::bind('127.0.0.1', 0);
@@ -322,7 +322,12 @@ it('receives a datagram, finds an empty socket and reads past a refused peer\'s 
         $c = Udp::connect('127.0.0.1', $port);
 
         $c->send('y');
-        $seen[] = $c->receive(timeout: 0.05);
+
+        try {
+            $seen[] = $c->receive(timeout: 0.05);
+        } catch (PeerUnreachable $unreachable) {
+            $seen[] = $unreachable::class;
+        }
 
         $a->close();
         $b->close();
@@ -331,5 +336,5 @@ it('receives a datagram, finds an empty socket and reads past a refused peer\'s 
         return $seen;
     }));
 
-    expect($seen)->toBe(['x', null, null])->and($warnings)->toBe([]);
+    expect($seen)->toBe(['x', null, PeerUnreachable::class])->and($warnings)->toBe([]);
 })->with(Backends::runners());

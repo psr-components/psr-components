@@ -94,6 +94,29 @@ final class SelectDriver implements Driver
     }
 
     #[Override]
+    public function readable(mixed $stream): ?bool
+    {
+        return self::readableNow($stream);
+    }
+
+    /** @param resource $stream */
+    public static function readableNow(mixed $stream): ?bool
+    {
+        $read = [$stream];
+        $write = null;
+        $except = null;
+        set_error_handler(static fn(): bool => true);
+
+        try {
+            $ready = stream_select($read, $write, $except, 0);
+        } finally {
+            restore_error_handler();
+        }
+
+        return $ready === false ? null : $ready > 0;
+    }
+
+    #[Override]
     public function operations(): Operations
     {
         return $this->operations ??= new StreamOperations();

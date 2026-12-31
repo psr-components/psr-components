@@ -100,7 +100,11 @@ it('lets a forked child open a socket and use it while its parent keeps a connec
         $sent = static function (string $bytes) use ($expect, &$held): ?string {
             $sent = $held['udp']->send($bytes, timeout: 1);
 
-            return $sent === true ? $expect($held['udp']->receive(timeout: 1), $bytes, 'receive()') : $expect($sent, true, 'send()');
+            if ($sent !== true) {
+                return $expect($sent, true, 'send()');
+            }
+
+            return $expect($held['udp']->receive(timeout: 1), $bytes, 'receive()') ?? $expect($held['udp']->receive(timeout: 0), null, 'receive(timeout: 0)');
         };
 
         $written = static function (string $bytes) use ($expect, &$held): ?string {
