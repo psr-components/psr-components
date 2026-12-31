@@ -11,6 +11,7 @@ final class Names
 {
     private const string UNPRINTED = '/[^\x21-\x2d\x2f-\x5b\x5d-\x7e]/';
 
+    /** @psalm-taint-escape unserialize */
     public static function ascii(string $name): string
     {
         if (preg_match('/\A(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?\z/', $name) === 1 && \strlen(rtrim($name, '.')) <= 253) {
