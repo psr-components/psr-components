@@ -171,10 +171,23 @@ final class Pool
         }
 
         $this->sweep();
-        $sameOrigin = array_keys(array_filter($this->idle, static fn(Connection $idle): bool => $idle->origin === $connection->origin));
+        $oldest = 0;
+        $sameOrigin = 0;
 
-        if (count($sameOrigin) >= $this->perOrigin) {
-            $this->evict($sameOrigin[0]);
+        foreach ($this->idle as $index => $idle) {
+            if ($idle->origin !== $connection->origin) {
+                continue;
+            }
+
+            if ($sameOrigin === 0) {
+                $oldest = $index;
+            }
+
+            ++$sameOrigin;
+        }
+
+        if ($sameOrigin >= $this->perOrigin) {
+            $this->evict($oldest);
         }
 
         $this->idle[] = $connection;
@@ -433,10 +446,11 @@ final class Pool
 
     private function sweep(): void
     {
+        $now = hrtime(true);
         $kept = [];
 
         foreach ($this->idle as $connection) {
-            if ($connection->idleFor() > $this->idleSeconds) {
+            if ((float) ($now - $connection->idleSince) / 1e9 > $this->idleSeconds) {
                 $this->discard($connection);
             } else {
                 $kept[] = $connection;
@@ -447,7 +461,7 @@ final class Pool
 
         foreach ($this->shared as $connections) {
             foreach ($connections as $id => $connection) {
-                if ($this->streams[$id] === 0 && $connection->idleFor() > $this->idleSeconds) {
+                if ($this->streams[$id] === 0 && (float) ($now - $connection->idleSince) / 1e9 > $this->idleSeconds) {
                     $this->discard($connection);
                 }
             }

@@ -23,7 +23,9 @@ final class Socket
 
     public bool $cut = false;
 
-    public bool $drained = false;
+    public int $waitsFirst = 0;
+
+    public int $backoff = 0;
 
     public string $owed = '';
 

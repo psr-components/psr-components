@@ -277,6 +277,49 @@ it('waits first after a read that had to wait, answering null at its deadline, a
     expect($seen)->toBe(['first', null, true, true, 'late', null]);
 })->with(Backends::runners());
 
+it('waits first for a run of reads after a try that found nothing, a run that doubles with each such try up to 63, and tries first again once a try finds bytes or a read fills its limit', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        [$near, $far] = Pairs::sockets();
+        $operations = new StreamOperations();
+        $socket = $operations->adopt($near);
+
+        return Scope::open(static function (Scope $scope) use ($operations, $socket, $far): array {
+            $strand = Loop::strand() ?? throw new LogicException('no task');
+            $answer = static function (string $bytes) use ($scope, $operations, $socket, $far): ?string {
+                $reader = $scope->spawn(static fn(): ?string => $operations->read(Loop::strand() ?? throw new LogicException('no task'), $socket, 4, null));
+                Task::pass();
+                fwrite($far, $bytes);
+
+                return $reader->await();
+            };
+            $state = static fn(): array => [$socket->waitsFirst, $socket->backoff];
+            $seen = [$answer('a'), $state()];
+            $seen[] = $answer('b');
+            $seen[] = $state();
+            $seen[] = $answer('c');
+            $seen[] = $state();
+            $seen[] = $operations->read($strand, $socket, 4, 0);
+            $seen[] = $state();
+            $socket->waitsFirst = 0;
+            $socket->backoff = 40;
+            $seen[] = $answer('d');
+            $seen[] = $state();
+            $seen[] = $answer('e');
+            $seen[] = $state();
+            fwrite($far, 'abcdef');
+            Sockets::arrived($socket->stream, 'abcdef');
+            $seen[] = $operations->read($strand, $socket, 4, null);
+            $seen[] = $state();
+            $seen[] = $operations->read($strand, $socket, 4, null);
+            $seen[] = $state();
+
+            return $seen;
+        });
+    });
+
+    expect($seen)->toBe(['a', [1, 1], 'b', [0, 1], 'c', [3, 3], null, [3, 3], 'd', [63, 63], 'e', [62, 63], 'abcd', [0, 63], 'ef', [0, 0]]);
+})->with(Backends::runners());
+
 it('lets go of the poll context a driver of another process holds before it opens a socket', function (string $method): void {
     $operations = new StreamOperations();
     $listener = $operations->listen(Endpoint::tcp('127.0.0.1', 0, 'host', any: true), 16, false);
