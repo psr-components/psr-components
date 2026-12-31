@@ -12,6 +12,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Http3\ScriptedQuic;
+use PsrComponents\Http\Client\Tests\Support\Loopbacks;
 use PsrComponents\Http\Client\Tests\Support\Tasks;
 
 /** @return array{Connection, NetConnection} */
@@ -158,6 +159,38 @@ it('fails a write as Closed when the server has gone, and when the connection is
         [NetworkFailure::Closed, 'the connection was closed while the request was being sent', false, false],
     ]);
 });
+
+it('counts a request as sent once any of its bytes may have left: when the peer took part of it, on a secure connection when bytes were handed and none counted, and not on a plain connection lost before its first byte', function (bool $secure, bool $takesPart, bool $sent): void {
+    [$near, $peer] = Loopbacks::pair(1_024, $secure);
+    $connection = new Connection($secure ? 'https://a:443' : 'http://a:80', $near);
+    $failure = Tasks::run(static function () use ($connection, $peer, $takesPart): ?Failure {
+        if (!$takesPart) {
+            $peer->close();
+        } else {
+            Tasks::spawn(static function () use ($peer): void {
+                $peer->read(512, 5);
+                $peer->close();
+            });
+        }
+
+        try {
+            $connection->write(str_repeat('h', 8_192), Deadline::in(5));
+        } catch (Failure $failure) {
+            return $failure;
+        }
+
+        return null;
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Closed)
+        ->and($connection->wrote)->toBe($sent)
+        ->and($connection->reusable)->toBeFalse();
+})->with([
+    'plain, the peer takes part and is lost' => [false, true, true],
+    'plain, lost before its first byte' => [false, false, false],
+    'secure, the peer takes part and is lost' => [true, true, true],
+    'secure, lost with bytes handed and none counted' => [true, false, true],
+]);
 
 /** @return resource */
 function filledFile(int $bytes)

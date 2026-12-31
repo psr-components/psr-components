@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
+use PsrComponents\Async\Net\Connection as NetConnection;
+use PsrComponents\Async\Net\Tcp;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
 use PsrComponents\Http\Client\Exceptions\ResponseError;
 use PsrComponents\Http\Client\NetworkFailure;
+use PsrComponents\Http\Client\RetryingClient;
 use PsrComponents\Http\Client\Tests\Fixtures\UnsizedStream;
 use PsrComponents\Http\Client\Tests\Support\Reply;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tests\Support\TestServer;
 use PsrComponents\Http\Message\Request;
 
@@ -89,6 +93,56 @@ it('reports a server that closes while the body is being sent', function (): voi
     $error = networkFailureOf(fn() => new Client(timeout: 5)->sendRequest(new Request('POST', $server->uri(), [], str_repeat('x', 32 * 1_048_576))));
 
     expect($error->failure)->toBe(NetworkFailure::Closed)->and($error->sent)->toBeTrue();
+});
+
+function resettingServer(int &$accepted): int
+{
+    $listener = Tcp::listen('127.0.0.1', 0);
+    Tasks::spawn(static function () use ($listener, &$accepted): void {
+        while (($connection = $listener->accept()) instanceof NetConnection) {
+            ++$accepted;
+            $read = 0;
+
+            while ($read < 65_536 && ($bytes = $connection->read(65_536, 5)) !== null && $bytes !== '') {
+                $read += strlen($bytes);
+            }
+
+            $connection->close();
+        }
+    });
+
+    return (int) $listener->port;
+}
+
+function bigHeadPost(int $port): Request
+{
+    return new Request('POST', "http://127.0.0.1:{$port}/charge", ['X-Big' => str_repeat('a', 8 * 1_048_576)], 'pay=1');
+}
+
+it('reports a POST whose large head the server read in part before it reset the connection as sent', function (): void {
+    $accepted = 0;
+    $error = Tasks::run(static function () use (&$accepted): NetworkError {
+        $port = resettingServer($accepted);
+
+        return networkFailureOf(static fn() => new Client(timeout: 10)->sendRequest(bigHeadPost($port)));
+    });
+
+    expect($error->failure)->toBe(NetworkFailure::Closed)
+        ->and($error->sent)->toBeTrue()
+        ->and($accepted)->toBe(1);
+});
+
+it('does not send again a POST whose large head the server read in part before it reset the connection', function (): void {
+    $accepted = 0;
+    $error = Tasks::run(static function () use (&$accepted): NetworkError {
+        $port = resettingServer($accepted);
+
+        return networkFailureOf(static fn() => new RetryingClient(new Client(timeout: 10), retries: 3, baseDelay: 0.01, maxDelay: 0.01)->sendRequest(bigHeadPost($port)));
+    });
+
+    expect($error->failure)->toBe(NetworkFailure::Closed)
+        ->and($error->sent)->toBeTrue()
+        ->and($accepted)->toBe(1);
 });
 
 it('reports a response its factory cannot build', function (): void {
