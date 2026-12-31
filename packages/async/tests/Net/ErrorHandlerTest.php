@@ -6,6 +6,7 @@ use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\Tcp;
@@ -263,13 +264,13 @@ it('refuses a datagram too long to send under an application handler that return
     expect($refused?->option)->toBe('datagram')->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
-it('throws ConnectFailed for a send the system refuses under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
-    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?ConnectFailed {
+it('throws PeerUnreachable for a send the system refuses under an application handler that returns true, and calls it for nothing', function (Closure $run): void {
+    [$failed, $warnings] = Handled::warnings(static fn(): mixed => $run(static function (): ?PeerUnreachable {
         $udp = Udp::bind('127.0.0.1', 0);
 
         try {
             $udp->send('x', '[::1]:9', timeout: 1);
-        } catch (ConnectFailed $failed) {
+        } catch (PeerUnreachable $failed) {
             return $failed;
         } finally {
             $udp->close();
@@ -278,7 +279,7 @@ it('throws ConnectFailed for a send the system refuses under an application hand
         return null;
     }));
 
-    expect($failed)->toBeInstanceOf(ConnectFailed::class)->and($warnings)->toBe([]);
+    expect($failed)->toBeInstanceOf(PeerUnreachable::class)->and($warnings)->toBe([]);
 })->with(Backends::runners());
 
 it('throws ConnectFailed for a UDP destination refused at once under an application handler that returns true, and calls it for nothing', function (Closure $run): void {

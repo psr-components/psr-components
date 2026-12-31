@@ -7,6 +7,7 @@ use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
+use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Internal\Loop;
@@ -424,19 +425,27 @@ it('refuses a datagram the system cannot send whole', function (Closure $run): v
     });
 })->with(Binds::runners());
 
-it('throws ConnectFailed when the system refuses a send', function (Closure $run): void {
-    $run(static function (): void {
+it('throws PeerUnreachable when the system refuses a send from a bound socket, and sends to another peer afterwards', function (Closure $run): void {
+    $seen = $run(static function (): array {
         $udp = Udp::bind('127.0.0.1', 0);
+        $peer = Udp::bind('127.0.0.1', 0);
+        $failed = null;
 
-        expect(static fn() => $udp->send('x', '[::1]:9', timeout: 1))->toThrow(static function (ConnectFailed $failed): void {
-            expect($failed->port)->toBe(9)
-                ->and(array_keys($failed->answers))->toBe(['::1'])
-                ->and($failed->answers['::1'])->not->toBe('')->not->toContain('stream_socket_sendto')->not->toEndWith("\n");
-        });
+        try {
+            $udp->send('x', '[::1]:9', timeout: 1);
+        } catch (PeerUnreachable $refused) {
+            $failed = $refused;
+        }
+
+        $after = [$udp->send('y', $peer->local, timeout: 1), $peer->receive(1)];
+
+        return [$failed?->address, $failed?->port, $failed?->reason, $after];
     });
+
+    expect([$seen[0], $seen[1]])->toBe(['::1', 9])->and($seen[2])->not->toBe('')->not->toContain('stream_socket_sendto')->not->toEndWith("\n")->and($seen[3])->toBe([true, 'y']);
 })->with(Binds::runners());
 
-it('is told that a connected peer is not there', function (Closure $run): void {
+it('is told by a later send that a connected peer is not there, and sends again after it', function (Closure $run): void {
     $seen = $run(static function (): array {
         $closed = Udp::bind('127.0.0.1', 0);
         $port = (int) substr((string) strrchr($closed->local, ':'), 1);
@@ -450,15 +459,15 @@ it('is told that a connected peer is not there', function (Closure $run): void {
             try {
                 $client->send('x', timeout: 1);
                 Task::sleep(0.001);
-            } catch (ConnectFailed $refused) {
+            } catch (PeerUnreachable $refused) {
                 $failed = $refused;
             }
         }
 
-        return [$first, $failed?->port === $port, $failed === null ? null : array_keys($failed->answers)];
+        return [$first, $failed?->address, $failed?->port === $port, $failed?->reason, $client->send('x', timeout: 1)];
     });
 
-    expect($seen)->toBe([true, true, ['127.0.0.1']]);
+    expect($seen)->toBe([true, '127.0.0.1', true, 'Connection refused', true]);
 })->with(Binds::runners());
 
 it('throws SocketClosed from a receive with no timeout whose datagram arrives as a task woken before it closes the socket', function (Closure $run): void {
@@ -505,12 +514,12 @@ it('keys a refused send on a connected socket it did not connect itself by the a
             try {
                 $client->send('x', timeout: 1);
                 Task::sleep(0.001);
-            } catch (ConnectFailed $refused) {
+            } catch (PeerUnreachable $refused) {
                 $failed = $refused;
             }
         }
 
-        return [$client->remote === "127.0.0.1:{$port}", $failed?->port === $port, $failed === null ? null : array_keys($failed->answers)];
+        return [$client->remote === "127.0.0.1:{$port}", $failed?->port === $port, $failed === null ? null : [$failed->address]];
     });
 
     expect($seen)->toBe([true, true, ['127.0.0.1']]);

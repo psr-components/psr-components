@@ -10,6 +10,7 @@ use PsrComponents\Async\Exceptions\ConnectionLost;
 use PsrComponents\Async\Exceptions\InvalidOption;
 use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\MissingExtension;
+use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Exceptions\TlsFailed;
 use PsrComponents\Async\Net\TlsClient;
@@ -179,13 +180,13 @@ final readonly class StreamOperations implements Operations
 
             if (!Warnings::full($warning)) {
                 if ($to instanceof Endpoint) {
-                    throw new ConnectFailed($to->port, [$to->address => $warning]);
+                    throw new PeerUnreachable($to->address, $to->port ?? 0, $warning);
                 }
 
                 $peer = (string) $socket->remote;
                 $cut = (int) strrpos($peer, ':');
 
-                throw new ConnectFailed((int) substr($peer, $cut + 1), [trim(substr($peer, 0, $cut), '[]') => $warning]);
+                throw new PeerUnreachable(trim(substr($peer, 0, $cut), '[]'), (int) substr($peer, $cut + 1), $warning);
             }
 
             if (!self::pause($strand, $socket, $fulls, $until)) {
