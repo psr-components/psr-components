@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Scope;
+use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Dns\Events\QuestionAnswered;
@@ -88,6 +89,15 @@ function systemPeer(string $family, ?Closure $script = null): Closure
 function systemAsked(MdnsPeer|ResolvedPeer $peer): int
 {
     return $peer instanceof MdnsPeer ? count($peer->requests) : count($peer->calls);
+}
+
+function systemEnded(MdnsPeer|ResolvedPeer $peer): int
+{
+    for ($waited = 0; $peer->ended < systemAsked($peer) && $waited < 1_000; ++$waited) {
+        Task::sleep(0.001);
+    }
+
+    return $peer->ended;
 }
 
 /** @return list<string> */
@@ -396,4 +406,26 @@ it('ends a lookup in flight at the service or at the name servers behind it with
 })->with(Backends::runners())->with([
     'at the service' => [static fn(array $request): ?array => null, false],
     'at the name servers behind it' => [static fn(array $request): array => [MdnsPeer::code(-65540)], true],
+]);
+
+it('returns IPv4 50 ms after it through each service while IPv6 stays silent, and ends the pending request', function (Closure $run, string $family, Closure $script): void {
+    [$result, $elapsed, $ended, $asked] = $run(static function () use ($family, $script): array {
+        Platform::$override = Machine::make($family, resolvConf: "nameserver 127.0.0.1\n");
+
+        return systemPeer($family, $script)(static function (MdnsPeer|ResolvedPeer $peer): array {
+            $dns = Resolver::system(serverTimeout: 5, clock: new FakeClock());
+            $began = hrtime(true);
+            $result = $dns->resolve('example.com');
+            $elapsed = (hrtime(true) - $began) / 1_000_000_000;
+
+            return [$result, $elapsed, systemEnded($peer), systemAsked($peer)];
+        });
+    });
+
+    expect($result)->toBe(['192.0.2.1'])
+        ->and($elapsed)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5)
+        ->and($ended)->toBeGreaterThanOrEqual(1)->toBe($asked);
+})->with(Backends::runners())->with([
+    'mDNSResponder' => ['Darwin', static fn(array $request): array => [MdnsPeer::code(0), MdnsPeer::reply(72, 0x2, 0, 0, $request['name'] . '.', 1, (string) inet_pton('192.0.2.1'), 60)]],
+    'systemd-resolved' => ['Linux', static fn(string $method, array $parameters): ?array => $parameters['family'] === 2 ? systemResolved()($method, $parameters) : null],
 ]);

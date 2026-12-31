@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Psr\EventDispatcher\EventDispatcherInterface;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\TimedOut;
+use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
@@ -20,6 +21,7 @@ use PsrComponents\Dns\Internal\Names;
 use PsrComponents\Dns\Internal\Order;
 use PsrComponents\Dns\Internal\Platform;
 use PsrComponents\Dns\Record\A;
+use PsrComponents\Dns\Record\Aaaa;
 use PsrComponents\Dns\Record\Ptr;
 use PsrComponents\Dns\RecordInterface;
 use PsrComponents\Dns\Resolver;
@@ -67,6 +69,30 @@ function resolverSeen(mixed $value): mixed
 function resolverExists(FakeEventDispatcher $events): array
 {
     return array_map(static fn(object $event): ?bool => $event instanceof QuestionAnswered ? $event->exists : null, $events->dispatched());
+}
+
+function resolverDelayed(NameServer $server, ?FakeEventDispatcher $events = null): Resolver
+{
+    return new Resolver(servers: [$server->server], serverTimeout: 5, attempts: 1, hosts: false, events: $events);
+}
+
+/** @return array{mixed, float} */
+function resolverTimed(Closure $call): array
+{
+    $began = hrtime(true);
+    $result = $call();
+
+    return [$result, (hrtime(true) - $began) / 1_000_000_000];
+}
+
+function resolverLate(Scope $scope, string $bytes): Closure
+{
+    return static function (Udp $udp, string $from) use ($scope, $bytes): void {
+        $scope->spawn(static function () use ($udp, $from, $bytes): void {
+            Task::sleep(0.5);
+            $udp->send($bytes, $from);
+        });
+    };
 }
 
 it('implements the candidate interface', function (): void {
@@ -187,6 +213,97 @@ it('asks one question for a name written with and without its trailing dot', fun
 
     expect($seen)->toBe([['2001:db8::1', '192.0.2.1'], ['2001:db8::1', '192.0.2.1'], 1, [['example.com', 1], ['example.com', 28]]]);
 })->with(Backends::runners());
+
+it('returns the IPv4 addresses alone 50 ms after a positive IPv4 answer while IPv6 stays silent, well inside a serverTimeout of 5 s', function (Closure $run): void {
+    [$result, $elapsed] = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): ?string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : null,
+        static fn(NameServer $server): array => resolverTimed(static fn(): array => resolverDelayed($server)->resolve('example.com')),
+    ));
+
+    expect($result)->toBe(['192.0.2.1'])->and($elapsed)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(0.5);
+})->with(Backends::runners());
+
+it('returns both families when IPv6 answers right after IPv4, inside the 50 ms', function (Closure $run): void {
+    $result = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : $query->reply()->aaaa('2001:db8::1')->bytes(),
+        static fn(NameServer $server): array => resolverDelayed($server)->resolve('example.com'),
+    ));
+
+    expect($result)->toBe(['2001:db8::1', '192.0.2.1']);
+})->with(Backends::runners());
+
+it('waits as long as IPv6 takes, here 0.5 s, when IPv4 answers with no address or fails', function (Closure $run, Closure $four): void {
+    [$result, $elapsed] = $run(static fn(): array => Scope::open(static fn(Scope $scope): array => NameServer::serve(
+        static fn(Query $query): string|Closure => $query->type === 1 ? $four($query) : resolverLate($scope, $query->reply()->aaaa('2001:db8::1')->bytes()),
+        static fn(NameServer $server): array => resolverTimed(static fn(): array => resolverDelayed($server)->resolve('example.com')),
+    )));
+
+    expect($result)->toBe(['2001:db8::1'])->and($elapsed)->toBeGreaterThanOrEqual(0.5);
+})->with(Backends::runners())->with([
+    'no address' => [static fn(Query $query): string => $query->reply()->bytes()],
+    'a failure' => [static fn(Query $query): string => $query->reply()->rcode(2)->bytes()],
+]);
+
+it('waits for IPv4, here 0.5 s, when IPv6 answers first', function (Closure $run): void {
+    [$result, $elapsed] = $run(static fn(): array => Scope::open(static fn(Scope $scope): array => NameServer::serve(
+        static fn(Query $query): string|Closure => $query->type === 1 ? resolverLate($scope, $query->reply()->a('192.0.2.1')->bytes()) : $query->reply()->aaaa('2001:db8::1')->bytes(),
+        static fn(NameServer $server): array => resolverTimed(static fn(): array => resolverDelayed($server)->resolve('example.com')),
+    )));
+
+    expect($result)->toBe(['2001:db8::1', '192.0.2.1'])->and($elapsed)->toBeGreaterThanOrEqual(0.5);
+})->with(Backends::runners());
+
+it('serves IPv4 from its cache and asks IPv6 again at the next resolve() of a name whose IPv6 it let go', function (Closure $run): void {
+    [$first, $second, $questions] = $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): ?string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : null,
+        static function (NameServer $server): array {
+            $dns = resolverDelayed($server);
+
+            return [$dns->resolve('example.com'), $dns->resolve('example.com'), resolverQuestions($server)];
+        },
+    ));
+
+    expect($first)->toBe(['192.0.2.1'])
+        ->and($second)->toBe(['192.0.2.1'])
+        ->and($questions)->toBe([['example.com', 1], ['example.com', 28], ['example.com', 28]]);
+})->with(Backends::runners());
+
+it('leaves no question running once resolve() has returned IPv4 alone: the run ends within 0.5 s of a serverTimeout of 5 s and no event follows', function (Closure $run, int $callers): void {
+    $events = new FakeEventDispatcher();
+    [[$results, $atReturn], $elapsed] = resolverTimed(static fn(): array => $run(static fn(): array => NameServer::serve(
+        static fn(Query $query): ?string => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : null,
+        static function (NameServer $server) use ($events, $callers): array {
+            $dns = resolverDelayed($server, $events);
+            $results = Scope::all(array_fill(0, $callers, static fn(): array => $dns->resolve('example.com')));
+
+            return [$results, count($events->dispatched())];
+        },
+    )));
+    $eventsAfterReturn = array_slice($events->dispatched(), $atReturn);
+
+    expect($results)->toBe(array_fill(0, $callers, ['192.0.2.1']))->and($elapsed)->toBeLessThan(0.5)->and($eventsAfterReturn)->toBe([]);
+})->with(Backends::runners())->with([
+    'one resolve()' => 1,
+    'two resolve() of the name at once, the second sharing both questions of the first' => 2,
+]);
+
+it('keeps answering a query() for AAAA that shares the question resolve() let go, the AAAA answer 0.5 s late', function (Closure $run, bool $resolveFirst): void {
+    ['resolved' => $resolved, 'queried' => $queried] = $run(static fn(): array => Scope::open(static fn(Scope $scope): array => NameServer::serve(
+        static fn(Query $query): string|Closure => $query->type === 1 ? $query->reply()->a('192.0.2.1')->bytes() : resolverLate($scope, $query->reply()->aaaa('2001:db8::1')->bytes()),
+        static function (NameServer $server) use ($resolveFirst): array {
+            $dns = resolverDelayed($server);
+            $resolve = static fn(): array => $dns->resolve('example.com');
+            $query = static fn(): array => $dns->query('example.com', Type::Aaaa);
+
+            return Scope::all($resolveFirst ? ['resolved' => $resolve, 'queried' => $query] : ['queried' => $query, 'resolved' => $resolve]);
+        },
+    )));
+
+    expect($resolved)->toBe(['192.0.2.1'])->and(array_map(static fn(RecordInterface $record): string => $record instanceof Aaaa ? $record->address : '', $queried))->toBe(['2001:db8::1']);
+})->with(Backends::runners())->with([
+    'resolve() asks first, so query() leads the question once resolve() lets it go' => true,
+    'query() asks first and leads the question throughout' => false,
+]);
 
 it('answers the special names and IP addresses without asking a server or dispatching an event', function (Closure $run, Closure $call, mixed $result): void {
     $events = new FakeEventDispatcher();
