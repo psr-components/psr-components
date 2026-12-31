@@ -121,9 +121,18 @@ final readonly class Dial
     }
 
     /** @param non-empty-list<string> $addresses */
-    public function ensureTimeLeft(array $addresses): void
+    public function ensureTimeLeft(array $addresses): float
     {
-        $this->left($addresses);
+        return $this->left($addresses);
+    }
+
+    public function afterLookup(float $left): string
+    {
+        $used = $this->connectTimeout - $left;
+
+        return $this->byRequest || $used < 0.01
+            ? $this->within($left)
+            : sprintf("within the %s seconds connectTimeout's %s left after a lookup of %s seconds. Raise connectTimeout", round($left, 3), $this->connectTimeout, round($used, 3));
     }
 
     /** @param non-empty-list<string> $addresses */

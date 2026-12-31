@@ -14,6 +14,7 @@ use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+use PsrComponents\Http\Client\Internal\Quote;
 use PsrComponents\Http\Client\Internal\TlsClients;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tls;
@@ -56,16 +57,16 @@ final readonly class Connector
     {
         $dial = Dial::to($uri, $connectTimeout, $deadline);
 
-        return self::handshake($uri, $dial, $dial->addresses($resolver)[0], $tls, $connectTimeout, $dialed, $transport);
+        return self::handshake($uri, $dial, $dial->addresses($resolver)[0], $tls, $dialed, $transport);
     }
 
     /**
      * @param (Closure(QuicConnection): void)|null $dialed
      * @param (Closure(string, string, int, Tls, list<string>, Closure(int): string): QuicConnection)|null $transport
      */
-    public static function handshake(UriInterface $uri, Dial $dial, string $address, Tls $tls, float $connectTimeout, ?Closure $dialed = null, ?Closure $transport = null): Connection
+    public static function handshake(UriInterface $uri, Dial $dial, string $address, Tls $tls, ?Closure $dialed = null, ?Closure $transport = null): Connection
     {
-        $dial->ensureTimeLeft([$address]);
+        $left = $dial->ensureTimeLeft([$address]);
         $host = TlsClients::certificateHost($dial->host);
         $quic = $transport instanceof Closure
             ? $transport($address, $host, $dial->port, $tls, ['h3'], ErrorCode::describe(...))
@@ -79,7 +80,7 @@ final readonly class Connector
             $established = true;
         } catch (Failure $error) {
             throw $error->failure === NetworkFailure::Timeout
-                ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d%s did not finish within %s seconds. Check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', $dial->host, $dial->port, $address === $dial->host ? '' : " ({$address})", $connectTimeout, $dial->port))
+                ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d%s did not finish %s, or check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', Quote::text($dial->host), $dial->port, $address === $dial->host ? '' : " ({$address})", $dial->afterLookup($left), $dial->port))
                 : $error;
         } finally {
             if (!$established) {
