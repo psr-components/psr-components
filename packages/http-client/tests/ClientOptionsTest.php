@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Http3;
+use PsrComponents\Http\Client\Internal\Io\Resolvers;
 use PsrComponents\Http\Client\Internal\Tls13\Capabilities;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -42,6 +44,15 @@ it('rejects options it cannot honour', function (Closure $make, string $option, 
 it('accepts its defaults and a redirect limit of zero', function (): void {
     expect(new Client())->toBeInstanceOf(Client::class)
         ->and(new Client(redirects: 0, timeout: 0.5, connectTimeout: 0.25))->toBeInstanceOf(Client::class);
+});
+
+it('takes any ResolverInterface as resolver, and the process\'s shared one when none is given', function (): void {
+    $fake = new FakeResolver();
+    $resolver = new ReflectionProperty(Client::class, 'resolver');
+
+    expect($resolver->getValue(new Client(resolver: $fake)))->toBe($fake)
+        ->and($resolver->getValue(new Client()))->toBe(Resolvers::shared())
+        ->and($resolver->getValue(new Client()))->toBe(Resolvers::shared());
 });
 
 it('builds an Http3::Only client on this PHP', function (): void {

@@ -14,6 +14,7 @@ use PsrComponents\Http\Client\Internal\Http2\FrameType;
 use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
+use PsrComponents\Http\Client\Internal\Io\Resolvers;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\H2;
 use PsrComponents\Http\Client\Tests\Support\Reply;
@@ -27,7 +28,7 @@ afterEach(fn() => TestServer::stopAll());
 
 function h2Connection(TestServer $server): Connection
 {
-    return Connector::open(new Request('GET', $server->uri())->getUri(), new Tls(), 5, Deadline::in(5), Http2::PriorKnowledge);
+    return Connector::open(new Request('GET', $server->uri())->getUri(), new Tls(), Resolvers::shared(), 5, Deadline::in(5), Http2::PriorKnowledge);
 }
 
 function multiplexed(TestServer $server, array $requests, ?Connection $connection = null, ?Closure $meanwhile = null): array

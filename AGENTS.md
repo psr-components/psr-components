@@ -54,7 +54,7 @@ A package is published when `.github/workflows/split.yml` has a job for it. CI's
 ## Rules every package follows
 
 - PHP `^8.5`; licence `["MIT", "Apache-2.0"]` with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.
-- Runtime `require` keys only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`. Public signatures use PSR interfaces, never another package's classes; the one exception is `dns`, whose own signatures also use its own interfaces (`ResolverInterface`, `RecordInterface`, `ResolverExceptionInterface` and `NameNotFoundExceptionInterface`), a candidate for a PSR.
+- Runtime `require` keys only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`. Public signatures use PSR interfaces, never another package's classes; the one exception is dns's own interfaces (`ResolverInterface`, `RecordInterface`, `ResolverExceptionInterface` and `NameNotFoundExceptionInterface`), a candidate for a PSR, which dns's signatures and its siblings' may use, as `Client`'s `resolver` does.
 - One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
 - Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.11.x-dev"}}`; sibling constraints are `^0.11`, and `packages/all` requires its packages at `~0.11.0`. A release bumps all three in every manifest. `VERSIONING.md` defines what a release may change; `SECURITY.md` is the vulnerability policy.
 - Only the latest major of each `psr/*` package.

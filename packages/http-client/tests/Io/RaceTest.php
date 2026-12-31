@@ -9,6 +9,7 @@ use PsrComponents\Http\Client\Internal\Io\Connection;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Race;
+use PsrComponents\Http\Client\Internal\Io\Resolvers;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Counter;
 use PsrComponents\Http\Client\Tests\Support\Http3\H3Server;
@@ -32,7 +33,7 @@ it('waits 250 ms for QUIC before it starts TCP', function (): void {
 it('returns the QUIC connection when the server answers over UDP and never opens TCP', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], []);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -45,7 +46,7 @@ it('starts TCP after 250 ms when UDP is silent, returns it and marks the origin 
     $pair = Pair::silent(static fn(int $port): array => [[]]);
     $broken = new Counter();
     $started = hrtime(true);
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $elapsed = (hrtime(true) - $started) / 1e9;
     $protocol = $connection->protocol;
     $connection->close();
@@ -59,7 +60,7 @@ it('starts TCP after 250 ms when UDP is silent, returns it and marks the origin 
 it('does not mark the origin broken when TCP wins while the QUIC server has answered', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], stallHandshake: true);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -71,7 +72,7 @@ it('opens TCP at once and marks the origin broken when nothing listens on the UD
     $pair = Pair::refused(static fn(int $port): array => [[]]);
     $broken = new Counter();
     $started = hrtime(true);
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $elapsed = (hrtime(true) - $started) / 1e9;
     $protocol = $connection->protocol;
     $connection->close();
@@ -84,7 +85,7 @@ it('opens TCP at once and marks the origin broken when nothing listens on the UD
 it('falls back to TCP and marks the origin broken when it rejects the HTTP/3 certificate', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[]], [], trusted: false);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -94,7 +95,7 @@ it('falls back to TCP and marks the origin broken when it rejects the HTTP/3 cer
 
 it('negotiates only HTTP/1.1 over the TCP it falls back to when HTTP/2 is off', function (): void {
     $pair = Pair::silent(static fn(int $port): array => [[]]);
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Off, new Counter()(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Off, new Counter()(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -104,7 +105,7 @@ it('negotiates only HTTP/1.1 over the TCP it falls back to when HTTP/2 is off', 
 it('returns QUIC when it finishes first after TCP started, and closes the TCP attempt', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::noHandshake()]], [], handshakeDelayMs: 400);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -116,7 +117,7 @@ it('returns QUIC when it finishes first after TCP started, and closes the TCP at
 it('waits for a slow QUIC handshake when TCP is refused, without marking the origin broken', function (): void {
     $server = H3Server::start([], handshakeDelayMs: 400);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($server->uri()), $server->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($server->uri()), $server->tls(), Resolvers::shared(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -132,7 +133,7 @@ it("throws TCP's failure and marks the origin broken when both refuse", function
     $broken = new Counter();
     $failure = Tasks::run(static function () use ($port, $broken): ?Failure {
         try {
-            Race::connect(new Uri('https://127.0.0.1:' . $port . '/'), Tls::insecure(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+            Race::connect(new Uri('https://127.0.0.1:' . $port . '/'), Tls::insecure(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -150,7 +151,7 @@ it("marks the origin broken when QUIC fails after TCP started, and throws TCP's 
     $broken = new Counter();
     $failure = Tasks::run(static function () use ($pair, $broken): ?Failure {
         try {
-            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+            Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -166,7 +167,7 @@ it("marks the origin broken when QUIC fails after TCP started, and throws TCP's 
 it('marks the origin broken when QUIC fails after TCP started, and returns TCP when it connects later', function (): void {
     $pair = Pair::start(static fn(int $port): array => [[Reply::handshakeAfter(3_500_000)]], [], trusted: false, handshakeDelayMs: 400);
     $broken = new Counter();
-    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
+    $connection = Tasks::run(static fn(): Connection => Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 5, Deadline::in(10), Http2::Negotiate, $broken(...)));
     $protocol = $connection->protocol;
     $connection->close();
 
@@ -180,7 +181,7 @@ it("waits for QUIC when TCP is refused, then marks the origin broken and throws 
     $started = hrtime(true);
     $failure = Tasks::run(static function () use ($server, $broken): ?Failure {
         try {
-            Race::connect(new Uri($server->uri()), $server->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+            Race::connect(new Uri($server->uri()), $server->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -200,7 +201,7 @@ it("marks the origin broken when UDP stays silent until the caller's own deadlin
     $broken = new Counter();
     $failure = Tasks::run(static function () use ($pair, $broken, $timeout): ?Failure {
         try {
-            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
+            Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -217,7 +218,7 @@ it("does not mark the origin broken when the QUIC server answered but the caller
     $broken = new Counter();
     $failure = Tasks::run(static function () use ($pair, $broken, $timeout): ?Failure {
         try {
-            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
+            Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in($timeout), Http2::Negotiate, $broken(...));
         } catch (Failure $caught) {
             return $caught;
         }
@@ -236,7 +237,7 @@ it('closes both attempts without marking the origin broken when its caller is ca
         $thrown = null;
         $caller = Tasks::spawn(static function () use ($pair, $broken, &$thrown): void {
             try {
-                Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+                Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
             } catch (Cancelled $cancelled) {
                 $thrown = $cancelled;
 
@@ -273,7 +274,7 @@ it('cancels both attempts without marking the origin broken when a sibling task 
                 throw new RuntimeException('another task failed');
             });
 
-            return Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
+            return Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $broken(...));
         });
     } catch (RuntimeException $caught) {
         $error = $caught;
@@ -297,7 +298,7 @@ it('closes the connection that won when its caller is cancelled before the race 
             };
 
             try {
-                Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, $cancel);
+                Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, $cancel);
             } catch (Cancelled $cancelled) {
                 $thrown = $cancelled;
 
@@ -327,7 +328,7 @@ it('fails only its caller when an attempt throws something other than a Failure,
         $error = null;
 
         try {
-            Race::connect(new Uri($pair->uri()), $pair->tls(), 2, Deadline::in(5), Http2::Negotiate, static fn(): never => throw new LogicException('the Alt-Svc cache broke'));
+            Race::connect(new Uri($pair->uri()), $pair->tls(), Resolvers::shared(), 2, Deadline::in(5), Http2::Negotiate, static fn(): never => throw new LogicException('the Alt-Svc cache broke'));
         } catch (LogicException $caught) {
             $error = $caught;
         }

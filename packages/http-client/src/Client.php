@@ -16,6 +16,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
 use PsrComponents\Clock\SystemClock;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Http\Client\Exceptions\InvalidOption;
 use PsrComponents\Http\Client\Exceptions\NetworkError;
 use PsrComponents\Http\Client\Exceptions\RequestError;
@@ -29,6 +30,7 @@ use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Pool;
 use PsrComponents\Http\Client\Internal\Io\Race;
+use PsrComponents\Http\Client\Internal\Io\Resolvers;
 use PsrComponents\Http\Client\Internal\Options;
 use PsrComponents\Http\Client\Internal\Redirects;
 use PsrComponents\Http\Client\Internal\RequestValidator;
@@ -50,6 +52,8 @@ final readonly class Client implements ClientInterface
 
     private ?Registry $registry;
 
+    private ResolverInterface $resolver;
+
     /** @param list<string> $credentialHeaders */
     public function __construct(
         private float $connectTimeout = 10,
@@ -66,6 +70,7 @@ final readonly class Client implements ClientInterface
         array $credentialHeaders = [],
         private Http3 $http3 = Http3::Off,
         ?CacheInterface $altSvc = null,
+        ?ResolverInterface $resolver = null,
     ) {
         if (!is_finite($timeout)) {
             throw new InvalidOption('timeout', sprintf('must be a finite number of seconds; got %s. Pass a number of seconds, such as 30', var_export($timeout, true)));
@@ -109,6 +114,7 @@ final readonly class Client implements ClientInterface
         $this->exchange = new Exchange($responseFactory, $streamFactory, extension_loaded('zlib'), $maxBodySize, $maxCompressionRatio, $credentials);
         $this->follow = new Redirects($streamFactory, $credentials);
         $this->registry = $http3 === Http3::Negotiate && $problem === null ? new Registry($altSvc) : null;
+        $this->resolver = $resolver ?? Resolvers::shared();
         $this->pool = new Pool(perOrigin: $connectionsPerOrigin, http2: $http2, credentials: $credentials, http3: $http3 === Http3::Negotiate && $problem !== null ? Http3::Off : $http3);
     }
 
@@ -237,8 +243,8 @@ final readonly class Client implements ClientInterface
             $registry = $this->registry;
             $connection = match (true) {
                 $this->http3 === Http3::Only => Connector::quic($request->getUri(), $this->tls, $this->connectTimeout, $deadline),
-                $registry instanceof Registry && str_starts_with($origin, 'https://') && $registry->usable($origin) => Race::connect($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2, static fn() => $registry->broken($origin)),
-                default => Connector::open($request->getUri(), $this->tls, $this->connectTimeout, $deadline, $this->http2),
+                $registry instanceof Registry && str_starts_with($origin, 'https://') && $registry->usable($origin) => Race::connect($request->getUri(), $this->tls, $this->resolver, $this->connectTimeout, $deadline, $this->http2, static fn() => $registry->broken($origin)),
+                default => Connector::open($request->getUri(), $this->tls, $this->resolver, $this->connectTimeout, $deadline, $this->http2),
             };
             $this->pool->opened($connection);
             $opened = true;

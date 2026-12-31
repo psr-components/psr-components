@@ -6,6 +6,7 @@ namespace PsrComponents\Http\Client\Internal\Io;
 
 use Closure;
 use Psr\Http\Message\UriInterface;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
@@ -27,7 +28,7 @@ final readonly class Connector
         return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
     }
 
-    public static function open(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
+    public static function open(UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
     {
         $secure = strtolower($uri->getScheme()) === 'https';
         $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));

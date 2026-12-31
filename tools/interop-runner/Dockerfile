@@ -10,6 +10,7 @@ WORKDIR /app
 
 COPY packages/clock/src packages/clock/src
 COPY packages/async/src packages/async/src
+COPY packages/dns/src packages/dns/src
 COPY packages/http-message/src packages/http-message/src
 COPY packages/http-factory/src packages/http-factory/src
 COPY packages/http-client/src packages/http-client/src
