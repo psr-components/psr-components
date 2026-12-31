@@ -19,6 +19,7 @@ use PsrComponents\Async\Task;
 use PsrComponents\Async\Testing\Loopback;
 use PsrComponents\Async\Tests\Support\Certificates as AsyncCertificates;
 use PsrComponents\Async\Tests\Support\Sockets;
+use PsrComponents\Async\Tests\Support\Tls as AsyncTls;
 use PsrComponents\Http\Client\Client;
 use PsrComponents\Http\Client\Internal\BodySink;
 use PsrComponents\Http\Client\Internal\Decoder;
@@ -713,6 +714,62 @@ it('keeps the connection working after a request times out in its flush: once th
 
     expect([$first instanceof Failure ? [$first->failure, $first->sent] : $first, $session->closed(), is_array($second) ? (string) $second[0] : $second, $connection->reusable])->toBe([[NetworkFailure::Timeout, true], false, '200', true])
         ->and($control)->toBe([[FrameType::Headers, 1], [FrameType::RstStream, 1], [FrameType::Headers, 3]]);
+});
+
+it('keeps a TLS connection on 16 KiB socket buffers working while requests time out in their flush to a slowly reading server: the uploads beside them and the next request get their responses', function (): void {
+    if (!extension_loaded('sockets')) {
+        $this->markTestSkipped('ext-sockets is not loaded, so the socket buffers cannot be made small');
+    }
+
+    $certificate = AsyncCertificates::issue(['localhost']);
+    [$shorts, $longs, $last, $closed] = Tasks::run(static function () use ($certificate): array {
+        [$client, , $far] = Scope::open(static fn(Scope $scope): array => AsyncTls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both, alpn: ['h2']), ['local_cert' => $certificate->both, 'alpn_protocols' => 'h2'], buffers: 16_384));
+        $session = new Session(new Connection('https://localhost:443', $client, '2'));
+        fwrite($far, H2::settings([4 => 0x7fffffff]) . H2::windowUpdate(0, 0x7fffffff - 65_535));
+        $fast = false;
+        Tasks::spawn(static function () use ($far, &$fast): void {
+            $written = '';
+            $offset = 24;
+
+            for (;;) {
+                $bytes = (string) @fread($far, $fast ? 65_536 : 3_000);
+                $written .= $bytes;
+
+                while (strlen($written) >= 24 && ($frame = new Frames()->decode($written, $offset, 16_777_215)) instanceof Frame) {
+                    if (in_array($frame->type, [FrameType::Data, FrameType::Headers], true) && $frame->has(Frame::END_STREAM)) {
+                        fwrite($far, H2::response($frame->stream, 200));
+                    }
+                }
+
+                $bytes === '' || !$fast ? Task::sleep(0.002) : Task::pass();
+            }
+        });
+        $upload = static function (float $timeout, int $chunks) use ($session): Throwable|array {
+            $sent = 0;
+
+            return sessionSend($session, $timeout, static function () use (&$sent, $chunks): ?string {
+                return $sent++ < $chunks ? str_repeat('w', 16_384) : null;
+            }, 'POST');
+        };
+        $long = [Tasks::spawn(static fn(): Throwable|array => $upload(20, 64)), Tasks::spawn(static fn(): Throwable|array => $upload(20, 64))];
+        $shorts = [];
+
+        for ($round = 0; $round < 8; ++$round) {
+            $short = $upload(0.05, 4_096);
+            $shorts[] = $short instanceof Failure ? [$short->failure, $short->sent] : $short;
+        }
+
+        $fast = true;
+        $longs = array_map(static fn(Task $task): mixed => ($result = $task->await()) instanceof Throwable ? $result::class . ': ' . $result->getMessage() : (string) $result[0], $long);
+        $last = sessionSend($session, 5);
+
+        return [$shorts, $longs, $last instanceof Throwable ? $last::class . ': ' . $last->getMessage() : (string) $last[0], $session->closed()];
+    });
+
+    expect($shorts)->toBe(array_fill(0, 8, [NetworkFailure::Timeout, true]))
+        ->and($longs)->toBe(['200', '200'])
+        ->and($last)->toBe('200')
+        ->and($closed)->toBeFalse();
 });
 
 it('delivers every byte once and in order when a short flush is followed by a PING answer, a WINDOW_UPDATE and a new request', function (): void {
