@@ -381,6 +381,11 @@ final readonly class StreamOperations implements Operations
                 if (!$this->wait($strand, $socket, true, $until, blocked: true)) {
                     return 0;
                 }
+
+                if ($taken && $offset === 0 && strlen($chunk) > Socket::RECORD) {
+                    $chunk = substr($chunk, 0, Socket::RECORD);
+                    $socket->narrowed = true;
+                }
             }
         } finally {
             if ($taken) {

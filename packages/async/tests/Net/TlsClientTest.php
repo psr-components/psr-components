@@ -1266,6 +1266,70 @@ it('lets no byte leave that a count does not name when the writer keeps only the
     expect($mismatch)->toBeNull()->and($shorts)->toBe(600)->and($checked)->toBeGreaterThan(0)->and($left)->toBe(0);
 })->with(Backends::runners())->with(['writeSome', 'write']);
 
+it('delivers each byte once and in order when a writeSome() that waits for a slowly reading peer on 16 KiB socket buffers ends by its timeout or its cancellation and the caller offers the remainder until done', function (Closure $run, string $ending): void {
+    if (!extension_loaded('sockets')) {
+        $this->markTestSkipped('ext-sockets is not loaded, so the socket buffers cannot be made small');
+    }
+
+    $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 131_071)));
+    [$thrown, $received, $ended] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes, $ending): array {
+        $certificate = Certificates::issue(['localhost']);
+        [$client, , $far] = Tls::adopted($scope, new TlsClient('localhost', caFile: $certificate->both), ['local_cert' => $certificate->both], buffers: 16384);
+        $random = new Random\Randomizer(new Random\Engine\Mt19937(20_261_231));
+        $received = '';
+        $stop = false;
+        $reader = $scope->spawn(static function () use ($far, $random, $bytes, &$received, &$stop): void {
+            $until = hrtime(true) + 30_000_000_000;
+
+            while (!$stop && strlen($received) < strlen($bytes) && hrtime(true) < $until) {
+                $received .= (string) @fread($far, $random->getInt(1, 3_000));
+                Task::sleep(0.002);
+            }
+        });
+        $offset = 0;
+        $ended = 0;
+        $thrown = null;
+
+        try {
+            if ($ending === 'timeout') {
+                while ($offset < strlen($bytes)) {
+                    $taken = $client->writeSome(substr($bytes, $offset), timeout: 0.003);
+                    $offset += $taken;
+                    $ended += $taken === 0 ? 1 : 0;
+                }
+            } else {
+                while ($offset < strlen($bytes)) {
+                    $writer = $scope->spawn(static function () use ($client, $bytes, &$offset): void {
+                        while ($offset < strlen($bytes)) {
+                            $offset += $client->writeSome(substr($bytes, $offset));
+                        }
+                    });
+                    Task::sleep(0.003);
+                    $writer->cancel();
+
+                    try {
+                        $writer->await();
+                    } catch (Cancelled) {
+                        ++$ended;
+                    }
+                }
+            }
+        } catch (Throwable $thrown) {
+            $stop = true;
+        }
+
+        $reader->await();
+        $client->close();
+
+        return [$thrown, $received, $ended];
+    }));
+
+    expect($thrown)->toBeNull()
+        ->and($ended)->toBeGreaterThan(0)
+        ->and(strlen($received))->toBe(strlen($bytes))
+        ->and($received === $bytes)->toBeTrue();
+})->with(Backends::runners())->with(['timeout', 'cancel']);
+
 it('delivers on close the bytes counted and at most the owed bytes after them, never anything else', function (Closure $run): void {
     $bytes = implode('', array_map(static fn(int $count): string => pack('N', $count), range(0, 2_097_151)));
     [$counted, $received] = $run(static fn(): array => Scope::open(static function (Scope $scope) use ($bytes): array {

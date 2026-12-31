@@ -16,8 +16,6 @@ use Throwable;
 
 final class Connection
 {
-    private const int OWED = 16_384;
-
     public readonly string $local;
 
     public readonly string $remote;
@@ -126,6 +124,7 @@ final class Connection
                 $socket->cut = true;
             }
 
+            $socket->narrowed = false;
             $socket->end(true);
         }
     }
@@ -182,7 +181,7 @@ final class Connection
             return $taken;
         } finally {
             if ($handed > 0) {
-                $socket->owed = $taken < $handed ? substr($bytes, $taken, min(self::OWED, $handed - $taken)) : '';
+                $socket->owed = $taken < $handed ? self::owed($socket, $bytes, $taken, $handed) : '';
                 $socket->cut = false;
             }
 
@@ -258,6 +257,16 @@ final class Connection
     public function close(): void
     {
         $this->socket->close();
+    }
+
+    private static function owed(Socket $socket, string $bytes, int $taken, int $handed): string
+    {
+        if ($socket->narrowed) {
+            $socket->narrowed = false;
+            $handed = Socket::RECORD;
+        }
+
+        return $taken < $handed ? substr($bytes, $taken, min(Socket::RECORD, $handed - $taken)) : '';
     }
 
     private static function refuseUnowed(Socket $socket, string $bytes): void

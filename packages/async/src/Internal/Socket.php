@@ -13,6 +13,8 @@ final class Socket
 {
     public const int CHUNK = 262_144;
 
+    public const int RECORD = 16_384;
+
     public bool $closed = false;
 
     public bool $ended = false;
@@ -22,6 +24,8 @@ final class Socket
     public bool $gone = false;
 
     public bool $cut = false;
+
+    public bool $narrowed = false;
 
     public int $waitsFirst = 0;
 
