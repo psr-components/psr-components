@@ -1,6 +1,6 @@
 # Connections
 
-A request that finds no pooled connection to its origin opens one. The client looks the host up through its `resolver`, unless the host is an IP address, and `connectTimeout` covers the lookup, the connect, and the TLS handshake together. A TCP connection tries every address the lookup returns, each attempt 250 ms after the one before, and the first to connect carries the request. HTTP/3 connects to the first address. A connect that no address accepts fails with `NetworkFailure::Connect`, and its message lists each address tried and what it answered.
+A request that finds no pooled connection to its origin opens one. The client looks the host up through its `resolver`, unless the host is an IP address, and `connectTimeout` covers the lookup, the connect, and the TLS handshake together. A TCP connection tries every address the lookup returns, each attempt 250 ms after the one before, and the first to connect carries the request. HTTP/3 connects to the first address. A connect that no address accepts fails with `NetworkFailure::Connect`, and its message lists up to eight of the addresses tried, with what each answered, and counts the rest.
 
 ## Hosts
 
