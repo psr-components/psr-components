@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Ready;
 use PsrComponents\Http\Client\Internal\Quic\Driver;
 use PsrComponents\Http\Client\Internal\Quic\Ext\ExtQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
@@ -22,6 +25,8 @@ use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\VarInt;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
+use PsrComponents\Http\Client\Tests\Support\Http3\SpyQuic;
+use PsrComponents\Http\Client\Tests\Support\Quic\ClientSocket;
 use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
 use PsrComponents\Http\Client\Tests\Support\Quic\NoAddress;
 use PsrComponents\Http\Client\Tests\Support\Quic\Pump;
@@ -43,7 +48,7 @@ it('completes the handshake and agrees on the application protocol', function (C
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
 
-        return [$connection->established(), $connection->alpn(), $connection->closed(), \is_resource($connection->socket())];
+        return [$connection->established(), $connection->alpn(), $connection->closed(), \is_resource(ClientSocket::of($connection))];
     });
 
     expect($result)->toBe([true, 'h3', false, true]);
@@ -755,7 +760,7 @@ it('throws Closed naming the code once the server closes, and the same failure f
         $outcomes = UdpServer::outcomes(UdpServer::calls($connection, $id));
         $connection->close(0);
 
-        return [$failure, $outcomes, $connection->closed(), \is_resource($connection->socket())];
+        return [$failure, $outcomes, $connection->closed(), \is_resource(ClientSocket::of($connection))];
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Closed)
@@ -802,7 +807,7 @@ it('closes its UDP socket when it closes the connection, after sending CONNECTIO
         $udp = UdpServer::start();
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
-        $socket = $connection->socket();
+        $socket = ClientSocket::of($connection);
 
         if ($reset) {
             $udp->deliver(TestServer::statelessReset());
@@ -839,20 +844,18 @@ it('closes the datagram transport when setting up a connection fails after openi
         }
 
         #[Override]
-        public function socket()
-        {
-            return $this->socket;
-        }
-
-        #[Override]
         public function send(string $datagram): void
         {
             throw new RuntimeException('the send failed');
         }
 
         #[Override]
-        public function receive(): ?string
+        public function receive(float $seconds = 0.0, ?Condition $kick = null): ?string
         {
+            if ($seconds > 0.0) {
+                Ready::readable($this->socket, $seconds, $kick);
+            }
+
             return null;
         }
 
@@ -1184,7 +1187,7 @@ it('fails as Closed, with no internal error, once its socket is closed from outs
         $connection = $udp->connect($connect);
         Driver::until($connection, $connection->established(...), Deadline::in(5));
         $id = (int) $connection->openBidirectional();
-        fclose($connection->socket());
+        ClientSocket::close($connection);
         $failure = null;
 
         try {
@@ -1196,7 +1199,7 @@ it('fails as Closed, with no internal error, once its socket is closed from outs
 
         $outcomes = UdpServer::outcomes([
             ...UdpServer::calls($connection, $id),
-            'socket' => static fn(): bool => \is_resource($connection->socket()),
+            'socket' => static fn(): bool => \is_resource(ClientSocket::of($connection)),
             'answered' => $connection->answered(...),
             'keepAlive' => static fn() => $connection->keepAlive(true),
             'close' => static fn() => $connection->close(0),
@@ -1619,7 +1622,7 @@ it('counts retransmission timeouts toward unreachable through datagrams that are
         Task::sleep(0.02);
         $connection->process();
         $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
-        $client = (string) stream_socket_get_name($connection->socket(), false);
+        $client = (string) stream_socket_get_name(ClientSocket::of($connection), false);
         $started = hrtime(true);
         $sent = 0;
 
@@ -1666,7 +1669,7 @@ it('counts retransmission timeouts toward unreachable through copies of a packet
         Task::sleep(0.02);
         $connection->process();
         $impostor = stream_socket_server('udp://' . UdpServer::HOST . ':' . $udp->port, $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
-        $client = (string) stream_socket_get_name($connection->socket(), false);
+        $client = (string) stream_socket_get_name(ClientSocket::of($connection), false);
         $started = hrtime(true);
         $sent = 0;
 
@@ -1826,12 +1829,6 @@ it('sends its first flight through the datagram transport a caller injects', fun
         }
 
         #[Override]
-        public function socket()
-        {
-            return $this->socket;
-        }
-
-        #[Override]
         public function send(string $datagram): void
         {
             $this->sent[] = $datagram;
@@ -1841,8 +1838,12 @@ it('sends its first flight through the datagram transport a caller injects', fun
         public function close(): void {}
 
         #[Override]
-        public function receive(): ?string
+        public function receive(float $seconds = 0.0, ?Condition $kick = null): ?string
         {
+            if ($seconds > 0.0) {
+                Ready::readable($this->socket, $seconds, $kick);
+            }
+
             return array_shift($this->inbox);
         }
     };
@@ -1857,9 +1858,59 @@ it('sends its first flight through the datagram transport a caller injects', fun
     expect($opened)->toBe(['::1', 4433])
         ->and(array_map(strlen(...), $transport->sent))->toBe([1_200])
         ->and($transport->inbox)->toBe([])
-        ->and($connection->socket())->toBe($transport->socket())
         ->and($connection->established())->toBeFalse();
 });
+
+it('gives another task a turn when it waits 0 s', function (Closure $connect): void {
+    $turned = Tasks::run(static function () use ($connect): bool {
+        $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
+        $name = (string) stream_socket_get_name($server, false);
+        $connection = $connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']);
+        $turned = false;
+        Tasks::spawn(static function () use (&$turned): void {
+            $turned = true;
+        });
+        $connection->wait(0.0);
+        $result = $turned;
+        $connection->close(0);
+        fclose($server);
+
+        return $result;
+    });
+
+    expect($turned)->toBeTrue();
+})->with('implementations');
+
+it('stops a task cancelled after 0.05 s while it loops in Driver::until() with a timer that is always due, within 1 s though its deadline is 5 s away', function (Closure $connect): void {
+    [$outcome, $elapsed] = Tasks::run(static function () use ($connect): array {
+        $server = stream_socket_server('udp://' . UdpServer::HOST . ':0', $code, $message, STREAM_SERVER_BIND) ?: throw new RuntimeException($message);
+        $name = (string) stream_socket_get_name($server, false);
+        $quic = new SpyQuic($connect(UdpServer::HOST, (int) substr($name, (int) strrpos($name, ':') + 1), Tls::insecure(), ['h3']));
+        $quic->timer = static fn(?float $timer): float => 0.0;
+        $outcome = null;
+        $started = hrtime(true);
+        $loop = Tasks::spawn(static function () use ($quic, &$outcome): void {
+            try {
+                Driver::until($quic, static fn(): bool => false, Deadline::in(5));
+            } catch (Throwable $caught) {
+                $outcome = $caught;
+            }
+        });
+        Task::sleep(0.05);
+        $loop->cancel();
+        UdpServer::eventually(static function () use (&$outcome): bool {
+            return $outcome !== null;
+        });
+        $elapsed = (hrtime(true) - $started) / 1e9;
+        $quic->close(0);
+        fclose($server);
+
+        return [$outcome, $elapsed];
+    });
+
+    expect($outcome)->toBeInstanceOf(Cancelled::class)
+        ->and($elapsed)->toBeLessThan(1.0);
+})->with('implementations');
 
 it('arms its first retransmission 0.3 seconds after its first flight', function (Closure $connect): void {
     $timer = Tasks::run(static function () use ($connect): ?float {
@@ -1897,7 +1948,7 @@ it('sends its first flight in datagrams of at least 1,200 bytes and reads past d
 
         Task::sleep(0.02);
         $connection->process();
-        $read = [$connection->socket()];
+        $read = [ClientSocket::of($connection)];
         $write = null;
         $except = null;
         $state = [$connection->established(), $connection->closed(), $connection->answered(), stream_select($read, $write, $except, 0)];
@@ -1932,20 +1983,18 @@ it('handles a bounded batch of datagrams per process() so a flood cannot hold of
         }
 
         #[Override]
-        public function socket()
-        {
-            return $this->socket;
-        }
-
-        #[Override]
         public function send(string $datagram): void {}
 
         #[Override]
         public function close(): void {}
 
         #[Override]
-        public function receive(): ?string
+        public function receive(float $seconds = 0.0, ?Condition $kick = null): ?string
         {
+            if ($seconds > 0.0) {
+                Ready::readable($this->socket, $seconds, $kick);
+            }
+
             ++$this->received;
 
             return hrtime(true) < $this->until ? 'not a packet' : null;
@@ -1989,7 +2038,7 @@ it('reads at most 64 datagrams per process() when the server floods it and leave
                 $server->send('Application', new Ping(), $now);
             }
         });
-        $socket = $connection->socket();
+        $socket = ClientSocket::of($connection);
         $readable = [];
 
         for ($call = 0; $call < 4; ++$call) {

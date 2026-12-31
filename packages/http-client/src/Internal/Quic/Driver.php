@@ -8,7 +8,6 @@ use Closure;
 use PsrComponents\Async\Condition;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
-use PsrComponents\Http\Client\Internal\Io\Ready;
 use PsrComponents\Http\Client\NetworkFailure;
 use Throwable;
 
@@ -27,7 +26,7 @@ final class Driver
 
             $timer = $connection->nextTimer();
 
-            Ready::readable($connection->socket(), $timer === null ? $deadline->remaining() : min($deadline->remaining(), $timer), $kick);
+            $connection->wait($timer === null ? $deadline->remaining() : min($deadline->remaining(), $timer), $kick);
         }
     }
 

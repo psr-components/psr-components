@@ -6,7 +6,9 @@ namespace PsrComponents\Http\Client\Internal\Quic\Ext;
 
 use Closure;
 use Override;
+use PsrComponents\Async\Condition;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\Io\Ready;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportParameters;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -71,11 +73,13 @@ final class ExtQuicConnection implements QuicConnection
         return new self($connection, $address, $host, $port, $tls, $applicationError);
     }
 
-    /** @return resource */
     #[Override]
-    public function socket(): mixed
+    public function wait(float $seconds, ?Condition $kick = null): void
     {
-        return $this->guard(fn(): mixed => $this->connection->socket());
+        /** @var resource $socket */
+        $socket = $this->guard(fn(): mixed => $this->connection->socket());
+
+        Ready::readable($socket, $seconds, $kick);
     }
 
     #[Override]

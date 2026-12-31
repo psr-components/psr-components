@@ -6,6 +6,7 @@ use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\UdpDatagrams;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Descriptors;
+use PsrComponents\Http\Client\Tests\Support\Quic\ClientSocket;
 use PsrComponents\Http\Client\Tests\Support\Quic\CountingUdp;
 use PsrComponents\Http\Client\Tests\Support\Quic\NoAddress;
 
@@ -22,7 +23,7 @@ it('opens a socket to an IPv6 address it is handed without brackets', function (
     $datagrams->send('ping');
     usleep(20_000);
     $received = (string) stream_socket_recvfrom($peer, 64);
-    $remote = stream_socket_get_name($datagrams->socket(), true);
+    $remote = stream_socket_get_name(ClientSocket::of($datagrams), true);
     $datagrams->close();
     fclose($peer);
 

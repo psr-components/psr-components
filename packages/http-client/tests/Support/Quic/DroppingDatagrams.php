@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Quic;
 
 use Override;
+use PsrComponents\Async\Condition;
 use PsrComponents\Http\Client\Internal\Quic\Php\Datagrams;
 
 final class DroppingDatagrams implements Datagrams
@@ -14,12 +15,6 @@ final class DroppingDatagrams implements Datagrams
     public int $dropped = 0;
 
     public function __construct(private readonly Datagrams $inner) {}
-
-    #[Override]
-    public function socket()
-    {
-        return $this->inner->socket();
-    }
 
     #[Override]
     public function send(string $datagram): void
@@ -41,8 +36,8 @@ final class DroppingDatagrams implements Datagrams
     }
 
     #[Override]
-    public function receive(): ?string
+    public function receive(float $seconds = 0.0, ?Condition $kick = null): ?string
     {
-        return $this->inner->receive();
+        return $this->inner->receive($seconds, $kick);
     }
 }

@@ -190,7 +190,7 @@ final class UdpServer
 
     public static function refuse(QuicConnection $connection): bool
     {
-        $socket = $connection->socket();
+        $socket = ClientSocket::of($connection);
 
         for ($attempt = 0; $attempt < 10; ++$attempt) {
             [$sent] = Quietly::run(static fn(): int|false => stream_socket_sendto($socket, "\x00"));
