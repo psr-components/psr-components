@@ -183,3 +183,15 @@ it('keeps one TCP connection from one runtime to the next', function (): void {
 
     expect($seen)->toBe([[runtimesAddress('tc.first.test')], [runtimesAddress('tc.second.test')], ['1']]);
 });
+
+it('asks its server again through resolve() in a second runtime after the first has ended, and outside any runtime', function (): void {
+    $seen = runtimesServed(static function (int $port): array {
+        $resolver = new Resolver(servers: ["127.0.0.1:{$port}"], hosts: false);
+        $first = new Runtime()->run(static fn(): array => $resolver->resolve('first.runtime.test'));
+        $second = new Runtime()->run(static fn(): array => $resolver->resolve('second.runtime.test'));
+
+        return [$first, $second, Runtime::running(), $resolver->resolve('outside.runtime.test')];
+    });
+
+    expect($seen)->toBe([[runtimesAddress('first.runtime.test')], [runtimesAddress('second.runtime.test')], false, [runtimesAddress('outside.runtime.test')]]);
+});

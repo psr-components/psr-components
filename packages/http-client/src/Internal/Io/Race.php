@@ -9,6 +9,7 @@ use Psr\Http\Message\UriInterface;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use PsrComponents\Http\Client\Tls;
@@ -44,19 +45,19 @@ final class Race
     }
 
     /** @param Closure(): void $broken */
-    public static function connect(UriInterface $uri, Tls $tls, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
+    public static function connect(UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline, Http2 $http2, Closure $broken): Connection
     {
         $race = new self($broken, $deadline);
         $kept = null;
 
         try {
-            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $tls, $connectTimeout, $http2));
+            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $tls, $resolver, $connectTimeout, $http2));
         } finally {
             $race->release($kept);
         }
     }
 
-    private function within(Scope $scope, UriInterface $uri, Tls $tls, float $connectTimeout, Http2 $http2): Connection
+    private function within(Scope $scope, UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Http2 $http2): Connection
     {
         $deadline = $this->deadline;
 
@@ -74,11 +75,11 @@ final class Race
 
                 $this->blame();
 
-                return Connector::open($uri, $tls, $connectTimeout, $deadline, $http2);
+                return Connector::open($uri, $tls, $resolver, $connectTimeout, $deadline, $http2);
             }
 
             $this->racing = true;
-            $tcp = $this->spawn($scope, static fn(): Connection => Connector::open($uri, $tls, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
+            $tcp = $this->spawn($scope, static fn(): Connection => Connector::open($uri, $tls, $resolver, $connectTimeout, $deadline, $http2), $this->tcpDone(...));
             $this->tcpAttempt = $tcp;
 
             while ($this->connections === [] && !array_all([$quic, $tcp], static fn(Task $attempt): bool => $attempt->done)) {
