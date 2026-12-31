@@ -52,9 +52,9 @@ The new-connection row sends the 1 KiB GET with `Connection: close` to `127.0.0.
 
 | Operation                                     | psr-components | psr-components, resilient | Guzzle | Symfony |
 | --------------------------------------------- | -------------- | ------------------------- | ------ | ------- |
-| GET with a 1 KiB response on a new connection | 62 μs          | 63 μs                     | 69 μs  | 81 μs   |
+| GET with a 1 KiB response on a new connection | 63 μs          | 63 μs                     | 71 μs  | 81 μs   |
 
-In that run the slowest of the five iterations took 65 μs for psr-components, 66 μs for the resilient client, 72 μs for Guzzle and 83 μs for Symfony, 2.5% to 4.9% slower than the fastest.
+In that run the slowest of the five iterations took 71 μs for psr-components, 66 μs for the resilient client, 72 μs for Guzzle and 85 μs for Symfony, 2.3% to 12.2% slower than the fastest.
 
 ### HTTP/3
 
@@ -80,26 +80,26 @@ Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer
 
 | Operation                                          | Before  | Spread | After   | After / before | Rule   |
 | -------------------------------------------------- | ------- | ------ | ------- | -------------- | ------ |
-| GET with a 1 KiB response                          | 22.3 μs | 2.6%   | 23.9 μs | 1.073          | over   |
-| GET with a 1 KiB response, resilient               | 22.6 μs | 2.1%   | 24.4 μs | 1.078          | over   |
-| POST a 64 KiB body                                 | 44.8 μs | 1.9%   | 48.6 μs | 1.085          | over   |
-| POST a 64 KiB body, resilient                      | 45.1 μs | 2.6%   | 49.2 μs | 1.091          | over   |
-| GET with a 1 MiB response                          | 188 μs  | 3.5%   | 201 μs  | 1.069          | over   |
-| GET with a 1 MiB response, resilient               | 190 μs  | 3.4%   | 201 μs  | 1.060          | over   |
-| 20 GETs at once, 1 KiB each                        | 493 μs  | 1.4%   | 526 μs  | 1.067          | over   |
-| 20 GETs at once, 1 KiB each, resilient             | 501 μs  | 2.0%   | 541 μs  | 1.080          | over   |
-| GET with a 1 KiB response, HTTP/2                  | 81.2 μs | 4.6%   | 84.0 μs | 1.034          | within |
-| GET with a 1 KiB response, HTTP/2, resilient       | 81.9 μs | 4.0%   | 86.0 μs | 1.050          | over   |
-| 20 GETs at once, 1 KiB each, HTTP/2                | 477 μs  | 1.5%   | 513 μs  | 1.075          | over   |
-| 20 GETs at once, 1 KiB each, HTTP/2, resilient     | 484 μs  | 1.6%   | 518 μs  | 1.069          | over   |
-| GET with a 1 KiB response, HTTP/3                  | 188 μs  | 5.5%   | 187 μs  | 0.999          | within |
-| GET with a 1 KiB response, HTTP/3, PHP transport   | 258 μs  | 1.5%   | 259 μs  | 1.005          | within |
-| GET with a 1 MiB response, HTTP/3                  | 1291 μs | 4.1%   | 1299 μs | 1.006          | within |
-| GET with a 1 MiB response, HTTP/3, PHP transport   | 8224 μs | 1.5%   | 8350 μs | 1.015          | within |
-| 20 GETs at once, 1 KiB each, HTTP/3                | 1089 μs | 1.8%   | 1089 μs | 1.000          | within |
-| 20 GETs at once, 1 KiB each, HTTP/3, PHP transport | 2363 μs | 1.1%   | 2365 μs | 1.001          | within |
+| GET with a 1 KiB response                          | 22.3 μs | 3.5%   | 24.2 μs | 1.086          | over   |
+| GET with a 1 KiB response, resilient               | 22.7 μs | 1.3%   | 24.2 μs | 1.068          | over   |
+| POST a 64 KiB body                                 | 44.7 μs | 2.3%   | 48.9 μs | 1.095          | over   |
+| POST a 64 KiB body, resilient                      | 45.1 μs | 3.3%   | 49.0 μs | 1.086          | over   |
+| GET with a 1 MiB response                          | 188 μs  | 2.2%   | 200 μs  | 1.064          | over   |
+| GET with a 1 MiB response, resilient               | 187 μs  | 1.9%   | 201 μs  | 1.074          | over   |
+| 20 GETs at once, 1 KiB each                        | 493 μs  | 1.9%   | 529 μs  | 1.073          | over   |
+| 20 GETs at once, 1 KiB each, resilient             | 501 μs  | 1.8%   | 541 μs  | 1.080          | over   |
+| GET with a 1 KiB response, HTTP/2                  | 81.2 μs | 5.4%   | 84.1 μs | 1.036          | within |
+| GET with a 1 KiB response, HTTP/2, resilient       | 82.6 μs | 14.2%  | 85.2 μs | 1.032          | within |
+| 20 GETs at once, 1 KiB each, HTTP/2                | 478 μs  | 2.1%   | 513 μs  | 1.072          | over   |
+| 20 GETs at once, 1 KiB each, HTTP/2, resilient     | 487 μs  | 1.5%   | 520 μs  | 1.067          | over   |
+| GET with a 1 KiB response, HTTP/3                  | 185 μs  | 6.7%   | 187 μs  | 1.011          | within |
+| GET with a 1 KiB response, HTTP/3, PHP transport   | 259 μs  | 1.9%   | 259 μs  | 1.002          | within |
+| GET with a 1 MiB response, HTTP/3                  | 1268 μs | 4.4%   | 1287 μs | 1.015          | within |
+| GET with a 1 MiB response, HTTP/3, PHP transport   | 8245 μs | 1.3%   | 8313 μs | 1.008          | within |
+| 20 GETs at once, 1 KiB each, HTTP/3                | 1088 μs | 2.4%   | 1091 μs | 1.003          | within |
+| 20 GETs at once, 1 KiB each, HTTP/3, PHP transport | 2357 μs | 1.8%   | 2366 μs | 1.004          | within |
 
-The HTTP/1.1 and HTTP/2 rows cost 3% to 9% more than the tree before, because each read and write now passes through async's connection layer. 11 of the 12 are over the rule: 5% to 9% slower than the tree before, which is 1.0% to 6.3% more than the rule allows. Counted for a GET with a 1 KiB response, a request makes the same system calls as before. The HTTP/3 rows are within the rule. Against the competitors every gated row still passes: in the run of 2026-12-31, `Client` took 0.53 times the faster competitor's time for a GET with a 1 KiB response, 0.58 for a POST of 64 KiB, 0.81 for a GET with a 1 MiB response and 0.83 for 20 GETs at once, 0.80 and 0.70 for the two HTTP/2 rows, and 0.96, 0.90 and 0.81 for the three HTTP/3 rows.
+The HTTP/1.1 and HTTP/2 rows cost 3% to 9% more than the tree before, because each read and write now passes through async's connection layer. 10 of the 12 are over the rule: 6% to 9% slower than the tree before, which is 4.1% to 7.0% more than the rule allows. The two HTTP/2 rows of a GET with a 1 KiB response are 3.2% and 3.6% slower and within the rule, which their spread widens. The HTTP/3 rows are within the rule. Against the competitors every gated row still passes: in the run of 2026-12-31, `Client` took 0.54 times the faster competitor's time for a GET with a 1 KiB response, 0.59 for a POST of 64 KiB, 0.80 for a GET with a 1 MiB response and 0.83 for 20 GETs at once, 0.87 and 0.69 for the two HTTP/2 rows, and 1.08, 0.85 and 0.81 for the three HTTP/3 rows.
 
 ## `http-handlers`
 
