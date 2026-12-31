@@ -6,9 +6,11 @@ use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Dns\Exceptions\NameNotFound;
+use PsrComponents\Dns\ResolverInterface;
 use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Http2;
 use PsrComponents\Http\Client\Internal\Io\Connection;
+use PsrComponents\Http\Client\Internal\Io\Connector;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Race;
@@ -402,4 +404,72 @@ it('fails only its caller when an attempt throws something other than a Failure,
     expect($error?->getMessage())->toBe('the Alt-Svc cache broke')
         ->and($sibling)->toBe('finished')
         ->and($pair->tcp->awaitEnd()->accepted())->toBe(1);
+});
+
+it('does not mark the origin broken when its lookup leaves QUIC no time to dial: no datagram leaves and the race fails as Connect', function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[Reply::noHandshake()]]);
+    $broken = new Counter();
+    $deadline = Deadline::in(0.05);
+    $resolver = new class ($deadline) implements ResolverInterface {
+        public function __construct(private readonly Deadline $deadline) {}
+
+        #[Override]
+        public function resolve(string $name): array
+        {
+            while (!$this->deadline->passed()) {
+            }
+
+            return ['127.0.0.1'];
+        }
+
+        #[Override]
+        public function query(string $name, int $type): array
+        {
+            return [];
+        }
+    };
+    $outcome = Tasks::run(static function () use ($pair, $broken, $resolver, $deadline): Connection|Failure {
+        try {
+            return Race::connect(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), $resolver, 5, $deadline, Http2::Negotiate, $broken(...));
+        } catch (Failure $failure) {
+            return $failure;
+        }
+    });
+
+    expect($outcome instanceof Failure ? $outcome->failure : $outcome)->toBe(NetworkFailure::Connect)
+        ->and([$broken->count, $pair->datagrams()])->toBe([0, 0]);
+});
+
+it("says the request's timeout ended a QUIC handshake when the request's deadline was nearer than connectTimeout", function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[]]);
+    $failure = Tasks::run(static function () use ($pair): ?Failure {
+        try {
+            Connector::quic(new Uri($pair->uri()), $pair->tls(), new FakeResolver(), 5, Deadline::in(0.2))->close();
+
+            return null;
+        } catch (Failure $caught) {
+            return $caught;
+        }
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toStartWith('the QUIC handshake with 127.0.0.1:' . $pair->port() . ' did not finish within the ')
+        ->toContain("seconds the request's timeout left for it. Raise the request's timeout, or check that the server accepts HTTP/3 on UDP port " . $pair->port())
+        ->not->toContain('connectTimeout');
+});
+
+it('says how much of connectTimeout the lookup left when a QUIC handshake runs out of connectTimeout after a slow lookup', function (): void {
+    $pair = Pair::silent(static fn(int $port): array => [[]]);
+    $failure = Tasks::run(static function () use ($pair): ?Failure {
+        try {
+            Connector::quic(new Uri('https://localhost:' . $pair->port() . '/'), $pair->tls(), new SlowResolver(0.2), 0.5, Deadline::in(10))->close();
+
+            return null;
+        } catch (Failure $caught) {
+            return $caught;
+        }
+    });
+
+    expect($failure?->failure)->toBe(NetworkFailure::Connect)
+        ->and($failure?->getMessage())->toMatch("/^the QUIC handshake with localhost:\\d+ \\(127\\.0\\.0\\.1\\) did not finish within the 0\\.\\d+ seconds connectTimeout's 0\\.5 left after a lookup of 0\\.2\\d* seconds\\. Raise connectTimeout, or check that the server accepts HTTP\\/3 on UDP port \\d+/");
 });

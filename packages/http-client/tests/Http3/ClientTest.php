@@ -377,7 +377,7 @@ it('fails Connect when the QUIC handshake does not finish within connectTimeout'
         expect(fn() => $client->sendRequest(new Request('GET', 'https://127.0.0.1:' . $port . '/')))->toThrow(function (NetworkError $error) use ($port): void {
             expect($error->failure)->toBe(NetworkFailure::Connect)
                 ->and($error->sent)->toBeFalse()
-                ->and($error->reason)->toBe('the QUIC handshake with 127.0.0.1:' . $port . ' did not finish within 0.5 seconds. Check that the server accepts HTTP/3 on UDP port ' . $port . ', or set http3: Http3::Off if this network blocks UDP');
+                ->and($error->reason)->toBe('the QUIC handshake with 127.0.0.1:' . $port . ' did not finish within 0.5 seconds. Raise connectTimeout, or check that the server accepts HTTP/3 on UDP port ' . $port . ', or set http3: Http3::Off if this network blocks UDP');
         })
             ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(2.0);
     } finally {

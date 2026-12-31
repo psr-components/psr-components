@@ -55,19 +55,19 @@ final class Race
         $kept = null;
 
         try {
-            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $dial, $addresses, $client, $tls, $connectTimeout, $http2));
+            return $kept = Scope::open(static fn(Scope $scope): Connection => $race->within($scope, $uri, $dial, $addresses, $client, $tls, $http2));
         } finally {
             $race->release($kept);
         }
     }
 
     /** @param non-empty-list<string> $addresses */
-    private function within(Scope $scope, UriInterface $uri, Dial $dial, array $addresses, ?TlsClient $client, Tls $tls, float $connectTimeout, Http2 $http2): Connection
+    private function within(Scope $scope, UriInterface $uri, Dial $dial, array $addresses, ?TlsClient $client, Tls $tls, Http2 $http2): Connection
     {
         $overTcp = static fn(): Connection => Connector::opened($uri, $dial->connect($addresses, $client), $http2);
 
         try {
-            $quic = $this->spawn($scope, fn(): Connection => Connector::handshake($uri, $dial, $addresses[0], $tls, $connectTimeout, $this->dialed(...)), $this->quicDone(...));
+            $quic = $this->spawn($scope, fn(): Connection => Connector::handshake($uri, $dial, $addresses[0], $tls, $this->dialed(...)), $this->quicDone(...));
             $this->quicAttempt = $quic;
             $this->settled->wait(min(self::DELAY, $this->deadline->remaining()));
 
@@ -141,7 +141,7 @@ final class Race
 
     private function blame(): void
     {
-        if ($this->quic?->answered() !== true || !$this->deadline->passed()) {
+        if ($this->quic instanceof QuicConnection && (!$this->quic->answered() || !$this->deadline->passed())) {
             ($this->broken)();
         }
     }
