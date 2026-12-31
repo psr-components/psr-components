@@ -58,7 +58,10 @@ final class Client
 
                 try {
                     $outcome = $this->attempt($address, $port, $name, $type, hrtime(true) + (int) ($config->timeout * 1_000_000_000.0));
-                } catch (ConnectFailed|InvalidOption|PeerUnreachable) {
+                } catch (PeerUnreachable) {
+                    $outcome = Trace::UNREACHABLE;
+                    $this->aside($server, 'could not be reached');
+                } catch (ConnectFailed|InvalidOption) {
                     $outcome = Trace::UNREACHABLE;
                 } catch (Lost) {
                     $outcome = Trace::LOST;
@@ -77,7 +80,7 @@ final class Client
                 $trace->add($server, $outcome);
 
                 if ($outcome === Trace::SILENT) {
-                    $this->aside($server);
+                    $this->aside($server, 'did not answer');
                 } else {
                     $silent = false;
                 }
@@ -128,14 +131,14 @@ final class Client
         return [...$asked, ...$aside];
     }
 
-    private function aside(string $server): void
+    private function aside(string $server, string $why): void
     {
         $now = (float) $this->clock->now()->format('U.u');
         $since = $this->silent[$server] ?? null;
         $this->silent[$server] = $now;
 
         if ($since === null || $now - $since >= self::ASIDE) {
-            $this->reports->warning('The name server {server} did not answer and is asked after the others for {seconds} seconds.', ['server' => $server, 'seconds' => 30]);
+            $this->reports->warning("The name server {server} {$why} and is asked after the others for {seconds} seconds.", ['server' => $server, 'seconds' => 30]);
         }
     }
 
