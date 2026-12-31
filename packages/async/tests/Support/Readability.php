@@ -17,6 +17,8 @@ final class Readability implements Driver
 {
     public static int $asked = 0;
 
+    public static int $questions = 0;
+
     /** @var list<bool> */
     public static array $script = [];
 
@@ -31,6 +33,7 @@ final class Readability implements Driver
     public function __construct(private readonly Driver $inner, array $script)
     {
         self::$asked = 0;
+        self::$questions = 0;
         self::$script = $script;
         self::$pauses = [];
         $this->returned = hrtime(true);
@@ -93,6 +96,14 @@ final class Readability implements Driver
     public function watching(): int
     {
         return $this->inner->watching() + ($this->early === null ? 0 : 1);
+    }
+
+    #[Override]
+    public function readable(mixed $stream): ?bool
+    {
+        ++self::$questions;
+
+        return $this->inner->readable($stream);
     }
 
     #[Override]

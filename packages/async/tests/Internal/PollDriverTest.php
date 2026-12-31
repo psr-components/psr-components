@@ -16,6 +16,7 @@ use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Forks;
 use PsrComponents\Async\Tests\Support\Pairs;
 use PsrComponents\Async\Tests\Support\Script;
+use PsrComponents\Async\Tests\Support\Sockets;
 use Time\Duration;
 
 it('serves a reading and a writing waiter on one stream, each when its direction is ready', function (): void {
@@ -686,3 +687,82 @@ it('serves a child forked inside a run and its parent, each on its own', functio
 
     expect($seen)->toBe([true, 'c', 'p', true]);
 })->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
+
+it('answers for a stream numbered 1,024 or higher', function (): void {
+    $limits = posix_getrlimit();
+    $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : PHP_INT_MAX;
+    $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : PHP_INT_MAX;
+
+    if ($hard < 1_200 || !posix_setrlimit(POSIX_RLIMIT_NOFILE, 1_200, $hard)) {
+        $this->markTestSkipped('cannot raise the descriptor limit to 1,200');
+    }
+
+    $streams = [];
+
+    try {
+        for ($i = 0; $i < 1_030; ++$i) {
+            $streams[] = fopen(__FILE__, 'r');
+        }
+
+        $peer = $streams[] = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+        $client = $streams[] = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+        $driver = new PollDriver();
+        $seen = [$driver->readable($client)];
+        stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($client, false));
+        usleep(20_000);
+        $seen[] = $driver->readable($client);
+
+        expect($seen)->toBe([false, true]);
+    } finally {
+        foreach ($streams as $stream) {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
+    }
+})->skip(PHP_VERSION_ID < 80_600 || !function_exists('posix_setrlimit'), 'needs Io\Poll of PHP 8.6, which has no descriptor limit, and a descriptor limit it can raise to 1,200');
+
+it('asks with a context of its own when stream_select() cannot answer, which it lets go of with the context of another process and makes again in this one', function (): void {
+    $driver = new PollDriver();
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $client = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($client, false));
+    Sockets::arrived($client, 'x');
+    $asking = fn(): ?Context => $this->asking;
+    $ask = fn(mixed $stream): bool => $this->ask($stream);
+    $inherited = static function () use ($driver): void {
+        (function (): void {
+            $this->process = -1;
+        })->call($driver);
+    };
+    $seen = [$ask->call($driver, $client)];
+    $first = $asking->call($driver);
+    $inherited();
+    PollDriver::shed();
+    $seen[] = $asking->call($driver);
+    $seen[] = $ask->call($driver, $client);
+    $second = $asking->call($driver);
+    $inherited();
+    Closure::bind(static function (): void {
+        self::release();
+    }, null, PollDriver::class)();
+    $seen[] = $asking->call($driver);
+
+    expect($seen)->toBe([true, null, true, null])
+        ->and($first)->toBeInstanceOf(Context::class)
+        ->and($second)->toBeInstanceOf(Context::class)->not->toBe($first);
+});
+
+it('answers a question stream_select() can answer without making a context of Io\\Poll', function (): void {
+    $driver = new PollDriver();
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $client = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    $seen = [$driver->readable($client)];
+    stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($client, false));
+    Sockets::arrived($client, 'x');
+    $seen[] = $driver->readable($client);
+
+    expect($seen)->toBe([false, true])->and((fn(): array => [$this->context, $this->asking])->call($driver))->toBe([null, null]);
+});

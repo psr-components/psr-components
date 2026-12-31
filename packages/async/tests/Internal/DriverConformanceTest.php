@@ -8,7 +8,9 @@ use PsrComponents\Async\Internal\Driver;
 use PsrComponents\Async\Internal\PollDriver;
 use PsrComponents\Async\Internal\SelectDriver;
 use PsrComponents\Async\Tests\Support\Forks;
+use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Pairs;
+use PsrComponents\Async\Tests\Support\Sockets;
 
 dataset('drivers', [
     'select' => fn(): Driver => new SelectDriver(),
@@ -577,3 +579,52 @@ it('answers in a forked child a stream it watches as blocked', function (Closure
 
     expect($child)->toBe('2')->and($driver->wait(1_000_000_000))->toBe([$waiter])->and(pcntl_wifsignaled($status))->toBeTrue();
 })->with('drivers')->skip(!function_exists('pcntl_fork'), 'needs pcntl to fork');
+
+it('answers that a socket with a datagram waiting is readable now, and that an idle one is not', function (Closure $make): void {
+    $driver = $make();
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $client = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($client, false));
+    Sockets::arrived($client, 'x');
+    $seen = [$driver->readable($client)];
+    stream_socket_recvfrom($client, 8);
+    $seen[] = $driver->readable($client);
+
+    expect($seen)->toBe([true, false]);
+})->with('drivers');
+
+it('answers that a connected datagram socket whose peer refused is readable now', function (Closure $make): void {
+    $driver = $make();
+    $closed = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($closed, false), ':'), 1);
+    fclose($closed);
+    $client = stream_socket_client('udp://127.0.0.1:' . $port);
+    stream_socket_sendto($client, 'x');
+    usleep(20_000);
+
+    expect($driver->readable($client))->toBeTrue();
+})->with('drivers');
+
+it('answers without returning, waking or forgetting a waiter, on the stream it asks about or another', function (Closure $make): void {
+    $driver = $make();
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $a = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    $b = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($a, false));
+    Sockets::arrived($a, 'x');
+
+    expect([$driver->readable($a), $driver->readable($b), $driver->watching(), $driver->wait(0), $driver->watching()])->toBe([true, false, 1, [$waiter], 0]);
+})->with('drivers');
+
+it('keeps nothing of a stream it was asked about: the stream is closed and a wait warns of nothing', function (Closure $make): void {
+    $driver = $make();
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $client = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    $driver->readable($client);
+    fclose($client);
+    [$waited, $warnings] = Handled::warnings(static fn(): array => $driver->wait(0));
+
+    expect([$driver->watching(), $waited, $warnings])->toBe([0, [], []]);
+})->with('drivers');

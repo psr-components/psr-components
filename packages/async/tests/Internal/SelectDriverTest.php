@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Internal\SelectDriver;
+use PsrComponents\Async\Tests\Support\Handled;
 use PsrComponents\Async\Tests\Support\Pairs;
 
 it('refuses a stream stream_select cannot watch', function (): void {
@@ -93,3 +94,36 @@ it('forgets the waiters of a closed stream and goes on watching an open one', fu
 
     expect($driver->watching())->toBe(1)->and($driver->wait(0))->toBe([$other])->and($driver->watching())->toBe(0);
 });
+
+it('answers null, and warns of nothing, for a stream numbered 1,024 or higher', function (): void {
+    $limits = posix_getrlimit();
+    $soft = is_int($limits['soft openfiles']) ? $limits['soft openfiles'] : PHP_INT_MAX;
+    $hard = is_int($limits['hard openfiles']) ? $limits['hard openfiles'] : PHP_INT_MAX;
+
+    if ($hard < 1_200 || !posix_setrlimit(POSIX_RLIMIT_NOFILE, 1_200, $hard)) {
+        $this->markTestSkipped('cannot raise the descriptor limit to 1,200');
+    }
+
+    $streams = [];
+
+    try {
+        for ($i = 0; $i < 1_030; ++$i) {
+            $streams[] = fopen(__FILE__, 'r');
+        }
+
+        $peer = $streams[] = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+        $client = $streams[] = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+        $driver = new SelectDriver();
+        [$answer, $warnings] = Handled::warnings(static fn(): ?bool => $driver->readable($client));
+
+        expect([$answer, $warnings])->toBe([null, []]);
+    } finally {
+        foreach ($streams as $stream) {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
+    }
+})->skip(!function_exists('posix_setrlimit'), 'cannot raise the descriptor limit to 1,200');

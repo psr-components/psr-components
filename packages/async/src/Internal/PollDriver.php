@@ -36,6 +36,8 @@ final class PollDriver implements Driver
 
     private ?Context $context = null;
 
+    private ?Context $asking = null;
+
     private int $process = 0;
 
     private readonly Duration $zero;
@@ -127,6 +129,12 @@ final class PollDriver implements Driver
         }
 
         return $this->watching;
+    }
+
+    #[Override]
+    public function readable(mixed $stream): bool
+    {
+        return SelectDriver::readableNow($stream) ?? $this->ask($stream);
     }
 
     #[Override]
@@ -229,6 +237,7 @@ final class PollDriver implements Driver
 
         foreach (self::$live as $driver => $_) {
             if ($driver->context instanceof Context && $driver->process !== $process) {
+                $driver->asking = null;
                 $driver->context = null;
                 $driver->watchers = [];
             }
@@ -274,6 +283,20 @@ final class PollDriver implements Driver
         }
 
         return $context;
+    }
+
+    /** @param resource $stream */
+    private function ask(mixed $stream): bool
+    {
+        $this->context();
+        $asking = $this->asking ??= new Context();
+        $watcher = $asking->add(new StreamPollHandle($stream), self::EVENTS[1]);
+
+        try {
+            return $asking->wait($this->zero) !== [];
+        } finally {
+            $watcher->remove();
+        }
     }
 
     /**
@@ -392,6 +415,7 @@ final class PollDriver implements Driver
 
         foreach (self::$live ?? [] as $driver => $_) {
             if ($driver->process !== $process) {
+                $driver->asking = null;
                 $driver->context = null;
                 $driver->watchers = [];
                 $driver->masks = [];

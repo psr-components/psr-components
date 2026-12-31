@@ -23,6 +23,8 @@ final readonly class StreamOperations implements Operations
 {
     private const string UNANSWERED = 'refused or unreachable';
 
+    private const string UNKNOWN = 'the system reported an error on the socket, and which one is not known without ext-sockets';
+
     private const int FIRST_PAUSE = 1_000_000;
 
     private const int LONGEST_PAUSE = 50_000_000;
@@ -179,14 +181,13 @@ final readonly class StreamOperations implements Operations
             }
 
             if (!Warnings::full($warning)) {
+                ++$socket->reports;
+
                 if ($to instanceof Endpoint) {
                     throw new PeerUnreachable($to->address, $to->port ?? 0, $warning);
                 }
 
-                $peer = (string) $socket->remote;
-                $cut = (int) strrpos($peer, ':');
-
-                throw new PeerUnreachable(trim(substr($peer, 0, $cut), '[]'), (int) substr($peer, $cut + 1), $warning);
+                throw self::unreachable($socket, $warning);
             }
 
             if (!self::pause($strand, $socket, $fulls, $until)) {
@@ -206,19 +207,15 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
+        $reports = $socket->reports;
+        $told = self::heed($strand, $socket, $until, $or);
 
-        if ($until === null) {
-            $ready = $strand->loop->ready($stream, false, null, $or);
-
-            if ($socket->closed) {
-                throw new SocketClosed();
-            }
-
-            if (!$ready && $or instanceof Queue) {
-                return null;
-            }
-        } elseif ($until !== 0 && $until > hrtime(true) && !$this->wait($strand, $socket, false, $until, $or)) {
+        if ($told === null) {
             return null;
+        }
+
+        if ($socket->remote !== null) {
+            return self::hear($strand, $socket, $limit, $until, $or, $told, $reports);
         }
 
         for (;;) {
@@ -739,6 +736,68 @@ final readonly class StreamOperations implements Operations
         [, $caught] = Warnings::collect(static fn(): int|false => fwrite($stream, "\0"));
 
         return preg_match('/errno=\d+ (.+)\z/', (string) array_pop($caught), $match) === 1 ? $match[1] : self::UNANSWERED;
+    }
+
+    /** @return array{string, string}|null */
+    private static function hear(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or, bool $told, int $reports): ?array
+    {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+
+        for (;;) {
+            $readable = $told ? true : $strand->loop->readable($stream);
+
+            if ($readable === false) {
+                return null;
+            }
+
+            $datagram = @stream_socket_recvfrom($stream, $limit, 0, $from);
+
+            if ($datagram !== false) {
+                return [$datagram, self::address($from)];
+            }
+
+            if ($readable === null) {
+                return null;
+            }
+
+            if ($socket->reports === $reports) {
+                throw self::unreachable($socket, self::UNKNOWN);
+            }
+
+            $reports = $socket->reports;
+            $told = self::heed($strand, $socket, $until, $or, true);
+
+            if ($told === null) {
+                return null;
+            }
+        }
+    }
+
+    private static function heed(Strand $strand, Socket $socket, ?int $until, ?Queue $or, bool $blocked = false): ?bool
+    {
+        /** @var resource $stream */
+        $stream = $socket->stream;
+
+        if ($until === null) {
+            $told = $strand->loop->ready($stream, false, null, $or, $blocked);
+        } elseif ($until !== 0 && $until > hrtime(true)) {
+            $told = $strand->loop->ready($stream, false, $until - hrtime(true), $or, $blocked);
+        } else {
+            return false;
+        }
+
+        self::ensureOpen($socket);
+
+        return $told || !$or instanceof Queue ? $told : null;
+    }
+
+    private static function unreachable(Socket $socket, string $reason): PeerUnreachable
+    {
+        $peer = (string) $socket->remote;
+        $cut = (int) strrpos($peer, ':');
+
+        return new PeerUnreachable(trim(substr($peer, 0, $cut), '[]'), (int) substr($peer, $cut + 1), $reason);
     }
 
     private function wait(Strand $strand, Socket $socket, bool $write, ?int $until, ?Queue $or = null, bool $blocked = false): bool
