@@ -9,6 +9,7 @@ use Psr\Http\Message\StreamInterface;
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Internal\Socket;
 use PsrComponents\Async\Net\Certificate;
 use PsrComponents\Async\Net\Connection as NetConnection;
 use PsrComponents\Async\Net\Tcp;
@@ -1108,4 +1109,43 @@ it('sends each byte once when a second request flushes while the first waits for
 
     expect([is_array($results[1]) ? $results[1][0] : $results[1], is_array($results[3]) ? $results[3][0] : $results[3], $uploaded])->toBe([200, 200, str_repeat('w', 131_072)])
         ->and(headersIn($written))->toBe([1, 3]);
+});
+
+it('fails a request waiting for its response with a long deadline as soon as another request finds the write side lost, with the error broken() gave it and its HEADERS counted as sent', function (): void {
+    [$near, $peer] = Loopback::pair();
+    $session = new Session(new Connection('http://example.test:80', $near, '2'));
+    $peer->write(H2::settings());
+    $outcomes = Tasks::run(static function () use ($session, $peer, $near): array {
+        return Scope::open(static function () use ($session, $peer, $near): array {
+            $outcomes = [];
+            Tasks::spawn(static function () use ($session, &$outcomes): void {
+                $outcomes['waiting'] = sessionSend($session, 60);
+            });
+            $arrived = '';
+
+            while (!str_contains($arrived, "\x01\x05\x00\x00\x00\x01")) {
+                $arrived .= $peer->read(timeout: 1) ?? '';
+            }
+
+            $socket = new ReflectionProperty(NetConnection::class, 'socket')->getValue($near);
+
+            if (!$socket instanceof Socket) {
+                throw new LogicException('A Loopback connection holds its socket in $socket.');
+            }
+
+            $socket->gone = true;
+            $outcomes['writing'] = sessionSend($session, 60, static fn(): ?string => null, 'POST');
+
+            while (!isset($outcomes['waiting'])) {
+                Task::sleep(0.001);
+            }
+
+            return $outcomes;
+        }, timeout: 5);
+    });
+
+    expect(array_map(static fn(Throwable|array $outcome): array => $outcome instanceof Failure ? [$outcome->failure, $outcome->getMessage(), $outcome->sent] : [get_debug_type($outcome)], $outcomes))->toBe([
+        'writing' => [NetworkFailure::Closed, 'the HTTP/2 connection broke while a frame was being sent', false],
+        'waiting' => [NetworkFailure::Closed, 'the HTTP/2 connection broke while a frame was being sent', true],
+    ])->and($session->closed())->toBeTrue();
 });
