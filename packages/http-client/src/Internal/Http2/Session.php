@@ -854,6 +854,10 @@ final class Session implements Multiplexed
                 $stream->error = new Failure(NetworkFailure::Closed, $why, $this->sent($stream), $dead && !$stream->answered);
             }
         }
+
+        if ($dead) {
+            $this->connection->close();
+        }
     }
 
     private function fail(ProtocolError $error): void
