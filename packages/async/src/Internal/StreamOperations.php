@@ -28,6 +28,8 @@ final readonly class StreamOperations implements Operations
 
     private const int UNPACED_TRIES = 128;
 
+    private const int LONGEST_BACKOFF = 63;
+
     public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE, private bool $exclusive = PHP_VERSION_ID < 80_600) {}
 
     /** @param resource $stream */
@@ -271,9 +273,10 @@ final readonly class StreamOperations implements Operations
         $stream = $socket->stream;
 
         $secured = $socket->tls instanceof TlsInfo;
-        $waited = $socket->drained && $until !== 0 && ($until === null || $until > hrtime(true));
+        $waited = $socket->waitsFirst > 0 && $until !== 0 && ($until === null || $until > hrtime(true));
 
         if ($waited) {
+            --$socket->waitsFirst;
             $this->wait($strand, $socket, false, $until);
         }
 
@@ -298,7 +301,12 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($bytes !== '') {
-                $socket->drained = $waited && strlen($bytes) < $limit;
+                if (!$waited) {
+                    $socket->waitsFirst = 0;
+                    $socket->backoff = 0;
+                } elseif (strlen($bytes) === $limit) {
+                    $socket->waitsFirst = 0;
+                }
 
                 return $bytes;
             }
@@ -311,6 +319,11 @@ final readonly class StreamOperations implements Operations
 
             if (!$this->wait($strand, $socket, false, $until, blocked: true)) {
                 return null;
+            }
+
+            if (!$waited) {
+                $socket->backoff = min(self::LONGEST_BACKOFF, $socket->backoff * 2 + 1);
+                $socket->waitsFirst = $socket->backoff;
             }
 
             $waited = true;

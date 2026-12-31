@@ -197,11 +197,6 @@ final class Connection
         $this->received = false;
     }
 
-    public function idleFor(): float
-    {
-        return (float) (hrtime(true) - $this->idleSince) / 1e9;
-    }
-
     public function alive(): bool
     {
         if ($this->session instanceof Multiplexed) {
