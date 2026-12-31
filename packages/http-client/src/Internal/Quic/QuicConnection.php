@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace PsrComponents\Http\Client\Internal\Quic;
 
+use PsrComponents\Async\Condition;
+
 /**
  * @internal
  */
 interface QuicConnection
 {
-    /** @return resource */
-    public function socket();
+    public function wait(float $seconds, ?Condition $kick = null): void;
 
     public function nextTimer(): ?float;
 

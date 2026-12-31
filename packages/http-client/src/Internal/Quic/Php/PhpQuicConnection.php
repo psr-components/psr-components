@@ -6,6 +6,8 @@ namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use Closure;
 use Override;
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
@@ -25,6 +27,8 @@ final class PhpQuicConnection implements QuicConnection
     private const int DATAGRAMS_PER_PROCESS = 64;
 
     private ?Failure $failure = null;
+
+    private ?string $kept = null;
 
     private function __construct(private readonly Core $core, private readonly Datagrams $datagrams) {}
 
@@ -62,9 +66,23 @@ final class PhpQuicConnection implements QuicConnection
     }
 
     #[Override]
-    public function socket()
+    public function wait(float $seconds, ?Condition $kick = null): void
     {
-        return $this->datagrams->socket();
+        if ($this->kept !== null) {
+            return;
+        }
+
+        if ($seconds <= 0.0) {
+            Task::pass();
+
+            return;
+        }
+
+        try {
+            $this->kept = $this->datagrams->receive($seconds, $kick);
+        } catch (Failure $unreachable) {
+            $this->unreachable($unreachable);
+        }
     }
 
     #[Override]
@@ -83,7 +101,7 @@ final class PhpQuicConnection implements QuicConnection
 
         for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
             try {
-                $datagram = $this->datagrams->receive();
+                $datagram = $this->next();
             } catch (Failure $unreachable) {
                 $this->unreachable($unreachable);
                 $this->live();
@@ -223,6 +241,7 @@ final class PhpQuicConnection implements QuicConnection
             $this->flush();
         }
 
+        $this->kept = null;
         $this->datagrams->close();
     }
 
@@ -230,6 +249,14 @@ final class PhpQuicConnection implements QuicConnection
     public function closed(): bool
     {
         return ($this->failure ?? $this->core->failure()) instanceof Failure;
+    }
+
+    private function next(): ?string
+    {
+        $datagram = $this->kept ?? $this->datagrams->receive();
+        $this->kept = null;
+
+        return $datagram;
     }
 
     private function receiving(): Core

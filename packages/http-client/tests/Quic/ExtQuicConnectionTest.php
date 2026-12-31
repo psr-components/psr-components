@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use PsrComponents\Async\Condition;
+use PsrComponents\Async\Task;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Ext\ExtQuicConnection;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
 use PsrComponents\Http\Client\Tests\Support\Quic\NoAddress;
+use PsrComponents\Http\Client\Tests\Support\Tasks;
 use PsrComponents\Http\Client\Tls;
 use PsrComponents\Http\Ext\Quic\Connection;
 use PsrComponents\Http\Ext\Quic\Exception;
@@ -74,7 +77,6 @@ it('passes each seam call through and returns what the extension returns', funct
     expect($quic->{$method}(...$arguments))->toBe($return)
         ->and(extCalls($fake, $method))->toBe([[$method, $arguments]]);
 })->with([
-    'socket' => ['socket', [], STDERR],
     'nextTimer' => ['nextTimer', [], 0.5],
     'process' => ['process', [], null],
     'established' => ['established', [], true],
@@ -97,6 +99,51 @@ it('passes each seam call through and returns what the extension returns', funct
     'close' => ['close', [3, 'why'], null],
     'closed' => ['closed', [], true],
 ])->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
+
+it('waits on the socket the extension hands it until the socket is readable, or for 5 s until its kick is woken after 0.05 s', function (): void {
+    [$readable, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('no socket pair');
+    [$silent, $kept] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('no socket pair');
+    fwrite($writer, 'x');
+    $fake = Connection::scripted(['socket' => [$readable, $silent]]);
+    $quic = extConnect($fake);
+    [$ready, $kicked] = Tasks::run(static function () use ($quic): array {
+        $started = hrtime(true);
+        $quic->wait(5.0);
+        $ready = (hrtime(true) - $started) / 1e9;
+        $kick = new Condition();
+        Tasks::spawn(static function () use ($kick): void {
+            Task::sleep(0.05);
+            $kick->wake();
+        });
+        $started = hrtime(true);
+        $quic->wait(5.0, $kick);
+
+        return [$ready, (hrtime(true) - $started) / 1e9];
+    });
+    fclose($writer);
+    fclose($kept);
+
+    expect($ready)->toBeLessThan(1.0)
+        ->and($kicked)->toBeGreaterThanOrEqual(0.05)->toBeLessThan(1.0)
+        ->and(extCalls($fake, 'socket'))->toBe([['socket', []], ['socket', []]]);
+})->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
+
+it('gives another task a turn when it waits 0 s on the socket the extension hands it', function (): void {
+    [$silent, $kept] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP) ?: throw new RuntimeException('no socket pair');
+    $quic = extConnect(Connection::scripted(['socket' => [$silent]]));
+    $turned = Tasks::run(static function () use ($quic): bool {
+        $turned = false;
+        Tasks::spawn(static function () use (&$turned): void {
+            $turned = true;
+        });
+        $quic->wait(0.0);
+
+        return $turned;
+    });
+    fclose($kept);
+
+    expect($turned)->toBeTrue();
+})->skip(extension_loaded('psr_http'), 'the fake stands in only when the extension is not loaded');
 
 it('rejects a chain the PHP validator rejects, with one verdict', function (): void {
     $fake = Connection::scripted(['pendingCertificates' => [null, []]]);

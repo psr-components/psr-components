@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Tests\Support\Http3;
 
 use Override;
+use PsrComponents\Async\Condition;
+use PsrComponents\Http\Client\Internal\Io\Ready;
 use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
 use RuntimeException;
 use Throwable;
@@ -38,9 +40,9 @@ final class ScriptedQuic implements QuicConnection
     }
 
     #[Override]
-    public function socket()
+    public function wait(float $seconds, ?Condition $kick = null): void
     {
-        return $this->socket;
+        Ready::readable($this->socket, $seconds, $kick);
     }
 
     #[Override]

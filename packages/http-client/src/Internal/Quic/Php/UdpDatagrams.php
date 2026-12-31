@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic\Php;
 
 use Override;
+use PsrComponents\Async\Condition;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Io\Quietly;
+use PsrComponents\Http\Client\Internal\Io\Ready;
 use PsrComponents\Http\Client\Internal\Quic\Failures;
 use PsrComponents\Http\Client\NetworkFailure;
 
@@ -43,15 +45,6 @@ final class UdpDatagrams implements Datagrams
     }
 
     #[Override]
-    public function socket()
-    {
-        /** @var resource $socket */
-        $socket = $this->socket;
-
-        return $socket;
-    }
-
-    #[Override]
     public function send(string $datagram): void
     {
         if (!\is_resource($this->socket)) {
@@ -66,13 +59,16 @@ final class UdpDatagrams implements Datagrams
     }
 
     #[Override]
-    public function receive(): ?string
+    public function receive(float $seconds = 0.0, ?Condition $kick = null): ?string
     {
-        if (!\is_resource($this->socket)) {
-            throw Failures::socketClosed();
+        $socket = $this->opened();
+
+        if ($seconds > 0.0) {
+            Ready::readable($socket, $seconds, $kick);
+            $socket = $this->opened();
         }
 
-        $read = [$this->socket];
+        $read = [$socket];
         $write = null;
         $except = null;
         [$ready, $warning] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
@@ -87,7 +83,7 @@ final class UdpDatagrams implements Datagrams
             return null;
         }
 
-        $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
+        $datagram = stream_socket_recvfrom($socket, self::MAX_DATAGRAM);
 
         if ($datagram === false) {
             throw Failures::refused($this->port, $this->address);
@@ -107,5 +103,13 @@ final class UdpDatagrams implements Datagrams
                 fclose($socket);
             }
         }
+    }
+
+    /** @return resource */
+    private function opened(): mixed
+    {
+        $socket = $this->socket;
+
+        return \is_resource($socket) ? $socket : throw Failures::socketClosed();
     }
 }
