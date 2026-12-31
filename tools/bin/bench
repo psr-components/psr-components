@@ -11,6 +11,7 @@ use PsrComponents\Benchmarks\Async\TimerBench;
 use PsrComponents\Benchmarks\Cache\ApcuBench;
 use PsrComponents\Benchmarks\Clock\ClockBench;
 use PsrComponents\Benchmarks\Container\ContainerBench;
+use PsrComponents\Benchmarks\HttpClient\ClientBench;
 use PsrComponents\Benchmarks\HttpClient\Http3Bench;
 use PsrComponents\Benchmarks\HttpFactory\FactoryBench;
 use PsrComponents\Benchmarks\Link\BuildBench;
@@ -60,6 +61,7 @@ const REPORTED_ONLY = [
     ClockBench::class . '::benchFakeAdvance' => TEST_DOUBLES,
     ClockBench::class . '::benchSleepZero' => 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio',
     TcpBench::class . '::benchSecondAddress' => 'AMPHP and ReactPHP wait different times before the second attempt by design',
+    ClientBench::class . '::benchSmallGetNewConnection' => 'opening a connection each revolution is reported until its spread across CI\'s runners is known',
 ];
 
 $arguments = array_slice($argv ?? [], 1);
