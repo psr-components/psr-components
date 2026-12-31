@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 use PsrComponents\Async\Tests\Support\Script;
 
-dataset('openers', ['tcp-connect', 'udp-connect', 'udp-bind', 'tcp-listen', 'unix-listen', 'unix-connect', 'accept0', 'tls', 'io-first']);
+dataset('openers', ['tcp-connect', 'udp-connect', 'udp-connect-inferred', 'udp-bind', 'tcp-listen', 'unix-listen', 'unix-connect', 'accept0', 'tls', 'io-first']);
 
 dataset('arrangements', ['outside', 'run', 'between', 'two']);
 
 it('lets a forked child open a socket and use it while its parent keeps a connection it waited on before the fork', function (string $opener, string $arrangement): void {
     $imports = <<<'PHP'
+        use PsrComponents\Async\Internal\Extensions;
         use PsrComponents\Async\Io;
         use PsrComponents\Async\Net\Certificate;
         use PsrComponents\Async\Net\Connection;
@@ -136,6 +137,12 @@ it('lets a forked child open a socket and use it while its parent keeps a connec
                 return $exchange($held['connection'], $bytes);
             }],
             'udp-connect' => [static function (string $bytes) use ($port, $sent, &$held): ?string {
+                $held['udp'] = Udp::connect('127.0.0.1', $port);
+
+                return $sent($bytes);
+            }, $sent],
+            'udp-connect-inferred' => [static function (string $bytes) use ($port, $sent, &$held): ?string {
+                Extensions::$hidden = ['sockets'];
                 $held['udp'] = Udp::connect('127.0.0.1', $port);
 
                 return $sent($bytes);

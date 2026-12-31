@@ -16,6 +16,7 @@ use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Binds;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
@@ -533,7 +534,7 @@ it('refuses a zone the machine does not have', function (Closure $run): void {
     });
 })->with(Binds::runners());
 
-it('accepts an address with a zone', function (Closure $run): void {
+it('accepts an address with a zone', function (Closure $path, string $reason, Closure $run): void {
     $probe = @stream_socket_server('udp://[fe80::1%lo0]:0', $code, $message, STREAM_SERVER_BIND);
 
     if ($probe === false) {
@@ -541,7 +542,7 @@ it('accepts an address with a zone', function (Closure $run): void {
     }
 
     fclose($probe);
-    $seen = $run(static function (): array {
+    $seen = $path(static fn(): array => $run(static function (): array {
         $server = Udp::bind('fe80::1%lo0', 0);
         $port = (int) substr((string) strrchr($server->local, ':'), 1);
         $client = Udp::connect('fe80::1%lo0', $port);
@@ -549,11 +550,13 @@ it('accepts an address with a zone', function (Closure $run): void {
         [$datagram, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
         $server->send('direct', '[fe80::1%lo0]:' . substr((string) strrchr($client->local, ':'), 1), timeout: 1);
 
-        return [$datagram, str_contains($from, '%'), str_starts_with($server->local, '[fe80::1]:'), $client->receive(timeout: 1)];
-    });
+        [$direct, $sender] = $client->receiveFrom(timeout: 1) ?? ['', '%'];
 
-    expect($seen)->toBe(['zoned', false, true, 'direct']);
-})->with(Binds::runners());
+        return [$datagram, str_contains($from, '%'), str_starts_with($server->local, '[fe80::1]:'), $direct, str_contains($sender, '%')];
+    }));
+
+    expect($seen)->toBe(['zoned', false, true, 'direct', false]);
+})->with(Paths::both())->with(Binds::runners());
 
 it('refuses a host name, a port out of range and a limit out of range', function (Closure $run): void {
     $seen = $run(static function (): array {

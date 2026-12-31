@@ -14,17 +14,33 @@ final class Paths
     /** @return array<string, array{Closure(Closure): mixed, string}> */
     public static function both(): array
     {
-        return [
-            'without ext-sockets' => [static function (Closure $body): mixed {
-                $hidden = Extensions::$hidden;
-                Extensions::$hidden = ['sockets'];
+        $paths = [];
 
-                try {
-                    return $body();
-                } finally {
-                    Extensions::$hidden = $hidden;
-                }
-            }, self::UNKNOWN],
-        ];
+        if (extension_loaded('sockets')) {
+            $paths['with ext-sockets'] = [self::hiding([]), 'Connection refused'];
+        }
+
+        $paths['without ext-sockets'] = [self::hiding(['sockets']), self::UNKNOWN];
+
+        return $paths;
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return Closure(Closure): mixed
+     */
+    private static function hiding(array $names): Closure
+    {
+        return static function (Closure $body) use ($names): mixed {
+            $hidden = Extensions::$hidden;
+            Extensions::$hidden = $names;
+
+            try {
+                return $body();
+            } finally {
+                Extensions::$hidden = $hidden;
+            }
+        };
     }
 }

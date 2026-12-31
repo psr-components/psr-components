@@ -69,8 +69,14 @@ final readonly class StreamOperations implements Operations
             for (;;) {
                 if ($peer !== false) {
                     $dialing->stream = null;
+                    $socket = $this->own($stream, $peer);
 
-                    return $this->own($stream, $peer);
+                    if ($to->kind === Kind::Udp && !Extensions::missing('sockets')) {
+                        $imported = socket_import_stream($stream);
+                        $socket->imported = $imported instanceof \Socket ? $imported : null;
+                    }
+
+                    return $socket;
                 }
 
                 if (!$this->wait($strand, $dialing, true, $until)) {
@@ -214,6 +220,10 @@ final readonly class StreamOperations implements Operations
             return null;
         }
 
+        if ($socket->imported instanceof \Socket) {
+            return $this->fetch($strand, $socket, $socket->imported, $limit, $until, $or);
+        }
+
         if ($socket->remote !== null) {
             return self::hear($strand, $socket, $limit, $until, $or, $told, $reports);
         }
@@ -222,7 +232,7 @@ final readonly class StreamOperations implements Operations
             $datagram = @stream_socket_recvfrom($stream, $limit, 0, $from);
 
             if ($datagram !== false) {
-                return [$datagram, self::address($from)];
+                return [$datagram, self::text($from)];
             }
 
             if (!$this->wait($strand, $socket, false, $until, $or, true)) {
@@ -538,6 +548,7 @@ final readonly class StreamOperations implements Operations
     #[Override]
     public function close(Socket $socket): void
     {
+        $socket->imported = null;
         $stream = $socket->stream;
         $file = self::mine($socket);
 
@@ -621,9 +632,9 @@ final readonly class StreamOperations implements Operations
         return socket_strerror($error);
     }
 
-    private static function address(mixed $from): string
+    private static function text(mixed $value): string
     {
-        return is_string($from) ? $from : '';
+        return is_string($value) ? $value : '';
     }
 
     /** @param resource $stream */
@@ -754,7 +765,7 @@ final readonly class StreamOperations implements Operations
             $datagram = @stream_socket_recvfrom($stream, $limit, 0, $from);
 
             if ($datagram !== false) {
-                return [$datagram, self::address($from)];
+                return [$datagram, self::text($from)];
             }
 
             if ($readable === null) {
@@ -772,6 +783,42 @@ final readonly class StreamOperations implements Operations
                 return null;
             }
         }
+    }
+
+    /** @return array{string, string}|null */
+    private function fetch(Strand $strand, Socket $socket, \Socket $imported, int $limit, ?int $until, ?Queue $or): ?array
+    {
+        for (;;) {
+            Warnings::start();
+
+            try {
+                $length = socket_recvfrom($imported, $datagram, $limit, 0, $address, $port);
+            } finally {
+                Warnings::stop();
+            }
+
+            if ($length !== false) {
+                return [self::text($datagram), self::sender($address, $port)];
+            }
+
+            $error = socket_last_error($imported);
+            socket_clear_error($imported);
+
+            if ($error !== SOCKET_EWOULDBLOCK) {
+                throw self::unreachable($socket, socket_strerror($error));
+            }
+
+            if (!$this->wait($strand, $socket, false, $until, $or, true)) {
+                return null;
+            }
+        }
+    }
+
+    private static function sender(mixed $address, mixed $port): string
+    {
+        $host = self::text($address);
+
+        return sprintf(str_contains($host, ':') ? '[%s]:%d' : '%s:%d', $host, is_int($port) ? $port : 0);
     }
 
     private static function heed(Strand $strand, Socket $socket, ?int $until, ?Queue $or, bool $blocked = false): ?bool
