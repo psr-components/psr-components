@@ -38,6 +38,8 @@ A request that finds a pooled connection to its origin reuses it, over whichever
 
 Concurrent requests to the same origin share one race and one connection.
 
+The client looks the host up once, through its `resolver` and under the same host rules as TCP, before either attempt starts, and both attempts share one deadline: `connectTimeout` covers the lookup, the QUIC handshake, and TCP's connect and TLS handshake. QUIC connects to the first address the lookup returns, and TCP tries every one.
+
 A failed QUIC handshake never fails the request: the request goes over TCP without a word, and only TCP's own errors reach you. A failure after the handshake is different. When the first request on a fresh HTTP/3 connection fails with a network error before its response headers arrive, that request, and any others already on the connection, fail with their own errors. The connection takes no new requests, and later connections to the origin use TCP.
 
 The client marks the origin as broken for 5 minutes, and new connections go straight to TCP without waiting, when:
@@ -64,7 +66,7 @@ The cache is never trusted: a value of any other shape is treated as absent, a t
 
 ## Requiring HTTP/3
 
-`Http3::Only` opens QUIC for every `https://` request and has no fallback. It never reads `Alt-Svc`.
+`Http3::Only` opens QUIC for every `https://` request and has no fallback. It never reads `Alt-Svc`. It looks the host up through the client's `resolver`, under the same host rules as TCP and inside `connectTimeout`, and connects to the first address the lookup returns.
 
 ## Failures and what to do
 
