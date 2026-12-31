@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Condition.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Condition.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -37,36 +37,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14             /** @internal */
      15             public Queue $waiters;
      16
-+    17  1484x      public function __construct()
++    17  1570x      public function __construct()
      18             {
-+    19  1484x          $this->waiters = new Queue();
++    19  1570x          $this->waiters = new Queue();
      20             }
      21
-+    22   309x      public function wait(float|int|null $timeout = null): bool
++    22   360x      public function wait(float|int|null $timeout = null): bool
      23             {
-+    24   309x          $nanoseconds = $timeout === null ? null : Options::nanoseconds('timeout', $timeout);
-+    25   304x          $strand = Loop::strand();
++    24   360x          $nanoseconds = $timeout === null ? null : Options::nanoseconds('timeout', $timeout);
++    25   355x          $strand = Loop::strand();
      26
-+    27   304x          if ($strand instanceof Strand) {
-+    28   304x              return $strand->loop->park($this->waiters, $nanoseconds) === $this->waiters;
++    27   355x          if ($strand instanceof Strand) {
++    28   355x              return $strand->loop->park($this->waiters, $nanoseconds) === $this->waiters;
      29                 }
      30
 +    31     2x          return $this->outside($timeout);
      32             }
      33
-+    34   319x      public function wake(): void
++    34   354x      public function wake(): void
      35             {
-+    36   319x          $waiter = $this->waiters->shift();
++    36   354x          $waiter = $this->waiters->shift();
      37
-+    38   319x          if ($waiter instanceof Strand) {
-+    39   216x              $waiter->loop->wake($waiter, $this->waiters);
++    38   354x          if ($waiter instanceof Strand) {
++    39   249x              $waiter->loop->wake($waiter, $this->waiters);
      40                 }
      41             }
      42
-+    43  1012x      public function wakeAll(): void
++    43  1064x      public function wakeAll(): void
      44             {
-+    45  1012x          while (($waiter = $this->waiters->shift()) instanceof Strand) {
-+    46   120x              $waiter->loop->wake($waiter, $this->waiters);
++    45  1064x          while (($waiter = $this->waiters->shift()) instanceof Strand) {
++    46   130x              $waiter->loop->wake($waiter, $this->waiters);
      47                 }
      48             }
      49

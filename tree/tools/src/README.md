@@ -2,14 +2,14 @@
 
 # `tools/src/`
 
-**100.0%** covered: 1,062 of 1,062.
+**100.0%** covered: 1,063 of 1,063.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Bench/](Bench/README.md) | 100.0% | ██████████ | 82 | 82 | 0 |
 | [Docs/](Docs/README.md) | 100.0% | ██████████ | 387 | 387 | 0 |
 | [Fuzz/](Fuzz/README.md) | 100.0% | ██████████ | 16 | 16 | 0 |
-| [InteropRunner/](InteropRunner/README.md) | 100.0% | ██████████ | 179 | 179 | 0 |
+| [InteropRunner/](InteropRunner/README.md) | 100.0% | ██████████ | 180 | 180 | 0 |
 | [Monorepo/](Monorepo/README.md) | 100.0% | ██████████ | 275 | 275 | 0 |
 | [Ngtcp2/](Ngtcp2/README.md) | 100.0% | ██████████ | 123 | 123 | 0 |
 

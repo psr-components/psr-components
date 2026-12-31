@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 84 of 84.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Testing/FakeResolver.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Testing/FakeResolver.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -61,31 +61,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      38              * @param array<mixed> $addresses
      39              * @throws InvalidExpectation
      40              */
-+    41    26x      public function returns(string $name, array $addresses): void
++    41    50x      public function returns(string $name, array $addresses): void
      42             {
-+    43    26x          $key = self::expected($name);
-+    44    25x          $canonical = [];
++    43    50x          $key = self::expected($name);
++    44    49x          $canonical = [];
      45
-+    46    25x          foreach ($addresses as $address) {
-+    47    24x              if (! is_string($address)) {
++    46    49x          foreach ($addresses as $address) {
++    47    48x              if (! is_string($address)) {
 +    48     1x                  throw new InvalidExpectation('addresses', 'Every address must be an IP address in text; got ' . get_debug_type($address) . '.');
      49                     }
      50
-+    51    23x              $checked = Config::canonical($address);
++    51    47x              $checked = Config::canonical($address);
      52
-+    53    23x              if ($checked === null) {
++    53    47x              if ($checked === null) {
 +    54     2x                  throw new InvalidExpectation('addresses', 'Every address must be an IP address in text; got "' . self::line($address) . '".');
      55                     }
      56
-+    57    21x              $canonical[] = $checked;
++    57    45x              $canonical[] = $checked;
      58                 }
      59
-+    60    22x          if ($canonical === []) {
++    60    46x          if ($canonical === []) {
 +    61     1x              throw new InvalidExpectation('addresses', 'Give at least one address; to make the name fail, use fails().');
      62                 }
      63
-+    64    21x          unset($this->failures[$key]);
-+    65    21x          $this->addresses[$key] = $canonical;
++    64    45x          unset($this->failures[$key]);
++    65    45x          $this->addresses[$key] = $canonical;
      66             }
      67
      68             /**
@@ -118,14 +118,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      95             /**
      96              * @throws InvalidExpectation
      97              */
-+    98    15x      public function fails(string $name, Throwable $with): void
++    98    21x      public function fails(string $name, Throwable $with): void
      99             {
-+   100    15x          $key = self::expected($name);
++   100    21x          $key = self::expected($name);
     101
-+   102    14x          $this->failures[$key] = $with;
-+   103    14x          unset($this->addresses[$key]);
++   102    20x          $this->failures[$key] = $with;
++   103    20x          unset($this->addresses[$key]);
     104
-+   105    14x          foreach (array_keys($this->records) as $stored) {
++   105    20x          foreach (array_keys($this->records) as $stored) {
 +   106    13x              if (str_starts_with($stored, $key . "\0")) {
 +   107     2x                  unset($this->records[$stored]);
     108                     }
@@ -134,21 +134,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     111
     112             /** @return non-empty-list<string> */
     113             #[Override]
-+   114    16x      public function resolve(string $name): array
++   114    44x      public function resolve(string $name): array
     115             {
-+   116    16x          $literal = Config::canonical($name);
-+   117    16x          $key = $literal === null ? self::key($name) : '';
-+   118    15x          $this->resolved[] = $name;
++   116    44x          $literal = Config::canonical($name);
++   117    44x          $key = $literal === null ? self::key($name) : '';
++   118    43x          $this->resolved[] = $name;
     119
-+   120    15x          if ($literal !== null) {
++   120    43x          if ($literal !== null) {
 +   121     1x              return [$literal];
     122                 }
     123
-+   124    14x          if (isset($this->failures[$key])) {
-+   125     2x              throw $this->failures[$key];
++   124    42x          if (isset($this->failures[$key])) {
++   125     8x              throw $this->failures[$key];
     126                 }
     127
-+   128    12x          return $this->addresses[$key] ?? throw new NameNotFound(Names::ascii($name));
++   128    34x          return $this->addresses[$key] ?? throw new NameNotFound(Names::ascii($name));
     129             }
     130
     131             /** @return list<RecordInterface> */
@@ -172,9 +172,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     149             }
     150
     151             /** @return list<string> */
-+   152     2x      public function resolved(): array
++   152    18x      public function resolved(): array
     153             {
-+   154     2x          return $this->resolved;
++   154    18x          return $this->resolved;
     155             }
     156
     157             /** @return list<array{string, int}> */
@@ -226,13 +226,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   203     1x          Assertions::fail('Expected query() to be called for "' . self::line($name) . '" with ' . self::describe($number) . '. ' . $this->recorded());
     204             }
     205
-+   206     2x      public function assertNothingAsked(): void
++   206    74x      public function assertNothingAsked(): void
     207             {
-+   208     2x          if ($this->resolved !== [] || $this->queried !== []) {
++   208    74x          if ($this->resolved !== [] || $this->queried !== []) {
 +   209     1x              Assertions::fail('Expected nothing to be asked of the resolver. ' . $this->recorded());
     210                 }
     211
-+   212     2x          Assertions::pass();
++   212    74x          Assertions::pass();
     213             }
     214
 +   215     3x      private function recorded(): string
@@ -255,15 +255,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   232     2x          return self::key($asked) === $key;
     233             }
     234
-+   235    41x      private static function key(string $name): string
++   235    76x      private static function key(string $name): string
     236             {
-+   237    41x          return strtolower(Names::ascii($name));
++   237    76x          return strtolower(Names::ascii($name));
     238             }
     239
-+   240    39x      private static function expected(string $name): string
++   240    69x      private static function expected(string $name): string
     241             {
     242                 try {
-+   243    39x              return self::key($name);
++   243    69x              return self::key($name);
 +   244     6x          } catch (InvalidName $invalid) {
 +   245     6x              throw new InvalidExpectation('name', $invalid->getMessage());
     246                 }

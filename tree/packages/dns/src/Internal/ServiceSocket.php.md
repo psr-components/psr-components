@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 27 of 27.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/ServiceSocket.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/ServiceSocket.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -53,9 +53,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30             private readonly Semaphore $permits;
      31
      32             /** @param Closure(): float $serverTimeout */
-+    33   334x      public function __construct(private readonly string $service, private readonly string $path, private readonly Closure $serverTimeout, int $limit)
++    33   353x      public function __construct(private readonly string $service, private readonly string $path, private readonly Closure $serverTimeout, int $limit)
      34             {
-+    35   334x          $this->permits = new Semaphore($limit);
++    35   353x          $this->permits = new Semaphore($limit);
      36             }
      37
      38             /**
@@ -65,9 +65,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42              *
      43              * @return array{T, float, float}
      44              */
-+    45   333x      public function exchange(string $request, Closure $read, Trace $trace): array
++    45   379x      public function exchange(string $request, Closure $read, Trace $trace): array
      46             {
-+    47   333x          return $this->permits->hold(fn(): array => $this->turn($request, $read, $trace));
++    47   379x          return $this->permits->hold(fn(): array => $this->turn($request, $read, $trace));
      48             }
      49
 +    50    14x      public function close(): void
@@ -81,9 +81,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    58    14x          $this->open = [];
      59             }
      60
-+    61    84x      public static function zone(RecordInterface $record, int $index): RecordInterface
++    61    94x      public static function zone(RecordInterface $record, int $index): RecordInterface
      62             {
-+    63    84x          return $record instanceof Aaaa ? new Aaaa($record->name, 28, $record->ttl, $record->data, Config::zoned($record->data, $index)) : $record;
++    63    94x          return $record instanceof Aaaa ? new Aaaa($record->name, 28, $record->ttl, $record->data, Config::zoned($record->data, $index)) : $record;
      64             }
      65
      66             /**
@@ -93,41 +93,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      70              *
      71              * @return array{T, float, float}
      72              */
-+    73   333x      private function turn(string $request, Closure $read, Trace $trace): array
++    73   379x      private function turn(string $request, Closure $read, Trace $trace): array
      74             {
-+    75   333x          if ($this->closed) {
++    75   379x          if ($this->closed) {
 +    76     8x              throw new ResolverClosed();
      77                 }
      78
-+    79   333x          $began = hrtime(true);
-+    80   333x          $seconds = ($this->serverTimeout)();
-+    81   333x          $until = $began + (int) ($seconds * 1_000_000_000.0);
++    79   379x          $began = hrtime(true);
++    80   379x          $seconds = ($this->serverTimeout)();
++    81   379x          $until = $began + (int) ($seconds * 1_000_000_000.0);
      82
      83                 try {
-+    84   333x              $connection = Unix::connect($this->path, 0);
-+    85   323x              $line = spl_object_id($connection);
-+    86   323x              $this->open[$line] = $connection;
++    84   379x              $connection = Unix::connect($this->path, 0);
++    85   369x              $line = spl_object_id($connection);
++    86   369x              $this->open[$line] = $connection;
      87
      88                     try {
-+    89   323x                  $connection->write($request, 0);
-+    90   323x                  $result = $read($connection, $until);
++    89   369x                  $connection->write($request, 0);
++    90   369x                  $result = $read($connection, $until);
      91                     } finally {
-+    92   323x                  unset($this->open[$line]);
-+    93   323x                  $connection->close();
++    92   369x                  unset($this->open[$line]);
++    93   369x                  $connection->close();
      94                     }
-+    95   148x          } catch (ConnectFailed|ConnectionLost|SocketClosed|DescriptorLimit|InvalidOption|TimedOut $failed) {
++    95    70x          } catch (ConnectFailed|ConnectionLost|SocketClosed|DescriptorLimit|InvalidOption|TimedOut $failed) {
 +    96    20x              if ($this->closed) {
 +    97    10x                  throw new ResolverClosed();
      98                     }
      99
 +   100    10x              throw new Unusable($this->service, \sprintf('its socket at %s failed: %s', Text::shown($this->path), Text::shown($failed->getMessage())));
-+   101   128x          } catch (Cancelled $cancelled) {
-+   102    96x              $trace->add($this->path, Trace::CUT);
++   101    50x          } catch (Cancelled $cancelled) {
++   102    14x              $trace->add($this->path, Trace::CUT);
     103
-+   104    96x              throw $cancelled;
++   104    14x              throw $cancelled;
     105                 }
     106
-+   107   269x          return [$result, $seconds, (hrtime(true) - $began) / 1_000_000_000];
++   107   315x          return [$result, $seconds, (hrtime(true) - $began) / 1_000_000_000];
     108             }
     109         }
 ```

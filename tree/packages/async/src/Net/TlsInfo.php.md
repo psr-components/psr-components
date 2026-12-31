@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/TlsInfo.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/TlsInfo.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -30,7 +30,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       7         final readonly class TlsInfo
       8         {
       9             /** @internal */
-+    10   182x      public function __construct(public string $version, public string $cipher, public ?string $alpn) {}
++    10   324x      public function __construct(public string $version, public string $cipher, public ?string $alpn) {}
      11         }
 ```
 

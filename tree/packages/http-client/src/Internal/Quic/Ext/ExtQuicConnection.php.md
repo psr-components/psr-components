@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php`
 
-**100.0%** of lines covered: 76 of 76.
+**100.0%** of lines covered: 74 of 74.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/715b9508118504c29e845c67e083abcbbdbef31f/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php) at `715b950`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Ext/ExtQuicConnection.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-31 | no change | 100.0% | [#108 feat\(http-client\): open connections on async's sockets through the dns resolver](https://github.com/psr-components/psr-components/pull/108) |
 | 2026-12-25 | no change | 100.0% | [#92 fix\(http-client\): fair HTTP/3 uploads, resets that prove a response began, ASCII-only certificate names](https://github.com/psr-components/psr-components/pull/92) |
 | 2026-12-25 | no change | 100.0% | [#87 fix\(http-client\): refuse undialable targets, and survive a spoofed refusal or a closed socket](https://github.com/psr-components/psr-components/pull/87) |
 | 2026-12-23 | added | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
@@ -55,29 +56,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      30             /** @param (Closure(int): string)|null $applicationError */
 +    31    49x      private function __construct(
      32                 private readonly Connection $connection,
-     33                 private readonly string $host,
-     34                 private readonly int $port,
-     35                 private readonly Tls $tls,
-     36                 private readonly ?Closure $applicationError,
-+    37    49x      ) {}
-     38
-     39             /**
-     40              * @param list<string> $alpn
-     41              * @param (Closure(int): string)|null $applicationError
-     42              */
-+    43    55x      public static function connect(string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
-     44             {
-+    45    55x          $undialable = Failures::undialable($host, $port);
-     46
-+    47    55x          if ($undialable instanceof Failure) {
-+    48     4x              throw $undialable;
-     49                 }
-     50
-+    51    51x          $bare = trim($host, '[]');
+     33                 private readonly string $address,
+     34                 private readonly string $host,
+     35                 private readonly int $port,
+     36                 private readonly Tls $tls,
+     37                 private readonly ?Closure $applicationError,
++    38    49x      ) {}
+     39
+     40             /**
+     41              * @param list<string> $alpn
+     42              * @param (Closure(int): string)|null $applicationError
+     43              */
++    44    57x      public static function connect(string $address, string $host, int $port, Tls $tls, array $alpn, ?Closure $applicationError = null): self
+     45             {
++    46    57x          $undialable = Failures::undialable($address, $port);
+     47
++    48    57x          if ($undialable instanceof Failure) {
++    49     6x              throw $undialable;
+     50                 }
+     51
 +    52    51x          $local = TransportParameters::client('');
      53
      54                 try {
-+    55    51x              $connection = Connection::connect($bare, $port, $bare, $alpn, [
++    55    51x              $connection = Connection::connect($address, $port, trim($host, '[]'), $alpn, [
 +    56    51x                  'maxIdleTimeout' => $local->maxIdleTimeout,
 +    57    51x                  'initialMaxData' => $local->initialMaxData,
 +    58    51x                  'initialMaxStreamDataBidiLocal' => $local->initialMaxStreamDataBidiLocal,
@@ -90,10 +91,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    65    51x                  'activeConnectionIdLimit' => $local->activeConnectionIdLimit,
 +    66    51x              ]);
 +    67     2x          } catch (Exception $error) {
-+    68     2x              throw self::translate($error, $host, $port, null, $applicationError);
++    68     2x              throw self::translate($error, $address, $port, null, $applicationError);
      69                 }
      70
-+    71    49x          return new self($connection, $host, $port, $tls, $applicationError);
++    71    49x          return new self($connection, $address, $host, $port, $tls, $applicationError);
      72             }
      73
      74             /** @return resource */
@@ -283,28 +284,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     258                 try {
 +   259    47x              return $call();
 +   260    20x          } catch (Exception $error) {
-+   261    18x              throw $this->failure ??= self::translate($error, $this->host, $this->port, $this->connection, $this->applicationError);
++   261    18x              throw $this->failure ??= self::translate($error, $this->address, $this->port, $this->connection, $this->applicationError);
     262                 }
     263             }
     264
     265             /** @param (Closure(int): string)|null $applicationError */
-+   266    19x      private static function translate(Exception $e, string $host, int $port, ?Connection $connection, ?Closure $applicationError): Failure
++   266    19x      private static function translate(Exception $e, string $address, int $port, ?Connection $connection, ?Closure $applicationError): Failure
     267             {
 +   268    19x          return match ($e->event) {
-+   269     2x              Exception::RESOLVE => Failures::resolve($host, $e->reason),
-+   270     1x              Exception::CONNECT => Failures::dial($host, $port, $e->reason),
-+   271     3x              Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port),
-+   272     4x              Exception::UNREACHABLE => Failures::unreachable(),
-+   273     1x              Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
-+   274     1x              Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),
-+   275     1x              Exception::PROTOCOL => Failures::local((int) $e->error, $e->reason),
-+   276     2x              Exception::PEER_CLOSED => Failures::peerClosed($e->application, (int) $e->error, $e->reason, $applicationError),
-+   277     2x              Exception::CLOSED => $e->error === null ? Failures::socketClosed() : Failures::closed($e->error, $e->reason, $applicationError),
-+   278     1x              Exception::IDLE => Failures::idle((int) $e->nanoseconds, $connection?->answered() ?? false),
-+   279    19x              default => Failures::statelessReset(),
-    280                 };
-    281             }
-    282         }
++   269     3x              Exception::RESOLVE, Exception::CONNECT => Failures::dial($address, $port, $e->reason),
++   270     3x              Exception::REFUSED => $connection?->answered() === true ? Failures::unreachable(false) : Failures::refused($port, $address),
++   271     4x              Exception::UNREACHABLE => Failures::unreachable(),
++   272     1x              Exception::VERSION_NEGOTIATION => Failures::versionNegotiation(),
++   273     1x              Exception::HANDSHAKE => Failures::handshake((int) $e->alert, $e->reason),
++   274     1x              Exception::PROTOCOL => Failures::local((int) $e->error, $e->reason),
++   275     2x              Exception::PEER_CLOSED => Failures::peerClosed($e->application, (int) $e->error, $e->reason, $applicationError),
++   276     2x              Exception::CLOSED => $e->error === null ? Failures::socketClosed() : Failures::closed($e->error, $e->reason, $applicationError),
++   277     1x              Exception::IDLE => Failures::idle((int) $e->nanoseconds, $connection?->answered() ?? false),
++   278    19x              default => Failures::statelessReset(),
+    279                 };
+    280             }
+    281         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

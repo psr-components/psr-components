@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Options.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Options.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -35,41 +35,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         {
      12             public const int LONGEST = 9_223_372_036;
      13
-+    14  2687x      public static function nanoseconds(string $option, float|int $seconds): int
++    14  3138x      public static function nanoseconds(string $option, float|int $seconds): int
      15             {
-+    16  2687x          if (is_int($seconds)) {
-+    17  1546x              if ($seconds >= 0 && $seconds <= self::LONGEST) {
-+    18  1533x                  return $seconds * 1_000_000_000;
++    16  3138x          if (is_int($seconds)) {
++    17  2201x              if ($seconds >= 0 && $seconds <= self::LONGEST) {
++    18  2184x                  return $seconds * 1_000_000_000;
      19                     }
-+    20  2230x          } elseif ($seconds >= 0.0 && $seconds <= (float) self::LONGEST) {
-+    21  2208x              return (int) round($seconds * 1_000_000_000.0);
++    20  2573x          } elseif ($seconds >= 0.0 && $seconds <= (float) self::LONGEST) {
++    21  2551x              return (int) round($seconds * 1_000_000_000.0);
      22                 }
      23
-+    24    34x          throw new InvalidOption($option, sprintf('must be a finite number of seconds from 0 to %d, not %s', self::LONGEST, var_export($seconds, true)));
++    24    44x          throw new InvalidOption($option, sprintf('must be a finite number of seconds from 0 to %d, not %s', self::LONGEST, var_export($seconds, true)));
      25             }
      26
      27             /**
      28              * @param array<mixed> $alpn
      29              * @return list<string>
      30              */
-+    31   269x      public static function protocols(array $alpn): array
++    31   492x      public static function protocols(array $alpn): array
      32             {
-+    33   269x          $protocols = [];
++    33   492x          $protocols = [];
      34
-+    35   269x          foreach ($alpn as $protocol) {
-+    36    65x              if (!is_string($protocol) || preg_match('/\A[^,\x00]{1,255}\z/', $protocol) !== 1) {
++    35   492x          foreach ($alpn as $protocol) {
++    36   214x              if (!is_string($protocol) || preg_match('/\A[^,\x00]{1,255}\z/', $protocol) !== 1) {
 +    37    11x                  throw new InvalidOption('alpn', sprintf('takes protocol names of 1 to 255 bytes with no comma or NUL byte, such as h2 or http/1.1, not %s', is_string($protocol) ? sprintf("'%s'", Quote::bytes($protocol)) : var_export($protocol, true)));
      38                     }
      39
-+    40    57x              $protocols[] = $protocol;
++    40   206x              $protocols[] = $protocol;
      41                 }
      42
-+    43   260x          return $protocols;
++    43   483x          return $protocols;
      44             }
      45
-+    46   299x      public static function limit(?int $limit): void
++    46   101x      public static function limit(?int $limit): void
      47             {
-+    48   299x          if ($limit !== null && $limit < 1) {
++    48   101x          if ($limit !== null && $limit < 1) {
 +    49     2x              throw new InvalidOption('limit', sprintf('must be at least 1, not %d; pass null to start every item at once', $limit));
      50                 }
      51             }

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/Certificate.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/Certificate.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -45,56 +45,56 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22              */
      23             public SensitiveParameterValue $passphrase;
      24
-+    25   178x      public function __construct(public string $chainFile, public string $keyFile, #[SensitiveParameter] ?string $passphrase = null)
++    25   208x      public function __construct(public string $chainFile, public string $keyFile, #[SensitiveParameter] ?string $passphrase = null)
      26             {
-+    27   178x          if (Extensions::missing('openssl')) {
++    27   208x          if (Extensions::missing('openssl')) {
 +    28     1x              throw new MissingExtension('openssl');
      29                 }
      30
-+    31   177x          $chain = self::contents('chainFile', $chainFile);
-+    32   175x          $key = self::contents('keyFile', $keyFile);
-+    33   174x          [$certificate] = Warnings::collect(static fn(): OpenSSLCertificate|false => openssl_x509_read($chain));
++    31   207x          $chain = self::contents('chainFile', $chainFile);
++    32   205x          $key = self::contents('keyFile', $keyFile);
++    33   204x          [$certificate] = Warnings::collect(static fn(): OpenSSLCertificate|false => openssl_x509_read($chain));
      34
-+    35   174x          if (!$certificate instanceof OpenSSLCertificate) {
++    35   204x          if (!$certificate instanceof OpenSSLCertificate) {
 +    36     1x              throw new InvalidOption('chainFile', sprintf("must hold PEM certificates, the server's own first, and %s holds none", $chainFile));
      37                 }
      38
-+    39   173x          Warnings::start();
++    39   203x          Warnings::start();
      40
      41                 try {
-+    42   173x              $private = openssl_pkey_get_private($key, $passphrase);
++    42   203x              $private = openssl_pkey_get_private($key, $passphrase);
      43                 } finally {
-+    44   173x              Warnings::stop();
++    44   203x              Warnings::stop();
      45                 }
      46
-+    47   173x          if (!$private instanceof OpenSSLAsymmetricKey) {
++    47   203x          if (!$private instanceof OpenSSLAsymmetricKey) {
 +    48     4x              throw preg_match('/ENCRYPTED/', $key) === 1
 +    49     3x                  ? new InvalidOption('passphrase', sprintf('does not open the encrypted key in %s; pass the passphrase it was encrypted with', $keyFile))
 +    50     4x                  : new InvalidOption('keyFile', sprintf('must hold a PEM private key, and %s holds none', $keyFile));
      51                 }
      52
-+    53   169x          if (!openssl_x509_check_private_key($certificate, $private)) {
++    53   199x          if (!openssl_x509_check_private_key($certificate, $private)) {
 +    54     1x              throw new InvalidOption('keyFile', sprintf('must hold the key of the first certificate in %s, and %s holds another', $chainFile, $keyFile));
      55                 }
      56
-+    57   168x          $this->passphrase = new SensitiveParameterValue($passphrase);
++    57   198x          $this->passphrase = new SensitiveParameterValue($passphrase);
      58             }
      59
-+    60   177x      private static function contents(string $option, string $path): string
++    60   207x      private static function contents(string $option, string $path): string
      61             {
-+    62   177x          $contents = false;
++    62   207x          $contents = false;
      63
-+    64   177x          if (is_file($path)) {
-+    65   175x              Warnings::start();
++    64   207x          if (is_file($path)) {
++    65   205x              Warnings::start();
      66
      67                     try {
-+    68   175x                  $contents = file_get_contents($path);
++    68   205x                  $contents = file_get_contents($path);
      69                     } finally {
-+    70   175x                  Warnings::stop();
++    70   205x                  Warnings::stop();
      71                     }
      72                 }
      73
-+    74   177x          return $contents !== false ? $contents : throw new InvalidOption($option, sprintf('must name a PEM file this process can read, not %s', var_export($path, true)));
++    74   207x          return $contents !== false ? $contents : throw new InvalidOption($option, sprintf('must name a PEM file this process can read, not %s', var_export($path, true)));
      75             }
      76         }
 ```

@@ -2,7 +2,7 @@
 
 # `packages/dns/src/Internal/`
 
-**100.0%** covered: 1,427 of 1,427.
+**100.0%** covered: 1,451 of 1,451.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -12,13 +12,14 @@
 | [Config.php](Config.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
 | [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 51 | 51 | 0 |
 | [Encoder.php](Encoder.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
+| [Families.php](Families.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [Fields.php](Fields.php.md) | 100.0% | ██████████ | 25 | 25 | 0 |
 | [Hosts.php](Hosts.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [Idn.php](Idn.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
 | [Lifetime.php](Lifetime.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
 | [Lost.php](Lost.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Malformed.php](Malformed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
-| [Mdns.php](Mdns.php.md) | 100.0% | ██████████ | 110 | 110 | 0 |
+| [Mdns.php](Mdns.php.md) | 100.0% | ██████████ | 116 | 116 | 0 |
 | [Message.php](Message.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Names.php](Names.php.md) | 100.0% | ██████████ | 107 | 107 | 0 |
 | [Order.php](Order.php.md) | 100.0% | ██████████ | 72 | 72 | 0 |
@@ -30,10 +31,10 @@
 | [Reply.php](Reply.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Reports.php](Reports.php.md) | 100.0% | ██████████ | 14 | 14 | 0 |
 | [ResolvConf.php](ResolvConf.php.md) | 100.0% | ██████████ | 52 | 52 | 0 |
-| [Resolved.php](Resolved.php.md) | 100.0% | ██████████ | 123 | 123 | 0 |
+| [Resolved.php](Resolved.php.md) | 100.0% | ██████████ | 125 | 125 | 0 |
 | [ServiceSocket.php](ServiceSocket.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
 | [Streams.php](Streams.php.md) | 100.0% | ██████████ | 138 | 138 | 0 |
-| [Stub.php](Stub.php.md) | 100.0% | ██████████ | 66 | 66 | 0 |
+| [Stub.php](Stub.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
 | [System.php](System.php.md) | 100.0% | ██████████ | 24 | 24 | 0 |
 | [Text.php](Text.php.md) | 100.0% | ██████████ | 5 | 5 | 0 |
 | [Trace.php](Trace.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |

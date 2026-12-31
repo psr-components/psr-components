@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 11 of 11.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Platform.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Platform.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,7 +33,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10             public static ?self $override = null;
      11
      12             /** @param array<string, string> $environment */
-+    13    77x      public function __construct(
++    13    86x      public function __construct(
      14                 public readonly string $family,
      15                 public readonly string $mdns = '/var/run/mDNSResponder',
      16                 public readonly string $resolved = '/run/systemd/resolve/io.systemd.Resolve',
@@ -41,33 +41,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18                 public readonly string $hosts = '/etc/hosts',
      19                 public readonly int $port = 53,
      20                 public readonly array $environment = [],
-+    21    77x      ) {}
++    21    86x      ) {}
      22
-+    23    63x      public static function current(): self
++    23    72x      public static function current(): self
      24             {
-+    25    63x          if (self::$override instanceof self) {
-+    26    57x              return self::$override;
++    25    72x          if (self::$override instanceof self) {
++    26    61x              return self::$override;
      27                 }
      28
-+    29     6x          $environment = [];
++    29    11x          $environment = [];
      30
-+    31     6x          foreach (['LOCALDOMAIN', 'RES_OPTIONS'] as $name) {
-+    32     6x              $value = self::variable(\getenv($name));
++    31    11x          foreach (['LOCALDOMAIN', 'RES_OPTIONS'] as $name) {
++    32    11x              $value = self::variable(\getenv($name));
      33
-+    34     6x              if ($value !== null) {
++    34    11x              if ($value !== null) {
 +    35     1x                  $environment[$name] = $value;
      36                     }
      37                 }
      38
-+    39     6x          $mdns = \getenv('DNSSD_UDS_PATH');
++    39    11x          $mdns = \getenv('DNSSD_UDS_PATH');
      40
-+    41     6x          return new self(PHP_OS_FAMILY, \is_string($mdns) && $mdns !== '' ? $mdns : '/var/run/mDNSResponder', environment: $environment);
++    41    11x          return new self(PHP_OS_FAMILY, \is_string($mdns) && $mdns !== '' ? $mdns : '/var/run/mDNSResponder', environment: $environment);
      42             }
      43
      44             /** @psalm-taint-escape unserialize */
-+    45     6x      private static function variable(string|false $value): ?string
++    45    11x      private static function variable(string|false $value): ?string
      46             {
-+    47     6x          return \is_string($value) ? $value : null;
++    47    11x          return \is_string($value) ? $value : null;
      48             }
      49         }
 ```

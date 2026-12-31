@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Exceptions/NameNotFound.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Exceptions/NameNotFound.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,9 +33,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10
      11         final class NameNotFound extends RuntimeException implements NameNotFoundExceptionInterface
      12         {
-+    13    26x      public function __construct(public readonly string $name)
++    13    38x      public function __construct(public readonly string $name)
      14             {
-+    15    26x          parent::__construct(sprintf('No address or name was found for %s. Check the spelling of the name or the zone it belongs to.', Text::shown($name)));
++    15    38x          parent::__construct(sprintf('No address or name was found for %s. Check the spelling of the name or the zone it belongs to.', Text::shown($name)));
      16             }
      17         }
 ```

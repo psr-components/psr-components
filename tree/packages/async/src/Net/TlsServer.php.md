@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/TlsServer.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/TlsServer.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -42,11 +42,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      19              * @param array<mixed> $names
      20              * @param array<mixed> $alpn
      21              */
-+    22   164x      public function __construct(public Certificate $certificate, array $names = [], array $alpn = [])
++    22   194x      public function __construct(public Certificate $certificate, array $names = [], array $alpn = [])
      23             {
-+    24   164x          $chosen = [];
++    24   194x          $chosen = [];
      25
-+    26   164x          foreach ($names as $name => $served) {
++    26   194x          foreach ($names as $name => $served) {
 +    27    45x              $host = is_string($name) && str_starts_with($name, '*.') ? substr($name, 2) : $name;
      28
 +    29    45x              if (!is_string($host) || inet_pton($host) !== false || preg_match('/\A[A-Za-z0-9._-]{1,253}\z/', $host) !== 1) {
@@ -60,21 +60,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    37    36x              $chosen[strtolower((string) $name)] = $served;
      38                 }
      39
-+    40   155x          $this->names = $chosen;
-+    41   155x          $this->alpn = Options::protocols($alpn);
++    40   185x          $this->names = $chosen;
++    41   185x          $this->alpn = Options::protocols($alpn);
      42             }
      43
      44             /** @internal */
-+    45   125x      public function choose(?string $name): Certificate
++    45   155x      public function choose(?string $name): Certificate
      46             {
-+    47   125x          if ($name === null) {
++    47   155x          if ($name === null) {
 +    48    19x              return $this->certificate;
      49                 }
      50
-+    51   111x          $name = strtolower($name);
-+    52   111x          $dot = strpos($name, '.');
++    51   141x          $name = strtolower($name);
++    52   141x          $dot = strpos($name, '.');
      53
-+    54   111x          return $this->names[$name] ?? ($dot === false ? null : $this->names['*' . substr($name, $dot)] ?? null) ?? $this->certificate;
++    54   141x          return $this->names[$name] ?? ($dot === false ? null : $this->names['*' . substr($name, $dot)] ?? null) ?? $this->certificate;
      55             }
      56         }
 ```

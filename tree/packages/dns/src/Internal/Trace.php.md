@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Trace.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Trace.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -58,26 +58,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      35             /** @var list<self> */
      36             private array $linked = [];
      37
-+    38   257x      public function add(string $server, string $outcome): void
++    38   185x      public function add(string $server, string $outcome): void
      39             {
-+    40   257x          $this->tries[] = ['server' => $server, 'outcome' => $outcome];
++    40   185x          $this->tries[] = ['server' => $server, 'outcome' => $outcome];
      41             }
      42
-+    43   415x      public function link(self $other): void
++    43   472x      public function link(self $other): void
      44             {
-+    45   415x          $this->linked[] = $other;
++    45   472x          $this->linked[] = $other;
      46             }
      47
      48             /** @return list<array{server: string, outcome: string}> */
-+    49   175x      public function tries(): array
++    49   179x      public function tries(): array
      50             {
-+    51   175x          $tries = $this->tries;
++    51   179x          $tries = $this->tries;
      52
-+    53   175x          foreach ($this->linked as $other) {
++    53   179x          foreach ($this->linked as $other) {
 +    54    19x              $tries = [...$tries, ...$other->tries()];
      55                 }
      56
-+    57   175x          return $tries;
++    57   179x          return $tries;
      58             }
      59         }
 ```

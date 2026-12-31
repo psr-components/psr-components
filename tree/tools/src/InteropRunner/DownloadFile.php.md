@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/76e303ad3c690744d43aa118b004a7f7ef60522a/tools/src/InteropRunner/DownloadFile.php) at `76e303a`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/tools/src/InteropRunner/DownloadFile.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -39,7 +39,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15             /** @var list<StreamInterface> */
      16             private array $opened = [];
      17
-+    18    14x      public function __construct(private readonly string $path, private readonly HttpFactory $factory = new HttpFactory()) {}
++    18    15x      public function __construct(private readonly string $path, private readonly HttpFactory $factory = new HttpFactory()) {}
      19
      20             #[Override]
 +    21     2x      public function createStream(string $content = ''): StreamInterface
@@ -51,37 +51,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      27             }
      28
      29             #[Override]
-+    30    14x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
++    30    15x      public function createStreamFromFile(string $filename, string $mode = 'r'): StreamInterface
      31             {
-+    32    14x          unset($filename);
++    32    15x          unset($filename);
      33
-+    34    14x          $reason = 'Failed to open stream';
-+    35    14x          set_error_handler(static function (int $level, string $message) use (&$reason): bool {
++    34    15x          $reason = 'Failed to open stream';
++    35    15x          set_error_handler(static function (int $level, string $message) use (&$reason): bool {
 +    36     3x              $reason = $message;
      37
 +    38     3x              return true;
-+    39    14x          });
++    39    15x          });
      40
      41                 try {
-+    42    14x              $resource = fopen($this->path, $mode);
++    42    15x              $resource = fopen($this->path, $mode);
      43                 } finally {
-+    44    14x              restore_error_handler();
++    44    15x              restore_error_handler();
      45                 }
      46
-+    47    14x          if ($resource === false) {
++    47    15x          if ($resource === false) {
 +    48     3x              throw new RuntimeException(\sprintf('Cannot open %s: %s', $this->path, $reason));
      49                 }
      50
-+    51    12x          return $this->opened[] = $this->factory->createStreamFromResource($resource);
++    51    13x          return $this->opened[] = $this->factory->createStreamFromResource($resource);
      52             }
      53
-+    54    10x      public function close(): void
++    54    11x      public function close(): void
      55             {
-+    56    10x          foreach ($this->opened as $stream) {
-+    57     9x              $stream->close();
++    56    11x          foreach ($this->opened as $stream) {
++    57    10x              $stream->close();
      58                 }
      59
-+    60    10x          $this->opened = [];
++    60    11x          $this->opened = [];
      61             }
      62
      63             #[Override]

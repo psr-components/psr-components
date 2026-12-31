@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 89 of 89.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Client.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Client.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -56,61 +56,61 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      33             private readonly Streams $streams;
      34
      35             /** @param Closure(): Config $config */
-+    36   376x      public function __construct(private readonly Closure $config, private readonly ClockInterface $clock, private readonly Reports $reports)
++    36   397x      public function __construct(private readonly Closure $config, private readonly ClockInterface $clock, private readonly Reports $reports)
      37             {
-+    38   376x          $this->closing = new Condition();
-+    39   376x          $this->streams = new Streams($clock);
++    38   397x          $this->closing = new Condition();
++    39   397x          $this->streams = new Streams($clock);
      40             }
      41
-+    42   281x      public function ask(string $name, int $type, Trace $trace): Reply
++    42   302x      public function ask(string $name, int $type, Trace $trace): Reply
      43             {
-+    44   281x          if ($this->closed) {
++    44   302x          if ($this->closed) {
 +    45     2x              throw new ResolverClosed();
      46                 }
      47
-+    48   279x          $began = hrtime(true);
-+    49   279x          $config = ($this->config)();
-+    50   279x          $servers = $this->order($config);
-+    51   279x          $server = '';
-+    52   279x          $silent = true;
++    48   300x          $began = hrtime(true);
++    49   300x          $config = ($this->config)();
++    50   300x          $servers = $this->order($config);
++    51   300x          $server = '';
++    52   300x          $silent = true;
      53
-+    54   279x          for ($attempt = 0; $attempt < $config->attempts; ++$attempt) {
-+    55   279x              foreach ($servers as [$address, $port]) {
-+    56   279x                  $server = self::label($address, $port);
++    54   300x          for ($attempt = 0; $attempt < $config->attempts; ++$attempt) {
++    55   300x              foreach ($servers as [$address, $port]) {
++    56   300x                  $server = self::label($address, $port);
      57
      58                         try {
-+    59   279x                      $outcome = $this->attempt($address, $port, $name, $type, hrtime(true) + (int) ($config->timeout * 1_000_000_000.0));
-+    60    39x                  } catch (ConnectFailed|InvalidOption) {
++    59   300x                      $outcome = $this->attempt($address, $port, $name, $type, hrtime(true) + (int) ($config->timeout * 1_000_000_000.0));
++    60    47x                  } catch (ConnectFailed|InvalidOption) {
 +    61     8x                      $outcome = Trace::UNREACHABLE;
-+    62    31x                  } catch (Lost) {
++    62    39x                  } catch (Lost) {
 +    63     2x                      $outcome = Trace::LOST;
-+    64    29x                  } catch (DescriptorLimit) {
++    64    37x                  } catch (DescriptorLimit) {
 +    65     3x                      $outcome = Trace::DESCRIPTORS;
-+    66    26x                  } catch (Cancelled $cancelled) {
-+    67    16x                      $trace->add($server, Trace::CUT);
++    66    34x                  } catch (Cancelled $cancelled) {
++    67    24x                      $trace->add($server, Trace::CUT);
      68
-+    69    16x                      throw $cancelled;
++    69    24x                      throw $cancelled;
      70                         }
      71
-+    72   257x                  if ($outcome instanceof Message) {
-+    73   203x                      return new Reply($server, (hrtime(true) - $began) / 1_000_000_000, $outcome);
++    72   278x                  if ($outcome instanceof Message) {
++    73   224x                      return new Reply($server, (hrtime(true) - $began) / 1_000_000_000, $outcome);
      74                         }
      75
-+    76    80x                  $trace->add($server, $outcome);
++    76    82x                  $trace->add($server, $outcome);
      77
-+    78    80x                  if ($outcome === Trace::SILENT) {
++    78    82x                  if ($outcome === Trace::SILENT) {
 +    79    18x                      $this->aside($server);
      80                         } else {
-+    81    64x                      $silent = false;
++    81    66x                      $silent = false;
      82                         }
      83                     }
      84                 }
      85
-+    86    64x          $tries = $trace->tries();
++    86    66x          $tries = $trace->tries();
      87
-+    88    64x          return new Reply($server, (hrtime(true) - $began) / 1_000_000_000, failure: $silent
++    88    66x          return new Reply($server, (hrtime(true) - $began) / 1_000_000_000, failure: $silent
 +    89    14x              ? new LookupTimedOut($name, $type, (float) ($config->attempts * count($servers)) * $config->timeout, $tries)
-+    90    64x              : new LookupFailed($name, $type, $tries));
++    90    66x              : new LookupFailed($name, $type, $tries));
      91             }
      92
 +    93    25x      public function close(): void
@@ -121,17 +121,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      98             }
      99
     100             /** @return list<array{string, int}> */
-+   101   279x      private function order(Config $config): array
++   101   300x      private function order(Config $config): array
     102             {
-+   103   279x          $servers = $config->servers;
++   103   300x          $servers = $config->servers;
     104
-+   105   279x          if ($config->rotate) {
++   105   300x          if ($config->rotate) {
 +   106     2x              $start = $this->lookups++ % count($servers);
 +   107     2x              $servers = [...array_slice($servers, $start), ...array_slice($servers, 0, $start)];
     108                 }
     109
-+   110   279x          if ($this->silent === []) {
-+   111   279x              return $servers;
++   110   300x          if ($this->silent === []) {
++   111   300x              return $servers;
     112                 }
     113
 +   114     4x          $now = (float) $this->clock->now()->format('U.u');
@@ -161,31 +161,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     138                 }
     139             }
     140
-+   141   279x      private function attempt(string $address, int $port, string $name, int $type, int $until): Message|string
++   141   300x      private function attempt(string $address, int $port, string $name, int $type, int $until): Message|string
     142             {
-+   143   279x          $udp = Udp::connect($address, $port);
++   143   300x          $udp = Udp::connect($address, $port);
     144
     145                 try {
-+   146   275x              for ($edns = true; ; $edns = false) {
-+   147   275x                  $id = random_int(0, 65_535);
-+   148   275x                  $query = Encoder::query($id, $name, $type, $edns);
-+   149   275x                  $udp->send($query, null, self::left($until));
++   146   296x              for ($edns = true; ; $edns = false) {
++   147   296x                  $id = random_int(0, 65_535);
++   148   296x                  $query = Encoder::query($id, $name, $type, $edns);
++   149   296x                  $udp->send($query, null, self::left($until));
     150
     151                         do {
-+   152   275x                      $left = self::left($until);
-+   153   275x                      $bytes = $this->closed ? null : $udp->receive(65_535, $left, $this->closing);
-+   154   262x                      $flags = $bytes === null ? null : self::flags($bytes, $id, $name, $type);
-+   155   262x                  } while ($bytes !== null && $flags === null && $left > 0.0);
++   152   296x                      $left = self::left($until);
++   153   296x                      $bytes = $this->closed ? null : $udp->receive(65_535, $left, $this->closing);
++   154   283x                      $flags = $bytes === null ? null : self::flags($bytes, $id, $name, $type);
++   155   283x                  } while ($bytes !== null && $flags === null && $left > 0.0);
     156
-+   157   262x                  if ($this->closed) {
++   157   283x                  if ($this->closed) {
 +   158     8x                      throw new ResolverClosed();
     159                         }
     160
-+   161   254x                  if ($bytes === null || $flags === null) {
++   161   275x                  if ($bytes === null || $flags === null) {
 +   162    16x                      return Trace::SILENT;
     163                         }
     164
-+   165   242x                  if (($flags & 0x0200) !== 0) {
++   165   263x                  if (($flags & 0x0200) !== 0) {
 +   166    39x                      $bytes = $this->streams->exchange($address, $port, $id, $query, $until);
     167
 +   168    37x                      if ($bytes === null) {
@@ -198,41 +198,41 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     175                         }
     176
     177                         try {
-+   178   232x                      $message = Decoder::message($bytes);
++   178   253x                      $message = Decoder::message($bytes);
 +   179     6x                  } catch (Malformed) {
 +   180     6x                      return Trace::MALFORMED;
     181                         }
     182
-+   183   228x                  if ($message->rcode !== 1 || !$edns) {
-+   184   228x                      return match ($message->rcode) {
-+   185   203x                          0, 3 => $message,
++   183   249x                  if ($message->rcode !== 1 || !$edns) {
++   184   249x                      return match ($message->rcode) {
++   185   224x                          0, 3 => $message,
 +   186     2x                          1 => Trace::FORMAT,
-+   187    29x                          2 => Trace::FAILURE,
++   187    31x                          2 => Trace::FAILURE,
 +   188     4x                          5 => Trace::REFUSED,
-+   189   228x                          default => 'response code ' . $message->rcode,
++   189   249x                          default => 'response code ' . $message->rcode,
     190                             };
     191                         }
     192                     }
     193                 } finally {
-+   194   275x              $udp->close();
++   194   296x              $udp->close();
     195                 }
     196             }
     197
-+   198   246x      private static function flags(string $bytes, int $id, string $name, int $type): ?int
++   198   267x      private static function flags(string $bytes, int $id, string $name, int $type): ?int
     199             {
-+   200   246x          $peek = Decoder::peek($bytes);
++   200   267x          $peek = Decoder::peek($bytes);
     201
-+   202   246x          return $peek !== null && ($peek[1] & 0x8000) !== 0 && $peek[0] === $id && $peek[3] === $type && Names::same($peek[2], $name) ? $peek[1] : null;
++   202   267x          return $peek !== null && ($peek[1] & 0x8000) !== 0 && $peek[0] === $id && $peek[3] === $type && Names::same($peek[2], $name) ? $peek[1] : null;
     203             }
     204
-+   205   279x      private static function label(string $address, int $port): string
++   205   300x      private static function label(string $address, int $port): string
     206             {
-+   207   279x          return str_contains($address, ':') ? "[{$address}]:{$port}" : "{$address}:{$port}";
++   207   300x          return str_contains($address, ':') ? "[{$address}]:{$port}" : "{$address}:{$port}";
     208             }
     209
-+   210   275x      private static function left(int $until): float
++   210   296x      private static function left(int $until): float
     211             {
-+   212   275x          return max(0, $until - hrtime(true)) / 1_000_000_000;
++   212   296x          return max(0, $until - hrtime(true)) / 1_000_000_000;
     213             }
     214         }
 ```

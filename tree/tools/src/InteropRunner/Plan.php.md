@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 11 of 11.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/bc864b6bf7be4d46b5e7267a30e10f30aecc71a9/tools/src/InteropRunner/Plan.php) at `bc864b6`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/tools/src/InteropRunner/Plan.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -63,12 +63,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      39             ];
      40
      41             /** @param list<CipherSuite>|null $suites */
-+    42    55x      private function __construct(
++    42    57x      private function __construct(
      43                 public string $alpn = self::HQ,
      44                 public ?array $suites = null,
      45                 public ?int $keyUpdateAfter = null,
      46                 public bool $perConnection = false,
-+    47    55x      ) {}
++    47    57x      ) {}
      48
      49             /** @return list<string> */
 +    50    18x      public static function expected(): array
@@ -76,30 +76,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    52    18x          return self::RUNNER_TESTS;
      53             }
      54
-+    55    77x      public static function for(string $testcase): ?self
++    55    79x      public static function for(string $testcase): ?self
      56             {
-+    57    77x          if (!\in_array($testcase, self::CLIENT_TESTCASES, true)) {
++    57    79x          if (!\in_array($testcase, self::CLIENT_TESTCASES, true)) {
 +    58    22x              return null;
      59                 }
      60
      61                 return match ($testcase) {
-+    62    13x              'http3' => new self(self::H3),
++    62    15x              'http3' => new self(self::H3),
 +    63     4x              'chacha20' => new self(suites: [CipherSuite::ChaCha20Poly1305Sha256]),
 +    64     3x              'keyupdate' => new self(keyUpdateAfter: self::KEY_UPDATE_AFTER),
 +    65     5x              self::PER_CONNECTION => new self(perConnection: true),
-+    66    55x              default => new self(),
++    66    57x              default => new self(),
      67                 };
      68             }
      69
-+    70    26x      public function h3(): bool
++    70    27x      public function h3(): bool
      71             {
-+    72    26x          return $this->alpn === self::H3;
++    72    27x          return $this->alpn === self::H3;
      73             }
      74
      75             /** @param (Closure(string): void)|null $keyLog */
-+    76    27x      public function interop(?Closure $keyLog): Interop
++    76    29x      public function interop(?Closure $keyLog): Interop
      77             {
-+    78    27x          return new Interop($this->suites, $this->keyUpdateAfter, $keyLog);
++    78    29x          return new Interop($this->suites, $this->keyUpdateAfter, $keyLog);
      79             }
      80         }
 ```

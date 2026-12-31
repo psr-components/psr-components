@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Extensions.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Extensions.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,9 +33,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10             /** @var list<string> */
      11             public static array $hidden = [];
      12
-+    13   780x      public static function missing(string $extension): bool
++    13   995x      public static function missing(string $extension): bool
      14             {
-+    15   780x          return !extension_loaded($extension) || in_array($extension, self::$hidden, true);
++    15   995x          return !extension_loaded($extension) || in_array($extension, self::$hidden, true);
      16             }
      17         }
 ```

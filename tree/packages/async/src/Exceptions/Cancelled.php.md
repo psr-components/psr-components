@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Exceptions/Cancelled.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Exceptions/Cancelled.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -32,9 +32,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         final class Cancelled extends Error
      10         {
      11             /** @internal */
-+    12  1130x      public function __construct()
++    12  1260x      public function __construct()
      13             {
-+    14  1130x          parent::__construct('This task was cancelled. Let Cancelled propagate; do not catch it. Clean-up that has to wait belongs in Scope::shield().');
++    14  1260x          parent::__construct('This task was cancelled. Let Cancelled propagate; do not catch it. Clean-up that has to wait belongs in Scope::shield().');
      15             }
      16         }
 ```

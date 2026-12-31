@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 95 of 95.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Resolver.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Resolver.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -79,7 +79,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      56              * @param array<mixed> $servers
      57              * @param array<mixed> $search
      58              */
-+    59   159x      public function __construct(
++    59   180x      public function __construct(
      60                 array $servers,
      61                 array $search = [],
      62                 int $ndots = 1,
@@ -92,14 +92,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      69                 ?LoggerInterface $logger = null,
      70                 ?EventDispatcherInterface $events = null,
      71             ) {
-+    72   159x          $config = Config::of($servers, $search, $ndots, $serverTimeout, $attempts, $rotate);
-+    73   149x          $clock ??= new SystemClock();
-+    74   149x          $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
++    72   180x          $config = Config::of($servers, $search, $ndots, $serverTimeout, $attempts, $rotate);
++    73   170x          $clock ??= new SystemClock();
++    74   170x          $listed = $hosts ? new Watched(Platform::current()->hosts, $clock, Hosts::parse(...)) : null;
      75
-+    76   149x          $this->initialise(self::stub(static fn(): Config => $config, $listed, $cache, $clock, new Reports($logger, $events)), $clock);
++    76   170x          $this->initialise(self::stub(static fn(): Config => $config, $listed, $cache, $clock, new Reports($logger, $events)), $clock);
      77             }
      78
-+    79    58x      public static function system(
++    79    92x      public static function system(
      80                 float|int|null $serverTimeout = null,
      81                 ?int $attempts = null,
      82                 ?CacheInterface $cache = null,
@@ -107,99 +107,99 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      84                 ?LoggerInterface $logger = null,
      85                 ?EventDispatcherInterface $events = null,
      86             ): self {
-+    87    58x          Config::bounded($serverTimeout, $attempts);
-+    88    52x          $platform = Platform::current();
++    87    67x          Config::bounded($serverTimeout, $attempts);
++    88    61x          $platform = Platform::current();
      89
-+    90    52x          if ($platform->family === 'Windows') {
++    90    61x          if ($platform->family === 'Windows') {
 +    91     1x              throw new SystemUnsupported($platform->family);
      92                 }
      93
-+    94    51x          $clock ??= new SystemClock();
-+    95    51x          $reports = new Reports($logger, $events);
-+    96    51x          $settings = ResolvConf::watched($platform, $serverTimeout, $attempts, $clock)->get(...);
-+    97    51x          $listed = new Watched($platform->hosts, $clock, Hosts::parse(...));
-+    98    51x          $own = static fn(): Stub => self::stub($settings, $listed, $cache, $clock, $reports);
-+    99    51x          $timeout = static fn(): float => $settings()->timeout;
-+   100    51x          $backend = match (true) {
-+   101    51x              $platform->family === 'Darwin' && file_exists($platform->mdns) => new System(new Mdns($platform->mdns, $timeout, $reports), $own, $clock, $reports),
-+   102    34x              $platform->family === 'Linux' && file_exists($platform->resolved) => new System(new Resolved($platform->resolved, $timeout, $reports), $own, $clock, $reports),
++    94    60x          $clock ??= new SystemClock();
++    95    60x          $reports = new Reports($logger, $events);
++    96    60x          $settings = ResolvConf::watched($platform, $serverTimeout, $attempts, $clock)->get(...);
++    97    60x          $listed = new Watched($platform->hosts, $clock, Hosts::parse(...));
++    98    60x          $own = static fn(): Stub => self::stub($settings, $listed, $cache, $clock, $reports);
++    99    92x          $timeout = static fn(): float => $settings()->timeout;
++   100    60x          $backend = match (true) {
++   101    60x              $platform->family === 'Darwin' && file_exists($platform->mdns) => new System(new Mdns($platform->mdns, $timeout, $reports), $own, $clock, $reports),
++   102    41x              $platform->family === 'Linux' && file_exists($platform->resolved) => new System(new Resolved($platform->resolved, $timeout, $reports), $own, $clock, $reports),
 +   103    14x              default => $own(),
     104                 };
-+   105    51x          $resolver = new ReflectionClass(self::class)->newInstanceWithoutConstructor();
-+   106    51x          $resolver->initialise($backend, $clock);
++   105    60x          $resolver = new ReflectionClass(self::class)->newInstanceWithoutConstructor();
++   106    60x          $resolver->initialise($backend, $clock);
     107
-+   108    51x          return $resolver;
++   108    60x          return $resolver;
     109             }
     110
     111             /** @return non-empty-list<string> */
     112             #[Override]
-+   113   106x      public function resolve(string $name, float|int|null $timeout = null): array
++   113   163x      public function resolve(string $name, float|int|null $timeout = null): array
     114             {
-+   115   106x          $this->check($timeout);
++   115   163x          $this->check($timeout);
     116
-+   117   101x          $address = Config::canonical($name);
++   117   158x          $address = Config::canonical($name);
     118
-+   119   101x          if ($address !== null) {
++   119   158x          if ($address !== null) {
 +   120    16x              return [$address];
     121                 }
     122
-+   123    87x          $checked = Names::ascii($name);
++   123   144x          $checked = Names::ascii($name);
     124
-+   125    77x          if (self::onion($checked)) {
++   125   134x          if (self::onion($checked)) {
 +   126     6x              throw new NameNotFound($checked);
     127                 }
     128
-+   129    73x          $asked = $checked !== '.' && str_ends_with($name, '.') ? $checked . '.' : $checked;
++   129   130x          $asked = $checked !== '.' && str_ends_with($name, '.') ? $checked . '.' : $checked;
     130
-+   131    73x          return $this->bounded($timeout, $checked, 1, function (Trace $trace) use ($asked, $checked): array {
-+   132    73x              [$four, $six] = $this->backend->addresses($asked, $trace);
-+   133    61x              $v4 = [];
-+   134    61x              $v6 = [];
++   131   130x          return $this->bounded($timeout, $checked, 1, function (Trace $trace) use ($asked, $checked): array {
++   132   130x              [$four, $six] = $this->backend->addresses($asked, $trace);
++   133   118x              $v4 = [];
++   134   118x              $v6 = [];
     135
-+   136    61x              foreach ([...$four->records, ...$six->records] as $record) {
-+   137    44x                  if ($record instanceof A && \count($v4) < self::FAMILY) {
-+   138    44x                      $v4[$record->address] = true;
-+   139    35x                  } elseif ($record instanceof Aaaa && \count($v6) < self::FAMILY) {
-+   140    35x                      $v6[$record->address] = true;
++   136   118x              foreach ([...$four->records, ...$six->records] as $record) {
++   137   100x                  if ($record instanceof A && \count($v4) < self::FAMILY) {
++   138    95x                      $v4[$record->address] = true;
++   139    74x                  } elseif ($record instanceof Aaaa && \count($v6) < self::FAMILY) {
++   140    74x                      $v6[$record->address] = true;
     141                         }
     142                     }
     143
-+   144    61x              $ordered = $this->order->sort(array_map(strval(...), array_keys($v4 + $v6)));
++   144   118x              $ordered = $this->order->sort(array_map(strval(...), array_keys($v4 + $v6)));
     145
-+   146    61x              if ($ordered === []) {
-+   147    17x                  throw $four->failure ?? $six->failure ?? new NameNotFound($checked);
++   146   118x              if ($ordered === []) {
++   147    18x                  throw $four->failure ?? $six->failure ?? new NameNotFound($checked);
     148                     }
     149
-+   150    44x              return $ordered;
-+   151    73x          });
++   150   100x              return $ordered;
++   151   130x          });
     152             }
     153
     154             /** @return list<RecordInterface> */
     155             #[Override]
-+   156    98x      public function query(string $name, Type|int $type, float|int|null $timeout = null): array
++   156   102x      public function query(string $name, Type|int $type, float|int|null $timeout = null): array
     157             {
-+   158    98x          $this->check($timeout);
-+   159    95x          $number = $type instanceof Type ? $type->value : $type;
++   158   102x          $this->check($timeout);
++   159    99x          $number = $type instanceof Type ? $type->value : $type;
     160
-+   161    95x          if ($number < 0 || $number > 65_535) {
++   161    99x          if ($number < 0 || $number > 65_535) {
 +   162     4x              throw new InvalidOption('type', \sprintf('is %d, outside 0 to 65,535', $number));
     163                 }
     164
-+   165    91x          $checked = Names::ascii($name);
++   165    95x          $checked = Names::ascii($name);
     166
-+   167    87x          if (self::onion($checked)) {
++   167    91x          if (self::onion($checked)) {
 +   168     4x              return [];
     169                 }
     170
-+   171    83x          return $this->bounded($timeout, $checked, $number, function (Trace $trace) use ($checked, $number): array {
-+   172    83x              $outcome = $this->backend->records($checked, $number, $trace);
++   171    87x          return $this->bounded($timeout, $checked, $number, function (Trace $trace) use ($checked, $number): array {
++   172    87x              $outcome = $this->backend->records($checked, $number, $trace);
     173
-+   174    77x              if ($outcome->failure instanceof Throwable) {
++   174    81x              if ($outcome->failure instanceof Throwable) {
 +   175    33x                  throw $outcome->failure;
     176                     }
     177
-+   178    44x              return $outcome->records;
-+   179    83x          });
++   178    48x              return $outcome->records;
++   179    87x          });
     180             }
     181
     182             /** @return non-empty-list<string> */
@@ -241,26 +241,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     218              * @param Closure(): Config $settings
     219              * @param Watched<Hosts>|null $listed
     220              */
-+   221   173x      private static function stub(Closure $settings, ?Watched $listed, ?CacheInterface $cache, ClockInterface $clock, Reports $reports): Stub
++   221   194x      private static function stub(Closure $settings, ?Watched $listed, ?CacheInterface $cache, ClockInterface $clock, Reports $reports): Stub
     222             {
-+   223   173x          $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
++   223   194x          $questions = new Questions(new Client($settings, $clock, $reports), $reports, cache: new Cache($settings, $clock, $cache));
     224
-+   225   173x          return new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports);
++   225   194x          return new Stub($settings, $listed instanceof Watched ? $listed->get(...) : null, $questions, $reports);
     226             }
     227
-+   228   200x      private function initialise(Backend $backend, ClockInterface $clock): void
++   228   230x      private function initialise(Backend $backend, ClockInterface $clock): void
     229             {
-+   230   200x          $this->backend = $backend;
-+   231   200x          $this->order = new Order($clock);
++   230   230x          $this->backend = $backend;
++   231   230x          $this->order = new Order($clock);
     232             }
     233
-+   234   198x      private function check(float|int|null $timeout): void
++   234   255x      private function check(float|int|null $timeout): void
     235             {
-+   236   198x          if ($this->closed) {
++   236   255x          if ($this->closed) {
 +   237     9x              throw new ResolverClosed();
     238                 }
     239
-+   240   193x          if ($timeout !== null && (!is_finite($timeout) || $timeout <= 0 || $timeout > 86_400)) {
++   240   250x          if ($timeout !== null && (!is_finite($timeout) || $timeout <= 0 || $timeout > 86_400)) {
 +   241     5x              throw new InvalidOption('timeout', 'is not a finite number of seconds above 0 and at most 86400');
     242                 }
     243             }
@@ -270,12 +270,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     247              * @param Closure(Trace): T $lookup
     248              * @return T
     249              */
-+   250   147x      private function bounded(float|int|null $timeout, string $name, int $type, Closure $lookup): mixed
++   250   204x      private function bounded(float|int|null $timeout, string $name, int $type, Closure $lookup): mixed
     251             {
-+   252   147x          $trace = new Trace();
++   252   204x          $trace = new Trace();
     253
-+   254   147x          if ($timeout === null) {
-+   255   135x              return $lookup($trace);
++   254   204x          if ($timeout === null) {
++   255   192x              return $lookup($trace);
     256                 }
     257
     258                 try {
@@ -297,11 +297,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   274     2x          return $held[0];
     275             }
     276
-+   277   143x      private static function onion(string $name): bool
++   277   200x      private static function onion(string $name): bool
     278             {
-+   279   143x          $lower = strtolower($name);
++   279   200x          $lower = strtolower($name);
     280
-+   281   143x          return $lower === 'onion' || str_ends_with($lower, '.onion');
++   281   200x          return $lower === 'onion' || str_ends_with($lower, '.onion');
     282             }
     283         }
 ```

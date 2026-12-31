@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Watched.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Watched.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -45,28 +45,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22             private ?array $held = null;
      23
      24             /** @param Closure(string): T $parse */
-+    25    61x      public function __construct(private readonly string $path, private readonly ClockInterface $clock, private readonly Closure $parse) {}
++    25    70x      public function __construct(private readonly string $path, private readonly ClockInterface $clock, private readonly Closure $parse) {}
      26
      27             /** @return T */
-+    28    61x      public function get(): mixed
++    28    97x      public function get(): mixed
      29             {
-+    30    61x          $now = (float) $this->clock->now()->format('U.u');
++    30    97x          $now = (float) $this->clock->now()->format('U.u');
      31
-+    32    61x          if ($this->held !== null && $this->looked !== null && $now >= $this->looked && $now - $this->looked < 5.0) {
-+    33    46x              return $this->held[0];
++    32    97x          if ($this->held !== null && $this->looked !== null && $now >= $this->looked && $now - $this->looked < 5.0) {
++    33    80x              return $this->held[0];
      34                 }
      35
-+    36    61x          $this->looked = $now;
-+    37    61x          \clearstatcache(true, $this->path);
-+    38    61x          $stat = @\stat($this->path);
-+    39    61x          $state = $stat === false ? null : [$stat['mtime'], $stat['size']];
++    36    74x          $this->looked = $now;
++    37    74x          \clearstatcache(true, $this->path);
++    38    74x          $stat = @\stat($this->path);
++    39    74x          $state = $stat === false ? null : [$stat['mtime'], $stat['size']];
      40
-+    41    61x          if ($this->held === null || $state !== $this->state) {
-+    42    61x              $this->state = $state;
-+    43    61x              $this->held = [($this->parse)($state === null ? '' : (string) @\file_get_contents($this->path))];
++    41    74x          if ($this->held === null || $state !== $this->state) {
++    42    66x              $this->state = $state;
++    43    66x              $this->held = [($this->parse)($state === null ? '' : (string) @\file_get_contents($this->path))];
      44                 }
      45
-+    46    61x          return $this->held[0];
++    46    74x          return $this->held[0];
      47             }
      48         }
 ```

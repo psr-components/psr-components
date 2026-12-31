@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Tls13/CertificateVerify.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Tls13/CertificateVerify.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -37,20 +37,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14              *
      15              * @return array{SignatureScheme, string}
      16              */
-+    17   577x      public static function parse(string $body, array $offered): array
++    17   580x      public static function parse(string $body, array $offered): array
      18             {
-+    19   577x          $reader = new Reader($body);
-+    20   577x          $code = $reader->u16();
-+    21   577x          $signature = $reader->vector16();
-+    22   577x          $reader->end();
++    19   580x          $reader = new Reader($body);
++    20   580x          $code = $reader->u16();
++    21   580x          $signature = $reader->vector16();
++    22   580x          $reader->end();
      23
-+    24   576x          $scheme = SignatureScheme::tryFrom($code);
++    24   579x          $scheme = SignatureScheme::tryFrom($code);
      25
-+    26   576x          if ($scheme === null || !in_array($scheme, $offered, true)) {
++    26   579x          if ($scheme === null || !in_array($scheme, $offered, true)) {
 +    27     2x              throw new HandshakeFailure(Alert::IllegalParameter, sprintf('the server signed with scheme 0x%04x, which the client did not offer', $code));
      28                 }
      29
-+    30   574x          return [$scheme, $signature];
++    30   577x          return [$scheme, $signature];
      31             }
      32         }
 ```

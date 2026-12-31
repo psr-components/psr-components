@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Internal/Unread.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Unread.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,26 +33,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10             public const int LIMIT = 65_536;
      11
      12             /** @param resource $stream */
-+    13   182x      public static function drain(mixed $stream): int
++    13   295x      public static function drain(mixed $stream): int
      14             {
-+    15   182x          $taken = 0;
-+    16   182x          Warnings::start();
++    15   295x          $taken = 0;
++    16   295x          Warnings::start();
      17
      18                 try {
-+    19   182x              while ($taken < self::LIMIT) {
-+    20   182x                  $bytes = fread($stream, self::LIMIT - $taken);
++    19   295x              while ($taken < self::LIMIT) {
++    20   295x                  $bytes = fread($stream, self::LIMIT - $taken);
      21
-+    22   182x                  if ($bytes === false || $bytes === '') {
-+    23   182x                      break;
++    22   295x                  if ($bytes === false || $bytes === '') {
++    23   295x                      break;
      24                         }
      25
-+    26    11x                  $taken += strlen($bytes);
++    26    17x                  $taken += strlen($bytes);
      27                     }
      28                 } finally {
-+    29   182x              Warnings::stop();
++    29   295x              Warnings::stop();
      30                 }
      31
-+    32   182x          return $taken;
++    32   295x          return $taken;
      33             }
      34         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 138 of 138.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Streams.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Streams.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -72,9 +72,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      49             /** @var array<int, bool> */
      50             private array $ended = [];
      51
-+    52   422x      public function __construct(private readonly ClockInterface $clock)
++    52   443x      public function __construct(private readonly ClockInterface $clock)
      53             {
-+    54   422x          $this->process = Process::id();
++    54   443x          $this->process = Process::id();
      55             }
      56
 +    57    85x      public function exchange(string $address, int $port, int $id, string $query, int $until): ?string

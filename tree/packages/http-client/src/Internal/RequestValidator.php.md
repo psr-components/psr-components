@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 40 of 40.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/RequestValidator.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/RequestValidator.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -34,80 +34,80 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17
      18             private const string TOKEN = '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/D';
      19
-+    20   901x      public static function check(RequestInterface $request): string
++    20   914x      public static function check(RequestInterface $request): string
      21             {
-+    22   901x          $method = $request->getMethod();
++    22   914x          $method = $request->getMethod();
      23
-+    24   901x          if (preg_match(self::TOKEN, $method) !== 1) {
++    24   914x          if (preg_match(self::TOKEN, $method) !== 1) {
 +    25     1x              throw new RequestError($request, sprintf('the method "%s" is not a valid token. Use a method such as GET or POST', $method));
      26                 }
      27
-+    28   900x          $target = RequestWriter::target($request);
++    28   913x          $target = RequestWriter::target($request);
      29
-+    30   900x          if (preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
++    30   913x          if (preg_match('/^[\x21-\x7E]+$/D', $target) !== 1) {
 +    31     3x              throw new RequestError($request, sprintf('the request target has a space or control character at byte %d. Percent-encode it', strspn($target, implode('', array_map(chr(...), range(0x21, 0x7E))))));
      32                 }
      33
-+    34   897x          $uri = $request->getUri();
-+    35   897x          $scheme = strtolower($uri->getScheme());
++    34   910x          $uri = $request->getUri();
++    35   910x          $scheme = strtolower($uri->getScheme());
      36
-+    37   897x          if ($scheme === '') {
++    37   910x          if ($scheme === '') {
 +    38    11x              throw new RequestError($request, 'the URI has no scheme. ' . self::ABSOLUTE);
      39                 }
      40
-+    41   886x          if ($scheme !== 'http' && $scheme !== 'https') {
++    41   899x          if ($scheme !== 'http' && $scheme !== 'https') {
 +    42     3x              throw new RequestError($request, sprintf('the scheme %s is not supported. Use http or https', $scheme));
      43                 }
      44
-+    45   883x          $host = $uri->getHost();
++    45   896x          $host = $uri->getHost();
      46
-+    47   883x          if ($host === '') {
++    47   896x          if ($host === '') {
 +    48     1x              throw new RequestError($request, 'the URI has no host. ' . self::ABSOLUTE);
      49                 }
      50
-+    51   882x          if (strpbrk($host, "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x20\x7f/?#@\\") !== false) {
++    51   895x          if (strpbrk($host, "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x20\x7f/?#@\\") !== false) {
 +    52     2x              throw new RequestError($request, sprintf('the host "%s" contains a character a host name cannot hold. Check the URI', $host));
      53                 }
      54
-+    55   880x          foreach ($request->getHeaders() as $name => $values) {
-+    56   880x              $name = (string) $name;
++    55   893x          foreach ($request->getHeaders() as $name => $values) {
++    56   893x              $name = (string) $name;
      57
-+    58   880x              if (preg_match(self::TOKEN, $name) !== 1) {
++    58   893x              if (preg_match(self::TOKEN, $name) !== 1) {
 +    59     1x                  throw new RequestError($request, sprintf("the header name \"%s\" is not a valid token. Use only letters, digits and !#$%%&'*+-.^_`|~", $name));
      60                     }
      61
-+    62   880x              foreach ($values as $value) {
-+    63   880x                  if (strpbrk($value, "\r\n\0") !== false) {
++    62   893x              foreach ($values as $value) {
++    63   893x                  if (strpbrk($value, "\r\n\0") !== false) {
 +    64     2x                      throw new RequestError($request, sprintf('the value of the header %s contains a line break or NUL byte. Remove it; a header value is a single line', $name));
      65                         }
      66                     }
      67                 }
      68
-+    69   877x          self::framing($request);
++    69   890x          self::framing($request);
      70
-+    71   869x          return $target;
++    71   882x          return $target;
      72             }
      73
-+    74   877x      private static function framing(RequestInterface $request): void
++    74   890x      private static function framing(RequestInterface $request): void
      75             {
-+    76   877x          $length = $request->hasHeader('Content-Length');
-+    77   877x          $coding = $request->hasHeader('Transfer-Encoding');
++    76   890x          $length = $request->hasHeader('Content-Length');
++    77   890x          $coding = $request->hasHeader('Transfer-Encoding');
      78
-+    79   877x          if ($length && $coding) {
++    79   890x          if ($length && $coding) {
 +    80     2x              throw new RequestError($request, 'it sets both Content-Length and Transfer-Encoding. Remove both and the client frames the body itself');
      81                 }
      82
-+    83   875x          if ($length && preg_match('/^\d{1,18}$/D', $request->getHeaderLine('Content-Length')) !== 1) {
++    83   888x          if ($length && preg_match('/^\d{1,18}$/D', $request->getHeaderLine('Content-Length')) !== 1) {
 +    84     2x              throw new RequestError($request, sprintf('the Content-Length "%s" is not a number of bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length')));
      85                 }
      86
-+    87   873x          $size = RequestWriter::size($request->getBody());
++    87   886x          $size = RequestWriter::size($request->getBody());
      88
-+    89   873x          if ($length && $size !== null && (int) $request->getHeaderLine('Content-Length') !== $size) {
++    89   886x          if ($length && $size !== null && (int) $request->getHeaderLine('Content-Length') !== $size) {
 +    90     1x              throw new RequestError($request, sprintf('the Content-Length "%s" does not match the body, which has %d bytes. Remove it and the client sets it from the body', $request->getHeaderLine('Content-Length'), $size));
      91                 }
      92
-+    93   872x          if ($coding) {
++    93   885x          if ($coding) {
 +    94     6x              $codings = array_map(static fn(string $coding): string => strtolower(trim($coding)), explode(',', $request->getHeaderLine('Transfer-Encoding')));
      95
 +    96     6x              if (array_pop($codings) !== 'chunked' || in_array('chunked', $codings, true)) {
@@ -116,9 +116,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      99                 }
     100             }
     101
-+   102   294x      public static function describe(RequestInterface $request): string
++   102   306x      public static function describe(RequestInterface $request): string
     103             {
-+   104   294x          return addcslashes($request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->withQuery('')->withFragment('')->__toString(), "\0..\37\177");
++   104   306x          return addcslashes($request->getMethod() . ' ' . $request->getUri()->withUserInfo('')->withQuery('')->withFragment('')->__toString(), "\0..\37\177");
     105             }
     106         }
 ```

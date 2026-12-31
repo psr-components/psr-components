@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Message.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Message.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -37,7 +37,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14              * @param list<RecordInterface> $authority
      15              * @param list<RecordInterface> $additional
      16              */
-+    17   349x      public function __construct(public int $id, public int $flags, public int $rcode, public ?string $name, public int $type, public array $answers = [], public array $authority = [], public array $additional = [], public ?int $udpSize = null) {}
++    17   370x      public function __construct(public int $id, public int $flags, public int $rcode, public ?string $name, public int $type, public array $answers = [], public array $authority = [], public array $additional = [], public ?int $udpSize = null) {}
      18         }
 ```
 

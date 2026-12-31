@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/2eb68e9b9c43112d92e7980a9a4b101f58d00f8c/packages/http-client/src/Internal/Quic/Php/Interop.php) at `2eb68e9`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/Interop.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -39,12 +39,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16              * @param list<CipherSuite>|null $suites
      17              * @param (Closure(string): void)|null $keyLog
      18              */
-+    19    31x      public function __construct(
++    19    33x      public function __construct(
      20                 public ?array $suites = null,
      21                 public ?int $keyUpdateAfter = null,
      22                 public ?Closure $keyLog = null,
      23                 public ?int $integrityLimit = null,
-+    24    31x      ) {}
++    24    33x      ) {}
      25         }
 ```
 

@@ -2,12 +2,12 @@
 
 # `packages/async/src/Net/`
 
-**100.0%** covered: 223 of 223.
+**100.0%** covered: 273 of 273.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Certificate.php](Certificate.php.md) | 100.0% | ██████████ | 23 | 23 | 0 |
-| [Connection.php](Connection.php.md) | 100.0% | ██████████ | 71 | 71 | 0 |
+| [Connection.php](Connection.php.md) | 100.0% | ██████████ | 121 | 121 | 0 |
 | [Listener.php](Listener.php.md) | 100.0% | ██████████ | 13 | 13 | 0 |
 | [Tcp.php](Tcp.php.md) | 100.0% | ██████████ | 27 | 27 | 0 |
 | [TlsClient.php](TlsClient.php.md) | 100.0% | ██████████ | 12 | 12 | 0 |

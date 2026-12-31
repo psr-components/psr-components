@@ -2,9 +2,9 @@
 
 # `packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php`
 
-**100.0%** of lines covered: 39 of 39.
+**100.0%** of lines covered: 38 of 38.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/UdpDatagrams.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-31 | no change | 100.0% | [#108 feat\(http-client\): open connections on async's sockets through the dns resolver](https://github.com/psr-components/psr-components/pull/108) |
 | 2026-12-28 | no change | 100.0% | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) |
 | 2026-12-25 | no change | 100.0% | [#87 fix\(http-client\): refuse undialable targets, and survive a spoofed refusal or a closed socket](https://github.com/psr-components/psr-components/pull/87) |
 | 2026-12-23 | no change | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
@@ -47,97 +48,95 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20             private bool $closed = false;
      21
      22             /** @param resource|closed-resource $socket */
-+    23   448x      private function __construct(private readonly mixed $socket, private readonly int $port) {}
++    23   460x      private function __construct(private readonly mixed $socket, private readonly string $address, private readonly int $port) {}
      24
-+    25   455x      public static function open(string $host, int $port): self
++    25   466x      public static function open(string $address, int $port): self
      26             {
-+    27   455x          $undialable = Failures::undialable($host, $port);
++    27   466x          $undialable = Failures::undialable($address, $port);
      28
-+    29   455x          if ($undialable instanceof Failure) {
-+    30     7x              throw $undialable;
++    29   466x          if ($undialable instanceof Failure) {
++    30     1x              throw $undialable;
      31                 }
      32
-+    33   449x          [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $host . ':' . $port));
-     34
-+    35   449x          if (!\is_resource($socket)) {
-+    36     1x              $detail = (string) $warning;
-+    37     1x              $resolve = str_contains($detail, 'getaddrinfo') || str_contains($detail, 'php_network_getaddresses');
-     38
-+    39     1x              throw new Failure($resolve ? NetworkFailure::Resolve : NetworkFailure::Connect, str_replace('stream_socket_client(): ', '', $detail));
-     40                 }
++    33   465x          $target = str_contains($address, ':') ? '[' . $address . ']' : $address;
++    34   465x          [$socket, $warning] = Quietly::run(static fn(): mixed => stream_socket_client('udp://' . $target . ':' . $port));
+     35
++    36   465x          if (!\is_resource($socket)) {
++    37     5x              throw new Failure(NetworkFailure::Connect, str_replace('stream_socket_client(): ', '', (string) $warning));
+     38                 }
+     39
++    40   460x          stream_set_blocking($socket, false);
      41
-+    42   448x          stream_set_blocking($socket, false);
-     43
-+    44   448x          return new self($socket, $port);
-     45             }
-     46
-     47             #[Override]
-+    48   428x      public function socket()
-     49             {
-     50                 /** @var resource $socket */
-+    51   428x          $socket = $this->socket;
-     52
-+    53   428x          return $socket;
-     54             }
-     55
-     56             #[Override]
-+    57   447x      public function send(string $datagram): void
-     58             {
-+    59   447x          if (!\is_resource($this->socket)) {
-+    60     2x              throw Failures::socketClosed();
-     61                 }
++    42   460x          return new self($socket, $address, $port);
+     43             }
+     44
+     45             #[Override]
++    46   438x      public function socket()
+     47             {
+     48                 /** @var resource $socket */
++    49   438x          $socket = $this->socket;
+     50
++    51   438x          return $socket;
+     52             }
+     53
+     54             #[Override]
++    55   459x      public function send(string $datagram): void
+     56             {
++    57   459x          if (!\is_resource($this->socket)) {
++    58     2x              throw Failures::socketClosed();
+     59                 }
+     60
++    61   459x          [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
      62
-+    63   447x          [, $warning] = Quietly::run(fn(): int|false => stream_socket_sendto($this->socket, $datagram));
-     64
-+    65   447x          if (str_contains((string) $warning, 'refused')) {
-+    66    12x              throw Failures::refused($this->port);
-     67                 }
-     68             }
-     69
-     70             #[Override]
-+    71   443x      public function receive(): ?string
-     72             {
-+    73   443x          if (!\is_resource($this->socket)) {
-+    74     1x              throw Failures::socketClosed();
-     75                 }
-     76
-+    77   443x          $read = [$this->socket];
-+    78   443x          $write = null;
-+    79   443x          $except = null;
-+    80   443x          [$ready, $warning] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
-+    81   443x              return stream_select($read, $write, $except, 0);
-+    82   443x          });
-     83
-+    84   443x          if ($ready === false && str_contains((string) $warning, 'FD_SETSIZE')) {
-+    85     3x              throw Failures::descriptorLimit();
-     86                 }
-     87
-+    88   440x          if ($ready !== 1) {
-+    89   432x              return null;
-     90                 }
++    63   459x          if (str_contains((string) $warning, 'refused')) {
++    64    12x              throw Failures::refused($this->port, $this->address);
+     65                 }
+     66             }
+     67
+     68             #[Override]
++    69   454x      public function receive(): ?string
+     70             {
++    71   454x          if (!\is_resource($this->socket)) {
++    72     1x              throw Failures::socketClosed();
+     73                 }
+     74
++    75   454x          $read = [$this->socket];
++    76   454x          $write = null;
++    77   454x          $except = null;
++    78   454x          [$ready, $warning] = Quietly::run(static function () use (&$read, &$write, &$except): int|false {
++    79   454x              return stream_select($read, $write, $except, 0);
++    80   454x          });
+     81
++    82   454x          if ($ready === false && str_contains((string) $warning, 'FD_SETSIZE')) {
++    83     3x              throw Failures::descriptorLimit();
+     84                 }
+     85
++    86   451x          if ($ready !== 1) {
++    87   441x              return null;
+     88                 }
+     89
++    90   431x          $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
      91
-+    92   425x          $datagram = stream_socket_recvfrom($this->socket, self::MAX_DATAGRAM);
-     93
-+    94   425x          if ($datagram === false) {
-+    95    17x              throw Failures::refused($this->port);
-     96                 }
-     97
-+    98   417x          return $datagram;
-     99             }
-    100
-    101             #[Override]
-+   102   142x      public function close(): void
-    103             {
-+   104   142x          if (!$this->closed) {
-+   105   142x              $this->closed = true;
-+   106   142x              $socket = $this->socket;
-    107
-+   108   142x              if (\is_resource($socket)) {
-+   109   139x                  fclose($socket);
-    110                     }
-    111                 }
-    112             }
-    113         }
++    92   431x          if ($datagram === false) {
++    93    19x              throw Failures::refused($this->port, $this->address);
+     94                 }
+     95
++    96   421x          return $datagram;
+     97             }
+     98
+     99             #[Override]
++   100   154x      public function close(): void
+    101             {
++   102   154x          if (!$this->closed) {
++   103   154x              $this->closed = true;
++   104   154x              $socket = $this->socket;
+    105
++   106   154x              if (\is_resource($socket)) {
++   107   151x                  fclose($socket);
+    108                     }
+    109                 }
+    110             }
+    111         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

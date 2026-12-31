@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 34 of 34.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Queue.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Queue.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,43 +33,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10             public private(set) ?Waiter $head = null;
      11             private ?Waiter $tail = null;
      12
-+    13  1356x      public function push(Waiter $waiter): void
++    13  1453x      public function push(Waiter $waiter): void
      14             {
-+    15  1356x          $waiter->queue = $this;
-+    16  1356x          $waiter->after = null;
-+    17  1356x          $tail = $this->tail;
-+    18  1356x          $waiter->before = $tail;
++    15  1453x          $waiter->queue = $this;
++    16  1453x          $waiter->after = null;
++    17  1453x          $tail = $this->tail;
++    18  1453x          $waiter->before = $tail;
      19
-+    20  1356x          if (!$tail instanceof Waiter) {
-+    21  1356x              $this->head = $waiter;
++    20  1453x          if (!$tail instanceof Waiter) {
++    21  1453x              $this->head = $waiter;
      22                 } else {
-+    23   171x              $tail->after = $waiter;
++    23   195x              $tail->after = $waiter;
      24                 }
      25
-+    26  1356x          $this->tail = $waiter;
++    26  1453x          $this->tail = $waiter;
      27             }
      28
-+    29  2419x      public function shift(): ?Waiter
++    29  2944x      public function shift(): ?Waiter
      30             {
-+    31  2419x          $head = $this->head;
++    31  2944x          $head = $this->head;
      32
-+    33  2419x          if (!$head instanceof Waiter) {
-+    34  2353x              return null;
++    33  2944x          if (!$head instanceof Waiter) {
++    34  2897x              return null;
      35                 }
      36
-+    37   603x          $next = $head->after;
-+    38   603x          $this->head = $next;
++    37   958x          $next = $head->after;
++    38   958x          $this->head = $next;
      39
-+    40   603x          if (!$next instanceof Waiter) {
-+    41   602x              $this->tail = null;
++    40   958x          if (!$next instanceof Waiter) {
++    41   957x              $this->tail = null;
      42                 } else {
-+    43    77x              $next->before = null;
++    43    87x              $next->before = null;
      44                 }
      45
-+    46   603x          $head->queue = null;
-+    47   603x          $head->after = null;
++    46   958x          $head->queue = null;
++    47   958x          $head->after = null;
      48
-+    49   603x          return $head;
++    49   958x          return $head;
      50             }
      51
 +    52     2x      public function first(): ?Waiter
@@ -77,30 +77,30 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    54     2x          return $this->head;
      55             }
      56
-+    57  1017x      public function remove(Waiter $waiter): void
++    57   818x      public function remove(Waiter $waiter): void
      58             {
-+    59  1017x          if ($waiter->queue !== $this) {
++    59   818x          if ($waiter->queue !== $this) {
 +    60   102x              return;
      61                 }
      62
-+    63   930x          $before = $waiter->before;
-+    64   930x          $after = $waiter->after;
++    63   731x          $before = $waiter->before;
++    64   731x          $after = $waiter->after;
      65
-+    66   930x          if (!$before instanceof Waiter) {
-+    67   927x              $this->head = $after;
++    66   731x          if (!$before instanceof Waiter) {
++    67   728x              $this->head = $after;
      68                 } else {
-+    69    14x              $before->after = $after;
++    69    19x              $before->after = $after;
      70                 }
      71
-+    72   930x          if (!$after instanceof Waiter) {
-+    73   912x              $this->tail = $before;
++    72   731x          if (!$after instanceof Waiter) {
++    73   713x              $this->tail = $before;
      74                 } else {
-+    75    97x              $after->before = $before;
++    75   105x              $after->before = $before;
      76                 }
      77
-+    78   930x          $waiter->queue = null;
-+    79   930x          $waiter->before = null;
-+    80   930x          $waiter->after = null;
++    78   731x          $waiter->queue = null;
++    79   731x          $waiter->before = null;
++    80   731x          $waiter->after = null;
      81             }
      82
 +    83    29x      public function isEmpty(): bool

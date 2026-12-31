@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 24 of 24.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/System.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/System.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -43,12 +43,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20             private ?Backend $made = null;
      21
      22             /** @param Closure(): Backend $own */
-+    23    45x      public function __construct(private readonly Mdns|Resolved $service, private readonly Closure $own, private readonly ClockInterface $clock, private readonly Reports $reports) {}
++    23    54x      public function __construct(private readonly Mdns|Resolved $service, private readonly Closure $own, private readonly ClockInterface $clock, private readonly Reports $reports) {}
      24
      25             #[Override]
-+    26    18x      public function addresses(string $name, Trace $trace): array
++    26    54x      public function addresses(string $name, Trace $trace): array
      27             {
-+    28    18x          return $this->ask(static fn(Backend $backend): array => $backend->addresses($name, $trace), false);
++    28    54x          return $this->ask(static fn(Backend $backend): array => $backend->addresses($name, $trace), false);
      29             }
      30
      31             #[Override]
@@ -79,14 +79,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      56              *
      57              * @return T
      58              */
-+    59    44x      private function ask(Closure $call, bool $query): mixed
++    59    80x      private function ask(Closure $call, bool $query): mixed
      60             {
-+    61    44x          if ($this->now() < $this->until) {
++    61    80x          if ($this->now() < $this->until) {
 +    62     6x              return $call($this->own());
      63                 }
      64
      65                 try {
-+    66    44x              return $call($this->service);
++    66    80x              return $call($this->service);
 +    67    17x          } catch (Unusable $unusable) {
 +    68    15x              if ($query && $unusable->method) {
 +    69     6x                  $this->withoutRecords($unusable);
@@ -121,9 +121,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    98    18x          return $this->made ??= ($this->own)();
      99             }
     100
-+   101    44x      private function now(): float
++   101    80x      private function now(): float
     102             {
-+   103    44x          return (float) $this->clock->now()->format('U.u');
++   103    80x          return (float) $this->clock->now()->format('U.u');
     104             }
     105         }
 ```

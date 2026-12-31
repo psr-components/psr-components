@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 166 of 166.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/PollDriver.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/PollDriver.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -93,98 +93,98 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      68
      69             private ?Operations $operations = null;
      70
-+    71   838x      public function __construct(string $family = PHP_OS_FAMILY)
++    71   944x      public function __construct(string $family = PHP_OS_FAMILY)
      72             {
-+    73   838x          $this->zero = Duration::fromNanoseconds(0);
-+    74   838x          $this->bound = Duration::fromNanoseconds(self::BOUND);
-+    75   838x          $this->foresees = $family !== 'Linux';
++    73   944x          $this->zero = Duration::fromNanoseconds(0);
++    74   944x          $this->bound = Duration::fromNanoseconds(self::BOUND);
++    75   944x          $this->foresees = $family !== 'Linux';
      76             }
      77
      78             #[Override]
-+    79   712x      public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
++    79   802x      public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
      80             {
-+    81   712x          if (!is_resource($stream) || (!isset($this->streams[(int) $stream]) && !isset(self::STREAMS[get_debug_type($stream)]))) {
++    81   802x          if (!is_resource($stream) || (!isset($this->streams[(int) $stream]) && !isset(self::STREAMS[get_debug_type($stream)]))) {
 +    82    10x              throw new InvalidOption('stream', sprintf('must be an open stream resource, not %s; pass a socket, a pipe or a file that is still open, such as one from stream_socket_client() or fopen()', get_debug_type($stream)));
      83                 }
      84
-+    85   710x          $id = (int) $stream;
-+    86   710x          $bit = $write ? 2 : 1;
++    85   800x          $id = (int) $stream;
++    86   800x          $bit = $write ? 2 : 1;
      87
-+    88   710x          if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
-+    89   710x              $this->widen($stream, $id, $bit);
++    88   800x          if ((($this->masks[$id] ?? 0) & $bit) === 0 && !isset($this->unpolled[$id])) {
++    89   800x              $this->widen($stream, $id, $bit);
      90                 }
      91
-+    92   710x          if (!$write && !$blocked && !isset($this->unpolled[$id])) {
-+    93   634x              self::fill($stream);
++    92   800x          if (!$write && !$blocked && !isset($this->unpolled[$id])) {
++    93   713x              self::fill($stream);
      94                 }
      95
-+    96   710x          $this->waiters[$write ? -$id : $id][++$this->armed] = $waiter;
-+    97   710x          ++$this->watching;
++    96   800x          $this->waiters[$write ? -$id : $id][++$this->armed] = $waiter;
++    97   800x          ++$this->watching;
      98             }
      99
     100             #[Override]
-+   101   427x      public function unwatch(mixed $stream, bool $write, object $waiter): void
++   101   470x      public function unwatch(mixed $stream, bool $write, object $waiter): void
     102             {
-+   103   427x          $id = (int) $stream;
-+   104   427x          $key = $write ? -$id : $id;
-+   105   427x          $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
++   103   470x          $id = (int) $stream;
++   104   470x          $key = $write ? -$id : $id;
++   105   470x          $armed = array_search($waiter, $this->waiters[$key] ?? [], true);
     106
-+   107   427x          if ($armed === false) {
++   107   470x          if ($armed === false) {
 +   108     7x              return;
     109                 }
     110
-+   111   422x          unset($this->waiters[$key][$armed]);
-+   112   422x          --$this->watching;
++   111   465x          unset($this->waiters[$key][$armed]);
++   112   465x          --$this->watching;
     113
-+   114   422x          if ($this->waiters[$key] !== []) {
++   114   465x          if ($this->waiters[$key] !== []) {
 +   115     2x              return;
     116                 }
     117
-+   118   422x          unset($this->waiters[$key]);
-+   119   422x          $this->lingering[$id] = true;
++   118   465x          unset($this->waiters[$key]);
++   119   465x          $this->lingering[$id] = true;
     120             }
     121
     122             #[Override]
-+   123   791x      public function watching(): int
++   123   897x      public function watching(): int
     124             {
-+   125   791x          if ($this->lingering !== []) {
-+   126   633x              $this->settle();
++   125   897x          if ($this->lingering !== []) {
++   126   723x              $this->settle();
     127                 }
     128
-+   129   791x          return $this->watching;
++   129   897x          return $this->watching;
     130             }
     131
     132             #[Override]
-+   133   582x      public function operations(): Operations
++   133   662x      public function operations(): Operations
     134             {
-+   135   582x          return $this->operations ??= new StreamOperations();
++   135   662x          return $this->operations ??= new StreamOperations();
     136             }
     137
     138             #[Override]
-+   139   718x      public function wait(?int $nanoseconds): array
++   139   822x      public function wait(?int $nanoseconds): array
     140             {
-+   141   718x          if ($this->lingering !== []) {
-+   142   116x              $this->settle();
++   141   822x          if ($this->lingering !== []) {
++   142   149x              $this->settle();
     143                 }
     144
-+   145   718x          if ($this->streams === []) {
-+   146    69x              self::idle($nanoseconds);
++   145   822x          if ($this->streams === []) {
++   146    98x              self::idle($nanoseconds);
     147
-+   148    69x              return [];
++   148    98x              return [];
     149                 }
     150
-+   151   695x          $context = $this->context();
++   151   785x          $context = $this->context();
     152
-+   153   695x          if ($this->unpolled !== [] || $nanoseconds === 0) {
-+   154   567x              $timeout = $this->zero;
-+   155   609x          } elseif ($nanoseconds === null) {
-+   156    44x              $timeout = $this->bound;
++   153   785x          if ($this->unpolled !== [] || $nanoseconds === 0) {
++   154   652x              $timeout = $this->zero;
++   155   699x          } elseif ($nanoseconds === null) {
++   156    49x              $timeout = $this->bound;
     157                 } else {
-+   158   596x              $timeout = Duration::fromNanoseconds($nanoseconds < self::LONGEST ? $nanoseconds : self::LONGEST);
++   158   685x              $timeout = Duration::fromNanoseconds($nanoseconds < self::LONGEST ? $nanoseconds : self::LONGEST);
     159                 }
     160
     161                 try {
-+   162   695x              $watchers = $context->wait($timeout);
++   162   785x              $watchers = $context->wait($timeout);
 +   163     5x          } catch (FailedPollWaitException $failure) {
 +   164     5x              if ($failure->getCode() !== FailedPollWaitException::ERROR_INTERRUPTED) {
 +   165     1x                  throw $failure;
@@ -193,34 +193,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   168     5x              return [];
     169                 }
     170
-+   171   692x          $waiters = [];
++   171   782x          $waiters = [];
     172
-+   173   692x          foreach ($watchers as $watcher) {
++   173   782x          foreach ($watchers as $watcher) {
     174                     /** @var int $id */
-+   175   656x              $id = $watcher->getData();
++   175   745x              $id = $watcher->getData();
     176
-+   177   656x              if (isset($this->waiters[$id], $this->waiters[-$id])) {
++   177   745x              if (isset($this->waiters[$id], $this->waiters[-$id])) {
 +   178    11x                  $write = $watcher->hasTriggered(Event::Write);
 +   179    11x                  $read = !$write || $watcher->hasTriggered(Event::Read);
     180                     } else {
-+   181   652x                  $read = isset($this->waiters[$id]);
-+   182   652x                  $write = !$read;
++   181   741x                  $read = isset($this->waiters[$id]);
++   182   741x                  $write = !$read;
     183                     }
     184
-+   185   656x              if ($read) {
-+   186   618x                  $waiters += $this->waiters[$id];
-+   187   618x                  unset($this->waiters[$id]);
++   185   745x              if ($read) {
++   186   706x                  $waiters += $this->waiters[$id];
++   187   706x                  unset($this->waiters[$id]);
     188                     }
     189
-+   190   656x              if ($write) {
-+   191   274x                  $waiters += $this->waiters[-$id] ?? [];
-+   192   274x                  unset($this->waiters[-$id]);
++   190   745x              if ($write) {
++   191   344x                  $waiters += $this->waiters[-$id] ?? [];
++   192   344x                  unset($this->waiters[-$id]);
     193                     }
     194
-+   195   656x              $this->lingering[$id] = true;
++   195   745x              $this->lingering[$id] = true;
     196                 }
     197
-+   198   692x          foreach ($this->unpolled as $id => $_) {
++   198   782x          foreach ($this->unpolled as $id => $_) {
 +   199    14x              if (is_resource($this->streams[$id])) {
 +   200    12x                  $waiters += ($this->waiters[$id] ?? []) + ($this->waiters[-$id] ?? []);
     201                     } else {
@@ -230,63 +230,63 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   205    14x              unset($this->waiters[$id], $this->waiters[-$id], $this->streams[$id], $this->unpolled[$id]);
     206                 }
     207
-+   208   692x          if ($waiters === []) {
-+   209   388x              if ($timeout === $this->bound) {
++   208   782x          if ($waiters === []) {
++   209   465x              if ($timeout === $this->bound) {
 +   210     1x                  $this->forget();
     211                     }
     212
-+   213   388x              return [];
++   213   465x              return [];
     214                 }
     215
-+   216   668x          $this->watching -= count($waiters);
-+   217   668x          ksort($waiters);
++   216   757x          $this->watching -= count($waiters);
++   217   757x          ksort($waiters);
     218
-+   219   668x          return array_values($waiters);
++   219   757x          return array_values($waiters);
     220             }
     221
-+   222  1480x      public static function shed(): void
++   222  2285x      public static function shed(): void
     223             {
-+   224  1480x          if (!self::$live instanceof WeakMap) {
-+   225     2x              return;
++   224  2285x          if (!self::$live instanceof WeakMap) {
++   225     3x              return;
     226                 }
     227
-+   228  1478x          $process = (int) getmypid();
++   228  2282x          $process = (int) getmypid();
     229
-+   230  1478x          foreach (self::$live as $driver => $_) {
-+   231   455x              if ($driver->context instanceof Context && $driver->process !== $process) {
++   230  2282x          foreach (self::$live as $driver => $_) {
++   231   552x              if ($driver->context instanceof Context && $driver->process !== $process) {
 +   232    11x                  $driver->context = null;
 +   233    11x                  $driver->watchers = [];
     234                     }
     235                 }
     236             }
     237
-+   238   710x      private function context(): Context
++   238   800x      private function context(): Context
     239             {
-+   240   710x          $process = (int) getmypid();
++   240   800x          $process = (int) getmypid();
     241
-+   242   710x          if ($this->context instanceof Context && $this->process === $process) {
-+   243   701x              return $this->context;
++   242   800x          if ($this->context instanceof Context && $this->process === $process) {
++   243   791x              return $this->context;
     244                 }
     245
-+   246   710x          self::shed();
++   246   800x          self::shed();
     247
-+   248   710x          if (!$this->context instanceof Context) {
-+   249   710x              if (!self::$live instanceof WeakMap) {
++   248   800x          if (!$this->context instanceof Context) {
++   249   800x              if (!self::$live instanceof WeakMap) {
 +   250     2x                  self::$live = new WeakMap();
 +   251     2x                  register_shutdown_function(self::release(...));
     252                     }
     253
-+   254   710x              self::$live[$this] = true;
++   254   800x              self::$live[$this] = true;
     255                 }
     256
-+   257   710x          $inherited = array_keys($this->masks);
-+   258   710x          $this->context = null;
-+   259   710x          $this->watchers = [];
-+   260   710x          $context = new Context();
-+   261   710x          $this->context = $context;
-+   262   710x          $this->process = $process;
++   257   800x          $inherited = array_keys($this->masks);
++   258   800x          $this->context = null;
++   259   800x          $this->watchers = [];
++   260   800x          $context = new Context();
++   261   800x          $this->context = $context;
++   262   800x          $this->process = $process;
     263
-+   264   710x          foreach ($inherited as $id) {
++   264   800x          foreach ($inherited as $id) {
 +   265     7x              $events = $this->events($id);
 +   266     7x              unset($this->masks[$id], $this->lingering[$id]);
     267
@@ -298,61 +298,61 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     273                     }
     274                 }
     275
-+   276   710x          return $context;
++   276   800x          return $context;
     277             }
     278
     279             /**
     280              * @param resource $stream
     281              * @param int<1, 2> $bit
     282              */
-+   283   710x      private function widen(mixed $stream, int $id, int $bit): void
++   283   800x      private function widen(mixed $stream, int $id, int $bit): void
     284             {
-+   285   710x          $context = $this->context();
-+   286   710x          $watcher = $this->watchers[$id] ?? null;
++   285   800x          $context = $this->context();
++   286   800x          $watcher = $this->watchers[$id] ?? null;
     287
-+   288   710x          if (!$watcher instanceof Watcher) {
-+   289   710x              $this->add($context, $stream, $id, $bit);
++   288   800x          if (!$watcher instanceof Watcher) {
++   289   800x              $this->add($context, $stream, $id, $bit);
     290
-+   291   710x              return;
++   291   800x              return;
     292                 }
     293
-+   294   101x          $watcher->modifyEvents(self::EVENTS[3]);
-+   295   101x          $this->masks[$id] = 3;
++   294   112x          $watcher->modifyEvents(self::EVENTS[3]);
++   295   112x          $this->masks[$id] = 3;
     296             }
     297
-+   298   642x      private function settle(): void
++   298   732x      private function settle(): void
     299             {
-+   300   642x          $checked = false;
++   300   732x          $checked = false;
     301
-+   302   642x          foreach ($this->lingering as $id => $_) {
-+   303   642x              $events = $this->events($id);
++   302   732x          foreach ($this->lingering as $id => $_) {
++   303   732x              $events = $this->events($id);
     304
-+   305   642x              if ($events === ($this->masks[$id] ?? $events)) {
-+   306   401x                  if ($events === 0) {
++   305   732x              if ($events === ($this->masks[$id] ?? $events)) {
++   306   468x                  if ($events === 0) {
 +   307     1x                      unset($this->streams[$id], $this->unpolled[$id]);
     308                         }
     309
-+   310   401x                  continue;
++   310   468x                  continue;
     311                     }
     312
-+   313   637x              if (!$checked) {
-+   314   637x                  $checked = true;
-+   315   637x                  $this->context();
++   313   727x              if (!$checked) {
++   314   727x                  $checked = true;
++   315   727x                  $this->context();
     316                     }
     317
-+   318   637x              $this->arm($id, $events);
++   318   727x              $this->arm($id, $events);
     319                 }
     320
-+   321   642x          $this->lingering = [];
++   321   732x          $this->lingering = [];
     322             }
     323
     324             /**
     325              * @param resource $stream
     326              * @param int<1, 3> $events
     327              */
-+   328   710x      private function add(Context $context, mixed $stream, int $id, int $events): void
++   328   800x      private function add(Context $context, mixed $stream, int $id, int $events): void
     329             {
-+   330   710x          if ($this->foresees && self::regular($stream)) {
++   330   800x          if ($this->foresees && self::regular($stream)) {
 +   331     5x              $this->unpolled[$id] = true;
 +   332     5x              $this->streams[$id] = $stream;
     333
@@ -360,8 +360,8 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     335                 }
     336
     337                 try {
-+   338   706x              $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
-+   339   697x              $this->masks[$id] = $events;
++   338   796x              $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
++   339   787x              $this->masks[$id] = $events;
 +   340    17x          } catch (InvalidHandleException) {
 +   341     6x              throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
 +   342    11x          } catch (FailedHandleAddException $failure) {
@@ -372,33 +372,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   347    10x              $this->unpolled[$id] = true;
     348                 }
     349
-+   350   706x          $this->streams[$id] = $stream;
++   350   796x          $this->streams[$id] = $stream;
     351             }
     352
     353             /** @param int<0, 3> $events */
-+   354   637x      private function arm(int $id, int $events): void
++   354   727x      private function arm(int $id, int $events): void
     355             {
-+   356   637x          $watcher = $this->watchers[$id] ?? null;
++   356   727x          $watcher = $this->watchers[$id] ?? null;
     357
-+   358   637x          if ($watcher instanceof Watcher && $watcher->isActive()) {
-+   359   448x              if ($events === 0) {
-+   360   437x                  $watcher->remove();
++   358   727x          if ($watcher instanceof Watcher && $watcher->isActive()) {
++   359   492x              if ($events === 0) {
++   360   481x                  $watcher->remove();
     361                     } else {
-+   362    94x                  $watcher->modifyEvents(self::EVENTS[$events]);
++   362   105x                  $watcher->modifyEvents(self::EVENTS[$events]);
     363                     }
     364                 }
     365
-+   366   637x          if ($events === 0) {
-+   367   634x              unset($this->streams[$id], $this->watchers[$id], $this->masks[$id], $this->unpolled[$id]);
++   366   727x          if ($events === 0) {
++   367   724x              unset($this->streams[$id], $this->watchers[$id], $this->masks[$id], $this->unpolled[$id]);
     368                 } else {
-+   369    94x              $this->masks[$id] = $events;
++   369   105x              $this->masks[$id] = $events;
     370                 }
     371             }
     372
     373             /** @return int<0, 3> */
-+   374   647x      private function events(int $id): int
++   374   737x      private function events(int $id): int
     375             {
-+   376   647x          return (isset($this->waiters[$id]) ? 1 : 0) | (isset($this->waiters[-$id]) ? 2 : 0);
++   376   737x          return (isset($this->waiters[$id]) ? 1 : 0) | (isset($this->waiters[-$id]) ? 2 : 0);
     377             }
     378
 +   379     1x      private function forget(): void
@@ -440,24 +440,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     415             }
     416
     417             /** @param resource $stream */
-+   418   634x      private static function fill(mixed $stream): void
++   418   713x      private static function fill(mixed $stream): void
     419             {
-+   420   634x          $meta = stream_get_meta_data($stream);
++   420   713x          $meta = stream_get_meta_data($stream);
     421
-+   422   634x          if (!isset($meta['crypto']) || $meta['unread_bytes'] > 0) {
-+   423   632x              return;
++   422   713x          if (!isset($meta['crypto']) || $meta['unread_bytes'] > 0) {
++   423   711x              return;
     424                 }
     425
-+   426    15x          $read = [$stream];
-+   427    15x          $write = null;
-+   428    15x          $except = null;
-+   429    15x          @stream_select($read, $write, $except, 0);
++   426    25x          $read = [$stream];
++   427    25x          $write = null;
++   428    25x          $except = null;
++   429    25x          @stream_select($read, $write, $except, 0);
     430             }
     431
-+   432    69x      private static function idle(?int $nanoseconds): void
++   432    98x      private static function idle(?int $nanoseconds): void
     433             {
-+   434    69x          if ($nanoseconds !== null && $nanoseconds > 0) {
-+   435    43x              time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
++   434    98x          if ($nanoseconds !== null && $nanoseconds > 0) {
++   435    72x              time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000);
     436                 }
     437             }
     438         }

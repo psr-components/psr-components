@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Text.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Text.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -32,10 +32,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         {
      10             private const string BYTES = "\0..\37\177..\377";
      11
-+    12   627x      public static function shown(string $text): string
++    12   641x      public static function shown(string $text): string
      13             {
-+    14   627x          if (preg_match('/[^\x20-\x7e]/', $text) !== 1) {
-+    15   494x              return $text;
++    14   641x          if (preg_match('/[^\x20-\x7e]/', $text) !== 1) {
++    15   508x              return $text;
      16                 }
      17
 +    18   133x          if (preg_match('//u', $text) !== 1) {

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 10 of 10.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Io/Budget.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Budget.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -45,25 +45,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    22   121x          $this->stored += $bytes;
      23             }
      24
-+    25   285x      public function rest(): void
++    25   691x      public function rest(): void
      26             {
-+    27   285x          $this->moved = 0;
-+    28   285x          $this->stored = 0;
++    27   691x          $this->moved = 0;
++    28   691x          $this->stored = 0;
      29             }
      30
-+    31   814x      public function pace(): bool
++    31   849x      public function pace(): bool
      32             {
-+    33   814x          if ($this->moved <= self::BYTES && $this->stored <= self::BYTES) {
-+    34   814x              return false;
++    33   849x          if ($this->moved <= self::BYTES && $this->stored <= self::BYTES) {
++    34   849x              return false;
      35                 }
      36
      37                 do {
-+    38    30x              $this->moved = max(0, $this->moved - self::BYTES);
-+    39    30x              $this->stored = max(0, $this->stored - self::BYTES);
-+    40    30x              Task::pass();
-+    41    27x          } while ($this->moved > self::BYTES || $this->stored > self::BYTES);
++    38    36x              $this->moved = max(0, $this->moved - self::BYTES);
++    39    36x              $this->stored = max(0, $this->stored - self::BYTES);
++    40    36x              Task::pass();
++    41    33x          } while ($this->moved > self::BYTES || $this->stored > self::BYTES);
      42
-+    43    27x          return true;
++    43    33x          return true;
      44             }
      45         }
 ```

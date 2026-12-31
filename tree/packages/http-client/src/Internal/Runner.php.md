@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Runner.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Runner.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -44,15 +44,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21              * @param Closure(): T $work
      22              * @return T
      23              */
-+    24   691x      public static function run(Closure $work, string $option, string $refusal): mixed
++    24   704x      public static function run(Closure $work, string $option, string $refusal): mixed
      25             {
-+    26   691x          if (Runtime::running()) {
-+    27    80x              return $work();
++    26   704x          if (Runtime::running()) {
++    27    82x              return $work();
      28                 }
      29
      30                 try {
-+    31   667x              return (self::$runtime ??= new Runtime())->run($work);
-+    32   191x          } catch (ForeignSuspension) {
++    31   678x              return (self::$runtime ??= new Runtime())->run($work);
++    32   200x          } catch (ForeignSuspension) {
 +    33     3x              throw new InvalidOption($option, $refusal);
      34                 }
      35             }

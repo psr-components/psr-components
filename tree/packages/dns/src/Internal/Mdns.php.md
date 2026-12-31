@@ -2,9 +2,9 @@
 
 # `packages/dns/src/Internal/Mdns.php`
 
-**100.0%** of lines covered: 110 of 110.
+**100.0%** of lines covered: 116 of 116.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Mdns.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Mdns.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-31 | no change | 100.0% | [#108 feat\(http-client\): open connections on async's sockets through the dns resolver](https://github.com/psr-components/psr-components/pull/108) |
 | 2026-12-30 | added | 100.0% | [#107 feat\(dns\): add a non-blocking resolver package](https://github.com/psr-components/psr-components/pull/107) |
 
 ## Source
@@ -59,17 +60,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36             private ServiceSocket $socket;
      37
      38             /** @param Closure(): float $serverTimeout */
-+    39   126x      public function __construct(private string $path, Closure $serverTimeout, private Reports $reports, int $limit = 32)
++    39   136x      public function __construct(private string $path, Closure $serverTimeout, private Reports $reports, int $limit = 32)
      40             {
-+    41   126x          $this->socket = new ServiceSocket(self::SERVICE, $path, $serverTimeout, $limit);
++    41   136x          $this->socket = new ServiceSocket(self::SERVICE, $path, $serverTimeout, $limit);
      42             }
      43
      44             #[Override]
-+    45    67x      public function addresses(string $name, Trace $trace): array
++    45    77x      public function addresses(string $name, Trace $trace): array
      46             {
-+    47    67x          $outcomes = $this->request(15, pack('NNN', self::NEGATIVES, 0, 3) . $name . "\0", 72, self::bare($name), [1, 28], $trace);
++    47    77x          $outcomes = $this->request(15, pack('NNN', self::NEGATIVES, 0, 3) . $name . "\0", 72, self::bare($name), [1, 28], $trace);
      48
-+    49    38x          return [$outcomes[0], $outcomes[1]];
++    49    48x          return [$outcomes[0], $outcomes[1]];
      50             }
      51
      52             #[Override]
@@ -97,216 +98,233 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      74              *
      75              * @return non-empty-list<Outcome>
      76              */
-+    77   125x      private function request(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
++    77   135x      private function request(int $operation, string $body, int $answer, string $name, array $types, Trace $trace): array
      78             {
-+    79   125x          [$replies, $seconds, $elapsed] = $this->socket->exchange(
-+    80   125x              pack('NNNN', 1, \strlen($body), 0, $operation) . str_repeat("\0", 8) . pack('N', 0) . $body,
-+    81   125x              fn(Connection $connection, int $until): array => $this->read($connection, $answer, $types, $until, $trace),
-+    82   125x              $trace,
-+    83   125x          );
++    79   135x          [$replies, $seconds, $elapsed] = $this->socket->exchange(
++    80   135x              pack('NNNN', 1, \strlen($body), 0, $operation) . str_repeat("\0", 8) . pack('N', 0) . $body,
++    81   135x              fn(Connection $connection, int $until): array => $this->read($connection, $answer, $types, $until, $trace),
++    82   135x              $trace,
++    83   135x          );
      84
-+    85    79x          if (\count($replies) < \count($types)) {
-+    86    11x              $trace->add($this->path, Trace::SILENT);
-     87                 }
-     88
-+    89    79x          $outcomes = [];
++    85    89x          $released = self::released($replies, $types);
+     86
++    87    89x          if (!$released && \count($replies) < \count($types)) {
++    88    11x              $trace->add($this->path, Trace::SILENT);
+     89                 }
      90
-+    91    79x          foreach ($types as $type) {
-+    92    79x              $reply = $replies[$type] ?? null;
-+    93    79x              $records = $reply === null || $reply['broken'] ? [] : $reply['records'];
-+    94    79x              $failure = match (true) {
-+    95    11x                  $reply === null => new LookupTimedOut($name, $type, $seconds, $trace->tries()),
-+    96    72x                  $reply['broken'] || ($records === [] && $reply['error'] !== null) => new LookupFailed($name, $type, $trace->tries()),
-+    97    68x                  default => null,
-     98                     };
-+    99    79x              $outcome = new Outcome($name, $type, Source::System, $this->path, $elapsed, $records, $records === [] ? null : true, $failure);
-+   100    79x              $this->reports->question($outcome);
-+   101    79x              $outcomes[] = $outcome;
-    102                 }
-    103
-+   104    79x          return $outcomes;
-    105             }
-    106
-    107             /**
-    108              * @param non-empty-list<int> $types
-    109              *
-    110              * @return array<int, array{records: list<RecordInterface>, error: ?string, broken: bool}>
-    111              */
-+   112   119x      private function read(Connection $connection, int $answer, array $types, int $until, Trace $trace): array
-    113             {
-+   114   119x          $replies = [];
-+   115   119x          $kept = 0;
-+   116   119x          $data = 0;
-+   117   119x          $buffer = '';
-+   118   119x          $taken = false;
-    119
-+   120   119x          while (true) {
-+   121   119x              $left = $until - hrtime(true);
-+   122   119x              $bytes = $left > 0 ? $connection->read(65_536, $left / 1_000_000_000) : null;
-    123
-+   124   111x              if ($bytes === null) {
-+   125    11x                  return $replies;
-    126                     }
-    127
-+   128   106x              if ($bytes === '') {
-+   129     4x                  throw new Unusable(self::SERVICE, 'it ended the connection before the request was done');
-    130                     }
-    131
-+   132   104x              $buffer .= $bytes;
-+   133   104x              $at = 0;
-+   134   104x              $length = \strlen($buffer);
-    135
-+   136   104x              if (!$taken) {
-+   137   104x                  if ($length < 4) {
-+   138     2x                      continue;
-    139                         }
-    140
-+   141   104x                  $code = self::signed(self::long($buffer, 0));
++    91    89x          $outcomes = [];
+     92
++    93    89x          foreach ($released ? [1] : $types as $type) {
++    94    89x              $reply = $replies[$type] ?? null;
++    95    89x              $records = $reply === null || $reply['broken'] ? [] : $reply['records'];
++    96    89x              $failure = match (true) {
++    97    11x                  $reply === null => new LookupTimedOut($name, $type, $seconds, $trace->tries()),
++    98    82x                  $reply['broken'] || ($records === [] && $reply['error'] !== null) => new LookupFailed($name, $type, $trace->tries()),
++    99    78x                  default => null,
+    100                     };
++   101    89x              $outcome = new Outcome($name, $type, Source::System, $this->path, $elapsed, $records, $records === [] ? null : true, $failure);
++   102    89x              $this->reports->question($outcome);
++   103    89x              $outcomes[] = $outcome;
+    104                 }
+    105
++   106    89x          if ($released) {
++   107     6x              $outcomes[] = new Outcome($name, 28, null);
+    108                 }
+    109
++   110    89x          return $outcomes;
+    111             }
+    112
+    113             /**
+    114              * @param non-empty-list<int> $types
+    115              *
+    116              * @return array<int, array{records: list<RecordInterface>, error: ?string, broken: bool}>
+    117              */
++   118   129x      private function read(Connection $connection, int $answer, array $types, int $until, Trace $trace): array
+    119             {
++   120   129x          $replies = [];
++   121   129x          $kept = 0;
++   122   129x          $data = 0;
++   123   129x          $buffer = '';
++   124   129x          $taken = false;
++   125   129x          $end = $until;
+    126
++   127   129x          while (true) {
++   128   129x              $left = $end - hrtime(true);
++   129   129x              $bytes = $left > 0 ? $connection->read(65_536, $left / 1_000_000_000) : null;
+    130
++   131   121x              if ($bytes === null) {
++   132    17x                  return $replies;
+    133                     }
+    134
++   135   116x              if ($bytes === '') {
++   136     4x                  throw new Unusable(self::SERVICE, 'it ended the connection before the request was done');
+    137                     }
+    138
++   139   114x              $buffer .= $bytes;
++   140   114x              $at = 0;
++   141   114x              $length = \strlen($buffer);
     142
-+   143   104x                  if ($code !== 0) {
-+   144     8x                      throw new Unusable(self::SERVICE, \sprintf('it refused the request with error %d', $code));
-    145                         }
-    146
-+   147    96x                  $taken = true;
-+   148    96x                  $at = 4;
-    149                     }
-    150
-+   151    96x              while ($length - $at >= self::HEADER) {
-+   152    92x                  $size = self::header($buffer, $at, $answer);
++   143   114x              if (!$taken) {
++   144   114x                  if ($length < 4) {
++   145     2x                      continue;
+    146                         }
+    147
++   148   114x                  $code = self::signed(self::long($buffer, 0));
+    149
++   150   114x                  if ($code !== 0) {
++   151     8x                      throw new Unusable(self::SERVICE, \sprintf('it refused the request with error %d', $code));
+    152                         }
     153
-+   154    86x                  if ($length - $at - self::HEADER < $size) {
-+   155    12x                      break;
-    156                         }
++   154   106x                  $taken = true;
++   155   106x                  $at = 4;
+    156                     }
     157
-+   158    86x                  [$flags, $index, $error, $owner, $type, $class, $rdata, $ttl] = self::reply(substr($buffer, $at + self::HEADER, $size));
-+   159    76x                  $at += self::HEADER + $size;
++   158   106x              while ($length - $at >= self::HEADER) {
++   159   102x                  $size = self::header($buffer, $at, $answer);
     160
-+   161    76x                  $family = $types === [self::ANY] ? self::ANY : $type;
-    162
-+   163    76x                  if ($class === 1 && \in_array($family, $types, true)) {
-+   164    76x                      if (++$kept > self::REPLIES) {
-+   165     2x                          throw new Unusable(self::SERVICE, 'more replies than any answer holds');
-    166                             }
++   161    96x                  if ($length - $at - self::HEADER < $size) {
++   162    12x                      break;
+    163                         }
+    164
++   165    96x                  [$flags, $index, $error, $owner, $type, $class, $rdata, $ttl] = self::reply(substr($buffer, $at + self::HEADER, $size));
++   166    86x                  $at += self::HEADER + $size;
     167
-+   168    76x                      $data += \strlen($rdata);
++   168    86x                  $family = $types === [self::ANY] ? self::ANY : $type;
     169
-+   170    76x                      if ($data > self::DATA) {
-+   171     2x                          throw new Unusable(self::SERVICE, 'more record data than any answer holds');
-    172                             }
-    173
-+   174    76x                      $replies[$family] ??= ['records' => [], 'error' => null, 'broken' => false];
-    175
-+   176    76x                      if ($error === 0 && ($flags & self::ADD) === 0) {
-+   177     6x                          $replies[$family]['records'] = self::withdraw($replies[$family]['records'], $owner, $type, $rdata);
-+   178    76x                      } elseif ($error === 0) {
-    179                                 try {
-+   180    64x                              $replies[$family]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
-+   181     6x                          } catch (Malformed) {
-+   182     6x                              if (!$replies[$family]['broken']) {
-+   183     6x                                  $trace->add($this->path, Trace::MALFORMED);
-    184                                     }
-    185
-+   186     6x                              $replies[$family]['broken'] = true;
-    187                                 }
-+   188    18x                      } elseif ($error !== -65554 && $error !== -65538) {
-+   189     4x                          $replies[$family]['error'] ??= \sprintf('error %d', $error);
-+   190     4x                          $trace->add($this->path, \sprintf('error %d', $error));
-    191                             }
-    192                         }
-    193
-+   194    76x                  if (($flags & self::MORE) === 0 && \count($replies) === \count($types)) {
-+   195    68x                      return $replies;
-    196                         }
-    197                     }
-    198
-+   199    22x              $buffer = substr($buffer, $at);
-    200                 }
-    201             }
-    202
-+   203    92x      private static function header(string $buffer, int $at, int $answer): int
-    204             {
-+   205    92x          $version = self::long($buffer, $at);
-+   206    92x          $size = self::long($buffer, $at + 4);
-    207
-+   208    92x          if ($version !== 1) {
-+   209     2x              throw new Unusable(self::SERVICE, \sprintf('a reply has version %d, not 1', $version));
-    210                 }
-    211
-+   212    90x          if (self::long($buffer, $at + 12) !== $answer) {
-+   213     2x              throw new Unusable(self::SERVICE, 'a reply has another operation than the request it answers');
-    214                 }
-    215
-+   216    88x          if ($size > self::LONGEST) {
-+   217     2x              throw new Unusable(self::SERVICE, \sprintf('a reply is %d bytes long, over %d', $size, self::LONGEST));
-    218                 }
++   170    86x                  if ($class === 1 && \in_array($family, $types, true)) {
++   171    86x                      if (++$kept > self::REPLIES) {
++   172     2x                          throw new Unusable(self::SERVICE, 'more replies than any answer holds');
+    173                             }
+    174
++   175    86x                      $data += \strlen($rdata);
+    176
++   177    86x                      if ($data > self::DATA) {
++   178     2x                          throw new Unusable(self::SERVICE, 'more record data than any answer holds');
+    179                             }
+    180
++   181    86x                      $replies[$family] ??= ['records' => [], 'error' => null, 'broken' => false];
+    182
++   183    86x                      if ($error === 0 && ($flags & self::ADD) === 0) {
++   184    10x                          $replies[$family]['records'] = self::withdraw($replies[$family]['records'], $owner, $type, $rdata);
++   185    86x                      } elseif ($error === 0) {
+    186                                 try {
++   187    74x                              $replies[$family]['records'][] = self::record($owner, $type, $ttl, $rdata, $index);
++   188     6x                          } catch (Malformed) {
++   189     6x                              if (!$replies[$family]['broken']) {
++   190     6x                                  $trace->add($this->path, Trace::MALFORMED);
+    191                                     }
+    192
++   193     6x                              $replies[$family]['broken'] = true;
+    194                                 }
++   195    18x                      } elseif ($error !== -65554 && $error !== -65538) {
++   196     4x                          $replies[$family]['error'] ??= \sprintf('error %d', $error);
++   197     4x                          $trace->add($this->path, \sprintf('error %d', $error));
+    198                             }
+    199                         }
+    200
++   201    86x                  if (($flags & self::MORE) === 0 && \count($replies) === \count($types)) {
++   202    72x                      return $replies;
+    203                         }
+    204                     }
+    205
++   206    32x              $buffer = substr($buffer, $at);
++   207    32x              $end = self::released($replies, $types) ? min($end, hrtime(true) + (int) (Families::DELAY * 1_000_000_000.0)) : $until;
+    208                 }
+    209             }
+    210
+    211             /**
+    212              * @param array<int, array{records: list<RecordInterface>, error: ?string, broken: bool}> $replies
+    213              * @param non-empty-list<int> $types
+    214              */
++   215    95x      private static function released(array $replies, array $types): bool
+    216             {
++   217    95x          return !isset($replies[28]) && $types === [1, 28] && isset($replies[1]) && !$replies[1]['broken'] && $replies[1]['records'] !== [];
+    218             }
     219
-+   220    86x          return $size;
-    221             }
-    222
-    223             /** @return array{int, int, int, ?string, int, int, string, int} */
-+   224    86x      private static function reply(string $body): array
-    225             {
-+   226    86x          $end = \strlen($body);
-+   227    86x          $nul = $end < 12 ? false : strpos($body, "\0", 12);
-+   228    86x          $length = $nul === false || $nul + 7 > $end ? null : self::short($body, $nul + 5);
-    229
-+   230    86x          if ($nul === false || $length === null || $nul + 7 + $length + 4 > $end) {
-+   231    10x              throw new Unusable(self::SERVICE, 'a reply does not hold what its lengths say');
-    232                 }
-    233
-+   234    76x          $owner = substr($body, 12, $nul - 12);
-    235
-+   236    76x          return [
-+   237    76x              self::long($body, 0),
-+   238    76x              self::signed(self::long($body, 4)),
-+   239    76x              self::signed(self::long($body, 8)),
-+   240    76x              Names::canonical($owner),
-+   241    76x              self::short($body, $nul + 1),
-+   242    76x              self::short($body, $nul + 3),
-+   243    76x              substr($body, $nul + 7, $length),
-+   244    76x              self::long($body, $nul + 7 + $length),
-+   245    76x          ];
-    246             }
-    247
-+   248    64x      private static function record(?string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
-    249             {
-+   250    64x          if ($owner === null) {
-+   251     2x              throw new Malformed('a reply is owned by no name');
-    252                 }
-    253
-+   254    62x          return ServiceSocket::zone(Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata), $index);
-    255             }
-    256
-    257             /**
-    258              * @param list<RecordInterface> $records
-    259              *
-    260              * @return list<RecordInterface>
-    261              */
-+   262     6x      private static function withdraw(array $records, ?string $owner, int $type, string $rdata): array
-    263             {
-+   264     6x          return array_values(array_filter($records, static fn(RecordInterface $record): bool => $owner === null || !Names::same($record->name, $owner) || $record->type !== $type || $record->data !== $rdata));
-    265             }
-    266
-+   267   125x      private static function bare(string $name): string
-    268             {
-+   269   125x          return $name !== '.' && str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
-    270             }
-    271
-+   272   104x      private static function short(string $bytes, int $offset): int
-    273             {
-+   274   104x          return (\ord($bytes[$offset]) << 8) | \ord($bytes[$offset + 1]);
-    275             }
-    276
-+   277   104x      private static function long(string $bytes, int $offset): int
-    278             {
-+   279   104x          return (self::short($bytes, $offset) << 16) | self::short($bytes, $offset + 2);
-    280             }
-    281
-+   282   104x      private static function signed(int $value): int
-    283             {
-+   284   104x          return $value > 0x7FFF_FFFF ? $value - 0x1_0000_0000 : $value;
-    285             }
-    286         }
++   220   102x      private static function header(string $buffer, int $at, int $answer): int
+    221             {
++   222   102x          $version = self::long($buffer, $at);
++   223   102x          $size = self::long($buffer, $at + 4);
+    224
++   225   102x          if ($version !== 1) {
++   226     2x              throw new Unusable(self::SERVICE, \sprintf('a reply has version %d, not 1', $version));
+    227                 }
+    228
++   229   100x          if (self::long($buffer, $at + 12) !== $answer) {
++   230     2x              throw new Unusable(self::SERVICE, 'a reply has another operation than the request it answers');
+    231                 }
+    232
++   233    98x          if ($size > self::LONGEST) {
++   234     2x              throw new Unusable(self::SERVICE, \sprintf('a reply is %d bytes long, over %d', $size, self::LONGEST));
+    235                 }
+    236
++   237    96x          return $size;
+    238             }
+    239
+    240             /** @return array{int, int, int, ?string, int, int, string, int} */
++   241    96x      private static function reply(string $body): array
+    242             {
++   243    96x          $end = \strlen($body);
++   244    96x          $nul = $end < 12 ? false : strpos($body, "\0", 12);
++   245    96x          $length = $nul === false || $nul + 7 > $end ? null : self::short($body, $nul + 5);
+    246
++   247    96x          if ($nul === false || $length === null || $nul + 7 + $length + 4 > $end) {
++   248    10x              throw new Unusable(self::SERVICE, 'a reply does not hold what its lengths say');
+    249                 }
+    250
++   251    86x          $owner = substr($body, 12, $nul - 12);
+    252
++   253    86x          return [
++   254    86x              self::long($body, 0),
++   255    86x              self::signed(self::long($body, 4)),
++   256    86x              self::signed(self::long($body, 8)),
++   257    86x              Names::canonical($owner),
++   258    86x              self::short($body, $nul + 1),
++   259    86x              self::short($body, $nul + 3),
++   260    86x              substr($body, $nul + 7, $length),
++   261    86x              self::long($body, $nul + 7 + $length),
++   262    86x          ];
+    263             }
+    264
++   265    74x      private static function record(?string $owner, int $type, int $ttl, string $rdata, int $index): RecordInterface
+    266             {
++   267    74x          if ($owner === null) {
++   268     2x              throw new Malformed('a reply is owned by no name');
+    269                 }
+    270
++   271    72x          return ServiceSocket::zone(Records::from($owner, $type, $ttl > 0x7FFF_FFFF ? 0 : $ttl, $rdata), $index);
+    272             }
+    273
+    274             /**
+    275              * @param list<RecordInterface> $records
+    276              *
+    277              * @return list<RecordInterface>
+    278              */
++   279    10x      private static function withdraw(array $records, ?string $owner, int $type, string $rdata): array
+    280             {
++   281    10x          return array_values(array_filter($records, static fn(RecordInterface $record): bool => $owner === null || !Names::same($record->name, $owner) || $record->type !== $type || $record->data !== $rdata));
+    282             }
+    283
++   284   135x      private static function bare(string $name): string
+    285             {
++   286   135x          return $name !== '.' && str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
+    287             }
+    288
++   289   114x      private static function short(string $bytes, int $offset): int
+    290             {
++   291   114x          return (\ord($bytes[$offset]) << 8) | \ord($bytes[$offset + 1]);
+    292             }
+    293
++   294   114x      private static function long(string $bytes, int $offset): int
+    295             {
++   296   114x          return (self::short($bytes, $offset) << 16) | self::short($bytes, $offset + 2);
+    297             }
+    298
++   299   114x      private static function signed(int $value): int
+    300             {
++   301   114x          return $value > 0x7FFF_FFFF ? $value - 0x1_0000_0000 : $value;
+    302             }
+    303         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

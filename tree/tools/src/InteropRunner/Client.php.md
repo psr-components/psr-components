@@ -2,9 +2,9 @@
 
 # `tools/src/InteropRunner/Client.php`
 
-**100.0%** of lines covered: 67 of 67.
+**100.0%** of lines covered: 68 of 68.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/tools/src/InteropRunner/Client.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/tools/src/InteropRunner/Client.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-31 | no change | 100.0% | [#108 feat\(http-client\): open connections on async's sockets through the dns resolver](https://github.com/psr-components/psr-components/pull/108) |
 | 2026-12-23 | no change | 100.0% | [#66 feat\(http-client\): run the QUIC transport for HTTP/3 in the optional psr\_http extension](https://github.com/psr-components/psr-components/pull/66) |
 | 2026-12-23 | no change | 100.0% | [#60 fix\(tools\): harden the QUIC Interop Runner client's error handling and tests](https://github.com/psr-components/psr-components/pull/60) |
 | 2026-12-22 | added | 100.0% | [#59 feat: run the PHP QUIC client in the QUIC Interop Runner](https://github.com/psr-components/psr-components/pull/59) |
@@ -33,159 +34,163 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       8         use InvalidArgumentException;
       9         use LogicException;
      10         use PsrComponents\Async\Runtime;
-     11         use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
-     12         use PsrComponents\Http\Client\Internal\Io\Deadline;
-     13         use PsrComponents\Http\Client\Internal\Io\Failure;
-     14         use PsrComponents\Http\Client\Internal\Quic\Driver;
-     15         use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
-     16         use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
-     17         use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
-     18         use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
-     19         use PsrComponents\Http\Client\Tls;
-     20         use PsrComponents\Http\Message\Uri;
-     21         use RuntimeException;
-     22         use SplFileObject;
-     23
-     24         final readonly class Client
-     25         {
-     26             public const int SUCCEEDED = 0;
-     27
-     28             public const int FAILED = 1;
-     29
-     30             public const int UNSUPPORTED = 127;
-     31
-     32             private const float TIMEOUT_SECONDS = 300.0;
-     33
-     34             private const int HTTPS_PORT = 443;
-     35
-     36             private const string UNFINISHED = 'the download never finished';
-     37
-     38             private const string EXTENSION_TESTCASE = 'http3';
-     39
-     40             /** @param Closure(string): void $log */
-+    41    42x      public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS, private ?int $extension = null) {}
+     11         use PsrComponents\Dns\ResolverInterface;
+     12         use PsrComponents\Http\Client\Internal\Http3\ErrorCode;
+     13         use PsrComponents\Http\Client\Internal\Io\Deadline;
+     14         use PsrComponents\Http\Client\Internal\Io\Dial;
+     15         use PsrComponents\Http\Client\Internal\Io\Failure;
+     16         use PsrComponents\Http\Client\Internal\Io\Resolvers;
+     17         use PsrComponents\Http\Client\Internal\Quic\Driver;
+     18         use PsrComponents\Http\Client\Internal\Quic\Ext\Engine;
+     19         use PsrComponents\Http\Client\Internal\Quic\Php\Interop;
+     20         use PsrComponents\Http\Client\Internal\Quic\Php\PhpQuicConnection;
+     21         use PsrComponents\Http\Client\Internal\Quic\QuicConnection;
+     22         use PsrComponents\Http\Client\Tls;
+     23         use PsrComponents\Http\Message\Uri;
+     24         use RuntimeException;
+     25         use SplFileObject;
+     26
+     27         final readonly class Client
+     28         {
+     29             public const int SUCCEEDED = 0;
+     30
+     31             public const int FAILED = 1;
+     32
+     33             public const int UNSUPPORTED = 127;
+     34
+     35             private const float TIMEOUT_SECONDS = 300.0;
+     36
+     37             private const int HTTPS_PORT = 443;
+     38
+     39             private const string UNFINISHED = 'the download never finished';
+     40
+     41             private const string EXTENSION_TESTCASE = 'http3';
      42
-     43             /** @param array<string, string> $environment */
-+    44    42x      public function run(array $environment): int
-     45             {
-+    46    42x          $testcase = $environment['TESTCASE'] ?? '';
-     47
-+    48    42x          if ($this->extension !== null && $testcase !== self::EXTENSION_TESTCASE) {
-+    49     1x              ($this->log)('the extension image runs only the http3 case');
+     43             /** @param Closure(string): void $log */
++    44    44x      public function __construct(private Closure $log, private float $timeout = self::TIMEOUT_SECONDS, private ?int $extension = null, private ?ResolverInterface $resolver = null) {}
+     45
+     46             /** @param array<string, string> $environment */
++    47    44x      public function run(array $environment): int
+     48             {
++    49    44x          $testcase = $environment['TESTCASE'] ?? '';
      50
-+    51     1x              return self::UNSUPPORTED;
-     52                 }
++    51    44x          if ($this->extension !== null && $testcase !== self::EXTENSION_TESTCASE) {
++    52     1x              ($this->log)('the extension image runs only the http3 case');
      53
-+    54    41x          $plan = Plan::for($testcase);
-     55
-+    56    41x          if (!$plan instanceof Plan) {
-+    57     8x              ($this->log)('unsupported test case ' . $testcase);
++    54     1x              return self::UNSUPPORTED;
+     55                 }
+     56
++    57    43x          $plan = Plan::for($testcase);
      58
-+    59     8x              return self::UNSUPPORTED;
-     60                 }
++    59    43x          if (!$plan instanceof Plan) {
++    60     8x              ($this->log)('unsupported test case ' . $testcase);
      61
-     62                 try {
-+    63    33x              $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
-+    64     5x          } catch (InvalidArgumentException $error) {
-+    65     5x              ($this->log)('invalid URL in REQUESTS: ' . $error->getMessage());
-     66
-+    67     5x              return self::FAILED;
-     68                 }
++    62     8x              return self::UNSUPPORTED;
+     63                 }
+     64
+     65                 try {
++    66    35x              $connections = self::connections($environment['REQUESTS'] ?? '', rtrim($environment['DOWNLOADS'] ?? '/downloads', '/'), $plan->perConnection);
++    67     5x          } catch (InvalidArgumentException $error) {
++    68     5x              ($this->log)('invalid URL in REQUESTS: ' . $error->getMessage());
      69
-     70                 try {
-+    71    28x              $keyLog = $this->extension !== null || ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
-+    72     2x          } catch (RuntimeException|LogicException $error) {
-+    73     2x              ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
-     74
-+    75     2x              return self::FAILED;
-     76                 }
++    70     5x              return self::FAILED;
+     71                 }
+     72
+     73                 try {
++    74    30x              $keyLog = $this->extension !== null || ($environment['SSLKEYLOGFILE'] ?? '') === '' ? null : new SplFileObject($environment['SSLKEYLOGFILE'], 'ab');
++    75     2x          } catch (RuntimeException|LogicException $error) {
++    76     2x              ($this->log)('cannot open SSLKEYLOGFILE ' . $environment['SSLKEYLOGFILE'] . ': ' . $error->getMessage());
      77
-+    78    26x          $interop = $plan->interop($keyLog instanceof SplFileObject ? static function (string $line) use ($keyLog): void {
-+    79     1x              $keyLog->fwrite($line);
-+    80     1x              $keyLog->fflush();
-+    81    26x          } : null);
-     82
-+    83    26x          $succeeded = new Runtime()->run(function () use ($connections, $plan, $interop): bool {
-+    84    26x              $succeeded = true;
++    78     2x              return self::FAILED;
+     79                 }
+     80
++    81    28x          $interop = $plan->interop($keyLog instanceof SplFileObject ? static function (string $line) use ($keyLog): void {
++    82     1x              $keyLog->fwrite($line);
++    83     1x              $keyLog->fflush();
++    84    28x          } : null);
      85
-+    86    26x              foreach ($connections as $connection) {
-+    87    26x                  if (!$this->fetch($plan, $interop, ...$connection)) {
-+    88    13x                      $succeeded = false;
-     89                         }
-     90                     }
-     91
-+    92    26x              return $succeeded;
-+    93    26x          });
++    86    28x          $succeeded = new Runtime()->run(function () use ($connections, $plan, $interop): bool {
++    87    28x              $succeeded = true;
+     88
++    89    28x              foreach ($connections as $connection) {
++    90    28x                  if (!$this->fetch($plan, $interop, ...$connection)) {
++    91    14x                      $succeeded = false;
+     92                         }
+     93                     }
      94
-+    95    26x          return $succeeded ? self::SUCCEEDED : self::FAILED;
-     96             }
++    95    28x              return $succeeded;
++    96    28x          });
      97
-     98             /** @return list<array{string, int, list<array{string, string, string}>}> */
-+    99    33x      private static function connections(string $requests, string $downloads, bool $perConnection): array
-    100             {
-+   101    33x          $connections = [];
-    102
-+   103    33x          $parts = preg_split('/\s+/', trim($requests), -1, PREG_SPLIT_NO_EMPTY);
-+   104    33x          $urls = $parts === false ? [] : array_values(array_unique($parts));
++    98    28x          return $succeeded ? self::SUCCEEDED : self::FAILED;
+     99             }
+    100
+    101             /** @return list<array{string, int, list<array{string, string, string}>}> */
++   102    35x      private static function connections(string $requests, string $downloads, bool $perConnection): array
+    103             {
++   104    35x          $connections = [];
     105
-+   106    33x          foreach ($urls as $index => $url) {
-+   107    33x              $uri = new Uri($url);
-+   108    31x              $host = $uri->getHost();
-    109
-+   110    31x              if ($host === '') {
-+   111     3x                  throw new InvalidArgumentException(\sprintf('"%s" has no host; give each request as an absolute https URL.', $url));
-    112                     }
-    113
-+   114    29x              $port = $uri->getPort() ?? self::HTTPS_PORT;
-+   115    29x              $path = $uri->getPath() === '' ? '/' : $uri->getPath();
-+   116    29x              $key = $perConnection ? (string) $index : $host . ':' . $port;
-+   117    29x              $connections[$key] ??= [$host, $port, []];
-+   118    29x              $connections[$key][2][] = [$url, $path, $downloads . $path];
-    119                 }
-    120
-+   121    28x          return array_values($connections);
-    122             }
++   106    35x          $parts = preg_split('/\s+/', trim($requests), -1, PREG_SPLIT_NO_EMPTY);
++   107    35x          $urls = $parts === false ? [] : array_values(array_unique($parts));
+    108
++   109    35x          foreach ($urls as $index => $url) {
++   110    35x              $uri = new Uri($url);
++   111    33x              $host = $uri->getHost();
+    112
++   113    33x              if ($host === '') {
++   114     3x                  throw new InvalidArgumentException(\sprintf('"%s" has no host; give each request as an absolute https URL.', $url));
+    115                     }
+    116
++   117    31x              $port = $uri->getPort() ?? self::HTTPS_PORT;
++   118    31x              $path = $uri->getPath() === '' ? '/' : $uri->getPath();
++   119    31x              $key = $perConnection ? (string) $index : $host . ':' . $port;
++   120    31x              $connections[$key] ??= [$host, $port, []];
++   121    31x              $connections[$key][2][] = [$url, $path, $downloads . $path];
+    122                 }
     123
-    124             /** @param list<array{string, string, string}> $files */
-+   125    26x      private function fetch(Plan $plan, Interop $interop, string $host, int $port, array $files): bool
-    126             {
-+   127    26x          $succeeded = true;
-+   128    26x          $unsettled = array_fill_keys(array_column($files, 0), true);
-+   129    26x          $settle = function (string $url, ?string $error) use (&$succeeded, &$unsettled): void {
-+   130    26x              unset($unsettled[$url]);
-+   131    26x              $succeeded = $succeeded && $error === null;
-+   132    26x              ($this->log)($url . ': ' . ($error === null ? 'downloaded' : 'failed: ' . $error));
-+   133    26x          };
-+   134    26x          $deadline = Deadline::in($this->timeout);
-+   135    26x          $quic = null;
-+   136    26x          $reason = self::UNFINISHED;
-    137
-    138                 try {
-+   139    26x              $quic = $this->extension === null
-+   140    25x                  ? PhpQuicConnection::connect($host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop)
-+   141     1x                  : Engine::connect($this->extension, $host, $port, Tls::insecure(), [$plan->alpn], ErrorCode::describe(...));
-+   142    25x              Driver::until($quic, $quic->established(...), $deadline);
-    143
-+   144    25x              if ($plan->h3()) {
-+   145     9x                  H3::download($quic, $host . ':' . $port, $files, $deadline, $settle);
-    146                     } else {
-+   147    25x                  Hq::download($quic, $files, $deadline, $settle);
-    148                     }
-+   149     2x          } catch (Failure $failure) {
-+   150     2x              $reason = $failure->getMessage();
-    151                 } finally {
-+   152    26x              if ($quic instanceof QuicConnection) {
-+   153    25x                  $quic->close($plan->h3() ? ErrorCode::NoError->value : 0);
-    154                     }
-    155                 }
-    156
-+   157    26x          foreach (array_keys($unsettled) as $url) {
-+   158     2x              $settle($url, $reason);
++   124    30x          return array_values($connections);
+    125             }
+    126
+    127             /** @param list<array{string, string, string}> $files */
++   128    28x      private function fetch(Plan $plan, Interop $interop, string $host, int $port, array $files): bool
+    129             {
++   130    28x          $succeeded = true;
++   131    28x          $unsettled = array_fill_keys(array_column($files, 0), true);
++   132    28x          $settle = function (string $url, ?string $error) use (&$succeeded, &$unsettled): void {
++   133    28x              unset($unsettled[$url]);
++   134    28x              $succeeded = $succeeded && $error === null;
++   135    28x              ($this->log)($url . ': ' . ($error === null ? 'downloaded' : 'failed: ' . $error));
++   136    28x          };
++   137    28x          $deadline = Deadline::in($this->timeout);
++   138    28x          $quic = null;
++   139    28x          $reason = self::UNFINISHED;
+    140
+    141                 try {
++   142    28x              $address = Dial::to(new Uri('https://' . $host . ':' . $port . '/'), $this->timeout, $deadline)->addresses($this->resolver ?? Resolvers::shared())[0];
++   143    27x              $quic = $this->extension === null
++   144    26x                  ? PhpQuicConnection::connect($address, $host, $port, Tls::insecure(), [$plan->alpn], null, $plan->h3() ? ErrorCode::describe(...) : null, $interop)
++   145     1x                  : Engine::connect($this->extension, $address, $host, $port, Tls::insecure(), [$plan->alpn], ErrorCode::describe(...));
++   146    26x              Driver::until($quic, $quic->established(...), $deadline);
+    147
++   148    26x              if ($plan->h3()) {
++   149    10x                  H3::download($quic, $host . ':' . $port, $files, $deadline, $settle);
+    150                     } else {
++   151    26x                  Hq::download($quic, $files, $deadline, $settle);
+    152                     }
++   153     3x          } catch (Failure $failure) {
++   154     3x              $reason = $failure->getMessage();
+    155                 } finally {
++   156    28x              if ($quic instanceof QuicConnection) {
++   157    26x                  $quic->close($plan->h3() ? ErrorCode::NoError->value : 0);
+    158                     }
     159                 }
     160
-+   161    26x          return $succeeded;
-    162             }
-    163         }
++   161    28x          foreach (array_keys($unsettled) as $url) {
++   162     3x              $settle($url, $reason);
+    163                 }
+    164
++   165    28x          return $succeeded;
+    166             }
+    167         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

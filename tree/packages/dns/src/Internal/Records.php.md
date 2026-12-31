@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 154 of 154.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Records.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Records.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -48,32 +48,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25         /** @internal */
      26         final class Records
      27         {
-+    28   384x      public static function from(string $name, int $type, int $ttl, string $rdata): RecordInterface
++    28   396x      public static function from(string $name, int $type, int $ttl, string $rdata): RecordInterface
      29             {
-+    30   384x          $record = self::at($name, $type, $ttl, $rdata, 0, \strlen($rdata));
++    30   396x          $record = self::at($name, $type, $ttl, $rdata, 0, \strlen($rdata));
      31
-+    32   295x          if ($record->data !== $rdata) {
++    32   307x          if ($record->data !== $rdata) {
 +    33     6x              throw new Malformed('a name is compressed in data that stands alone');
      34                 }
      35
-+    36   289x          return $record;
++    36   301x          return $record;
      37             }
      38
-+    39   539x      public static function at(string $name, int $type, int $ttl, string $message, int $offset, int $length): RecordInterface
++    39   570x      public static function at(string $name, int $type, int $ttl, string $message, int $offset, int $length): RecordInterface
      40             {
-+    41   539x          return match ($type) {
-+    42   293x              1 => $length === 4
-+    43   283x                  ? new A($name, 1, $ttl, $data = substr($message, $offset, 4), (string) inet_ntop($data))
-+    44   293x                  : throw new Malformed('an A record is not 4 bytes long'),
++    41   570x          return match ($type) {
++    42   316x              1 => $length === 4
++    43   306x                  ? new A($name, 1, $ttl, $data = substr($message, $offset, 4), (string) inet_ntop($data))
++    44   316x                  : throw new Malformed('an A record is not 4 bytes long'),
 +    45    10x              2 => new Ns($name, 2, $ttl, ...self::alone($message, $offset, $length, 'an NS')),
 +    46    61x              5 => new Cname($name, 5, $ttl, ...self::alone($message, $offset, $length, 'a CNAME')),
 +    47    30x              6 => self::soa($name, $ttl, $message, $offset, $length),
 +    48    30x              12 => new Ptr($name, 12, $ttl, ...self::alone($message, $offset, $length, 'a PTR')),
 +    49    26x              15 => self::mx($name, $ttl, $message, $offset, $length),
 +    50    29x              16 => self::txt($name, $ttl, $message, $offset, $length),
-+    51    60x              28 => $length === 16
-+    52    57x                  ? new Aaaa($name, 28, $ttl, $data = substr($message, $offset, 16), (string) inet_ntop($data))
-+    53    60x                  : throw new Malformed('an AAAA record is not 16 bytes long'),
++    51    80x              28 => $length === 16
++    52    77x                  ? new Aaaa($name, 28, $ttl, $data = substr($message, $offset, 16), (string) inet_ntop($data))
++    53    80x                  : throw new Malformed('an AAAA record is not 16 bytes long'),
 +    54    11x              33 => self::srv($name, $ttl, $message, $offset, $length),
 +    55    18x              35 => self::naptr($name, $ttl, $message, $offset, $length),
 +    56     8x              39 => new Dname($name, 39, $ttl, ...self::alone($message, $offset, $length, 'a DNAME')),
@@ -86,7 +86,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    63    61x              64 => self::svcb($name, 64, $ttl, $message, $offset, $length, 'an SVCB record'),
 +    64    16x              65 => self::svcb($name, 65, $ttl, $message, $offset, $length, 'an HTTPS record'),
 +    65    15x              257 => self::caa($name, $ttl, $message, $offset, $length),
-+    66   434x              default => new Raw($name, $type, $ttl, substr($message, $offset, $length)),
++    66   465x              default => new Raw($name, $type, $ttl, substr($message, $offset, $length)),
      67                 };
      68             }
      69

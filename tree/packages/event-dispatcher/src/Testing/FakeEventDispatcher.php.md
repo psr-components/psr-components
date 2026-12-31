@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 37 of 37.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/event-dispatcher/src/Testing/FakeEventDispatcher.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18
      19             private readonly ?EventDispatcher $dispatcher;
      20
-+    21   352x      public function __construct(?ListenerProviderInterface $provider = null)
++    21   360x      public function __construct(?ListenerProviderInterface $provider = null)
      22             {
-+    23   352x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
++    23   360x          $this->dispatcher = $provider instanceof ListenerProviderInterface ? new EventDispatcher($provider) : null;
      24             }
      25
      26             /**
@@ -46,17 +46,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      29              * @return T
      30              */
      31             #[Override]
-+    32   262x      public function dispatch(object $event): object
++    32   270x      public function dispatch(object $event): object
      33             {
-+    34   262x          $this->events[] = $event;
++    34   270x          $this->events[] = $event;
      35
-+    36   262x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
++    36   270x          return $this->dispatcher instanceof EventDispatcher ? $this->dispatcher->dispatch($event) : $event;
      37             }
      38
      39             /** @return list<object> */
-+    40   132x      public function dispatched(): array
++    40   140x      public function dispatched(): array
      41             {
-+    42   132x          return $this->events;
++    42   140x          return $this->events;
      43             }
      44
 +    45     4x      public function reset(): void

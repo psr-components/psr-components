@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 108 of 108.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Frame.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Frame.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -65,104 +65,104 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      42
      43             private bool $timedOut = false;
      44
-+    45  2013x      public function __construct(
++    45  2442x      public function __construct(
      46                 public readonly Loop $loop,
      47                 public readonly Strand $owner,
      48                 public readonly ?int $timeout,
      49                 public readonly bool $shield,
-+    50  2013x      ) {}
++    50  2442x      ) {}
      51
      52             /**
      53              * @template T
      54              * @param Closure(Scope): T $body
      55              * @return ?T
      56              */
-+    57  2013x      public function run(Closure $body, Scope $scope): mixed
++    57  2442x      public function run(Closure $body, Scope $scope): mixed
      58             {
-+    59  2013x          $owner = $this->owner;
-+    60  2013x          $outer = $owner->frame;
-+    61  2013x          $this->outer = $outer;
-+    62  2013x          $owner->frame = $this;
++    59  2442x          $owner = $this->owner;
++    60  2442x          $outer = $owner->frame;
++    61  2442x          $this->outer = $outer;
++    62  2442x          $owner->frame = $this;
      63
-+    64  2013x          $this->cancelled = $this->shield ? !$owner->fiber instanceof Fiber : $owner->cancelled;
-+    65  2013x          $owner->cancelled = $this->cancelled;
++    64  2442x          $this->cancelled = $this->shield ? !$owner->fiber instanceof Fiber : $owner->cancelled;
++    65  2442x          $owner->cancelled = $this->cancelled;
      66
-+    67  2013x          if ($this->timeout !== null && !$this->cancelled) {
-+    68   953x              $this->loop->deadline($this, $this->timeout);
++    67  2442x          if ($this->timeout !== null && !$this->cancelled) {
++    68  1090x              $this->loop->deadline($this, $this->timeout);
      69                 }
      70
-+    71  2013x          $value = null;
-+    72  2013x          $cancelled = null;
++    71  2442x          $value = null;
++    72  2442x          $cancelled = null;
      73
      74                 try {
      75                     try {
-+    76  2013x                  $value = $body($scope);
-+    77   132x              } catch (Throwable $error) {
-+    78    99x                  if ($error instanceof Cancelled && $this->cancelled) {
-+    79    63x                      $cancelled = $error;
++    76  2442x                  $value = $body($scope);
++    77   269x              } catch (Throwable $error) {
++    78   236x                  if ($error instanceof Cancelled && $this->cancelled) {
++    79    86x                      $cancelled = $error;
      80
-+    81    63x                      if ($this->expired) {
-+    82    35x                          $this->timedOut = true;
++    81    86x                      if ($this->expired) {
++    82    56x                          $this->timedOut = true;
      83                             }
      84                         } else {
-+    85    36x                      $this->fail($error);
++    85   151x                      $this->fail($error);
      86                         }
      87                     }
      88
-+    89  1993x              $this->joining = true;
++    89  2423x              $this->joining = true;
      90
-+    91  1993x              while (($child = $this->firstChild) instanceof Strand) {
-+    92  1292x                  if ($owner->fiber instanceof Fiber) {
-+    93  1292x                      $this->loop->join($owner);
++    91  2423x              while (($child = $this->firstChild) instanceof Strand) {
++    92  1421x                  if ($owner->fiber instanceof Fiber) {
++    93  1421x                      $this->loop->join($owner);
      94                         } else {
 +    95     3x                      $this->loop->inline($child);
      96                         }
      97                     }
      98                 } finally {
-+    99  2013x              $this->joining = false;
-+   100  2013x              $this->closed = true;
++    99  2442x              $this->joining = false;
++   100  2442x              $this->closed = true;
     101
-+   102  2013x              if ($this->slot >= 0) {
-+   103   923x                  $this->loop->clear($this);
-+   104  1420x              } elseif ($this->pending) {
-+   105     6x                  $this->pending = false;
-+   106     6x                  --$owner->deadlines;
++   102  2442x              if ($this->slot >= 0) {
++   103  1027x                  $this->loop->clear($this);
++   104  1839x              } elseif ($this->pending) {
++   105    35x                  $this->pending = false;
++   106    35x                  --$owner->deadlines;
     107                     }
     108
-+   109  2013x              $owner->frame = $outer;
-+   110  2013x              $owner->cancelled = $outer instanceof self ? $outer->cancelled : $owner->halted;
++   109  2442x              $owner->frame = $outer;
++   110  2442x              $owner->cancelled = $outer instanceof self ? $outer->cancelled : $owner->halted;
     111                 }
     112
-+   113  1993x          if ($this->failure instanceof Throwable) {
-+   114   191x              throw $this->failure;
++   113  2423x          if ($this->failure instanceof Throwable) {
++   114   204x              throw $this->failure;
     115                 }
     116
-+   117  1928x          if ($this->timedOut) {
-+   118    40x              throw new TimedOut(($this->timeout ?? 0) / 1_000_000_000);
++   117  2354x          if ($this->timedOut) {
++   118    61x              throw new TimedOut(($this->timeout ?? 0) / 1_000_000_000);
     119                 }
     120
-+   121  1911x          if ($cancelled instanceof Cancelled) {
-+   122    24x              throw $cancelled;
++   121  2336x          if ($cancelled instanceof Cancelled) {
++   122    31x              throw $cancelled;
     123                 }
     124
-+   125  1906x          return $value;
++   125  2330x          return $value;
     126             }
     127
-+   128  1708x      public function spawn(Closure $work, bool $eager): Strand
++   128  2013x      public function spawn(Closure $work, bool $eager): Strand
     129             {
-+   130  1708x          if ($this->closed) {
++   130  2013x          if ($this->closed) {
 +   131     4x              throw new ScopeClosed();
     132                 }
     133
-+   134  1706x          return $this->loop->start($this, $work, $eager);
++   134  2011x          return $this->loop->start($this, $work, $eager);
     135             }
     136
-+   137   246x      public function cancel(): void
++   137   279x      public function cancel(): void
     138             {
-+   139   246x          if (!$this->cancelled && !$this->closed) {
-+   140   242x              $this->cancelled = true;
-+   141   242x              $this->cancelChildren();
-+   142   238x              $this->owner->cancelFrames($this);
++   139   279x          if (!$this->cancelled && !$this->closed) {
++   140   275x              $this->cancelled = true;
++   141   275x              $this->cancelChildren();
++   142   271x              $this->owner->cancelFrames($this);
     143                 }
     144             }
     145
@@ -170,26 +170,26 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     147              * @param iterable<mixed, mixed> $work
     148              * @return array<array-key, Strand>
     149              */
-+   150   297x      public function gather(iterable $work, ?int $limit): array
++   150    99x      public function gather(iterable $work, ?int $limit): array
     151             {
-+   152   297x          $strands = [];
-+   153   297x          $position = 0;
++   152    99x          $strands = [];
++   153    99x          $position = 0;
     154
-+   155   297x          foreach ($work as $key => $item) {
-+   156   296x              if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
++   155    99x          foreach ($work as $key => $item) {
++   156    98x              if (!$item instanceof Closure || (!is_int($key) && !is_string($key))) {
 +   157     2x                  throw is_int($key) || is_string($key) ? self::unusable($item, $position) : self::unkeyed($key, $position);
     158                     }
     159
-+   160   296x              $strands[$key] = $this->loop->start($this, $item);
++   160    98x              $strands[$key] = $this->loop->start($this, $item);
     161
-+   162   296x              if ($limit !== null) {
++   162    98x              if ($limit !== null) {
 +   163     6x                  $this->vacate($limit);
     164                     }
     165
-+   166   295x              ++$position;
++   166    97x              ++$position;
     167                 }
     168
-+   169   291x          return $strands;
++   169    93x          return $strands;
     170             }
     171
     172             /** @param iterable<mixed, mixed> $work */
@@ -220,60 +220,60 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     197                 }
     198             }
     199
-+   200  1276x      public function cancelChildren(): void
++   200  1564x      public function cancelChildren(): void
     201             {
-+   202  1276x          for ($child = $this->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
-+   203   909x              $child->cancel();
++   202  1564x          for ($child = $this->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
++   203  1006x              $child->cancel();
     204                 }
     205             }
     206
-+   207    41x      public function expire(): void
++   207    62x      public function expire(): void
     208             {
-+   209    41x          if (!$this->cancelled) {
-+   210    41x              $this->expired = true;
-+   211    41x              $this->cancel();
++   209    62x          if (!$this->cancelled) {
++   210    62x              $this->expired = true;
++   211    62x              $this->cancel();
     212                 }
     213             }
     214
-+   215  1763x      public function leave(Strand $child): void
++   215  2063x      public function leave(Strand $child): void
     216             {
-+   217  1763x          $previous = $child->previousSibling;
-+   218  1763x          $next = $child->nextSibling;
++   217  2063x          $previous = $child->previousSibling;
++   218  2063x          $next = $child->nextSibling;
     219
-+   220  1763x          if ($previous instanceof Strand) {
-+   221   676x              $previous->nextSibling = $next;
++   220  2063x          if ($previous instanceof Strand) {
++   221   752x              $previous->nextSibling = $next;
     222                 } else {
-+   223  1761x              $this->firstChild = $next;
++   223  2061x              $this->firstChild = $next;
     224                 }
     225
-+   226  1763x          if ($next instanceof Strand) {
-+   227   853x              $next->previousSibling = $previous;
++   226  2063x          if ($next instanceof Strand) {
++   227   894x              $next->previousSibling = $previous;
     228                 }
     229
-+   230  1763x          $child->previousSibling = null;
-+   231  1763x          $child->nextSibling = null;
-+   232  1763x          --$this->children;
-+   233  1763x          $error = $child->error;
++   230  2063x          $child->previousSibling = null;
++   231  2063x          $child->nextSibling = null;
++   232  2063x          --$this->children;
++   233  2063x          $error = $child->error;
     234
-+   235  1763x          if ($error instanceof Throwable) {
-+   236  1018x              if ($child->cancelled && $error instanceof Cancelled) {
-+   237   974x                  if ($this->expired) {
++   235  2063x          if ($error instanceof Throwable) {
++   236  1133x              if ($child->cancelled && $error instanceof Cancelled) {
++   237  1089x                  if ($this->expired) {
 +   238     5x                      $this->timedOut = true;
     239                         }
-+   240   165x              } elseif ($this->winner instanceof Strand) {
++   240    61x              } elseif ($this->winner instanceof Strand) {
 +   241     4x                  $this->loop->drop($error);
     242                     } else {
-+   243   163x                  $this->fail($error);
++   243    59x                  $this->fail($error);
     244                     }
     245                 }
     246
-+   247  1763x          if ($this->racing && !$this->winner instanceof Strand) {
++   247  2063x          if ($this->racing && !$this->winner instanceof Strand) {
 +   248    16x              $this->winner = $child;
 +   249    16x              $this->cancel();
     250                 }
     251
-+   252  1763x          if ($this->pulling || ($this->joining && !$this->firstChild instanceof Strand)) {
-+   253  1293x              $this->loop->wake($this->owner);
++   252  2063x          if ($this->pulling || ($this->joining && !$this->firstChild instanceof Strand)) {
++   253  1422x              $this->loop->wake($this->owner);
     254                 }
     255             }
     256
@@ -300,16 +300,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   277     2x          return new InvalidOption('work', sprintf('must hold only closures, but the item at position %d (counting from 0) is %s; pass a Closure, such as static fn() => ... or strlen(...)', $position, get_debug_type($item)));
     278             }
     279
-+   280   195x      private function fail(Throwable $error): void
++   280   208x      private function fail(Throwable $error): void
     281             {
-+   282   195x          if (!$this->failure instanceof Throwable) {
-+   283   195x              $this->failure = $error;
-+   284   195x              $this->cancel();
++   282   208x          if (!$this->failure instanceof Throwable) {
++   283   208x              $this->failure = $error;
++   284   208x              $this->cancel();
     285
-+   286   191x              return;
++   286   204x              return;
     287                 }
     288
-+   289    23x          $this->loop->drop($error);
++   289    17x          $this->loop->drop($error);
     290             }
     291         }
 ```

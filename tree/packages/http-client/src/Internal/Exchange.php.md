@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 185 of 185.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/http-client/src/Internal/Exchange.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Exchange.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -72,29 +72,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      46             /**
      47              * @param list<string> $credentials
      48              */
-+    49   700x      public function __construct(
++    49   714x      public function __construct(
      50                 private ResponseFactoryInterface $responseFactory,
      51                 private StreamFactoryInterface $streamFactory,
      52                 private bool $decompress,
      53                 private ?int $maxBodySize = null,
      54                 private ?int $maxCompressionRatio = null,
      55                 private array $credentials = [],
-+    56   700x      ) {}
++    56   714x      ) {}
      57
-+    58   640x      public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null, bool &$answered = false): ResponseInterface
++    58   646x      public function send(RequestInterface $request, Connection $connection, Deadline $deadline, ?string $target = null, bool &$answered = false): ResponseInterface
      59             {
-+    60   640x          $target ??= RequestWriter::target($request);
++    60   646x          $target ??= RequestWriter::target($request);
      61
-+    62   640x          if ($connection->shared()) {
++    62   646x          if ($connection->shared()) {
 +    63   378x              return $this->stream($request, $target, $connection, $deadline, $answered);
      64                 }
      65
      66                 try {
-+    67   265x              return $this->exchange($request, $target, $connection, $deadline);
-+    68    77x          } catch (Failure $failure) {
-+    69    25x              $connection->reusable = false;
++    67   271x              return $this->exchange($request, $target, $connection, $deadline);
++    68    80x          } catch (Failure $failure) {
++    69    28x              $connection->reusable = false;
      70
-+    71    25x              throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
++    71    28x              throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
 +    72    53x          } catch (Malformed $malformed) {
 +    73    21x              $connection->reusable = false;
      74
@@ -176,17 +176,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   150   319x          return [$headers, $names];
     151             }
     152
-+   153   265x      private function exchange(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
++   153   271x      private function exchange(RequestInterface $request, string $target, Connection $connection, Deadline $deadline): ResponseInterface
     154             {
-+   155   265x          $framing = RequestWriter::framing($request);
-+   156   265x          $decompress = $this->decompress && !$request->hasHeader('Range');
-+   157   265x          $chunks = self::chunks($request, $framing);
-+   158   265x          $chunks->current();
-+   159   254x          $connection->write(RequestWriter::head($request, $decompress, $target), $deadline);
-+   160   254x          $buffer = '';
-+   161   254x          $head = null;
++   155   271x          $framing = RequestWriter::framing($request);
++   156   271x          $decompress = $this->decompress && !$request->hasHeader('Range');
++   157   271x          $chunks = self::chunks($request, $framing);
++   158   271x          $chunks->current();
++   159   260x          $connection->write(RequestWriter::head($request, $decompress, $target), $deadline);
++   160   257x          $buffer = '';
++   161   257x          $head = null;
     162
-+   163   254x          if ($framing->kind !== FramingKind::None && strcasecmp($request->getHeaderLine('Expect'), '100-continue') === 0) {
++   163   257x          if ($framing->kind !== FramingKind::None && strcasecmp($request->getHeaderLine('Expect'), '100-continue') === 0) {
 +   164     4x              $head = $this->awaitContinue($connection, $buffer, $deadline->earlier(Deadline::in(1)), $deadline);
     165
 +   166     3x              if ($head instanceof ResponseHead && $head->status >= 200) {
@@ -196,27 +196,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   170     2x                  $this->writeBody($chunks, $framing, $connection, $deadline);
     171                     }
     172                 } else {
-+   173   250x              $this->writeBody($chunks, $framing, $connection, $deadline);
++   173   253x              $this->writeBody($chunks, $framing, $connection, $deadline);
     174                 }
     175
-+   176   249x          $head ??= $this->finalHead($request, $connection, $buffer, $deadline);
-+   177   242x          $bodyFraming = Framing::forResponse($head, $request->getMethod());
-+   178   241x          $decoder = $decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
-+   179   224x              ? Decoder::for(implode(',', $head->header('Content-Encoding')))
++   176   252x          $head ??= $this->finalHead($request, $connection, $buffer, $deadline);
++   177   246x          $bodyFraming = Framing::forResponse($head, $request->getMethod());
++   178   245x          $decoder = $decompress && !$request->hasHeader('Accept-Encoding') && $bodyFraming->kind !== FramingKind::None
++   179   228x              ? Decoder::for(implode(',', $head->header('Content-Encoding')))
 +   180    20x              : null;
     181
-+   182   241x          $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder ? $connection->budget : null);
-+   183   239x          $this->readBody($bodyFraming, $connection, $buffer, $decoder instanceof Decoder ? self::storing($sink, $connection->budget) : $sink->push(...), $deadline);
-+   184   227x          $body = $sink->finish();
++   182   245x          $sink = BodySink::open($this->streamFactory, $this->maxBodySize, $this->maxCompressionRatio, $decoder, $decoder instanceof Decoder ? $connection->budget : null);
++   183   243x          $this->readBody($bodyFraming, $connection, $buffer, $decoder instanceof Decoder ? self::storing($sink, $connection->budget) : $sink->push(...), $deadline);
++   184   231x          $body = $sink->finish();
     185
-+   186   223x          $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
-+   187   223x          $legacyFraming = $head->version === '1.0' && $head->header('Transfer-Encoding') !== [];
++   186   227x          $requestCloses = in_array('close', array_map(static fn(string $token): string => strtolower(trim($token)), explode(',', $request->getHeaderLine('Connection'))), true);
++   187   227x          $legacyFraming = $head->version === '1.0' && $head->header('Transfer-Encoding') !== [];
     188
-+   189   223x          if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose || $requestCloses || $legacyFraming) {
++   189   227x          if (!$head->keepAlive() || $bodyFraming->kind === FramingKind::UntilClose || $requestCloses || $legacyFraming) {
 +   190    42x              $connection->reusable = false;
     191                 }
     192
-+   193   223x          return $this->response($request, $head, $body, $decoder instanceof Decoder);
++   193   227x          return $this->response($request, $head, $body, $decoder instanceof Decoder);
     194             }
     195
 +   196     4x      private function awaitContinue(Connection $connection, string &$buffer, Deadline $wait, Deadline $deadline): ?ResponseHead
@@ -234,46 +234,46 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   208     2x          return $head->status === 100 ? null : $head;
     209             }
     210
-+   211   248x      private function finalHead(RequestInterface $request, Connection $connection, string &$buffer, Deadline $deadline): ResponseHead
++   211   251x      private function finalHead(RequestInterface $request, Connection $connection, string &$buffer, Deadline $deadline): ResponseHead
     212             {
-+   213   248x          while (true) {
-+   214   248x              $head = $this->nextHead($connection, $buffer, $deadline);
++   213   251x          while (true) {
++   214   251x              $head = $this->nextHead($connection, $buffer, $deadline);
     215
-+   216   242x              if ($head->status === 101) {
++   216   246x              if ($head->status === 101) {
 +   217     1x                  throw new ResponseError($request, 'the server switched protocols (101), which this client does not support');
     218                     }
     219
-+   220   241x              if ($head->status >= 200) {
-+   221   241x                  return $head;
++   220   245x              if ($head->status >= 200) {
++   221   245x                  return $head;
     222                     }
     223                 }
     224             }
     225
-+   226   250x      private function nextHead(Connection $connection, string &$buffer, Deadline $deadline): ResponseHead
++   226   253x      private function nextHead(Connection $connection, string &$buffer, Deadline $deadline): ResponseHead
     227             {
-+   228   250x          while (true) {
-+   229   250x              $head = ResponseParser::head($buffer);
++   228   253x          while (true) {
++   229   253x              $head = ResponseParser::head($buffer);
     230
-+   231   250x              if ($head instanceof ResponseHead) {
-+   232   243x                  return $head;
++   231   253x              if ($head instanceof ResponseHead) {
++   232   247x                  return $head;
     233                     }
     234
-+   235   250x              $data = $connection->read($deadline);
++   235   253x              $data = $connection->read($deadline);
     236
-+   237   245x              if ($data === '') {
-+   238    16x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection before sending a complete response');
++   237   249x              if ($data === '') {
++   238    17x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection before sending a complete response');
     239                     }
     240
-+   241   244x              $buffer .= $data;
++   241   248x              $buffer .= $data;
     242                 }
     243             }
     244
     245             /** @param Generator<int, string> $chunks */
-+   246   252x      private function writeBody(Generator $chunks, Framing $framing, Connection $connection, Deadline $deadline): void
++   246   255x      private function writeBody(Generator $chunks, Framing $framing, Connection $connection, Deadline $deadline): void
     247             {
     248                 try {
-+   249   252x              if ($chunks->valid()) {
-+   250   252x                  foreach ($chunks as $bytes) {
++   249   255x              if ($chunks->valid()) {
++   250   255x                  foreach ($chunks as $bytes) {
 +   251    45x                      $connection->write($framing->kind === FramingKind::Chunked ? RequestWriter::chunk($bytes) : $bytes, $deadline);
     252                         }
     253                     }
@@ -283,27 +283,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   257     3x              throw $error;
     258                 }
     259
-+   260   248x          if ($framing->kind === FramingKind::Chunked) {
++   260   251x          if ($framing->kind === FramingKind::Chunked) {
 +   261     7x              $connection->write(RequestWriter::lastChunk(), $deadline);
     262                 }
     263             }
     264
     265             /** @return Generator<int, string> */
-+   266   639x      private static function chunks(RequestInterface $request, Framing $framing): Generator
++   266   645x      private static function chunks(RequestInterface $request, Framing $framing): Generator
     267             {
-+   268   639x          if ($framing->kind === FramingKind::None) {
-+   269   423x              return;
++   268   645x          if ($framing->kind === FramingKind::None) {
++   269   427x              return;
     270                 }
     271
-+   272   227x          $body = $request->getBody();
-+   273   227x          $position = self::fromBody($request, static fn(): ?int => $body->isSeekable() ? $body->tell() : null);
++   272   229x          $body = $request->getBody();
++   273   229x          $position = self::fromBody($request, static fn(): ?int => $body->isSeekable() ? $body->tell() : null);
     274
-+   275   226x          if ($position !== null) {
-+   276   198x              self::fromBody($request, static fn() => $body->rewind());
++   275   228x          if ($position !== null) {
++   276   200x              self::fromBody($request, static fn() => $body->rewind());
     277                 }
     278
     279                 try {
-+   280   225x              if ($framing->kind === FramingKind::Chunked) {
++   280   227x              if ($framing->kind === FramingKind::Chunked) {
 +   281    17x                  while (($bytes = self::fromBody($request, static fn(): string => $body->read(self::CHUNK))) !== '') {
 +   282    11x                      yield $bytes;
     283                         }
@@ -311,34 +311,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   285    14x                  return;
     286                     }
     287
-+   288   208x              $remaining = $framing->length;
-+   289   208x              $declared = $request->hasHeader('Content-Length');
++   288   210x              $remaining = $framing->length;
++   289   210x              $declared = $request->hasHeader('Content-Length');
     290
     291                     do {
-+   292   208x                  $bytes = $remaining > 0 ? self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining))) : '';
++   292   210x                  $bytes = $remaining > 0 ? self::fromBody($request, static fn(): string => $body->read(min(self::CHUNK, $remaining))) : '';
     293
-+   294   206x                  if ($bytes === '' && $remaining > 0) {
++   294   208x                  if ($bytes === '' && $remaining > 0) {
 +   295     2x                      throw new RequestError($request, $declared
 +   296     1x                          ? sprintf('the body ended after %d of its %d declared bytes. Remove Content-Length and the client sets it from the body', $framing->length - $remaining, $framing->length)
 +   297     2x                          : sprintf('the body ended after %d of the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length - $remaining, $framing->length));
     298                         }
     299
-+   300   206x                  $remaining -= strlen($bytes);
++   300   208x                  $remaining -= strlen($bytes);
     301
-+   302   206x                  if ($remaining === 0 && self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
++   302   208x                  if ($remaining === 0 && self::fromBody($request, static fn(): string => $body->read(1)) !== '') {
 +   303    11x                      throw new RequestError($request, $declared
 +   304     6x                          ? sprintf('the body is longer than its Content-Length of %d bytes. Remove Content-Length and the client sets it from the body', $framing->length)
 +   305    11x                          : sprintf('the body is longer than the %d bytes its getSize() reported. Make getSize() return null when the length is not known', $framing->length));
     306                         }
     307
-+   308   198x                  if ($bytes !== '') {
-+   309   119x                      yield $bytes;
++   308   200x                  if ($bytes !== '') {
++   309   121x                      yield $bytes;
     310                         }
 +   311   196x              } while ($remaining > 0);
     312                 } finally {
-+   313   225x              if ($position !== null) {
++   313   227x              if ($position !== null) {
     314                         try {
-+   315   197x                      $body->seek($position);
++   315   199x                      $body->seek($position);
 +   316     1x                  } catch (Throwable) {
     317                         }
     318                     }
@@ -350,10 +350,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     324              * @param Closure(): T $call
     325              * @return T
     326              */
-+   327   227x      private static function fromBody(RequestInterface $request, Closure $call): mixed
++   327   229x      private static function fromBody(RequestInterface $request, Closure $call): mixed
     328             {
     329                 try {
-+   330   227x              return $call();
++   330   229x              return $call();
 +   331     7x          } catch (Cancelled $cancelled) {
 +   332     1x              throw $cancelled;
 +   333     6x          } catch (Throwable $error) {
@@ -373,31 +373,31 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     347             }
     348
     349             /** @param Closure(string): void $body */
-+   350   239x      private function readBody(Framing $framing, Connection $connection, string &$buffer, Closure $body, Deadline $deadline): void
++   350   243x      private function readBody(Framing $framing, Connection $connection, string &$buffer, Closure $body, Deadline $deadline): void
     351             {
-+   352   239x          switch ($framing->kind) {
-+   353   239x              case FramingKind::None:
++   352   243x          switch ($framing->kind) {
++   353   243x              case FramingKind::None:
 +   354    17x                  break;
     355
-+   356   224x              case FramingKind::Length:
-+   357   213x                  $remaining = $framing->length;
++   356   228x              case FramingKind::Length:
++   357   217x                  $remaining = $framing->length;
     358
-+   359   213x                  while ($remaining > 0) {
-+   360   175x                      if ($buffer === '') {
-+   361     8x                          $buffer = $connection->read($deadline);
++   359   217x                  while ($remaining > 0) {
++   360   178x                      if ($buffer === '') {
++   361     7x                          $buffer = $connection->read($deadline);
     362
-+   363     8x                          if ($buffer === '') {
++   363     7x                          if ($buffer === '') {
 +   364     1x                              throw new Failure(NetworkFailure::Closed, sprintf('the server closed the connection after %d of %d body bytes', $framing->length - $remaining, $framing->length));
     365                                 }
     366                             }
     367
-+   368   175x                      $take = substr($buffer, 0, $remaining);
-+   369   175x                      $body($take);
-+   370   169x                      $remaining -= strlen($take);
-+   371   169x                      $buffer = substr($buffer, strlen($take));
++   368   178x                      $take = substr($buffer, 0, $remaining);
++   369   178x                      $body($take);
++   370   172x                      $remaining -= strlen($take);
++   371   172x                      $buffer = substr($buffer, strlen($take));
     372                         }
     373
-+   374   205x                  break;
++   374   209x                  break;
     375
 +   376    13x              case FramingKind::Chunked:
 +   377     9x                  $decoder = new ChunkedDecoder();
@@ -426,27 +426,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     400                         }
     401                 }
     402
-+   403   227x          if ($buffer !== '') {
++   403   231x          if ($buffer !== '') {
 +   404     5x              $connection->reusable = false;
     405                 }
     406             }
     407
-+   408   539x      private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body, bool $decoded): ResponseInterface
++   408   543x      private function response(RequestInterface $request, ResponseHead $head, StreamInterface $body, bool $decoded): ResponseInterface
     409             {
     410                 try {
-+   411   539x              $response = $this->responseFactory->createResponse($head->status, $head->reason)->withProtocolVersion($head->version);
++   411   543x              $response = $this->responseFactory->createResponse($head->status, $head->reason)->withProtocolVersion($head->version);
     412
-+   413   534x              foreach ($head->headers as $name => $values) {
-+   414   375x                  foreach ($values as $value) {
-+   415   375x                      $response = $response->withAddedHeader((string) $name, $value);
++   413   538x              foreach ($head->headers as $name => $values) {
++   414   379x                  foreach ($values as $value) {
++   415   379x                      $response = $response->withAddedHeader((string) $name, $value);
     416                         }
     417                     }
     418
-+   419   534x              if ($decoded) {
++   419   538x              if ($decoded) {
 +   420    19x                  $response = $response->withoutHeader('Content-Encoding')->withoutHeader('Transfer-Encoding')->withHeader('Content-Length', (string) $body->getSize());
     421                     }
     422
-+   423   534x              return $response->withBody($body);
++   423   538x              return $response->withBody($body);
 +   424     5x          } catch (Exception $error) {
 +   425     4x              throw new ResponseError($request, $error->getMessage(), $error);
     426                 }

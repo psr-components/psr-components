@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 52 of 52.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/ResolvConf.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/ResolvConf.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -34,49 +34,49 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         final class ResolvConf
      12         {
      13             /** @param array<string, string> $environment */
-+    14    73x      public static function parse(string $text, array $environment, int $port, float|int|null $serverTimeout, ?int $attempts): Config
++    14    78x      public static function parse(string $text, array $environment, int $port, float|int|null $serverTimeout, ?int $attempts): Config
      15             {
-+    16    73x          $servers = [];
-+    17    73x          $search = [];
-+    18    73x          $options = [];
++    16    78x          $servers = [];
++    17    78x          $search = [];
++    18    78x          $options = [];
      19
-+    20    73x          foreach (\explode("\n", $text) as $line) {
-+    21    73x              $words = self::words($line);
++    20    78x          foreach (\explode("\n", $text) as $line) {
++    21    78x              $words = self::words($line);
      22
-+    23    73x              if ($words === [] || $words[0][0] === '#' || $words[0][0] === ';') {
-+    24    73x                  continue;
++    23    78x              if ($words === [] || $words[0][0] === '#' || $words[0][0] === ';') {
++    24    78x                  continue;
      25                     }
      26
-+    27    72x              $keyword = \array_shift($words);
++    27    77x              $keyword = \array_shift($words);
      28
-+    29    72x              if ($keyword === 'nameserver') {
-+    30    66x                  if (isset($words[0]) && \count($servers) < 3 && Config::ip($words[0])) {
-+    31    65x                      $servers[] = [$words[0], $port];
++    29    77x              if ($keyword === 'nameserver') {
++    30    71x                  if (isset($words[0]) && \count($servers) < 3 && Config::ip($words[0])) {
++    31    70x                      $servers[] = [$words[0], $port];
      32                         }
-+    33    21x              } elseif ($keyword === 'search' || $keyword === 'domain') {
-+    34     5x                  $search = $keyword === 'domain' ? \array_slice($words, 0, 1) : $words;
-+    35    18x              } elseif ($keyword === 'options') {
-+    36    18x                  \array_push($options, ...$words);
++    33    22x              } elseif ($keyword === 'search' || $keyword === 'domain') {
++    34     6x                  $search = $keyword === 'domain' ? \array_slice($words, 0, 1) : $words;
++    35    19x              } elseif ($keyword === 'options') {
++    36    19x                  \array_push($options, ...$words);
      37                     }
      38                 }
      39
-+    40    73x          $localdomain = \trim($environment['LOCALDOMAIN'] ?? '');
++    40    78x          $localdomain = \trim($environment['LOCALDOMAIN'] ?? '');
      41
-+    42    73x          if ($localdomain !== '') {
++    42    78x          if ($localdomain !== '') {
 +    43     1x              $search = self::words($localdomain);
      44                 }
      45
-+    46    73x          \array_push($options, ...self::words($environment['RES_OPTIONS'] ?? ''));
++    46    78x          \array_push($options, ...self::words($environment['RES_OPTIONS'] ?? ''));
      47
-+    48    73x          $ndots = 1;
-+    49    73x          $timeout = 5.0;
-+    50    73x          $tries = 2;
-+    51    73x          $rotate = false;
++    48    78x          $ndots = 1;
++    49    78x          $timeout = 5.0;
++    50    78x          $tries = 2;
++    51    78x          $rotate = false;
      52
-+    53    73x          foreach ($options as $option) {
-+    54    18x              if ($option === 'rotate') {
++    53    78x          foreach ($options as $option) {
++    54    19x              if ($option === 'rotate') {
 +    55     3x                  $rotate = true;
-+    56    18x              } elseif (\preg_match('/^(ndots|timeout|attempts):(\d{1,9})$/', $option, $match) === 1) {
++    56    19x              } elseif (\preg_match('/^(ndots|timeout|attempts):(\d{1,9})$/', $option, $match) === 1) {
 +    57    18x                  $value = (int) $match[2];
      58
 +    59    18x                  if ($match[1] === 'ndots') {
@@ -89,49 +89,49 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      66                     }
      67                 }
      68
-+    69    73x          return new Config(
-+    70    73x              $servers === [] ? [['127.0.0.1', $port], ['::1', $port]] : $servers,
-+    71    73x              self::names($search),
-+    72    73x              $ndots,
-+    73    73x              $serverTimeout === null ? $timeout : (float) $serverTimeout,
-+    74    73x              $attempts ?? $tries,
-+    75    73x              $rotate,
-+    76    73x          );
++    69    78x          return new Config(
++    70    78x              $servers === [] ? [['127.0.0.1', $port], ['::1', $port]] : $servers,
++    71    78x              self::names($search),
++    72    78x              $ndots,
++    73    78x              $serverTimeout === null ? $timeout : (float) $serverTimeout,
++    74    78x              $attempts ?? $tries,
++    75    78x              $rotate,
++    76    78x          );
      77             }
      78
      79             /** @return Watched<Config> */
-+    80    54x      public static function watched(Platform $platform, float|int|null $serverTimeout, ?int $attempts, ClockInterface $clock): Watched
++    80    64x      public static function watched(Platform $platform, float|int|null $serverTimeout, ?int $attempts, ClockInterface $clock): Watched
      81             {
-+    82    54x          $environment = $platform->environment;
-+    83    54x          $port = $platform->port;
++    82    63x          $environment = $platform->environment;
++    83    63x          $port = $platform->port;
      84
-+    85    54x          return new Watched($platform->resolvConf, $clock, static fn(string $text): Config => self::parse($text, $environment, $port, $serverTimeout, $attempts));
++    85    64x          return new Watched($platform->resolvConf, $clock, static fn(string $text): Config => self::parse($text, $environment, $port, $serverTimeout, $attempts));
      86             }
      87
      88             /** @return list<string> */
-+    89    73x      private static function words(string $text): array
++    89    78x      private static function words(string $text): array
      90             {
-+    91    73x          $words = \preg_split('/\s+/', \trim($text), -1, PREG_SPLIT_NO_EMPTY);
++    91    78x          $words = \preg_split('/\s+/', \trim($text), -1, PREG_SPLIT_NO_EMPTY);
      92
-+    93    73x          return $words === false ? [] : $words;
++    93    78x          return $words === false ? [] : $words;
      94             }
      95
      96             /**
      97              * @param list<string> $entries
      98              * @return list<string>
      99              */
-+   100    73x      private static function names(array $entries): array
++   100    78x      private static function names(array $entries): array
     101             {
-+   102    73x          $names = [];
++   102    78x          $names = [];
     103
-+   104    73x          foreach ($entries as $entry) {
++   104    78x          foreach ($entries as $entry) {
     105                     try {
-+   106     5x                  $names[] = Names::ascii($entry);
++   106     6x                  $names[] = Names::ascii($entry);
 +   107     1x              } catch (InvalidName) {
     108                     }
     109                 }
     110
-+   111    73x          return $names;
++   111    78x          return $names;
     112             }
     113         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 41 of 41.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Tls13/Capabilities.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Tls13/Capabilities.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -45,75 +45,75 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22                 private readonly bool $ed25519,
 +    23   276x      ) {}
      24
-+    25   463x      public static function detect(): self
++    25   476x      public static function detect(): self
      26             {
-+    27   463x          return self::$detected ??= self::probe();
++    27   476x          return self::$detected ??= self::probe();
      28             }
      29
      30             /**
      31              * @return list<CipherSuite>
      32              */
-+    33   707x      public function suites(): array
++    33   718x      public function suites(): array
      34             {
-+    35   707x          return array_values(array_filter(
-+    36   707x              CipherSuite::cases(),
-+    37   707x              fn(CipherSuite $suite): bool => $this->has($suite->aead()) && $this->has($suite->headerProtection()),
-+    38   707x          ));
++    35   718x          return array_values(array_filter(
++    36   718x              CipherSuite::cases(),
++    37   718x              fn(CipherSuite $suite): bool => $this->has($suite->aead()) && $this->has($suite->headerProtection()),
++    38   718x          ));
      39             }
      40
      41             /**
      42              * @return list<NamedGroup>
      43              */
-+    44   705x      public function groups(): array
++    44   716x      public function groups(): array
      45             {
-+    46   705x          return array_values(array_filter(
-+    47   705x              NamedGroup::cases(),
-+    48   705x              fn(NamedGroup $group): bool => match ($group) {
-+    49   705x                  NamedGroup::X25519 => $this->x25519,
-+    50   705x                  NamedGroup::Secp256r1 => $this->secp256r1,
++    46   716x          return array_values(array_filter(
++    47   716x              NamedGroup::cases(),
++    48   716x              fn(NamedGroup $group): bool => match ($group) {
++    49   716x                  NamedGroup::X25519 => $this->x25519,
++    50   716x                  NamedGroup::Secp256r1 => $this->secp256r1,
      51                     },
-+    52   705x          ));
++    52   716x          ));
      53             }
      54
      55             /**
      56              * @return list<SignatureScheme>
      57              */
-+    58   706x      public function schemes(): array
++    58   717x      public function schemes(): array
      59             {
-+    60   706x          return array_values(array_filter(
-+    61   706x              SignatureScheme::cases(),
-+    62   706x              fn(SignatureScheme $scheme): bool => match ($scheme) {
-+    63   706x                  SignatureScheme::EcdsaSecp256r1Sha256, SignatureScheme::EcdsaSecp384r1Sha384 => true,
-+    64   706x                  SignatureScheme::RsaPssRsaeSha256, SignatureScheme::RsaPssRsaeSha384, SignatureScheme::RsaPssRsaeSha512 => $this->pss,
-+    65   706x                  SignatureScheme::Ed25519 => $this->ed25519,
++    60   717x          return array_values(array_filter(
++    61   717x              SignatureScheme::cases(),
++    62   717x              fn(SignatureScheme $scheme): bool => match ($scheme) {
++    63   717x                  SignatureScheme::EcdsaSecp256r1Sha256, SignatureScheme::EcdsaSecp384r1Sha384 => true,
++    64   717x                  SignatureScheme::RsaPssRsaeSha256, SignatureScheme::RsaPssRsaeSha384, SignatureScheme::RsaPssRsaeSha512 => $this->pss,
++    65   717x                  SignatureScheme::Ed25519 => $this->ed25519,
      66                     },
-+    67   706x          ));
++    67   717x          ));
      68             }
      69
      70             /**
      71              * @return list<string>
      72              */
-+    73   175x      public function missing(): array
++    73   177x      public function missing(): array
      74             {
-+    75   175x          $missing = array_values(array_filter(
-+    76   175x              ['aes-128-gcm', 'aes-128-ecb'],
-+    77   175x              fn(string $cipher): bool => !$this->has($cipher),
-+    78   175x          ));
++    75   177x          $missing = array_values(array_filter(
++    76   177x              ['aes-128-gcm', 'aes-128-ecb'],
++    77   177x              fn(string $cipher): bool => !$this->has($cipher),
++    78   177x          ));
      79
-+    80   175x          if (!$this->x25519 && !$this->secp256r1) {
++    80   177x          if (!$this->x25519 && !$this->secp256r1) {
 +    81     2x              $missing[] = 'X25519 or secp256r1 key exchange';
      82                 }
      83
-+    84   175x          if (!$this->pss) {
++    84   177x          if (!$this->pss) {
 +    85     6x              $missing[] = 'RSA-PSS signature verification';
      86                 }
      87
-+    88   175x          return $missing;
++    88   177x          return $missing;
      89             }
      90
-+    91   732x      private function has(string $cipher): bool
++    91   745x      private function has(string $cipher): bool
      92             {
-+    93   732x          return \in_array($cipher, $this->ciphers, true);
++    93   745x          return \in_array($cipher, $this->ciphers, true);
      94             }
      95
 +    96     2x      private static function probe(): self

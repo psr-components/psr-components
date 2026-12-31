@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 4 of 4.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Exceptions/ConnectionLost.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Exceptions/ConnectionLost.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -33,13 +33,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      10         final class ConnectionLost extends RuntimeException
      11         {
      12             /** @internal */
-+    13   174x      public function __construct(public readonly string $remote, public readonly bool $cut = false, string $detail = '')
++    13   133x      public function __construct(public readonly string $remote, public readonly bool $cut = false, string $detail = '')
      14             {
-+    15   174x          $peer = $remote === '' ? 'its peer' : Quote::bytes($remote);
++    15   133x          $peer = $remote === '' ? 'its peer' : Quote::bytes($remote);
      16
-+    17   174x          parent::__construct($cut
-+    18    41x              ? sprintf('A write to %s was cut short by a timeout or a cancellation, so the peer may hold half a message and this connection can no longer write. Read what is left if you need it, then close the connection and open a new one.', $peer)
-+    19   174x              : sprintf('The connection to %s was lost: the peer reset it or went away%s. Close the connection and open a new one.', $peer, $detail === '' ? '' : " ({$detail})"));
++    17   133x          parent::__construct($cut
++    18    51x              ? sprintf('A write to %s was cut short by a timeout or a cancellation, so the peer may hold half a message and this connection can no longer write. Read what is left if you need it, then close the connection and open a new one.', $peer)
++    19   133x              : sprintf('The connection to %s was lost: the peer reset it or went away%s. Close the connection and open a new one.', $peer, $detail === '' ? '' : " ({$detail})"));
      20             }
      21         }
 ```

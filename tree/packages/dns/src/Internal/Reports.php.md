@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Reports.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Reports.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -37,28 +37,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         /** @internal */
      15         final readonly class Reports
      16         {
-+    17   706x      public function __construct(private ?LoggerInterface $logger = null, private ?EventDispatcherInterface $events = null) {}
++    17   746x      public function __construct(private ?LoggerInterface $logger = null, private ?EventDispatcherInterface $events = null) {}
      18
-+    19   353x      public function question(Outcome $outcome): void
++    19   422x      public function question(Outcome $outcome): void
      20             {
-+    21   353x          $source = $outcome->source;
++    21   422x          $source = $outcome->source;
      22
-+    23   353x          if (!$source instanceof Source || (!$this->events instanceof EventDispatcherInterface && !$this->logger instanceof LoggerInterface)) {
-+    24   295x              return;
++    23   422x          if (!$source instanceof Source || (!$this->events instanceof EventDispatcherInterface && !$this->logger instanceof LoggerInterface)) {
++    24   356x              return;
      25                 }
      26
-+    27    61x          $context = ['name' => $outcome->name, 'type' => $outcome->type, 'source' => $source->value, 'server' => $outcome->server, 'seconds' => $outcome->seconds];
-+    28    61x          $failure = $outcome->failure;
++    27    69x          $context = ['name' => $outcome->name, 'type' => $outcome->type, 'source' => $source->value, 'server' => $outcome->server, 'seconds' => $outcome->seconds];
++    28    69x          $failure = $outcome->failure;
      29
-+    30    61x          if ($failure instanceof Throwable) {
++    30    69x          if ($failure instanceof Throwable) {
 +    31    24x              $this->events?->dispatch(new QuestionFailed($outcome->name, $outcome->type, $source, $outcome->server, $outcome->seconds, $failure));
 +    32    24x              $this->logger?->debug('{source} failed to answer {name} (type {type}) after {seconds} seconds.', [...$context, 'exception' => $failure]);
      33
 +    34    24x              return;
      35                 }
      36
-+    37    46x          $this->events?->dispatch(new QuestionAnswered($outcome->name, $outcome->type, $source, $outcome->server, $outcome->seconds, $outcome->records, $outcome->exists));
-+    38    44x          $this->logger?->debug('{source} answered {name} (type {type}) with {records} records in {seconds} seconds.', [...$context, 'records' => \count($outcome->records), 'exists' => $outcome->exists]);
++    37    54x          $this->events?->dispatch(new QuestionAnswered($outcome->name, $outcome->type, $source, $outcome->server, $outcome->seconds, $outcome->records, $outcome->exists));
++    38    52x          $this->logger?->debug('{source} answered {name} (type {type}) with {records} records in {seconds} seconds.', [...$context, 'records' => \count($outcome->records), 'exists' => $outcome->exists]);
      39             }
      40
      41             /** @param array<string, mixed> $context */

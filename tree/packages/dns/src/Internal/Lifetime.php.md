@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 17 of 17.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Internal/Lifetime.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Lifetime.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -45,39 +45,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      22             private const int SILENT = 1;
      23
      24             /** @param list<RecordInterface> $chain */
-+    25   208x      public static function of(?Message $reply, ?Throwable $failure, array $chain): int
++    25   229x      public static function of(?Message $reply, ?Throwable $failure, array $chain): int
      26             {
-+    27   208x          if ($failure instanceof Throwable || !$reply instanceof Message) {
++    27   229x          if ($failure instanceof Throwable || !$reply instanceof Message) {
      28                     return match (true) {
-+    29    45x                  $failure instanceof LookupTimedOut => self::SILENT,
-+    30    38x                  $failure instanceof LookupFailed => self::FAILED,
-+    31    45x                  default => 0,
++    29    47x                  $failure instanceof LookupTimedOut => self::SILENT,
++    30    40x                  $failure instanceof LookupFailed => self::FAILED,
++    31    47x                  default => 0,
      32                     };
      33                 }
      34
-+    35   169x          if ($reply->rcode !== 0 && $reply->rcode !== 3) {
++    35   190x          if ($reply->rcode !== 0 && $reply->rcode !== 3) {
 +    36     1x              return 0;
      37                 }
      38
-+    39   168x          $least = self::ANSWER;
-+    40   168x          $answered = false;
++    39   189x          $least = self::ANSWER;
++    40   189x          $answered = false;
      41
-+    42   168x          foreach ($chain as $record) {
-+    43   128x              $least = min($least, $record->ttl);
-+    44   128x              $answered = $answered || $reply->type === 255 || $record->type === $reply->type;
++    42   189x          foreach ($chain as $record) {
++    43   149x              $least = min($least, $record->ttl);
++    44   149x              $answered = $answered || $reply->type === 255 || $record->type === $reply->type;
      45                 }
      46
-+    47   168x          if ($answered) {
-+    48   117x              return $least;
++    47   189x          if ($answered) {
++    48   138x              return $least;
      49                 }
      50
-+    51    58x          foreach ($reply->authority as $record) {
++    51    61x          foreach ($reply->authority as $record) {
 +    52    15x              if ($record instanceof Soa) {
 +    53    15x                  return min($least, self::NEGATIVE, $record->ttl, $record->minimum);
      54                     }
      55                 }
      56
-+    57    43x          return 0;
++    57    46x          return 0;
      58             }
      59         }
 ```

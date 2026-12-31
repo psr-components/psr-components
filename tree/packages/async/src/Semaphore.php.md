@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 21 of 21.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Semaphore.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Semaphore.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -39,14 +39,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16
      17             private readonly Queue $waiters;
      18
-+    19   638x      public function __construct(int $permits)
++    19   678x      public function __construct(int $permits)
      20             {
-+    21   638x          if ($permits < 1) {
++    21   678x          if ($permits < 1) {
 +    22     2x              throw new InvalidOption('permits', sprintf('must be at least 1, not %d, or no task could ever hold one', $permits));
      23                 }
      24
-+    25   636x          $this->permits = $permits;
-+    26   636x          $this->waiters = new Queue();
++    25   676x          $this->permits = $permits;
++    26   676x          $this->waiters = new Queue();
      27             }
      28
      29             /**
@@ -54,38 +54,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31              * @param Closure(): T $body
      32              * @return T
      33              */
-+    34   542x      public function hold(Closure $body): mixed
++    34   609x      public function hold(Closure $body): mixed
      35             {
-+    36   542x          $strand = Loop::strand();
++    36   609x          $strand = Loop::strand();
      37
-+    38   542x          if (!$strand instanceof Strand) {
++    38   609x          if (!$strand instanceof Strand) {
 +    39     5x              return Loop::outside(fn(): mixed => $this->hold($body));
      40                 }
      41
-+    42   542x          $held = $this->permits > 0;
++    42   609x          $held = $this->permits > 0;
      43
-+    44   542x          if ($held) {
-+    45   542x              --$this->permits;
++    44   609x          if ($held) {
++    45   609x              --$this->permits;
      46                 }
      47
      48                 try {
-+    49   542x              if ($held) {
-+    50   542x                  $strand->loop->tick();
++    49   609x              if ($held) {
++    50   609x                  $strand->loop->tick();
      51                     } else {
 +    52    27x                  $strand->loop->park($this->waiters);
 +    53    24x                  $held = true;
      54                     }
      55
-+    56   542x              return $body();
++    56   609x              return $body();
      57                 } finally {
-+    58   542x              if ($held || $strand->value === $this) {
-+    59   542x                  $strand->value = null;
-+    60   542x                  $next = $this->waiters->shift();
++    58   609x              if ($held || $strand->value === $this) {
++    59   609x                  $strand->value = null;
++    60   609x                  $next = $this->waiters->shift();
      61
-+    62   542x                  if ($next instanceof Strand) {
++    62   609x                  if ($next instanceof Strand) {
 +    63    26x                      $next->loop->wake($next, $this);
      64                         } else {
-+    65   542x                      ++$this->permits;
++    65   609x                      ++$this->permits;
      66                         }
      67                     }
      68                 }

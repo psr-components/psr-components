@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 77 of 77.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/4bbf6c8df552264a0161bcde2da7313c4179fd16/packages/http-client/src/Internal/Http2/Hpack/Hpack.php) at `4bbf6c8`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Http2/Hpack/Hpack.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -57,18 +57,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34             private array $sensitive = [];
      35
      36             /** @param list<string> $credentials */
-+    37   314x      public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536, private readonly array $credentials = [])
++    37   329x      public function __construct(private readonly int $decoderTableSize = 4096, private readonly int $maxListSize = 65_536, private readonly array $credentials = [])
      38             {
-+    39   314x          $this->decoderTable = new DynamicTable($decoderTableSize);
-+    40   314x          $this->encoderTable = new DynamicTable(self::ENCODER_TABLE_SIZE);
++    39   329x          $this->decoderTable = new DynamicTable($decoderTableSize);
++    40   329x          $this->encoderTable = new DynamicTable(self::ENCODER_TABLE_SIZE);
      41             }
      42
      43             #[Override]
-+    44   278x      public function encode(array $fields): string
++    44   293x      public function encode(array $fields): string
      45             {
-+    46   278x          $out = '';
++    46   293x          $out = '';
      47
-+    48   278x          if ($this->pendingUpdate !== null) {
++    48   293x          if ($this->pendingUpdate !== null) {
 +    49     3x              if ($this->smallestUpdate !== null && $this->smallestUpdate < $this->pendingUpdate) {
 +    50     1x                  $out .= Primitives::integer($this->smallestUpdate, 5, 0x20);
      51                     }
@@ -78,36 +78,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    55     3x              $this->smallestUpdate = null;
      56                 }
      57
-+    58   278x          foreach ($fields as [$name, $value]) {
-+    59   278x              $out .= $this->field($name, $value);
++    58   293x          foreach ($fields as [$name, $value]) {
++    59   293x              $out .= $this->field($name, $value);
      60                 }
      61
-+    62   278x          return $out;
++    62   293x          return $out;
      63             }
      64
      65             #[Override]
-+    66   250x      public function decode(string $block): ?array
++    66   256x      public function decode(string $block): ?array
      67             {
      68                 try {
-+    69   250x              return $this->fields($block);
++    69   256x              return $this->fields($block);
 +    70    15x          } catch (EncodingError $error) {
 +    71     8x              throw new ProtocolError(ErrorCode::CompressionError, $error->of('the HPACK block'));
      72                 }
      73             }
      74
      75             /** @return list<array{string, string}>|null */
-+    76   250x      private function fields(string $block): ?array
++    76   256x      private function fields(string $block): ?array
      77             {
-+    78   250x          $fields = [];
-+    79   250x          $size = 0;
-+    80   250x          $offset = 0;
-+    81   250x          $length = strlen($block);
++    78   256x          $fields = [];
++    79   256x          $size = 0;
++    80   256x          $offset = 0;
++    81   256x          $length = strlen($block);
      82
-+    83   250x          while ($offset < $length) {
-+    84   250x              $byte = ord($block[$offset]);
++    83   256x          while ($offset < $length) {
++    84   256x              $byte = ord($block[$offset]);
      85
-+    86   250x              if (($byte & 0x80) !== 0) {
-+    87   230x                  $field = $this->entry(Primitives::readInteger($block, $offset, 7));
++    86   256x              if (($byte & 0x80) !== 0) {
++    87   236x                  $field = $this->entry(Primitives::readInteger($block, $offset, 7));
 +    88   157x              } elseif (($byte & 0x40) !== 0) {
 +    89   152x                  $field = $this->literal($block, $offset, 6);
 +    90   146x                  $this->decoderTable->add($field[0], $field[1]);
@@ -129,14 +129,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   106     9x                  $field = $this->literal($block, $offset, 4);
     107                     }
     108
-+   109   237x              $size += strlen($field[0]) + strlen($field[1]) + 32;
++   109   243x              $size += strlen($field[0]) + strlen($field[1]) + 32;
     110
-+   111   237x              if ($size <= $this->maxListSize) {
-+   112   237x                  $fields[] = $field;
++   111   243x              if ($size <= $this->maxListSize) {
++   112   243x                  $fields[] = $field;
     113                     }
     114                 }
     115
-+   116   236x          return $size > $this->maxListSize ? null : $fields;
++   116   242x          return $size > $this->maxListSize ? null : $fields;
     117             }
     118
     119             #[Override]
@@ -154,58 +154,58 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   131     3x          $this->smallestUpdate = min($this->smallestUpdate ?? $capacity, $capacity);
     132             }
     133
-+   134   278x      private function field(string $name, string $value): string
++   134   293x      private function field(string $name, string $value): string
     135             {
-+   136   278x          [$static, $staticExact] = StaticTable::find($name, $value);
-+   137   278x          $sensitive = $this->sensitive[$name] ?? $this->sensitivity($name);
++   136   293x          [$static, $staticExact] = StaticTable::find($name, $value);
++   137   293x          $sensitive = $this->sensitive[$name] ?? $this->sensitivity($name);
     138
-+   139   278x          if ($staticExact && !$sensitive) {
-+   140   271x              return Primitives::integer($static, 7, 0x80);
++   139   293x          if ($staticExact && !$sensitive) {
++   140   286x              return Primitives::integer($static, 7, 0x80);
     141                 }
     142
-+   143   274x          if ($sensitive) {
++   143   289x          if ($sensitive) {
 +   144     9x              return $this->literalField($static, $name, $value, 4, 0x10);
     145                 }
     146
-+   147   274x          [$dynamic, $dynamicExact] = $this->encoderTable->find($name, $value);
-+   148   274x          $dynamicIndex = $dynamic > 0 ? $dynamic + count(StaticTable::ENTRIES) : 0;
++   147   289x          [$dynamic, $dynamicExact] = $this->encoderTable->find($name, $value);
++   148   289x          $dynamicIndex = $dynamic > 0 ? $dynamic + count(StaticTable::ENTRIES) : 0;
     149
-+   150   274x          if ($dynamicExact) {
-+   151    76x              return Primitives::integer($dynamicIndex, 7, 0x80);
++   150   289x          if ($dynamicExact) {
++   151    91x              return Primitives::integer($dynamicIndex, 7, 0x80);
     152                 }
     153
-+   154   274x          $nameIndex = $static > 0 ? $static : $dynamicIndex;
++   154   289x          $nameIndex = $static > 0 ? $static : $dynamicIndex;
     155
-+   156   274x          if (strlen($name) + strlen($value) + 32 > intdiv($this->encoderCapacity * 3, 4)) {
-+   157     4x              return $this->literalField($nameIndex, $name, $value, 4, 0x00);
++   156   289x          if (strlen($name) + strlen($value) + 32 > intdiv($this->encoderCapacity * 3, 4)) {
++   157    12x              return $this->literalField($nameIndex, $name, $value, 4, 0x00);
     158                 }
     159
-+   160   274x          $encoded = $this->literalField($nameIndex, $name, $value, 6, 0x40);
-+   161   274x          $this->encoderTable->add($name, $value);
++   160   289x          $encoded = $this->literalField($nameIndex, $name, $value, 6, 0x40);
++   161   289x          $this->encoderTable->add($name, $value);
     162
-+   163   274x          return $encoded;
++   163   289x          return $encoded;
     164             }
     165
-+   166   278x      private function sensitivity(string $name): bool
++   166   293x      private function sensitivity(string $name): bool
     167             {
-+   168   278x          $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
++   168   293x          $sensitive = !str_starts_with($name, ':') && (Redaction::sensitive($name) || in_array($name, $this->credentials, true));
     169
-+   170   278x          if (count($this->sensitive) < self::REMEMBERED_NAMES) {
-+   171   278x              $this->sensitive[$name] = $sensitive;
++   170   293x          if (count($this->sensitive) < self::REMEMBERED_NAMES) {
++   171   293x              $this->sensitive[$name] = $sensitive;
     172                 }
     173
-+   174   278x          return $sensitive;
++   174   293x          return $sensitive;
     175             }
     176
-+   177   274x      private function literalField(int $nameIndex, string $name, string $value, int $prefix, int $flags): string
++   177   289x      private function literalField(int $nameIndex, string $name, string $value, int $prefix, int $flags): string
     178             {
-+   179   274x          $out = Primitives::integer($nameIndex, $prefix, $flags);
++   179   289x          $out = Primitives::integer($nameIndex, $prefix, $flags);
     180
-+   181   274x          if ($nameIndex === 0) {
-+   182    72x              $out .= Primitives::string($name);
++   181   289x          if ($nameIndex === 0) {
++   182    80x              $out .= Primitives::string($name);
     183                 }
     184
-+   185   274x          return $out . Primitives::string($value);
++   185   289x          return $out . Primitives::string($value);
     186             }
     187
     188             /** @return array{string, string} */
@@ -218,15 +218,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     195             }
     196
     197             /** @return array{string, string} */
-+   198   239x      private function entry(int $index): array
++   198   245x      private function entry(int $index): array
     199             {
-+   200   239x          if ($index === 0) {
++   200   245x          if ($index === 0) {
 +   201     3x              throw new ProtocolError(ErrorCode::CompressionError, 'the HPACK block refers to index 0');
     202                 }
     203
-+   204   237x          $static = count(StaticTable::ENTRIES);
++   204   243x          $static = count(StaticTable::ENTRIES);
     205
-+   206   237x          return ($index <= $static ? StaticTable::ENTRIES[$index - 1] ?? null : $this->decoderTable->get($index - $static)) ?? throw new ProtocolError(ErrorCode::CompressionError, sprintf('the HPACK block refers to index %d, past the %d entries of its tables', $index, $static + $this->decoderTable->count()));
++   206   243x          return ($index <= $static ? StaticTable::ENTRIES[$index - 1] ?? null : $this->decoderTable->get($index - $static)) ?? throw new ProtocolError(ErrorCode::CompressionError, sprintf('the HPACK block refers to index %d, past the %d entries of its tables', $index, $static + $this->decoderTable->count()));
     207             }
     208         }
 ```

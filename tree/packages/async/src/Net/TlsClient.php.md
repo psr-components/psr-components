@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 12 of 12.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/c86345e0c1db9c3e4799c3edba13649fc3b8766c/packages/async/src/Net/TlsClient.php) at `c86345e`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/TlsClient.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -39,35 +39,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16             public bool $verify;
      17
      18             /** @param array<mixed> $alpn */
-+    19   199x      public function __construct(public ?string $name = null, array $alpn = [], public ?string $caFile = null, public ?string $caPath = null)
++    19   430x      public function __construct(public ?string $name = null, array $alpn = [], public ?string $caFile = null, public ?string $caPath = null, public bool $legacy = false)
      20             {
-+    21   199x          if ($name !== null) {
-+    22   191x              if (inet_pton($name) !== false) {
++    21   430x          if ($name !== null) {
++    22   361x              if (inet_pton($name) !== false) {
 +    23     3x                  throw new InvalidOption('name', sprintf('takes a host name, not the IP address %s; leave it out, and the certificate must then name the address connected to', $name));
      24                     }
      25
-+    26   188x              if (preg_match('/\A[A-Za-z0-9._-]{1,253}\z/', $name) !== 1) {
-+    27     5x                  throw new InvalidOption('name', sprintf('takes a host name of 1 to 253 bytes of letters, digits, hyphens, dots and underscores, not %s', var_export($name, true)));
++    26   358x              if (preg_match('/\A[A-Za-z0-9._-]{1,253}\z/', $name) !== 1) {
++    27    13x                  throw new InvalidOption('name', sprintf('takes a host name of 1 to 253 bytes of letters, digits, hyphens, dots and underscores, not %s', var_export($name, true)));
      28                     }
      29                 }
      30
-+    31   191x          $this->alpn = Options::protocols($alpn);
++    31   414x          $this->alpn = Options::protocols($alpn);
      32
-+    33   186x          if ($caFile !== null && !is_file($caFile)) {
++    33   409x          if ($caFile !== null && !is_file($caFile)) {
 +    34     1x              throw new InvalidOption('caFile', sprintf('must name a PEM file that exists, not %s', var_export($caFile, true)));
      35                 }
      36
-+    37   186x          if ($caPath !== null && !is_dir($caPath)) {
++    37   409x          if ($caPath !== null && !is_dir($caPath)) {
 +    38     1x              throw new InvalidOption('caPath', sprintf('must name a directory that exists, not %s', var_export($caPath, true)));
      39                 }
      40
-+    41   186x          $this->verify = true;
++    41   409x          $this->verify = true;
      42             }
      43
      44             /** @param array<mixed> $alpn */
-+    45    12x      public static function insecure(?string $name = null, array $alpn = []): self
++    45    26x      public static function insecure(?string $name = null, array $alpn = [], bool $legacy = false): self
      46             {
-+    47    12x          return clone(new self($name, $alpn), ['verify' => false]);
++    47    26x          return clone(new self($name, $alpn, legacy: $legacy), ['verify' => false]);
      48             }
      49         }
 ```

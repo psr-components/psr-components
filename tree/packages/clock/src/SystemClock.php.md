@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 15 of 15.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/clock/src/SystemClock.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/clock/src/SystemClock.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -31,15 +31,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         {
      15             public DateTimeZone $timezone;
      16
-+    17  1420x      public function __construct(DateTimeZone|string $timezone = 'UTC')
++    17  1447x      public function __construct(DateTimeZone|string $timezone = 'UTC')
      18             {
-+    19  1420x          $this->timezone = Timezone::from($timezone);
++    19  1447x          $this->timezone = Timezone::from($timezone);
      20             }
      21
      22             #[Override]
-+    23   445x      public function now(): DateTimeImmutable
++    23   499x      public function now(): DateTimeImmutable
      24             {
-+    25   445x          return new DateTimeImmutable('now', $this->timezone);
++    25   499x          return new DateTimeImmutable('now', $this->timezone);
      26             }
      27
      28             #[Override]

@@ -2,9 +2,9 @@
 
 # `packages/async/src/Internal/Warnings.php`
 
-**100.0%** of lines covered: 17 of 17.
+**100.0%** of lines covered: 18 of 18.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Warnings.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Warnings.php) at `7d2aeea`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2026-12-31 | no change | 100.0% | [#108 feat\(http-client\): open connections on async's sockets through the dns resolver](https://github.com/psr-components/psr-components/pull/108) |
 | 2026-12-29 | added | 100.0% | [#106 feat\(async\): add sockets, TLS, UDP and signals](https://github.com/psr-components/psr-components/pull/106) |
 
 ## Source
@@ -48,52 +49,57 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    25    49x          return preg_match('/open files|file descriptors|buffer space|memory/', $message) === 1;
      26             }
      27
-+    28    35x      public static function full(string $message): bool
++    28    87x      public static function handshakeFailure(string $message): bool
      29             {
-+    30    35x          return preg_match('/temporarily unavailable|buffer space/', $message) === 1;
++    30    87x          return preg_match('/error:(?:0A000410|14[0-9A-F]{3}410):/', $message) === 1;
      31             }
      32
-+    33    41x      public static function tooLong(string $message): bool
++    33    35x      public static function full(string $message): bool
      34             {
-+    35    41x          return str_contains($message, 'too long');
++    35    35x          return preg_match('/temporarily unavailable|buffer space/', $message) === 1;
      36             }
      37
-     38             /** @return array{mixed, list<string>} */
-+    39  1334x      public static function collect(Closure $call): array
-     40             {
-+    41  1334x          self::start();
++    38    41x      public static function tooLong(string $message): bool
+     39             {
++    40    41x          return str_contains($message, 'too long');
+     41             }
      42
-     43                 try {
-+    44  1334x              return [$call(), self::$caught];
-     45                 } finally {
-+    46  1334x              self::stop();
-     47                 }
-     48             }
-     49
-+    50  1491x      public static function start(): void
-     51             {
-+    52  1491x          if (self::$depth++ > 0) {
-+    53     5x              self::$outer[] = self::$caught;
-+    54     5x              self::$caught = [];
-     55                 }
-     56
-+    57  1491x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
-+    58   603x              self::$caught[] = $message;
-     59
-+    60   603x              return true;
-+    61  1491x          });
-     62             }
-     63
-     64             /** @return list<string> */
-+    65  1491x      public static function stop(): array
-     66             {
-+    67  1491x          restore_error_handler();
-+    68  1491x          $caught = self::$caught;
-+    69  1491x          self::$caught = --self::$depth > 0 ? array_pop(self::$outer) ?? [] : [];
-     70
-+    71  1491x          return $caught;
-     72             }
-     73         }
+     43             /** @return array{mixed, list<string>} */
++    44  2135x      public static function collect(Closure $call): array
+     45             {
++    46  2135x          self::start();
+     47
+     48                 try {
++    49  2135x              return [$call(), self::$caught];
+     50                 } finally {
++    51  2135x              self::stop();
+     52                 }
+     53             }
+     54
++    55  2343x      public static function start(): void
+     56             {
++    57  2343x          if (self::$depth++ > 0) {
++    58     5x              self::$outer[] = self::$caught;
++    59     5x              self::$caught = [];
+     60                 }
+     61
++    62  2343x          set_error_handler(self::$handler ??= static function (int $level, string $message): bool {
++    63   762x              self::$caught[] = $message;
+     64
++    65   762x              return true;
++    66  2343x          });
+     67             }
+     68
+     69             /** @return list<string> */
++    70  2343x      public static function stop(): array
+     71             {
++    72  2343x          restore_error_handler();
++    73  2343x          $caught = self::$caught;
++    74  2343x          self::$caught = --self::$depth > 0 ? array_pop(self::$outer) ?? [] : [];
+     75
++    76  2343x          return $caught;
+     77             }
+     78         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>
