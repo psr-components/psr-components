@@ -1,6 +1,6 @@
 # Benchmarks
 
-Each package is measured against the most widely used implementations of its PSR with [phpbench](https://github.com/phpbench/phpbench), in the pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, and assertions compiled out. Each section names the run its figures come from, and figures a section marks `assertions on` were measured before the benchmarks compiled assertions out and have not been measured again. CI runs the same benchmarks on every change and fails one that makes psr-components take more than 1.10 times the fastest competitor's time on a gated row. Rows that compare different work are reported without gating, and each section says why.
+Each package is measured against the most widely used implementations of its PSR with [phpbench](https://github.com/phpbench/phpbench), in the pinned `php:8.5-cli` Docker image with OPcache on, the JIT off, assertions compiled out, and APCu, `psr_http` and ext-sockets enabled. Each section names the run its figures come from, and figures a section marks `assertions on` were measured before the benchmarks compiled assertions out and have not been measured again. CI runs the same benchmarks on every change and fails one that makes psr-components take more than 1.10 times the fastest competitor's time on a gated row. Rows that compare different work are reported without gating, and each section says why.
 
 Run them with `composer bench:linux`, or `composer bench:linux:jit` for the tracing JIT, which CI reports without gating.
 
