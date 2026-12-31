@@ -91,6 +91,13 @@ final class UdpServer
         throw new RuntimeException('No UDP port below 1024 on 127.0.0.1 answers a datagram with ICMP port unreachable; free one for the closed-port tests.');
     }
 
+    public static function bindable(string $host): bool
+    {
+        [$socket] = Quietly::run(static fn(): mixed => stream_socket_server('udp://' . $host . ':0', $code, $message, STREAM_SERVER_BIND));
+
+        return is_resource($socket) && fclose($socket);
+    }
+
     /** @param Closure(): bool $condition */
     public static function eventually(Closure $condition, float $seconds = 5.0): bool
     {

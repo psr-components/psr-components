@@ -287,39 +287,32 @@ it('sends QUIC to an IPv6 address with its zone and fails as Connect naming it w
     'a zone no interface has' => ['fe80::1%zz9'],
 ]);
 
-it('hands the transport a zoned IPv6 host without its zone, so it sends no server name and checks the certificate against the address, while it sends to the zoned address', function (Closure $transport): void {
+it('hands the transport a zoned IPv6 host without its zone, so it sends no server name and checks the certificate against the address, while it sends to the zoned address: through a handshake where a socket can be bound to the zone, and as far as a dial that fails as Connect where none can', function (Closure $transport): void {
     $zoned = 'fe80::1%' . (PHP_OS_FAMILY === 'Darwin' ? 'lo0' : 'lo');
+    $served = UdpServer::bindable("[{$zoned}]");
     $given = [];
     $recording = static function (string $address, string $host, int $port, Tls $tls, array $alpn, Closure $applicationError) use ($transport, &$given): QuicConnection {
         $given[] = [$address, $host];
 
         return $transport($address, $host, $port, $tls, $alpn, $applicationError);
     };
-    $outcome = Tasks::run(static function () use ($zoned, $recording): Connection|Failure|null {
-        try {
-            $udp = UdpServer::start(host: "[{$zoned}]");
-        } catch (RuntimeException) {
-            return null;
-        }
+    $outcome = Tasks::run(static function () use ($zoned, $served, $recording): Connection|Failure {
+        $udp = $served ? UdpServer::start(host: "[{$zoned}]") : null;
 
         try {
-            return Connector::quic(new ForgedUri(new Uri('https://127.0.0.1:' . $udp->port . '/'), "[{$zoned}]"), new Tls(caFile: Certificates::authority()['caFile']), new FakeResolver(), 5, Deadline::in(5), null, $recording);
+            return Connector::quic(new ForgedUri(new Uri('https://127.0.0.1:' . ($udp instanceof UdpServer ? $udp->port : UdpServer::closedPort()) . '/'), "[{$zoned}]"), new Tls(caFile: Certificates::authority()['caFile']), new FakeResolver(), $served ? 5 : 0.5, Deadline::in(5), null, $recording);
         } catch (Failure $failure) {
             return $failure;
         } finally {
-            $udp->stop();
+            $udp?->stop();
         }
     });
-
-    if ($outcome === null) {
-        $this->markTestSkipped("this system has no {$zoned} to bind a UDP socket to");
-    }
 
     if ($outcome instanceof Connection) {
         $outcome->close();
     }
 
-    expect([$outcome instanceof Connection ? $outcome->protocol : $outcome->getMessage(), $given])->toBe(['3', [[$zoned, 'fe80::1']]]);
+    expect([$outcome instanceof Connection ? $outcome->protocol : ($served ? $outcome->getMessage() : $outcome->failure), $given])->toBe([$served ? '3' : NetworkFailure::Connect, [[$zoned, 'fe80::1']]]);
 })->with('quicTransports');
 
 it('reads all that has arrived at once, not 8 KiB at a time', function (): void {
