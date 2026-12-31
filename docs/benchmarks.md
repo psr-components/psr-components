@@ -46,6 +46,16 @@ The benchmarks compare `Client`, alone and inside `Client::resilient()`, with Gu
 
 When nothing fails, the decorators cost less than the run-to-run noise. The batch row sends with `Client::concurrently()`, Guzzle's `sendAsync()` and Symfony's own `HttpClient`, each with its default limit per host; with no network latency to overlap, it measures each library's cost per request in a batch.
 
+### A GET on a new connection
+
+The new-connection row sends the 1 KiB GET with `Connection: close` to `127.0.0.1`, so in every column each revolution opens one new TCP connection, sends the request, reads the response, and closes the connection. The host is an IP address, so no lookup runs and the row measures opening the connection. `Client` closes the connection after a request that carries `Connection: close`. libcurl keeps the connection open whatever the request says, so the Guzzle and Symfony columns each use a client of their own made with `CURLOPT_FORBID_REUSE`. A copy of the benchmark server that counts what it accepts showed one new connection for each revolution in every column. CI reports the row without gating until its spread across CI's runners is known. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-31:
+
+| Operation                                     | psr-components | psr-components, resilient | Guzzle | Symfony |
+| --------------------------------------------- | -------------- | ------------------------- | ------ | ------- |
+| GET with a 1 KiB response on a new connection | 62 μs          | 63 μs                     | 69 μs  | 81 μs   |
+
+In that run the slowest of the five iterations took 65 μs for psr-components, 66 μs for the resilient client, 72 μs for Guzzle and 83 μs for Symfony, 2.5% to 4.9% slower than the fastest.
+
 ### HTTP/3
 
 The HTTP/3 rows run against Caddy 2.11.9 (quic-go) inside the benchmark image, over loopback with the server's own 1,452-byte datagram cap. The server is Caddy and not nginx because nginx on loopback probes the 65,536-byte loopback MTU and sends jumbo datagrams, which hides the cost of each packet that a real network has. Guzzle asks for HTTP/3 with `'version' => 3.0` and Symfony with `'http_version' => '3.0'`, both through libcurl's HTTP/3. The `psr-components` column is `Client` with `Http3::Only` and the [`psr_http` extension](../extensions/http/README.md) loaded, which runs the QUIC transport in C. CI fails a change that makes it take more than 1.10 times the faster of Guzzle and Symfony on any of the three rows. The rows appear only where the image's libcurl has HTTP/3 and `caddy` is on `PATH`. Fastest-iteration times from one run of the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-27:
@@ -63,6 +73,33 @@ Without the extension, `Client` runs QUIC in PHP. After the gated run, `composer
 | GET with a 1 KiB response   | 262 μs                        | 199 μs  | 213 μs  |
 | GET with a 1 MiB response   | 8369 μs                       | 1528 μs | 1794 μs |
 | 20 GETs at once, 1 KiB each | 2399 μs                       | 1618 μs | 1359 μs |
+
+### Against the tree before async's sockets
+
+`Client` opens and reads its TCP connections through `psr-components/async` and resolves host names through `psr-components/dns`. Nine pairs of runs in the benchmark image built from `tools/bench/Dockerfile` (PHP 8.5.13, OPcache, JIT off, assertions off, Linux on Apple silicon), on 2026-12-31, compared the tree with that change, the After column, with the tree before it, ffb040d1, the Before column, taking turns between the two. Each figure is the median of the nine runs' fastest iterations. The spread is the gap between the slowest and the fastest of the nine runs of ffb040d1, as a share of their median. A row is within the rule when its time after is at most its time before times one plus the larger of 2% and the spread.
+
+| Operation                                          | Before  | Spread | After   | After / before | Rule   |
+| -------------------------------------------------- | ------- | ------ | ------- | -------------- | ------ |
+| GET with a 1 KiB response                          | 22.3 μs | 2.6%   | 23.9 μs | 1.073          | over   |
+| GET with a 1 KiB response, resilient               | 22.6 μs | 2.1%   | 24.4 μs | 1.078          | over   |
+| POST a 64 KiB body                                 | 44.8 μs | 1.9%   | 48.6 μs | 1.085          | over   |
+| POST a 64 KiB body, resilient                      | 45.1 μs | 2.6%   | 49.2 μs | 1.091          | over   |
+| GET with a 1 MiB response                          | 188 μs  | 3.5%   | 201 μs  | 1.069          | over   |
+| GET with a 1 MiB response, resilient               | 190 μs  | 3.4%   | 201 μs  | 1.060          | over   |
+| 20 GETs at once, 1 KiB each                        | 493 μs  | 1.4%   | 526 μs  | 1.067          | over   |
+| 20 GETs at once, 1 KiB each, resilient             | 501 μs  | 2.0%   | 541 μs  | 1.080          | over   |
+| GET with a 1 KiB response, HTTP/2                  | 81.2 μs | 4.6%   | 84.0 μs | 1.034          | within |
+| GET with a 1 KiB response, HTTP/2, resilient       | 81.9 μs | 4.0%   | 86.0 μs | 1.050          | over   |
+| 20 GETs at once, 1 KiB each, HTTP/2                | 477 μs  | 1.5%   | 513 μs  | 1.075          | over   |
+| 20 GETs at once, 1 KiB each, HTTP/2, resilient     | 484 μs  | 1.6%   | 518 μs  | 1.069          | over   |
+| GET with a 1 KiB response, HTTP/3                  | 188 μs  | 5.5%   | 187 μs  | 0.999          | within |
+| GET with a 1 KiB response, HTTP/3, PHP transport   | 258 μs  | 1.5%   | 259 μs  | 1.005          | within |
+| GET with a 1 MiB response, HTTP/3                  | 1291 μs | 4.1%   | 1299 μs | 1.006          | within |
+| GET with a 1 MiB response, HTTP/3, PHP transport   | 8224 μs | 1.5%   | 8350 μs | 1.015          | within |
+| 20 GETs at once, 1 KiB each, HTTP/3                | 1089 μs | 1.8%   | 1089 μs | 1.000          | within |
+| 20 GETs at once, 1 KiB each, HTTP/3, PHP transport | 2363 μs | 1.1%   | 2365 μs | 1.001          | within |
+
+The HTTP/1.1 and HTTP/2 rows cost 3% to 9% more than the tree before, because each read and write now passes through async's connection layer. 11 of the 12 are over the rule: 5% to 9% slower than the tree before, which is 1.0% to 6.3% more than the rule allows. Counted for a GET with a 1 KiB response, a request makes the same system calls as before. The HTTP/3 rows are within the rule. Against the competitors every gated row still passes: in the run of 2026-12-31, `Client` took 0.53 times the faster competitor's time for a GET with a 1 KiB response, 0.58 for a POST of 64 KiB, 0.81 for a GET with a 1 MiB response and 0.83 for 20 GETs at once, 0.80 and 0.70 for the two HTTP/2 rows, and 0.96, 0.90 and 0.81 for the three HTTP/3 rows.
 
 ## `http-handlers`
 

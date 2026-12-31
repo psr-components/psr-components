@@ -32,6 +32,8 @@ final class ClientBench
 {
     private ClientInterface $client;
 
+    private ClientInterface $newConnections;
+
     private string $name = '';
 
     private ?HttpClientInterface $symfony = null;
@@ -48,6 +50,8 @@ final class ClientBench
     private $server;
 
     private RequestInterface $small;
+
+    private RequestInterface $smallClosing;
 
     private RequestInterface $upload;
 
@@ -73,6 +77,11 @@ final class ClientBench
             'symfony' => new Psr18Client(),
             default => throw new InvalidArgumentException("Unknown implementation \"{$params['name']}\"."),
         };
+        $this->newConnections = match ($params['name']) {
+            'guzzle' => new GuzzleClient(['curl' => [CURLOPT_FORBID_REUSE => true]]),
+            'symfony' => new Psr18Client(HttpClient::create(['extra' => ['curl' => [CURLOPT_FORBID_REUSE => true]]])),
+            default => $this->client,
+        };
 
         $process = proc_open([PHP_BINARY, __DIR__ . '/server.php'], [1 => ['pipe', 'w']], $pipes);
 
@@ -92,6 +101,7 @@ final class ClientBench
         $this->server = $process;
         $base = "http://127.0.0.1:{$port}";
         $this->small = new Request('GET', "{$base}/small");
+        $this->smallClosing = new Request('GET', "{$base}/small", ['Connection' => 'close']);
         $this->upload = new Request('POST', "{$base}/upload", ['Content-Type' => 'application/octet-stream'], str_repeat('c', 65536));
         $this->large = new Request('GET', "{$base}/large");
         $this->smallUrl = "{$base}/small";
@@ -119,6 +129,12 @@ final class ClientBench
     public function benchSmallGet(): void
     {
         $this->client->sendRequest($this->small)->getBody()->getContents();
+    }
+
+    #[Revs(100)]
+    public function benchSmallGetNewConnection(): void
+    {
+        $this->newConnections->sendRequest($this->smallClosing)->getBody()->getContents();
     }
 
     #[Revs(100)]

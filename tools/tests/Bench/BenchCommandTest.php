@@ -267,6 +267,7 @@ it('reports the benchmarks it does not gate, and says why', function (string $cl
     'fake sleep' => ['Clock\\ClockBench', 'benchFakeSleep', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'fake advance' => ['Clock\\ClockBench', 'benchFakeAdvance', 'symfony', 'FakeClock and MockClock are test doubles, so their speed matters only in tests'],
     'sleeping zero seconds' => ['Clock\\ClockBench', 'benchSleepZero', 'symfony', 'both clocks return in about 27 ns, too close to the timer\'s resolution for a stable ratio'],
+    'a GET on a new connection' => ['HttpClient\\ClientBench', 'benchSmallGetNewConnection', 'guzzle', 'opening a connection each revolution is reported until its spread across CI\'s runners is known'],
 ]);
 
 it('keeps its columns apart when an implementation has a long name', function (): void {
