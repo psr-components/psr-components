@@ -254,6 +254,11 @@ final class Tls
     public static function adopted(Scope $scope, TlsClient $tls, array $ssl, int $buffers = 0): array
     {
         [$listener, $port] = self::listen();
+
+        if ($buffers > 0) {
+            self::shrink($listener, SO_RCVBUF, $buffers);
+        }
+
         $near = stream_socket_client("tcp://127.0.0.1:{$port}", $code, $message, 1, STREAM_CLIENT_CONNECT, stream_context_create());
         $far = self::accept($listener);
 
@@ -262,7 +267,8 @@ final class Tls
         }
 
         if ($buffers > 0) {
-            self::shrink($near, $far, $buffers);
+            self::shrink($near, SO_SNDBUF, $buffers);
+            self::shrink($far, SO_RCVBUF, $buffers);
         }
 
         $client = Sockets::adopt($near);
@@ -422,16 +428,22 @@ final class Tls
         return $header . pack('n', $half) . substr($record, 5, $half) . $header . pack('n', $length - $half) . substr($record, 5 + $half);
     }
 
-    /**
-     * @param resource $near
-     * @param resource $far
-     */
-    private static function shrink(mixed $near, mixed $far, int $buffers): void
+    /** @param resource $stream */
+    private static function shrink(mixed $stream, int $buffer, int $bytes): void
     {
-        $sending = socket_import_stream($near);
-        $receiving = socket_import_stream($far);
+        $socket = socket_import_stream($stream);
 
-        if (!$sending instanceof Socket || !$receiving instanceof Socket || !socket_set_option($sending, SOL_SOCKET, SO_SNDBUF, $buffers) || !socket_set_option($receiving, SOL_SOCKET, SO_RCVBUF, $buffers)) {
+        if (!$socket instanceof Socket) {
+            throw new RuntimeException('Cannot shrink the socket buffers.');
+        }
+
+        foreach ([$bytes, intdiv($bytes, 2)] as $asked) {
+            if (socket_get_option($socket, SOL_SOCKET, $buffer) !== $bytes) {
+                socket_set_option($socket, SOL_SOCKET, $buffer, $asked);
+            }
+        }
+
+        if (socket_get_option($socket, SOL_SOCKET, $buffer) !== $bytes) {
             throw new RuntimeException('Cannot shrink the socket buffers.');
         }
     }
