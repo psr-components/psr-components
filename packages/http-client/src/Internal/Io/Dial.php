@@ -157,7 +157,7 @@ final readonly class Dial
         }
 
         if (str_contains($bare, ':')) {
-            throw new Failure(NetworkFailure::Resolve, sprintf('%s is neither a host name nor an IP address the client can connect to; an IPv6 zone, after the %%, is 1 to 32 letters, digits, dots, hyphens and underscores', Quote::text($bare)));
+            throw new Failure(NetworkFailure::Resolve, sprintf('%s is neither a host name nor an IP address the client can connect to; an IPv6 zone, after %%25 or %%, is 1 to 32 letters, digits, dots, hyphens and underscores', Quote::text($bare)));
         }
 
         $name = str_ends_with($bare, '.') ? substr($bare, 0, -1) : $bare;

@@ -54,6 +54,7 @@ it('counts only h3 on the origin itself', function (string $origin, string $fiel
     'another IPv6 host' => ['https://[::1]:443', 'h3="[::2]:443"', false],
     'an IPv6 origin, no host given' => ['https://[::1]:443', 'h3=":443"', true],
     'an IPvFuture origin, no host given' => ['https://[v1.example]:443', 'h3=":443"', false],
+    'a zoned IPv6 origin written with %25, no host given' => ['https://[fe80::1%25en0]:443', 'h3=":443"', true],
     'a name in brackets as the origin' => ['https://[example.com]:443', 'h3="example.com:443"', false],
     'an origin with an opening bracket alone' => ['https://[::1:443', 'h3=":443"', false],
     'a second alternative is the one that counts' => ['https://example.com:443', 'h3=":8443", h3=":443"', true],

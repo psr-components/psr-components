@@ -69,6 +69,9 @@ Every class, interface, trait and enum in an `Internal` namespace is marked `@in
 - Composer installs `psr-components/async` and `psr-components/dns` with the client
 - A TLS 1.2 server that offers no ECDHE suite with AEAD fails the handshake with `NetworkFailure::Tls`: pass `new Tls(legacy: true)` to reach it
 - A host whose last label is a number, such as `127.1` or `0x7f.1`, is refused with `NetworkFailure::Resolve`: write the address in full, as `127.0.0.1`
+- A host in brackets that is not an IPv6 address, such as `[v1.internal.example]`, `[example.com]` or `[127.0.0.1]`, fails with `NetworkFailure::Resolve` before any lookup, where the name or address inside the brackets used to be looked up and connected to: write a name or an IPv4 address without brackets
+- A host outside ASCII fails with `NetworkFailure::Resolve` before any lookup, where it used to be handed to the system's lookup: convert it with `idn_to_ascii()`
+- An IPv6 host with a zone after `%25`, such as `[fe80::1%25en0]`, connects through that zone, where the zone used to be read as `25en0` and the connect failed; over https, an IPv6 host with a zone sends no server name and its certificate is checked against the address without the zone
 - `connectTimeout` now includes the DNS lookup, so a slow lookup leaves less of it for the connect and the handshake
 - A response whose connection is reset before it ends fails with `NetworkFailure::Closed`, a body delimited by the close of the connection included, where that body used to come back cut short as if it were whole
 - New: `Client`'s `maxCompressionRatio`, after `maxBodySize`, 100 by default: a call that passes `redirectPolicy`, `connectionsPerOrigin` or `http2` by position passes them by name instead, and `maxCompressionRatio: null` restores unlimited decompression

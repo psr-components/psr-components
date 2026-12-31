@@ -3121,7 +3121,7 @@ $user = json_decode((string) $client->sendRequest($request)->getBody(), true, fl
 - `Tls::insecure()` is the only way to turn off certificate verification. TLS 1.2 is offered only with ECDHE and AEAD suites; `new Tls(legacy: true)` also offers the older suites that some servers still offer alone, and a handshake failure that may need it says so.
 - There is no proxy support and no cookie jar.
 - `resolver` takes any `ResolverInterface` of `psr-components/dns`, such as `new Resolver(servers: ['1.1.1.1'])`, `Resolver::system(logger: $logger)` or, in tests, a `FakeResolver`. By default every `Client` of the process shares one `Resolver::system()`. On Windows the default is PHP's own blocking lookup, which CI does not test and which finds IPv6 addresses only with ext-sockets loaded.
-- A host is a name or an IP address, and an IPv4 address is written as four decimal numbers: a host whose last label is a number, such as `http://127.1/` or `0x7f.0.0.1`, fails with `NetworkFailure::Resolve`, and so does a host outside ASCII, which `idn_to_ascii()` converts. An IPv6 host with a zone, such as `fe80::1%en0` from a PSR-7 URI that allows one, is dialled with its zone and sends no server name, and its certificate is checked against the address without the zone. A port outside 1 to 65535 fails with `NetworkFailure::Connect`, and so does a connect that no address accepts, whose message lists each address tried and what it answered.
+- A host is a name, an IPv4 address written as four decimal numbers, or an IPv6 address in brackets, and any other host fails with `NetworkFailure::Resolve` before a lookup. [Connections](https://github.com/psr-components/psr-components/blob/main/packages/http-client/docs/connections.md#hosts) lists the rules, including zones and ports. A connect that no address accepts fails with `NetworkFailure::Connect`, and its message lists each address tried and what it answered.
 - A response whose connection is reset before it is complete fails with `NetworkFailure::Closed`, a body that runs to the close of the connection included, so a cut body is never returned as whole.
 - Inside a task of `psr-components/async`, a request suspends only that task: other tasks run while it waits, and canceling the task, or a timeout of a scope around it, ends the request at its next wait and frees its connection. Opening a connection blocks no other task on either protocol: the host is looked up through the client's `resolver`, a TCP connection tries every address the lookup returns, each attempt 250 ms after the one before, and HTTP/3 connects to the first. On Windows the default `resolver` is PHP's own lookup, which blocks. Anywhere else the call blocks until it returns, in a Fiber of another scheduler too. Use one `Client` from one runtime at a time: a request sent under a runtime nested inside a task waits, until its timeout, for a connection that a task of the outer runtime holds.
 - On PHP 8.6 or later, except on Windows, the client waits on sockets with `Io\Poll`. On PHP 8.5, and on Windows on every PHP version, it uses `stream_select()`, which cannot watch a descriptor numbered 1,024 or higher: a request on such a socket throws `NetworkError`, which says so.
@@ -3187,6 +3187,23 @@ $client->assertSent('POST https://api.example.com/users', times: 1);
 ---
 
 Part of [psr-components](https://github.com/psr-components/psr-components) · [Changelog](https://github.com/psr-components/psr-components/blob/main/CHANGELOG.md) · [Coverage](https://github.com/psr-components/psr-components/blob/coverlint/tree/packages/http-client/README.md) · Dual-licensed under [MIT](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-MIT) or [Apache-2.0](https://github.com/psr-components/psr-components/blob/main/packages/http-client/LICENSE-APACHE).
+
+### Connections
+
+A request that finds no pooled connection to its origin opens one. The client looks the host up through its `resolver`, unless the host is an IP address, and `connectTimeout` covers the lookup, the connect, and the TLS handshake together. A TCP connection tries every address the lookup returns, each attempt 250 ms after the one before, and the first to connect carries the request. HTTP/3 connects to the first address. A connect that no address accepts fails with `NetworkFailure::Connect`, and its message lists each address tried and what it answered.
+
+#### Hosts
+
+The client reads the host of every request, and of every redirect it follows, by the same rules on TCP, TLS and HTTP/3, and fails a host it can't read with `NetworkFailure::Resolve` before it asks the resolver:
+
+- A name is looked up through the `resolver`. It is ASCII: a host outside ASCII fails, and `idn_to_ascii()` converts an international domain name to the ASCII form to send.
+- An IPv4 address is written as four decimal numbers, as `192.0.2.1`. A host whose last label is a number, such as `127.1`, `0x7f.0.0.1` or `192.0.2.010`, fails, since some systems read it as an address and others as a name. A trailing dot does not change that.
+- An IPv6 address is written in brackets, as `[2001:db8::1]`, and a TLS connection to it sends no server name and checks the certificate against the address.
+- Brackets hold only an IPv6 address. Any other host with a bracket fails, such as the IPvFuture literal `[v1.example]`, `[example.com]`, `[192.0.2.1]`, or a bracket without its pair.
+- An IPv6 address can carry a zone, 1 to 32 letters, digits, dots, hyphens and underscores, after `%25`, as RFC 6874 writes it in a URI, or after a bare `%`: `[fe80::1%25en0]` and `[fe80::1%en0]` both connect through `en0`. The certificate is checked against the address without its zone. `%25` with no valid zone after it is read as a bare `%` before the zone `25…`. A URI of `psr-components/http-message` holds no zone, so a zoned host comes from another PSR-7 implementation.
+- A host that holds a control character or a space fails. A request carrying one throws `RequestError` before it is sent, and a host from another PSR-7 implementation that reaches the connection fails with `NetworkFailure::Resolve`.
+
+A port is 1 to 65535, and any other fails with `NetworkFailure::Connect` before a socket opens. A `NetworkError` message that quotes a host shows every byte outside printable ASCII as `\xNN` and cuts a long host short.
 
 ### HTTP/3
 
@@ -3343,7 +3360,14 @@ $client = new RetryingClient(
 - a network failure after it was sent, or a 502, 503 or 504, only for GET, HEAD, OPTIONS, TRACE, PUT, DELETE or a request with an `Idempotency-Key` header;
 - a 429, for any method.
 
-`NetworkError::$sent` says whether the request left. It is always false for `NetworkFailure::Resolve`, `Connect` and `Tls`. Over HTTP/2, a request whose own timeout passes after its frames were queued counts as sent while its connection stays open, since those frames leave once the server reads again; when the connection is lost, a request counts as sent when its first byte lies within the bytes the connection counted as written, plus, over TLS, the up to 16,384 bytes that may have left without being counted. A network exception from another PSR-18 client counts as sent. Request errors and response errors are never retried, and neither is a body that can't be rewound.
+`NetworkError::$sent` says whether any byte of the request may have left:
+
+- It is always false for `NetworkFailure::Resolve`, `Connect` and `Tls`.
+- Over HTTP/1.1, a request counts as sent once the connection counted any of its bytes as written, and over TLS also once its bytes were handed to a connection that was then lost, since up to 16,384 of them may have left without being counted. On a plain connection, a request lost before the connection took its first byte is unsent, as when the server closed a kept-alive connection while it sat idle. A timeout while the request is being written counts as sent.
+- Over HTTP/2, a request whose own timeout passes after its frames were queued counts as sent while its connection stays open, since those frames leave once the server reads again. When the connection is lost, a request counts as sent when its first byte lies within the bytes the connection counted as written, plus, over TLS, the up to 16,384 bytes that may have left without being counted.
+- A network exception from another PSR-18 client counts as sent.
+
+Request errors and response errors are never retried, and neither is a body that can't be rewound.
 
 Each wait is random, between 0 and `baseDelay` doubled per retry, capped at `maxDelay`. A `Retry-After` header replaces it, and one longer than `maxDelay` returns the response at once. No retry starts once the time spent plus the next wait would pass `maxElapsed`. When the retries run out, you get the last response or exception unchanged.
 
