@@ -20,6 +20,7 @@ use PsrComponents\Dns\Testing\FakeResolver;
 use PsrComponents\Http\Client\Internal\Io\Deadline;
 use PsrComponents\Http\Client\Internal\Io\Dial;
 use PsrComponents\Http\Client\Internal\Io\Failure;
+use PsrComponents\Http\Client\Internal\TlsClients;
 use PsrComponents\Http\Client\NetworkFailure;
 use PsrComponents\Http\Client\Tests\Fixtures\ForgedUri;
 use PsrComponents\Http\Client\Tests\Support\Certificates;
@@ -131,7 +132,52 @@ it('refuses a host with a colon that is no IP address the client can connect to,
 
     expect([$failure->failure, str_contains($failure->getMessage(), trim($host, '[]'))])->toBe([NetworkFailure::Resolve, true]);
     $dns->assertNothingAsked();
-})->with(['[fe80::1%en 0]', '[fe80::1%]', '[v1.fe80::1]', '[1.2.3.4%en0:1]']);
+})->with(['[fe80::1%en 0]', '[fe80::1%]', '[v1.fe80::1]', '[1.2.3.4%en0:1]', 'fe80::1%', 'v1.fe80::1', '1.2.3.4%en0:1', 'fe80::1%' . str_repeat('a', 33)]);
+
+it('refuses brackets around anything but an IPv6 address as Resolve, saying what brackets hold, before the resolver', function (string $host, string $scheme): void {
+    $dns = new FakeResolver();
+    $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed(new ForgedUri(new Uri("{$scheme}://127.0.0.1:80/"), $host), $dns)));
+
+    expect($failure->failure)->toBe(NetworkFailure::Resolve)
+        ->and($failure->getMessage())->toContain($host)->toContain('brackets hold only an IPv6 address');
+    $dns->assertNothingAsked();
+})->with(static function (): array {
+    $hosts = [
+        'an IPvFuture literal' => '[v1.internal.example]',
+        'a name' => '[example.com]',
+        'an IPv4 address' => '[127.0.0.1]',
+        'an opening bracket alone' => '[::1',
+        'a closing bracket alone' => '::1]',
+        'brackets twice' => '[[::1]]',
+        'nothing' => '[]',
+        'a bracket inside a name' => 'a[b].example',
+    ];
+    $cases = [];
+
+    foreach ($hosts as $name => $host) {
+        $cases[$name] = [$host, 'http'];
+        $cases[$name . ' over https'] = [$host, 'https'];
+    }
+
+    return $cases;
+});
+
+it('refuses a host holding a control byte or a space as Resolve, quoting it escaped, before the resolver and before any address parser sees it', function (string $host, string $scheme, string $quoted): void {
+    $dns = new FakeResolver();
+    $failure = refused(Tasks::run(static fn(): Connection|Failure => dialed(new ForgedUri(new Uri("{$scheme}://127.0.0.1:80/"), $host), $dns)));
+
+    expect($failure->failure)->toBe(NetworkFailure::Resolve)
+        ->and($failure->getMessage())->toContain($quoted)->toContain('control character or a space')
+        ->and(strpbrk($failure->getMessage(), "\0\t\x7f"))->toBeFalse();
+    $dns->assertNothingAsked();
+})->with([
+    'a NUL in a name' => ["a\0b.example", 'http', 'a\x00b.example'],
+    'a NUL in a name over https' => ["a\0b.example", 'https', 'a\x00b.example'],
+    'a NUL in an IPv6 address over https' => ["[::1\0]", 'https', '[::1\x00]'],
+    'a tab' => ["a\tb.example", 'https', 'a\x09b.example'],
+    'a space' => ['a b.example', 'https', 'a b.example'],
+    'DEL' => ["a\x7fb.example", 'http', 'a\x7fb.example'],
+]);
 
 it('refuses a host whose last label is a number, before the resolver, as Resolve', function (string $host, ?string $full, string $scheme = 'http'): void {
     $dns = new FakeResolver();
@@ -472,10 +518,41 @@ it('treats as an address exactly what Tcp::connect() takes as one, so it never h
         'IPv6 with an empty zone' => ['fe80::1%', false],
         'IPv6 with a space in its zone' => ['fe80::1%en 0', false],
         'IPv6 in brackets with a zone' => ["[fe80::1%{$zone}]", false],
+        'an IPvFuture literal' => ['[v1.internal.example]', false],
+        'a name in brackets' => ['[localhost]', false],
+        'IPv6 with a NUL' => ["::1\0", false],
         'IPv4 with a zone' => ["127.0.0.1%{$zone}", false],
         'IPv4 with a leading zero' => ['0177.0.0.1', false],
         'IPv4 written short' => ['127.1', false],
         'a name' => ['localhost', false],
         'empty' => ['', false],
     ];
+});
+
+it('builds no TlsClient and gives no certificate host for a host the dial refuses, failing as Resolve with the dial\'s reason and never with a PHP error', function (string $host, string $reason): void {
+    $outcomes = [];
+
+    foreach ([static fn(): mixed => TlsClients::of(new Tls(), $host, []), static fn(): mixed => TlsClients::certificateHost($host)] as $call) {
+        try {
+            $call();
+            $outcomes[] = 'accepted';
+        } catch (Failure $failure) {
+            $outcomes[] = [$failure->failure, str_contains($failure->getMessage(), $reason)];
+        }
+    }
+
+    expect($outcomes)->toBe([[NetworkFailure::Resolve, true], [NetworkFailure::Resolve, true]]);
+})->with([
+    'a NUL' => ["a\0b.example", 'control character'],
+    'a NUL in an IPv6 address' => ["::1\0", 'control character'],
+    'an IPvFuture literal' => ['[v1.internal.example]', 'brackets hold only an IPv6 address'],
+    'brackets around an IPv4 address' => ['[127.0.0.1]', 'brackets hold only an IPv6 address'],
+    'an opening bracket alone' => ['[::1', 'brackets hold only an IPv6 address'],
+]);
+
+it('reads a bracketed IPv6 host for TLS as the dial does: no server name, and the address without brackets or zone for the certificate', function (): void {
+    expect(TlsClients::of(new Tls(), '[::1]', [])->name)->toBeNull()
+        ->and(TlsClients::certificateHost('[::1]'))->toBe('::1')
+        ->and(TlsClients::certificateHost('fe80::1%en0'))->toBe('fe80::1')
+        ->and(TlsClients::of(new Tls(), 'example.com', [])->name)->toBe('example.com');
 });

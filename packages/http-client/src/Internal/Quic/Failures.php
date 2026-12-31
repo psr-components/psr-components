@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PsrComponents\Http\Client\Internal\Quic;
 
 use Closure;
-use PsrComponents\Http\Client\Internal\Io\Dial;
+use PsrComponents\Http\Client\Internal\Host;
 use PsrComponents\Http\Client\Internal\Io\Failure;
 use PsrComponents\Http\Client\Internal\Quic\Php\TransportError;
 use PsrComponents\Http\Client\Internal\Tls13\Alert;
@@ -98,7 +98,7 @@ final class Failures
 
     public static function undialable(string $address, int $port): ?Failure
     {
-        if (!Dial::address($address)) {
+        if (!Host::address($address)) {
             return new Failure(NetworkFailure::Connect, sprintf('a QUIC transport connects to an IP address, written without brackets and with an optional zone after %% on IPv6, and was handed "%s": resolve a host name before handing it over', addcslashes($address, "\0..\37\177")));
         }
 

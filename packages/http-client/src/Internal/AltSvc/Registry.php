@@ -8,6 +8,7 @@ use Exception;
 use Psr\Clock\ClockInterface;
 use Psr\SimpleCache\CacheInterface;
 use PsrComponents\Clock\SystemClock;
+use PsrComponents\Http\Client\Internal\Host;
 
 /**
  * @internal
@@ -90,9 +91,9 @@ final class Registry
             return false;
         }
 
-        $host = strtolower(trim(substr($origin, 8, $separator - 8), '[]'));
+        $host = Host::of(substr($origin, 8, $separator - 8));
 
-        return $alternative->host === '' || strtolower($alternative->host) === $host;
+        return $host !== null && ($alternative->host === '' || strtolower($alternative->host) === strtolower($host));
     }
 
     private function now(): int
