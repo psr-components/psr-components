@@ -60,7 +60,12 @@ final class Udp
 
         $peer = $this->peer;
         $socket = $this->socket;
-        $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
+
+        if ($timeout === 0 || $timeout === 0.0) {
+            return $socket->free(true) && $this->via->send($strand, $socket, $datagram, $peer, 0);
+        }
+
+        $until = self::until($timeout);
 
         if (!$socket->begin($strand, true, $until)) {
             return false;
@@ -75,7 +80,34 @@ final class Udp
 
     public function receive(int $limit = 65_535, float|int|null $timeout = null, ?Condition $or = null): ?string
     {
-        return $this->receiveFrom($limit, $timeout, $or)[0] ?? null;
+        $strand = Loop::strand();
+
+        if (!$strand instanceof Strand) {
+            return Loop::outside(fn(): ?string => $this->receive($limit, $timeout, $or));
+        }
+
+        if ($limit < 1 || $limit > 65_535) {
+            throw new InvalidOption('limit', sprintf('must be from 1 to 65535, not %d', $limit));
+        }
+
+        $socket = $this->socket;
+        $queue = $or?->waiters;
+
+        if ($timeout === 0 || $timeout === 0.0) {
+            return $socket->free(false) ? $this->via->receive($strand, $socket, $limit, 0, $queue) : null;
+        }
+
+        $until = self::until($timeout);
+
+        if (!$socket->begin($strand, false, $until, $queue)) {
+            return null;
+        }
+
+        try {
+            return $this->via->receive($strand, $socket, $limit, $until, $queue);
+        } finally {
+            $socket->end(false);
+        }
     }
 
     /** @return array{string, string}|null */
@@ -93,14 +125,14 @@ final class Udp
 
         $socket = $this->socket;
         $queue = $or?->waiters;
-        $until = $timeout === null ? null : Socket::deadline(Options::nanoseconds('timeout', $timeout));
+        $until = self::until($timeout);
 
         if (!$socket->begin($strand, false, $until, $queue)) {
             return null;
         }
 
         try {
-            return $this->via->receive($strand, $socket, $limit, $until, $queue);
+            return $this->via->receiveFrom($strand, $socket, $limit, $until, $queue);
         } finally {
             $socket->end(false);
         }
@@ -109,6 +141,11 @@ final class Udp
     public function close(): void
     {
         $this->socket->close();
+    }
+
+    private static function until(float|int|null $timeout): ?int
+    {
+        return $timeout === null ? null : ($timeout === 0 || $timeout === 0.0 ? 0 : Socket::deadline(Options::nanoseconds('timeout', $timeout)));
     }
 
     private static function open(Endpoint $at, bool $reusePort): self

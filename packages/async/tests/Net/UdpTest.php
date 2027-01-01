@@ -704,3 +704,83 @@ it('works outside a runtime', function (): void {
     $client->close();
     $server->close();
 });
+
+it('answers null from a receive and a receiveFrom with a zero timeout while another task waits to receive, and from a receiveFrom whose timeout passes behind it', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $udp = Udp::bind('127.0.0.1', 0);
+        $sender = Udp::bind('127.0.0.1', 0);
+        $holding = $scope->spawn(static fn(): ?string => $udp->receive(timeout: 2));
+        Task::pass();
+        $seen = [$udp->receive(timeout: 0), $udp->receiveFrom(timeout: 0), $udp->receiveFrom(timeout: 0.02)];
+        $sender->send('late', $udp->local);
+        $seen[] = $holding->await();
+        $udp->close();
+        $sender->close();
+
+        return $seen;
+    }, timeout: 4));
+
+    expect($seen)->toBe([null, null, null, 'late']);
+})->with(Binds::runners());
+
+it('answers false from a send with a zero timeout and from a send whose timeout passes while another send holds the turn, and throws SocketClosed from a send with a zero timeout on a closed socket', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $via = Loop::strand()?->loop->operations();
+
+        if (!$via instanceof ScriptedOperations) {
+            return [];
+        }
+
+        $released = new Condition();
+        $via->sending = static function (string $datagram) use ($released): void {
+            if ($datagram === 'holds the turn') {
+                $released->wait(1);
+            }
+        };
+        $udp = Udp::bind('127.0.0.1', 0);
+        $other = Udp::bind('127.0.0.1', 0);
+        $holding = $scope->spawn(static fn(): bool => $udp->send('holds the turn', $other->local, timeout: 2));
+        Task::pass();
+        $seen = [$udp->send('now', $other->local, timeout: 0), $udp->send('soon', $other->local, timeout: 0.02)];
+        $released->wake();
+        $seen[] = $holding->await();
+        $udp->close();
+
+        try {
+            $udp->send('closed', $other->local, timeout: 0);
+            $seen[] = 'sent';
+        } catch (SocketClosed $closed) {
+            $seen[] = $closed::class;
+        }
+
+        $other->close();
+
+        return $seen;
+    }, timeout: 4));
+
+    expect($seen)->toBe([false, false, true, SocketClosed::class]);
+})->with(Scripted::runners());
+
+it('gives another task a turn once a task sending datagrams with a timeout has spent its budget', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $udp = Udp::bind('127.0.0.1', 0);
+        $other = Udp::bind('127.0.0.1', 0);
+        $sent = 0;
+        $at = null;
+        $scope->spawn(static function () use (&$sent, &$at): void {
+            $at = $sent;
+        });
+
+        while ($sent < Loop::BUDGET * 2) {
+            $udp->send('x', $other->local, timeout: 1);
+            ++$sent;
+        }
+
+        $udp->close();
+        $other->close();
+
+        return [$at, $sent];
+    }, timeout: 4));
+
+    expect($seen)->toBe([Loop::BUDGET - 1, Loop::BUDGET * 2]);
+})->with(Binds::runners());

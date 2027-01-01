@@ -79,22 +79,31 @@ final class Socket
         return Loop::after($clock instanceof Loop ? $clock->now() : hrtime(true), $nanoseconds);
     }
 
-    public function begin(Strand $strand, bool $write, ?int $until, ?Queue $or = null): bool
+    public function free(bool $write): bool
     {
         if ($this->closed) {
             throw new SocketClosed();
         }
 
-        $queue = $write ? $this->writers : $this->readers;
-        $holder = $write ? $this->writing : $this->reading;
-        $free = !$holder instanceof Strand && !$queue->head instanceof Waiter;
+        return $write
+            ? !$this->writing instanceof Strand && !$this->writers->head instanceof Waiter
+            : !$this->reading instanceof Strand && !$this->readers->head instanceof Waiter;
+    }
+
+    public function begin(Strand $strand, bool $write, ?int $until, ?Queue $or = null): bool
+    {
+        $free = $this->free($write);
 
         if ($until === 0) {
             if (!$free) {
                 return false;
             }
 
-            $this->hold($write, $strand);
+            if ($write) {
+                $this->writing = $strand;
+            } else {
+                $this->reading = $strand;
+            }
 
             return true;
         }
@@ -103,24 +112,32 @@ final class Socket
             throw new Cancelled();
         }
 
-        $held = false;
+        $loop = $strand->loop;
 
-        try {
-            if (!$free) {
-                if (!$this->await($strand, $queue, $until, $or)) {
-                    $this->ensureOpen();
-
-                    return false;
-                }
-            } elseif ($write) {
+        if ($free) {
+            if ($write) {
                 $this->writing = $strand;
             } else {
                 $this->reading = $strand;
             }
 
-            $loop = $strand->loop;
+            if (--$loop->budget > 0) {
+                return true;
+            }
+        }
 
-            if (--$loop->budget <= 0) {
+        $held = false;
+
+        try {
+            if (!$free) {
+                if (!$this->await($strand, $write ? $this->writers : $this->readers, $until, $or)) {
+                    $this->ensureOpen();
+
+                    return false;
+                }
+
+                --$loop->budget;
+            } else {
                 $loop->pass();
             }
 

@@ -101,7 +101,8 @@ final class PhpQuicConnection implements QuicConnection
 
         for ($handled = 0; $handled < self::DATAGRAMS_PER_PROCESS; ++$handled) {
             try {
-                $datagram = $this->next();
+                $datagram = $this->kept ?? $this->datagrams->receive();
+                $this->kept = null;
             } catch (Failure $unreachable) {
                 $this->unreachable($unreachable);
                 $this->live();
@@ -249,14 +250,6 @@ final class PhpQuicConnection implements QuicConnection
     public function closed(): bool
     {
         return ($this->failure ?? $this->core->failure()) instanceof Failure;
-    }
-
-    private function next(): ?string
-    {
-        $datagram = $this->kept ?? $this->datagrams->receive();
-        $this->kept = null;
-
-        return $datagram;
     }
 
     private function receiving(): Core

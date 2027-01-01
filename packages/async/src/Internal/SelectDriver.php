@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Async\Internal;
 
+use Closure;
 use Override;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
 use PsrComponents\Async\Exceptions\InvalidOption;
@@ -36,6 +37,9 @@ final class SelectDriver implements Driver
     private int $watching = 0;
 
     private ?Operations $operations = null;
+
+    /** @var (Closure(): bool)|null */
+    private static ?Closure $quiet = null;
 
     #[Override]
     public function watch(mixed $stream, bool $write, object $waiter, bool $blocked = false): void
@@ -105,7 +109,7 @@ final class SelectDriver implements Driver
         $read = [$stream];
         $write = null;
         $except = null;
-        set_error_handler(static fn(): bool => true);
+        set_error_handler(self::$quiet ??= static fn(): bool => true);
 
         try {
             $ready = stream_select($read, $write, $except, 0);

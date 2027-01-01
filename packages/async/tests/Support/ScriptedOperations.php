@@ -73,9 +73,15 @@ final class ScriptedOperations implements Operations
     }
 
     #[Override]
-    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?string
     {
         return $this->inner->receive($strand, $socket, $limit, $until, $or);
+    }
+
+    #[Override]
+    public function receiveFrom(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    {
+        return $this->inner->receiveFrom($strand, $socket, $limit, $until, $or);
     }
 
     #[Override]
