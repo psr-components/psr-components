@@ -39,10 +39,10 @@ final class NameServer
      * @param Closure(self): T $body
      * @return T
      */
-    public static function serve(Closure $script, Closure $body, string $address = '127.0.0.1', int $port = 0): mixed
+    public static function serve(Closure $script, Closure $body, string $address = '127.0.0.1', int $port = 0, ?Listener $listener = null): mixed
     {
-        return Scope::open(static function (Scope $scope) use ($script, $body, $address, $port): mixed {
-            [$listener, $udp] = self::bind($address, $port);
+        return Scope::open(static function (Scope $scope) use ($script, $body, $address, $port, $listener): mixed {
+            [$listener, $udp] = $listener instanceof Listener ? [$listener, Udp::bind($address, (int) $listener->port)] : self::bind($address, $port);
             $server = new self($address, (int) $listener->port, $script);
             $scope->spawn(static function () use ($server, $udp): void {
                 $server->datagrams($udp);
@@ -59,6 +59,14 @@ final class NameServer
                 $listener->close();
             }
         }, timeout: 10);
+    }
+
+    public static function reserve(string $address = '127.0.0.1'): Listener
+    {
+        [$listener, $udp] = self::bind($address, 0);
+        $udp->close();
+
+        return $listener;
     }
 
     /** @return array{Listener, Udp} */
