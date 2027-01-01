@@ -9,6 +9,7 @@ use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
+use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Clock\Testing\FakeClock;
 use PsrComponents\Dns\Events\QuestionAnswered;
 use PsrComponents\Dns\Exceptions\InvalidName;
@@ -670,3 +671,48 @@ it('reads no answer from a shared cache that a resolver with other servers wrote
 
     expect($seen)->toBe([['192.0.2.1'], ['192.0.2.2'], ['192.0.2.1'], 1, 1]);
 })->with(Backends::runners());
+
+it('asks its only server again at the next lookup after every try found it could not be reached, and gets the answer once the server listens', function (Closure $path, string $reason, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static function (): array {
+        $socket = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($socket->local, ':'), 1);
+        $socket->close();
+        $dns = new Resolver(servers: ["127.0.0.1:{$port}"], serverTimeout: 5, attempts: 2, hosts: false);
+        $first = resolverAttempt(static fn(): array => $dns->query('example.com', Type::A));
+
+        return NameServer::serve(
+            static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+            static fn(NameServer $server): array => [
+                $first instanceof LookupFailed ? array_column($first->tries, 'outcome') : resolverSeen($first),
+                resolverSeen(resolverAttempt(static fn(): array => array_map(static fn(RecordInterface $record): string => $record instanceof A ? $record->address : '', $dns->query('example.com', Type::A)))),
+                count($server->asked),
+            ],
+            port: $port,
+        );
+    }));
+
+    expect($seen)->toBe([['cannot be reached', 'cannot be reached'], ['192.0.2.1'], 1]);
+})->with(Paths::both())->with(Backends::runners());
+
+it('remembers a failure for 5 s when a try other than one that could not reach its server is among its tries, with a serverTimeout of 50 ms for the silent one', function (Closure $path, string $reason, Closure $run, Closure $script, string $outcome): void {
+    $seen = $path(static fn(): array => $run(static fn(): array => NameServer::serve($script, static function (NameServer $server) use ($outcome): array {
+        $socket = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($socket->local, ':'), 1);
+        $socket->close();
+        $dns = new Resolver(servers: [$server->server, "127.0.0.1:{$port}"], serverTimeout: 0.05, attempts: 1, hosts: false);
+        $first = resolverAttempt(static fn(): array => $dns->query('example.com', Type::A));
+        $again = resolverAttempt(static fn(): array => $dns->query('example.com', Type::A));
+
+        return [
+            $first instanceof LookupFailed ? array_column($first->tries, 'outcome') : resolverSeen($first),
+            $again === $first,
+            count($server->asked),
+            $outcome,
+        ];
+    })));
+
+    expect($seen)->toBe([[$seen[3], 'cannot be reached'], true, 1, $seen[3]]);
+})->with(Paths::both())->with(Backends::runners())->with([
+    'refused by its answer' => [static fn(Query $query): string => $query->reply()->rcode(5)->bytes(), 'refused'],
+    'silent for its 50 ms' => [static fn(Query $query): ?string => null, 'no reply'],
+]);

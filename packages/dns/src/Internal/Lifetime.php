@@ -27,6 +27,7 @@ final class Lifetime
         if ($failure instanceof Throwable || !$reply instanceof Message) {
             return match (true) {
                 $failure instanceof LookupTimedOut => self::SILENT,
+                $failure instanceof LookupFailed && $failure->tries !== [] && array_all($failure->tries, static fn(array $try): bool => $try['outcome'] === Trace::UNREACHABLE) => 0,
                 $failure instanceof LookupFailed => self::FAILED,
                 default => 0,
             };
