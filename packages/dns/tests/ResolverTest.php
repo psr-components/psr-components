@@ -674,10 +674,8 @@ it('reads no answer from a shared cache that a resolver with other servers wrote
 
 it('asks its only server again at the next lookup after every try found it could not be reached, and gets the answer once the server listens', function (Closure $path, string $reason, Closure $run): void {
     $seen = $path(static fn(): array => $run(static function (): array {
-        $socket = Udp::bind('127.0.0.1', 0);
-        $port = (int) substr((string) strrchr($socket->local, ':'), 1);
-        $socket->close();
-        $dns = new Resolver(servers: ["127.0.0.1:{$port}"], serverTimeout: 5, attempts: 2, hosts: false);
+        $listener = NameServer::reserve();
+        $dns = new Resolver(servers: ["127.0.0.1:{$listener->port}"], serverTimeout: 5, attempts: 2, hosts: false);
         $first = resolverAttempt(static fn(): array => $dns->query('example.com', Type::A));
 
         return NameServer::serve(
@@ -687,7 +685,7 @@ it('asks its only server again at the next lookup after every try found it could
                 resolverSeen(resolverAttempt(static fn(): array => array_map(static fn(RecordInterface $record): string => $record instanceof A ? $record->address : '', $dns->query('example.com', Type::A)))),
                 count($server->asked),
             ],
-            port: $port,
+            listener: $listener,
         );
     }));
 
