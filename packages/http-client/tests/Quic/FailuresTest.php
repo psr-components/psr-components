@@ -18,8 +18,8 @@ it('builds the failures only the extension reports', function (): void {
         ->and(Failures::dial('::1', 443, 'x')->failure)->toBe(NetworkFailure::Connect);
 });
 
-it('says that the descriptor limit of the PHP QUIC transport is PHP 8.5\'s', function (): void {
-    expect(Failures::descriptorLimit()->getMessage())->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open, or set http3: Http3::Off')
+it('says that the descriptor limit of the PHP QUIC transport is stream_select()\'s, and where the runtime waits with Io\\Poll instead', function (): void {
+    expect(Failures::descriptorLimit()->getMessage())->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows), or set http3: Http3::Off')
         ->and(Failures::descriptorLimit()->failure)->toBe(NetworkFailure::Connect);
 });
 

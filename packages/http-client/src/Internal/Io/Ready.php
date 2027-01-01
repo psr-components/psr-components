@@ -30,7 +30,7 @@ final readonly class Ready
     private static function failure(DescriptorLimit|InvalidOption $error): Failure|InvalidOption
     {
         if ($error instanceof DescriptorLimit) {
-            return new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
+            return new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)', $error->limit), previous: $error);
         }
 
         return $error->option === 'stream' ? new Failure(NetworkFailure::Closed, 'the socket was closed before the client could wait on it', previous: $error) : $error;

@@ -151,7 +151,7 @@ final readonly class Dial
                 ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish: %s, or check that the server speaks TLS on port %d', $host, $this->within($left), $port), previous: $error)
                 : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open: %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, $this->within($left), self::answers($error->answers)), previous: $error);
         } catch (DescriptorLimit $error) {
-            throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
+            throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)', $error->limit), previous: $error);
         } catch (TlsFailed $error) {
             throw new Failure(NetworkFailure::Tls, $error->legacy
                 ? sprintf('the TLS handshake with %s failed (%s). The server ended it with a handshake failure, so it may offer only older TLS 1.2 suites: upgrade the server if you can, or pass tls: new Tls(legacy: true)', $host, $error->reason)

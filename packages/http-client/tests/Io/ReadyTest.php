@@ -58,7 +58,7 @@ it('says why stream_select() cannot watch a descriptor numbered 1,024 or higher'
     });
 
     expect($failure?->failure)->toBe(NetworkFailure::Connect)
-        ->and($failure?->getMessage())->toBe('the socket has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open');
+        ->and($failure?->getMessage())->toBe('the socket has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)');
 })->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
 
 it('watches a descriptor numbered 1,024 or higher on Io\Poll', function (): void {
