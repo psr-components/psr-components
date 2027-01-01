@@ -25,8 +25,6 @@ final class PollDriver implements Driver
 
     private const array STREAMS = ['resource (stream)' => true, 'resource (persistent stream)' => true];
 
-    private const array EVENTS = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
-
     private const array UNPOLLABLE = [0o100000 => true, 0o020000 => true, 0o060000 => true];
 
     private const array FILES = ['STDIO' => true, 'TEMP' => true];
@@ -45,6 +43,9 @@ final class PollDriver implements Driver
     private readonly Duration $bound;
 
     private readonly bool $foresees;
+
+    /** @var array{1: list<Event>, 2: list<Event>, 3: list<Event>} */
+    private readonly array $interests;
 
     /** @var array<int, resource|closed-resource> */
     private array $streams = [];
@@ -75,6 +76,7 @@ final class PollDriver implements Driver
         $this->zero = Duration::fromNanoseconds(0);
         $this->bound = Duration::fromNanoseconds(self::BOUND);
         $this->foresees = $family !== 'Linux';
+        $this->interests = [1 => [Event::Read], 2 => [Event::Write], 3 => [Event::Read, Event::Write]];
     }
 
     #[Override]
@@ -277,7 +279,7 @@ final class PollDriver implements Driver
             if ($events === 0) {
                 unset($this->streams[$id]);
             } elseif (is_resource($this->streams[$id])) {
-                $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), self::EVENTS[$events], $id);
+                $this->watchers[$id] = $context->add(new StreamPollHandle($this->streams[$id]), $this->interests[$events], $id);
                 $this->masks[$id] = $events;
             }
         }
@@ -290,7 +292,7 @@ final class PollDriver implements Driver
     {
         $this->context();
         $asking = $this->asking ??= new Context();
-        $watcher = $asking->add(new StreamPollHandle($stream), self::EVENTS[1]);
+        $watcher = $asking->add(new StreamPollHandle($stream), $this->interests[1]);
 
         try {
             return $asking->wait($this->zero) !== [];
@@ -314,7 +316,7 @@ final class PollDriver implements Driver
             return;
         }
 
-        $watcher->modifyEvents(self::EVENTS[3]);
+        $watcher->modifyEvents($this->interests[3]);
         $this->masks[$id] = 3;
     }
 
@@ -358,7 +360,7 @@ final class PollDriver implements Driver
         }
 
         try {
-            $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), self::EVENTS[$events], $id);
+            $this->watchers[$id] = @$context->add(new StreamPollHandle($stream), $this->interests[$events], $id);
             $this->masks[$id] = $events;
         } catch (InvalidHandleException) {
             throw new InvalidOption('stream', 'cannot be watched for readiness, since it has no descriptor the operating system can poll; pass a socket, a pipe or a file');
@@ -382,7 +384,7 @@ final class PollDriver implements Driver
             if ($events === 0) {
                 $watcher->remove();
             } else {
-                $watcher->modifyEvents(self::EVENTS[$events]);
+                $watcher->modifyEvents($this->interests[$events]);
             }
         }
 
