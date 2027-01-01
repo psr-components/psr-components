@@ -2236,12 +2236,13 @@ The package's own client keeps the answers it gets, in memory and, when `cache` 
 
 #### How long an answer is kept
 
-| Answer                                        | Kept for                                                                                                                              |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Records                                       | the smallest TTL among them and the aliases that led to them, at most 86,400 seconds                                                  |
-| No such name, or nothing of that type         | the smaller of the SOA record's TTL and its minimum field, at most 3,600 seconds, and not at all when the reply has no SOA (RFC 2308) |
-| Every server failed (`LookupFailed`)          | 5 seconds, in memory only                                                                                                             |
-| Every server stayed silent (`LookupTimedOut`) | 1 second, in memory only                                                                                                              |
+| Answer                                                           | Kept for                                                                                                                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Records                                                          | the smallest TTL among them and the aliases that led to them, at most 86,400 seconds                                                  |
+| No such name, or nothing of that type                            | the smaller of the SOA record's TTL and its minimum field, at most 3,600 seconds, and not at all when the reply has no SOA (RFC 2308) |
+| Every server failed (`LookupFailed`)                             | 5 seconds, in memory only                                                                                                             |
+| Every try found its server could not be reached (`LookupFailed`) | not at all                                                                                                                            |
+| Every server stayed silent (`LookupTimedOut`)                    | 1 second, in memory only                                                                                                              |
 
 A TTL of 0 is not kept, and a TTL with its top bit set counts as 0 (RFC 2181). A remembered failure is thrown again, the same exception, until its seconds have passed. Time is the resolver's PSR-20 clock, the `clock` argument and the system's otherwise, so a test that hands the resolver a `FakeClock` and advances it sees an answer expire with no real wait. An answer is never served past its TTL.
 
@@ -2278,7 +2279,7 @@ The key is `dns.` followed by 40 hex characters of SHA-256 over the servers in f
 
 A value read back counts only when it is of that shape and version, names the same servers and the same question, expires within a day and has not expired, and has records that read, each owned by a name written as a reply gives it and of the type asked (any type for `Type::Any`), and no more of them than one reply of 65,535 bytes can carry; anything else is a miss. A hit's TTLs count from the second in `at`, so a record written with 300 seconds and read 100 seconds later has 200, no record has more than is left before `expires`, and it is copied into memory until `expires` or its shortest record runs out, whichever comes first, so a value written by a clock ahead of the resolver's never gives a record a TTL below 1. A `CacheException` from the cache is a miss on reading and is ignored on writing, where the answer is still kept in memory.
 
-**Never shared:** failures and timeouts, which stay in memory for their 5 seconds and 1 second, and everything a system service answers, which is not cached at all.
+**Never shared:** failures and timeouts, which stay in memory for their 5 seconds and 1 second, or not at all when every try found its server could not be reached, and everything a system service answers, which is not cached at all.
 
 Whoever can write an entry under these keys chooses what the resolver answers, for up to a day, so give it a cache only the app writes.
 
@@ -2437,7 +2438,7 @@ Three clocks are at work, and each decides something else.
 
 The system reports a refused port to the socket a query was sent on, and the client reads that report: it asks the next server at once, and asks that one after the others for 30 seconds, with one `warning`. A lookup whose only server refuses throws `LookupFailed` in milliseconds, with no pause between tries, as glibc's and Go's resolvers do. A server that is silent for its whole `serverTimeout` still costs it, and a lookup that only silent servers meet throws `LookupTimedOut`.
 
-The report is not authenticated. Forging one costs a guess at the query's source port and gains only that this lookup asks the next server. Async's [sockets documentation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md#limits) describes the false report a socket can give without ext-sockets.
+The report is not authenticated. Forging one costs a guess at the query's source port for each try, since each try sends from a socket of its own. Where another server is left, it gains that this lookup asks that server at once and that every lookup of the resolver asks the reported one after the others for 30 seconds. Where none is, the lookup fails with `LookupFailed`. Nothing false is ever answered, and a failure whose every try found its server could not be reached is not remembered, so the next lookup asks again. Async's [sockets documentation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md#limits) describes the false report a socket can give without ext-sockets.
 
 #### Runtimes and forks
 
