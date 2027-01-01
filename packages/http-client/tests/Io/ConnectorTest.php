@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Psr\Http\Message\UriInterface;
 use PsrComponents\Async\Exceptions\ForeignSuspension;
+use PsrComponents\Async\Io;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Scripted;
@@ -374,10 +375,10 @@ it('closes a QUIC connection whose task is torn down during its handshake, sendi
                         $dialed = $quic;
                     });
                 });
-                Task::sleep(0.05);
-
-                while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
-                    ++$before;
+                while (Io::readable($peer, $before === 0 ? 5 : 0.1)) {
+                    while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
+                        ++$before;
+                    }
                 }
 
                 Fiber::suspend();
@@ -389,8 +390,10 @@ it('closes a QUIC connection whose task is torn down during its handshake, sendi
 
     $after = 0;
 
-    while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
-        ++$after;
+    if (Io::readable($peer, 2)) {
+        while (((string) stream_socket_recvfrom($peer, 65_535)) !== '') {
+            ++$after;
+        }
     }
 
     fclose($peer);
