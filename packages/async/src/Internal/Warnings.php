@@ -20,7 +20,6 @@ final class Warnings
     /** @var (Closure(int, string): bool)|null */
     private static ?Closure $handler = null;
 
-
     public static function exhausted(string $message): bool
     {
         return preg_match('/open files|file descriptors|buffer space|memory/', $message) === 1;
