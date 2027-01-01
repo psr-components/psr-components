@@ -108,7 +108,7 @@ With the extension loaded, a caller can observe these differences:
 ## Limits of this version
 
 - QUIC connects to the first address the client's `resolver` returns for the host, where TCP tries every address.
-- On PHP 8.5, an HTTP/3 connection whose UDP socket is numbered 1,024 or higher fails on either transport, because the client waits on it with `stream_select()`, as it does on Windows on every PHP version. With `Http3::Negotiate` the request then goes over TCP. PHP 8.6 lifts this limit on both transports.
+- On PHP 8.5, and on Windows on every PHP version, an HTTP/3 connection whose UDP socket is numbered 1,024 or higher fails on either transport, because the client waits on it with `stream_select()`. With `Http3::Negotiate` the request then goes over TCP. PHP 8.6 lifts this limit on both transports, except on Windows.
 - Datagrams are 1,200 bytes.
 - There is no 0-RTT and no connection migration.
 - There are no proxies.
