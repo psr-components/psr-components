@@ -65,7 +65,7 @@ final class Failures
 
     public static function descriptorLimit(): Failure
     {
-        return new Failure(NetworkFailure::Connect, 'the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open, or set http3: Http3::Off');
+        return new Failure(NetworkFailure::Connect, 'the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows), or set http3: Http3::Off');
     }
 
     public static function idle(int $nanoseconds, bool $replied): Failure

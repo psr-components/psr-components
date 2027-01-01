@@ -37,7 +37,7 @@ it('says why a socket numbered 1,024 or higher cannot be used on PHP 8.5', funct
 
     expect($error?->failure)->toBe(NetworkFailure::Connect)
         ->and($error?->sent)->toBeFalse()
-        ->and($error?->reason)->toBe('the socket has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open');
+        ->and($error?->reason)->toBe('the socket has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)');
 })->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
 
 it('sends over a socket numbered 1,024 or higher on PHP 8.6', function (): void {
@@ -61,7 +61,7 @@ it('says why the PHP QUIC transport cannot use a UDP socket numbered 1,024 or hi
 
     expect($error?->failure)->toBe(NetworkFailure::Connect)
         ->and($error?->sent)->toBeFalse()
-        ->and($error?->reason)->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open, or set http3: Http3::Off');
+        ->and($error?->reason)->toBe('the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows), or set http3: Http3::Off');
 })->skip(extension_loaded('psr_http'), 'The psr_http extension carries QUIC instead of the PHP transport.')->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
 
 it('sends over HTTP/3 on a UDP socket numbered 1,024 or higher on PHP 8.6, on the PHP transport', function (): void {
