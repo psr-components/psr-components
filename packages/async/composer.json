@@ -37,7 +37,7 @@
   "suggest": {
     "ext-openssl": "Secures connections with TLS: Connection::secure() and Tcp::connect() with a TlsClient",
     "ext-pcntl": "Waits for signals: Signals",
-    "ext-sockets": "Keeps a UDP port bound without reusePort exclusive on PHP 8.5, where PHP otherwise sets SO_REUSEADDR on every UDP bind: on Linux another process can bind the same port, and on macOS a wildcard bind succeeds beside a specific one, and reads a connected UDP socket in one system call, naming the system's error when a peer cannot be reached"
+    "ext-sockets": "Keeps a UDP port bound without reusePort exclusive on PHP 8.5, where PHP otherwise sets SO_REUSEADDR on every UDP bind: on Linux another process can bind the same port, and on macOS a wildcard bind succeeds beside a specific one, and, from a connected UDP socket's second receive on, reads it in one system call, naming the system's error when a peer cannot be reached"
   },
   "autoload": {
     "psr-4": {

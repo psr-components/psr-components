@@ -65,7 +65,7 @@ it('names no system error for a report that a connected socket\'s first receive 
     expect([$imported, $reason])->toBe([false, Paths::UNKNOWN]);
 })->with(['waiting' => [1], 'at timeout 0' => [0]])->with(Backends::runners())->skip(!extension_loaded('sockets'), 'ext-sockets is not loaded');
 
-it('names the system\'s error for a report that a connected socket\'s second or a later receive finds with ext-sockets, from a receive that waits and from receive(timeout: 0), and sends through the socket its second receive imported', function (int $before, float|int $timeout, Closure $run): void {
+it('names the system\'s error for a report that a connected socket\'s second or a later receive finds with ext-sockets, from a receive that waits and from receive(timeout: 0), holds the socket imported from its second receive on, and names the system\'s error for a refused send after it', function (int $before, float|int $timeout, Closure $run): void {
     [$imported, $received, $sent] = $run(static function () use ($before, $timeout): array {
         $closed = Udp::bind('127.0.0.1', 0);
         $port = (int) substr((string) strrchr($closed->local, ':'), 1);
