@@ -1339,10 +1339,11 @@ it('never reports a negative time to its next timer', function (Closure $connect
         ->and($after)->toBeGreaterThan(0.0);
 })->with('implementations');
 
-it('reports a refused send as unreachable and drops every other failed send', function (Closure $path, string $reason): void {
+it('reports a refused send as unreachable and drops every other failed send', function (Closure $path, string $reason, Closure $ready): void {
     $port = UdpServer::closedPort();
-    $datagrams = $path(static function () use ($port): UdpDatagrams {
+    $datagrams = $path(static function () use ($port, $ready): UdpDatagrams {
         $datagrams = UdpDatagrams::open(UdpServer::HOST, $port);
+        $ready(ClientSocket::udp($datagrams));
         $datagrams->send(str_repeat('x', 70_000));
         $datagrams->send('first');
 
@@ -1354,9 +1355,9 @@ it('reports a refused send as unreachable and drops every other failed send', fu
         expect($failure->failure)->toBe(NetworkFailure::Connect)
             ->and($failure->getMessage())->toBe(\sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, UdpServer::HOST));
     });
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('returns what read() took and stays usable when the acknowledgement it sends is refused', function (Closure $path, string $reason): void {
+it('returns what read() took and stays usable when the acknowledgement it sends is refused', function (Closure $path): void {
     [$read, $refused, $later] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
@@ -1394,7 +1395,7 @@ it('returns what read() took and stays usable when the acknowledgement it sends 
         ->and($later)->toBe(['read' => '', 'process' => null, 'closed' => false]);
 })->with(Paths::both());
 
-it('keeps every response readable and the connection open when reading the last bytes of one triggers a refused send', function (Closure $path, string $reason): void {
+it('keeps every response readable and the connection open when reading the last bytes of one triggers a refused send', function (Closure $path): void {
     [$bodies, $refused, $outcomes] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
@@ -1443,7 +1444,7 @@ it('keeps every response readable and the connection open when reading the last 
         ->and($outcomes)->toBe(['finished' => true, 'read finished' => '', 'incoming' => [3, 7, 11, 15, 19, 23, 27, 31, 35], 'read partial' => 'partial', 'read partial again' => '', 'process' => null, 'write' => 2, 'closed' => false]);
 })->with(Paths::both());
 
-it('keeps exchanging data after an ICMP error on send or receive once the handshake is done', function (Closure $path, string $reason, bool $onSend): void {
+it('keeps exchanging data after an ICMP error on send or receive once the handshake is done', function (Closure $path, bool $onSend): void {
     [$echoed, $refused, $closed] = $path(static fn(): array => Tasks::run(static function () use ($onSend): array {
         $udp = UdpServer::start();
         $transport = null;
@@ -1479,7 +1480,7 @@ it('keeps exchanging data after an ICMP error on send or receive once the handsh
         ->and($closed)->toBeFalse();
 })->with(Paths::both())->with(['on send' => [true], 'on receive' => [false]]);
 
-it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (Closure $path, string $reason): void {
+it('stays open past a retransmission timeout when the server answers after an ICMP error and only then goes quiet', function (Closure $path): void {
     [$failure, $closed] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;
@@ -1518,7 +1519,7 @@ it('stays open past a retransmission timeout when the server answers after an IC
         ->and($closed)->toBeFalse();
 })->with(Paths::both());
 
-it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (Closure $path, string $reason): void {
+it('reads the datagrams queued behind an ICMP error in the same call once the handshake is done', function (Closure $path): void {
     [$read, $closed] = $path(static fn(): array => Tasks::run(static function (): array {
         $udp = UdpServer::start();
         $transport = null;

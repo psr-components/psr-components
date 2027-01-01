@@ -76,7 +76,7 @@ it('does not mark the origin broken when TCP wins while the QUIC server has answ
         ->and($broken->count)->toBe(0);
 });
 
-it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (Closure $path, string $reason): void {
+it('opens TCP at once and marks the origin broken when nothing listens on the UDP port', function (Closure $path): void {
     $pair = Pair::refused(static fn(int $port): array => [[]]);
     $broken = new Counter();
     $started = hrtime(true);

@@ -51,7 +51,9 @@ final class Socket
 
     public ?string $made = null;
 
-    public ?\Socket $imported = null;
+    public \Socket|false|null $imported = null;
+
+    public bool $received = false;
 
     /** @param resource|null $stream */
     public function __construct(

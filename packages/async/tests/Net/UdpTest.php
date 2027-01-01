@@ -534,7 +534,7 @@ it('refuses a zone the machine does not have', function (Closure $run): void {
     });
 })->with(Binds::runners());
 
-it('accepts an address with a zone', function (Closure $path, string $reason, Closure $run): void {
+it('accepts an address with a zone', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $probe = @stream_socket_server('udp://[fe80::1%lo0]:0', $code, $message, STREAM_SERVER_BIND);
 
     if ($probe === false) {
@@ -542,10 +542,10 @@ it('accepts an address with a zone', function (Closure $path, string $reason, Cl
     }
 
     fclose($probe);
-    $seen = $path(static fn(): array => $run(static function (): array {
+    $seen = $path(static fn(): array => $run(static function () use ($ready): array {
         $server = Udp::bind('fe80::1%lo0', 0);
         $port = (int) substr((string) strrchr($server->local, ':'), 1);
-        $client = Udp::connect('fe80::1%lo0', $port);
+        $client = $ready(Udp::connect('fe80::1%lo0', $port));
         $client->send('zoned', timeout: 1);
         [$datagram, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
         $server->send('direct', '[fe80::1%lo0]:' . substr((string) strrchr($client->local, ':'), 1), timeout: 1);
@@ -556,7 +556,7 @@ it('accepts an address with a zone', function (Closure $path, string $reason, Cl
     }));
 
     expect($seen)->toBe(['zoned', false, true, 'direct', false]);
-})->with(Paths::both())->with(Binds::runners());
+})->with(Paths::all())->with(Binds::runners());
 
 it('refuses a host name, a port out of range and a limit out of range', function (Closure $run): void {
     $seen = $run(static function (): array {

@@ -25,6 +25,13 @@ final class ClientSocket
         return $transport instanceof Udp ? Sockets::stream($transport) : self::extension(self::property($transport, 'connection'));
     }
 
+    public static function udp(QuicConnection|Datagrams $from): Udp
+    {
+        $transport = self::transport($from);
+
+        return $transport instanceof Udp ? $transport : throw new RuntimeException('The extension holds this connection\'s socket, not Net\\Udp.');
+    }
+
     public static function close(QuicConnection $connection): void
     {
         $transport = self::transport($connection);
@@ -39,7 +46,7 @@ final class ClientSocket
     private static function transport(mixed $from): Udp|ExtQuicConnection
     {
         return match (true) {
-            $from instanceof UdpDatagrams => self::udp(self::property($from, 'udp')),
+            $from instanceof UdpDatagrams => self::held(self::property($from, 'udp')),
             $from instanceof PhpQuicConnection => self::transport(self::property($from, 'datagrams')),
             $from instanceof ExtQuicConnection => $from,
             \is_object($from) => self::transport(self::property($from, 'inner')),
@@ -47,7 +54,7 @@ final class ClientSocket
         };
     }
 
-    private static function udp(mixed $udp): Udp
+    private static function held(mixed $udp): Udp
     {
         return $udp instanceof Udp ? $udp : throw new RuntimeException('UdpDatagrams holds no Net\\Udp.');
     }
