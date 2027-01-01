@@ -512,3 +512,22 @@ it('reads a socket reported readable with nothing to read as a report without ex
 
     expect($caught?->reason)->toBe(Paths::UNKNOWN);
 })->with(Readability::onceBeforeAnythingIsThere());
+
+it('answers null from a zero-timeout receive on a connected socket while another task waits to receive, and leaves the datagram to the task that waits', function (Closure $path, string $reason, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1));
+        $waiting = $scope->spawn(static fn(): ?string => $client->receive(timeout: 2));
+        Task::pass();
+        $seen = [$client->receive(timeout: 0)];
+        $peer->send('for the waiting task', $client->local, timeout: 1);
+        $seen[] = $waiting->await();
+        $seen[] = $client->receive(timeout: 0);
+        $peer->close();
+        $client->close();
+
+        return $seen;
+    }, timeout: 4)));
+
+    expect($seen)->toBe([null, 'for the waiting task', null]);
+})->with(Paths::both())->with(Backends::runners());

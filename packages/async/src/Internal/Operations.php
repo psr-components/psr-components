@@ -19,9 +19,12 @@ interface Operations extends Duplex
 
     public function send(Strand $strand, Socket $socket, string $datagram, ?Endpoint $to, ?int $until): bool;
 
+    /** @param int<1, 65535> $limit */
+    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?string;
+
     /**
      * @param int<1, 65535> $limit
      * @return array{string, string}|null
      */
-    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array;
+    public function receiveFrom(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array;
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PsrComponents\Async\Internal;
 
+use Closure;
 use Override;
 use PsrComponents\Async\Exceptions\ConnectFailed;
 use PsrComponents\Async\Exceptions\ConnectionLost;
@@ -33,7 +34,13 @@ final readonly class StreamOperations implements Operations
 
     private const int LONGEST_BACKOFF = 63;
 
-    public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE, private bool $exclusive = PHP_VERSION_ID < 80_600) {}
+    /** @var Closure(): bool */
+    private Closure $quiet;
+
+    public function __construct(private string $family = PHP_OS_FAMILY, private int $patience = ClientHello::PATIENCE, private bool $exclusive = PHP_VERSION_ID < 80_600)
+    {
+        $this->quiet = static fn(): bool => true;
+    }
 
     /** @param resource $stream */
     public function adopt(mixed $stream, ?string $path = null): Socket
@@ -164,23 +171,40 @@ final readonly class StreamOperations implements Operations
     {
         /** @var resource $stream */
         $stream = $socket->stream;
+        $imported = $socket->imported;
         $address = $to instanceof Endpoint && $socket->remote === null ? $to->label : '';
         $fulls = 0;
 
         for (;;) {
-            Warnings::start();
+            if ($imported instanceof \Socket) {
+                set_error_handler($this->quiet);
 
-            try {
-                $sent = stream_socket_sendto($stream, $datagram, 0, $address);
-            } finally {
-                $caught = Warnings::stop();
+                try {
+                    $sent = socket_send($imported, $datagram, strlen($datagram), 0);
+                } finally {
+                    restore_error_handler();
+                }
+
+                if ($sent !== false) {
+                    return true;
+                }
+
+                $warning = socket_strerror(socket_last_error($imported));
+            } else {
+                Warnings::start();
+
+                try {
+                    $sent = stream_socket_sendto($stream, $datagram, 0, $address);
+                } finally {
+                    $caught = Warnings::stop();
+                }
+
+                if (is_int($sent) && $sent >= 0) {
+                    return true;
+                }
+
+                $warning = trim((string) preg_replace('/\A\w+\(\): /', '', array_pop($caught) ?? ''));
             }
-
-            if (is_int($sent) && $sent >= 0) {
-                return true;
-            }
-
-            $warning = trim((string) preg_replace('/\A\w+\(\): /', '', array_pop($caught) ?? ''));
 
             if (Warnings::tooLong($warning)) {
                 throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
@@ -209,23 +233,96 @@ final readonly class StreamOperations implements Operations
     }
 
     #[Override]
-    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    public function receive(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?string
     {
-        /** @var resource $stream */
-        $stream = $socket->stream;
+        if ($socket->remote === null) {
+            return $this->receiveFrom($strand, $socket, $limit, $until, $or)[0] ?? null;
+        }
+
         $reports = $socket->reports;
-        $told = self::heed($strand, $socket, $until, $or);
+        $told = $until === 0 ? false : self::heed($strand, $socket, $until, $or);
 
         if ($told === null) {
             return null;
         }
 
-        if ($socket->imported instanceof \Socket) {
-            return $this->fetch($strand, $socket, $socket->imported, $limit, $until, $or);
+        $imported = $socket->imported;
+
+        if (!$imported instanceof \Socket) {
+            /** @var resource $stream */
+            $stream = $socket->stream;
+
+            for (;;) {
+                $readable = $told ? true : $strand->loop->readable($stream);
+
+                if ($readable === false) {
+                    return null;
+                }
+
+                $datagram = @stream_socket_recvfrom($stream, $limit);
+
+                if ($datagram !== false) {
+                    return $datagram;
+                }
+
+                if ($readable === null) {
+                    return null;
+                }
+
+                if ($socket->reports === $reports) {
+                    throw self::unreachable($socket, self::UNKNOWN);
+                }
+
+                $reports = $socket->reports;
+                $told = self::heed($strand, $socket, $until, $or, true);
+
+                if ($told === null) {
+                    return null;
+                }
+            }
         }
 
-        if ($socket->remote !== null) {
-            return self::hear($strand, $socket, $limit, $until, $or, $told, $reports);
+        for (;;) {
+            set_error_handler($this->quiet);
+
+            try {
+                $length = socket_recv($imported, $datagram, $limit, 0);
+            } finally {
+                restore_error_handler();
+            }
+
+            if ($length !== false) {
+                return self::text($datagram);
+            }
+
+            $error = socket_last_error($imported);
+
+            if ($error !== SOCKET_EWOULDBLOCK) {
+                throw self::unreachable($socket, socket_strerror($error));
+            }
+
+            if ($until === 0 || !$this->wait($strand, $socket, false, $until, $or, true)) {
+                return null;
+            }
+        }
+    }
+
+    #[Override]
+    public function receiveFrom(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or): ?array
+    {
+        $remote = $socket->remote;
+
+        if ($remote !== null) {
+            $datagram = $this->receive($strand, $socket, $limit, $until, $or);
+
+            return $datagram === null ? null : [$datagram, $remote];
+        }
+
+        /** @var resource $stream */
+        $stream = $socket->stream;
+
+        if (self::heed($strand, $socket, $until, $or) === null) {
+            return null;
         }
 
         for (;;) {
@@ -749,78 +846,6 @@ final readonly class StreamOperations implements Operations
         return preg_match('/errno=\d+ (.+)\z/', (string) array_pop($caught), $match) === 1 ? $match[1] : self::UNANSWERED;
     }
 
-    /** @return array{string, string}|null */
-    private static function hear(Strand $strand, Socket $socket, int $limit, ?int $until, ?Queue $or, bool $told, int $reports): ?array
-    {
-        /** @var resource $stream */
-        $stream = $socket->stream;
-
-        for (;;) {
-            $readable = $told ? true : $strand->loop->readable($stream);
-
-            if ($readable === false) {
-                return null;
-            }
-
-            $datagram = @stream_socket_recvfrom($stream, $limit, 0, $from);
-
-            if ($datagram !== false) {
-                return [$datagram, self::text($from)];
-            }
-
-            if ($readable === null) {
-                return null;
-            }
-
-            if ($socket->reports === $reports) {
-                throw self::unreachable($socket, self::UNKNOWN);
-            }
-
-            $reports = $socket->reports;
-            $told = self::heed($strand, $socket, $until, $or, true);
-
-            if ($told === null) {
-                return null;
-            }
-        }
-    }
-
-    /** @return array{string, string}|null */
-    private function fetch(Strand $strand, Socket $socket, \Socket $imported, int $limit, ?int $until, ?Queue $or): ?array
-    {
-        for (;;) {
-            Warnings::start();
-
-            try {
-                $length = socket_recvfrom($imported, $datagram, $limit, 0, $address, $port);
-            } finally {
-                Warnings::stop();
-            }
-
-            if ($length !== false) {
-                return [self::text($datagram), self::sender($address, $port)];
-            }
-
-            $error = socket_last_error($imported);
-            socket_clear_error($imported);
-
-            if ($error !== SOCKET_EWOULDBLOCK) {
-                throw self::unreachable($socket, socket_strerror($error));
-            }
-
-            if (!$this->wait($strand, $socket, false, $until, $or, true)) {
-                return null;
-            }
-        }
-    }
-
-    private static function sender(mixed $address, mixed $port): string
-    {
-        $host = self::text($address);
-
-        return sprintf(str_contains($host, ':') ? '[%s]:%d' : '%s:%d', $host, is_int($port) ? $port : 0);
-    }
-
     private static function heed(Strand $strand, Socket $socket, ?int $until, ?Queue $or, bool $blocked = false): ?bool
     {
         /** @var resource $stream */
@@ -828,13 +853,15 @@ final readonly class StreamOperations implements Operations
 
         if ($until === null) {
             $told = $strand->loop->ready($stream, false, null, $or, $blocked);
-        } elseif ($until !== 0 && $until > hrtime(true)) {
-            $told = $strand->loop->ready($stream, false, $until - hrtime(true), $or, $blocked);
+        } elseif ($until !== 0 && ($left = $until - hrtime(true)) > 0) {
+            $told = $strand->loop->ready($stream, false, $left, $or, $blocked);
         } else {
             return false;
         }
 
-        self::ensureOpen($socket);
+        if ($socket->closed) {
+            throw new SocketClosed();
+        }
 
         return $told || !$or instanceof Queue ? $told : null;
     }
@@ -854,13 +881,15 @@ final readonly class StreamOperations implements Operations
 
         if ($until === null) {
             $ready = $strand->loop->ready($stream, $write, null, $or, $blocked);
-        } elseif ($until > hrtime(true)) {
-            $ready = $strand->loop->ready($stream, $write, $until - hrtime(true), $or, $blocked);
+        } elseif (($left = $until - hrtime(true)) > 0) {
+            $ready = $strand->loop->ready($stream, $write, $left, $or, $blocked);
         } else {
             return false;
         }
 
-        self::ensureOpen($socket);
+        if ($socket->closed) {
+            throw new SocketClosed();
+        }
 
         return $ready || !$or instanceof Queue;
     }

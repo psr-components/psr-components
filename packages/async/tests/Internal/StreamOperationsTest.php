@@ -238,7 +238,7 @@ it('takes a datagram already waiting when a receive\'s deadline passed before it
         $via->send($strand, $a, 'late', Endpoint::peer($b->local), null);
         $arrived = Sockets::arrived($b->stream, 'late');
         $past = hrtime(true) - 1;
-        $seen = [$arrived, $via->receive($strand, $b, 65_535, $past, null)[0] ?? null, $via->receive($strand, $b, 65_535, $past, null)];
+        $seen = [$arrived, $via->receiveFrom($strand, $b, 65_535, $past, null)[0] ?? null, $via->receiveFrom($strand, $b, 65_535, $past, null)];
         $a->close();
         $b->close();
 
