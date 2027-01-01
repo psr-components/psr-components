@@ -82,15 +82,27 @@ it('words a failed connect by the system it runs on', function (string $family, 
 })->with(['Linux' => ['Linux', null], 'Darwin' => ['Darwin', 'refused or unreachable']]);
 
 it('answers null from a TCP connect with a timeout of 0 whose handshake has not finished when it returns, as on macOS loopback, having closed what it opened', function (): void {
-    $listener = stream_socket_server('tcp://127.0.0.1:0');
+    $listener = stream_socket_server('tcp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, stream_context_create(['socket' => ['backlog' => 1]]));
     expect($listener)->not->toBeFalse();
-    $port = (int) substr((string) strrchr((string) stream_socket_get_name($listener, false), ':'), 1);
-    $open = count(get_resources('stream'));
+    $address = (string) stream_socket_get_name($listener, false);
+    $port = (int) substr((string) strrchr($address, ':'), 1);
+    $queued = stream_socket_client("tcp://{$address}", $code, $message, 0, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT);
+    $ready = [$listener];
+    $write = null;
+    $except = null;
+    expect($queued)->not->toBeFalse()->and(stream_select($ready, $write, $except, 5))->toBe(1);
+    $attempts = 0;
 
-    $socket = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): mixed => new StreamOperations()->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', $port, 'address'), 0));
+    do {
+        ++$attempts;
+        $open = count(get_resources('stream'));
+        $socket = new Loop(null, null, 100_000_000, backend: Backend::Select)->run(static fn(): mixed => new StreamOperations()->connect(Loop::strand() ?? throw new LogicException('no task'), Endpoint::tcp('127.0.0.1', $port, 'address'), 0));
+        $socket?->close();
+    } while ($socket !== null && $attempts < 5);
 
     expect($socket)->toBeNull()->and(count(get_resources('stream')))->toBe($open);
 
+    fclose($queued);
     fclose($listener);
 })->skip(PHP_OS_FAMILY !== 'Darwin', 'only macOS loopback leaves a connect unfinished when it returns');
 
