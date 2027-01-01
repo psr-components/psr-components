@@ -43,7 +43,7 @@ function udpDatagramsOver(Udp $udp): UdpDatagrams
     return $datagrams;
 }
 
-it('opens a socket to an IPv6 address it is handed without brackets', function (Closure $path, string $reason): void {
+it('opens a socket to an IPv6 address it is handed without brackets', function (Closure $path, string $reason, Closure $ready): void {
     $peer = @stream_socket_server('udp://[::1]:0', $code, $message, STREAM_SERVER_BIND);
 
     if ($peer === false) {
@@ -52,8 +52,9 @@ it('opens a socket to an IPv6 address it is handed without brackets', function (
 
     $name = (string) stream_socket_get_name($peer, false);
     $port = (int) substr($name, (int) strrpos($name, ':') + 1);
-    [$received, $remote] = $path(static function () use ($peer, $port): array {
+    [$received, $remote] = $path(static function () use ($peer, $port, $ready): array {
         $datagrams = UdpDatagrams::open('::1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $datagrams->send('ping');
         usleep(20_000);
         $received = (string) stream_socket_recvfrom($peer, 64);
@@ -65,9 +66,9 @@ it('opens a socket to an IPv6 address it is handed without brackets', function (
     fclose($peer);
 
     expect([$received, $remote])->toBe(['ping', '[::1]:' . $port]);
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('fails as Connect naming the address when the system cannot use an address, a zone no interface has, since it is handed no name', function (Closure $path, string $reason): void {
+it('fails as Connect naming the address when the system cannot use an address, a zone no interface has, since it is handed no name', function (Closure $path): void {
     $failure = $path(static function (): ?Failure {
         try {
             UdpDatagrams::open('fe80::1%zz9', 443)->close();
@@ -82,7 +83,7 @@ it('fails as Connect naming the address when the system cannot use an address, a
         ->and($failure?->getMessage())->toContain('fe80::1%zz9');
 })->with(Paths::both());
 
-it('refuses a name handed to it as the address before it opens a socket, so nothing reaches localhost on either loopback', function (Closure $path, string $reason): void {
+it('refuses a name handed to it as the address before it opens a socket, so nothing reaches localhost on either loopback', function (Closure $path): void {
     $udp = CountingUdp::start();
     $failure = $path(static function () use ($udp): ?Failure {
         try {
@@ -99,10 +100,11 @@ it('refuses a name handed to it as the address before it opens a socket, so noth
     expect([$failure?->failure, $failure?->getMessage(), $udp->received()])->toBe([NetworkFailure::Connect, NoAddress::handed('localhost'), 0]);
 })->with(Paths::both());
 
-it('fails with nothing-answered from a receive that waits, in under 1 s of its 10 s, when the port is closed', function (Closure $path, string $reason): void {
+it('fails with nothing-answered from a receive that waits, in under 1 s of its 10 s, when the port is closed', function (Closure $path, string $reason, Closure $ready): void {
     $port = udpDatagramsClosedPort();
-    [$failure, $elapsed] = $path(static function () use ($port): array {
+    [$failure, $elapsed] = $path(static function () use ($port, $ready): array {
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $datagrams->send('ping');
         $started = hrtime(true);
 
@@ -120,12 +122,13 @@ it('fails with nothing-answered from a receive that waits, in under 1 s of its 1
 
     expect([$failure?->failure, $failure?->getMessage()])->toBe([NetworkFailure::Connect, 'nothing answered on UDP port ' . $port . ' at 127.0.0.1; set http3: Http3::Off if UDP is blocked'])
         ->and($elapsed)->toBeLessThan(1.0);
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('fails with nothing-answered from a zero-timeout receive or a later send, whichever meets the report', function (Closure $path, string $reason): void {
+it('fails with nothing-answered from a zero-timeout receive or a later send, whichever meets the report', function (Closure $path, string $reason, Closure $ready): void {
     $port = udpDatagramsClosedPort();
-    $failure = $path(static function () use ($port): ?Failure {
+    $failure = $path(static function () use ($port, $ready): ?Failure {
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $until = hrtime(true) + 1_000_000_000;
 
         try {
@@ -146,12 +149,13 @@ it('fails with nothing-answered from a zero-timeout receive or a later send, whi
     });
 
     expect($failure?->getMessage())->toBe(Failures::refused($port, '127.0.0.1')->getMessage());
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('drops a datagram too long to send and goes on sending', function (Closure $path, string $reason): void {
+it('drops a datagram too long to send and goes on sending', function (Closure $path, string $reason, Closure $ready): void {
     [$peer, $port] = udpDatagramsPeer();
-    $path(static function () use ($port): void {
+    $path(static function () use ($port, $ready): void {
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $datagrams->send(str_repeat('x', 70_000));
         $datagrams->send('after');
         $datagrams->close();
@@ -163,9 +167,9 @@ it('drops a datagram too long to send and goes on sending', function (Closure $p
     fclose($peer);
 
     expect($arrived)->toBe('after');
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('drops a datagram, without suspending or throwing, while another task holds the write side of its full socket', function (Closure $path, string $reason): void {
+it('drops a datagram, without suspending or throwing, while another task holds the write side of its full socket', function (Closure $path): void {
     [$threw, $turns, $arrived] = $path(static fn(): array => Tasks::run(static function (): array {
         [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
         stream_set_blocking($far, false);
@@ -220,10 +224,11 @@ it('drops a datagram, without suspending or throwing, while another task holds t
     expect([$threw, $turns, $arrived])->toBe([false, 0, false]);
 })->with(Paths::both());
 
-it('returns null from a wait when its kick is woken after 0.05 s, and takes a wait longer than the runtime accepts', function (Closure $path, string $reason): void {
+it('returns null from a wait when its kick is woken after 0.05 s, and takes a wait longer than the runtime accepts', function (Closure $path, string $reason, Closure $ready): void {
     [$peer, $port] = udpDatagramsPeer();
-    $received = $path(static fn(): mixed => Tasks::run(static function () use ($port): ?string {
+    $received = $path(static fn(): mixed => Tasks::run(static function () use ($port, $ready): ?string {
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $kick = new Condition();
         Tasks::spawn(static function () use ($kick): void {
             Task::sleep(0.05);
@@ -239,12 +244,13 @@ it('returns null from a wait when its kick is woken after 0.05 s, and takes a wa
     fclose($peer);
 
     expect($received)->toBeNull();
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('fails as Closed from send and from receive once its socket is closed, and ends a parked wait with the same failure', function (Closure $path, string $reason): void {
+it('fails as Closed from send and from receive once its socket is closed, and ends a parked wait with the same failure', function (Closure $path, string $reason, Closure $ready): void {
     [$peer, $port] = udpDatagramsPeer();
-    $messages = $path(static fn(): array => Tasks::run(static function () use ($port): array {
+    $messages = $path(static fn(): array => Tasks::run(static function () use ($port, $ready): array {
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
         $ended = 'the wait was still parked';
         $parked = Tasks::spawn(static function () use ($datagrams, &$ended): void {
             try {
@@ -274,12 +280,13 @@ it('fails as Closed from send and from receive once its socket is closed, and en
     fclose($peer);
 
     expect($messages)->toBe(array_fill(0, 3, Failures::socketClosed()->getMessage()));
-})->with(Paths::both());
+})->with(Paths::all());
 
-it('reads without waiting, and fails loudly when it must wait, on a socket numbered beyond what stream_select() can watch on PHP 8.5', function (Closure $path, string $reason): void {
-    [$first, $failure] = $path(static fn(): array => Descriptors::high(static function (): array {
+it('reads without waiting, and fails loudly when it must wait, on a socket numbered beyond what stream_select() can watch on PHP 8.5', function (Closure $path, string $reason, Closure $ready): void {
+    [$first, $failure] = $path(static fn(): array => Descriptors::high(static function () use ($ready): array {
         [$peer, $port] = udpDatagramsPeer();
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
 
         $first = 'the read threw';
 
@@ -297,12 +304,13 @@ it('reads without waiting, and fails loudly when it must wait, on a socket numbe
     }));
 
     expect([$first, $failure?->failure, $failure?->getMessage()])->toBe([null, NetworkFailure::Connect, Failures::descriptorLimit()->getMessage()]);
-})->with(Paths::both())->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
+})->with(Paths::all())->skip(PHP_VERSION_ID >= 80_600, 'Io\Poll has no descriptor limit.');
 
-it('waits on a socket numbered 1,024 or higher on PHP 8.6', function (Closure $path, string $reason): void {
-    $received = $path(static fn(): mixed => Descriptors::high(static function (): ?string {
+it('waits on a socket numbered 1,024 or higher on PHP 8.6', function (Closure $path, string $reason, Closure $ready): void {
+    $received = $path(static fn(): mixed => Descriptors::high(static function () use ($ready): ?string {
         [$peer, $port] = udpDatagramsPeer();
         $datagrams = UdpDatagrams::open('127.0.0.1', $port);
+        $ready(ClientSocket::udp($datagrams));
 
         try {
             return $datagrams->receive(0.05);
@@ -313,4 +321,4 @@ it('waits on a socket numbered 1,024 or higher on PHP 8.6', function (Closure $p
     }));
 
     expect($received)->toBeNull();
-})->with(Paths::both())->skip(PHP_VERSION_ID < 80_600, 'stream_select() cannot watch it.');
+})->with(Paths::all())->skip(PHP_VERSION_ID < 80_600, 'stream_select() cannot watch it.');

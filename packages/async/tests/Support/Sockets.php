@@ -49,6 +49,13 @@ final class Sockets
         return \is_resource($stream) || get_debug_type($stream) === 'resource (closed)' ? $stream : throw new RuntimeException('The UDP socket holds no stream.');
     }
 
+    public static function imported(Udp $udp): bool
+    {
+        $socket = new ReflectionProperty($udp, 'socket')->getValue($udp);
+
+        return $socket instanceof Socket ? $socket->imported instanceof \Socket : throw new RuntimeException('The UDP socket holds no internal socket.');
+    }
+
     /** @param resource $stream */
     public static function arrived(mixed $stream, string $bytes): bool
     {

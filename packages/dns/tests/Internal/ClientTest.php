@@ -563,7 +563,7 @@ it('counts a send the system refuses as a server that cannot be reached', functi
     expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [true], 1]);
 })->with(Scripted::runners());
 
-it('answers from the second server in under 1 s, not after the first\'s serverTimeout of 10 s, when nothing listens on the first, and sets the first aside for 30 seconds of its own clock', function (Closure $path, string $reason, Closure $run): void {
+it('answers from the second server in under 1 s, not after the first\'s serverTimeout of 10 s, when nothing listens on the first, and sets the first aside for 30 seconds of its own clock', function (Closure $path, Closure $run): void {
     [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
         static function (NameServer $second): array {
@@ -598,7 +598,7 @@ it('answers from the second server in under 1 s, not after the first\'s serverTi
     ])->and($elapsed)->toBeLessThan(1.0);
 })->with(Paths::both())->with(Backends::runners());
 
-it('fails as LookupFailed in under 1 s when its only server refuses, after two tries, not as LookupTimedOut after 2 × 10 s', function (Closure $path, string $reason, Closure $run): void {
+it('fails as LookupFailed in under 1 s when its only server refuses, after two tries, not as LookupTimedOut after 2 × 10 s', function (Closure $path, Closure $run): void {
     [$failed, $tries, $label, $elapsed] = $path(static fn(): array => $run(static function (): array {
         $server = '127.0.0.1:' . clientClosedPort();
         $began = hrtime(true);

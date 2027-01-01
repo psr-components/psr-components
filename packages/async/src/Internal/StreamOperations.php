@@ -24,7 +24,7 @@ final readonly class StreamOperations implements Operations
 {
     private const string UNANSWERED = 'refused or unreachable';
 
-    private const string UNKNOWN = 'the system reported an error on the socket, and which one is not known without ext-sockets';
+    private const string UNKNOWN = 'the system reported an error on the socket, and which one is not known on the first receive of a socket or without ext-sockets';
 
     private const int FIRST_PAUSE = 1_000_000;
 
@@ -76,14 +76,8 @@ final readonly class StreamOperations implements Operations
             for (;;) {
                 if ($peer !== false) {
                     $dialing->stream = null;
-                    $socket = $this->own($stream, $peer);
 
-                    if ($to->kind === Kind::Udp && !Extensions::missing('sockets')) {
-                        $imported = socket_import_stream($stream);
-                        $socket->imported = $imported instanceof \Socket ? $imported : null;
-                    }
-
-                    return $socket;
+                    return $this->own($stream, $peer);
                 }
 
                 if (!$this->wait($strand, $dialing, true, $until)) {
@@ -240,13 +234,24 @@ final readonly class StreamOperations implements Operations
         }
 
         $reports = $socket->reports;
+        $imported = $socket->imported;
+
+        if ($imported === null) {
+            if ($socket->received) {
+                /** @var resource $stream */
+                $stream = $socket->stream;
+                $imported = Extensions::missing('sockets') ? false : socket_import_stream($stream);
+                $socket->imported = $imported;
+            } else {
+                $socket->received = true;
+            }
+        }
+
         $told = $until === 0 ? false : self::heed($strand, $socket, $until, $or);
 
         if ($told === null) {
             return null;
         }
-
-        $imported = $socket->imported;
 
         if (!$imported instanceof \Socket) {
             /** @var resource $stream */
