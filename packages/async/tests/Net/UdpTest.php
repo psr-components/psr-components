@@ -24,6 +24,8 @@ use PsrComponents\Async\Tests\Support\ScriptedOperations;
 use PsrComponents\Async\Tests\Support\Sockets;
 use PsrComponents\Async\Tests\Support\Writability;
 
+$forging = Forger::unavailable();
+
 afterEach(function (): void {
     gc_collect_cycles();
 });
@@ -441,7 +443,7 @@ it('sends a datagram once more when the system refuses it as too long only becau
     }));
 
     expect($seen)->toBe([true, 'second']);
-})->with(Paths::all())->with(Backends::runners())->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+})->with(Paths::all())->with(Backends::runners())->skip($forging !== null, (string) $forging);
 
 it('returns the peer\'s answer to a receive that waits when the send that a forged ICMP message woke it for succeeds on its second try', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
@@ -473,7 +475,7 @@ it('returns the peer\'s answer to a receive that waits when the send that a forg
     }, timeout: 4)));
 
     expect($seen)->toBe([true, 'answer']);
-})->with(Paths::inferred())->with(Backends::runners())->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+})->with(Paths::inferred())->with(Backends::runners())->skip($forging !== null, (string) $forging);
 
 it('refuses a datagram too long to send from a connected socket, and sends the next one', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $seen = $path(static fn(): array => $run(static function () use ($ready): array {
@@ -493,7 +495,7 @@ it('refuses a datagram too long to send from a connected socket, and sends the n
     expect($seen)->toBe(['datagram', true, 'small']);
 })->with(Paths::all())->with(Backends::runners());
 
-it('answers false when the buffer of a socket that ext-sockets reads stays full for the whole timeout, and sends once there is room', function (Closure $run): void {
+it('answers false in no less than its timeout of 0.05 s and in under 1 s, twenty times that timeout for a late wake, when the buffer of a socket that ext-sockets reads stays full for the whole timeout, and sends once there is room', function (Closure $run): void {
     $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
         [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
         stream_set_blocking($far, false);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
@@ -35,7 +36,7 @@ function reportTakenAfterTheWake(Closure $path, Closure $ready, Closure $run, ?C
     };
 
     /** @var array{list<string>, ?string} */
-    return $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready, $attempt): array {
+    return onAFreshClosedPort(static fn(): array => $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready, $attempt): array {
         $closed = Udp::bind('127.0.0.1', 0);
         $port = (int) substr((string) strrchr($closed->local, ':'), 1);
         $closed->close();
@@ -74,10 +75,49 @@ function reportTakenAfterTheWake(Closure $path, Closure $ready, Closure $run, ?C
         $server->send('back', $from, timeout: 1);
 
         return [$thrown, $receiving->await()];
-    }, timeout: 8)));
+    }, timeout: 8))));
 }
 
+$forging = Forger::unavailable();
 $linuxLoopbackOnly = 'skips on every family but Linux (Darwin, BSD, Solaris, Windows and Unknown): the second refusal must be back before the receive runs, which only Linux loopback does';
+
+/**
+ * @template T
+ *
+ * @param Closure(): T $scenario
+ *
+ * @return T
+ */
+function onAFreshClosedPort(Closure $scenario): mixed
+{
+    for ($tries = 1; ; ++$tries) {
+        try {
+            return $scenario();
+        } catch (ListenFailed $taken) {
+            if ($tries === 5) {
+                throw $taken;
+            }
+        }
+    }
+}
+
+function reportedWithinASecond(Udp $udp): bool
+{
+    $stream = Sockets::stream($udp);
+    $until = hrtime(true) + 1_000_000_000;
+
+    while (hrtime(true) < $until) {
+        $read = [$stream];
+        $write = null;
+        $except = null;
+
+        if (is_resource($stream) && stream_select($read, $write, $except, 0, 10_000) === 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 afterEach(function (): void {
     gc_collect_cycles();
@@ -280,7 +320,7 @@ it('throws PeerUnreachable from a zero-timeout receive without suspending', func
 })->with(Paths::all())->with(Backends::runners());
 
 it('reports once, then reads null, and sends and receives once something listens', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
-    $seen = $path(static fn(): array => $run(static function () use ($ready): array {
+    $seen = onAFreshClosedPort(static fn(): array => $path(static fn(): array => $run(static function () use ($ready): array {
         $closed = Udp::bind('127.0.0.1', 0);
         $port = (int) substr((string) strrchr($closed->local, ':'), 1);
         $closed->close();
@@ -302,7 +342,7 @@ it('reports once, then reads null, and sends and receives once something listens
         $client->close();
 
         return $seen;
-    }));
+    })));
 
     expect($seen)->toBe([null, true, 'back']);
 })->with(Paths::all())->with(Backends::runners());
@@ -595,7 +635,7 @@ it('throws the second of two refusals at a waiting receive after the caller\'s o
     }, timeout: 15)));
 
     expect($seen)->toBe([true, 'send', true, $reason])->and($elapsed)->toBeLessThan(1.0);
-})->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', 'macOS sends a second port-unreachable message on loopback only after about 100 ms');
+})->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', $linuxLoopbackOnly);
 
 it('throws a second refusal that arrives in the turn in which another task\'s send took the first at a receive that waits, in under 1 s of its 10 s timeout', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
@@ -650,7 +690,7 @@ it('throws at a wake with nothing to read that comes after the caller\'s own sen
         });
         Task::pass();
         $seen = [$client->send('x', timeout: 1)];
-        usleep(20_000);
+        reportedWithinASecond($client);
 
         try {
             $client->send('y', timeout: 1);
@@ -829,7 +869,7 @@ it('asks the driver nothing at timeout 0', function (Closure $path, string $reas
         $closed->close();
         $client = $ready(Udp::connect('127.0.0.1', $port));
         $client->send('x', timeout: 1);
-        usleep(20_000);
+        reportedWithinASecond($client);
 
         try {
             $client->receive(timeout: 0);
@@ -858,7 +898,7 @@ it('waits on past a datagram that fails its checksum and returns the next one, o
     }, timeout: 4)));
 
     expect($seen)->toBe('good');
-})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['poll' => true]))->skip(PHP_VERSION_ID < 80_600, 'needs Io\\Poll of PHP 8.6, which tells an error from a datagram on Linux')->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['poll' => true]))->skip(PHP_VERSION_ID < 80_600, 'needs Io\\Poll of PHP 8.6, which tells an error from a datagram on Linux')->skip($forging !== null, (string) $forging);
 
 it('throws PeerUnreachable for a datagram that fails its checksum on the stream_select() driver, the limit the documentation names', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $seen = $path(static fn(): string => $run(static fn(): string => Scope::open(static function (Scope $scope) use ($ready): string {
@@ -880,4 +920,4 @@ it('throws PeerUnreachable for a datagram that fails its checksum on the stream_
     }, timeout: 4)));
 
     expect($seen)->toBe($reason);
-})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['select' => true]))->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['select' => true]))->skip($forging !== null, (string) $forging);

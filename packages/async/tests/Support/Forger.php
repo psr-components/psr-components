@@ -56,7 +56,8 @@ final class Forger
         $packet = pack('nnnn', $sourcePort, $destinationPort, $length, 0) . $payload;
         $check = self::sum($source . $destination . pack('CCn', 0, 17, $length) . $packet);
         $check = $check === 0 ? 0xFFFF : $check;
-        $packet = substr_replace($packet, pack('n', $good ? $check : $check ^ 0x5555), 6, 2);
+        $mask = $check === 0x5555 ? 0xAAAA : 0x5555;
+        $packet = substr_replace($packet, pack('n', $good ? $check : $check ^ $mask), 6, 2);
         $raw = socket_create(AF_INET, SOCK_RAW, SOL_UDP);
 
         if (!$raw instanceof Socket) {

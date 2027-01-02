@@ -76,8 +76,7 @@ final class NameServer
             $bound = str_contains($address, ':') ? '[' . $address . ']' : $address;
             $held = @stream_socket_client(
                 'udp://' . $bound . ':9',
-                $code,
-                $message,
+                error_message: $message,
                 context: stream_context_create(['socket' => ['bindto' => $bound . ':' . $number]]),
             );
 
