@@ -58,7 +58,7 @@ The client looks at each file at most once in 5 seconds, and reads it again when
 
 `Resolver::system()` takes `serverTimeout` and `attempts` from its arguments, then from `resolv.conf` and `RES_OPTIONS`, then from the [defaults](../README.md#usage). `new Resolver()` takes them as arguments.
 
-- **The package's own client** gives each server `serverTimeout` for each try and goes through the list of servers `attempts` times. A lookup that nobody answers takes `attempts` × servers × `serverTimeout`, the `seconds` of its `LookupTimedOut`. For 30 seconds, the client asks a silent or unreachable server after the others, with one `warning` in the log.
+- **The package's own client** gives each server `serverTimeout` for each try and goes through the list of servers `attempts` times. A lookup that nobody answers takes `attempts` × servers × `serverTimeout`, the `seconds` of its `LookupTimedOut`. For 30 seconds, the client asks a silent server after the others, with one `warning` in the log.
 - **A service** gets one deadline for each request: `serverTimeout`, read from the arguments or `resolv.conf` as the request starts. `attempts` does not apply to it.
 
 ## Timeouts and clocks
